@@ -45,7 +45,26 @@ impl DawApp {
                     .collect();
                 self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
             }
-            Some(RollDrag::Move { current, .. } | RollDrag::Length { current, .. }) => {
+            Some(RollDrag::Move {
+                origin,
+                current,
+                original,
+                notes,
+            }) => {
+                *current = position;
+                if self.player.is_none()
+                    && let Some(first_id) = notes.first().copied()
+                    && let Some(base_note) = original.notes().iter().find(|n| n.id == first_id)
+                {
+                    let delta =
+                        (-(f32::from(position.y - origin.y) / grid.row_height).round()) as i32;
+                    let target_pitch = (i32::from(base_note.pitch) + delta).clamp(0, 127) as u8;
+                    if self.piano_roll.audition_note != Some(target_pitch) {
+                        self.audition_roll_pitch(target_pitch);
+                    }
+                }
+            }
+            Some(RollDrag::Length { current, .. }) => {
                 *current = position;
             }
             None => {}
@@ -54,6 +73,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn finish_roll_drag(&mut self, position: Point<Pixels>) {
+        self.stop_roll_audition();
         if self.finish_roll_pitch() {
             return;
         }
@@ -168,6 +188,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn end_roll_drag(&mut self) {
+        self.stop_roll_audition();
         self.piano_roll.snap_guide.clear();
         self.piano_roll.paint_stroke = None;
         self.piano_roll.control_drag = false;

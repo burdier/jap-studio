@@ -854,6 +854,10 @@ impl NativeSynthEngine {
         self.params.set_param(id, value);
     }
 
+    pub fn control_param_normalized(&mut self, id: u16, norm: f32) {
+        self.params.set_param_normalized(id, norm);
+    }
+
     pub fn set_custom_wavetable(&mut self, slot: u8, table: Option<Arc<CustomWavetable>>) {
         match slot {
             0 => self.params.custom_wt_a = table,
@@ -1808,7 +1812,8 @@ impl NativeSynthEngine {
                 self.space
                     .process(ch_l, ch_r, params.room, self.distance_smooth, sr);
 
-            let gain_target = (base_out_gain * (1.0 + bus_out_mod * inv_v * 0.55)).clamp(0.0, 1.4);
+            let gain_target = (base_out_gain * (1.0 + bus_out_mod * inv_v * 0.55).clamp(0.18, 1.5))
+                .clamp(0.0, 1.4);
             self.gain_smooth += (gain_target - self.gain_smooth) * bus_smooth_a;
             left[i] = soft_limit(out_l * self.gain_smooth);
             right[i] = soft_limit(out_r * self.gain_smooth);

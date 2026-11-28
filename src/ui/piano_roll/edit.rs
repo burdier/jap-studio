@@ -67,14 +67,41 @@ impl DawApp {
                 self.edit_roll_control_at(position);
                 return;
             }
-            let hit = clip.notes().iter().rev().find(|note| {
-                let b = grid.note_bounds(note.start, note.duration, note.pitch);
-                position.x >= b.left() - gpui::px(6.0) && position.x <= b.right() + gpui::px(6.0)
-            });
-            if let Some(note) = hit {
-                let id = note.id;
-                self.piano_roll.selected = Some(id);
-                self.piano_roll.selected_notes = vec![id];
+            // Editar las notas cuya cabecera cae cerca de position.x SIN alterar la selección actual.
+            // Si hay notas seleccionadas en esa columna, edita solo esas; si no, edita el acorde completo.
+            let near_notes: Vec<_> = clip
+                .notes()
+                .iter()
+                .filter(|note| {
+                    let b = grid.note_bounds(note.start, note.duration, note.pitch);
+                    let head_x = b.left() + gpui::px(6.0);
+                    (position.x - head_x).abs() <= gpui::px(14.0)
+                        || (position.x >= b.left() - gpui::px(4.0)
+                            && position.x <= b.right() + gpui::px(4.0))
+                })
+                .collect();
+            let selected_near: Vec<_> = near_notes
+                .iter()
+                .filter(|n| self.piano_roll.selected_notes.contains(&n.id))
+                .map(|n| n.id)
+                .collect();
+            let target_ids: Vec<_> = if !selected_near.is_empty() {
+                selected_near
+            } else if let Some(anchor) = near_notes.iter().min_by(|a, b| {
+                let xa = grid.note_bounds(a.start, a.duration, a.pitch).left() + gpui::px(6.0);
+                let xb = grid.note_bounds(b.start, b.duration, b.pitch).left() + gpui::px(6.0);
+                f32::from((position.x - xa).abs()).total_cmp(&f32::from((position.x - xb).abs()))
+            }) {
+                let start_tick = anchor.start;
+                near_notes
+                    .iter()
+                    .filter(|n| n.start == start_tick)
+                    .map(|n| n.id)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            if !target_ids.is_empty() {
                 let lane_h = (f32::from(grid.velocity.size.height) - 16.0).max(1.0);
                 let frac =
                     ((f32::from(grid.velocity.bottom() - position.y)) / lane_h).clamp(0.0, 1.0);
@@ -87,19 +114,14 @@ impl DawApp {
                     self.stop_audio();
                     let value = property.value_at_fraction(frac);
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
-                        let _ = clip
-                            .edit_pattern(|pattern| pattern.set_note_property(id, property, value));
+                        clip.edit_pattern(|pattern| {
+                            for &id in &target_ids {
+                                let _ = pattern.set_note_property(id, property, value);
+                            }
+                        });
                     }
-                    self.piano_roll.hint = format!(
-                        "{}: {}{}",
-                        lane.label(),
-                        lane.format_value(frac),
-                        if matches!(lane, super::RollLane::Pan) {
-                            " · audio por nota: FluidSynth"
-                        } else {
-                            ""
-                        }
-                    );
+                    self.piano_roll.hint =
+                        format!("{}: {}", lane.label(), lane.format_value(frac),);
                 }
                 return;
             }
@@ -143,6 +165,7 @@ impl DawApp {
                     return;
                 }
                 let id = note.id;
+                let note_pitch = note.pitch;
                 if !self.piano_roll.selected_notes.contains(&id) {
                     self.piano_roll.selected_notes = vec![id];
                 }
@@ -169,6 +192,9 @@ impl DawApp {
                         }
                     },
                 );
+                if self.player.is_none() {
+                    self.audition_roll_pitch(note_pitch);
+                }
             }
             return;
         }

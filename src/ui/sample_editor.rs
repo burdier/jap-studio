@@ -376,6 +376,61 @@ impl DawApp {
             self.publish_clip_edit();
         }
     }
+    /// Invierte instantáneamente (o deshace la inversión) del clip de audio enfocado en el Arrangement (`R`).
+    pub(in crate::ui) fn reverse_focused_audio_clip(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(c) = self
+            .timeline
+            .clip
+            .as_ref()
+            .filter(|c| Some(c.id) == self.timeline.focused_audio)
+        else {
+            return false;
+        };
+        if c.props.locked || self.timeline.sample_editor.job.is_some() {
+            self.status_message = "Clip bloqueado o procesamiento en curso".into();
+            return true;
+        }
+        let (first, end) = self.timeline.sample_editor.visible(c);
+        if first >= end {
+            return false;
+        }
+        let mut edit = c.processing.edit.clone();
+        let toggled_off = if edit
+            .ranges
+            .last()
+            .is_some_and(|r| r.op == Process::Reverse && r.first == first && r.end == end)
+        {
+            edit.ranges.pop();
+            true
+        } else {
+            edit.ranges.push(RangeEdit {
+                first,
+                end,
+                op: Process::Reverse,
+            });
+            false
+        };
+        let id = c.id;
+        let original = c.original_file().clone();
+        let previous_pitch = c.props.pitch_semitones;
+        let expected = c.processing.edit.clone();
+        self.prepare_sample_edit_for(
+            id,
+            original,
+            previous_pitch,
+            expected,
+            edit,
+            previous_pitch,
+            cx,
+        );
+        self.status_message = if toggled_off {
+            "⇄ Clip restaurado a dirección normal".into()
+        } else {
+            "⇄ Reverse aplicado al clip de audio".into()
+        };
+        true
+    }
+
     fn prepare_sample_edit(&mut self, edit: SampleEdit, semitones: i8, cx: &mut Context<Self>) {
         let Some(c) = self.shown_sample() else { return };
         if c.props.locked || self.timeline.sample_editor.job.is_some() {
@@ -389,6 +444,20 @@ impl DawApp {
         let original = c.original_file().clone();
         let previous_pitch = c.props.pitch_semitones;
         let expected = c.processing.edit.clone();
+        self.prepare_sample_edit_for(id, original, previous_pitch, expected, edit, semitones, cx);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_sample_edit_for(
+        &mut self,
+        id: ClipId,
+        original: Arc<crate::audio::AudioFile>,
+        previous_pitch: i8,
+        expected: SampleEdit,
+        edit: SampleEdit,
+        semitones: i8,
+        cx: &mut Context<Self>,
+    ) {
         let work_file = original.clone();
         let project_bpm = self.timeline.tempo.bpm();
         let job = cx.background_spawn(async move {

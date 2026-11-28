@@ -64,5 +64,8 @@ impl DawApp {
             }
         }
         self.timeline.commit_midi_edit(before, &ids);
+        if self.player.is_none() {
+            self.audition_roll_pitch(pitch);
+        }
     }
 }

@@ -81,6 +81,20 @@ impl Grid {
         self.notes.top() + px((self.top_pitch - f32::from(pitch)) * self.row_height)
     }
 
+    /// Devuelve la nota MIDI bajo `position` cuando el puntero está sobre el piano lateral.
+    pub fn pick_keyboard_pitch(&self, position: Point<Pixels>) -> Option<u8> {
+        if position.x < self.all.left()
+            || position.x >= self.notes.left()
+            || position.y < self.notes.top()
+            || position.y >= self.notes.bottom()
+            || self.row_height <= 0.0
+        {
+            return None;
+        }
+        let row = f32::from(position.y - self.notes.top()) / self.row_height;
+        Some((self.top_pitch - row).ceil().clamp(0.0, 127.0) as u8)
+    }
+
     pub fn pick(&self, position: Point<Pixels>, length: Tick) -> Option<(Tick, u8)> {
         if !self.notes.contains(&position)
             || position.x >= self.notes.right()

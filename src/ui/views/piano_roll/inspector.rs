@@ -10,6 +10,7 @@ impl DawApp {
         let width = match self.piano_roll.inspector_tab {
             4 => 344.0,
             5 => 260.0,
+            6 => 376.0,
             _ => 224.0,
         };
         div()
@@ -38,7 +39,7 @@ impl DawApp {
                     .border_b_1()
                     .border_color(rgb(ds.border))
                     .children(
-                        ["Clip", "Notas", "Escala", "Vista", "Acordes", "MPE"]
+                        ["Clip", "Notas", "Escala", "Vista", "Acordes", "MPE", "Arp"]
                             .into_iter()
                             .enumerate()
                             .map(|(index, label)| {
@@ -279,6 +280,9 @@ impl DawApp {
                     }))
                     .child(div().when(self.piano_roll.inspector_tab == 5, |container| {
                         container.child(self.render_roll_mpe_panel(cx))
+                    }))
+                    .child(div().when(self.piano_roll.inspector_tab == 6, |container| {
+                        container.child(self.render_roll_arp_panel(cx))
                     })),
             )
     }

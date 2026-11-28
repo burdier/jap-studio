@@ -222,7 +222,7 @@ impl DawApp {
             RollAction::ChooseClipColor => self.choose_roll_value("color"),
             RollAction::ChooseClip => self.choose_roll_value("clip"),
             RollAction::OpenSettings => self.open_settings(),
-            RollAction::InspectorTab(tab) => self.piano_roll.inspector_tab = tab.min(5),
+            RollAction::InspectorTab(tab) => self.piano_roll.inspector_tab = tab.min(6),
             RollAction::ChordDegree(deg) => {
                 self.piano_roll.chord_pad.select_degree(deg);
                 let name = super::chord::ChordPadState::degree_chord_name(

@@ -155,7 +155,8 @@ pub fn parse_vital_json(
     voice.osc_a_detune = (get_f("osc_1_unison_detune", 2.0) / 10.0).clamp(0.0, 0.85);
     voice.osc_a_spread = get_f("osc_1_stereo_spread", 0.8).clamp(0.0, 1.0);
     voice.osc_a_semi = (get_f("osc_1_transpose", 0.0).round() as i32).clamp(-24, 24) as i8;
-    let shape = (get_f("osc_1_wave_frame", 64.0) / 256.0 + macro_osc1_frame_delta).clamp(0.0, 1.0);
+    let mut shape =
+        (get_f("osc_1_wave_frame", 64.0) / 256.0 + macro_osc1_frame_delta).clamp(0.0, 1.0);
 
     // Solo activar Warp cuando `osc_1_distortion_type` está explícitamente activo (evita artefactos en pads suaves).
     let dist_type = get_f("osc_1_distortion_type", 0.0).round() as i32;
@@ -206,35 +207,71 @@ pub fn parse_vital_json(
         voice.noise_color = 0.58;
     }
 
-    // ── FILTER 1 -> TPT SVF ──
+    // ── FILTER 1 -> TPT SVF (respetando `filter_1_mix` y osciladores que no pasan por Filter 1) ──
     let f1_on = get_on("filter_1_on");
-    let tone = if f1_on {
-        let cutoff_midi = (get_f("filter_1_cutoff", 84.0) + macro_cutoff_midi_delta).clamp(24.0, 136.0);
+    let f1_mix = get_f("filter_1_mix", 1.0).clamp(0.0, 1.0);
+    let active_osc_count = usize::from(osc1_on && voice.osc_a_level > 0.05)
+        + usize::from(osc2_on && voice.osc_b_level > 0.05)
+        + usize::from(get_on("osc_3_on") && voice.sub_level > 0.05);
+    let routed_to_f1 = |on: bool, lvl: f32, dst_key: &str| -> bool {
+        if !on || lvl <= 0.05 {
+            return false;
+        }
+        let dst = get_f(dst_key, 0.0).round() as i32;
+        // En Vital: 0 = Filter 1, 2 = Filter 1+2; 1 = solo Filter 2, 3 = Direct Out, 4 = Effects
+        dst == 0 || dst == 2
+    };
+    let f1_routed_count = usize::from(routed_to_f1(
+        osc1_on,
+        voice.osc_a_level,
+        "osc_1_destination",
+    )) + usize::from(routed_to_f1(
+        osc2_on,
+        voice.osc_b_level,
+        "osc_2_destination",
+    )) + usize::from(routed_to_f1(
+        get_on("osc_3_on"),
+        voice.sub_level,
+        "osc_3_destination",
+    ));
+    let bypass_share = if !f1_on || active_osc_count == 0 {
+        1.0
+    } else {
+        let unrouted =
+            active_osc_count.saturating_sub(f1_routed_count) as f32 / active_osc_count as f32;
+        (1.0 - f1_mix).max(unrouted).clamp(0.0, 1.0)
+    };
+    let mut tone = if f1_on {
+        let cutoff_midi =
+            (get_f("filter_1_cutoff", 84.0) + macro_cutoff_midi_delta).clamp(24.0, 136.0);
         let hz = 440.0 * 2.0_f32.powf((cutoff_midi - 69.0) / 12.0);
-        ((hz / 70.0).max(1.0).ln() / 250.0_f32.ln()).clamp(0.14, 1.0)
+        let raw_tone = ((hz / 70.0).max(1.0).ln() / 250.0_f32.ln()).clamp(0.18, 1.0);
+        // Si parte de la señal evita Filter 1 (mix < 1 o destino directo), evitar que ahogue todo el synth.
+        (raw_tone + (0.92 - raw_tone) * bypass_share).clamp(0.18, 1.0)
     } else {
         0.94
     };
-    if f1_on {
+    if f1_on && bypass_share < 0.95 {
         let f_style = get_f("filter_1_style", 0.0).round() as i32;
         let f_blend = get_f("filter_1_blend", 0.0);
-        voice.filter_kind = if f_blend > 1.4 {
+        voice.filter_kind = if f_blend > 1.4 && bypass_share < 0.25 {
             FilterKind::Hp12
-        } else if f_blend > 0.65 {
+        } else if f_blend > 0.65 && bypass_share < 0.25 {
             FilterKind::Bp12
         } else if f_style == 1 {
             FilterKind::Lp24
-        } else if f_style == 2 {
+        } else if f_style == 2 && bypass_share < 0.25 {
             FilterKind::Notch
         } else {
             FilterKind::Lp12
         };
-        voice.filter_res = get_f("filter_1_resonance", 0.12).clamp(0.0, 0.72);
+        voice.filter_res =
+            (get_f("filter_1_resonance", 0.12) * (1.0 - bypass_share * 0.6)).clamp(0.0, 0.72);
         voice.filter_drive = (get_f("filter_1_drive", 0.0) / 28.0).clamp(0.0, 0.65);
         voice.filter_keytrack = get_f("filter_1_keytrack", 0.25).clamp(0.0, 1.0);
     }
 
-    // ── ENVELOPES (Vital usa raíz cuarta de segundos: s = v^4) ──
+    // ── ENVELOPES (Vital usa raíz cuarta de segundos: s = v^4; sustain default en Vital = 1.0) ──
     let vital_time_to_norm = |v: f32, max_s: f32| -> f32 {
         let sec = v.clamp(0.0, 2.5).powi(4);
         (sec / max_s).clamp(0.0, 1.0).sqrt()
@@ -242,7 +279,7 @@ pub fn parse_vital_json(
     voice.env1_override = true;
     voice.env1_attack = vital_time_to_norm(get_f("env_1_attack", 0.15), 2.4);
     voice.env1_decay = vital_time_to_norm(get_f("env_1_decay", 1.0), 3.5);
-    voice.env1_sustain = get_f("env_1_sustain", 0.8).clamp(0.0, 1.0);
+    voice.env1_sustain = get_f("env_1_sustain", 1.0).clamp(0.0, 1.0);
     voice.env1_release = vital_time_to_norm(get_f("env_1_release", 0.55), 4.0);
 
     voice.env2_attack = vital_time_to_norm(get_f("env_2_attack", 0.10), 2.2);
@@ -255,7 +292,9 @@ pub fn parse_vital_json(
     // ── LFO 1 & LFO 2 ──
     let map_lfo = |prefix: &str| -> (LfoShape, f32, bool, bool) {
         let sync = get_f(&format!("{prefix}_sync"), 1.0) >= 0.5;
-        let retrig = get_f(&format!("{prefix}_sync_type"), 0.0).round() as i32 == 0;
+        // En Vital: 0=Trigger, 1=Sync (libre), 2=Envelope, 3=Sustain Env, 4=Loop Point -> todos salvo 1 redisparan.
+        let sync_type = get_f(&format!("{prefix}_sync_type"), 0.0).round() as i32;
+        let retrig = sync_type != 1;
         let rate = if sync {
             // Vital tempo index 0..12 -> normalizado 0..1
             (get_f(&format!("{prefix}_tempo"), 7.0) / 12.0).clamp(0.0, 1.0)
@@ -279,7 +318,8 @@ pub fn parse_vital_json(
 
     // ── CHORUS ──
     if get_on("chorus_on") {
-        voice.chorus_mix = (get_f("chorus_dry_wet", 0.35) + macro_chorus_wet_delta).clamp(0.0, 0.85);
+        voice.chorus_mix =
+            (get_f("chorus_dry_wet", 0.35) + macro_chorus_wet_delta).clamp(0.0, 0.85);
         let ch_hz = 2.0_f32.powf(get_f("chorus_frequency", -2.0));
         voice.chorus_rate = ((ch_hz - 0.15) / 4.2).clamp(0.0, 1.0).sqrt();
     }
@@ -302,7 +342,7 @@ pub fn parse_vital_json(
     }
 
     // ── REVERB -> ROOM + DISTANCE ──
-    let (room, distance) = if get_on("reverb_on") {
+    let (room, mut distance) = if get_on("reverb_on") {
         let wet = (get_f("reverb_dry_wet", 0.25) + macro_reverb_wet_delta).clamp(0.0, 0.85);
         let decay = get_f("reverb_decay_time", 1.5);
         let room = if decay < 0.6 {
@@ -354,6 +394,7 @@ pub fn parse_vital_json(
             if raw_amt.abs() < 0.005 {
                 continue;
             }
+            let is_bipolar = get_f(&format!("modulation_{}_bipolar", idx + 1), 0.0) >= 0.5;
             // Escala calibrada: en `tune` (±1 st) o pitch evitar barridos extremos de ±24 st.
             let scale = match dst_str {
                 "osc_1_tune" | "osc_2_tune" => 0.06,
@@ -361,7 +402,64 @@ pub fn parse_vital_json(
                 "filter_1_resonance" | "filter_2_resonance" | "distortion_drive" => 0.45,
                 _ => 0.72,
             };
-            let amt = (raw_amt * scale).clamp(-0.90, 0.90);
+            let mut amt = (raw_amt * scale).clamp(-0.90, 0.90);
+            // En Vital, LFO con `bipolar == 0` modula en [0..1] (solo suma sobre la base).
+            // Descomponiendo unipolar(s)*A = 0.5*A + 0.5*A*s_bipolar evitamos que el semiciclo
+            // negativo cierre el filtro o corte el volumen a cero justo después del ataque.
+            if matches!(source, ModSource::Lfo1 | ModSource::Lfo2) && !is_bipolar {
+                let half = amt * 0.5;
+                match target {
+                    ModTarget::FilterCutoff => {
+                        tone = (tone + half * 0.75).clamp(0.18, 1.0);
+                        amt = half;
+                    }
+                    ModTarget::OscALevel => {
+                        voice.osc_a_level = (voice.osc_a_level + half).clamp(0.0, 0.90);
+                        amt = half;
+                    }
+                    ModTarget::OscBLevel => {
+                        voice.osc_b_level = (voice.osc_b_level + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::SubLevel => {
+                        voice.sub_level = (voice.sub_level + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::NoiseLevel => {
+                        voice.noise_level = (voice.noise_level + half).clamp(0.0, 0.65);
+                        amt = half;
+                    }
+                    ModTarget::OscAPos => {
+                        shape = (shape + half).clamp(0.0, 1.0);
+                        amt = half;
+                    }
+                    ModTarget::OscBPos => {
+                        voice.osc_b_pos = (voice.osc_b_pos + half).clamp(0.0, 1.0);
+                        amt = half;
+                    }
+                    ModTarget::OscAWarp => {
+                        voice.osc_a_warp = (voice.osc_a_warp + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::FilterDrive => {
+                        voice.filter_drive = (voice.filter_drive + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::DistDrive => {
+                        voice.dist_drive = (voice.dist_drive + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::ChorusMix => {
+                        voice.chorus_mix = (voice.chorus_mix + half).clamp(0.0, 0.85);
+                        amt = half;
+                    }
+                    ModTarget::Distance => {
+                        distance = (distance + half).clamp(0.05, 0.85);
+                        amt = half;
+                    }
+                    _ => {}
+                }
+            }
             voice.matrix[mapped_mods] = ModSlot {
                 source,
                 target,
@@ -375,7 +473,8 @@ pub fn parse_vital_json(
         + voice.osc_a_spread * 0.25
         + voice.chorus_mix * 0.20)
         .clamp(0.20, 0.95);
-    let motion = (if mapped_mods > 0 { 0.38 } else { 0.18 } + voice.chorus_mix * 0.25).clamp(0.10, 0.80);
+    let motion =
+        (if mapped_mods > 0 { 0.38 } else { 0.18 } + voice.chorus_mix * 0.25).clamp(0.10, 0.80);
 
     let mode = if voice.env1_attack > 0.35 {
         EnvelopeMode::Swell
@@ -414,7 +513,11 @@ pub fn parse_vital_json(
         params,
         VitalImportSummary {
             name,
-            style: if style.is_empty() { "Vital".into() } else { style },
+            style: if style.is_empty() {
+                "Vital".into()
+            } else {
+                style
+            },
             mapped_mods,
             osc_a_wt: wt_a_name,
             osc_b_wt: wt_b_name,
@@ -653,19 +756,50 @@ fn decode_base64(input: &str) -> Option<Vec<u8>> {
 
 fn map_wavetable_name(name: &str, style: &str, secondary: bool) -> WavetableKind {
     let low = format!("{} {}", name.to_lowercase(), style.to_lowercase());
-    if low.contains("vocal") || low.contains("formant") || low.contains("choir") || low.contains("vox") {
+    if low.contains("vocal")
+        || low.contains("formant")
+        || low.contains("choir")
+        || low.contains("vox")
+    {
         WavetableKind::VocalFormant
-    } else if low.contains("growl") || low.contains("monster") || low.contains("dubstep") || low.contains("reese") || low.contains("dirty") || low.contains("acid") {
+    } else if low.contains("growl")
+        || low.contains("monster")
+        || low.contains("dubstep")
+        || low.contains("reese")
+        || low.contains("dirty")
+        || low.contains("acid")
+    {
         WavetableKind::GrowlBass
-    } else if low.contains("glass") || low.contains("crystal") || low.contains("digital") || low.contains("fm") || low.contains("metallic") {
+    } else if low.contains("glass")
+        || low.contains("crystal")
+        || low.contains("digital")
+        || low.contains("fm")
+        || low.contains("metallic")
+    {
         WavetableKind::DigitalGlass
-    } else if low.contains("organ") || low.contains("bell") || low.contains("chime") || low.contains("keys") {
+    } else if low.contains("organ")
+        || low.contains("bell")
+        || low.contains("chime")
+        || low.contains("keys")
+    {
         WavetableKind::OrganBell
-    } else if low.contains("pluck") || low.contains("string") || low.contains("harp") || low.contains("guitar") {
+    } else if low.contains("pluck")
+        || low.contains("string")
+        || low.contains("harp")
+        || low.contains("guitar")
+    {
         WavetableKind::PluckString
-    } else if low.contains("fold") || low.contains("harsh") || low.contains("scream") || low.contains("lead") {
+    } else if low.contains("fold")
+        || low.contains("harsh")
+        || low.contains("scream")
+        || low.contains("lead")
+    {
         WavetableKind::HarshFold
-    } else if low.contains("analog") || low.contains("warm") || low.contains("classic") || low.contains("pad") {
+    } else if low.contains("analog")
+        || low.contains("warm")
+        || low.contains("classic")
+        || low.contains("pad")
+    {
         WavetableKind::AnalogWarm
     } else if secondary {
         WavetableKind::AnalogWarm
@@ -821,7 +955,13 @@ fn collect_vital_files(dir: &Path, depth: usize, out: &mut Vec<VitalPresetEntry>
                     .parent()
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| if is_fxp { "Serum".into() } else { "Librería".into() });
+                    .unwrap_or_else(|| {
+                        if is_fxp {
+                            "Serum".into()
+                        } else {
+                            "Librería".into()
+                        }
+                    });
                 out.push(VitalPresetEntry { name, pack, path });
             }
         }
@@ -882,7 +1022,11 @@ mod tests {
         assert_eq!(summary.mapped_mods, 2);
         assert_eq!(params.voice.matrix[0].source, ModSource::Lfo1);
         assert_eq!(params.voice.matrix[0].target, ModTarget::FilterCutoff);
-        assert!(params.voice.matrix[0].amount > 0.3 && params.voice.matrix[0].amount < 0.6);
+        assert!(
+            params.voice.matrix[0].amount > 0.15 && params.voice.matrix[0].amount < 0.35,
+            "unipolar half-amplitude expected, got {}",
+            params.voice.matrix[0].amount
+        );
     }
 
     #[test]
@@ -898,13 +1042,29 @@ mod tests {
         let mut b64 = String::new();
         for chunk in raw.chunks(3) {
             let b0 = u32::from(chunk[0]);
-            let b1 = if chunk.len() > 1 { u32::from(chunk[1]) } else { 0 };
-            let b2 = if chunk.len() > 2 { u32::from(chunk[2]) } else { 0 };
+            let b1 = if chunk.len() > 1 {
+                u32::from(chunk[1])
+            } else {
+                0
+            };
+            let b2 = if chunk.len() > 2 {
+                u32::from(chunk[2])
+            } else {
+                0
+            };
             let n = (b0 << 16) | (b1 << 8) | b2;
             b64.push(ALPHA[((n >> 18) & 63) as usize] as char);
             b64.push(ALPHA[((n >> 12) & 63) as usize] as char);
-            b64.push(if chunk.len() > 1 { ALPHA[((n >> 6) & 63) as usize] as char } else { '=' });
-            b64.push(if chunk.len() > 2 { ALPHA[(n & 63) as usize] as char } else { '=' });
+            b64.push(if chunk.len() > 1 {
+                ALPHA[((n >> 6) & 63) as usize] as char
+            } else {
+                '='
+            });
+            b64.push(if chunk.len() > 2 {
+                ALPHA[(n & 63) as usize] as char
+            } else {
+                '='
+            });
         }
         let sample = format!(
             r#"{{"preset_name":"SineWT","settings":{{"osc_1_on":1.0,"wavetables":[{{"name":"Custom Sine","groups":[{{"components":[{{"type":"Wave Source","keyframes":[{{"position":0,"wave_data":"{b64}"}}]}}]}}]}}]}}}}"#

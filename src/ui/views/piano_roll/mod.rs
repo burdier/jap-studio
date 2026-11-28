@@ -1,4 +1,5 @@
 //! Editor reutilizado en el panel inferior del Arrangement y en una ventana propia.
+mod arp;
 mod choices;
 mod chord;
 mod chord_sequence;
@@ -41,6 +42,7 @@ impl DawApp {
             .font_family("monospace")
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| {
                 this.workspace_focus.active = crate::ui::workspace_focus::Panel::PianoRoll;
+                this.sync_midi_focus();
                 window.focus(&focus, cx);
             }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

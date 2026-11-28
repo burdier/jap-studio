@@ -5,9 +5,52 @@ use elevate::musical::time::PPQ;
 use gpui::{MouseDownEvent, Pixels, Point};
 
 impl DawApp {
+    /// Audiciona una nota usando el instrumento real de la pista del clip abierto.
+    pub(in crate::ui) fn audition_roll_pitch(&mut self, pitch: u8) {
+        if self.piano_roll.audition_note == Some(pitch) {
+            return;
+        }
+        self.stop_roll_audition();
+        if let Some(track) = self.timeline.midi_clip.as_ref().map(|c| c.track)
+            && self.cursor_row != track
+        {
+            self.select_track(track, false, false);
+        } else {
+            self.sync_midi_focus();
+        }
+        self.note_on(pitch);
+        self.piano_roll.audition_note = Some(pitch);
+    }
+
+    pub(in crate::ui) fn stop_roll_audition(&mut self) {
+        if let Some(prev) = self.piano_roll.audition_note.take() {
+            self.note_off(prev);
+        }
+        self.piano_roll.keyboard_dragging = false;
+    }
+
+    pub(in crate::ui) fn drag_roll_keyboard(&mut self, position: Point<Pixels>) {
+        if !self.piano_roll.keyboard_dragging {
+            return;
+        }
+        if let Some(pitch) = self.piano_roll.grid.get().pick_keyboard_pitch(position) {
+            self.audition_roll_pitch(pitch);
+        }
+    }
+
     pub(in crate::ui) fn begin_roll_input(&mut self, event: &MouseDownEvent) {
         self.end_roll_drag();
         let grid = self.piano_roll.grid.get();
+        // Clic directo en las teclas del piano lateral: sonar nota y permitir glissando.
+        if let Some(pitch) = grid.pick_keyboard_pitch(event.position) {
+            self.piano_roll.keyboard_dragging = true;
+            self.audition_roll_pitch(pitch);
+            self.piano_roll.hint = format!(
+                "Piano: {} (MIDI {pitch})",
+                elevate::musical::pitch::note_name(pitch)
+            );
+            return;
+        }
         if event.modifiers.control
             && self.piano_roll.tool == RollTool::Select
             && grid.notes.contains(&event.position)

@@ -10,7 +10,18 @@ use crate::ui::{
     piano_roll::{LaneSpanDrag, RollLane, geometry::Grid},
 };
 use elevate::musical::{clip::MidiClip, model::Pattern, time::PPQ};
-use gpui::{Bounds, ContentMask, Window, point, px, size};
+use gpui::{Bounds, ContentMask, Window, fill, point, px, rgb, rgba, size};
+
+/// Color coherente por tipo de parámetro en el carril inferior (evita mezclar blanco y azul).
+pub(super) fn lane_accent(ds: &DesignSystem, lane: RollLane) -> u32 {
+    match lane {
+        RollLane::MpeSlide | RollLane::Cutoff => ds.cyan,
+        RollLane::MpePressure | RollLane::Pressure => ds.warning,
+        RollLane::Pan | RollLane::PanCC => ds.pink,
+        RollLane::Probability => ds.cyan,
+        _ => ds.accent,
+    }
+}
 
 pub(super) fn paint_controls(
     grid: &Grid,
@@ -120,7 +131,7 @@ pub(super) fn paint_note_contour(
     heads.dedup_by(|a, b| (a.0 - b.0).abs() < 0.002);
 
     let baseline = if lane.is_bipolar() { 0.5 } else { 0.0 };
-    let color = ds.clip_color(clip.track, clip.props);
+    let color = lane_accent(ds, lane);
 
     window.with_content_mask(
         Some(ContentMask {
@@ -131,14 +142,14 @@ pub(super) fn paint_note_contour(
         }),
         |window| {
             if heads.len() >= 2 {
-                let points = connect_anchors(&heads, shape, 10);
+                let points = connect_anchors(&heads, shape, 12);
                 paint_curve(
                     draw_bounds,
                     &CurvePath {
                         points,
                         color,
-                        stroke_px: 1.75,
-                        fill_alpha: 0x22,
+                        stroke_px: 2.0,
+                        fill_alpha: 0x26,
                     },
                     baseline,
                     window,
@@ -147,13 +158,24 @@ pub(super) fn paint_note_contour(
             for &(nx, ny) in &heads {
                 let px_x = draw_bounds.left() + px(nx * usable_w);
                 let px_y = draw_bounds.top() + px((1.0 - ny) * usable_h);
-                rectangle(
-                    window,
-                    px_x - px(3.0),
-                    px_y - px(3.0),
-                    6.0,
-                    6.0,
-                    (ds.cyan << 8) | 0xff,
+                let r = px(3.5);
+                window.paint_quad(
+                    fill(
+                        Bounds::new(point(px_x - r, px_y - r), size(r * 2.0, r * 2.0)),
+                        rgb(color),
+                    )
+                    .corner_radii(r),
+                );
+                let inner = px(1.5);
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            point(px_x - inner, px_y - inner),
+                            size(inner * 2.0, inner * 2.0),
+                        ),
+                        rgba((ds.panel_dark << 8) | 0xcc),
+                    )
+                    .corner_radii(inner),
                 );
             }
             if let Some(span) = span {
@@ -173,9 +195,9 @@ pub(super) fn paint_note_contour(
                     draw_bounds,
                     &CurvePath {
                         points: preview,
-                        color: ds.cyan,
-                        stroke_px: 2.0,
-                        fill_alpha: 0x1a,
+                        color,
+                        stroke_px: 2.2,
+                        fill_alpha: 0x1e,
                     },
                     baseline,
                     window,
@@ -190,10 +212,19 @@ pub(in crate::ui::views) fn paint_velocity_stem(
     x: gpui::Pixels,
     fraction: f32,
     color: u32,
+    alpha: u8,
     window: &mut Window,
 ) {
     let height = fraction * (f32::from(grid.velocity.size.height) - 16.0).max(0.0);
     let top = grid.velocity.bottom() - px(height);
-    rectangle(window, x + px(5.0), top, 5.0, height, (color << 8) | 0xff);
-    rectangle(window, x + px(5.0), top, 5.0, 1.0, 0xffffff60);
+    let fill_rgba = (color << 8) | u32::from(alpha);
+    rectangle(window, x + px(5.5), top, 4.0, height.max(1.0), fill_rgba);
+    let r = px(3.0);
+    window.paint_quad(
+        fill(
+            Bounds::new(point(x + px(7.5) - r, top - r), size(r * 2.0, r * 2.0)),
+            rgba(fill_rgba),
+        )
+        .corner_radii(r),
+    );
 }

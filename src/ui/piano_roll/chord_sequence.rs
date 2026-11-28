@@ -233,7 +233,12 @@ impl DawApp {
         let origin = Tick(self.piano_roll.cursor.0.max(0));
         let max_end = captured
             .iter()
-            .map(|n| origin.0.saturating_add(n.start.0).saturating_add(n.duration.0))
+            .map(|n| {
+                origin
+                    .0
+                    .saturating_add(n.start.0)
+                    .saturating_add(n.duration.0)
+            })
             .max()
             .unwrap_or(origin.0 + elevate::musical::time::PPQ);
         let mut pattern = self.timeline.midi_clip.as_ref().unwrap().pattern.clone();

@@ -18,8 +18,8 @@ pub fn is_serum_fxp_header(bytes: &[u8]) -> bool {
 }
 
 pub fn load_serum_fxp_file(path: &Path) -> Result<(SynthParams, VitalImportSummary), String> {
-    let bytes = std::fs::read(path)
-        .map_err(|e| format!("No se pudo leer {}: {e}", path.display()))?;
+    let bytes =
+        std::fs::read(path).map_err(|e| format!("No se pudo leer {}: {e}", path.display()))?;
     let fallback = path
         .file_stem()
         .unwrap_or_default()
@@ -85,12 +85,8 @@ pub fn parse_serum_fxp_bytes(
     let get_p = |idx: usize, def: f32| -> f32 {
         let off = 14_400 + idx * 4;
         if off + 4 <= part0.len() {
-            let v = f32::from_le_bytes([
-                part0[off],
-                part0[off + 1],
-                part0[off + 2],
-                part0[off + 3],
-            ]);
+            let v =
+                f32::from_le_bytes([part0[off], part0[off + 1], part0[off + 2], part0[off + 3]]);
             if v.is_finite() && (-1.0..=2.0).contains(&v) {
                 return v;
             }
@@ -99,7 +95,8 @@ pub fn parse_serum_fxp_bytes(
     };
 
     let low = format!("{} {} {} {}", name, style, wt_a_name, wt_b_name).to_lowercase();
-    let is_bass = low.contains("bass") || low.contains("reese") || low.contains("sub") || low.contains("808");
+    let is_bass =
+        low.contains("bass") || low.contains("reese") || low.contains("sub") || low.contains("808");
     let is_pad = low.contains("pad") || low.contains("swell") || low.contains("atmos");
     let is_pluck = low.contains("pluck") || low.contains("bell") || low.contains("arp");
 
@@ -117,7 +114,13 @@ pub fn parse_serum_fxp_bytes(
     let mut voice = VoiceParams::default();
     voice.osc_a_table = map_fxp_wt_kind(&wt_a_name, &low, false);
     voice.osc_a_level = 0.74;
-    voice.osc_a_unison = if is_bass { 5 } else if is_pad { 5 } else { 3 };
+    voice.osc_a_unison = if is_bass {
+        5
+    } else if is_pad {
+        5
+    } else {
+        3
+    };
     voice.osc_a_detune = if is_bass { 0.26 } else { 0.18 };
     voice.osc_a_spread = if is_bass { 0.78 } else { 0.85 };
     voice.osc_a_semi = if is_bass { -12 } else { 0 };
@@ -168,7 +171,13 @@ pub fn parse_serum_fxp_bytes(
     };
     voice.env1_decay = if is_pluck { 0.36 } else { 0.55 };
     voice.env1_sustain = if is_pluck { 0.08 } else { 0.85 };
-    voice.env1_release = if is_pad { 0.62 } else if is_bass { 0.30 } else { 0.40 };
+    voice.env1_release = if is_pad {
+        0.62
+    } else if is_bass {
+        0.30
+    } else {
+        0.40
+    };
 
     voice.env2_attack = 0.015;
     voice.env2_decay = if is_pluck { 0.25 } else { 0.48 };
@@ -225,7 +234,10 @@ pub fn parse_serum_fxp_bytes(
     let (room, distance) = if is_pad {
         (RoomKind::Hall, (0.38 + p_rev_hint * 0.32).clamp(0.28, 0.70))
     } else if is_bass {
-        (RoomKind::Close, (0.08 + p_rev_hint * 0.18).clamp(0.06, 0.28))
+        (
+            RoomKind::Close,
+            (0.08 + p_rev_hint * 0.18).clamp(0.06, 0.28),
+        )
     } else {
         (RoomKind::Wood, (0.14 + p_rev_hint * 0.28).clamp(0.10, 0.48))
     };
@@ -245,7 +257,13 @@ pub fn parse_serum_fxp_bytes(
         } else {
             EnvelopeMode::Hold
         },
-        time: if is_pad { 0.68 } else if is_pluck { 0.32 } else { 0.46 },
+        time: if is_pad {
+            0.68
+        } else if is_pluck {
+            0.32
+        } else {
+            0.46
+        },
         touch: 0.60,
         glide: if is_bass { 0.28 } else { 0.0 },
         gain: 0.82,
@@ -297,7 +315,8 @@ fn extract_fxp_wavetables(
                 let sb = base + i * 8 * 4;
                 for k in 0..8 {
                     let o = sb + k * 4;
-                    let s = f32::from_le_bytes([slice[o], slice[o + 1], slice[o + 2], slice[o + 3]]);
+                    let s =
+                        f32::from_le_bytes([slice[o], slice[o + 1], slice[o + 2], slice[o + 3]]);
                     if s.is_finite() {
                         acc += s.clamp(-4.0, 4.0);
                     }
@@ -332,7 +351,11 @@ fn extract_fxp_wavetables(
         );
         (wt_a, wt_b)
     } else {
-        let wt_a = build_wt(&part1[..total_frames * FRAME_BYTES], total_frames, wt_a_name);
+        let wt_a = build_wt(
+            &part1[..total_frames * FRAME_BYTES],
+            total_frames,
+            wt_a_name,
+        );
         (wt_a, None)
     }
 }
@@ -341,7 +364,11 @@ fn map_fxp_wt_kind(name: &str, context: &str, secondary: bool) -> WavetableKind 
     let low = format!("{} {}", name.to_lowercase(), context);
     if low.contains("vocal") || low.contains("formant") || low.contains("vox") {
         WavetableKind::VocalFormant
-    } else if low.contains("reese") || low.contains("growl") || low.contains("dirty") || low.contains("virus") {
+    } else if low.contains("reese")
+        || low.contains("growl")
+        || low.contains("dirty")
+        || low.contains("virus")
+    {
         WavetableKind::GrowlBass
     } else if low.contains("glass") || low.contains("digital") || low.contains("fm") {
         WavetableKind::DigitalGlass
@@ -413,7 +440,10 @@ fn find_zlib_header(data: &[u8]) -> Option<usize> {
     for i in 0..limit.saturating_sub(1) {
         let cmf = data[i];
         let flg = data[i + 1];
-        if (cmf & 0x0f) == 8 && (cmf >> 4) <= 7 && ((u16::from(cmf) * 256 + u16::from(flg)) % 31) == 0 {
+        if (cmf & 0x0f) == 8
+            && (cmf >> 4) <= 7
+            && ((u16::from(cmf) * 256 + u16::from(flg)) % 31) == 0
+        {
             return Some(i);
         }
     }
@@ -701,6 +731,9 @@ mod tests {
             count += 1;
         }
         assert!(count >= 15, "expected >= 15 .fxp files, got {count}");
-        assert!(with_wt >= 10, "expected >= 10 .fxp with decoded wavetables, got {with_wt}");
+        assert!(
+            with_wt >= 10,
+            "expected >= 10 .fxp with decoded wavetables, got {with_wt}"
+        );
     }
 }

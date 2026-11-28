@@ -14,6 +14,7 @@ pub(in crate::ui::views) fn paint_rows(
     highlight: bool,
     show_scale_keyboard: bool,
     scale: PitchScale,
+    active_key: Option<u8>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -106,6 +107,24 @@ pub(in crate::ui::views) fn paint_rows(
                 keys_width * if is_black(pitch) { 0.57 } else { 1.0 },
                 grid.row_height,
                 (ds.accent << 8) | 0x38,
+            );
+        }
+        if active_key == Some(pitch) {
+            rectangle(
+                window,
+                keys_left,
+                y,
+                keys_width * if is_black(pitch) { 0.57 } else { 1.0 },
+                grid.row_height,
+                (ds.cyan << 8) | 0xdd,
+            );
+            rectangle(
+                window,
+                grid.notes.left(),
+                y,
+                f32::from(grid.notes.size.width),
+                grid.row_height,
+                (ds.cyan << 8) | 0x1a,
             );
         }
     }

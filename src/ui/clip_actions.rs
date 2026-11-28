@@ -746,6 +746,11 @@ impl DawApp {
             {
                 self.delete_active_clip(DragKind::Audio)
             }
+            "r" if !mods.shift && !self.controller.enabled() => {
+                if !self.reverse_focused_audio_clip(cx) {
+                    return false;
+                }
+            }
             "escape" if self.timeline.cancel_midi_gesture() => {}
             "escape" if self.timeline.time_selection.is_some() || self.timeline.region_tool => {
                 self.timeline.time_selection = None;

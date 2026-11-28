@@ -230,6 +230,10 @@ pub(super) struct PianoRoll {
     pub inspector_tab: u8,
     pub chord_pad: chord::ChordPadState,
     pub chord_sequence: chord_sequence::ChordSequenceState,
+    pub arp: elevate::musical::arp::ArpSpec,
+    pub arp_drag_from: Option<usize>,
+    pub arp_drag_over: Option<usize>,
+    pub arp_source_backup: Option<(elevate::musical::clip::ClipId, Pattern)>,
     pub draw_length: elevate::musical::grid::NoteGrid,
     pub scale_root: u8,
     pub scale_minor: bool,
@@ -238,6 +242,10 @@ pub(super) struct PianoRoll {
     split_gesture: grid_actions::SplitGesture,
     pub grid: Rc<Cell<Grid>>,
     pub viewport: RollViewport,
+    /// Nota actualmente audicionada al pulsar el teclado lateral o una nota del Piano Roll.
+    pub audition_note: Option<u8>,
+    /// Si el usuario está arrastrando sobre las teclas del piano lateral (glissando).
+    pub keyboard_dragging: bool,
     pub hint: String,
     pub copied_notes: Vec<(elevate::musical::model::NoteEvent, bool)>,
 }
@@ -279,6 +287,10 @@ impl Default for PianoRoll {
             inspector_tab: 0,
             chord_pad: Default::default(),
             chord_sequence: Default::default(),
+            arp: Default::default(),
+            arp_drag_from: None,
+            arp_drag_over: None,
+            arp_source_backup: None,
             draw_length: elevate::musical::grid::NoteGrid::new(8).expect("rejilla 1/8"),
             scale_root: 0,
             scale_minor: true,
@@ -287,6 +299,8 @@ impl Default for PianoRoll {
             split_gesture: Default::default(),
             grid: Rc::default(),
             viewport: RollViewport::default(),
+            audition_note: None,
+            keyboard_dragging: false,
             hint: "Alt+1/2: rejilla · Alt+rueda / Shift+pellizco: subdividir · Ctrl+rueda: zoom"
                 .into(),
             copied_notes: Vec::new(),

@@ -77,6 +77,7 @@ impl DawApp {
         let meter = self.timeline.meter;
         let resolution = self.piano_roll.resolution;
         let viewport = self.piano_roll.viewport;
+        let audition_note = self.piano_roll.audition_note;
         div()
             .flex_1()
             .min_w_0()
@@ -112,7 +113,9 @@ impl DawApp {
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 this.cursor_fx.on_mouse_move(event.position);
                 if event.dragging() {
-                    if this.piano_roll.pitch_drag.is_some() {
+                    if this.piano_roll.keyboard_dragging {
+                        this.drag_roll_keyboard(event.position);
+                    } else if this.piano_roll.pitch_drag.is_some() {
                         this.drag_roll_pitch(event.position, event.modifiers.shift);
                     } else if this.piano_roll.lane_span.is_some() {
                         this.apply_lane_span_to(event.position, event.modifiers.shift);
@@ -133,7 +136,9 @@ impl DawApp {
                     }
                     cx.notify();
                 } else {
-                    if this.piano_roll.drag.is_some()
+                    if this.piano_roll.keyboard_dragging
+                        || this.piano_roll.audition_note.is_some()
+                        || this.piano_roll.drag.is_some()
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag
                         || this.piano_roll.lane_span.is_some()
@@ -190,6 +195,7 @@ impl DawApp {
                                         highlight,
                                         scale_keyboard,
                                         pitch_scale,
+                                        audition_note,
                                         window,
                                         cx,
                                     );
@@ -215,6 +221,7 @@ impl DawApp {
                                         preview,
                                         velocities,
                                         active_lane,
+                                        lane_contour,
                                         show_note_names,
                                         pitch_scale,
                                         pitch_mode,
@@ -288,17 +295,17 @@ impl DawApp {
                                 let header_label = format!("{} ▾", active_lane.short_label());
                                 rectangle(
                                     window,
-                                    bounds.left() + px(6.0),
+                                    bounds.left() + px(4.0),
                                     grid.velocity.top() + px(2.0),
-                                    84.0,
+                                    66.0,
                                     17.0,
                                     (ds.panel << 8) | 0xff,
                                 );
                                 rectangle(
                                     window,
-                                    bounds.left() + px(6.0),
+                                    bounds.left() + px(4.0),
                                     grid.velocity.top() + px(2.0),
-                                    84.0,
+                                    66.0,
                                     1.0,
                                     (ds.border << 8) | 0x90,
                                 );
@@ -306,25 +313,25 @@ impl DawApp {
                                     window,
                                     cx,
                                     &header_label,
-                                    point(bounds.left() + px(10.0), grid.velocity.top() + px(4.0)),
+                                    point(bounds.left() + px(7.0), grid.velocity.top() + px(4.0)),
                                     ds.text,
-                                    ds.font_size_xs - 1.0,
+                                    ds.font_size_xs - 1.5,
                                 );
                                 if active_lane.controller().is_none() {
                                     let contour_label = format!("∿ {}", lane_contour.label());
                                     rectangle(
                                         window,
-                                        bounds.left() + px(6.0),
+                                        bounds.left() + px(4.0),
                                         grid.velocity.top() + px(21.0),
-                                        84.0,
+                                        66.0,
                                         16.0,
                                         (ds.panel << 8) | 0xff,
                                     );
                                     rectangle(
                                         window,
-                                        bounds.left() + px(6.0),
+                                        bounds.left() + px(4.0),
                                         grid.velocity.top() + px(21.0),
-                                        84.0,
+                                        66.0,
                                         1.0,
                                         (ds.border << 8) | 0x90,
                                     );
@@ -333,11 +340,11 @@ impl DawApp {
                                         cx,
                                         &contour_label,
                                         point(
-                                            bounds.left() + px(10.0),
+                                            bounds.left() + px(7.0),
                                             grid.velocity.top() + px(23.0),
                                         ),
-                                        ds.cyan,
-                                        ds.font_size_xs - 1.0,
+                                        super::control_lane::lane_accent(&ds, active_lane),
+                                        ds.font_size_xs - 1.5,
                                     );
                                 }
                                 if active_lane.is_bipolar() {
@@ -363,9 +370,9 @@ impl DawApp {
                                         window,
                                         cx,
                                         text,
-                                        point(grid.notes.left() - px(28.0), y - px(4.0)),
+                                        point(grid.notes.left() - px(22.0), y - px(4.0)),
                                         ds.muted,
-                                        8.5,
+                                        8.0,
                                     );
                                 }
                             }
@@ -489,6 +496,7 @@ fn paint_notes(
     preview: Option<&NotePreview>,
     velocities: bool,
     active_lane: crate::ui::piano_roll::RollLane,
+    lane_contour: crate::ui::piano_roll::ContourShape,
     show_note_names: bool,
     pitch_scale: PitchScale,
     pitch_mode: bool,
@@ -546,16 +554,45 @@ fn paint_notes(
         };
         window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
             if pitch_mode {
-                let active = selected == Some(note.id);
-                let color = if clip.muted_notes.contains(&note.id) {
+                let active = selected == Some(note.id) || selected_notes.contains(&note.id);
+                let note_color = if clip.muted_notes.contains(&note.id) {
                     ds.muted
                 } else {
                     [ds.cyan, ds.warning, ds.accent, ds.pink][usize::from(note.pitch) % 4]
                 };
+                // Mantener visible el cuerpo translúcido de la nota (estilo Ableton 12 MPE)
+                // para conservar siempre la referencia de duración y altura base.
+                if bounds.right() >= grid.notes.left()
+                    && bounds.left() <= grid.notes.right()
+                    && bounds.bottom() >= grid.notes.top()
+                    && bounds.top() <= grid.notes.bottom()
+                {
+                    let fill_alpha = if active { 0x38 } else { 0x1e };
+                    let border_alpha = if active { 0xc8 } else { 0x5c };
+                    window.paint_quad(
+                        fill(bounds, rgba((note_color << 8) | fill_alpha)).corner_radii(px(3.0)),
+                    );
+                    rectangle(
+                        window,
+                        bounds.left(),
+                        bounds.top(),
+                        f32::from(bounds.size.width),
+                        1.0,
+                        (note_color << 8) | border_alpha,
+                    );
+                    rectangle(
+                        window,
+                        bounds.left(),
+                        bounds.bottom() - px(1.0),
+                        f32::from(bounds.size.width),
+                        1.0,
+                        (note_color << 8) | border_alpha,
+                    );
+                }
                 let curve = pitch_preview
                     .filter(|(id, _)| *id == note.id)
                     .map_or(&note.pitch_curve, |(_, curve)| curve);
-                paint_pitch_curve(*grid, note, curve, color, active, window, cx);
+                paint_pitch_curve(*grid, note, curve, note_color, active, window, cx);
                 return;
             }
             if bounds.right() >= grid.notes.left()
@@ -587,6 +624,13 @@ fn paint_notes(
             );
         }
         if velocities && active_lane.controller().is_none() {
+            let is_selected = selected == Some(note.id) || selected_notes.contains(&note.id);
+            let lane_color = if clip.muted_notes.contains(&note.id) {
+                ds.muted
+            } else {
+                super::control_lane::lane_accent(ds, active_lane)
+            };
+            let is_contour_mode = lane_contour != crate::ui::piano_roll::ContourShape::StemsOnly;
             window.with_content_mask(
                 Some(ContentMask {
                     bounds: grid.velocity,
@@ -594,7 +638,27 @@ fn paint_notes(
                 |window| {
                     let max_h = (f32::from(grid.velocity.size.height) - 16.0).max(0.0);
                     let frac = active_lane.note_fraction(note);
-                    if active_lane.is_bipolar() {
+                    if is_contour_mode {
+                        // En modo Curva/Lineal/Onda: solo una guía vertical fina y sutil
+                        // para que la curva continua y los nodos redondos se lean sin ruido.
+                        let base_y = if active_lane.is_bipolar() {
+                            grid.velocity.bottom() - px(0.5 * max_h)
+                        } else {
+                            grid.velocity.bottom()
+                        };
+                        let head_y = grid.velocity.bottom() - px(frac * max_h);
+                        let top = base_y.min(head_y);
+                        let h = f32::from((base_y - head_y).abs()).max(1.0);
+                        let guide_alpha = if is_selected { 0x66 } else { 0x2c };
+                        rectangle(
+                            window,
+                            x + px(7.0),
+                            top,
+                            1.5,
+                            h,
+                            (lane_color << 8) | guide_alpha,
+                        );
+                    } else if active_lane.is_bipolar() {
                         let center_y = grid.velocity.bottom() - px(0.5 * max_h);
                         let delta = (frac - 0.5) * max_h;
                         let (stem_y, stem_h) = if delta >= 0.0 {
@@ -602,28 +666,36 @@ fn paint_notes(
                         } else {
                             (center_y, (-delta).max(1.0))
                         };
+                        let alpha = if is_selected { 0xff } else { 0x99 };
                         rectangle(
                             window,
-                            x + px(5.0),
+                            x + px(5.5),
                             stem_y,
-                            5.0,
+                            4.0,
                             stem_h,
-                            (color << 8) | 0xff,
+                            (lane_color << 8) | alpha,
                         );
-                        rectangle(
-                            window,
-                            x + px(5.0),
-                            if delta >= 0.0 {
-                                stem_y
-                            } else {
-                                stem_y + px(stem_h - 1.0)
-                            },
-                            5.0,
-                            1.0,
-                            0xffffff80,
+                        let tip_y = if delta >= 0.0 {
+                            stem_y
+                        } else {
+                            stem_y + px(stem_h)
+                        };
+                        let r = px(3.0);
+                        window.paint_quad(
+                            fill(
+                                Bounds::new(
+                                    point(x + px(7.5) - r, tip_y - r),
+                                    size(r * 2.0, r * 2.0),
+                                ),
+                                rgba((lane_color << 8) | alpha),
+                            )
+                            .corner_radii(r),
                         );
                     } else {
-                        super::control_lane::paint_velocity_stem(grid, x, frac, color, window);
+                        let alpha = if is_selected { 0xff } else { 0x99 };
+                        super::control_lane::paint_velocity_stem(
+                            grid, x, frac, lane_color, alpha, window,
+                        );
                     }
                 },
             );

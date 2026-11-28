@@ -1032,6 +1032,9 @@ impl DawApp {
             })
             .count();
 
+        let query_raw = self.synth_ui.preset_query.clone();
+        let query_low = query_raw.trim().to_ascii_lowercase();
+        let search_focused = self.synth_ui.preset_search_focused;
         let source_tabs = div()
             .flex_shrink_0()
             .px_2()
@@ -1065,16 +1068,100 @@ impl DawApp {
                         cx.listener(move |this, _, _, cx| {
                             this.synth_ui.preset_source = src;
                             this.synth_ui.preset_category = PresetCategory::All;
+                            this.synth_ui.preset_scroll.scroll_to_item(0);
                             cx.stop_propagation();
                             cx.notify();
                         }),
                     )
             }));
 
+        let search_bar = div()
+            .flex_shrink_0()
+            .px_2()
+            .py(px(5.))
+            .bg(rgb(ds.bg))
+            .border_b_1()
+            .border_color(rgb(ds.border))
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("synth-preset-search-box")
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(24.))
+                    .px_2()
+                    .rounded(px(ds.radius_sm))
+                    .bg(rgb(ds.panel_dark))
+                    .border_1()
+                    .border_color(rgb(if search_focused { ds.cyan } else { ds.border }))
+                    .cursor_text()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.synth_ui.preset_search_focused = true;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(10.5))
+                            .text_color(rgb(if query_raw.is_empty() {
+                                ds.muted
+                            } else {
+                                ds.text
+                            }))
+                            .truncate()
+                            .child(if query_raw.is_empty() {
+                                if search_focused {
+                                    "Escribe para filtrar presets o bancos… |".to_owned()
+                                } else {
+                                    "🔍 Buscar preset o banco (↑/↓ navegar · Esc cerrar)".to_owned()
+                                }
+                            } else if search_focused {
+                                format!("{query_raw}|")
+                            } else {
+                                query_raw.clone()
+                            }),
+                    )
+                    .when(!query_raw.is_empty(), |box_el| {
+                        box_el.child(
+                            div()
+                                .id("synth-preset-search-clear")
+                                .px(px(4.))
+                                .text_size(px(10.))
+                                .text_color(rgb(ds.muted))
+                                .cursor_pointer()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.synth_ui.preset_query.clear();
+                                        this.synth_ui.preset_scroll.scroll_to_item(0);
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("✕"),
+                        )
+                    }),
+            );
+
         let show_categories = active_src != PresetSource::Components;
         let categories_col = div()
+            .id("synth-menu-categories")
             .w(px(124.))
             .flex_shrink_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.synth_ui.category_scroll)
             .p_2()
             .border_r_1()
             .border_color(rgb(ds.border))
@@ -1105,6 +1192,8 @@ impl DawApp {
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
                             this.synth_ui.preset_category = cat;
+                            this.synth_ui.preset_search_focused = false;
+                            this.synth_ui.preset_scroll.scroll_to_item(0);
                             cx.stop_propagation();
                             cx.notify();
                         }),
@@ -1135,6 +1224,7 @@ impl DawApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.synth_ui.preset_scroll)
                     .p_2()
                     .flex()
                     .flex_col()
@@ -1226,6 +1316,12 @@ impl DawApp {
                     if !active_cat.matches(&p.name, &p.category) {
                         continue;
                     }
+                    if !query_low.is_empty()
+                        && !p.name.to_ascii_lowercase().contains(&query_low)
+                        && !p.category.to_ascii_lowercase().contains(&query_low)
+                    {
+                        continue;
+                    }
                     let is_cur = p.name.eq_ignore_ascii_case(&active_name);
                     let name = p.name.clone();
                     let cat_lbl = p.category.clone();
@@ -1295,6 +1391,7 @@ impl DawApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.synth_ui.preset_scroll)
                     .p_2()
                     .flex()
                     .flex_col()
@@ -1309,11 +1406,9 @@ impl DawApp {
                     "vital"
                 };
                 let mut rows: Vec<gpui::AnyElement> = Vec::new();
-                let mut shown = 0usize;
+                let mut total_matches = 0usize;
+                let max_show = if query_low.is_empty() { 300 } else { 500 };
                 for (vidx, entry) in self.synth_ui.vital_library.iter().enumerate() {
-                    if shown >= 200 {
-                        break;
-                    }
                     let ext_ok = entry
                         .path
                         .extension()
@@ -1322,7 +1417,16 @@ impl DawApp {
                     if !ext_ok || !active_cat.matches(&entry.name, &entry.pack) {
                         continue;
                     }
-                    shown += 1;
+                    if !query_low.is_empty()
+                        && !entry.name.to_ascii_lowercase().contains(&query_low)
+                        && !entry.pack.to_ascii_lowercase().contains(&query_low)
+                    {
+                        continue;
+                    }
+                    total_matches += 1;
+                    if rows.len() >= max_show {
+                        continue;
+                    }
                     let is_cur = self.synth_ui.vital_index == Some(vidx);
                     let path = entry.path.clone();
                     let name = entry.name.clone();
@@ -1346,6 +1450,7 @@ impl DawApp {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     this.synth_ui.vital_index = Some(vidx);
+                                    this.synth_ui.preset_search_focused = false;
                                     this.import_vital_path(path.clone());
                                     cx.stop_propagation();
                                     cx.notify();
@@ -1372,12 +1477,28 @@ impl DawApp {
                             .into_any_element(),
                     );
                 }
+                if total_matches > rows.len() {
+                    rows.push(
+                        div()
+                            .px_2()
+                            .py(px(4.))
+                            .text_size(px(9.5))
+                            .text_color(rgb(ds.muted))
+                            .child(format!(
+                                "Mostrando {} de {total_matches} · escribe en el buscador para filtrar más",
+                                rows.len()
+                            ))
+                            .into_any_element(),
+                    );
+                }
                 if rows.is_empty() {
                     rows.push(
                         div()
                             .p_3()
                             .text_color(rgb(ds.muted))
-                            .child("Sin presets en esta categoría · usa «Importar…» para añadir bancos")
+                            .child(
+                                "Sin presets con ese filtro · borra la búsqueda o usa «Importar…»",
+                            )
                             .into_any_element(),
                     );
                 }
@@ -1386,6 +1507,7 @@ impl DawApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.synth_ui.preset_scroll)
                     .p_2()
                     .flex()
                     .flex_col()
@@ -1395,16 +1517,17 @@ impl DawApp {
             }
         };
 
-        // Overlay posicionado absolutamente: nunca empuja ni altera el layout subyacente.
+        // Overlay posicionado absolutamente: captura clic y scroll para nunca mover el fondo.
         div()
             .id("synth-preset-overlay")
+            .occlude()
             .absolute()
             .top(px(40.))
             .left(px(12.))
-            .w(px(620.))
+            .w(px(640.))
             .max_w(gpui::relative(0.94))
-            .h(px(360.))
-            .max_h(gpui::relative(0.85))
+            .h(px(380.))
+            .max_h(gpui::relative(0.86))
             .rounded(px(ds.radius_md))
             .bg(rgb(ds.bg))
             .border_1()
@@ -1412,10 +1535,13 @@ impl DawApp {
             .flex()
             .flex_col()
             .overflow_hidden()
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|_, _, _, cx| {
+                cx.listener(|this, _, _, cx| {
+                    this.synth_ui.preset_search_focused = false;
                     cx.stop_propagation();
+                    cx.notify();
                 }),
             )
             .child(
@@ -1443,6 +1569,7 @@ impl DawApp {
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {
                                     this.synth_ui.preset_menu_open = false;
+                                    this.synth_ui.preset_search_focused = false;
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -1450,6 +1577,7 @@ impl DawApp {
                     ),
             )
             .child(source_tabs)
+            .child(search_bar)
             .child(
                 div()
                     .flex_1()

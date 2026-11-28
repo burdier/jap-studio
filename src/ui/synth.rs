@@ -18,7 +18,7 @@ use elevate::{
         track::{TrackEdit, TrackKind},
     },
 };
-use gpui::{Bounds, Context, PathPromptOptions, Pixels, Point, Task};
+use gpui::{Bounds, Context, PathPromptOptions, Pixels, Point, ScrollHandle, Task};
 use std::{cell::Cell, path::PathBuf, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -183,6 +183,10 @@ pub(super) struct SynthUi {
     pub preset_menu_open: bool,
     pub preset_source: PresetSource,
     pub preset_category: PresetCategory,
+    pub preset_query: String,
+    pub preset_search_focused: bool,
+    pub preset_scroll: ScrollHandle,
+    pub category_scroll: ScrollHandle,
     /// Arrastre vertical de deslizador/perilla (`u16` del espacio `param::*`).
     pub knob_drag: Option<SynthKnobDrag>,
     /// Arrastre activo sobre el mapa XY (Espacio × Tono).
@@ -240,7 +244,9 @@ impl SynthUi {
             for w in &mut self.scope_wave {
                 *w *= 0.82;
             }
-            if self.transient_peak > 0.001 || self.transient_trail.last().copied().unwrap_or(0.0) > 0.002 {
+            if self.transient_peak > 0.001
+                || self.transient_trail.last().copied().unwrap_or(0.0) > 0.002
+            {
                 self.transient_trail.remove(0);
                 self.transient_trail.push(self.meter_l.max(self.meter_r));
             }
@@ -356,9 +362,8 @@ fn load_user_presets() -> Vec<SynthPresetEntry> {
                 .map(|v| (v as f32).clamp(0.0, 1.0))
                 .unwrap_or(d)
         };
-        let engine = SynthEngineKind::from_u8(
-            val.get("engine").and_then(|v| v.as_u64()).unwrap_or(1) as u8,
-        );
+        let engine =
+            SynthEngineKind::from_u8(val.get("engine").and_then(|v| v.as_u64()).unwrap_or(1) as u8);
         let room = RoomKind::from_u8(val.get("room").and_then(|v| v.as_u64()).unwrap_or(1) as u8);
         let mode =
             EnvelopeMode::from_u8(val.get("mode").and_then(|v| v.as_u64()).unwrap_or(1) as u8);
@@ -872,6 +877,18 @@ impl DawApp {
 
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
+        // Si estamos usando un banco externo (.vital / .fxp), ◀ ▶ navega dentro del mismo banco/filtro.
+        if self.synth_ui.vital_index.is_some()
+            || matches!(
+                self.synth_ui.preset_source,
+                PresetSource::ExternalVital | PresetSource::SerumFxp
+            )
+        {
+            if !self.synth_ui.vital_library.is_empty() {
+                self.step_vital_preset(delta);
+                return;
+            }
+        }
         let presets = self.synth_ui.all_presets();
         if presets.is_empty() {
             return;
@@ -916,22 +933,60 @@ impl DawApp {
 
     pub(in crate::ui) fn step_vital_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
-        let len = self.synth_ui.vital_library.len();
-        if len == 0 {
+        let want_ext = if self.synth_ui.preset_source == PresetSource::SerumFxp {
+            Some("fxp")
+        } else if self.synth_ui.preset_source == PresetSource::ExternalVital {
+            Some("vital")
+        } else {
+            None
+        };
+        let cat = self.synth_ui.preset_category;
+        let q = self.synth_ui.preset_query.trim().to_ascii_lowercase();
+        let filtered: Vec<usize> = self
+            .synth_ui
+            .vital_library
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| {
+                let ext_ok = want_ext.is_none_or(|ext| {
+                    e.path
+                        .extension()
+                        .and_then(|x| x.to_str())
+                        .is_some_and(|x| x.eq_ignore_ascii_case(ext))
+                });
+                let cat_ok = cat.matches(&e.name, &e.pack);
+                let q_ok = q.is_empty()
+                    || e.name.to_ascii_lowercase().contains(&q)
+                    || e.pack.to_ascii_lowercase().contains(&q);
+                ext_ok && cat_ok && q_ok
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let indices = if filtered.is_empty() {
+            (0..self.synth_ui.vital_library.len()).collect::<Vec<_>>()
+        } else {
+            filtered
+        };
+        if indices.is_empty() {
             self.status_message =
                 "No se encontraron presets .vital en librería · usa «Importar .vital»".into();
             return;
         }
-        let next = match self.synth_ui.vital_index {
-            Some(cur) => (cur as isize + delta).rem_euclid(len as isize) as usize,
+        let pos = self
+            .synth_ui
+            .vital_index
+            .and_then(|cur| indices.iter().position(|&i| i == cur));
+        let next_pos = match pos {
+            Some(p) => (p as isize + delta).rem_euclid(indices.len() as isize) as usize,
             None => {
                 if delta < 0 {
-                    len - 1
+                    indices.len() - 1
                 } else {
                     0
                 }
             }
         };
+        let next = indices[next_pos];
         let entry = self.synth_ui.vital_library[next].clone();
         self.synth_ui.vital_index = Some(next);
         self.import_vital_path(entry.path);
@@ -993,8 +1048,7 @@ impl DawApp {
                     );
                 }
                 Ok(_) => {
-                    self.status_message =
-                        "El archivo .vitalbank no contenía presets .vital".into();
+                    self.status_message = "El archivo .vitalbank no contenía presets .vital".into();
                 }
                 Err(e) => self.status_message = format!("Importar .vitalbank: {e}"),
             }
@@ -1022,7 +1076,11 @@ impl DawApp {
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message = format!(
                     "Vital · {} ({}) · {} mod(s) · {} WT real(es) ({})",
-                    summary.name, summary.style, summary.mapped_mods, summary.decoded_wts, summary.osc_a_wt
+                    summary.name,
+                    summary.style,
+                    summary.mapped_mods,
+                    summary.decoded_wts,
+                    summary.osc_a_wt
                 );
             }
             Err(e) => self.status_message = format!("Importar .vital: {e}"),
