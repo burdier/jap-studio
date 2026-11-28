@@ -369,6 +369,17 @@ impl Timeline {
                                     cx,
                                 );
                             }
+                            if !floating {
+                                super::fades::paint_crossfades(
+                                    clip.iter().chain(&other_audio_clips),
+                                    bpm,
+                                    viewport,
+                                    bounds,
+                                    clip_layout,
+                                    &design,
+                                    window,
+                                );
+                            }
                             for item in other_midi_clips
                                 .iter()
                                 .filter(|item| dragged_rows.contains(&item.track) == floating)

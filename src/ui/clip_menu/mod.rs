@@ -25,6 +25,8 @@ pub(super) enum ClipAction {
     AudioToMidi,
     SendToSampler,
     ReverseChords,
+    ToggleCrossfade,
+    ClearFades,
     Duplicate,
     Copy,
     Cut,

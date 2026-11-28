@@ -175,6 +175,11 @@ pub(super) fn paint(
             } else {
                 design.text
             };
+            let has_active_fade = clip.processing.edit.fades.iter().any(|f| f.active());
+            let source_us_at = |x: f64| {
+                let rel_s = (viewport.beat_at(x) - clip.start_beat) / (bpm / 60.0);
+                (clip.trim_start + rel_s) * 1e6
+            };
             if !clip.props.looped && frames_per_pixel <= 2.0 {
                 let first = (frame_at(left).floor() as usize).max(clip_first);
                 let last = (frame_at(right).ceil() as usize)
@@ -185,13 +190,16 @@ pub(super) fn paint(
                     for channel in [1, 0] {
                         let mut path = PathBuilder::stroke(px(1.1));
                         for (i, frame) in frames.iter().enumerate() {
+                            let sx = x_first + i as f64 / frames_per_pixel;
+                            let fg = if has_active_fade {
+                                super::fades::gain_at_us(clip, source_us_at(sx))
+                            } else {
+                                1.0
+                            };
                             let y = center_y
-                                - (frame[channel] * norm_scale * amplitude)
+                                - (frame[channel] * fg * norm_scale * amplitude)
                                     .clamp(-half_wave, half_wave);
-                            let p = point(
-                                bounds.left() + px((x_first + i as f64 / frames_per_pixel) as f32),
-                                px(y),
-                            );
+                            let p = point(bounds.left() + px(sx as f32), px(y));
                             if i == 0 {
                                 path.move_to(p);
                             } else {
@@ -258,16 +266,21 @@ pub(super) fn paint(
                         sum_pos += hi.abs();
                     }
                     let count = slice.len() as f32;
-                    let hi_peak = ((max_v * norm_scale).clamp(0.0, 1.0).powf(0.85) * amplitude)
-                        .min(half_wave);
-                    let lo_peak = ((min_v.abs() * norm_scale).clamp(0.0, 1.0).powf(0.85)
-                        * amplitude)
+                    let fg = if has_active_fade {
+                        super::fades::gain_at_us(clip, source_us_at(column as f64 + 1.0))
+                    } else {
+                        1.0
+                    };
+                    let eff_amp = amplitude * fg;
+                    let hi_peak =
+                        ((max_v * norm_scale).clamp(0.0, 1.0).powf(0.85) * eff_amp).min(half_wave);
+                    let lo_peak = ((min_v.abs() * norm_scale).clamp(0.0, 1.0).powf(0.85) * eff_amp)
                         .min(half_wave);
                     let hi_rms = (((sum_pos / count) * norm_scale).clamp(0.0, 1.0).powf(0.85)
-                        * amplitude)
+                        * eff_amp)
                         .min(half_wave);
                     let lo_rms = (((sum_neg / count) * norm_scale).clamp(0.0, 1.0).powf(0.85)
-                        * amplitude)
+                        * eff_amp)
                         .min(half_wave);
 
                     let x_pos = bounds.left() + px(column as f32);
@@ -321,8 +334,18 @@ pub(super) fn paint(
                 }
             }
 
-            if show_fades && !clip.props.locked {
-                super::fades::paint(clip, bpm, viewport, bounds, layout, design, window);
+            let show_handles = show_fades && !clip.props.locked;
+            if has_active_fade || show_handles {
+                super::fades::paint(
+                    clip,
+                    bpm,
+                    show_handles,
+                    viewport,
+                    bounds,
+                    layout,
+                    design,
+                    window,
+                );
             }
             let mut name = clip.name.replace(['\n', '\r'], " ");
             if clip.props.gain_db.abs() >= 0.1 {

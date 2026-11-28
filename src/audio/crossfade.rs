@@ -188,3 +188,87 @@ pub(crate) fn prepare<'a>(
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::AudioFile;
+    use elevate::musical::{
+        clip::ClipProps,
+        sample_edit::{ClipFade, Crossfade},
+    };
+    use std::sync::Arc;
+
+    fn make_clip(id_seed: u64, start_beat: f64, trim_start: f64, secs: f64) -> AudioClip {
+        let rate = 1000u32;
+        let frames = vec![[1.0_f32, 1.0_f32]; ((trim_start + secs + 1.0) * 1000.0) as usize];
+        AudioClip {
+            id: ClipId::restore(id_seed).unwrap(),
+            file: Arc::new(AudioFile {
+                name: format!("c{id_seed}"),
+                source_path: None,
+                sample_rate: rate,
+                frames,
+                peaks: vec![],
+                max_peak: 1.0,
+            }),
+            source_path_override: None,
+            name: format!("c{id_seed}"),
+            track: 0,
+            start_beat,
+            trim_start,
+            trim_len: Some(secs),
+            props: ClipProps::default(),
+            processing: Default::default(),
+        }
+    }
+
+    #[test]
+    fn edge_fade_in_and_out_attenuate_trimmed_clip_accurately() {
+        // 120 BPM => 1 beat = 0.5 s = 500 frames @ 1000 Hz.
+        // Clip empieza en beat 2 (frame 1000), trim_start = 0.25 s (250_000 us), dura 1.0 s (1000 frames).
+        let mut clip = make_clip(10, 2.0, 0.25, 1.0);
+        clip.processing.edit.fades = [
+            ClipFade {
+                start_us: 250_000,
+                end_us: 450_000, // 200 ms fade in
+                bend: 0,
+            },
+            ClipFade {
+                start_us: 1_050_000,
+                end_us: 1_250_000, // 200 ms fade out
+                bend: 0,
+            },
+        ];
+        let map = prepare([&clip].into_iter(), 1000, 120.0);
+        let ramps = &map[&clip.id];
+        assert_eq!(ramps.len(), 2);
+        let gain_at = |frame: u64| ramps.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
+        assert!(gain_at(1000) < 0.01, "inicio debe partir de 0");
+        assert!((gain_at(1100) - 0.5).abs() < 0.02, "mitad de fade in ~0.5");
+        assert!((gain_at(1500) - 1.0).abs() < 0.001, "cuerpo sin atenuación");
+        assert!((gain_at(1900) - 0.5).abs() < 0.02, "mitad de fade out ~0.5");
+        assert!(gain_at(1999) < 0.01, "final debe llegar a 0");
+    }
+
+    #[test]
+    fn crossfade_ramps_sum_to_unity_across_overlap() {
+        let a = make_clip(1, 0.0, 0.0, 2.0); // frames 0..2000
+        let mut b = make_clip(2, 2.0, 0.0, 2.0); // frames 1000..3000 (overlap 1000..2000)
+        b.processing.edit.crossfade = Some(Crossfade {
+            from: a.id,
+            center: 50,
+        });
+        let map = prepare([&a, &b].into_iter(), 1000, 120.0);
+        let ra = &map[&a.id];
+        let rb = &map[&b.id];
+        for frame in [1000_u64, 1250, 1500, 1750, 1999] {
+            let ga = ra.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
+            let gb = rb.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
+            assert!(
+                (ga + gb - 1.0).abs() < 0.02,
+                "en frame {frame}: ga={ga}, gb={gb} deben sumar 1.0"
+            );
+        }
+    }
+}

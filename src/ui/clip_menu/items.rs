@@ -95,6 +95,36 @@ impl DawApp {
                     })
                     .flatten();
                 if kind == DragKind::Audio {
+                    if let Some(active_audio) = self.timeline.clip.as_ref() {
+                        if let Some((_, linked)) =
+                            self.timeline.overlapping_audio_partner(active_audio.id)
+                        {
+                            items.push(
+                                MenuItem::new(
+                                    if linked {
+                                        "Quitar cruce (Crossfade)"
+                                    } else {
+                                        "Crear cruce (Crossfade)"
+                                    },
+                                    A::ToggleCrossfade,
+                                )
+                                .checked(linked)
+                                .enabled(!props.locked),
+                            );
+                        }
+                        if active_audio
+                            .processing
+                            .edit
+                            .fades
+                            .iter()
+                            .any(|f| f.active())
+                        {
+                            items.push(
+                                MenuItem::new("Quitar Fade In / Out", A::ClearFades)
+                                    .enabled(!props.locked),
+                            );
+                        }
+                    }
                     items.push(
                         MenuItem::new("Audio → MIDI (Polifónico)", A::AudioToMidi)
                             .enabled(self.audio_to_midi_task.is_none()),

@@ -130,9 +130,34 @@ impl Timeline {
             }
             DragKind::Audio => {
                 let clip = self.clip.as_mut()?;
+                let new_trim_start = trim / beats_per_second;
+                let new_len_secs = len / beats_per_second;
                 clip.start_beat = start;
-                clip.trim_start = trim / beats_per_second;
-                clip.trim_len = Some(len / beats_per_second);
+                clip.trim_start = new_trim_start;
+                clip.trim_len = Some(new_len_secs);
+                let origin_us = (new_trim_start * 1e6).round() as i64;
+                let end_us = ((new_trim_start + new_len_secs) * 1e6).round() as i64;
+                let [mut fade_in, mut fade_out] = clip.processing.edit.fades;
+                if fade_in.active() {
+                    let dur = fade_in.end_us - fade_in.start_us;
+                    fade_in.start_us = origin_us;
+                    fade_in.end_us = (origin_us + dur).min(end_us);
+                    if fade_in.end_us <= fade_in.start_us {
+                        fade_in = Default::default();
+                    }
+                }
+                if fade_out.active() {
+                    let dur = fade_out.end_us - fade_out.start_us;
+                    fade_out.end_us = end_us;
+                    fade_out.start_us = (end_us - dur).max(origin_us);
+                    if fade_in.active() && fade_out.start_us < fade_in.end_us {
+                        fade_out.start_us = fade_in.end_us;
+                    }
+                    if fade_out.end_us <= fade_out.start_us {
+                        fade_out = Default::default();
+                    }
+                }
+                clip.processing.edit.fades = [fade_in, fade_out];
                 Some(clip.track)
             }
         }

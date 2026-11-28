@@ -157,6 +157,8 @@ impl DawApp {
                 self.show_selected_editor(kind);
                 self.analyze_chords(cx);
             }
+            A::ToggleCrossfade => self.toggle_active_clip_crossfade(),
+            A::ClearFades => self.clear_active_clip_fades(),
             A::EditMidi => {
                 if kind == crate::ui::timeline::DragKind::Midi {
                     self.open_piano_roll();
@@ -193,8 +195,8 @@ impl DawApp {
             A::Materialize => self.materialize_midi_selection(),
             A::Split => self.split_arrangement_clip(kind, beat),
             A::RestoreTrim => {
-                self.stop_audio();
                 self.timeline.restore_clip_trim(kind);
+                self.publish_clip_edit();
             }
             A::Mute => self.toggle_clip_mute(kind),
             A::Loop => self.toggle_clip_loop(kind),
@@ -208,16 +210,11 @@ impl DawApp {
                 }
             }
             A::Gain(delta) => {
-                if kind == crate::ui::timeline::DragKind::Midi {
-                    self.stop_audio();
-                }
                 if let Some(props) = self.active_clip_props_mut(kind) {
                     props.gain_db =
                         delta.map_or(0.0, |delta| (props.gain_db + delta).clamp(-24.0, 12.0));
                 }
-                if kind == crate::ui::timeline::DragKind::Audio {
-                    self.publish_clip_edit();
-                }
+                self.publish_clip_edit();
                 return;
             }
             A::Move(delta) => self.move_active_clip_track(kind, delta),

@@ -61,25 +61,44 @@ impl Geometry {
         let last = self.x(fade.end_us as f64);
         let right = self.left + self.width;
         let visible = fade.active() && first < right && last > self.left;
+        let inset = 8.0_f64.min(self.width * 0.25);
         let end = if visible {
             if side == 0 { last } else { first }
         } else if side == 0 {
-            self.left
+            self.left + inset
         } else {
-            right
+            right - inset
         };
         let mid = (first + last) * 0.5;
         [
             Some((end.clamp(self.left + 4., right - 4.) as f32, self.top)),
-            (visible && last - first >= 12. && mid >= self.left && mid <= right)
+            (visible && last - first >= 14. && mid >= self.left && mid <= right)
                 .then(|| (mid as f32, self.y(ClipFade::curve(0.5, fade.tension())))),
         ]
     }
 }
 
+/// Ganancia efectiva de Fade In/Out para un instante `source_us` de la fuente del clip.
+pub(super) fn gain_at_us(clip: &AudioClip, source_us: f64) -> f32 {
+    let mut gain = 1.0_f32;
+    for (side, fade) in clip.processing.edit.fades.into_iter().enumerate() {
+        if !fade.active() {
+            continue;
+        }
+        let span = (fade.end_us - fade.start_us) as f64;
+        if span <= 0.0 {
+            continue;
+        }
+        let t = ((source_us - fade.start_us as f64) / span) as f32;
+        gain *= ClipFade::curve(if side == 1 { 1. - t } else { t }, fade.tension());
+    }
+    gain
+}
+
 pub(super) fn paint(
     clip: &AudioClip,
     bpm: f64,
+    show_handles: bool,
     vp: Viewport,
     bounds: Bounds<Pixels>,
     layout: &TrackLayout,
@@ -116,32 +135,152 @@ pub(super) fn paint(
                 &CurvePath {
                     points,
                     color: ds.accent,
-                    stroke_px: 1.7,
-                    fill_alpha: 0x1c,
+                    stroke_px: if show_handles { 2.0 } else { 1.5 },
+                    fill_alpha: if show_handles { 0x2a } else { 0x1e },
                 },
                 0.,
                 window,
             );
         }
-        for (i, handle) in g.handles(fade, side).into_iter().enumerate() {
-            if let Some((x, y)) = handle {
-                for (r, color) in [
-                    (4.5, ds.panel_dark),
-                    (2.8, if i == 0 { ds.accent } else { ds.cyan }),
-                ] {
-                    window.paint_quad(
-                        fill(
-                            Bounds::new(point(px(x - r), px(y - r)), size(px(2. * r), px(2. * r))),
-                            rgb(color),
-                        )
-                        .corner_radii(px(if i == 1 { r } else { 1. })),
-                    );
+        if show_handles {
+            for (i, handle) in g.handles(fade, side).into_iter().enumerate() {
+                if let Some((x, y)) = handle {
+                    for (r, color) in [
+                        (5.2, ds.panel_dark),
+                        (3.3, if i == 0 { ds.accent } else { ds.cyan }),
+                    ] {
+                        window.paint_quad(
+                            fill(
+                                Bounds::new(
+                                    point(px(x - r), px(y - r)),
+                                    size(px(2. * r), px(2. * r)),
+                                ),
+                                rgb(color),
+                            )
+                            .corner_radii(px(if i == 1 {
+                                r
+                            } else {
+                                1.5
+                            })),
+                        );
+                    }
                 }
             }
         }
     }
 }
+
+/// Dibuja las curvas X de los crossfades activos sobre el tramo solapado en la pista.
+pub(super) fn paint_crossfades<'a>(
+    clips: impl Iterator<Item = &'a AudioClip> + Clone,
+    bpm: f64,
+    vp: Viewport,
+    bounds: Bounds<Pixels>,
+    layout: &TrackLayout,
+    ds: &DesignSystem,
+    window: &mut Window,
+) {
+    for to in clips.clone().filter(|c| !c.props.muted) {
+        let Some(link) = to.processing.edit.crossfade else {
+            continue;
+        };
+        for from in clips.clone().filter(|c| {
+            !c.props.muted
+                && c.track == to.track
+                && c.id != to.id
+                && c.crossfade_root() == link.from
+        }) {
+            let start_beat = from.start_beat.max(to.start_beat);
+            let end_beat = from.end_beat(bpm).min(to.end_beat(bpm));
+            if start_beat >= end_beat {
+                continue;
+            }
+            let x0 = (f64::from(bounds.left()) + vp.x_at(start_beat)).max(f64::from(bounds.left()));
+            let x1 = (f64::from(bounds.left()) + vp.x_at(end_beat)).min(f64::from(bounds.right()));
+            if x1 - x0 < 4.0 {
+                continue;
+            }
+            let Some(row_to) = layout.clip_row(to.track, to.id) else {
+                continue;
+            };
+            let Some(row_from) = layout.clip_row(from.track, from.id) else {
+                continue;
+            };
+            let inset = clip_frame::title_height(ds) + 4.0;
+            let top = f32::from(bounds.top()) + row_from.top.min(row_to.top) + inset;
+            let bottom = f32::from(bounds.top())
+                + (row_from.top + row_from.height).max(row_to.top + row_to.height)
+                - 5.0;
+            let height = (bottom - top).max(8.0);
+            let area = Bounds::new(
+                point(px(x0 as f32), px(top)),
+                size(px((x1 - x0) as f32), px(height)),
+            );
+            window.paint_quad(fill(area, gpui::rgba((ds.cyan << 8) | 0x16)));
+            let pivot_frac = f32::from(link.center).clamp(1.0, 99.0) / 100.0;
+            let sample_curve = |incoming: bool| -> Vec<(f32, f32)> {
+                (0..=32)
+                    .map(|i| {
+                        let t = i as f32 / 32.0;
+                        let x = if t <= pivot_frac {
+                            0.5 * (t / pivot_frac)
+                        } else {
+                            1.0 - 0.5 * ((1.0 - t) / (1.0 - pivot_frac))
+                        };
+                        (t, if incoming { x } else { 1.0 - x })
+                    })
+                    .collect()
+            };
+            paint_curve(
+                area,
+                &CurvePath {
+                    points: sample_curve(false),
+                    color: ds.accent,
+                    stroke_px: 1.7,
+                    fill_alpha: 0x0,
+                },
+                0.0,
+                window,
+            );
+            paint_curve(
+                area,
+                &CurvePath {
+                    points: sample_curve(true),
+                    color: ds.cyan,
+                    stroke_px: 1.7,
+                    fill_alpha: 0x0,
+                },
+                0.0,
+                window,
+            );
+            let px_x = x0 + (x1 - x0) * f64::from(pivot_frac);
+            let py = top + height * 0.5;
+            window.paint_quad(
+                fill(
+                    Bounds::new(
+                        point(px(px_x as f32 - 3.0), px(py - 3.0)),
+                        size(px(6.0), px(6.0)),
+                    ),
+                    rgb(ds.cyan),
+                )
+                .corner_radii(px(3.0)),
+            );
+        }
+    }
+}
 impl Timeline {
+    pub(in crate::ui) fn dragging_fade(&self) -> bool {
+        self.fade_drag.is_some()
+    }
+
+    pub(in crate::ui) fn hovering_fade_handle(&self, ds: &DesignSystem) -> bool {
+        self.fade_drag.is_some()
+            || self
+                .probe
+                .pointer
+                .is_some_and(|p| self.fade_handle_at(p, ds).is_some())
+    }
+
     pub(super) fn fade_handle_at(&self, at: Point<Pixels>, ds: &DesignSystem) -> Option<FadeDrag> {
         let id = self.clip_hover_at(at, ds.track_header_height)?.id;
         let clip = self
@@ -158,7 +297,7 @@ impl Timeline {
             ds,
         )?;
         let mut nearest = None;
-        let mut distance = 36.;
+        let mut distance = 121.;
         for (side, fade) in clip.processing.edit.fades.into_iter().enumerate() {
             for (i, handle) in g.handles(fade, side).into_iter().enumerate() {
                 if let Some((x, y)) = handle {
@@ -196,7 +335,18 @@ impl DawApp {
                 } else {
                     *f = ClipFade::default();
                 }
+                let side = if drag.side == 0 {
+                    "Fade In"
+                } else {
+                    "Fade Out"
+                };
+                self.status_message = if drag.bend {
+                    format!("{side} · curva restablecida")
+                } else {
+                    format!("{side} eliminado")
+                };
                 self.publish_clip_edit();
+                self.refresh_project_dirty();
             }
         } else {
             self.timeline.fade_drag = Some(drag);
@@ -224,6 +374,9 @@ impl DawApp {
         else {
             return true;
         };
+        let other = clip.processing.edit.fades[1 - drag.side];
+        let clip_origin_us = g.origin.round() as i64;
+        let clip_end_us = (g.origin + g.duration).round() as i64;
         let f = &mut clip.processing.edit.fades[drag.side];
         let previous = *f;
         if drag.bend {
@@ -241,24 +394,40 @@ impl DawApp {
             if length * g.width <= 4. {
                 *f = ClipFade::default();
             } else {
-                let pivot = (g.origin + fraction * g.duration).round() as i64;
+                let mut pivot = (g.origin + fraction * g.duration).round() as i64;
+                if other.active() {
+                    if drag.side == 0 {
+                        pivot = pivot.min(other.start_us);
+                    } else {
+                        pivot = pivot.max(other.end_us);
+                    }
+                }
                 let (first, last) = if drag.side == 0 {
-                    (g.origin.round() as i64, pivot)
+                    (clip_origin_us, pivot.clamp(clip_origin_us, clip_end_us))
                 } else {
-                    (pivot, (g.origin + g.duration).round() as i64)
+                    (pivot.clamp(clip_origin_us, clip_end_us), clip_end_us)
                 };
-                f.start_us = first;
-                f.end_us = last;
+                if last <= first {
+                    *f = ClipFade::default();
+                } else {
+                    f.start_us = first;
+                    f.end_us = last;
+                }
             }
         }
         if *f != previous {
-            let side = if drag.side == 0 { "Entrada" } else { "Salida" };
+            let side = if drag.side == 0 {
+                "Fade In"
+            } else {
+                "Fade Out"
+            };
             self.status_message = format!(
                 "{side} · {:.1} ms · curva {:+}",
                 (f.end_us - f.start_us) as f64 / 1000.,
                 f.bend
             );
             self.publish_clip_edit();
+            self.refresh_project_dirty();
         }
         true
     }

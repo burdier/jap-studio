@@ -80,6 +80,9 @@ impl Overlap {
     pub(in crate::ui) fn clear_selection(&mut self) {
         self.selected.clear();
     }
+    pub(in crate::ui) fn set_selection(&mut self, ids: Vec<ClipId>) {
+        self.selected = ids;
+    }
 
     pub(in crate::ui) fn readout(&self) -> Option<(String, String, bool)> {
         let Some(region) = &self.region else {
@@ -155,26 +158,6 @@ impl Timeline {
         self.overlap.drag.is_some()
     }
 
-    pub(in crate::ui) fn toggle_overlap_clip(
-        &mut self,
-        at: Point<Pixels>,
-        ds: &DesignSystem,
-    ) -> bool {
-        let Some(hit) = self.clip_hover_at(at, ds.track_header_height) else {
-            return false;
-        };
-        if !self.wave_clips().any(|c| c.id == hit.id) {
-            return false;
-        }
-        let selected = &mut self.overlap.selected;
-        if let Some(index) = selected.iter().position(|id| *id == hit.id) {
-            selected.remove(index);
-        } else {
-            selected.push(hit.id);
-        }
-        true
-    }
-
     /// En empates exactos, el orden de la selección define quién entra.
     pub(in crate::ui) fn crossfade_pair(&self) -> Option<(&AudioClip, &AudioClip)> {
         let &[a, b] = self.overlap.selected.as_slice() else {
@@ -212,6 +195,47 @@ impl Timeline {
         } else {
             Some((a, b))
         }
+    }
+
+    /// Busca otro clip de audio solapado en la misma pista con el que se pueda cruzar `id`.
+    /// Devuelve `(otro_id, ya_cruzados)`.
+    pub(in crate::ui) fn overlapping_audio_partner(&self, id: ClipId) -> Option<(ClipId, bool)> {
+        let a = self.wave_clips().find(|c| c.id == id)?;
+        if a.props.locked || a.props.muted {
+            return None;
+        }
+        let bpm = self.tempo.bpm();
+        let a_end = a.end_beat(bpm);
+        let mut best: Option<(f64, ClipId, bool)> = None;
+        for b in self.wave_clips() {
+            if b.id == a.id
+                || b.track != a.track
+                || b.crossfade_root() == a.crossfade_root()
+                || b.props.locked
+                || b.props.muted
+            {
+                continue;
+            }
+            let overlap = a_end.min(b.end_beat(bpm)) - a.start_beat.max(b.start_beat);
+            if overlap <= 1e-4 {
+                continue;
+            }
+            let linked = a
+                .processing
+                .edit
+                .crossfade
+                .is_some_and(|x| x.from == b.crossfade_root())
+                || b.processing
+                    .edit
+                    .crossfade
+                    .is_some_and(|x| x.from == a.crossfade_root());
+            if best.is_none_or(|(best_ov, _, best_linked)| {
+                (linked && !best_linked) || (linked == best_linked && overlap > best_ov)
+            }) {
+                best = Some((overlap, b.id, linked));
+            }
+        }
+        best.map(|(_, other, linked)| (other, linked))
     }
 
     fn overlap_region(&self, track: usize, beat: f64, rate: u32) -> Option<Region> {
@@ -384,6 +408,39 @@ impl DawApp {
             }
         }
         self.publish_clip_edit();
+        self.refresh_project_dirty();
+    }
+
+    /// Crea o quita el crossfade entre el clip de audio activo y su vecino solapado en la misma pista.
+    pub(in crate::ui) fn toggle_active_clip_crossfade(&mut self) {
+        let Some(active_id) = self.timeline.clip.as_ref().map(|c| c.id) else {
+            return;
+        };
+        let Some((partner_id, linked)) = self.timeline.overlapping_audio_partner(active_id) else {
+            self.status_message =
+                "Superpón dos clips de audio en la misma pista para crear un cruce (Crossfade)"
+                    .into();
+            return;
+        };
+        self.timeline.overlap.selected = vec![active_id, partner_id];
+        if let Some((from, to)) = self.timeline.crossfade_pair() {
+            let (a, b) = (from.id, to.id);
+            self.set_crossfade(a, b, (!linked).then_some(50));
+            self.status_message = if linked {
+                "Cruce (Crossfade) eliminado".into()
+            } else {
+                "Cruce (Crossfade) creado al 50% · ajusta el centro abajo".into()
+            };
+        }
+    }
+
+    pub(in crate::ui) fn clear_active_clip_fades(&mut self) {
+        if let Some(clip) = self.timeline.clip.as_mut().filter(|c| !c.props.locked) {
+            clip.processing.edit.fades = Default::default();
+            self.status_message = format!("{} · Fade In / Out eliminados", clip.name);
+            self.publish_clip_edit();
+            self.refresh_project_dirty();
+        }
     }
 
     pub(in crate::ui) fn move_wave_gain(&mut self, at: Point<Pixels>) -> bool {
