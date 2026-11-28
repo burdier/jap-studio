@@ -174,7 +174,14 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    if this.midi_mapper.learn_mode() {
+                    if this.lfo_map_armed() {
+                        let param = if pan {
+                            elevate::musical::track_automation::AutomationParam::Pan
+                        } else {
+                            elevate::musical::track_automation::AutomationParam::Volume
+                        };
+                        this.complete_lfo_map(track_id, param);
+                    } else if this.midi_mapper.learn_mode() {
                         this.arm_midi_learn(if pan {
                             MidiBindTarget::TrackPan(track_id)
                         } else {

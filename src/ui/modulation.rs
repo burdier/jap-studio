@@ -1,11 +1,25 @@
-//! Controlador de modulación LFO (rutas sin bloqueos hacia Play, Export y Loro).
+//! Controlador de modulación LFO (rutas sin bloqueos hacia Play, Export y Loro)
+//! más estado visual del dispositivo Hay LFO estilo Ableton Live.
 use super::DawApp;
 use elevate::musical::{
     fx::FxId,
+    midi_map::MidiBindTarget,
     modulation::{LfoDivision, LfoPolarity, LfoRate, LfoShape, ModSourceId},
     track::TrackId,
     track_automation::{AutomationParam, TrackAutomation},
 };
+
+#[derive(Default)]
+pub(in crate::ui) struct LfoUiState {
+    /// Panel visual Hay LFO desplegado en la columna de Track FX.
+    pub open: bool,
+    /// LFO seleccionado actualmente para editar en el panel visual.
+    pub selected_lfo: Option<ModSourceId>,
+    /// Modo `Map` armado estilo Ableton: el próximo clic en Vol/Pan/Send/FX enlaza a este LFO.
+    pub mapping_lfo: Option<ModSourceId>,
+    /// Vista expandida de múltiples destinos (`≡` Multimap).
+    pub multimap_open: bool,
+}
 
 impl DawApp {
     /// Compila el `TrackAutomation` efectivo de `track_id` incluyendo sus rutas LFO activas.
@@ -21,6 +35,439 @@ impl DawApp {
 
     pub(in crate::ui) fn publish_all_modulation(&mut self) {
         self.publish_all_automation();
+    }
+
+    pub(in crate::ui) fn lfo_map_armed(&self) -> bool {
+        self.lfo_ui.mapping_lfo.is_some()
+    }
+
+    /// Abre el panel visual Hay LFO en Track FX; opcionalmente crea un LFO si no existe ninguno.
+    pub(in crate::ui) fn open_lfo_panel(&mut self, ensure_one: bool) {
+        self.show_fx();
+        self.lfo_ui.open = true;
+        // Priorizar un LFO que ya module la pista seleccionada si existe.
+        if let Some(track) = self.tracks.get(self.cursor_row)
+            && let Some(route) = self
+                .timeline
+                .modulation
+                .routes
+                .iter()
+                .find(|r| r.track == track.id)
+        {
+            self.lfo_ui.selected_lfo = Some(route.source);
+        }
+        if self.active_lfo_id().is_none() && ensure_one {
+            let _ = self.create_new_lfo();
+        }
+    }
+
+    pub(in crate::ui) fn toggle_lfo_panel(&mut self) {
+        if self.lfo_ui.open {
+            self.close_lfo_panel();
+        } else {
+            self.open_lfo_panel(true);
+        }
+    }
+
+    pub(in crate::ui) fn close_lfo_panel(&mut self) {
+        self.lfo_ui.open = false;
+        self.lfo_ui.mapping_lfo = None;
+    }
+
+    pub(in crate::ui) fn cancel_lfo_map(&mut self) -> bool {
+        if self.lfo_ui.mapping_lfo.take().is_some() {
+            self.status_message = self.tr("lfo.status.map_cancelled").to_string();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(in crate::ui) fn active_lfo_id(&self) -> Option<ModSourceId> {
+        if let Some(id) = self.lfo_ui.selected_lfo
+            && self.timeline.modulation.lfo(id).is_some()
+        {
+            return Some(id);
+        }
+        if let Some(track) = self.tracks.get(self.cursor_row)
+            && let Some(route) = self
+                .timeline
+                .modulation
+                .routes
+                .iter()
+                .find(|r| r.track == track.id)
+            && self.timeline.modulation.lfo(route.source).is_some()
+        {
+            return Some(route.source);
+        }
+        self.timeline.modulation.lfos.last().map(|l| l.id)
+    }
+
+    pub(in crate::ui) fn create_new_lfo(&mut self) -> Option<ModSourceId> {
+        match self.timeline.modulation.add_lfo(
+            None,
+            LfoShape::Sine,
+            LfoRate::Sync(LfoDivision::Quarter),
+        ) {
+            Ok(id) => {
+                self.lfo_ui.open = true;
+                self.lfo_ui.selected_lfo = Some(id);
+                self.lfo_ui.mapping_lfo = None;
+                self.status_message =
+                    self.tr_fmt("lfo.status.created", &[("id", &id.0.to_string())]);
+                Some(id)
+            }
+            Err(err) => {
+                self.status_message = err;
+                None
+            }
+        }
+    }
+
+    pub(in crate::ui) fn select_lfo(&mut self, id: ModSourceId) {
+        if self.timeline.modulation.lfo(id).is_some() {
+            self.lfo_ui.selected_lfo = Some(id);
+            if self.lfo_ui.mapping_lfo.is_some() {
+                self.lfo_ui.mapping_lfo = Some(id);
+            }
+        }
+    }
+
+    pub(in crate::ui) fn toggle_lfo_map_mode(&mut self, lfo_id: ModSourceId) {
+        if self.lfo_ui.mapping_lfo == Some(lfo_id) {
+            self.lfo_ui.mapping_lfo = None;
+            self.status_message = self.tr("lfo.status.map_cancelled").to_string();
+        } else {
+            self.lfo_ui.selected_lfo = Some(lfo_id);
+            self.lfo_ui.mapping_lfo = Some(lfo_id);
+            self.status_message =
+                self.tr_fmt("lfo.status.map_armed", &[("id", &lfo_id.0.to_string())]);
+        }
+    }
+
+    /// Si el botón `Map` está armado, enlaza `(track, param)` al LFO activo y devuelve `true`.
+    pub(in crate::ui) fn complete_lfo_map(
+        &mut self,
+        track: TrackId,
+        param: AutomationParam,
+    ) -> bool {
+        let Some(lfo_id) = self.lfo_ui.mapping_lfo else {
+            return false;
+        };
+        self.lfo_ui.mapping_lfo = None;
+        self.map_lfo_target(lfo_id, track, param);
+        true
+    }
+
+    pub(in crate::ui) fn map_lfo_target(
+        &mut self,
+        lfo_id: ModSourceId,
+        track: TrackId,
+        param: AutomationParam,
+    ) {
+        let existing_depth = self
+            .timeline
+            .modulation
+            .routes
+            .iter()
+            .find(|r| r.source == lfo_id && r.track == track && r.param == param)
+            .map(|r| r.depth)
+            .unwrap_or(0.5);
+        match self
+            .timeline
+            .modulation
+            .add_route(lfo_id, track, param, existing_depth)
+        {
+            Ok(_) => {
+                self.lfo_ui.mapping_lfo = None;
+                self.publish_all_modulation();
+                let target_name = self.lfo_param_display_name(track, param);
+                self.status_message = self.tr_fmt(
+                    "lfo.status.mapped",
+                    &[("id", &lfo_id.0.to_string()), ("target", &target_name)],
+                );
+            }
+            Err(err) => {
+                self.status_message = err;
+            }
+        }
+    }
+
+    pub(in crate::ui) fn map_lfo_last_touched_vst(&mut self, lfo_id: ModSourceId) {
+        let Some((target, label)) = self.last_touched_vst_target() else {
+            self.status_message = self.tr("lfo.status.no_vst").to_string();
+            return;
+        };
+        let mapped = match target {
+            MidiBindTarget::FxParam { track, fx, param } => {
+                Some((track, AutomationParam::FxParam { fx, param }))
+            }
+            MidiBindTarget::InstrumentParam(param) => self
+                .tracks
+                .get(self.cursor_row)
+                .map(|t| (t.id, AutomationParam::InstrumentParam(u32::from(param)))),
+            _ => None,
+        };
+        let Some((track, param)) = mapped else {
+            self.status_message = self.tr("lfo.status.no_vst").to_string();
+            return;
+        };
+        if let Err(err) = self
+            .timeline
+            .modulation
+            .add_route(lfo_id, track, param, 0.5)
+        {
+            self.status_message = err;
+            return;
+        }
+        self.lfo_ui.mapping_lfo = None;
+        self.publish_all_modulation();
+        self.status_message = self.tr_fmt(
+            "lfo.status.mapped",
+            &[("id", &lfo_id.0.to_string()), ("target", &label)],
+        );
+    }
+
+    pub(in crate::ui) fn set_lfo_enabled(&mut self, lfo_id: ModSourceId, enabled: bool) {
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.enabled = enabled;
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn set_lfo_shape(&mut self, lfo_id: ModSourceId, shape: LfoShape) {
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.shape = shape;
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn set_lfo_rate(&mut self, lfo_id: ModSourceId, rate: LfoRate) {
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.rate = rate;
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn set_lfo_sync_mode(&mut self, lfo_id: ModSourceId, sync: bool) {
+        let bpm = self.timeline.tempo.bpm().max(20.0);
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.rate = match (sync, lfo.rate) {
+                (true, LfoRate::Sync(d)) => LfoRate::Sync(d),
+                (true, LfoRate::Hz(hz)) => {
+                    // Elegir la división musical más cercana a los Hz actuales.
+                    let target_beats = (bpm / 60.0) / f64::from(hz.max(0.01));
+                    let best = LfoDivision::ALL
+                        .iter()
+                        .copied()
+                        .min_by(|a, b| {
+                            (a.beats() - target_beats)
+                                .abs()
+                                .total_cmp(&(b.beats() - target_beats).abs())
+                        })
+                        .unwrap_or(LfoDivision::Quarter);
+                    LfoRate::Sync(best)
+                }
+                (false, LfoRate::Hz(hz)) => LfoRate::Hz(hz),
+                (false, LfoRate::Sync(div)) => {
+                    let hz = ((bpm / 60.0) / div.beats()) as f32;
+                    LfoRate::hz(hz)
+                }
+            };
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn step_lfo_rate(&mut self, lfo_id: ModSourceId, delta_steps: i32) {
+        let Some(current) = self.timeline.modulation.lfo(lfo_id).map(|l| l.rate) else {
+            return;
+        };
+        let next = match current {
+            LfoRate::Sync(div) => {
+                let idx = LfoDivision::ALL.iter().position(|d| *d == div).unwrap_or(4) as i32;
+                let clamped = (idx + delta_steps).clamp(0, LfoDivision::ALL.len() as i32 - 1);
+                LfoRate::Sync(LfoDivision::ALL[clamped as usize])
+            }
+            LfoRate::Hz(hz) => {
+                let factor = if delta_steps > 0 {
+                    1.12_f32
+                } else {
+                    1.0 / 1.12_f32
+                };
+                LfoRate::hz(hz * factor.powi(delta_steps.abs()))
+            }
+        };
+        self.set_lfo_rate(lfo_id, next);
+    }
+
+    pub(in crate::ui) fn set_lfo_phase(&mut self, lfo_id: ModSourceId, phase: f32) {
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.phase = if phase.is_finite() {
+                phase.rem_euclid(1.0)
+            } else {
+                0.0
+            };
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn set_lfo_polarity(&mut self, lfo_id: ModSourceId, polarity: LfoPolarity) {
+        if let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) {
+            lfo.polarity = polarity;
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn set_lfo_route_depth(&mut self, route_id: u32, depth: f32) {
+        if let Some(route) = self
+            .timeline
+            .modulation
+            .routes
+            .iter_mut()
+            .find(|r| r.id == route_id)
+        {
+            route.depth = if depth.is_finite() {
+                depth.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn toggle_lfo_route_enabled(&mut self, route_id: u32) {
+        if let Some(route) = self
+            .timeline
+            .modulation
+            .routes
+            .iter_mut()
+            .find(|r| r.id == route_id)
+        {
+            route.enabled = !route.enabled;
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn remove_lfo_route(&mut self, route_id: u32) {
+        if self.timeline.modulation.remove_route(route_id) {
+            self.publish_all_modulation();
+        }
+    }
+
+    pub(in crate::ui) fn delete_lfo(&mut self, lfo_id: ModSourceId) {
+        if self.lfo_ui.mapping_lfo == Some(lfo_id) {
+            self.lfo_ui.mapping_lfo = None;
+        }
+        if self.timeline.modulation.remove_lfo(lfo_id) {
+            self.lfo_ui.selected_lfo = self.timeline.modulation.lfos.last().map(|l| l.id);
+            self.publish_all_modulation();
+            self.status_message =
+                self.tr_fmt("lfo.status.deleted", &[("id", &lfo_id.0.to_string())]);
+        }
+    }
+
+    /// Devuelve `(beat, bpm)` continuo para animar el osciloscopio LFO en vivo (en Play y Stop).
+    pub(in crate::ui) fn lfo_visual_clock(&self) -> (f64, f64) {
+        let bpm = self.timeline.tempo.bpm().max(20.0);
+        if let Some(player) = &self.player {
+            (player.beat(), bpm)
+        } else {
+            let elapsed_secs = self.session_epoch.elapsed().as_secs_f64();
+            (elapsed_secs * (bpm / 60.0), bpm)
+        }
+    }
+
+    /// Nombre legible para mostrar en las filas de destinos del LFO.
+    pub(in crate::ui) fn lfo_param_display_name(
+        &self,
+        track_id: TrackId,
+        param: AutomationParam,
+    ) -> String {
+        let track_name = self
+            .tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .map(|t| t.name.as_ref())
+            .unwrap_or("Pista");
+        let param_name = self.automation_param_label_for_track(track_id, param);
+        format!("{track_name} · {param_name}")
+    }
+
+    /// Lista rápida de destinos clicables en 1 toque para la pista seleccionada.
+    pub(in crate::ui) fn lfo_quick_targets_for_selected_track(
+        &self,
+    ) -> Vec<(TrackId, AutomationParam, String)> {
+        let Some(track) = self.tracks.get(self.cursor_row) else {
+            return Vec::new();
+        };
+        let track_id = track.id;
+        let mut out = vec![
+            (track_id, AutomationParam::Volume, "Vol".to_string()),
+            (track_id, AutomationParam::Pan, "Pan".to_string()),
+        ];
+        // Envíos Return disponibles (si la pista actual no es un Return).
+        if !track.is_return() {
+            for ret in self.tracks.iter().filter(|t| t.is_return()) {
+                out.push((
+                    track_id,
+                    AutomationParam::Send(ret.id),
+                    format!("↗ {}", ret.name),
+                ));
+            }
+        }
+        // Destinos rápidos del instrumento nativo asignado (Synth / Sampler / Piano).
+        if let Some(inst_id) = track.instrument {
+            if self.is_synth_id(inst_id) {
+                for spec in elevate::devices::synth::AUTOMATABLE_PARAMS.iter().take(6) {
+                    out.push((
+                        track_id,
+                        AutomationParam::InstrumentParam(u32::from(spec.id)),
+                        format!("Synth · {}", spec.label),
+                    ));
+                }
+            } else if self.is_sampler_id(inst_id) {
+                for &id in elevate::devices::sampler::AUTOMATABLE_IDS.iter().take(5) {
+                    let spec = elevate::devices::sampler::PARAMS[id];
+                    out.push((
+                        track_id,
+                        AutomationParam::InstrumentParam(id as u32),
+                        format!("Sampler · {}", spec.name),
+                    ));
+                }
+            } else if self.is_piano_id(inst_id) {
+                for &idx in &[16usize, 17, 4, 5] {
+                    if let Some(spec) = crate::instruments::piano_params::SPECS.get(idx) {
+                        out.push((
+                            track_id,
+                            AutomationParam::InstrumentParam(idx as u32),
+                            format!("Piano · {}", spec.label),
+                        ));
+                    }
+                }
+            }
+        }
+        // Parámetros continuos de cada FX nativo en la cadena de la pista.
+        for node in track.chain.nodes() {
+            if let Some(effect) = self.lua_components.instances.get(&node.id) {
+                let desc = effect.descriptor();
+                for ctrl in desc
+                    .controls
+                    .iter()
+                    .filter(|c| c.choices.is_empty())
+                    .take(5)
+                {
+                    out.push((
+                        track_id,
+                        AutomationParam::FxParam {
+                            fx: node.id,
+                            param: ctrl.id,
+                        },
+                        format!("{} · {}", desc.name, ctrl.label),
+                    ));
+                }
+            }
+        }
+        out
     }
 
     /// Comando `:lfo.add [target] [rate] [depth] [shape]`
@@ -76,6 +523,9 @@ impl DawApp {
             self.status_message = err;
             return;
         }
+        self.lfo_ui.open = true;
+        self.lfo_ui.selected_lfo = Some(lfo_id);
+        self.show_fx();
         self.publish_all_modulation();
         self.status_message = format!(
             "〜 LFO #{} ({} · {}) → «{track_name}» {} (profundidad {:+.0}%)",
@@ -263,12 +713,7 @@ impl DawApp {
                 "Uso: :lfo.remove [id_lfo] (sin id limpia la pista actual)".into();
             return;
         };
-        if self.timeline.modulation.remove_lfo(ModSourceId(id)) {
-            self.publish_all_modulation();
-            self.status_message = format!("〜 LFO #{id} y sus rutas eliminados");
-        } else {
-            self.status_message = format!("LFO #{id} no encontrado");
-        }
+        self.delete_lfo(ModSourceId(id));
     }
 
     pub(in crate::ui) fn run_lfo_list(&mut self) {

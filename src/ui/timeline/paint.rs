@@ -17,7 +17,13 @@ impl Timeline {
         selected_tracks: Vec<bool>,
         track_visual: Option<&TrackReorderVisual>,
         hilo_names: Vec<(elevate::musical::track::TrackId, String)>,
-        track_defaults: Vec<(elevate::musical::track::TrackId, f32, f32)>,
+        track_defaults: Vec<(
+            elevate::musical::track::TrackId,
+            f32,
+            f32,
+            elevate::musical::track_automation::AutomationParam,
+            String,
+        )>,
         live_record: Option<super::LiveRecordPreview>,
         design: &DesignSystem,
     ) -> impl IntoElement {
@@ -130,18 +136,19 @@ impl Timeline {
         let snap_guide = self.snap_guide.clone();
         let automation = self.automation.clone();
         let automation_mode = self.automation_mode;
-        let automation_param = self.automation_param;
         let automation_hover = self.automation_hover;
         let automation_drag = self.automation_drag;
         let track_defaults: Vec<_> = track_defaults
             .into_iter()
-            .map(
-                |(id, vol_norm, pan_norm)| super::automation::PaintTrackDefaults {
+            .map(|(id, vol_norm, pan_norm, active_param, active_label)| {
+                super::automation::PaintTrackDefaults {
                     id,
                     vol_norm,
                     pan_norm,
-                },
-            )
+                    active_param,
+                    active_label,
+                }
+            })
             .collect();
         let particles = if area == TimelineArea::Lanes {
             self.particles.snapshot()
@@ -450,7 +457,6 @@ impl Timeline {
                             super::automation::paint(
                                 &automation,
                                 automation_mode,
-                                automation_param,
                                 automation_hover,
                                 automation_drag,
                                 &track_defaults,

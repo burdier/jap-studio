@@ -145,20 +145,46 @@ impl AutomationParam {
     }
 }
 
+/// Aplica tensión exponencial/logarítmica a `t ∈ [0, 1]`:
+/// - `curve == 0.0`: lineal exacto (`t`)
+/// - `curve > 0.0`: arranque rápido y meseta (`t^(2^(-3*curve))`)
+/// - `curve < 0.0`: arranque suave y aceleración final (`t^(2^(-3*curve))`)
+#[inline]
+pub fn shape_curve(t: f32, curve: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if !curve.is_finite() || curve.abs() <= 1e-4 {
+        return t;
+    }
+    let c = curve.clamp(-1.0, 1.0);
+    let exp = 2.0_f32.powf(-c * 3.0);
+    t.powf(exp).clamp(0.0, 1.0)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AutomationPoint {
     pub beat: f64,
     pub value: f32,
+    /// Tensión de curvatura del segmento que sale de este punto hacia el siguiente (`-1.0..=1.0`).
+    pub curve: f32,
 }
 
 impl AutomationPoint {
     pub fn new(beat: f64, value: f32) -> Self {
+        Self::with_curve(beat, value, 0.0)
+    }
+
+    pub fn with_curve(beat: f64, value: f32, curve: f32) -> Self {
         Self {
             beat: if beat.is_finite() { beat.max(0.0) } else { 0.0 },
             value: if value.is_finite() {
                 value.clamp(0.0, 1.0)
             } else {
                 0.5
+            },
+            curve: if curve.is_finite() {
+                curve.clamp(-1.0, 1.0)
+            } else {
+                0.0
             },
         }
     }
@@ -198,6 +224,11 @@ impl AutomationLane {
             {
                 return Err("Punto de automatización inválido".into());
             }
+            point.curve = if point.curve.is_finite() {
+                point.curve.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
         }
         points.sort_by(|a, b| a.beat.total_cmp(&b.beat));
         let mut deduped: Vec<AutomationPoint> = Vec::with_capacity(points.len());
@@ -206,6 +237,7 @@ impl AutomationLane {
                 && (point.beat - last.beat).abs() < POINT_MERGE_EPS
             {
                 last.value = point.value;
+                last.curve = point.curve;
             } else {
                 deduped.push(point);
             }
@@ -232,7 +264,8 @@ impl AutomationLane {
             return Some(right.value);
         }
         let t = ((beat - left.beat) / span).clamp(0.0, 1.0) as f32;
-        Some(left.value + (right.value - left.value) * t)
+        let shaped = shape_curve(t, left.curve);
+        Some(left.value + (right.value - left.value) * shaped)
     }
 
     /// Inserta un punto o actualiza uno existente si cae en el mismo instante (`POINT_MERGE_EPS`).
@@ -243,7 +276,8 @@ impl AutomationLane {
             .iter()
             .position(|p| (p.beat - point.beat).abs() < POINT_MERGE_EPS)
         {
-            self.points[existing] = point;
+            let curve = self.points[existing].curve;
+            self.points[existing] = AutomationPoint { curve, ..point };
             return existing;
         }
         if self.points.len() >= MAX_AUTOMATION_POINTS {
@@ -254,12 +288,26 @@ impl AutomationLane {
         idx
     }
 
-    /// Mueve un punto preservando el orden cronológico y devolviendo su nuevo índice.
+    /// Ajusta la tensión de curvatura (`-1.0..=1.0`) del segmento que parte del punto `index`.
+    pub fn set_segment_curve(&mut self, index: usize, curve: f32) -> bool {
+        let Some(point) = self.points.get_mut(index) else {
+            return false;
+        };
+        point.curve = if curve.is_finite() {
+            curve.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        true
+    }
+
+    /// Mueve un punto preservando el orden cronológico y su curvatura, devolviendo su nuevo índice.
     pub fn move_point(&mut self, index: usize, beat: f64, value: f32) -> Option<usize> {
         if index >= self.points.len() {
             return None;
         }
-        let point = AutomationPoint::new(beat, value);
+        let curve = self.points[index].curve;
+        let point = AutomationPoint::with_curve(beat, value, curve);
         self.points.remove(index);
         let idx = self.points.partition_point(|p| p.beat < point.beat);
         self.points.insert(idx, point);

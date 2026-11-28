@@ -34,20 +34,16 @@ impl DawApp {
         let has_region = self.timeline.active_region_ticks().is_some();
         let region_tool = self.timeline.region_tool;
         let auto_mode = self.timeline.automation_mode;
-        let auto_param = self.timeline.automation_param;
-        let auto_label = self.automation_param_label(auto_param);
-        let auto_candidates = self.available_automation_params(self.cursor_row);
-        let next_auto_label = auto_candidates
-            .iter()
-            .position(|(p, _)| *p == auto_param)
-            .map(|idx| auto_candidates[(idx + 1) % auto_candidates.len()].1.clone())
-            .or_else(|| auto_candidates.first().map(|(_, l)| l.clone()))
-            .unwrap_or_else(|| auto_param.toggle().short_label());
+        let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
+        let auto_param = active_track_id
+            .map(|id| self.timeline.active_automation_param(id))
+            .unwrap_or(self.timeline.automation_param);
+        let auto_label = active_track_id
+            .map(|id| self.automation_param_label_for_track(id, auto_param))
+            .unwrap_or_else(|| self.automation_param_label(auto_param));
         let last_vst_auto = self.last_touched_vst_automation_preview();
-        let selected_track_has_auto = self
-            .tracks
-            .get(self.cursor_row)
-            .is_some_and(|t| self.timeline.automation.has_points(t.id, auto_param));
+        let selected_track_has_auto =
+            active_track_id.is_some_and(|id| self.timeline.automation.has_points(id, auto_param));
         let auto_color = match auto_param {
             elevate::musical::track_automation::AutomationParam::Volume => ds.warning,
             elevate::musical::track_automation::AutomationParam::Pan => ds.cyan,
@@ -374,15 +370,11 @@ impl DawApp {
                                     .cursor_pointer()
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
-                                            "Modo Automatización (Ctrl+Shift+A) · Clic: añadir/arrastrar punto · Doble clic o clic derecho: borrar punto · Shift: libre sin imán",
+                                            "Modo Automatización (Ctrl+Shift+A) · Clic: activar/desactivar · Clic derecho: elegir componente y parámetro",
                                         )
                                         .build(window, cx)
                                     })
-                                    .child(if auto_mode {
-                                        format!("⚡ {auto_label}")
-                                    } else {
-                                        "⚡ Auto".into()
-                                    })
+                                    .child(if auto_mode { "⚡ Auto" } else { "⚡ Auto" })
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
@@ -393,37 +385,64 @@ impl DawApp {
                                     )
                                     .on_mouse_down(
                                         MouseButton::Right,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.cycle_automation_param();
+                                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                                            this.open_automation_picker(
+                                                this.cursor_row,
+                                                event.position,
+                                                window,
+                                                cx,
+                                            );
                                             cx.stop_propagation();
-                                            cx.notify();
                                         }),
                                     ),
                             )
                             .when(auto_mode, |row| {
-                                let tip_next = format!(
-                                    "Cambiar parámetro de automatización ({} disponibles · siguiente: {next_auto_label})",
-                                    auto_candidates.len()
+                                let tip_picker = format!(
+                                    "Elegir componente y parámetro (Mezclador, VST3, FX y nativos) · Actual: {auto_label}"
                                 );
                                 row.child(
                                     div()
                                         .id("arrangement-automation-param")
-                                        .px(px(5.))
+                                        .max_w(px(145.))
+                                        .px(px(6.))
                                         .py(px(2.))
                                         .rounded(px(3.))
-                                        .bg(rgba((ds.text << 8) | 0x10))
+                                        .bg(rgba((auto_color << 8) | 0x1e))
                                         .border_1()
-                                        .border_color(rgba((auto_color << 8) | 0x66))
-                                        .hover(|b| b.bg(rgba((auto_color << 8) | 0x2a)))
+                                        .border_color(rgba((auto_color << 8) | 0x88))
+                                        .hover(|b| b.bg(rgba((auto_color << 8) | 0x36)))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.))
                                         .text_size(px(9.5))
                                         .text_color(rgb(ds.text))
                                         .cursor_pointer()
                                         .tooltip(move |window, cx| {
-                                            Tooltip::new(tip_next.clone()).build(window, cx)
+                                            Tooltip::new(tip_picker.clone()).build(window, cx)
                                         })
-                                        .child(format!("▸ {next_auto_label}"))
+                                        .child(div().min_w_0().truncate().child(auto_label.clone()))
+                                        .child(
+                                            div()
+                                                .flex_shrink_0()
+                                                .text_color(rgb(auto_color))
+                                                .child("▾"),
+                                        )
                                         .on_mouse_down(
                                             MouseButton::Left,
+                                            cx.listener(
+                                                |this, event: &MouseDownEvent, window, cx| {
+                                                    this.open_automation_picker(
+                                                        this.cursor_row,
+                                                        event.position,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                    cx.stop_propagation();
+                                                },
+                                            ),
+                                        )
+                                        .on_mouse_down(
+                                            MouseButton::Right,
                                             cx.listener(|this, _, _, cx| {
                                                 this.cycle_automation_param();
                                                 cx.stop_propagation();
@@ -624,131 +643,37 @@ impl DawApp {
         &self,
         param: elevate::musical::track_automation::AutomationParam,
     ) -> String {
-        use elevate::musical::track_automation::AutomationParam;
-        match param {
-            AutomationParam::Volume => "Vol".into(),
-            AutomationParam::Pan => "Pan".into(),
-            AutomationParam::Send(target) => self
-                .tracks
-                .iter()
-                .find(|t| t.id == target)
-                .map(|t| format!("→ {}", t.name))
-                .unwrap_or_else(|| param.short_label()),
-            AutomationParam::FxParam { fx, param: pid } => {
-                let fx_name = self
-                    .tracks
-                    .iter()
-                    .find_map(|t| t.chain.find(fx))
-                    .or_else(|| self.master_chain.find(fx))
-                    .map(|n| n.name.as_str())
-                    .unwrap_or("FX");
-                if let Some(comp) = self.lua_components.instances.get(&fx)
-                    && let Some(ctrl) = comp.descriptor().controls.iter().find(|c| c.id == pid)
-                {
-                    return format!("{fx_name} · {}", ctrl.label);
-                }
-                if let Some(effect) = self.vst_effects.instances.get(&fx)
-                    && let Some(touched) = effect.editor.last_touched()
-                    && touched.id == pid
-                {
-                    return format!("{fx_name} · {}", touched.title);
-                }
-                format!("{fx_name} · P{pid}")
-            }
-            AutomationParam::InstrumentParam(pid) => {
-                if let Some(track) = self.tracks.get(self.cursor_row)
-                    && let Some(inst_id) = track.instrument
-                {
-                    let editor = if self.vst.id == inst_id {
-                        self.vst.editor()
-                    } else {
-                        self.vst_instances
-                            .get(&inst_id)
-                            .and_then(|inst| inst.editor())
-                    };
-                    if let Some(touched) = editor.and_then(|ed| ed.last_touched())
-                        && touched.id == pid
-                    {
-                        return format!("{} · {}", self.vst_name(inst_id), touched.title);
-                    }
-                    return format!("{} · P{pid}", self.vst_name(inst_id));
-                }
-                param.short_label()
-            }
+        if let Some(track) = self.tracks.get(self.cursor_row) {
+            return self.automation_param_label_for_track(track.id, param);
         }
+        param.short_label()
     }
 
     pub(in crate::ui) fn available_automation_params(
         &self,
         track_index: usize,
     ) -> Vec<(elevate::musical::track_automation::AutomationParam, String)> {
-        use elevate::musical::track_automation::AutomationParam;
-        let mut out = vec![
-            (AutomationParam::Volume, "Vol".into()),
-            (AutomationParam::Pan, "Pan".into()),
-        ];
+        let components = self.automation_components_for_track(track_index);
         let Some(track) = self.tracks.get(track_index) else {
-            return out;
+            return vec![
+                (
+                    elevate::musical::track_automation::AutomationParam::Volume,
+                    "Vol".into(),
+                ),
+                (
+                    elevate::musical::track_automation::AutomationParam::Pan,
+                    "Pan".into(),
+                ),
+            ];
         };
-        let mut push_unique = |p: AutomationParam, label: String| {
-            if !out.iter().any(|(existing, _)| *existing == p) {
-                out.push((p, label));
-            }
-        };
-        if !track.is_return() {
-            for ret in self.tracks.iter().filter(|t| t.is_return()) {
-                push_unique(AutomationParam::Send(ret.id), format!("→ {}", ret.name));
-            }
-        }
-        fn collect_chain_fx(
-            nodes: &[elevate::musical::fx::FxNode],
-            out: &mut Vec<(elevate::musical::fx::FxId, String)>,
-        ) {
-            for node in nodes {
-                out.push((node.id, node.name.clone()));
-                if let Some(children) = node.children() {
-                    collect_chain_fx(children, out);
+        let mut out = Vec::new();
+        for comp in components {
+            let (entries, _) = self.automation_params_for_component(track_index, &comp.id);
+            for entry in entries {
+                if !out.iter().any(|(existing, _)| *existing == entry.param) {
+                    let label = self.automation_param_label_for_track(track.id, entry.param);
+                    out.push((entry.param, label));
                 }
-            }
-        }
-        let mut fx_nodes = Vec::new();
-        collect_chain_fx(track.chain.nodes(), &mut fx_nodes);
-        for (fx_id, fx_name) in &fx_nodes {
-            if let Some(comp) = self.lua_components.instances.get(fx_id) {
-                for ctrl in &comp.descriptor().controls {
-                    push_unique(
-                        AutomationParam::FxParam {
-                            fx: *fx_id,
-                            param: ctrl.id,
-                        },
-                        format!("{fx_name} · {}", ctrl.label),
-                    );
-                }
-            }
-        }
-        if let Some(track_auto) = self.timeline.automation.track(track.id) {
-            for (&param, lane) in &track_auto.extra {
-                if !lane.is_empty() {
-                    push_unique(param, self.automation_param_label(param));
-                }
-            }
-        }
-        if let Some((target, label)) = self.last_touched_vst_target() {
-            match target {
-                elevate::musical::midi_map::MidiBindTarget::VstInstrumentParam {
-                    instrument,
-                    param,
-                } if track.instrument == Some(instrument) => {
-                    push_unique(AutomationParam::InstrumentParam(param), label);
-                }
-                elevate::musical::midi_map::MidiBindTarget::FxParam {
-                    track: fx_track,
-                    fx,
-                    param,
-                } if fx_track == track.id => {
-                    push_unique(AutomationParam::FxParam { fx, param }, label);
-                }
-                _ => {}
             }
         }
         out
@@ -756,13 +681,18 @@ impl DawApp {
 
     pub(in crate::ui) fn cycle_automation_param(&mut self) {
         let candidates = self.available_automation_params(self.cursor_row);
+        let current = self
+            .tracks
+            .get(self.cursor_row)
+            .map(|t| self.timeline.active_automation_param(t.id))
+            .unwrap_or(self.timeline.automation_param);
         if candidates.is_empty() {
-            self.set_automation_param(self.timeline.automation_param.toggle());
+            self.set_automation_param(current.toggle());
             return;
         }
         let next = candidates
             .iter()
-            .position(|(p, _)| *p == self.timeline.automation_param)
+            .position(|(p, _)| *p == current)
             .map(|idx| candidates[(idx + 1) % candidates.len()].0)
             .unwrap_or(candidates[0].0);
         self.set_automation_param(next);
@@ -770,7 +700,11 @@ impl DawApp {
 
     fn last_touched_vst_automation_preview(&self) -> Option<String> {
         let (target, label) = self.last_touched_vst_target()?;
-        let active = self.timeline.automation_param;
+        let active = self
+            .tracks
+            .get(self.cursor_row)
+            .map(|t| self.timeline.active_automation_param(t.id))
+            .unwrap_or(self.timeline.automation_param);
         let already_selected = match target {
             elevate::musical::midi_map::MidiBindTarget::VstInstrumentParam { param, .. } => {
                 active
@@ -793,15 +727,21 @@ impl DawApp {
         };
         match target {
             MidiBindTarget::VstInstrumentParam { instrument, param } => {
-                if let Some(idx) = self
+                let track_id = self
                     .tracks
                     .iter()
                     .position(|t| t.instrument == Some(instrument))
-                {
-                    self.select_track(idx, false, false);
-                }
+                    .map(|idx| {
+                        self.select_track(idx, false, false);
+                        self.tracks[idx].id
+                    });
                 self.center_view = crate::ui::CenterView::Arrangement;
-                self.timeline.automation_param = AutomationParam::InstrumentParam(param);
+                if let Some(tid) = track_id {
+                    self.timeline
+                        .set_track_automation_param(tid, AutomationParam::InstrumentParam(param));
+                } else {
+                    self.timeline.automation_param = AutomationParam::InstrumentParam(param);
+                }
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
                 self.status_message = format!(
@@ -813,7 +753,8 @@ impl DawApp {
                     self.select_track(idx, false, false);
                 }
                 self.center_view = crate::ui::CenterView::Arrangement;
-                self.timeline.automation_param = AutomationParam::FxParam { fx, param };
+                self.timeline
+                    .set_track_automation_param(track, AutomationParam::FxParam { fx, param });
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
                 self.status_message = format!(
@@ -828,9 +769,16 @@ impl DawApp {
         self.timeline.automation_mode = !self.timeline.automation_mode;
         if self.timeline.automation_mode {
             self.timeline.region_tool = false;
+            let active_label = self
+                .tracks
+                .get(self.cursor_row)
+                .map(|t| {
+                    let p = self.timeline.active_automation_param(t.id);
+                    self.automation_param_label_for_track(t.id, p)
+                })
+                .unwrap_or_else(|| self.automation_param_label(self.timeline.automation_param));
             self.status_message = format!(
-                "Automatización {} activa · clic para añadir/mover puntos · doble clic o clic derecho para borrar",
-                self.automation_param_label(self.timeline.automation_param)
+                "Automatización {active_label} activa · clic en el selector ▾ para elegir componente/parámetro"
             );
         } else {
             self.timeline.end_automation_drag();
@@ -842,11 +790,15 @@ impl DawApp {
         &mut self,
         param: elevate::musical::track_automation::AutomationParam,
     ) {
-        self.timeline.automation_param = param;
+        if let Some(track_id) = self.tracks.get(self.cursor_row).map(|t| t.id) {
+            self.timeline.set_track_automation_param(track_id, param);
+        } else {
+            self.timeline.automation_param = param;
+        }
         self.timeline.automation_mode = true;
         self.timeline.region_tool = false;
         self.status_message = format!(
-            "Automatización: {} · clic en una pista para dibujar la curva",
+            "Automatización: {} · clic en la pista para dibujar la curva",
             self.automation_param_label(param)
         );
     }
@@ -856,13 +808,8 @@ impl DawApp {
             return;
         };
         let id = track.id;
-        let name = track.name.clone();
-        let param = self.timeline.automation_param;
-        let label = self.automation_param_label(param);
-        self.timeline.automation.clear_lane(id, param);
-        self.publish_track_automation(id);
-        self.refresh_project_dirty();
-        self.status_message = format!("{name}: automatización de {label} borrada");
+        let param = self.timeline.active_automation_param(id);
+        self.clear_automation_lane_for_track(id, param);
     }
 
     /// Ctrl+L estilo Ableton: ajusta el Loop Brace a la región o clips seleccionados y activa/alterna el loop.

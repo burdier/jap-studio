@@ -252,6 +252,55 @@ impl SamplerParams {
     }
 }
 
+/// Parámetros en vivo (sin reconstruir voces) expuestos a automatización y LFO.
+pub const AUTOMATABLE_IDS: &[usize] = &[
+    CUTOFF,
+    RESONANCE,
+    GAIN,
+    PAN,
+    TUNE,
+    ATTACK,
+    HOLD,
+    DECAY,
+    SUSTAIN,
+    RELEASE,
+    PITCH_ENV,
+    PITCH_DECAY,
+    EQ_LOW_FREQ,
+    EQ_LOW_GAIN,
+    EQ_MID_FREQ,
+    EQ_MID_GAIN,
+    EQ_HIGH_FREQ,
+    EQ_HIGH_GAIN,
+];
+
+/// Traduce un valor normalizado `0.0..=1.0` de automatización/LFO al CC live del sampler (sin reservas RT).
+pub fn live_control_normalized(id: usize, norm: f32) -> Option<(u8, f32)> {
+    if !norm.is_finite() || id >= PARAMS.len() {
+        return None;
+    }
+    let f = norm.clamp(0.0, 1.0);
+    match id {
+        TUNE | CUTOFF | RESONANCE | ATTACK | DECAY | SUSTAIN | RELEASE | GAIN | PAN | HOLD
+        | PITCH_ENV | PITCH_DECAY => Some((80 + id as u8, f)),
+        EQ_LOW_FREQ | EQ_MID_FREQ | EQ_HIGH_FREQ => {
+            let s = PARAMS[id];
+            let hz = SamplerParams::value_at(id, f);
+            let lin = ((hz - s.min) / (s.max - s.min)).clamp(0.0, 1.0);
+            let cc = match id {
+                EQ_LOW_FREQ => 101,
+                EQ_MID_FREQ => 103,
+                _ => 105,
+            };
+            Some((cc, lin))
+        }
+        EQ_LOW_GAIN => Some((102, f)),
+        EQ_MID_GAIN => Some((104, f)),
+        EQ_HIGH_GAIN => Some((106, f)),
+        _ => None,
+    }
+}
+
 /// CC de alta resolución privados del instrumento SFZ. Los cambios no reconstruyen voces.
 pub fn live_control(params: &SamplerParams, id: usize) -> Option<(u8, f32)> {
     match id {

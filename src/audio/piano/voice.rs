@@ -142,6 +142,7 @@ pub(crate) struct PreparedArrangementVoice {
     id: InstrumentId,
     voices: PreparedVoices,
     filter: Option<super::filter::StereoFilter>,
+    filter_settings: elevate::devices::filter::FilterSettings,
     parallel_safe: bool,
 }
 
@@ -151,8 +152,10 @@ impl PreparedArrangementVoice {
     }
 
     pub fn prepare(id: InstrumentId, source: VoiceSource, rate: u32) -> Result<Self, String> {
+        let mut filter_settings = elevate::devices::filter::FilterSettings::default();
         let (backend, filter) = match source {
             VoiceSource::Piano(snapshot) => {
+                filter_settings = snapshot.filter;
                 let filter = super::filter::StereoFilter::new(rate, snapshot.filter);
                 let font = super::load_soundfont(&snapshot.path)?;
                 let mut synth = SynthBackend::new(&snapshot.path, &font, rate, snapshot.settings)?;
@@ -198,6 +201,7 @@ impl PreparedArrangementVoice {
             id,
             voices,
             filter,
+            filter_settings,
             parallel_safe,
         })
     }
@@ -243,6 +247,52 @@ impl PreparedArrangementVoice {
         self.render_timed_params(plan, at, output, time, &[]);
     }
 
+    fn apply_piano_filter_params(&mut self, params: &[(u32, f64)]) {
+        if self.filter.is_none() || params.is_empty() {
+            return;
+        }
+        let mut settings = self.filter_settings;
+        let mut changed = false;
+        let mut explicit_enable = false;
+        for &(id, norm) in params {
+            let n = (norm as f32).clamp(0.0, 1.0);
+            match id {
+                14 => {
+                    settings.enabled = n >= 0.5;
+                    explicit_enable = true;
+                    changed = true;
+                }
+                15 => {
+                    settings.mode = match (n * 2.0).round() as u8 {
+                        1 => elevate::devices::filter::FilterMode::HighPass,
+                        2 => elevate::devices::filter::FilterMode::BandPass,
+                        _ => elevate::devices::filter::FilterMode::LowPass,
+                    };
+                    changed = true;
+                }
+                16 => {
+                    settings.cutoff = 20.0 * (20_000.0_f32 / 20.0).powf(n);
+                    if !explicit_enable {
+                        settings.enabled = true;
+                    }
+                    changed = true;
+                }
+                17 => {
+                    settings.resonance = 0.5 + n * 9.5;
+                    if !explicit_enable {
+                        settings.enabled = true;
+                    }
+                    changed = true;
+                }
+                _ => {}
+            }
+        }
+        if changed && let Some(filter) = &mut self.filter {
+            self.filter_settings = settings;
+            filter.set(settings);
+        }
+    }
+
     pub fn render_timed_params(
         &mut self,
         plan: &PreparedMidiArrangement,
@@ -253,6 +303,7 @@ impl PreparedArrangementVoice {
     ) {
         self.voices
             .render_arrangement_timed_params(plan, at, output, time, params);
+        self.apply_piano_filter_params(params);
         if let Some(filter) = &mut self.filter {
             filter.process(output);
         }
@@ -274,6 +325,7 @@ impl PreparedArrangementVoice {
         params: &[(u32, f64)],
     ) {
         self.voices.render_timed_params(output, time, params);
+        self.apply_piano_filter_params(params);
         if let Some(filter) = &mut self.filter {
             filter.process(output);
         }

@@ -96,6 +96,10 @@ pub(crate) struct Timeline {
     pub(in crate::ui) modulation: elevate::musical::modulation::ModulationMatrix,
     pub(in crate::ui) automation_mode: bool,
     pub(in crate::ui) automation_param: elevate::musical::track_automation::AutomationParam,
+    pub(in crate::ui) track_automation_params: std::collections::HashMap<
+        elevate::musical::track::TrackId,
+        elevate::musical::track_automation::AutomationParam,
+    >,
     automation_drag: Option<automation::AutomationDrag>,
     automation_hover: Option<automation::AutomationHover>,
     pub(in crate::ui) marker_edit: Option<MarkerEdit>,
@@ -155,6 +159,7 @@ impl Timeline {
             modulation: Default::default(),
             automation_mode: false,
             automation_param: elevate::musical::track_automation::AutomationParam::Volume,
+            track_automation_params: Default::default(),
             automation_drag: None,
             automation_hover: None,
             marker_edit: None,

@@ -201,15 +201,53 @@ impl SynthBackend {
     ) {
         match self {
             Self::Vst(v) => v.render_params(left, right, time, params),
-            Self::Sampler(s) => s.render(left, right),
+            Self::Sampler(s) => {
+                for &(id, norm) in params {
+                    if let Some((cc, val)) =
+                        elevate::devices::sampler::live_control_normalized(id as usize, norm as f32)
+                    {
+                        s.control(cc, val);
+                    }
+                }
+                s.render(left, right);
+            }
             Self::NativeSynth(s) => {
                 if let Some(ctx) = time {
                     s.set_tempo(ctx.bpm as f32);
                 }
+                for &(id, norm) in params {
+                    if let Ok(param_id) = u16::try_from(id) {
+                        s.control_param_normalized(param_id, norm as f32);
+                    }
+                }
                 s.render(left, right);
             }
-            Self::Fluid(f) => f.render(left, right),
-            Self::Rusty(r) => r.render(left, right),
+            Self::Fluid(_) | Self::Rusty(_) => {
+                for &(id, norm) in params {
+                    let n = (norm as f32).clamp(0.0, 1.0);
+                    let cc7 = (n * 127.0).round().clamp(0.0, 127.0) as u8;
+                    match id {
+                        0 => self.set_master_volume(n * 2.0),
+                        1 => self.midi(0xb0, 7, cc7),
+                        2 => self.midi(0xb0, 11, cc7),
+                        3 => self.midi(0xb0, 10, cc7),
+                        4 => self.midi(0xb0, 1, cc7),
+                        5 => self.midi(0xb0, 91, cc7),
+                        6 => self.midi(0xb0, 93, cc7),
+                        7 => self.midi(0xb0, 64, if n >= 0.5 { 127 } else { 0 }),
+                        8 => {
+                            let raw = (n * 16383.0).round().clamp(0.0, 16383.0) as u16;
+                            self.midi(0xe0, (raw & 0x7f) as u8, (raw >> 7) as u8);
+                        }
+                        _ => {}
+                    }
+                }
+                match self {
+                    Self::Fluid(f) => f.render(left, right),
+                    Self::Rusty(r) => r.render(left, right),
+                    _ => {}
+                }
+            }
         }
     }
 

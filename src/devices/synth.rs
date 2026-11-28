@@ -944,6 +944,219 @@ pub mod param {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SynthParamSpec {
+    pub id: u16,
+    pub label: &'static str,
+    pub group: &'static str,
+}
+
+/// Parámetros continuos de Hay Synth expuestos a automatización y LFO.
+pub const AUTOMATABLE_PARAMS: &[SynthParamSpec] = &[
+    SynthParamSpec {
+        id: param::TONE,
+        label: "Tone / Cutoff",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::FILTER_RES,
+        label: "Resonance",
+        group: "Filter",
+    },
+    SynthParamSpec {
+        id: param::FILTER_DRIVE,
+        label: "Filter Drive",
+        group: "Filter",
+    },
+    SynthParamSpec {
+        id: param::FILTER_KEYTRACK,
+        label: "Filter Keytrack",
+        group: "Filter",
+    },
+    SynthParamSpec {
+        id: param::SHAPE,
+        label: "Shape / WT Pos",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::BODY,
+        label: "Body / Sub",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::MOTION,
+        label: "Motion",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::DISTANCE,
+        label: "Room / Space",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::TIME,
+        label: "Time / Decay",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::TOUCH,
+        label: "Touch / Vel",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::GLIDE,
+        label: "Glide",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::GAIN,
+        label: "Output Gain",
+        group: "Macro",
+    },
+    SynthParamSpec {
+        id: param::OSC_A_LEVEL,
+        label: "Osc A Level",
+        group: "Osc A",
+    },
+    SynthParamSpec {
+        id: param::OSC_A_DETUNE,
+        label: "Osc A Detune",
+        group: "Osc A",
+    },
+    SynthParamSpec {
+        id: param::OSC_A_SPREAD,
+        label: "Osc A Spread",
+        group: "Osc A",
+    },
+    SynthParamSpec {
+        id: param::OSC_A_WARP,
+        label: "Osc A Warp",
+        group: "Osc A",
+    },
+    SynthParamSpec {
+        id: param::OSC_A_SEMI,
+        label: "Osc A Pitch",
+        group: "Osc A",
+    },
+    SynthParamSpec {
+        id: param::OSC_B_LEVEL,
+        label: "Osc B Level",
+        group: "Osc B",
+    },
+    SynthParamSpec {
+        id: param::OSC_B_POS,
+        label: "Osc B Position",
+        group: "Osc B",
+    },
+    SynthParamSpec {
+        id: param::OSC_B_DETUNE,
+        label: "Osc B Detune",
+        group: "Osc B",
+    },
+    SynthParamSpec {
+        id: param::OSC_B_SEMI,
+        label: "Osc B Pitch",
+        group: "Osc B",
+    },
+    SynthParamSpec {
+        id: param::OSC_B_FINE,
+        label: "Osc B Fine",
+        group: "Osc B",
+    },
+    SynthParamSpec {
+        id: param::SUB_LEVEL,
+        label: "Sub Level",
+        group: "Sub/Noise",
+    },
+    SynthParamSpec {
+        id: param::NOISE_LEVEL,
+        label: "Noise Level",
+        group: "Sub/Noise",
+    },
+    SynthParamSpec {
+        id: param::NOISE_COLOR,
+        label: "Noise Color",
+        group: "Sub/Noise",
+    },
+    SynthParamSpec {
+        id: param::ENV1_ATTACK,
+        label: "Env 1 Attack",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV1_DECAY,
+        label: "Env 1 Decay",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV1_SUSTAIN,
+        label: "Env 1 Sustain",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV1_RELEASE,
+        label: "Env 1 Release",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV2_ATTACK,
+        label: "Env 2 Attack",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV2_DECAY,
+        label: "Env 2 Decay",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV2_SUSTAIN,
+        label: "Env 2 Sustain",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::ENV2_RELEASE,
+        label: "Env 2 Release",
+        group: "Env",
+    },
+    SynthParamSpec {
+        id: param::LFO1_RATE,
+        label: "LFO 1 Rate",
+        group: "LFO",
+    },
+    SynthParamSpec {
+        id: param::LFO2_RATE,
+        label: "LFO 2 Rate",
+        group: "LFO",
+    },
+    SynthParamSpec {
+        id: param::CHORUS_MIX,
+        label: "Chorus Mix",
+        group: "FX",
+    },
+    SynthParamSpec {
+        id: param::CHORUS_RATE,
+        label: "Chorus Rate",
+        group: "FX",
+    },
+    SynthParamSpec {
+        id: param::DIST_DRIVE,
+        label: "Dist Drive",
+        group: "FX",
+    },
+    SynthParamSpec {
+        id: param::DIST_MIX,
+        label: "Dist Mix",
+        group: "FX",
+    },
+];
+
+pub fn param_label(id: u16) -> Option<&'static str> {
+    AUTOMATABLE_PARAMS
+        .iter()
+        .find(|spec| spec.id == id)
+        .map(|spec| spec.label)
+}
+
 impl SynthParams {
     pub fn clamp_all(&mut self) {
         self.distance = self.distance.clamp(0.0, 1.0);
@@ -975,13 +1188,38 @@ impl SynthParams {
         ]
     }
 
+    /// Aplica un valor normalizado `0.0..=1.0` (automatización/LFO) escalado al rango real del parámetro.
+    pub fn set_param_normalized(&mut self, id: u16, norm: f32) {
+        if !norm.is_finite() {
+            return;
+        }
+        let n = norm.clamp(0.0, 1.0);
+        let scaled = match id {
+            param::OSC_A_SEMI | param::OSC_B_SEMI => -24.0 + n * 48.0,
+            param::OSC_B_FINE => -1.0 + n * 2.0,
+            param::OSC_A_UNISON | param::OSC_B_UNISON => 1.0 + n * 6.0,
+            param::ENGINE | param::OSC_A_TABLE | param::OSC_B_TABLE => n * 7.0,
+            param::ROOM | param::DIST_MODE => n * 3.0,
+            param::MODE => n * 2.0,
+            param::OSC_A_WARP_MODE | param::LFO1_SHAPE | param::LFO2_SHAPE => n * 5.0,
+            param::FILTER_KIND => n * 4.0,
+            other if other >= param::MATRIX_BASE && (other - param::MATRIX_BASE) % 3 == 2 => {
+                -1.0 + n * 2.0
+            }
+            _ => n,
+        };
+        self.set_param(id, scaled);
+    }
+
     pub fn set_param(&mut self, id: u16, value: f32) {
         if !value.is_finite() {
             return;
         }
         let v = &mut self.voice;
         match id {
-            param::ENGINE => self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 7.0) as u8),
+            param::ENGINE => {
+                self.engine = SynthEngineKind::from_u8(value.round().clamp(0.0, 7.0) as u8)
+            }
             param::ROOM => self.room = RoomKind::from_u8(value.round().clamp(0.0, 3.0) as u8),
             param::DISTANCE => self.distance = value.clamp(0.0, 1.0),
             param::SHAPE => self.shape = value.clamp(0.0, 1.0),
@@ -994,16 +1232,22 @@ impl SynthParams {
             param::GLIDE => self.glide = value.clamp(0.0, 1.0),
             param::GAIN => self.gain = value.clamp(0.0, 1.0),
 
-            param::OSC_A_TABLE => v.osc_a_table = WavetableKind::from_u8(value.round().clamp(0.0, 7.0) as u8),
+            param::OSC_A_TABLE => {
+                v.osc_a_table = WavetableKind::from_u8(value.round().clamp(0.0, 7.0) as u8)
+            }
             param::OSC_A_LEVEL => v.osc_a_level = value.clamp(0.0, 1.0),
             param::OSC_A_UNISON => v.osc_a_unison = value.round().clamp(1.0, 7.0) as u8,
             param::OSC_A_DETUNE => v.osc_a_detune = value.clamp(0.0, 1.0),
             param::OSC_A_SPREAD => v.osc_a_spread = value.clamp(0.0, 1.0),
-            param::OSC_A_WARP_MODE => v.osc_a_warp_mode = WarpMode::from_u8(value.round().clamp(0.0, 5.0) as u8),
+            param::OSC_A_WARP_MODE => {
+                v.osc_a_warp_mode = WarpMode::from_u8(value.round().clamp(0.0, 5.0) as u8)
+            }
             param::OSC_A_WARP => v.osc_a_warp = value.clamp(0.0, 1.0),
             param::OSC_A_SEMI => v.osc_a_semi = value.round().clamp(-24.0, 24.0) as i8,
 
-            param::OSC_B_TABLE => v.osc_b_table = WavetableKind::from_u8(value.round().clamp(0.0, 7.0) as u8),
+            param::OSC_B_TABLE => {
+                v.osc_b_table = WavetableKind::from_u8(value.round().clamp(0.0, 7.0) as u8)
+            }
             param::OSC_B_LEVEL => v.osc_b_level = value.clamp(0.0, 1.0),
             param::OSC_B_POS => v.osc_b_pos = value.clamp(0.0, 1.0),
             param::OSC_B_SEMI => v.osc_b_semi = value.round().clamp(-24.0, 24.0) as i8,
@@ -1016,7 +1260,9 @@ impl SynthParams {
             param::NOISE_LEVEL => v.noise_level = value.clamp(0.0, 1.0),
             param::NOISE_COLOR => v.noise_color = value.clamp(0.0, 1.0),
 
-            param::FILTER_KIND => v.filter_kind = FilterKind::from_u8(value.round().clamp(0.0, 4.0) as u8),
+            param::FILTER_KIND => {
+                v.filter_kind = FilterKind::from_u8(value.round().clamp(0.0, 4.0) as u8)
+            }
             param::FILTER_RES => v.filter_res = value.clamp(0.0, 1.0),
             param::FILTER_DRIVE => v.filter_drive = value.clamp(0.0, 1.0),
             param::FILTER_KEYTRACK => v.filter_keytrack = value.clamp(0.0, 1.0),
@@ -1032,18 +1278,24 @@ impl SynthParams {
             param::ENV2_RELEASE => v.env2_release = value.clamp(0.0, 1.0),
             param::ENV3_DECAY => v.env3_decay = value.clamp(0.0, 1.0),
 
-            param::LFO1_SHAPE => v.lfo1_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8),
+            param::LFO1_SHAPE => {
+                v.lfo1_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8)
+            }
             param::LFO1_RATE => v.lfo1_rate = value.clamp(0.0, 1.0),
             param::LFO1_SYNC => v.lfo1_sync = value >= 0.5,
             param::LFO1_RETRIGGER => v.lfo1_retrigger = value >= 0.5,
-            param::LFO2_SHAPE => v.lfo2_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8),
+            param::LFO2_SHAPE => {
+                v.lfo2_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8)
+            }
             param::LFO2_RATE => v.lfo2_rate = value.clamp(0.0, 1.0),
             param::LFO2_SYNC => v.lfo2_sync = value >= 0.5,
             param::LFO2_RETRIGGER => v.lfo2_retrigger = value >= 0.5,
 
             param::CHORUS_MIX => v.chorus_mix = value.clamp(0.0, 1.0),
             param::CHORUS_RATE => v.chorus_rate = value.clamp(0.0, 1.0),
-            param::DIST_MODE => v.dist_mode = DistMode::from_u8(value.round().clamp(0.0, 3.0) as u8),
+            param::DIST_MODE => {
+                v.dist_mode = DistMode::from_u8(value.round().clamp(0.0, 3.0) as u8)
+            }
             param::DIST_DRIVE => v.dist_drive = value.clamp(0.0, 1.0),
             param::DIST_MIX => v.dist_mix = value.clamp(0.0, 1.0),
 
@@ -1107,7 +1359,13 @@ impl SynthParams {
             param::FILTER_DRIVE => v.filter_drive,
             param::FILTER_KEYTRACK => v.filter_keytrack,
 
-            param::ENV1_OVERRIDE => if v.env1_override { 1.0 } else { 0.0 },
+            param::ENV1_OVERRIDE => {
+                if v.env1_override {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             param::ENV1_ATTACK => v.env1_attack,
             param::ENV1_DECAY => v.env1_decay,
             param::ENV1_SUSTAIN => v.env1_sustain,
@@ -1120,12 +1378,36 @@ impl SynthParams {
 
             param::LFO1_SHAPE => v.lfo1_shape as u8 as f32,
             param::LFO1_RATE => v.lfo1_rate,
-            param::LFO1_SYNC => if v.lfo1_sync { 1.0 } else { 0.0 },
-            param::LFO1_RETRIGGER => if v.lfo1_retrigger { 1.0 } else { 0.0 },
+            param::LFO1_SYNC => {
+                if v.lfo1_sync {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            param::LFO1_RETRIGGER => {
+                if v.lfo1_retrigger {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             param::LFO2_SHAPE => v.lfo2_shape as u8 as f32,
             param::LFO2_RATE => v.lfo2_rate,
-            param::LFO2_SYNC => if v.lfo2_sync { 1.0 } else { 0.0 },
-            param::LFO2_RETRIGGER => if v.lfo2_retrigger { 1.0 } else { 0.0 },
+            param::LFO2_SYNC => {
+                if v.lfo2_sync {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            param::LFO2_RETRIGGER => {
+                if v.lfo2_retrigger {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
 
             param::CHORUS_MIX => v.chorus_mix,
             param::CHORUS_RATE => v.chorus_rate,
@@ -1214,9 +1496,18 @@ impl SynthParams {
             out.push((id, self.get_param(id)));
         }
         for i in 0..MATRIX_SLOTS {
-            out.push((param::matrix_source(i), self.get_param(param::matrix_source(i))));
-            out.push((param::matrix_target(i), self.get_param(param::matrix_target(i))));
-            out.push((param::matrix_amount(i), self.get_param(param::matrix_amount(i))));
+            out.push((
+                param::matrix_source(i),
+                self.get_param(param::matrix_source(i)),
+            ));
+            out.push((
+                param::matrix_target(i),
+                self.get_param(param::matrix_target(i)),
+            ));
+            out.push((
+                param::matrix_amount(i),
+                self.get_param(param::matrix_amount(i)),
+            ));
         }
         out
     }

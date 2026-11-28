@@ -648,40 +648,71 @@ impl DawApp {
                         .text_color(rgb(ds.text))
                         .child(self.track_title(i)),
                 )
-                .when(self.timeline.automation.has_any_points(track.id), |el| {
-                    use elevate::musical::track_automation::AutomationParam;
-                    let first_param = self
-                        .timeline
-                        .automation
-                        .track(track.id)
-                        .and_then(|t| t.first_non_empty_param())
-                        .unwrap_or(AutomationParam::Volume);
-                    let badge_color = match first_param {
-                        AutomationParam::Volume => ds.warning,
-                        AutomationParam::Pan => ds.cyan,
-                        AutomationParam::Send(_) => ds.success,
-                        AutomationParam::FxParam { .. } => ds.accent,
-                        AutomationParam::InstrumentParam(_) => 0xa78bfa,
-                    };
-                    el.child(
-                        div()
-                            .px(px(3.0))
-                            .rounded(px(2.0))
-                            .cursor_pointer()
-                            .text_size(px(9.0))
-                            .text_color(rgb(badge_color))
-                            .child("⚡")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.select_track(i, false, false);
-                                    this.set_automation_param(first_param);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                })
+                .when(
+                    self.timeline.automation_mode
+                        || self.timeline.automation.has_any_points(track.id),
+                    |el| {
+                        use elevate::musical::track_automation::AutomationParam;
+                        let active_param = self.timeline.active_automation_param(track.id);
+                        let badge_color = match active_param {
+                            AutomationParam::Volume => ds.warning,
+                            AutomationParam::Pan => ds.cyan,
+                            AutomationParam::Send(_) => ds.success,
+                            AutomationParam::FxParam { .. } => ds.accent,
+                            AutomationParam::InstrumentParam(_) => 0xa78bfa,
+                        };
+                        let chip_text = if self.timeline.automation_mode {
+                            format!(
+                                "⚡ {} ▾",
+                                self.automation_param_label_for_track(track.id, active_param)
+                            )
+                        } else {
+                            "⚡".into()
+                        };
+                        el.child(
+                            div()
+                                .max_w(px(110.0))
+                                .px(px(4.0))
+                                .py(px(1.0))
+                                .rounded(px(ds.radius_sm))
+                                .when(self.timeline.automation_mode, |b| {
+                                    b.bg(gpui::rgba((badge_color << 8) | 0x22))
+                                        .border_1()
+                                        .border_color(gpui::rgba((badge_color << 8) | 0x66))
+                                })
+                                .cursor_pointer()
+                                .truncate()
+                                .text_size(px(9.0))
+                                .text_color(rgb(badge_color))
+                                .child(chip_text)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        this.select_track(i, false, false);
+                                        if this.timeline.automation_mode {
+                                            this.open_automation_picker(
+                                                i,
+                                                event.position,
+                                                window,
+                                                cx,
+                                            );
+                                        } else {
+                                            this.set_automation_param(active_param);
+                                        }
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        this.open_automation_picker(i, event.position, window, cx);
+                                        cx.stop_propagation();
+                                    }),
+                                ),
+                        )
+                    },
+                )
                 .when(self.track_lfo_count(track.id) > 0, |el| {
                     let count = self.track_lfo_count(track.id);
                     let label = if count == 1 {
@@ -705,7 +736,7 @@ impl DawApp {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     this.select_track(i, false, false);
-                                    this.run_lfo_list();
+                                    this.open_lfo_panel(false);
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),

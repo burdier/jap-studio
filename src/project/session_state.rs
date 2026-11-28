@@ -239,6 +239,7 @@ impl ProjectDoc {
     pub fn track_automation(&self) -> Result<ArrangementAutomation, String> {
         use loro::{LoroValue, ValueOrContainer::Value};
         let map = self.doc.get_map("track_automation");
+        let curves_map = self.doc.get_map("track_automation_curves");
         let mut automation = ArrangementAutomation::default();
         for key in map.keys() {
             let Some((raw_id, suffix)) = key.split_once(':') else {
@@ -256,15 +257,24 @@ impl ProjectDoc {
             if values.len() % 2 != 0 {
                 return Err("Puntos de automatización incompletos".into());
             }
+            let curves_opt = match curves_map.get(&key) {
+                Some(Value(LoroValue::List(list))) if list.len() == values.len() / 2 => Some(list),
+                _ => None,
+            };
             let mut points = Vec::with_capacity(values.len() / 2);
-            for pair in values.chunks_exact(2) {
+            for (idx, pair) in values.chunks_exact(2).enumerate() {
                 let (LoroValue::Double(beat), LoroValue::Double(val)) = (&pair[0], &pair[1]) else {
                     return Err("Valor de automatización inválido".into());
                 };
-                points.push(AutomationPoint {
-                    beat: *beat,
-                    value: *val as f32,
-                });
+                let curve = curves_opt
+                    .as_ref()
+                    .and_then(|list| list.get(idx))
+                    .and_then(|v| match v {
+                        LoroValue::Double(c) => Some(*c as f32),
+                        _ => None,
+                    })
+                    .unwrap_or(0.0);
+                points.push(AutomationPoint::with_curve(*beat, *val as f32, curve));
             }
             let lane = AutomationLane::restore(points)?;
             if !lane.is_empty() {
@@ -281,22 +291,44 @@ impl ProjectDoc {
     pub fn set_track_automation(&self, automation: &ArrangementAutomation) -> Result<(), String> {
         use loro::LoroValue;
         let map = self.doc.get_map("track_automation");
+        let curves_map = self.doc.get_map("track_automation_curves");
         let mut desired: std::collections::BTreeMap<String, Vec<LoroValue>> =
+            std::collections::BTreeMap::new();
+        let mut desired_curves: std::collections::BTreeMap<String, Vec<LoroValue>> =
             std::collections::BTreeMap::new();
         for (&track_id, track_auto) in &automation.tracks {
             track_auto.for_each_non_empty(|param, lane| {
+                let key = format!("{}:{}", track_id.0, param.key_suffix());
                 let mut flat = Vec::with_capacity(lane.len() * 2);
+                let mut has_curve = false;
                 for point in lane.points() {
                     flat.push(LoroValue::Double(point.beat));
                     flat.push(LoroValue::Double(f64::from(point.value)));
+                    if point.curve.abs() > 1e-4 {
+                        has_curve = true;
+                    }
                 }
-                desired.insert(format!("{}:{}", track_id.0, param.key_suffix()), flat);
+                if has_curve {
+                    let curves = lane
+                        .points()
+                        .iter()
+                        .map(|p| LoroValue::Double(f64::from(p.curve)))
+                        .collect();
+                    desired_curves.insert(key.clone(), curves);
+                }
+                desired.insert(key, flat);
             });
         }
         let existing_keys: Vec<String> = map.keys().map(|k| k.to_string()).collect();
         for key in existing_keys {
             if !desired.contains_key(&key) {
                 map.delete(&key).map_err(|e| e.to_string())?;
+            }
+        }
+        let existing_curve_keys: Vec<String> = curves_map.keys().map(|k| k.to_string()).collect();
+        for key in existing_curve_keys {
+            if !desired_curves.contains_key(&key) {
+                curves_map.delete(&key).map_err(|e| e.to_string())?;
             }
         }
         let previous = self.track_automation().unwrap_or_default();
@@ -317,6 +349,11 @@ impl ProjectDoc {
             if changed {
                 map.insert(&key, LoroValue::List(flat.into()))
                     .map_err(|e| e.to_string())?;
+                if let Some(curves) = desired_curves.get(&key) {
+                    curves_map
+                        .insert(&key, LoroValue::List(curves.clone().into()))
+                        .map_err(|e| e.to_string())?;
+                }
             }
         }
         Ok(())

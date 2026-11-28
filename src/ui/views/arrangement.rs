@@ -451,7 +451,6 @@ impl DawApp {
                     this.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
                     window.focus(&this.focus_handle, cx);
                     if this.timeline.automation_mode
-                        && !event.modifiers.alt
                         && !event.modifiers.control
                         && !event.modifiers.platform
                     {
@@ -460,6 +459,7 @@ impl DawApp {
                                 event.position,
                                 event.click_count,
                                 event.modifiers.shift,
+                                event.modifiers.alt,
                                 this.ds.track_header_height,
                                 &this.tracks,
                             )
@@ -701,7 +701,10 @@ impl DawApp {
                     .map(|(i, track)| {
                         let vol = self.track_levels.get(i).copied().unwrap_or(75) as f32 / 100.0;
                         let pan = self.track_pans.get(i).copied().unwrap_or(50) as f32 / 100.0;
-                        (track.id, vol, pan)
+                        let active_param = self.timeline.active_automation_param(track.id);
+                        let active_label =
+                            self.automation_param_label_for_track(track.id, active_param);
+                        (track.id, vol, pan, active_param, active_label)
                     })
                     .collect(),
                 self.live_audio_record_preview(),

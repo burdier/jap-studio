@@ -461,7 +461,14 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    if event.click_count == 2 {
+                    if this.lfo_map_armed()
+                        && let MixerTarget::Track(track_id) = target
+                    {
+                        this.complete_lfo_map(
+                            track_id,
+                            elevate::musical::track_automation::AutomationParam::Pan,
+                        );
+                    } else if event.click_count == 2 {
                         this.reset_mixer_fraction(target, MixParam::Pan, 0.5);
                     } else {
                         this.begin_mixer_drag(target, MixParam::Pan, event.position.y, 105.0);
@@ -549,7 +556,14 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    if this.midi_mapper.learn_mode()
+                    if this.lfo_map_armed()
+                        && let MixerTarget::Track(track_id) = target
+                    {
+                        this.complete_lfo_map(
+                            track_id,
+                            elevate::musical::track_automation::AutomationParam::Send(dest),
+                        );
+                    } else if this.midi_mapper.learn_mode()
                         && let MixerTarget::Track(track_id) = target
                     {
                         this.arm_midi_learn(

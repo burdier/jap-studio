@@ -45,6 +45,17 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    if this.lfo_map_armed()
+                        && let MixerTarget::Track(track_id) = target
+                    {
+                        this.complete_lfo_map(
+                            track_id,
+                            elevate::musical::track_automation::AutomationParam::Volume,
+                        );
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     let bounds = geometry.get();
                     if event.click_count == 2 {
                         this.reset_mixer_fraction(target, MixParam::Level, unity);
