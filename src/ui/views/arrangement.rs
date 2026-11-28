@@ -153,38 +153,110 @@ impl DawApp {
                                     }))
                                     .child(
                                         div()
-                                            .id("arrangement-add-track-footer")
                                             .mx(px(6.0))
                                             .my(px(6.0))
                                             .h(px(26.0))
                                             .flex_shrink_0()
-                                            .rounded(px(ds.radius_md))
-                                            .bg(rgb(ds.panel_dark))
-                                            .border_1()
-                                            .border_color(gpui::rgba(if ds.is_dark() {
-                                                0xffffff10
-                                            } else {
-                                                0x0f172a16
-                                            }))
-                                            .hover(|b| {
-                                                b.bg(rgb(ds.panel_hover)).text_color(rgb(ds.text))
-                                            })
                                             .flex()
                                             .items_center()
-                                            .justify_center()
-                                            .gap(px(5.0))
-                                            .text_size(px(ds.font_size_xs))
-                                            .text_color(rgb(ds.muted))
-                                            .cursor_pointer()
-                                            .child("+ Agregar pista")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(|this, _, window, cx| {
-                                                    this.insert_audio_track_at_end();
-                                                    window.focus(&this.focus_handle, cx);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
+                                            .gap(px(4.0))
+                                            .child(
+                                                div()
+                                                    .id("arrangement-add-track-footer")
+                                                    .flex_1()
+                                                    .h_full()
+                                                    .rounded(px(ds.radius_md))
+                                                    .bg(rgb(ds.panel_dark))
+                                                    .border_1()
+                                                    .border_color(gpui::rgba(if ds.is_dark() {
+                                                        0xffffff10
+                                                    } else {
+                                                        0x0f172a16
+                                                    }))
+                                                    .hover(|b| {
+                                                        b.bg(rgb(ds.panel_hover))
+                                                            .text_color(rgb(ds.text))
+                                                    })
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_size(px(ds.font_size_xs))
+                                                    .text_color(rgb(ds.muted))
+                                                    .cursor_pointer()
+                                                    .child("+ Pista")
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener(|this, _, window, cx| {
+                                                            this.insert_audio_track_at_end();
+                                                            window.focus(&this.focus_handle, cx);
+                                                            cx.stop_propagation();
+                                                            cx.notify();
+                                                        }),
+                                                    ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("arrangement-add-synth-footer")
+                                                    .flex_1()
+                                                    .h_full()
+                                                    .rounded(px(ds.radius_md))
+                                                    .bg(rgb(ds.panel_dark))
+                                                    .border_1()
+                                                    .border_color(gpui::rgba((ds.accent << 8) | 0x44))
+                                                    .hover(|b| {
+                                                        b.bg(rgb(ds.panel_hover))
+                                                            .text_color(rgb(ds.accent))
+                                                    })
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_size(px(ds.font_size_xs))
+                                                    .text_color(rgb(ds.accent))
+                                                    .cursor_pointer()
+                                                    .child("+ Synth")
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener(|this, _, window, cx| {
+                                                            this.insert_audio_track_at_end();
+                                                            if this.track_accepts_clips(this.cursor_row)
+                                                            {
+                                                                this.add_synth(this.cursor_row);
+                                                            }
+                                                            window.focus(&this.focus_handle, cx);
+                                                            cx.stop_propagation();
+                                                            cx.notify();
+                                                        }),
+                                                    ),
+                                            )
+                                            .child(
+                                                div()
+                                                    .id("arrangement-add-vst-footer")
+                                                    .px(px(7.0))
+                                                    .h_full()
+                                                    .rounded(px(ds.radius_md))
+                                                    .bg(rgb(ds.panel_dark))
+                                                    .border_1()
+                                                    .border_color(gpui::rgba((ds.cyan << 8) | 0x44))
+                                                    .hover(|b| {
+                                                        b.bg(rgb(ds.panel_hover))
+                                                            .text_color(rgb(ds.cyan))
+                                                    })
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_size(px(ds.font_size_xs))
+                                                    .text_color(rgb(ds.cyan))
+                                                    .cursor_pointer()
+                                                    .child("[+]")
+                                                    .on_mouse_down(
+                                                        MouseButton::Left,
+                                                        cx.listener(|this, _, window, cx| {
+                                                            this.open_palette();
+                                                            window.focus(&this.focus_handle, cx);
+                                                            cx.stop_propagation();
+                                                            cx.notify();
+                                                        }),
+                                                    ),
                                             ),
                                     )
                                     .when_some(
@@ -425,12 +497,26 @@ impl DawApp {
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && self.timeline.hovering_fade_handle(&self.ds),
+                |el| {
+                    el.cursor(if self.timeline.dragging_fade() {
+                        gpui::CursorStyle::ClosedHand
+                    } else {
+                        gpui::CursorStyle::OpenHand
+                    })
+                },
+            )
+            .when(
+                area == TimelineArea::Lanes
+                    && !self.timeline.automation_mode
+                    && !self.timeline.hovering_fade_handle(&self.ds)
                     && self.timeline.hovering_clip_edge(),
                 |el| el.cursor(gpui::CursorStyle::ResizeLeftRight),
             )
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && !self.timeline.hovering_fade_handle(&self.ds)
                     && !self.timeline.hovering_clip_edge()
                     && self.timeline.region_tool,
                 |el| el.cursor(gpui::CursorStyle::IBeam),
@@ -478,9 +564,21 @@ impl DawApp {
                         this.ds.track_header_height,
                         &this.ds,
                     );
-                    if (this.timeline.region_tool && !over_clip_title)
-                        || (event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform)
-                    {
+                    if event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform {
+                        if this.clone_clip_at_for_drag(event.position) {
+                            this.timeline
+                                .begin_clip_drag(event.position, this.ds.track_header_height);
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        this.timeline
+                            .begin_region_drag(event.position, event.modifiers.shift);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    if this.timeline.region_tool && !over_clip_title {
                         this.timeline
                             .begin_region_drag(event.position, event.modifiers.shift);
                         cx.stop_propagation();
@@ -501,17 +599,12 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    if event.modifiers.control && this.timeline.toggle_overlap_clip(event.position, &this.ds) {
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
-                    this.timeline.overlap.clear_selection();
                     if event.modifiers.control {
                         if this
                             .timeline
                             .activate_midi_clip_at(event.position, this.ds.track_header_height)
                         {
+                            this.timeline.overlap.clear_selection();
                             this.timeline.select_active_midi(true);
                             this.cursor_row = this.timeline.midi_clip.as_ref().unwrap().track;
                             let total = this.timeline.selected_midi.len()
@@ -530,16 +623,29 @@ impl DawApp {
                                 }
                                 this.cursor_row = clip.track;
                             }
+                            if this.timeline.selected_midi.is_empty() {
+                                this.timeline
+                                    .overlap
+                                    .set_selection(this.timeline.selected_audio.clone());
+                            } else {
+                                this.timeline.overlap.clear_selection();
+                            }
                             let total = this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len();
-                            this.status_message = format!("{total} clips seleccionados");
+                            this.status_message = if this.timeline.crossfade_pair().is_some() {
+                                format!("{total} clips solapados · usa «Crear cruce» abajo")
+                            } else {
+                                format!("{total} clips seleccionados")
+                            };
                         } else {
+                            this.timeline.overlap.clear_selection();
                             this.timeline.begin_midi_box(event.position, true);
                         }
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
+                    this.timeline.overlap.clear_selection();
                     if event.modifiers.shift && !event.modifiers.alt && !event.modifiers.platform {
                         if let Some(track) = this.timeline.begin_slip(event.position, this.ds.track_header_height) {
                             this.select_track(track, false, false);
@@ -598,6 +704,25 @@ impl DawApp {
                                     this.timeline.clip.iter().map(|c| c.id).collect();
                             }
                             this.timeline.sample_editor.pending=Some(crate::ui::timeline::DragKind::Audio);
+                        } else if event.click_count == 2 {
+                            if let Some(track) = this.timeline.place_cursor(
+                                event.position,
+                                area,
+                                this.ds.track_header_height,
+                                track_count,
+                            ) {
+                                this.select_track(track, false, false);
+                                if this.track_accepts_clips(track) {
+                                    let bar = this.timeline.meter.beats_per_bar();
+                                    let raw_beat = this.timeline.edit_beat();
+                                    let beat = (raw_beat / bar).floor().max(0.0) * bar;
+                                    this.insert_midi_clip_at(track, beat);
+                                    this.focus_piano_roll(window, cx);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                    return;
+                                }
+                            }
                         } else {
                             this.timeline.begin_midi_box(event.position, false);
                         }

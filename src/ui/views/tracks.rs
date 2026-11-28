@@ -561,6 +561,46 @@ impl DawApp {
         if let Some(slot) = spectrum_slot {
             track_box = track_box.child(slot);
         }
+        let track_id = self.tracks[i].id;
+        let resizing_this = matches!(
+            self.split_drag,
+            Some(crate::ui::components::splitter::SplitDrag::TrackHeight { track_id: id, .. })
+                if id == track_id
+        );
+        let current_height = self.track_height(i);
+        track_box = track_box.child(
+            div()
+                .id(("track-height-resize", track_id.0 as usize))
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(5.0))
+                .cursor(gpui::CursorStyle::ResizeUpDown)
+                .when(resizing_this, |el| el.bg(gpui::rgba((color << 8) | 0x88)))
+                .hover(move |style| style.bg(gpui::rgba((color << 8) | 0x55)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        this.select_track(i, false, false);
+                        if event.click_count >= 2 {
+                            this.track_presentation.entry(track_id).or_default().height = None;
+                            this.refresh_track_layout();
+                            this.status_message = "Altura de pista restablecida".into();
+                        } else {
+                            this.split_drag =
+                                Some(crate::ui::components::splitter::SplitDrag::TrackHeight {
+                                    track_id,
+                                    start_y: f32::from(event.position.y),
+                                    start_height: current_height,
+                                });
+                        }
+                        window.focus(&this.focus_handle, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        );
         track_box
     }
 
@@ -646,6 +686,25 @@ impl DawApp {
                         .text_xs()
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(rgb(ds.text))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                if event.click_count >= 2
+                                    && !event.modifiers.control
+                                    && !event.modifiers.shift
+                                {
+                                    this.track_reorder_drag = None;
+                                    this.select_track(i, false, false);
+                                    if let Some(entry) =
+                                        elevate::catalog::find("action.track.rename")
+                                    {
+                                        this.activate_catalog_entry(entry, window, cx);
+                                    }
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }
+                            }),
+                        )
                         .child(self.track_title(i)),
                 )
                 .when(

@@ -63,15 +63,12 @@ impl DawApp {
                 self.split_arrangement_clip(kind, beat);
             }
             "clip.restore_trim" => {
-                self.stop_audio();
                 self.timeline.restore_clip_trim(kind);
+                self.publish_clip_edit();
             }
             "clip.mute" => self.toggle_clip_mute(kind),
             "clip.lock" => self.toggle_clip_lock(kind),
             "clip.gain.down" | "clip.gain.reset" | "clip.gain.up" => {
-                if kind == DragKind::Midi {
-                    self.stop_audio();
-                }
                 if let Some(props) = self.active_clip_props_mut(kind) {
                     props.gain_db = match command {
                         "clip.gain.down" => (props.gain_db - 3.0).clamp(-24.0, 12.0),
@@ -80,9 +77,7 @@ impl DawApp {
                     };
                     self.status_message = format!("Ganancia del clip: {:+.1} dB", props.gain_db);
                 }
-                if kind == DragKind::Audio {
-                    self.publish_clip_edit();
-                }
+                self.publish_clip_edit();
             }
             "clip.track.previous" => self.move_active_clip_track(kind, -1),
             "clip.track.next" => self.move_active_clip_track(kind, 1),
@@ -136,17 +131,18 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_clip_mute(&mut self, kind: DragKind) {
-        self.stop_audio();
         if kind == DragKind::Midi
             && let Some(props) = self.active_clip_props(kind)
         {
             self.timeline
                 .change_selected_midi(|clip| clip.props.muted = !props.muted);
+            self.publish_clip_edit();
             return;
         }
         if let Some(props) = self.active_clip_props_mut(kind) {
             props.muted = !props.muted;
         }
+        self.publish_clip_edit();
     }
 
     pub(in crate::ui) fn toggle_clip_lock(&mut self, kind: DragKind) {
@@ -163,7 +159,6 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_clip_loop(&mut self, kind: DragKind) {
-        self.stop_audio();
         match kind {
             DragKind::Midi => {
                 let Some(was) = self.active_clip_props(kind).map(|p| p.looped) else {
@@ -547,9 +542,60 @@ impl DawApp {
                         copy.name, copy.start_beat
                     );
                     self.timeline.insert_audio_clip(copy);
+                    self.publish_clip_edit();
                 }
             }
         }
+    }
+
+    /// Clona in situ el clip (MIDI o Audio) bajo `position` para `Alt+arrastrar`.
+    /// Devuelve `true` si había un clip bajo el puntero y el clon quedó listo para arrastrar.
+    pub(in crate::ui) fn clone_clip_at_for_drag(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+    ) -> bool {
+        let track_h = self.ds.track_header_height;
+        if self.timeline.activate_midi_clip_at(position, track_h) {
+            let Some(active) = self.timeline.midi_clip.as_ref() else {
+                return false;
+            };
+            if active.props.locked {
+                self.status_message = "Clip bloqueado".into();
+                return false;
+            }
+            let copy = active.duplicate();
+            let copy_id = copy.id;
+            let track = copy.track;
+            let before = self.timeline.midi_edit_draft(&[copy_id]);
+            self.timeline.insert_midi_clip(copy);
+            self.timeline.commit_midi_edit(before, &[copy_id]);
+            self.timeline.selected_audio.clear();
+            self.timeline.selected_midi = vec![copy_id];
+            self.select_track(track, false, false);
+            self.publish_clip_edit();
+            self.status_message = "Alt+arrastre: clip MIDI clonado".into();
+            return true;
+        }
+        if self.timeline.activate_audio_clip_at(position, track_h) {
+            let Some(active) = self.timeline.clip.as_ref() else {
+                return false;
+            };
+            if active.props.locked {
+                self.status_message = "Clip bloqueado".into();
+                return false;
+            }
+            let copy = active.duplicate();
+            let copy_id = copy.id;
+            let track = copy.track;
+            self.timeline.insert_audio_clip(copy);
+            self.timeline.selected_midi.clear();
+            self.timeline.selected_audio = vec![copy_id];
+            self.select_track(track, false, false);
+            self.publish_clip_edit();
+            self.status_message = "Alt+arrastre: clip de audio clonado".into();
+            return true;
+        }
+        false
     }
 
     pub(in crate::ui) fn delete_active_clip(&mut self, kind: DragKind) {

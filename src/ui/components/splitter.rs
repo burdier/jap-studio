@@ -33,6 +33,11 @@ pub(in crate::ui) enum SplitDrag {
         start_y: f32,
         start_height: f32,
     },
+    TrackHeight {
+        track_id: elevate::musical::track::TrackId,
+        start_y: f32,
+        start_height: f32,
+    },
 }
 
 /// Divisor vertical (izquierda ↔ derecha) entre módulos flotantes con píldora indicadora.

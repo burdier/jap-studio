@@ -617,6 +617,17 @@ impl Render for DawApp {
                                 let dy = f32::from(event.position.y) - start_y;
                                 this.ds.transport_height = (start_height + dy).clamp(36.0, 68.0);
                             }
+                            SplitDrag::TrackHeight {
+                                track_id,
+                                start_y,
+                                start_height,
+                            } => {
+                                let dy = f32::from(event.position.y) - start_y;
+                                let next = (start_height + dy).clamp(32.0, 240.0);
+                                this.track_presentation.entry(track_id).or_default().height =
+                                    Some(next);
+                                this.refresh_track_layout();
+                            }
                         }
                         cx.notify();
                         return;
