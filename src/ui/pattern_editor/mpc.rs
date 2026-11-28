@@ -27,7 +27,7 @@ pub(in crate::ui) const MPC_KEY_LABELS: [&str; MPC_PAD_COUNT] = [
 pub(in crate::ui) const MPC_VISUAL_ROWS: [[usize; 4]; 4] =
     [[12, 13, 14, 15], [8, 9, 10, 11], [4, 5, 6, 7], [0, 1, 2, 3]];
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(in crate::ui) enum DrumViewMode {
     #[default]
     Steps,
@@ -380,18 +380,83 @@ impl DawApp {
         false
     }
 
+    /// Traduce una nota MIDI entrante al índice de pad `0..15` del banco activo del secuenciador.
+    /// Soporta tanto controladores de pads estándar (C1–D#2: 36..=51), coincidencia exacta con
+    /// `piece.base_note()` y teclados MIDI en octavas habituales (C3: 48..=63, C4: 60..=75, C5: 72..=87, C0: 24..=35).
+    pub(in crate::ui) fn map_midi_note_to_pad(&self, note: u8) -> Option<usize> {
+        let piece_count = self.pattern_editor.session.kit.pieces.len();
+        if piece_count == 0 {
+            return None;
+        }
+        let bank_start = self.pattern_editor.mpc.bank * MPC_PAD_COUNT;
+        let has_pad = |pad: usize| pad < MPC_PAD_COUNT && bank_start + pad < piece_count;
+
+        if self.pattern_editor.mpc.sixteen_levels != SixteenLevelsMode::Off {
+            for base in [36u8, 48, 60, 72, 24] {
+                if (base..base.saturating_add(MPC_PAD_COUNT as u8)).contains(&note) {
+                    return Some(usize::from(note - base));
+                }
+            }
+            return None;
+        }
+
+        // 1. Estándar MPC / pads GM (C1 = 36 .. D#2 = 51).
+        if (36..=51).contains(&note) {
+            let mpc_pad = usize::from(note - 36);
+            if has_pad(mpc_pad) {
+                return Some(mpc_pad);
+            }
+            // Si el kit tiene <= 12 piezas y el usuario toca C3 (48..=51) en un teclado,
+            // mapear desde Pad 0 (Kick) en lugar de quedar en silencio.
+            if note >= 48 {
+                let c3_pad = usize::from(note - 48);
+                if has_pad(c3_pad) {
+                    return Some(c3_pad);
+                }
+            }
+        }
+
+        // 2. Coincidencia exacta con la nota base declarada por una pieza del banco actual.
+        let bank_end = (bank_start + MPC_PAD_COUNT).min(piece_count);
+        if let Some(rel) = self.pattern_editor.session.kit.pieces[bank_start..bank_end]
+            .iter()
+            .position(|piece| piece.base_note() == note)
+        {
+            return Some(rel);
+        }
+
+        // 3. Teclados MIDI en octavas C3 (48), C4 (60), C5 (72) o C0 (24).
+        for base in [48u8, 60, 72, 24] {
+            if (base..base.saturating_add(MPC_PAD_COUNT as u8)).contains(&note) {
+                let pad = usize::from(note - base);
+                if has_pad(pad) {
+                    return Some(pad);
+                }
+            }
+        }
+        None
+    }
+
     pub(in crate::ui) fn handle_mpc_midi_note(
         &mut self,
         note: u8,
         velocity: u8,
         is_on: bool,
     ) -> bool {
-        if !(36..=51).contains(&note) {
+        let Some(pad) = self.map_midi_note_to_pad(note) else {
             return false;
-        }
-        let pad = usize::from(note - 36);
+        };
         if is_on && velocity > 0 {
             self.mpc_pad_press(pad, velocity, None);
+            let lane = self.pattern_editor.mpc.lane_for_pad(pad);
+            if let Some(piece) = self.pattern_editor.session.kit.pieces.get(lane) {
+                let vel = if self.pattern_editor.mpc.full_level {
+                    127
+                } else {
+                    velocity
+                };
+                self.status_message = format!("🥁 Pad {} · {} (vel {vel})", pad + 1, piece.name);
+            }
         } else if self
             .pattern_editor
             .mpc
@@ -552,6 +617,8 @@ impl DawApp {
                 self.pattern_editor.mixer_open = false;
                 self.pattern_editor.view_mode = DrumViewMode::Pads;
                 self.center_view = CenterView::Session;
+                self.workspace_focus.active = crate::ui::workspace_focus::Panel::Center;
+                self.sync_midi_focus();
                 self.publish_drum_edit();
                 self.sync_drum_audition_kit();
                 self.refresh_project_dirty();

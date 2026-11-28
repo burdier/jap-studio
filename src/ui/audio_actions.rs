@@ -1,5 +1,5 @@
 //! Coordinación UI → adaptadores de audio; decodificación en background.
-use super::{CenterView, DawApp, pattern_editor::PatternAction};
+use super::{CenterView, DawApp};
 use crate::instruments::piano_params::{self, Applies, ParamId, SPECS};
 use elevate::musical::{
     controller::DEFAULT_VELOCITY,
@@ -194,7 +194,13 @@ impl DawApp {
             }
         }
         let (targets, mode, hilo_id) = match self.center_view {
-            CenterView::Session if self.drums_panel_active() => {
+            CenterView::Session
+                if !matches!(
+                    self.workspace_focus.active,
+                    super::workspace_focus::Panel::PianoRoll
+                        | super::workspace_focus::Panel::Instrument
+                ) =>
+            {
                 (vec![MidiTarget::Sequencer], HiloMode::Layer, None)
             }
             CenterView::Arrangement | CenterView::Mixer | CenterView::Session => {
@@ -783,30 +789,22 @@ impl DawApp {
                 MidiTarget::Sequencer => {
                     if !self.pattern_editor.mixer_open {
                         if let Some(piece) = self.pattern_editor.roll.piece {
-                            if let MidiMessage::NoteOn { note, velocity } = message {
+                            if let MidiMessage::NoteOn { note, velocity } = message
+                                && velocity > 0
+                            {
                                 self.trigger_drum_audition(piece, note, velocity);
                             }
-                        } else if self.pattern_editor.view_mode
-                            == super::pattern_editor::DrumViewMode::Pads
-                        {
+                        } else {
                             match message {
-                                MidiMessage::NoteOn { note, velocity } => {
+                                MidiMessage::NoteOn { note, velocity } if velocity > 0 => {
                                     self.handle_mpc_midi_note(note, velocity, true);
                                 }
-                                MidiMessage::NoteOff { note } => {
+                                MidiMessage::NoteOff { note }
+                                | MidiMessage::NoteOn { note, velocity: 0 } => {
                                     self.handle_mpc_midi_note(note, 0, false);
                                 }
                                 MidiMessage::AllNotesOff => self.mpc_pad_release(),
                                 _ => {}
-                            }
-                        } else if let MidiMessage::NoteOn { note, velocity } = message {
-                            if !self.handle_mpc_midi_note(note, velocity, true) {
-                                self.apply_pattern_action(PatternAction::Toggle {
-                                    lane: self.pattern_editor.cursor_lane,
-                                    step: self.pattern_editor.cursor_step,
-                                });
-                                let editor = &mut self.pattern_editor;
-                                editor.cursor_step = (editor.cursor_step + 1) % editor.step_count();
                             }
                         }
                     }

@@ -116,6 +116,10 @@ impl DawApp {
         });
         Self {
             timeline: Timeline::new(ds.timeline_pixels_per_beat),
+            lfo_ui: super::modulation::LfoUiState::default(),
+            automation_picker: None,
+            vst_param_cache: Default::default(),
+            vst_param_tasks: Default::default(),
             pattern_editor: PatternEditor::new(),
             piano_roll: PianoRoll::default(),
             clip_menu: None,
@@ -209,6 +213,7 @@ impl DawApp {
             tap_tempo: Vec::with_capacity(8),
             command_open: false,
             workspace_focus: Default::default(),
+            workspace_presets: super::workspace_presets::WorkspacePresets::load(),
             center_view: CenterView::Arrangement,
             cursor_row: 0,
             command_buffer: String::new(),

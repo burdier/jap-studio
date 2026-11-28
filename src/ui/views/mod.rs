@@ -2,6 +2,7 @@
 mod action_form;
 mod arrangement;
 mod arrangement_navigation;
+mod automation_picker;
 mod chrome;
 mod clip_menu;
 mod command_bar;
@@ -16,6 +17,7 @@ mod instrument;
 mod instrument_actions;
 mod instrument_banks;
 pub(super) mod instrument_params;
+mod lfo;
 mod lua_component;
 pub(super) mod menu_bar;
 mod mixer;
@@ -333,10 +335,29 @@ impl DawApp {
                                     }),
                                 ),
                             )
+                            .child(
+                                panel_toggle(
+                                    "panel-flip-side",
+                                    "⇄",
+                                    "Intercambiar lado izquierdo/derecho (Shift+clic: mover Explorador)",
+                                    self.workspace_presets.drum_on_right
+                                        || self.workspace_presets.fx_right
+                                        || self.workspace_presets.explorer_right,
+                                    ds.cyan,
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                                        this.flip_workspace_side(event.modifiers.shift);
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
+                            )
                             .child(self.workspace_zoom_button(cx)),
                     ),
             )
-            .child(self.workspace_with_explorer(cx).child(content))
+            .child(self.workspace_with_explorer(content, cx))
             .into_any_element()
     }
 }
@@ -344,32 +365,37 @@ impl DawApp {
 impl DawApp {
     fn render_drum_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ratio = self.pattern_editor.workspace_ratio.unwrap_or(0.5);
+        let on_right = self.workspace_presets.drum_on_right;
         let dragging = matches!(self.split_drag, Some(SplitDrag::DrumWorkspace { .. }));
-        div()
-            .flex()
-            .flex_1()
-            .min_h_0()
+        let drums = self
+            .render_pattern(cx)
+            .flex_basis(relative(ratio))
             .min_w_0()
             .overflow_hidden()
-            .child(
-                self.render_pattern(cx)
-                    .flex_basis(relative(ratio))
-                    .min_w_0()
-                    .overflow_hidden()
-                    .flex_grow_0()
-                    .flex_shrink_0(),
-            )
-            .child(vertical_splitter(&self.ds, dragging).on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+            .flex_grow_0()
+            .flex_shrink_0();
+        let splitter = vertical_splitter(&self.ds, dragging).on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                if event.click_count >= 2 {
+                    this.pattern_editor.workspace_ratio = Some(0.5);
+                    this.split_drag = None;
+                } else {
                     this.split_drag = Some(SplitDrag::DrumWorkspace {
                         start_x: f32::from(event.position.x),
                         start_ratio: ratio,
                     });
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            ))
-            .child(self.render_arrangement_workspace(cx))
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        );
+        let arrangement = self.render_arrangement_workspace(cx);
+        let row = div().flex().flex_1().min_h_0().min_w_0().overflow_hidden();
+        if on_right {
+            row.child(arrangement).child(splitter).child(drums)
+        } else {
+            row.child(drums).child(splitter).child(arrangement)
+        }
     }
 }

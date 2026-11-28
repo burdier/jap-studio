@@ -35,7 +35,7 @@ impl DawApp {
         if self.shared_invite_open() {
             return;
         }
-        if self.action_form.is_some() {
+        if self.action_form.is_some() || self.automation_picker.is_some() {
             // Los controles Kit consumen edición/IME; ninguna tecla del formulario toca el DAW.
             return;
         }
@@ -45,6 +45,52 @@ impl DawApp {
                 cx.stop_propagation();
             }
             return;
+        }
+        if self.synth_ui.preset_menu_open {
+            let key_name = event.keystroke.key.as_str();
+            if key_name == "escape" {
+                if !self.synth_ui.preset_query.is_empty() {
+                    self.synth_ui.preset_query.clear();
+                    self.synth_ui.preset_scroll.scroll_to_item(0);
+                } else {
+                    self.synth_ui.preset_menu_open = false;
+                    self.synth_ui.preset_search_focused = false;
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if key_name == "up" {
+                self.step_synth_preset(-1);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if key_name == "down" {
+                self.step_synth_preset(1);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if self.synth_ui.preset_search_focused {
+                if key_name == "backspace" {
+                    self.synth_ui.preset_query.pop();
+                    self.synth_ui.preset_scroll.scroll_to_item(0);
+                } else if key_name == "enter" {
+                    self.synth_ui.preset_search_focused = false;
+                } else if !event.keystroke.modifiers.control
+                    && !event.keystroke.modifiers.alt
+                    && !event.keystroke.modifiers.platform
+                    && key.chars().count() == 1
+                    && !key.chars().any(char::is_control)
+                {
+                    self.synth_ui.preset_query.push_str(key);
+                    self.synth_ui.preset_scroll.scroll_to_item(0);
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
         }
         if !event.is_held
             && !self.command_open
@@ -269,6 +315,9 @@ impl DawApp {
             "]" => self.change_gain(0.1),
             "insert" => self.open_palette(),
             "escape" => {
+                if self.cancel_lfo_map() {
+                    return;
+                }
                 self.all_notes_off();
                 self.status_message = "Listo".into();
             }
@@ -422,6 +471,24 @@ impl DawApp {
         }
         if cmd.trim() == "fx.components.reload" {
             self.reload_lua_components(cx);
+            return;
+        }
+        if matches!(cmd.trim().to_ascii_lowercase().as_str(), "reverse" | "rev") {
+            if !self.reverse_focused_audio_clip(cx) {
+                self.status_message = "Selecciona un clip de audio para invertir".into();
+            }
+            return;
+        }
+        if cmd.trim().eq_ignore_ascii_case("arp") {
+            self.piano_roll.inspector_tab = 6;
+            if !self.piano_roll.open {
+                self.execute_toolbar_action(
+                    crate::ui::toolbar::ToolbarAction::OpenPianoRoll,
+                    window,
+                    cx,
+                );
+            }
+            self.status_message = "⚡ Hay Arp abierto".into();
             return;
         }
         if cmd
@@ -597,7 +664,8 @@ impl DawApp {
             "auto.next" => self.cycle_automation_param(),
             "auto.vst" => self.automate_last_touched_vst(),
             "auto.clear" => self.clear_selected_track_automation(),
-            "lfo.list" | "lfo" => self.run_lfo_list(),
+            "lfo.open" | "lfo" => self.open_lfo_panel(true),
+            "lfo.list" => self.run_lfo_list(),
             "lfo.add" => self.run_lfo_add(""),
             cmd if cmd.starts_with("lfo.add ") => {
                 self.run_lfo_add(cmd.trim_start_matches("lfo.add ").trim());
@@ -681,6 +749,14 @@ impl DawApp {
             "redo" => self.redo_project(),
             "history" | "historial" => self.history.open = !self.history.open,
             "arrangement" | "arr" => self.set_center_view(CenterView::Arrangement),
+            "view.a" => self.apply_workspace_slot(0),
+            "view.b" => self.apply_workspace_slot(1),
+            "view.c" => self.apply_workspace_slot(2),
+            "view.save" | "view.save a" => self.save_workspace_slot(0),
+            "view.save b" => self.save_workspace_slot(1),
+            "view.save c" => self.save_workspace_slot(2),
+            "view.flip" => self.flip_workspace_side(false),
+            "view.flip.explorer" => self.flip_workspace_side(true),
             "piano" | "instrument" | "inst" => self.open_selected_instrument(),
             "session" | "pat" | "pattern" => self.set_center_view(CenterView::Session),
             "mixer" | "mix" => self.set_center_view(CenterView::Mixer),

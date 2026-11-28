@@ -77,7 +77,107 @@ impl DawApp {
                     .child(tap_pad),
             )
             .child(self.render_toolbar_bound_buttons(ToolbarScope::Transport, false, cx))
+            .child(self.render_workspace_slots_capsule(cx))
             .child(self.render_utility_capsule(cx))
+    }
+
+    fn render_workspace_slots_capsule(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let active_slot = self.workspace_presets.active;
+        let save_target = active_slot.unwrap_or(0);
+        let save_label = super::super::workspace_presets::SLOT_LABELS[save_target];
+        let save_tip = format!(
+            "Guardar vista actual en slot {save_label} (o clic derecho / Shift+clic sobre A, B o C)"
+        );
+
+        let mut group = transport_group(ds).px(px(4.0)).gap(px(3.0));
+        for (idx, label) in super::super::workspace_presets::SLOT_LABELS
+            .into_iter()
+            .enumerate()
+        {
+            let active = active_slot == Some(idx);
+            let custom = self.workspace_presets.slots[idx].custom;
+            let tip = if custom {
+                format!(
+                    "Vista {label} (guardada) · Clic: activar · Clic derecho / Shift+clic: sobrescribir"
+                )
+            } else {
+                format!(
+                    "Vista {label} · Clic: activar · Clic derecho / Shift+clic: guardar layout actual aquí"
+                )
+            };
+            group = group.child(
+                flat_control(ds, active, ds.accent)
+                    .id(("transport-view-slot", idx))
+                    .h(px(20.0))
+                    .min_w(px(22.0))
+                    .px(px(5.0))
+                    .gap(px(3.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .font_weight(if active {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::SEMIBOLD
+                    })
+                    .text_color(rgb(if active {
+                        ds.text
+                    } else if custom {
+                        ds.cyan
+                    } else {
+                        ds.muted
+                    }))
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .when(custom, |el| {
+                        el.child(led_dot(
+                            if active { ds.accent } else { ds.cyan },
+                            4.0,
+                            active,
+                        ))
+                    })
+                    .child(label)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                            if ev.modifiers.shift {
+                                this.save_workspace_slot(idx);
+                            } else {
+                                this.apply_workspace_slot(idx);
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, _, _, cx| {
+                            this.save_workspace_slot(idx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
+        }
+        group.child(
+            flat_control(ds, false, ds.success)
+                .id("transport-view-slot-save")
+                .h(px(20.0))
+                .px(px(5.0))
+                .rounded(px(ds.radius_sm))
+                .text_size(px(9.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(ds.muted))
+                .tooltip(move |window, cx| Tooltip::new(save_tip.clone()).build(window, cx))
+                .child("Guardar")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.save_workspace_slot(save_target);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        )
     }
 
     fn render_transport_cluster(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

@@ -33,6 +33,8 @@ const KNOWN: &[(&str, &str)] = &[
         "auto.vst",
         "Automatizar el último parámetro tocado en un VST3",
     ),
+    ("lfo", "Abrir panel visual Hay LFO (estilo Ableton)"),
+    ("lfo.open", "Abrir panel visual Hay LFO en Track FX"),
     (
         "lfo.add",
         "Crear LFO y mapearlo a la pista (ej: lfo.add pan 1/4 0.6 sine)",

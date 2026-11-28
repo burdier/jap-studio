@@ -530,10 +530,17 @@ impl DawApp {
                     }
                 }
                 self.pattern_editor.cursor_lane = 0;
+                self.pattern_editor.mpc.bank = 0;
+                self.pattern_editor.mpc.selected_pad = 0;
                 self.pattern_editor.roll.piece = None;
                 self.pattern_editor.roll.reset_selection();
                 self.pattern_editor.waveforms.borrow_mut().clear();
                 self.publish_drum_edit();
+                self.sync_drum_audition_kit();
+                if self.center_view == CenterView::Session {
+                    self.workspace_focus.active = Panel::Center;
+                    self.sync_midi_focus();
+                }
                 self.refresh_project_dirty();
                 let name = path
                     .file_stem()

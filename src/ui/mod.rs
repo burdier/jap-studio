@@ -5,6 +5,7 @@ mod audio_actions;
 mod audio_preferences;
 mod audio_record;
 mod audio_to_midi;
+mod automation_picker;
 mod clip_actions;
 mod clip_menu;
 mod collect;
@@ -64,6 +65,7 @@ mod views;
 mod vst;
 mod weave;
 mod workspace_focus;
+mod workspace_presets;
 
 use crate::audio::{MidiHardwareIn, Player};
 use crate::instruments::Piano;
@@ -172,6 +174,11 @@ struct DawApp {
     ds: DesignSystem,
     focus_handle: FocusHandle,
     timeline: Timeline,
+    lfo_ui: modulation::LfoUiState,
+    automation_picker: Option<automation_picker::AutomationPickerState>,
+    vst_param_cache:
+        HashMap<automation_picker::VstParamCacheKey, automation_picker::VstParamCacheEntry>,
+    vst_param_tasks: HashMap<automation_picker::VstParamCacheKey, gpui::Task<()>>,
     pattern_editor: PatternEditor,
     piano_roll: PianoRoll,
     clip_menu: Option<clip_menu::ClipMenu>,
@@ -195,6 +202,7 @@ struct DawApp {
     tap_tempo: Vec<Instant>,
     command_open: bool,
     workspace_focus: workspace_focus::WorkspaceFocus,
+    workspace_presets: workspace_presets::WorkspacePresets,
     center_view: CenterView,
     cursor_row: usize,
     command_buffer: String,

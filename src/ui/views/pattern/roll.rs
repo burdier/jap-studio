@@ -167,6 +167,7 @@ impl DawApp {
                                             false,
                                             false,
                                             PitchScale::C_NATURAL_MINOR,
+                                            None,
                                             window,
                                             cx,
                                         );
@@ -208,6 +209,7 @@ impl DawApp {
                                                 rect.left(),
                                                 RollLane::Velocity.note_fraction(&note),
                                                 color,
+                                                if active { 0xff } else { 0xaa },
                                                 window,
                                             );
                                         },

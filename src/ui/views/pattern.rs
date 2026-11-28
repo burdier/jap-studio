@@ -1006,6 +1006,35 @@ impl DawApp {
                     .flex_shrink_0()
                     .tooltip(move |window, cx| Tooltip::new(tip_bus_peak).build(window, cx))
                     .child(track_peak_meter(ds, peak)),
+            )
+            .when(
+                self.midi_server.active_target()
+                    == Some(elevate::musical::midi::MidiTarget::Sequencer),
+                |bar| {
+                    bar.child(
+                        div()
+                            .id("drums-midi-focus-pill")
+                            .h(px(20.0))
+                            .px(px(7.0))
+                            .rounded(px(ds.radius_sm))
+                            .bg(rgba((ds.success << 8) | 0x22))
+                            .border_1()
+                            .border_color(rgba((ds.success << 8) | 0x66))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(ds.success))
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "MIDI enfocado en los pads del secuenciador (C1/C3/C4 · no dispara Piano Roll ni pistas)",
+                                )
+                                .build(window, cx)
+                            })
+                            .child("● MIDI → Pads"),
+                    )
+                },
             );
 
         // 0. Selector de superficie (Pasos · Pads MPC)

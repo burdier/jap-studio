@@ -295,5 +295,21 @@
   "shortcuts.desc.zoom_in_out": "zoomer / dézoomer horizontalement",
   "shortcuts.desc.return_home": "revenir au début du projet",
   "shortcuts.desc.midi_qwerty": "activer / désactiver le clavier MIDI QWERTY",
-  "shortcuts.desc.escape": "fermer les fenêtres, restaurer ou relâcher les notes"
+  "shortcuts.desc.escape": "fermer les fenêtres, restaurer ou relâcher les notes",
+  "lfo.title": "〜 HAY LFO",
+  "lfo.map_armed_short": "MAP…",
+  "lfo.empty_hint": "Cliquez sur + LFO pour créer un modulateur puis sur Map.",
+  "lfo.rate": "Vitesse",
+  "lfo.depth": "Profondeur",
+  "lfo.phase": "Phase",
+  "lfo.unmapped": "Non mappé",
+  "lfo.map_button": "🎯 Map",
+  "lfo.map_waiting": "🎯 Cliquez Vol / Pan / FX…",
+  "lfo.quick_targets_hint": "Cliquez un contrôle du DAW ou choisissez une cible rapide :",
+  "lfo.status.created": "〜 LFO #{id} créé · cliquez sur Map puis sur un contrôle",
+  "lfo.status.map_armed": "🎯 LFO #{id} Map armé · cliquez Volume, Pan, Send ou un curseur FX (Échap annule)",
+  "lfo.status.map_cancelled": "Mode Map LFO annulé",
+  "lfo.status.mapped": "〜 LFO #{id} mappé → {target}",
+  "lfo.status.no_vst": "Touchez d'abord un paramètre dans votre plugin VST3 pour le mapper au LFO",
+  "lfo.status.deleted": "〜 LFO #{id} supprimé"
 }

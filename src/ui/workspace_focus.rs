@@ -2,7 +2,7 @@
 use super::{CenterView, DawApp};
 use gpui::{Context, KeyDownEvent, Window};
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Panel {
     #[default]
     Arrangement,

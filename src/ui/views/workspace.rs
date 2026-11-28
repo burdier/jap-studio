@@ -19,98 +19,135 @@ use std::{cell::Cell, rc::Rc};
 const TEJER_MAX_FRACTION: f32 = 0.65;
 
 impl DawApp {
-    pub(super) fn workspace_with_explorer(&self, cx: &mut Context<Self>) -> gpui::Div {
+    pub(super) fn workspace_with_explorer(
+        &self,
+        content: gpui::AnyElement,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let resizing = matches!(self.split_drag, Some(SplitDrag::Explorer { .. }));
-        div()
+        let on_right = self.workspace_presets.explorer_right;
+        let show_panel = self.explorer.width > 0.0;
+        let show_split = show_panel || resizing;
+
+        let make_panel = || {
+            let focused = self.workspace_focus.active == Panel::Explorer;
+            div()
+                .w(px(self.explorer.width))
+                .max_w(relative(0.48))
+                .h_full()
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .overflow_hidden()
+                .bg(rgb(self.ds.panel))
+                .rounded(px(self.ds.radius_lg))
+                .shadow(panel_shadow(&self.ds))
+                .when(focused, |el| {
+                    el.border_t_2().border_color(rgb(self.ds.accent))
+                })
+                .child(
+                    self.explorer
+                        .view
+                        .clone()
+                        .cached(StyleRefinement::default().size_full()),
+                )
+        };
+        let make_splitter = |cx: &mut Context<Self>| {
+            vertical_splitter(&self.ds, resizing).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.split_drag = Some(SplitDrag::Explorer {
+                        start_x: f32::from(event.position.x),
+                        start_width: this.explorer.width,
+                    });
+                    window.focus(&this.focus_handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+        };
+
+        let mut row = div()
             .flex_1()
             .min_h_0()
             .min_w_0()
             .flex()
             .gap(px(3.0))
-            .overflow_hidden()
-            .when(self.explorer.width > 0.0, |workspace| {
-                let focused = self.workspace_focus.active == Panel::Explorer;
-                workspace.child(
-                    div()
-                        .w(px(self.explorer.width))
-                        .max_w(relative(0.32))
-                        .h_full()
-                        .flex_shrink_0()
-                        .flex()
-                        .flex_col()
-                        .overflow_hidden()
-                        .bg(rgb(self.ds.panel))
-                        .rounded(px(self.ds.radius_lg))
-                        .shadow(panel_shadow(&self.ds))
-                        .when(focused, |el| {
-                            el.border_t_2().border_color(rgb(self.ds.accent))
-                        })
-                        .child(
-                            self.explorer
-                                .view
-                                .clone()
-                                .cached(StyleRefinement::default().size_full()),
-                        ),
-                )
-            })
-            .when(self.explorer.width > 0.0 || resizing, |workspace| {
-                workspace.child(vertical_splitter(&self.ds, resizing).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                        this.split_drag = Some(SplitDrag::Explorer {
-                            start_x: f32::from(event.position.x),
-                            start_width: this.explorer.width,
-                        });
-                        window.focus(&this.focus_handle, cx);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ))
-            })
+            .overflow_hidden();
+        if !on_right {
+            if show_panel {
+                row = row.child(make_panel());
+            }
+            if show_split {
+                row = row.child(make_splitter(cx));
+            }
+            row = row.child(content);
+        } else {
+            row = row.child(content);
+            if show_split {
+                row = row.child(make_splitter(cx));
+            }
+            if show_panel {
+                row = row.child(make_panel());
+            }
+        }
+        row
     }
 
     pub(super) fn render_arrangement_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let on_right = self.workspace_presets.fx_right;
+        let show_fx = self.fx.width > 0.0;
+        let dragging_fx = matches!(self.split_drag, Some(SplitDrag::Fx { .. }));
+        let show_split = show_fx || dragging_fx;
+
+        let make_fx = |cx: &mut Context<Self>| {
+            div()
+                .w(px(self.fx.width))
+                .max_w(relative(0.52))
+                .h_full()
+                .flex_shrink_0()
+                .child(self.render_fx_column(cx))
+        };
+        let make_split = |cx: &mut Context<Self>| {
+            vertical_splitter(&self.ds, dragging_fx).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.split_drag = Some(SplitDrag::Fx {
+                        start_x: f32::from(event.position.x),
+                        start_width: this.fx.width,
+                    });
+                    window.focus(&this.focus_handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+        };
+
+        let mut row = div()
             .flex_1()
             .min_h_0()
             .min_w_0()
             .flex()
             .gap(px(3.0))
-            .overflow_hidden()
-            .when(self.fx.width > 0.0, |workspace| {
-                workspace.child(
-                    div()
-                        .w(px(self.fx.width))
-                        .max_w(relative(0.34))
-                        .h_full()
-                        .flex_shrink_0()
-                        .child(self.render_fx_column(cx)),
-                )
-            })
-            .when(
-                self.fx.width > 0.0 || matches!(self.split_drag, Some(SplitDrag::Fx { .. })),
-                |workspace| {
-                    workspace.child(
-                        vertical_splitter(
-                            &self.ds,
-                            matches!(self.split_drag, Some(SplitDrag::Fx { .. })),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                                this.split_drag = Some(SplitDrag::Fx {
-                                    start_x: f32::from(event.position.x),
-                                    start_width: this.fx.width,
-                                });
-                                window.focus(&this.focus_handle, cx);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                },
-            )
-            .child(self.render_arrangement_editors(cx))
+            .overflow_hidden();
+        if !on_right {
+            if show_fx {
+                row = row.child(make_fx(cx));
+            }
+            if show_split {
+                row = row.child(make_split(cx));
+            }
+            row = row.child(self.render_arrangement_editors(cx));
+        } else {
+            row = row.child(self.render_arrangement_editors(cx));
+            if show_split {
+                row = row.child(make_split(cx));
+            }
+            if show_fx {
+                row = row.child(make_fx(cx));
+            }
+        }
+        row
     }
 
     pub(in crate::ui) fn render_fx_column(&self, cx: &mut Context<Self>) -> gpui::Div {
@@ -171,6 +208,17 @@ impl DawApp {
             })
             .when_some(vst3_fx, |column, target| {
                 column.child(self.render_vst3_fx_controls(target, cx))
+            })
+            .child(self.render_lfo_toggle_bar(cx))
+            .when(self.lfo_ui.open, |column| {
+                column.child(
+                    div()
+                        .id("fx-lfo-panel-scroll")
+                        .max_h(relative(0.58))
+                        .flex_shrink_0()
+                        .overflow_y_scroll()
+                        .child(self.render_lfo_panel(cx)),
+                )
             })
     }
 
@@ -348,6 +396,7 @@ impl DawApp {
                                         this.set_center_view(CenterView::Arrangement);
                                         this.fx.editor_track = None;
                                         this.workspace_focus.active = Panel::PianoRoll;
+                                        this.sync_midi_focus();
                                         if !this.piano_roll.open {
                                             this.execute_toolbar_action(
                                                 ToolbarAction::OpenPianoRoll,
@@ -373,6 +422,7 @@ impl DawApp {
                                                     this.fx.editor_track = Some(track.id);
                                                 }
                                                 this.workspace_focus.active = Panel::Instrument;
+                                                this.sync_midi_focus();
                                                 window.focus(&this.focus_handle, cx);
                                                 cx.stop_propagation();
                                                 cx.notify();
@@ -386,6 +436,7 @@ impl DawApp {
                                     cx.listener(|this, _, window, cx| {
                                         this.set_center_view(CenterView::Mixer);
                                         this.workspace_focus.active = Panel::Center;
+                                        this.sync_midi_focus();
                                         window.focus(&this.focus_handle, cx);
                                         cx.stop_propagation();
                                         cx.notify();

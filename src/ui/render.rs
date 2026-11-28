@@ -249,6 +249,7 @@ impl Render for DawApp {
             || !self.vst_reloads.is_empty()
             || !self.vst_effects.instances.is_empty()
             || self.fx.analyzers.visible()
+            || (self.lfo_ui.open && self.fx.width > 0.0)
             || self.file_playback.is_some()
             || self.midi_hw.has_ports()
             || cursor_animating
@@ -379,6 +380,9 @@ impl Render for DawApp {
                 }),
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.automation_picker_key(event, window, cx) {
+                    return;
+                }
                 if this.arrangement_marker_key(event, window, cx) {
                     return;
                 }
@@ -541,7 +545,13 @@ impl Render for DawApp {
                                 start_x,
                                 start_width,
                             } => {
-                                this.resize_fx(start_width + f32::from(event.position.x) - start_x);
+                                let dx = f32::from(event.position.x) - start_x;
+                                let signed = if this.workspace_presets.fx_right {
+                                    -dx
+                                } else {
+                                    dx
+                                };
+                                this.resize_fx(start_width + signed);
                             }
                             SplitDrag::Tejer {
                                 start_x,
@@ -558,8 +568,13 @@ impl Render for DawApp {
                                 start_width,
                             } => {
                                 let dx = f32::from(event.position.x) - start_x;
+                                let signed = if this.workspace_presets.explorer_right {
+                                    -dx
+                                } else {
+                                    dx
+                                };
                                 this.resize_explorer(
-                                    start_width + dx,
+                                    start_width + signed,
                                     f32::from(window.viewport_size().width),
                                 );
                             }
@@ -578,8 +593,13 @@ impl Render for DawApp {
                                     - this.explorer.width)
                                     .max(300.0);
                                 let dx = f32::from(event.position.x) - start_x;
+                                let signed = if this.workspace_presets.drum_on_right {
+                                    -dx
+                                } else {
+                                    dx
+                                };
                                 this.pattern_editor.workspace_ratio =
-                                    Some((start_ratio + dx / width).clamp(0.28, 0.72));
+                                    Some((start_ratio + signed / width).clamp(0.18, 0.88));
                             }
                             SplitDrag::WorkspaceVertical {
                                 start_y,
@@ -588,7 +608,7 @@ impl Render for DawApp {
                                 let vh = f32::from(window.viewport_size().height).max(300.0);
                                 let dy = f32::from(event.position.y) - start_y;
                                 this.workspace_split_ratio =
-                                    (start_ratio + dy / vh).clamp(0.22, 0.75);
+                                    (start_ratio + dy / vh).clamp(0.15, 0.85);
                             }
                             SplitDrag::TransportHeight {
                                 start_y,
@@ -820,6 +840,10 @@ impl Render for DawApp {
             .when_some(welcome_overlay, |root, overlay| root.child(overlay))
             .when_some(icon_picker_overlay, |root, overlay| root.child(overlay))
             .when_some(action_form, |root, overlay| root.child(overlay))
+            .when_some(
+                self.render_automation_picker(window, cx),
+                |root, overlay| root.child(overlay),
+            )
             .when_some(
                 self.render_arrangement_marker_editor(cx),
                 |root, overlay| root.child(overlay),

@@ -295,5 +295,21 @@
   "shortcuts.desc.zoom_in_out": "タイムラインをズームイン / アウト",
   "shortcuts.desc.return_home": "先頭小節へ戻る",
   "shortcuts.desc.midi_qwerty": "QWERTY MIDI キーボード切替",
-  "shortcuts.desc.escape": "オーバーレイを閉じる・復元・ノート停止"
+  "shortcuts.desc.escape": "オーバーレイを閉じる・復元・ノート停止",
+  "lfo.title": "〜 HAY LFO",
+  "lfo.map_armed_short": "MAP…",
+  "lfo.empty_hint": "+ LFO でモジュレーターを作成し、Map をクリックしてください。",
+  "lfo.rate": "レート",
+  "lfo.depth": "デプス",
+  "lfo.phase": "位相",
+  "lfo.unmapped": "未マップ",
+  "lfo.map_button": "🎯 Map",
+  "lfo.map_waiting": "🎯 Vol / Pan / FX をクリック…",
+  "lfo.quick_targets_hint": "DAW のコントロールをクリックするか、クイック選択：",
+  "lfo.status.created": "〜 LFO #{id} を作成 · Map を押して任意のコントロールをクリック",
+  "lfo.status.map_armed": "🎯 LFO #{id} Map 待機中 · 音量・パン・Send・FX スライダーをクリック (Esc で解除)",
+  "lfo.status.map_cancelled": "LFO Map モードを解除しました",
+  "lfo.status.mapped": "〜 LFO #{id} をマップ → {target}",
+  "lfo.status.no_vst": "先に VST3 プラグインのパラメーターを操作してから LFO にマップしてください",
+  "lfo.status.deleted": "〜 LFO #{id} を削除しました"
 }
