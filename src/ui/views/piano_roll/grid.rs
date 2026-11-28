@@ -106,6 +106,18 @@ impl DawApp {
                 cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                     if this.open_lane_preset_menu(event.position) {
                         cx.notify();
+                    } else if let Some(clip) = this.timeline.midi_clip.as_ref() {
+                        let grid = this.piano_roll.grid.get();
+                        if grid.notes.contains(&event.position)
+                            && let Some(hit) = clip.notes().iter().rev().find(|note| {
+                                grid.note_bounds(note.start, note.duration, note.pitch)
+                                    .contains(&event.position)
+                            })
+                        {
+                            let id = hit.id;
+                            this.delete_roll_notes(&[id]);
+                            cx.notify();
+                        }
                     }
                     cx.stop_propagation();
                 }),

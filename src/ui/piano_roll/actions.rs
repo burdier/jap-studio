@@ -8,8 +8,8 @@ use elevate::musical::{
 };
 use gpui::{Context, Window};
 
-/// Longitud de un clip MIDI recién insertado.
-const EMPTY_CLIP_BARS: i64 = 8;
+/// Longitud en compases de un clip MIDI recién insertado.
+const EMPTY_CLIP_BARS: i64 = 4;
 
 impl DawApp {
     pub(super) fn open_roll_action_form(
@@ -42,9 +42,9 @@ impl DawApp {
             self.status_message = "Selecciona una pista hija para insertar MIDI".into();
             return;
         }
-        self.stop_audio();
-        // Clip nuevo: 8 compases de 4/4, sin notas.
-        let pattern = Pattern::new(Tick(EMPTY_CLIP_BARS * 4 * PPQ)).expect("ocho compases válidos");
+        // Clip nuevo: 4 compases del compás activo, sin notas.
+        let pattern = Pattern::new(Tick(EMPTY_CLIP_BARS * self.timeline.meter.ticks_per_bar()))
+            .expect("cuatro compases válidos");
         let clip = MidiClip::new(
             self.active_instrument_name().to_string(),
             track,
@@ -52,6 +52,7 @@ impl DawApp {
             pattern,
         );
         self.timeline.insert_midi_clip(clip);
+        self.publish_clip_edit();
         self.open_piano_roll();
         self.status_message = if self.tracks[track].hilo.is_some() {
             "Clip en Hilo: Play repartirá cada nota entre las ramas".into()

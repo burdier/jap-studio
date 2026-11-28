@@ -378,12 +378,12 @@ impl DawApp {
         };
         match invocation.edit_midi(&working, &[root_id], options) {
             Ok(edit) => {
-                self.stop_audio();
                 self.piano_roll.selected_notes = vec![root_id];
                 if let Some(clip) = self.timeline.midi_clip.as_mut() {
                     edit.apply(clip, &mut self.piano_roll.selected_notes);
                     self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
                 }
+                self.publish_clip_edit();
                 let next_cursor = if start + duration < clip_len {
                     start + duration
                 } else {

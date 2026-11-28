@@ -52,7 +52,6 @@ impl DawApp {
             .unwrap_or(self.instrument.id());
         let ids = [clip.id];
         let before = self.timeline.midi_edit_draft(&ids);
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             if let Ok(id) = clip.edit_pattern(|pattern| {
                 pattern.add_note(instrument, Tick(start), Tick(duration), pitch, 100)
@@ -64,6 +63,7 @@ impl DawApp {
             }
         }
         self.timeline.commit_midi_edit(before, &ids);
+        self.publish_clip_edit();
         if self.player.is_none() {
             self.audition_roll_pitch(pitch);
         }

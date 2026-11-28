@@ -124,7 +124,6 @@ impl DawApp {
             self.status_message = "El clip ya no existe".into();
             return;
         };
-        self.stop_audio();
         let clip = self.timeline.other_midi_clips.remove(index);
         self.timeline.set_edit_beat(clip.start_beat);
         if let Some(previous) = self.timeline.midi_clip.replace(clip) {

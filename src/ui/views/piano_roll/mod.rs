@@ -112,7 +112,9 @@ impl DawApp {
                     cx.notify();
                     return;
                 }
-                if this.handle_roll_selection_key(event, window, cx) {
+                if this.handle_roll_selection_key(event, window, cx)
+                    || this.handle_roll_nudge_key(event)
+                {
                     cx.stop_propagation();
                     cx.notify();
                     return;

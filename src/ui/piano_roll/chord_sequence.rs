@@ -171,10 +171,10 @@ impl DawApp {
             }
         }
         self.release_chord_audition();
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.replace_pattern(pattern);
         }
+        self.publish_clip_edit();
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
         let end = origin

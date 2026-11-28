@@ -94,12 +94,13 @@ pub(super) enum RollDrag {
         current: Point<Pixels>,
         original: Pattern,
         notes: Vec<NoteId>,
+        duplicate: bool,
     },
     Length {
         origin: Point<Pixels>,
         current: Point<Pixels>,
         original: Pattern,
-        note: NoteId,
+        notes: Vec<NoteId>,
     },
 }
 

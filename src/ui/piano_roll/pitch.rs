@@ -178,10 +178,10 @@ impl DawApp {
         {
             return;
         }
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             let _ = clip.edit_pattern(|pattern| pattern.set_pitch_curve(note, curve));
         }
+        self.publish_clip_edit();
     }
 
     fn mpe_target_notes(&self) -> Vec<NoteId> {
@@ -283,7 +283,6 @@ impl DawApp {
             return;
         }
         let count = updates.len();
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             let _ = clip.edit_pattern(|pattern| {
                 for (id, curve) in updates {
@@ -292,6 +291,7 @@ impl DawApp {
                 Ok::<(), elevate::musical::model::EditError>(())
             });
         }
+        self.publish_clip_edit();
         self.refresh_project_dirty();
         self.piano_roll.hint = format!("MPE · curva aplicada a {count} nota(s)");
     }
@@ -314,7 +314,6 @@ impl DawApp {
             return;
         }
         let count = targets.len();
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             let _ = clip.edit_pattern(|pattern| {
                 for id in targets {
@@ -323,6 +322,7 @@ impl DawApp {
                 Ok::<(), elevate::musical::model::EditError>(())
             });
         }
+        self.publish_clip_edit();
         self.refresh_project_dirty();
         self.piano_roll.hint = format!("MPE · expresión ({value}) aplicada a {count} nota(s)");
     }

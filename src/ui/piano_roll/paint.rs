@@ -119,6 +119,14 @@ impl DawApp {
             self.paint_roll_to(position);
         } else {
             self.edit_roll_at(position);
+            if event.modifiers.alt
+                && !event.modifiers.control
+                && !event.modifiers.platform
+                && let Some(super::RollDrag::Move { duplicate, .. }) = self.piano_roll.drag.as_mut()
+            {
+                *duplicate = true;
+                self.piano_roll.hint = "Alt+arrastre: duplicar notas al soltar".into();
+            }
         }
         self.piano_roll
             .motion
@@ -206,7 +214,6 @@ impl DawApp {
         if updates.is_empty() {
             return;
         }
-        self.stop_audio();
         let count = updates.len();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.edit_pattern(|pattern| {
@@ -215,6 +222,7 @@ impl DawApp {
                 }
             });
         }
+        self.publish_clip_edit();
         self.piano_roll.hint = format!(
             "{} · {} moldeada sobre {count} notas",
             self.piano_roll.active_lane.short_label(),
@@ -284,7 +292,6 @@ impl DawApp {
                 )
             })
             .collect();
-        self.stop_audio();
         let count = updates.len();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.edit_pattern(|pattern| {
@@ -293,6 +300,7 @@ impl DawApp {
                 }
             });
         }
+        self.publish_clip_edit();
         self.piano_roll.hint = format!(
             "{} · {} aplicado a {count} notas",
             self.piano_roll.active_lane.short_label(),

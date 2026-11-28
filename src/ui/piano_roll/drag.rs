@@ -53,6 +53,7 @@ impl DawApp {
                 current,
                 original,
                 notes,
+                ..
             }) => {
                 *current = position;
                 if self.player.is_none()
@@ -101,10 +102,24 @@ impl DawApp {
         }
         let grid = self.piano_roll.grid.get();
         let resize = matches!(&drag, RollDrag::Length { .. });
+        let duplicate = matches!(
+            &drag,
+            RollDrag::Move {
+                duplicate: true,
+                ..
+            }
+        );
         let moved_ids = match &drag {
-            RollDrag::Move { notes, .. } => notes.clone(),
-            RollDrag::Length { note, .. } => vec![*note],
+            RollDrag::Move { notes, .. } | RollDrag::Length { notes, .. } => notes.clone(),
             RollDrag::Box { .. } => Vec::new(),
+        };
+        let original_for_dup = if duplicate {
+            match &drag {
+                RollDrag::Move { original, .. } => Some(original.clone()),
+                _ => None,
+            }
+        } else {
+            None
         };
         let replacement = match drag {
             RollDrag::Box {
@@ -170,7 +185,24 @@ impl DawApp {
             .as_ref()
             .and_then(|pattern| landed_edge(pattern, &moved_ids, resize));
         self.piano_roll.snap_guide.land(landed);
-        if let Some(pattern) = replacement {
+        if let Some(mut pattern) = replacement {
+            let mut new_selected: Option<Vec<NoteId>> = None;
+            if let Some(orig) = original_for_dup {
+                let moved_set: std::collections::HashSet<_> = moved_ids.iter().copied().collect();
+                let mut merged = orig;
+                let mut added = Vec::new();
+                for note in pattern.notes().iter().filter(|n| moved_set.contains(&n.id)) {
+                    if let Ok(new_id) =
+                        merged.add_note_copy(note, note.start, note.duration, note.instrument)
+                    {
+                        added.push(new_id);
+                    }
+                }
+                if !added.is_empty() {
+                    pattern = merged;
+                    new_selected = Some(added);
+                }
+            }
             self.piano_roll
                 .motion
                 .borrow_mut()
@@ -180,11 +212,16 @@ impl DawApp {
             }
             let ids = [clip.id];
             let before = self.timeline.midi_edit_draft(&ids);
-            self.stop_audio();
             if let Some(clip) = self.timeline.midi_clip.as_mut() {
                 clip.replace_pattern(pattern);
             }
             self.timeline.commit_midi_edit(before, &ids);
+            if let Some(added) = new_selected {
+                self.piano_roll.selected = added.first().copied();
+                self.piano_roll.hint = format!("{} notas duplicadas", added.len());
+                self.piano_roll.selected_notes = added;
+            }
+            self.publish_clip_edit();
         } else {
             self.piano_roll.motion.borrow_mut().clear();
         }

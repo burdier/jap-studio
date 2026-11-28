@@ -50,7 +50,7 @@ impl NoteMotion {
         *self = Self::default();
         let (notes, resize) = match drag {
             Some(RollDrag::Move { notes, .. }) => (notes.iter().copied().collect(), false),
-            Some(RollDrag::Length { note, .. }) => (HashSet::from([*note]), true),
+            Some(RollDrag::Length { notes, .. }) => (notes.iter().copied().collect(), true),
             _ => return,
         };
         self.preview = Some(NotePreview {

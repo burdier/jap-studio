@@ -35,7 +35,6 @@ impl DawApp {
             self.piano_roll.selected_control = Some(point.id);
             return Ok(());
         }
-        self.stop_audio();
         let clip = self
             .timeline
             .midi_clip
@@ -43,6 +42,7 @@ impl DawApp {
             .ok_or("Selecciona un clip MIDI")?;
         self.piano_roll.selected_control =
             Some(clip.edit_pattern(|pattern| pattern.set_control(lane, at, value))?);
+        self.publish_clip_edit();
         self.piano_roll.hint = format!(
             "{}: {value} · {}",
             lane.key(),
@@ -107,10 +107,10 @@ impl DawApp {
             .as_ref()
             .is_some_and(|clip| !clip.props.locked)
         {
-            self.stop_audio();
             if let Some(clip) = &mut self.timeline.midi_clip {
                 clip.edit_pattern(|pattern| pattern.remove_control(id));
             }
+            self.publish_clip_edit();
             self.piano_roll.selected_control = None;
             self.piano_roll.hint = "Punto MIDI eliminado".into();
         }

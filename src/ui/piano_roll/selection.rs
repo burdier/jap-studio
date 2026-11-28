@@ -38,7 +38,7 @@ impl DawApp {
         self.delete_roll_notes(&ids);
     }
 
-    pub(super) fn delete_roll_notes(&mut self, ids: &[NoteId]) {
+    pub(in crate::ui) fn delete_roll_notes(&mut self, ids: &[NoteId]) {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
         };
@@ -64,12 +64,12 @@ impl DawApp {
         };
         let edited = [clip.id];
         let before = self.timeline.midi_edit_draft(&edited);
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.replace_pattern(pattern);
             clip.muted_notes.retain(|id| !ids.contains(id));
         }
         self.timeline.commit_midi_edit(before, &edited);
+        self.publish_clip_edit();
         self.piano_roll
             .selected_notes
             .retain(|id| !ids.contains(id));

@@ -111,7 +111,6 @@ impl DawApp {
                         self.piano_roll.hint = "Clip bloqueado".into();
                         return;
                     }
-                    self.stop_audio();
                     let value = property.value_at_fraction(frac);
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
                         clip.edit_pattern(|pattern| {
@@ -120,6 +119,7 @@ impl DawApp {
                             }
                         });
                     }
+                    self.publish_clip_edit();
                     self.piano_roll.hint =
                         format!("{}: {}", lane.label(), lane.format_value(frac),);
                 }
@@ -181,7 +181,7 @@ impl DawApp {
                             origin: position,
                             current: position,
                             original: clip.pattern.clone(),
-                            note: id,
+                            notes: self.piano_roll.selected_notes.clone(),
                         }
                     } else {
                         RollDrag::Move {
@@ -189,6 +189,7 @@ impl DawApp {
                             current: position,
                             original: clip.pattern.clone(),
                             notes: self.piano_roll.selected_notes.clone(),
+                            duplicate: false,
                         }
                     },
                 );
@@ -213,15 +214,16 @@ impl DawApp {
             }
             return;
         }
-        self.stop_audio();
         let Some(clip) = self.timeline.midi_clip.as_mut() else {
             return;
         };
+        let mut changed = false;
         match self.piano_roll.tool {
             RollTool::Paint => {
                 if let Some(id) = hit_id {
                     let _ = clip.edit_pattern(|pattern| pattern.set_velocity(id, 100));
                     self.piano_roll.hint = "Velocity: 100".into();
+                    changed = true;
                 }
             }
             RollTool::Mute => {
@@ -231,9 +233,13 @@ impl DawApp {
                         clip.muted_notes.remove(&id);
                     }
                     self.piano_roll.hint = "Silencio de nota alternado".into();
+                    changed = true;
                 }
             }
             _ => {}
+        }
+        if changed {
+            self.publish_clip_edit();
         }
     }
 

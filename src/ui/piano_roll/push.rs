@@ -27,7 +27,9 @@ impl PushGesture {
             RollDrag::Move {
                 original, notes, ..
             } => (original, notes.clone(), false),
-            RollDrag::Length { original, note, .. } => (original, vec![*note], true),
+            RollDrag::Length {
+                original, notes, ..
+            } => (original, notes.clone(), true),
             _ => return Err("El gesto no mueve notas".into()),
         };
         let ids_set: std::collections::HashSet<_> = ids.iter().copied().collect();
@@ -151,7 +153,13 @@ impl DawApp {
         let (delta, pitch) = roll.push.as_ref()?.projected?;
         let (original, anchor, resize) = match roll.drag.as_ref()? {
             RollDrag::Move { original, .. } => (original, roll.selected?, false),
-            RollDrag::Length { original, note, .. } => (original, *note, true),
+            RollDrag::Length {
+                original, notes, ..
+            } => (
+                original,
+                roll.selected.or_else(|| notes.first().copied())?,
+                true,
+            ),
             _ => return None,
         };
         let note = original.notes().iter().find(|n| n.id == anchor)?;

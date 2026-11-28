@@ -47,7 +47,6 @@ impl DawApp {
         if cut {
             let ids = [clip.id];
             let before = self.timeline.midi_edit_draft(&ids);
-            self.stop_audio();
             if let Some(clip) = self.timeline.midi_clip.as_mut() {
                 clip.edit_pattern(|pattern| {
                     for (note, _) in &notes {
@@ -61,6 +60,7 @@ impl DawApp {
             self.piano_roll.selected = None;
             self.piano_roll.selected_notes.clear();
             self.timeline.commit_midi_edit(before, &ids);
+            self.publish_clip_edit();
         }
         self.piano_roll.copied_notes = notes;
         self.piano_roll.hint = format!(
@@ -117,12 +117,12 @@ impl DawApp {
         }
         let ids = [clip.id];
         let before = self.timeline.midi_edit_draft(&ids);
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.replace_pattern(pattern);
             clip.muted_notes = muted;
         }
         self.timeline.commit_midi_edit(before, &ids);
+        self.publish_clip_edit();
         self.piano_roll.hint = format!("{} notas pegadas", selected.len());
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;

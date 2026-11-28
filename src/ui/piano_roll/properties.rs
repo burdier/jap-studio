@@ -11,7 +11,6 @@ impl DawApp {
             self.piano_roll.hint = "Clip bloqueado".into();
             return;
         }
-        self.stop_audio();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             if loop_property {
                 clip.props.looped = !clip.props.looped;
@@ -19,7 +18,8 @@ impl DawApp {
                 clip.props.muted = !clip.props.muted;
             }
         }
-        self.piano_roll.hint = "Propiedad aplicada; Play escucha el plan actualizado".into();
+        self.publish_clip_edit();
+        self.piano_roll.hint = "Propiedad aplicada en vivo".into();
     }
 
     pub(super) fn apply_roll_parameter(
@@ -45,10 +45,10 @@ impl DawApp {
                 }
                 if name == "midi.clip.channel" {
                     let channel = value.parse().map_err(|_| "Canal MIDI inválido")?;
-                    self.stop_audio();
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
                         clip.channel = channel;
                     }
+                    self.publish_clip_edit();
                 } else if let Some(clip) = self.timeline.midi_clip.as_mut() {
                     clip.name = value.to_string();
                 }
@@ -104,7 +104,6 @@ impl DawApp {
         if clip.trim_start >= beats {
             return Err("La longitud debe superar el inicio del recorte".into());
         }
-        self.stop_audio();
         let clip = self
             .timeline
             .midi_clip
@@ -114,6 +113,7 @@ impl DawApp {
         if let Some(trim) = &mut clip.trim_len {
             *trim = trim.min(beats - clip.trim_start);
         }
+        self.publish_clip_edit();
         self.piano_roll.cursor.0 = self.piano_roll.cursor.0.min(length.0 - 1);
         let viewport = &mut self.piano_roll.viewport;
         viewport.first_beat = viewport
