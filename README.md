@@ -15,6 +15,12 @@ mezclar y colaborar **sin saltar de pantalla**. Disponible en **Linux** y **Wind
 multiplataforma para **macOS**).
 
 - **Landing interactivo:** [`landing/index.html`](landing/index.html)
+- **Landing traducido (SEO):** `landing/index.html` es la fuente en español (`/`, x-default).
+  `python3 scripts/i18n-landing.py build` genera `/en/`, `/pt/`, `/fr/` y `/ja/` estáticos con
+  `hreflang`, canonical propio y `sitemap.xml` con alternativas, a partir de la caché revisable
+  `i18n/landing/<lang>.json`. Con `--translate` traduce lo nuevo con Workers AI (lo hace el CI al
+  desplegar). Los textos de JS visibles van en `L("…")`. El Worker redirige `/` según `Accept-Language`
+  o la cookie `jap_lang` del selector; los bots ven siempre `/`.
 - **Video de release:** [`landing/video.html`](landing/video.html) (escenas animadas con los dibujos del landing);
   `python3 scripts/render_video.py` lo exporta a `dist/video/jap-studio-release.mp4` (Chrome headless + `ffmpeg`)
 - **Visión original:** [`SPEC.md`](SPEC.md)

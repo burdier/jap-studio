@@ -10,15 +10,27 @@
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
 <meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<!-- i18n:head -->
 <link rel="canonical" href="https://jap.sevenpitch.dev/">
+<link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/">
+<link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/">
+<link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/">
+<link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/">
+<link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/">
+<link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/">
+<meta property="og:url" content="https://jap.sevenpitch.dev/">
+<meta property="og:locale" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<!-- /i18n:head -->
 <link rel="manifest" href="site.webmanifest">
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:locale" content="es_ES">
-<meta property="og:url" content="https://jap.sevenpitch.dev/">
 <meta property="og:title" content="Jap Studio v0.9.0 — Un DAW donde no tienes que saltar de pantalla">
 <meta property="og:description" content="DAW open source en Rust + GPUI para Linux y Windows. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P en vivo e IA MCP.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
@@ -244,6 +256,10 @@
   .theme-icon .moon{display:block}
   :root[data-theme="dark"] .theme-icon .sun{display:block}
   :root[data-theme="dark"] .theme-icon .moon{display:none}
+  .lang-switch{display:inline-flex;align-items:center;gap:2px;font-family:var(--hand);font-size:.86rem}
+  .lang-switch a{color:var(--blue);text-decoration:none;padding:1px 5px;border-bottom:1.5px solid transparent}
+  .lang-switch a:hover{color:var(--carrot);border-bottom-color:var(--carrot)}
+  .lang-switch a[aria-current="page"]{color:var(--graphite);border-bottom-color:var(--carrot);font-weight:600}
 
   header,main,footer{max-width:1280px;margin:0 auto;padding:0 24px 0 68px}
 
@@ -496,6 +512,15 @@
       <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     </div>
     <div class="top-actions">
+      <!-- i18n:switch -->
+      <div class="lang-switch" role="group" aria-label="Idioma">
+        <a href="/" hreflang="es" lang="es" title="Español" aria-current="page">ES</a>
+        <a href="/en/" hreflang="en" lang="en" title="English">EN</a>
+        <a href="/pt/" hreflang="pt" lang="pt" title="Português">PT</a>
+        <a href="/fr/" hreflang="fr" lang="fr" title="Français">FR</a>
+        <a href="/ja/" hreflang="ja" lang="ja" title="日本語">JA</a>
+      </div>
+      <!-- /i18n:switch -->
       <a class="btn btn-coffee top-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer" title="Apoya el desarrollo de Jap Studio en PayPal">☕ Café</a>
       <button type="button" class="btn theme-toggle" id="themeToggle" aria-label="Cambiar a modo oscuro" aria-pressed="false" title="Cambiar entre modo claro y oscuro">
         <svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -730,6 +755,9 @@ bash scripts/build-windows.sh</code></pre>
 </footer>
 
 <script>
+/* L() marca textos visibles: scripts/i18n-landing.py los traduce en /en/, /pt/, /fr/ y /ja/. */
+const L = (s) => s;
+
 /* ---------- utilidades de trazo "a lápiz" ---------- */
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -888,7 +916,7 @@ const COMPONENTS = [
       for (let i = 0; i < 4; i++) {
         const y = 18 + i * 58;
         path(g, roughLine(8, y + 54, w - 8, y + 54), "shape light");
-        text(g, 16, y + 16, "pista " + (i + 1), "txt small");
+        text(g, 16, y + 16, L("pista {n}").replace("{n}", i + 1), "txt small");
       }
       [[.1,0,.26,0],[.42,0,.2,0],[.12,1,.34,1],[.55,1,.22,1],[.06,2,.2,0],[.3,2,.3,0],[.15,3,.4,1]].forEach(([fx, r, fw, k]) => {
         const x = fx * w + 30, y = 24 + r * 58, cw = fw * w;
@@ -901,7 +929,7 @@ const COMPONENTS = [
     },
     big(g) {
       [[60, 0], [112, 1], [164, 2]].forEach(([y], r) => {
-        P(g, roughLine(20, y + 44, 400, y + 44), "l"); T(g, 24, y + 14, "pista " + (r + 1), "s");
+        P(g, roughLine(20, y + 44, 400, y + 44), "l"); T(g, 24, y + 14, L("pista {n}").replace("{n}", r + 1), "s");
       });
       [[50, 60, 120], [200, 60, 90], [80, 112, 160], [270, 112, 100], [40, 164, 100], [160, 164, 150]].forEach(([x, y, w], i) => {
         P(g, roughRect(x, y + 6, w, 32, 1), ""); P(g, roughRect(x, y + 6, w, 32, 1), "f " + ["fo", "fb", "fy"][i % 3]);
@@ -971,7 +999,7 @@ const COMPONENTS = [
       P(g, "M400 40 L400 120 M400 40 L380 46 L400 52", "o"); T(g, 370, 140, "final", "o");
       P(g, "M150 20 Q150 4 190 4 L270 4 Q310 4 310 20 Q310 34 270 34 L230 34 L222 46 L214 34 L190 34 Q150 34 150 20", "");
       T(g, 180, 24, "¡1-Shot!", "r");
-      for (let i = 0; i < 4; i++) { P(g, circ(70 + i*88, 208, 22), ""); P(g, circ(70 + i*88, 208, 22), "f fg"); P(g, `M${70 + i*88} 208 l${10 - i*6} -16`, "r"); T(g, 50 + i*88, 246, ["filtro", "attack", "decay", "vol"][i], "s"); }
+      for (let i = 0; i < 4; i++) { P(g, circ(70 + i*88, 208, 22), ""); P(g, circ(70 + i*88, 208, 22), "f fg"); P(g, `M${70 + i*88} 208 l${10 - i*6} -16`, "r"); T(g, 50 + i*88, 246, [L("filtro"), "attack", "decay", "vol"][i], "s"); }
     }
   },
   {
@@ -1086,7 +1114,7 @@ const COMPONENTS = [
         path(g, arrow(274, y, 298, y), "shape");
         path(g, roughRect(302, y - 5, 42, 10, 1), i === 0 ? "shape fill" : "shape");
       }
-      ["Espacio", "Cuerpo", "Intención"].forEach((lbl, i) => {
+      [L("Espacio"), L("Cuerpo"), L("Intención")].forEach((lbl, i) => {
         const cx = 64 + i * 124;
         path(g, circ(cx, 158, 14), "shape");
         path(g, `M${cx} 158 l${6 - i * 4} -9`, "shape");
@@ -1106,7 +1134,7 @@ const COMPONENTS = [
       P(g, arrow(270, 42, 254, 62), "o"); P(g, arrow(270, 90, 254, 92), "r");
       P(g, roughRect(272, 122, 128, 70, 1.5), "");
       T(g, 282, 144, "MPE + Mod", "b"); T(g, 282, 164, "Slide Y → Cut", "s"); T(g, 282, 182, "Press Z → Vol", "s");
-      [["Espacio", 64], ["Cuerpo", 150], ["Intención", 236]].forEach(([lbl, cx], i) => {
+      [[L("Espacio"), 64], [L("Cuerpo"), 150], [L("Intención"), 236]].forEach(([lbl, cx], i) => {
         P(g, circ(cx, 206, 20), ""); P(g, circ(cx, 206, 20), "f fg");
         P(g, `M${cx} 206 l${10 - i * 8} -14`, "r"); T(g, cx - 26, 244, lbl, "s");
       });
@@ -1243,7 +1271,7 @@ el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", 
 const carrotG = document.getElementById("carrotG");
 const bubble = document.getElementById("bubble");
 const thread = document.getElementById("thread");
-const quips = ["¡Auch, no me aprietes!", "Soy 100% grafito y vitaminas.", "¿Probaste el MPE en Hay Synth?", "¿Ya probaste Tejer?", "Zanahoria con latencia cero."];
+const quips = [L("¡Auch, no me aprietes!"), L("Soy 100% grafito y vitaminas."), L("¿Probaste el MPE en Hay Synth?"), L("¿Ya probaste Tejer?"), L("Zanahoria con latencia cero.")];
 let quipI = 0;
 function placeCarrot(c) {
   const [x, y, w] = c.box;
@@ -1297,7 +1325,7 @@ function threadPath() {
 
 function bigSvg(c) {
   nIdx = 0;
-  const s = el("svg", { viewBox: "0 -6 420 270", class: "big", role: "img", "aria-label": "Dibujo de " + c.title });
+  const s = el("svg", { viewBox: "0 -6 420 270", class: "big", role: "img", "aria-label": L("Dibujo de {title}").replace("{title}", c.title) });
   c.big(s);
   return s;
 }
@@ -1312,8 +1340,8 @@ function select(id) {
   thread.setAttribute("d", threadPath());
   const idx = COMPONENTS.indexOf(c), seen = new Set(visited).size;
   note$.innerHTML = `<h2>${c.n}. ${c.title}</h2><p class="sub">${c.sub}</p><div id="bigslot"></div>${c.html}
-    <div class="nav"><button type="button" data-d="-1">← anterior</button><button type="button" data-d="1">siguiente →</button></div>
-    <div class="progress">Recorrido: ${seen} de ${COMPONENTS.length} módulos en esta misma hoja.</div>`;
+    <div class="nav"><button type="button" data-d="-1">${L("← anterior")}</button><button type="button" data-d="1">${L("siguiente →")}</button></div>
+    <div class="progress">${L("Recorrido: {seen} de {total} módulos en esta misma hoja.").replace("{seen}", seen).replace("{total}", COMPONENTS.length)}</div>`;
   const svg = bigSvg(c); note$.querySelector("#bigslot").appendChild(svg); reveal(svg);
   note$.classList.remove("flip"); void note$.offsetWidth; note$.classList.add("flip");
   note$.querySelectorAll("button").forEach(b => b.addEventListener("click", () =>
@@ -1323,7 +1351,7 @@ function select(id) {
 }
 
 // Arranca directamente mostrando el componente destacado de v0.9.0 (Hay Synth MPE) o introducción rápida
-note$.innerHTML = `
+note$.innerHTML = L(`
   <h2>Elige un módulo</h2>
   <p class="sub">todo vive en esta hoja</p>
   <p>Cada recuadro del dibujo es una parte real del DAW. Haz clic en cualquiera para ver su boceto animado y detalles.</p>
@@ -1331,7 +1359,7 @@ note$.innerHTML = `
   <div class="nav">
     <button type="button" id="start">empezar por el 1 →</button>
     <button type="button" id="startMpe">ver Hay Synth MPE</button>
-  </div>`;
+  </div>`);
 document.getElementById("start").addEventListener("click", () => select(COMPONENTS[0].id));
 document.getElementById("startMpe").addEventListener("click", () => select("synth"));
 
@@ -1374,10 +1402,15 @@ document.querySelectorAll(".copy-btn").forEach(btn => {
     const text = btn.dataset.copy;
     if (navigator.clipboard) navigator.clipboard.writeText(text);
     const orig = btn.textContent;
-    btn.textContent = "✓ Copiado";
+    btn.textContent = L("✓ Copiado");
     setTimeout(() => { btn.textContent = orig; }, 1600);
   });
 });
+
+/* ---------- idioma: recuerda la elección para que / no redirija ---------- */
+document.querySelectorAll(".lang-switch a").forEach(a => a.addEventListener("click", () => {
+  document.cookie = `jap_lang=${a.hreflang}; path=/; max-age=31536000; SameSite=Lax`;
+}));
 
 /* ---------- tema claro / oscuro ---------- */
 const themeToggle = document.getElementById("themeToggle");
@@ -1389,8 +1422,8 @@ function applyTheme(theme, persist = false) {
   const isDark = theme === "dark";
   document.documentElement.dataset.theme = isDark ? "dark" : "light";
   themeToggle.setAttribute("aria-pressed", String(isDark));
-  themeToggle.setAttribute("aria-label", isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
-  themeLabel.textContent = isDark ? "Claro" : "Oscuro";
+  themeToggle.setAttribute("aria-label", isDark ? L("Cambiar a modo claro") : L("Cambiar a modo oscuro"));
+  themeLabel.textContent = isDark ? L("Claro") : L("Oscuro");
   if (persist) {
     try { localStorage.setItem(THEME_KEY, isDark ? "dark" : "light"); } catch (e) {}
   }
@@ -1413,7 +1446,7 @@ const replayIntro = document.getElementById("replayIntro");
 function syncSoundUi() {
   const muted = introVideo.muted || introVideo.volume === 0;
   introUnmute.classList.toggle("off", !muted);
-  introSoundBtn.textContent = muted ? "🔊 Activar sonido" : "🔇 Silenciar";
+  introSoundBtn.textContent = muted ? L("🔊 Activar sonido") : L("🔇 Silenciar");
 }
 function openIntro(withSound = true) {
   introStage.classList.remove("hidden");

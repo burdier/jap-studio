@@ -1,0 +1,1439 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jap Studio v0.9.0 — DAW open source em Rust + GPUI para Linux e Windows</title>
+<meta name="description" content="Jap Studio v0.9.0 (Hay / Elevate): DAW open source em Rust + GPUI em uma única tela. Hay Synth com MPE polifônico (.vital/.fxp), 5 idiomas, 3 perfis de atalhos, Pads MPC 4×4, VST3, FX com sidechain, P2P Loro+Iroh e IA MCP. Linux e Windows.">
+<meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, producción musical">
+<meta name="author" content="Jap Studio (burdier)">
+<meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
+<meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<!-- i18n:head -->
+<link rel="canonical" href="https://jap.sevenpitch.dev/pt/">
+<link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/">
+<link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/">
+<link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/">
+<link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/">
+<link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/">
+<link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/">
+<meta property="og:url" content="https://jap.sevenpitch.dev/pt/">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="ja_JP">
+<!-- /i18n:head -->
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jap Studio">
+<meta property="og:title" content="Jap Studio v0.9.0 — Um DAW em que você não precisa ficar pulando de tela">
+<meta property="og:description" content="DAW open source em Rust + GPUI para Linux e Windows. Hay Synth com MPE polifônico (.vital/.fxp), 5 idiomas, 3 perfis de atalhos, Pads MPC 4×4, VST3, FX com sidechain, P2P ao vivo e IA MCP.">
+<meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jap Studio v0.9.0 — Um DAW em que você não precisa ficar pulando de tela. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P e IA MCP.">
+<meta property="og:video" content="https://jap.sevenpitch.dev/jap-studio-release.mp4">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1920">
+<meta property="og:video:height" content="1080">
+
+<!-- Twitter / X Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jap Studio v0.9.0 — Um DAW open source em Rust + GPUI">
+<meta name="twitter:description" content="Arrangement, Piano roll com MPE polifônico, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 idiomas, VST3, FX com sidechain, P2P ao vivo e IA MCP em uma única tela.">
+<meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
+<meta name="twitter:image:alt" content="Caderno interativo do Jap Studio v0.9.0 — DAW open source em Rust + GPUI para Linux e Windows">
+
+<!-- Datos estructurados (Google Rich Results) -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://jap.sevenpitch.dev/pt/#website",
+      "url": "https://jap.sevenpitch.dev/",
+      "name": "Jap Studio",
+      "inLanguage": "pt"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://jap.sevenpitch.dev/pt/#app",
+      "name": "Jap Studio",
+      "alternateName": [
+        "Hay DAW",
+        "Elevate"
+      ],
+      "description": "DAW open source em Rust + GPUI para produção musical que reúne Arrangement, Piano roll com MPE polifônico, Hay Synth wavetable (.vital/.fxp), Pads MPC 4×4 sem cliques, 5 idiomas, 3 perfis de atalhos, FX nativos com sidechain e LFO, VST3, Explorer acústico, colaboração P2P (Loro + Iroh) e servidor MCP nativo em uma única tela.",
+      "url": "https://jap.sevenpitch.dev/",
+      "downloadUrl": "https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak",
+      "codeRepository": "https://github.com/burdier/jap-studio",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "Digital Audio Workstation",
+      "operatingSystem": "Linux, Windows",
+      "softwareVersion": "0.9.0",
+      "image": "https://jap.sevenpitch.dev/og-image.png",
+      "screenshot": "https://jap.sevenpitch.dev/og-image.png",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Arrangement com Warp e Áudio para MIDI",
+        "Piano roll com MPE polifônico (curvas ±48 st, Slide Y, Pressure Z) e Hay Chord",
+        "Hay Synth wavetable com MPE polifônico e importação de presets .vital e .fxp",
+        "Drums PCM nativos e Pads MPC 4×4 com 16 Levels e Note Repeat RT",
+        "FX nativos com sidechain real, LFO lock-free, Spectrum e plugins VST3",
+        "5 idiomas (ES/EN/PT/FR/JA), 3 perfis de atalhos (Jap/Ableton/FL) e tamanho de fonte global",
+        "Explorer com analisador acústico DSP offline",
+        "Colaboração P2P ao vivo com Loro CRDT e Iroh",
+        "Servidor MCP nativo com 22 ferramentas para agentes de IA"
+      ]
+    },
+    {
+      "@type": "VideoObject",
+      "@id": "https://jap.sevenpitch.dev/pt/#video",
+      "name": "Jap Studio v0.9.0 — Apresentação (com efeitos sonoros feitos dentro do DAW)",
+      "description": "Tour interativo pelos 12 componentes do Jap Studio (Rust + GPUI) com efeitos sonoros criados, editados e mixados dentro do próprio DAW.",
+      "thumbnailUrl": [
+        "https://jap.sevenpitch.dev/og-image.png"
+      ],
+      "contentUrl": "https://jap.sevenpitch.dev/jap-studio-release.mp4",
+      "embedUrl": "https://jap.sevenpitch.dev/",
+      "uploadDate": "2026-11-27T10:00:00-04:00",
+      "duration": "PT1M7S",
+      "inLanguage": "pt"
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://jap.sevenpitch.dev/pt/#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Em quais sistemas operacionais o Jap Studio funciona?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "O Jap Studio funciona no Linux (por meio de um pacote único .flatpak com PipeWire/ALSA e 23 bancos SoundFont) e no Windows x64 (pacote portátil .zip com áudio WASAPI e exportação WAV nativa)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "O Jap Studio suporta MPE, plugins VST3 e presets do Vital ou Serum?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sim. Inclui o Hay Synth com motor MPE polifônico (curvas de pitch ±48 st, Slide Y e Pressure Z) e importação de presets .vital, .vitalbank e .fxp (Serum), além de plugins VST3 e FX nativos com sidechain real."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Como funciona a colaboração P2P ao vivo do Jap Studio?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Por meio de Loro CRDT e Iroh QUIC: você abre Arquivo → Compartilhar sessão para copiar um token hay-live:... e outra pessoa se conecta por Arquivo → Entrar, sem contas nem servidores centrais."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Como a IA se integra ao Jap Studio via MCP?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "O Jap Studio inclui um servidor MCP nativo (--mcp) com 22 ferramentas que permitem ao Gemini CLI ou ao Claude analisar seus samples, criar faixas, escrever MIDI ou Drums, ajustar FX e exportar áudio."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("jap-landing-theme");
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root{
+    color-scheme:light;
+    --paper:#f1e8d4; --paper-glow:#fff6; --paper-bar:#f1e8d4e8; --rule-line:#6a8fb722; --margin-line:#b8321f55;
+    --graphite:#3a3835; --faint:#3a383544; --muted:#3a3835aa; --footer:#3a3835bb;
+    --red:#b8321f; --blue:#2f4f7a; --carrot:#e8641f;
+    --carrot-fill:#ff6b35aa; --hero-carrot-fill:#ff6b3566; --carrot-face:#3a3835;
+    --surface:#fbf4de; --surface-soft:#fbf4deaa; --surface-card:#fbf4de99; --surface-install:#fbf4decc;
+    --surface-canvas:#fff5; --tape:#cdb98a99; --note-border:#0002;
+    --note-shadow:0 1px 0 #0001,0 12px 22px -12px #0005;
+    --code-bg:#3a383514; --hover-bg:#3a383512; --dash:#3a383555;
+    --hit-hover:#e8641f18;
+    --fill-o:#ff6b3566; --fill-b:#2f4f7a33; --fill-g:#3a383518; --fill-y:#f2c94c99; --fill-r:#b8321f33;
+    --grain-opacity:.3; --grain-blend:multiply;
+    --hand:"Segoe Print","Bradley Hand","Chalkboard SE","Comic Neue","Comic Sans MS",cursive;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --paper:#1b1a18; --paper-glow:#ffffff0a; --paper-bar:#1b1a18ec; --rule-line:#7ca7db1c; --margin-line:#ee6b5748;
+    --graphite:#e8e0d2; --faint:#e8e0d242; --muted:#e8e0d2a8; --footer:#e8e0d2a8;
+    --red:#ee6b57; --blue:#7ca7db; --carrot:#ff8243;
+    --carrot-fill:#ff8243cc; --hero-carrot-fill:#ff824388; --carrot-face:#1b1a18;
+    --surface:#252320; --surface-soft:#252320cc; --surface-card:#252320b8; --surface-install:#252320e0;
+    --surface-canvas:#15141299; --tape:#7a6a4d88; --note-border:#ffffff1f;
+    --note-shadow:0 1px 0 #0005,0 14px 26px -12px #000b;
+    --code-bg:#e8e0d218; --hover-bg:#e8e0d216; --dash:#e8e0d244;
+    --hit-hover:#ff824324;
+    --fill-o:#ff824355; --fill-b:#7ca7db38; --fill-g:#e8e0d21c; --fill-y:#e6bf5548; --fill-r:#ee6b5738;
+    --grain-opacity:.13; --grain-blend:screen;
+  }
+  @media(prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      color-scheme:dark;
+      --paper:#1b1a18; --paper-glow:#ffffff0a; --paper-bar:#1b1a18ec; --rule-line:#7ca7db1c; --margin-line:#ee6b5748;
+      --graphite:#e8e0d2; --faint:#e8e0d242; --muted:#e8e0d2a8; --footer:#e8e0d2a8;
+      --red:#ee6b57; --blue:#7ca7db; --carrot:#ff8243;
+      --carrot-fill:#ff8243cc; --hero-carrot-fill:#ff824388; --carrot-face:#1b1a18;
+      --surface:#252320; --surface-soft:#252320cc; --surface-card:#252320b8; --surface-install:#252320e0;
+      --surface-canvas:#15141299; --tape:#7a6a4d88; --note-border:#ffffff1f;
+      --note-shadow:0 1px 0 #0005,0 14px 26px -12px #000b;
+      --code-bg:#e8e0d218; --hover-bg:#e8e0d216; --dash:#e8e0d244;
+      --hit-hover:#ff824324;
+      --fill-o:#ff824355; --fill-b:#7ca7db38; --fill-g:#e8e0d21c; --fill-y:#e6bf5548; --fill-r:#ee6b5738;
+      --grain-opacity:.13; --grain-blend:screen;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:64px}
+  body{
+    margin:0;color:var(--graphite);font-family:var(--serif);line-height:1.48;
+    background:radial-gradient(ellipse at 20% 0%,var(--paper-glow) 0,#0000 60%),
+      repeating-linear-gradient(0deg,#0000 0 31px,var(--rule-line) 31px 32px),var(--paper);
+    transition:background-color .25s ease,color .25s ease;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:var(--grain-opacity);mix-blend-mode:var(--grain-blend);
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .33  0 0 0 0 .2  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  body::after{content:"";position:fixed;top:0;bottom:0;left:46px;width:2px;background:var(--margin-line);pointer-events:none}
+
+  /* ===== barra superior compacta ===== */
+  .topbar{
+    position:sticky;top:0;z-index:70;
+    background:var(--paper-bar);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border-bottom:1.5px dashed var(--dash);
+  }
+  .topbar-inner{
+    max-width:1280px;margin:0 auto;padding:8px 24px 8px 68px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+  .topbar-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--graphite)}
+  .topbar-brand .mini-logo{width:34px;height:auto;flex:none;transform:rotate(-3deg)}
+  .topbar-brand .mini-logo path{fill:var(--graphite)}
+  .topbar-brand strong{font-family:var(--hand);font-weight:400;font-size:1.15rem}
+  .ver-badge{
+    font-family:var(--hand);font-size:.82rem;color:var(--red);
+    border:1px solid var(--red);background:var(--fill-r);
+    padding:.05rem .45rem;border-radius:999px;transform:rotate(-2deg);display:inline-block;
+  }
+  .topbar-nav{display:flex;align-items:center;gap:16px}
+  .topbar-nav a{
+    font-family:var(--hand);font-size:.98rem;color:var(--blue);text-decoration:none;
+    padding:2px 4px;border-bottom:1.5px solid transparent;transition:border-color .2s,color .2s;
+  }
+  .topbar-nav a:hover{border-bottom-color:var(--carrot);color:var(--carrot)}
+  .top-actions{display:inline-flex;align-items:center;gap:8px}
+  .theme-toggle,.top-coffee{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:.22rem .68rem;font-size:.88rem;
+  }
+  .theme-toggle{background:var(--surface);transition:background-color .2s,transform .2s}
+  .theme-toggle:hover{transform:rotate(-1.5deg) scale(1.03)}
+  .theme-toggle:focus-visible,.top-coffee:focus-visible{outline:2px solid var(--carrot);outline-offset:2px}
+  .theme-icon{flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .theme-icon .sun{display:none}
+  .theme-icon .moon{display:block}
+  :root[data-theme="dark"] .theme-icon .sun{display:block}
+  :root[data-theme="dark"] .theme-icon .moon{display:none}
+  .lang-switch{display:inline-flex;align-items:center;gap:2px;font-family:var(--hand);font-size:.86rem}
+  .lang-switch a{color:var(--blue);text-decoration:none;padding:1px 5px;border-bottom:1.5px solid transparent}
+  .lang-switch a:hover{color:var(--carrot);border-bottom-color:var(--carrot)}
+  .lang-switch a[aria-current="page"]{color:var(--graphite);border-bottom-color:var(--carrot);font-weight:600}
+
+  header,main,footer{max-width:1280px;margin:0 auto;padding:0 24px 0 68px}
+
+  /* ===== hero compacto (descargas above-the-fold) ===== */
+  header{
+    padding-top:18px;padding-bottom:10px;
+    display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:16px;align-items:center;
+  }
+  @media(max-width:860px){header{grid-template-columns:1fr}.hero-carrot{display:none}}
+  @media(max-width:640px){
+    body::after{left:14px}
+    .topbar-inner,header,main,footer{padding-left:26px;padding-right:16px}
+    .topbar-nav{display:none}
+  }
+  .kicker{font-family:var(--hand);color:var(--red);transform:rotate(-1deg);display:inline-block;font-size:.95rem}
+  h1{font-family:var(--hand);font-weight:400;font-size:clamp(1.75rem,3.6vw,2.75rem);line-height:1.08;margin:.12em 0 .22em}
+  h1 .strike{position:relative;white-space:nowrap}
+  h1 .strike::after{content:"";position:absolute;left:-2%;right:-2%;top:54%;height:4px;background:var(--red);
+    clip-path:polygon(0 40%,30% 10%,60% 55%,100% 20%,100% 80%,60% 100%,30% 60%,0 100%);opacity:.85}
+  .lede{max-width:54rem;font-size:1.02rem;margin:0}
+  .hero-carrot{width:100%;max-width:140px;height:auto;overflow:visible;animation:wiggle 3s ease-in-out infinite;transform-origin:50% 90%;justify-self:center}
+  @keyframes wiggle{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(5deg)}}
+
+  .cta-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:.75rem;align-items:center}
+  .cta-link{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+  .pill-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:.6rem}
+  .pill{font-family:var(--hand);font-size:.82rem;color:var(--blue);background:var(--surface-soft);border:1px dashed var(--dash);padding:.08rem .52rem;border-radius:999px}
+  .hint{font-family:var(--hand);color:var(--blue);margin:.65rem 0 .25rem;font-size:.95rem}
+
+  /* ===== botones estilo cuaderno ===== */
+  .nav button,.btn{
+    font-family:var(--hand);font-size:.94rem;background:none;border:1.5px solid var(--graphite);
+    padding:.26rem .78rem;cursor:pointer;color:var(--graphite);
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    transition:background-color .18s,color .18s,transform .18s;
+  }
+  .nav button:hover,.btn:hover{background:var(--hover-bg)}
+  .btn-accent{border-color:var(--carrot);background:var(--fill-o);color:var(--graphite);font-weight:600}
+  .btn-accent:hover{background:var(--carrot);color:#fff}
+  .btn-coffee{border-color:#9a5b1a;background:var(--fill-y);color:var(--graphite)}
+  .btn-coffee:hover{background:#9a5b1a;color:#fff;transform:rotate(-1deg) scale(1.02)}
+
+  /* ===== boceto interactivo (cabe en una pantalla) ===== */
+  .sheet{display:grid;grid-template-columns:minmax(0,1fr) 355px;gap:18px;align-items:start;margin-top:4px}
+  @media(max-width:1040px){.sheet{grid-template-columns:1fr}}
+  .daw-wrap{
+    background:var(--surface-canvas);border:1.5px dashed var(--dash);border-radius:10px;
+    padding:8px 10px 4px;
+  }
+  #daw{width:100%;height:auto;max-height:540px;display:block;overflow:visible}
+  .shape{fill:none;stroke:var(--graphite);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .shape.light{stroke:var(--faint);stroke-width:1.1}
+  .shape.fill{fill:var(--graphite);stroke:none;opacity:.14}
+  .txt{font-family:var(--hand);fill:var(--graphite);font-size:15px}
+  .txt.small{font-size:12px;fill:var(--muted)}
+  .comp{cursor:pointer;outline:none}
+  .comp .hit{fill:#e8641f00;stroke:none;transition:fill .2s}
+  .comp:hover .hit,.comp:focus-visible .hit{fill:var(--hit-hover)}
+  .comp .ink{opacity:0;stroke:var(--red);stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .comp.seen .ink{opacity:.9}
+  .comp.active .ink{opacity:1;stroke-width:3.2}
+  .comp .ink path{stroke-dasharray:1;stroke-dashoffset:1}
+  .comp.seen .ink path{stroke-dashoffset:0;transition:stroke-dashoffset 1s ease-out}
+  .comp .tag{font-family:var(--hand);font-size:17px;fill:var(--red);opacity:0;transition:opacity .35s .25s}
+  .comp.seen .tag{opacity:1}
+  .pulse{animation:pulse 2.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+  .scribble{font-family:var(--hand);fill:var(--blue);font-size:19px;pointer-events:none}
+  #thread{fill:none;stroke:var(--blue);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:2 7;opacity:.9}
+  #carrotG{transition:transform .85s cubic-bezier(.3,1.4,.5,1);cursor:pointer}
+  #carrotG .hop{transform-origin:0 0}
+  #carrotG.jump .hop{animation:hop .55s ease-out}
+  @keyframes hop{0%{transform:translateY(0) scale(1,1)}25%{transform:translateY(0) scale(1.15,.8)}60%{transform:translateY(-32px) scale(.9,1.15)}100%{transform:translateY(0) scale(1,1)}}
+  #bubble{transition:opacity .3s;pointer-events:none}
+  #bubble text{font-family:var(--hand);font-size:15px;fill:var(--graphite)}
+  #bubble .bb{fill:var(--surface);stroke:var(--graphite);stroke-width:1.6}
+  .note-pop{font-family:var(--hand);fill:var(--carrot);font-size:26px;pointer-events:none;animation:floaty 1.4s ease-out forwards}
+  @keyframes floaty{from{opacity:1;transform:translate(0,0) rotate(0)}to{opacity:0;transform:translate(var(--dx),-105px) rotate(var(--r))}}
+
+  .note{
+    position:sticky;top:64px;background:var(--surface);padding:15px 18px 16px;
+    box-shadow:var(--note-shadow);transform:rotate(.7deg);border:1px solid var(--note-border);
+    transition:background-color .25s ease,border-color .25s ease,box-shadow .25s ease;
+    font-size:.92rem;
+  }
+  .note::before{content:"";position:absolute;top:-12px;left:50%;width:84px;height:22px;margin-left:-42px;background:var(--tape);transform:rotate(-3deg)}
+  .note h2{font-family:var(--hand);font-weight:400;color:var(--red);font-size:1.35rem;margin:.1rem 0 .08rem;line-height:1.15}
+  .note .sub{font-family:var(--hand);color:var(--blue);margin:0 0 .45rem;font-size:.9rem}
+  .note p{margin:.35rem 0}
+  .note ul{padding-left:1.05rem;margin:.4rem 0}
+  .note li{margin:.18rem 0}
+  code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84em;background:var(--code-bg);padding:.05em .32em;border-radius:3px}
+  .note .progress{font-family:var(--hand);font-size:.82rem;color:var(--muted);margin-top:.65rem;border-top:1px dashed var(--dash);padding-top:.45rem}
+  .note.flip{animation:flip .38s ease}
+  @keyframes flip{from{opacity:0;transform:rotate(-.8deg) translateY(6px)}to{opacity:1;transform:rotate(.7deg)}}
+  .nav{display:flex;gap:8px;margin-top:.65rem;flex-wrap:wrap}
+
+  /* ===== dibujos grandes dentro de la nota ===== */
+  .big{width:100%;height:auto;max-height:165px;display:block;overflow:visible}
+  .big path{fill:none;stroke:var(--graphite);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;
+    transition:stroke-dashoffset .85s ease-out}
+  .big.drawn path{stroke-dashoffset:0}
+  .big path.o{stroke:var(--carrot)} .big path.b{stroke:var(--blue)} .big path.r{stroke:var(--red)} .big path.l{stroke:var(--faint);stroke-width:1.4}
+  .big path.f{stroke:none;stroke-dasharray:none;opacity:0;transition:opacity .6s .75s}
+  .big.drawn path.f{opacity:1}
+  .big path.fo{fill:var(--fill-o)}.big path.fb{fill:var(--fill-b)}.big path.fg{fill:var(--fill-g)}.big path.fy{fill:var(--fill-y)}.big path.fr{fill:var(--fill-r)}
+  .big text{font-family:var(--hand);fill:var(--graphite);font-size:16px;opacity:0;transition:opacity .45s .8s}
+  .big.drawn text{opacity:1}
+  .big text.b{fill:var(--blue)} .big text.r{fill:var(--red)} .big text.s{font-size:12px;fill:var(--muted)} .big text.o{fill:var(--carrot)}
+  .note .big{margin:.2rem 0 .45rem;background:var(--surface-canvas);border:1.5px dashed var(--dash);border-radius:6px}
+
+  /* ===== secciones compactas con pestañas ===== */
+  section{padding:30px 0 6px}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  h2.sec{font-family:var(--hand);font-weight:400;font-size:clamp(1.4rem,2.6vw,1.95rem);margin:0;line-height:1.15}
+  h2.sec::after{content:"";display:block;width:140px;height:5px;margin-top:4px;background:var(--red);opacity:.7;
+    clip-path:polygon(0 50%,25% 0,55% 70%,80% 20%,100% 60%,100% 100%,0 100%)}
+
+  .tabs{display:flex;gap:8px;flex-wrap:wrap}
+  .tab-btn{
+    font-family:var(--hand);font-size:.92rem;background:var(--surface-soft);color:var(--graphite);
+    border:1.5px solid var(--dash);padding:.26rem .82rem;cursor:pointer;
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;transition:all .18s;
+  }
+  .tab-btn:hover{border-color:var(--graphite);background:var(--surface)}
+  .tab-btn[aria-selected="true"]{border-color:var(--carrot);background:var(--fill-o);color:var(--graphite);font-weight:600}
+  .tab-panel{display:none}
+  .tab-panel.active{display:block;animation:fadeIn .22s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  /* Tab 1: Novedades + Comparativa compacta */
+  .overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start}
+  @media(max-width:920px){.overview-grid{grid-template-columns:1fr}}
+  .compare-compact{background:var(--surface-card);border:1.5px dashed var(--graphite);padding:14px 16px;border-radius:10px}
+  .compare-compact h3{font-family:var(--hand);font-weight:400;margin:0 0 .35rem;font-size:1.1rem;color:var(--blue)}
+  .diff-list{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:.9rem}
+  .diff-list li{display:grid;gap:1px;border-bottom:1px dashed var(--dash);padding-bottom:6px}
+  .diff-list li:last-child{border-bottom:none;padding-bottom:0}
+  .diff-old{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--red);font-size:.84rem}
+  .diff-new{color:var(--graphite)}
+  .diff-new b{color:var(--blue)}
+
+  .cards-compact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  @media(max-width:600px){.cards-compact{grid-template-columns:1fr}}
+  .card{
+    background:var(--surface-card);padding:11px 14px;border:1.5px solid var(--graphite);
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    transition:background-color .2s,border-color .2s,transform .18s;
+  }
+  .card:hover{transform:translateY(-2px)}
+  .card h3{font-family:var(--hand);font-weight:400;margin:0 0 .18rem;color:var(--blue);font-size:1.05rem}
+  .card p{margin:0;font-size:.88rem;line-height:1.4}
+
+  /* Tab 2: 12 componentes en grilla compacta 4x3 */
+  .mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  @media(max-width:1000px){.mini-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:680px){.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:440px){.mini-grid{grid-template-columns:1fr}}
+  .mcard{
+    text-align:left;width:100%;font-family:inherit;color:var(--graphite);
+    background:var(--surface-soft);padding:10px 12px;border:1.5px solid var(--graphite);cursor:pointer;
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    transition:border-color .18s,transform .18s,background-color .18s;
+    display:flex;flex-direction:column;gap:3px;
+  }
+  .mcard:hover,.mcard:focus-visible{border-color:var(--carrot);background:var(--surface);transform:translateY(-2px);outline:none}
+  .mcard-top{display:flex;align-items:baseline;gap:6px}
+  .mcard-num{font-family:var(--hand);color:var(--red);font-size:1.05rem;flex:none}
+  .mcard-title{font-family:var(--hand);color:var(--blue);font-size:1rem;line-height:1.15}
+  .mcard-sub{font-size:.82rem;color:var(--muted);line-height:1.3}
+
+  /* Tab 3 & Descargas */
+  .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  @media(max-width:780px){.two-col{grid-template-columns:1fr}}
+  .install-box{
+    background:var(--surface-install);padding:15px 18px;border:1.5px solid var(--graphite);
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    transition:background-color .25s ease,border-color .25s ease;
+  }
+  .install-box h3{font-family:var(--hand);font-weight:400;margin:0 0 .25rem;color:var(--red);font-size:1.15rem}
+  .install-box p{margin:.3rem 0;font-size:.92rem}
+  .install-box pre{
+    margin:.5rem 0;padding:8px 10px;background:var(--code-bg);border:1px dashed var(--dash);
+    border-radius:6px;overflow-x:auto;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.81rem;line-height:1.4;
+  }
+  .install-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:.55rem}
+
+  footer{
+    padding:26px 24px 32px 68px;margin-top:20px;border-top:1.5px dashed var(--dash);
+    font-family:var(--hand);font-size:.92rem;color:var(--footer);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+  footer a{color:var(--blue)}
+
+  /* ===== modal de video (bajo demanda) ===== */
+  body.intro-open{overflow:hidden}
+  #introStage{
+    position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:22px 20px;
+    background:radial-gradient(ellipse at 20% 0%,var(--paper-glow) 0,#0000 60%),
+      repeating-linear-gradient(0deg,#0000 0 31px,var(--rule-line) 31px 32px),var(--paper);
+    transition:opacity .35s ease,transform .35s ease,visibility .35s ease;
+  }
+  #introStage.hidden{opacity:0;transform:translateY(-14px);visibility:hidden;pointer-events:none}
+  .intro-inner{width:min(1040px,100%);display:flex;flex-direction:column;gap:12px;position:relative;z-index:2}
+  .intro-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .intro-title{font-family:var(--hand);font-size:clamp(1.2rem,2.4vw,1.75rem);margin:0;color:var(--graphite)}
+  .intro-title b{color:var(--red);font-weight:400}
+  .intro-sub{font-family:var(--hand);font-size:.95rem;color:var(--blue);margin:0}
+  .intro-frame{
+    position:relative;background:var(--surface);padding:9px;border:2px solid var(--graphite);
+    border-radius:14px;box-shadow:var(--note-shadow);
+  }
+  .intro-frame video{
+    display:block;width:100%;max-height:min(68vh,600px);aspect-ratio:16/9;
+    object-fit:contain;background:#161513;border-radius:8px;
+  }
+  .intro-sound{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
+    font-family:var(--hand);font-size:clamp(1rem,1.9vw,1.25rem);
+    color:#fff;background:#1b1a18dd;border:2px solid var(--carrot);
+    padding:.5rem 1.15rem;cursor:pointer;box-shadow:0 12px 28px #0008;
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    transition:transform .2s ease,opacity .25s ease;
+  }
+  .intro-sound:hover{transform:translate(-50%,-50%) scale(1.04)}
+  .intro-sound.off{opacity:0;pointer-events:none}
+  .intro-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .intro-bar .hint-inline{font-family:var(--hand);color:var(--muted);font-size:.92rem;margin:0}
+  .intro-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.big path{stroke-dashoffset:0}.big text,.big path.f{opacity:1}}
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Navegação principal">
+  <div class="topbar-inner">
+    <a class="topbar-brand" href="#top">
+      <svg class="mini-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <strong>Jap Studio</strong>
+      <span class="ver-badge">v0.9.0</span>
+    </a>
+    <div class="topbar-nav">
+      <a href="#boceto">Esboço</a>
+      <a href="#explorar">Novidades e módulos</a>
+      <a href="#descargar">Baixar</a>
+      <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">Manual (PDF)</a>
+      <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </div>
+    <div class="top-actions">
+      <!-- i18n:switch -->
+      <div class="lang-switch" role="group" aria-label="Idioma">
+        <a href="/" hreflang="es" lang="es" title="Español">ES</a>
+        <a href="/en/" hreflang="en" lang="en" title="English">EN</a>
+        <a href="/pt/" hreflang="pt" lang="pt" title="Português" aria-current="page">PT</a>
+        <a href="/fr/" hreflang="fr" lang="fr" title="Français">FR</a>
+        <a href="/ja/" hreflang="ja" lang="ja" title="日本語">JA</a>
+      </div>
+      <!-- /i18n:switch -->
+      <a class="btn btn-coffee top-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer" title="Apoie o desenvolvimento do Jap Studio no PayPal">☕ Café</a>
+      <button type="button" class="btn theme-toggle" id="themeToggle" aria-label="Mudar para modo escuro" aria-pressed="false" title="Alternar entre modo claro e escuro">
+        <svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path class="moon" d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/>
+          <g class="sun">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/>
+          </g>
+        </svg>
+        <span class="theme-label">Escuro</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<section id="introStage" class="hidden" aria-label="Vídeo de apresentação do Jap Studio">
+  <div class="intro-inner">
+    <div class="intro-top">
+      <p class="intro-title"><b>Jap Studio</b> · apresentação interativa</p>
+      <p class="intro-sub">Todos os efeitos sonoros deste vídeo foram editados dentro do próprio DAW</p>
+    </div>
+    <div class="intro-frame">
+      <video id="introVideo" src="/jap-studio-release.mp4" poster="/og-image.png" muted playsinline controls preload="none"></video>
+      <button type="button" class="intro-sound" id="introUnmute">🔊 Ativar som · SFX feitos no Jap Studio</button>
+    </div>
+    <div class="intro-bar">
+      <p class="hint-inline">Pressione <b>Esc</b> para voltar ao caderno a qualquer momento.</p>
+      <div class="intro-actions">
+        <button type="button" class="btn" id="introSoundBtn">🔊 Ativar som</button>
+        <button type="button" class="btn btn-accent" id="introSkip">Voltar ao caderno →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<header id="top">
+  <div>
+    <span class="kicker">caderno interativo · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
+    <h1>Um DAW em que você não precisa <span class="strike">ficar pulando de tela</span></h1>
+    <p class="lede">
+      Arrangement com <b>Warp</b> e <b>Áudio → MIDI</b>, Piano roll e <b>Hay Synth</b> com <b>MPE polifônico</b> (<code>.vital</code> / <code>.fxp</code>), <b>Pads MPC 4×4</b> sem cliques, FX com <b>sidechain</b> e <b>LFO</b>, VST3, <b>5 idiomas</b>, <b>3 perfis de atalhos</b>, colaboração <b>P2P</b> e IA via <b>MCP</b> — tudo em uma única tela.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Linux Flatpak</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
+      <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manual de uso (PDF)</a>
+      <button type="button" class="btn" id="replayIntro">▶ Ver vídeo (1 min)</button>
+    </div>
+    <div class="pill-row" aria-label="Resumo técnico">
+      <span class="pill">Rust + GPUI</span>
+      <span class="pill">MPE Polifônico</span>
+      <span class="pill">ES · EN · PT · FR · JA</span>
+      <span class="pill">Atalhos Jap / Ableton / FL</span>
+      <span class="pill">P2P Loro + Iroh</span>
+      <span class="pill">MCP · 22 tools IA</span>
+    </div>
+    <p class="hint" id="boceto">↓ Clique em qualquer módulo do esboço: a cenoura pula até ele e a nota mostra o desenho dele.</p>
+  </div>
+  <svg class="hero-carrot" viewBox="-4 -4 24 24" aria-hidden="true">
+    <path d="M 14 5 C 14.55 5, 15 5.45, 15 6 M 11 2 C 11 1.45, 10.55 1, 10 1 M 13 3 L 15 1 M 0.99 15 L 10.45 9.69 C 11.28 9.22, 11.85 8.39, 11.98 7.44 C 12.1 6.49, 11.79 5.54, 11.11 4.87 C 10.44 4.2, 9.48 3.88, 8.54 4.02 C 7.6 4.15, 6.78 4.72, 6.31 5.55 Z" fill="var(--hero-carrot-fill)" stroke="var(--carrot)" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="8.3" cy="7.6" r=".42" fill="var(--carrot-face)"/><circle cx="10" cy="9.1" r=".42" fill="var(--carrot-face)"/>
+    <path d="M8.6 9.4 Q9.5 10.3 10.3 9.7" fill="none" stroke="var(--carrot-face)" stroke-width=".3" stroke-linecap="round"/>
+    <path d="M3.5 12.5 l-2 -.6 M4.5 13.5 l-1.4 1.6" stroke="var(--graphite)" stroke-width=".25" stroke-linecap="round"/>
+  </svg>
+</header>
+
+<main>
+  <div class="sheet">
+    <div class="daw-wrap">
+      <svg id="daw" viewBox="0 -50 1200 970" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Esboço interativo do DAW">
+        <defs>
+          <filter id="pencil" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="t"/>
+            <feDisplacementMap in="SourceGraphic" in2="t" scale="3.2"/>
+          </filter>
+        </defs>
+        <g id="scene" filter="url(#pencil)"></g>
+        <path id="thread" d="" filter="url(#pencil)"/>
+        <g id="doodles"></g>
+        <g id="bubble" opacity="0"><path class="bb" d=""/><text x="0" y="0"></text></g>
+        <g id="carrotG" style="transform:translate(1110px,-6px)" tabindex="0" role="button" aria-label="Cenoura guia">
+          <g class="hop">
+            <g transform="translate(-27 -27) scale(3.4)">
+              <path d="M 14 5 C 14.55 5, 15 5.45, 15 6 M 11 2 C 11 1.45, 10.55 1, 10 1 M 13 3 L 15 1 M 0.99 15 L 10.45 9.69 C 11.28 9.22, 11.85 8.39, 11.98 7.44 C 12.1 6.49, 11.79 5.54, 11.11 4.87 C 10.44 4.2, 9.48 3.88, 8.54 4.02 C 7.6 4.15, 6.78 4.72, 6.31 5.55 Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="8.3" cy="7.6" r=".5" fill="var(--carrot-face)"/><circle cx="10" cy="9.1" r=".5" fill="var(--carrot-face)"/>
+              <path id="smile" d="M8.6 9.5 Q9.5 10.4 10.3 9.8" fill="none" stroke="var(--carrot-face)" stroke-width=".35" stroke-linecap="round"/>
+            </g>
+          </g>
+        </g>
+      </svg>
+    </div>
+    <aside class="note" id="note" aria-live="polite"></aside>
+  </div>
+
+  <!-- Una sola sección con pestañas para evitar scroll infinito -->
+  <section id="explorar">
+    <div class="sec-head">
+      <h2 class="sec">Tudo em três abas</h2>
+      <div class="tabs" role="tablist" aria-label="Explorar o Jap Studio">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">✨ Novidades v0.9.0 e fluxo</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-componentes" data-tab="componentes">✎ Os 12 módulos</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-p2p" data-tab="p2p">⚡ P2P ao vivo e IA (MCP)</button>
+      </div>
+    </div>
+
+    <div id="panel-novedades" class="tab-panel active" role="tabpanel">
+      <div class="overview-grid">
+        <div class="compare-compact">
+          <h3>O de sempre vs No Jap Studio</h3>
+          <ul class="diff-list">
+            <li>
+              <span class="diff-old">Comprar um synth à parte para abrir presets .vital ou .fxp</span>
+              <span class="diff-new"><b>Hay Synth</b> nativo importa <code>.vital</code>, <code>.vitalbank</code> e <code>.fxp</code> com <b>MPE polifônico</b></span>
+            </li>
+            <li>
+              <span class="diff-old">Sair para outro app para ver espectro, sidechain ou transcrever áudio</span>
+              <span class="diff-new"><b>Spectrum</b>, <b>Comp + sidechain</b>, <b>LFO</b>, <b>Warp</b> e <b>Áudio → MIDI</b> integrados</span>
+            </li>
+            <li>
+              <span class="diff-old">Escolher samples às cegas pelo nome do arquivo</span>
+              <span class="diff-new">O <b>Explorer acústico</b> mede transiente, brilho, 4 bandas e nota na hora</span>
+            </li>
+            <li>
+              <span class="diff-old">Mandar um ZIP gigante para colaborar ou copiar MIDI de uma IA</span>
+              <span class="diff-new"><b>P2P Loro + Iroh</b> por token e servidor <b>MCP</b> nativo (22 ferramentas)</span>
+            </li>
+            <li>
+              <span class="diff-old">Instalar 20 dependências e brigar com atalhos fixos</span>
+              <span class="diff-new">Um único <code>.flatpak</code> / <code>.zip</code>, <b>5 idiomas</b> e perfis <b>Jap / Ableton / FL</b></span>
+            </li>
+          </ul>
+        </div>
+        <div class="cards-compact">
+          <div class="card">
+            <h3>MPE polifônico (v0.9.0)</h3>
+            <p>Curvas de pitch <code>±48 st</code>, <b>Scoop</b>, <b>Fall</b>, <b>Vibrato</b>, <b>Legato Slide</b>, <b>Slide Y</b> e <b>Pressure Z</b> por nota no Piano Roll, <b>Hay Synth</b> e VST3.</p>
+          </div>
+          <div class="card">
+            <h3>5 idiomas e fonte global</h3>
+            <p>Interface completa em <b>ES, EN, PT, FR e JA</b> (locales JSON padrão), tamanho de fonte ajustável ao vivo (<code>10–20 px</code>) e 4 temas (<b>Caderno Claro/Escuro</b>).</p>
+          </div>
+          <div class="card">
+            <h3>Motor RT + LFO lock-free</h3>
+            <p>Mixagem multipista com PDC, <b>LFO</b> em tempo real, leitura da latência de monitoramento ao vivo, <b>MPC 4×4</b> estável sem cliques e clique direito em <code>+MIDI</code> para limpar o buffer.</p>
+          </div>
+          <div class="card">
+            <h3>Perfis de atalhos e ações</h3>
+            <p>Alterne entre atalhos do <b>Jap Studio</b>, <b>Ableton</b> ou <b>FL Studio</b> na hora. Teclado, mouse, barra <code>:</code>, Lua e MCP chamam o mesmo controlador.</p>
+          </div>
+          <div class="card">
+            <h3>Exportação EBU R128</h3>
+            <p>Medição <b>LUFS-I</b> e <b>True Peak 4×</b>, stems alinhados, Freeze/Unfreeze para WAV 32-bit e renderização nativa sem dependências externas.</p>
+          </div>
+          <div class="card">
+            <h3>Um único arquivo <code>.loro</code></h3>
+            <p>Salva faixas, Drums, FX, wavetables, curvas MPE e automação em um CRDT pronto para colaborar via P2P sem contas nem servidores.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-componentes" class="tab-panel" role="tabpanel">
+      <div class="mini-grid" id="miniGrid"></div>
+    </div>
+
+    <div id="panel-p2p" class="tab-panel" role="tabpanel">
+      <div class="two-col">
+        <div class="install-box">
+          <h3>Colaboração P2P ao vivo (Loro + Iroh)</h3>
+          <p>Ativada por padrão, sem contas nem servidor central: abra <b>Arquivo → Compartilhar sessão</b> para copiar seu token <code>hay-live:...</code> e seu parceiro entra por <b>Arquivo → Entrar</b>.</p>
+          <p>Sincroniza faixas, MIDI, curvas MPE, Drums e FX, transfere automaticamente WAVs e wavetables personalizadas (content-addressed) e aplica um bypass elegante se faltar algum VST3.</p>
+        </div>
+        <div class="install-box">
+          <h3>IA nativa ao vivo (MCP · 22 ferramentas)</h3>
+          <p>Com o Jap Studio aberto, <b>Gemini CLI</b> ou <b>Claude</b> analisam seus samples com o Explorer acústico, montam kits, escrevem MIDI/Drums, ajustam FX e exportam áudio (Unix no Linux, TCP no Windows).</p>
+          <pre><code># Linux (Flatpak)
+flatpak run dev.sevenpitch.jap --mcp
+# Windows
+jap-studio.exe --mcp</code></pre>
+          <div class="install-actions">
+            <button type="button" class="btn copy-btn" data-copy="flatpak run dev.sevenpitch.jap --mcp">Copiar MCP Linux</button>
+            <button type="button" class="btn copy-btn" data-copy="jap-studio.exe --mcp">Copiar MCP Windows</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Descarga directa y compacta -->
+  <span id="probar"></span>
+  <section id="descargar">
+    <div class="sec-head">
+      <h2 class="sec">Baixe o Jap Studio</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manual de uso (PDF)</a>
+        <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases" target="_blank" rel="noopener noreferrer">Todas as releases no GitHub ↗</a>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="install-box">
+        <h3>Linux · Flatpak único</h3>
+        <p>Um único <code>.flatpak</code> com binário release, <code>libsfizz</code>, <b>23 bancos SoundFont</b>, P2P e MCP integrados (PipeWire / ALSA).</p>
+        <pre><code>flatpak install --user jap-studio-x86_64.flatpak
+flatpak run dev.sevenpitch.jap</code></pre>
+        <div class="install-actions">
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Baixar .flatpak</a>
+          <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copiar comandos</button>
+        </div>
+      </div>
+      <div class="install-box">
+        <h3>Windows x64 · Portátil (.zip)</h3>
+        <p>Descompacte <code>JapStudio-Windows-x64.zip</code> e abra <code>jap-studio.exe</code>. Inclui áudio <b>WASAPI</b>, exportação WAV nativa, P2P e MCP via TCP local.</p>
+        <pre><code># Compilar paquete Windows desde Linux (opcional)
+bash scripts/build-windows.sh</code></pre>
+        <div class="install-actions">
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Baixar Windows x64 (.zip)</a>
+          <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copiar build</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Jap Studio v0.9.0 (Hay / Elevate) — DAW open source em Rust + GPUI. Feito com grafite, DSP sem bloqueios e cenouras. ✎</span>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">Código-fonte (GPL-3.0)</a>
+    <a class="btn btn-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Pagar um café</a>
+  </div>
+</footer>
+
+<script>
+/* L() marca textos visibles: scripts/i18n-landing.py los traduce en /en/, /pt/, /fr/ y /ja/. */
+const L = (s) => s;
+
+/* ---------- utilidades de trazo "a lápiz" ---------- */
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const j = (n) => (rnd() - .5) * n;
+const NS = "http://www.w3.org/2000/svg";
+const el = (name, attrs = {}, parent) => {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+function roughRect(x, y, w, h, a = 2.2) {
+  const p = (px, py) => `${(px + j(a)).toFixed(1)} ${(py + j(a)).toFixed(1)}`;
+  return `M${p(x,y)} L${p(x+w/2,y)} L${p(x+w,y)} L${p(x+w,y+h/2)} L${p(x+w,y+h)} L${p(x+w/2,y+h)} L${p(x,y+h)} L${p(x,y+h/2)} L${p(x-1,y-1)}`;
+}
+const roughLine = (x1, y1, x2, y2, a = 1.6) =>
+  `M${(x1+j(a)).toFixed(1)} ${(y1+j(a)).toFixed(1)} L${(x2+j(a)).toFixed(1)} ${(y2+j(a)).toFixed(1)}`;
+const wave = (x, y, w, amp, n) => {
+  let d = `M${x} ${y}`;
+  for (let i = 1; i <= n; i++) d += ` L${(x + w*i/n).toFixed(1)} ${(y + j(amp*2)).toFixed(1)}`;
+  return d;
+};
+const circ = (cx, cy, r) => `M${cx - r} ${cy} a${r} ${r} 0 1 1 ${2*r} 0 a${r} ${r} 0 1 1 ${-2*r} 0`;
+const arrow = (x1, y1, x2, y2) => {
+  const a = Math.atan2(y2 - y1, x2 - x1), s = 9;
+  return `M${x1} ${y1} L${x2} ${y2} M${x2 - s*Math.cos(a - .5)} ${y2 - s*Math.sin(a - .5)} L${x2} ${y2} L${x2 - s*Math.cos(a + .5)} ${y2 - s*Math.sin(a + .5)}`;
+};
+
+function path(g, d, cls) { return el("path", { d, class: cls }, g); }
+function text(g, x, y, s, cls) { const t = el("text", { x, y, class: cls }, g); t.textContent = s; return t; }
+
+let nIdx = 0;
+function P(g, d, cls = "") {
+  const p = el("path", { d, pathLength: 1, class: cls }, g);
+  p.style.transitionDelay = (0.035 * (nIdx++ % 40)) + "s";
+  return p;
+}
+const T = (g, x, y, s, cls = "") => text(g, x, y, s, cls);
+function face(g, x, y, r = 1, cls = "") {
+  P(g, circ(x - 7*r, y, 2*r), cls); P(g, circ(x + 7*r, y, 2*r), cls);
+  P(g, `M${x - 7*r} ${y + 9*r} Q${x} ${y + 17*r} ${x + 7*r} ${y + 9*r}`, cls);
+}
+function note(g, x, y, cls = "") {
+  P(g, circ(x, y, 5), "f fb"); P(g, circ(x, y, 5), cls);
+  P(g, `M${x + 5} ${y} L${x + 5} ${y - 24} Q${x + 14} ${y - 18} ${x + 12} ${y - 10}`, cls);
+}
+
+/* ---------- los 12 componentes ---------- */
+const COMPONENTS = [
+  {
+    id: "cmd", n: 1, title: "Transporte e comandos", sub: "teclado, mouse e texto: a mesma operação",
+    box: [20, 15, 760, 62], tag: "dá para digitar tudo",
+    quip: "Digite ou clique, tanto faz!",
+    html: `<p>Transporte, visor MIDI ao vivo, captura retroativa <code>+MIDI</code> (<b>clique direito</b> limpa o buffer) e linha de comando <code>:</code>.</p> <ul> <li><b>BPM em tempo real</b>, Tap Tempo (<code>:tap</code>) e <b>Monitoramento</b> com latência medida ao vivo (<code>MON: Off | IN | AUTO</code>).</li> <li>3 perfis de atalhos (<b>Jap / Ableton / FL</b>), <b>Espaço</b> e <b>Shift+Espaço</b> para retomar de onde parou.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(10, 9, w - 20, h - 18), "shape");
+      path(g, "M32 18 L32 44 L54 31 Z", "shape");
+      path(g, roughRect(68, 19, 22, 22), "shape");
+      path(g, circ(120, 31, 12), "shape");
+      text(g, 150, 37, ":project.save_as · :use device 2 · :fx.spectrum", "txt");
+      text(g, w - 140, 37, "120 bpm 4/4", "txt small");
+    },
+    big(g) {
+      P(g, roughRect(20, 20, 230, 120), ""); P(g, roughLine(20, 44, 250, 44), "l");
+      P(g, circ(34, 32, 4), "r"); P(g, circ(48, 32, 4), "o"); P(g, circ(62, 32, 4), "b");
+      T(g, 34, 85, ":fx.spectrum", "b"); P(g, roughRect(150, 70, 10, 20, 1), "f fb");
+      T(g, 34, 118, "✓ pronto", "s");
+      P(g, roughRect(24, 170, 190, 62), "");
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 9; c++) P(g, roughRect(32 + c*20, 178 + r*17, 15, 12, 1), "l");
+      T(g, 80, 248, "teclado", "r");
+      P(g, "M330 160 C330 140,390 140,390 160 L390 215 C390 245,330 245,330 215 Z", ""); P(g, "M330 185 L390 185 M360 160 L360 185", "l");
+      P(g, "M352 120 L352 100 L368 112 L360 114 L366 126 Z", "f fy"); T(g, 375, 232, "mouse", "r");
+      P(g, roughRect(285, 40, 120, 54), "o"); P(g, roughRect(285, 40, 120, 54), "f fo");
+      T(g, 308, 64, "AÇÃO", ""); face(g, 345, 78, .5);
+      P(g, arrow(250, 70, 282, 66), "b"); P(g, arrow(360, 110, 350, 98), "b"); P(g, arrow(120, 168, 120, 144), "b");
+      T(g, 260, 22, "mesma operação!", "o");
+    }
+  },
+  {
+    id: "plus", n: 2, title: "O buscador [+]", sub: "um único ponto de entrada",
+    box: [800, 15, 380, 62], tag: "[+]",
+    quip: "Abracadabra: aqui aparece tudo.",
+    html: `<p><code>[+]</code> reúne instrumentos, FX nativos, VST3 e comandos sem você se perder em menus.</p> <ul> <li>Categoria <b>Hey</b>: <b>Hay Synth</b> (<code>.vital</code> / <code>.fxp</code>), <b>Hay Piano</b> (23 SoundFonts), <b>Hay Sampler</b>, <b>Drums / MPC</b> e FX nativos.</li> <li>Configuração de <b>5 idiomas</b>, tamanho de fonte global, temas <b>Caderno Claro/Escuro</b> e aba <b>Caminhos</b>.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(10, 9, w - 20, h - 18), "shape");
+      path(g, roughRect(22, 17, 34, 28), "shape");
+      text(g, 30, 38, "+", "txt");
+      text(g, 72, 37, "buscar instrumento, efeito, ação…", "txt small");
+    },
+    big(g) {
+      P(g, "M140 220 L160 130 L260 130 L280 220", ""); P(g, "M140 220 L160 130 L260 130 L280 220", "f fg");
+      P(g, "M120 222 Q210 246 300 222 Q210 204 120 222", "");
+      P(g, roughRect(152, 168, 116, 22, 1), "r"); T(g, 190, 185, "[ + ]", "r");
+      P(g, roughRect(60, 40, 52, 30, 1), ""); for (let i = 0; i < 4; i++) P(g, `M${72 + i*10} 40 L${72 + i*10} 70`, "l");
+      P(g, circ(330, 56, 18), "o"); P(g, "M330 56 L340 44", "o"); P(g, circ(330, 56, 18), "f fo");
+      P(g, wave(160, 36, 100, 14, 14), "b");
+      P(g, roughRect(60, 104, 56, 26, 1), "b"); T(g, 68, 122, "VST3", "b");
+      P(g, "M120 60 Q150 100 170 126", "l"); P(g, "M320 74 Q290 100 262 128", "l"); P(g, "M210 46 L210 126", "l");
+      P(g, "M20 20 l8 0 M24 16 l0 8 M385 130 l8 0 M389 126 l0 8 M350 24 l8 0 M354 20 l0 8", "r");
+      T(g, 280, 238, "tcharam!", "o");
+    }
+  },
+  {
+    id: "tejer", n: 3, title: "Tejer e Lua", sub: "regras que distribuem suas notas",
+    box: [20, 95, 250, 250], tag: "tecer notas",
+    quip: "Um fio, muitos ramos!",
+    html: `<p><b>Tejer</b> agrupa instrumentos em um <b>Hilo</b> e distribui as notas entre 2 e 16 ramos com sequências editáveis ou scripts <b>Lua</b>.</p> <ul> <li>Atua ao vivo e sobre clipes; o NoteOff sempre volta ao ramo exato.</li> <li>O Lua prepara o plano fora do callback de áudio (0 impacto RT).</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(10, 10, w - 20, h - 20), "shape");
+      path(g, "M24 125 L100 125", "shape");
+      [60, 100, 150, 190].forEach((y, i) => {
+        path(g, `M100 125 C125 125,130 ${y},155 ${y} L205 ${y}`, "shape");
+        path(g, arrow(195, y, 208, y), "shape");
+        text(g, 218, y + 5, "ABCD"[i], "txt");
+      });
+      text(g, 24, 112, "MIDI", "txt small");
+      path(g, roughRect(46, 105, 56, 38), "shape"); text(g, 58, 130, "Lua", "txt");
+    },
+    big(g) {
+      note(g, 30, 190, "b"); note(g, 56, 168, "b");
+      P(g, circ(92, 140, 24), ""); P(g, circ(92, 140, 14), "l"); P(g, circ(92, 140, 5), "l"); P(g, circ(92, 140, 24), "f fy");
+      P(g, "M30 140 Q60 136 68 140", "o"); P(g, "M116 140 L170 140", "o");
+      [[60, "A"], [110, "B"], [170, "C"], [225, "D"]].forEach(([y, t]) => {
+        P(g, `M170 140 C200 140,205 ${y},235 ${y} L330 ${y}`, "o");
+        P(g, roughRect(335, y - 16, 56, 32, 1), ""); T(g, 354, y + 6, t, "");
+        note(g, 262, y - 2, "b");
+      });
+      P(g, "M190 18 a28 28 0 1 0 26 42 a22 22 0 1 1 -26 -42 Z", "r"); P(g, "M190 18 a28 28 0 1 0 26 42 a22 22 0 1 1 -26 -42 Z", "f fy");
+      P(g, roughRect(172, 38, 14, 9, 1), "f fg"); P(g, roughRect(192, 38, 14, 9, 1), "f fg"); P(g, "M186 42 L192 42", "");
+      P(g, "M214 40 L180 120", "l"); T(g, 226, 30, "Lua comanda", "r");
+    }
+  },
+  {
+    id: "arr", n: 4, title: "Arrangement", sub: "faixas, clipes, Warp e Áudio → MIDI",
+    box: [285, 95, 895, 250], tag: "a linha do tempo",
+    quip: "Eu corro pela linha do tempo.",
+    html: `<p>Faixas, grupos (<b>Hilos</b>) e buses <b>Send / Return</b> com clipes MIDI e de áudio em mixagem multipista real.</p> <ul> <li><b>Warp por clipe</b> (<code>Off | Re-Pitch | Beats | Complex</code>), <b>Áudio → MIDI polifônico</b> (Basic Pitch) e <b>Freeze</b> WAV 32-bit.</li> <li>Linhas <b>Z</b> recolhíveis com crossfades, leitura de nota/cents na forma de onda e ganho ao vivo (<code>Ctrl+Mayús+arrastrar</code>).</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      for (let i = 0; i < 4; i++) {
+        const y = 18 + i * 58;
+        path(g, roughLine(8, y + 54, w - 8, y + 54), "shape light");
+        text(g, 16, y + 16, L("faixa {n}").replace("{n}", i + 1), "txt small");
+      }
+      [[.1,0,.26,0],[.42,0,.2,0],[.12,1,.34,1],[.55,1,.22,1],[.06,2,.2,0],[.3,2,.3,0],[.15,3,.4,1]].forEach(([fx, r, fw, k]) => {
+        const x = fx * w + 30, y = 24 + r * 58, cw = fw * w;
+        path(g, roughRect(x, y, cw, 42), "shape");
+        path(g, roughRect(x + 3, y + 3, cw - 6, 36, 1), "shape fill");
+        path(g, wave(x + 6, y + 21, cw - 12, k ? 10 : 4, Math.floor(cw / 6)), "shape light");
+      });
+      path(g, roughLine(w * .55, 8, w * .55, h - 8, 2), "shape");
+      path(g, `M${w*.55 - 8} 8 L${w*.55 + 8} 8 L${w*.55} 20 Z`, "shape");
+    },
+    big(g) {
+      [[60, 0], [112, 1], [164, 2]].forEach(([y], r) => {
+        P(g, roughLine(20, y + 44, 400, y + 44), "l"); T(g, 24, y + 14, L("faixa {n}").replace("{n}", r + 1), "s");
+      });
+      [[50, 60, 120], [200, 60, 90], [80, 112, 160], [270, 112, 100], [40, 164, 100], [160, 164, 150]].forEach(([x, y, w], i) => {
+        P(g, roughRect(x, y + 6, w, 32, 1), ""); P(g, roughRect(x, y + 6, w, 32, 1), "f " + ["fo", "fb", "fy"][i % 3]);
+        P(g, wave(x + 6, y + 22, w - 12, 8, Math.floor(w / 8)), "l");
+      });
+      P(g, roughRect(300, 150, 90, 28, 1), "r"); T(g, 322, 168, "linha Z", "r");
+      P(g, "M222 38 L222 220", "r");
+      P(g, circ(222, 24, 15), "r"); P(g, circ(222, 24, 15), "f fr"); face(g, 222, 22, .6, "");
+      P(g, "M215 222 L200 238 M229 222 L246 234", "r");
+      P(g, "M170 20 L196 20 M160 34 L192 34 M176 48 L198 48", "l");
+      T(g, 250, 22, "Play!", "r");
+    }
+  },
+  {
+    id: "roll", n: 5, title: "Piano roll, MPE e Hay Chord", sub: "curvas ±48 st, Slide Y, Pressure Z e acordes",
+    box: [20, 385, 280, 270], tag: "notas + MPE",
+    quip: "Cada nota com sua própria curva MPE.",
+    html: `<p>Abra qualquer clipe sem sair da tela com <b>MPE polifônico completo</b> e <b>Hay Chord</b>.</p> <ul> <li><b>Ferramentas MPE:</b> curvas de pitch <code>±48 st</code>, geradores em um clique (<code>Scoop</code>, <code>Fall</code>, <code>Vibrato</code>, <code>Legato Slide</code>) e pistas <b>Slide Y</b> e <b>Pressure Z</b>.</li> <li><b>Hay Chord:</b> pads de acordes configuráveis, recuperação do MIDI tocado e afinação por clipe <code>±24 st</code>.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      for (let i = 0; i < 9; i++) path(g, roughLine(50, 28 + i * 26, w - 12, 28 + i * 26), "shape light");
+      for (let i = 0; i < 6; i++) path(g, roughLine(50 + i * 36, 18, 50 + i * 36, h - 18), "shape light");
+      for (let i = 0; i < 9; i++) path(g, roughRect(12, 19 + i * 26, i % 2 ? 22 : 34, 18, 1), i % 2 ? "shape fill" : "shape");
+      [[64,52,64],[138,26,50],[194,80,90],[110,136,80],[220,162,50],[76,214,120]].forEach(([x, y, cw]) => {
+        path(g, roughRect(x, y, cw, 20, 1.4), "shape"); path(g, roughRect(x, y, cw, 20, 1.4), "shape fill");
+      });
+      path(g, "M194 90 C220 80,240 105,270 88", "shape");
+    },
+    big(g) {
+      for (let i = 0; i < 9; i++) P(g, roughLine(70, 40 + i*24, 400, 40 + i*24), "l");
+      for (let i = 0; i < 9; i++) P(g, roughLine(70 + i*40, 30, 70 + i*40, 238), "l");
+      for (let i = 0; i < 9; i++) P(g, roughRect(20, 30 + i*24, i % 2 ? 30 : 46, 20, 1), i % 2 ? "f fg" : "");
+      [[90, 188], [140, 164], [190, 140], [240, 116], [290, 92]].forEach(([x, y]) => {
+        P(g, roughRect(x, y, 44, 20, 3), ""); P(g, roughRect(x, y, 44, 20, 3), "f fo");
+      });
+      P(g, circ(102, 192, 3), ""); P(g, circ(116, 192, 3), ""); P(g, "M100 188 L97 178 M118 188 L121 178", "");
+      P(g, "M292 118 C310 100,320 140,340 110 S372 98,392 120", "r"); T(g, 296, 150, "MPE ±48st", "r");
+      P(g, roughRect(170, 66, 40, 20, 3), "b"); T(g, 214, 82, "Slide Y · Z", "b");
+      P(g, arrow(360, 30, 360, 10), "o"); T(g, 322, 8, "±48 semitons", "o");
+    }
+  },
+  {
+    id: "sampler", n: 6, title: "Sampler e MPC Chop", sub: "Hay Sampler + cortes por transientes",
+    box: [315, 385, 280, 270], tag: "samples e chop",
+    quip: "Tesourada e direto para os pads!",
+    html: `<p><b>Hay Sampler</b> (<code>[+]</code> ou <code>:sa</code>): solte qualquer áudio e comece a tocar.</p> <ul> <li>Modos <b>Classic</b>, <b>Loop</b> e <b>1-Shot</b>, filtro LP/HP/BP, AHD/ADSR e nota raiz automática.</li> <li><b>✂ MPC Chop:</b> divide por transientes ou em 4/8/16 cortes direto para os pads com <b>Choke</b>.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      path(g, wave(24, 70, w - 48, 24, 38), "shape");
+      path(g, roughLine(70, 30, 70, 110), "shape"); path(g, roughLine(w - 70, 30, w - 70, 110), "shape");
+      ["Classic", "1-Shot", "Drum"].forEach((t, i) => { path(g, roughRect(20 + i * 82, 130, 74, 24), "shape"); text(g, 28 + i * 82, 147, t, "txt small"); });
+      for (let i = 0; i < 4; i++) { path(g, circ(52 + i * 60, 205, 15), "shape"); path(g, `M${52 + i*60} 205 l7 -9`, "shape"); }
+      text(g, 24, 245, "filtro · ADSR · saída", "txt small");
+    },
+    big(g) {
+      P(g, wave(30, 80, 360, 34, 60), "b"); P(g, "M210 30 L210 130", "l");
+      P(g, "M190 150 L226 60 M230 150 L194 60", ""); P(g, circ(184, 160, 10), "r"); P(g, circ(236, 160, 10), "r");
+      P(g, "M20 40 L20 120 M20 40 L40 46 L20 52", "o"); T(g, 10, 140, "início", "o");
+      P(g, "M400 40 L400 120 M400 40 L380 46 L400 52", "o"); T(g, 370, 140, "fim", "o");
+      P(g, "M150 20 Q150 4 190 4 L270 4 Q310 4 310 20 Q310 34 270 34 L230 34 L222 46 L214 34 L190 34 Q150 34 150 20", "");
+      T(g, 180, 24, "1-Shot!", "r");
+      for (let i = 0; i < 4; i++) { P(g, circ(70 + i*88, 208, 22), ""); P(g, circ(70 + i*88, 208, 22), "f fg"); P(g, `M${70 + i*88} 208 l${10 - i*6} -16`, "r"); T(g, 50 + i*88, 246, [L("filtro"), "attack", "decay", "vol"][i], "s"); }
+    }
+  },
+  {
+    id: "fx", n: 7, title: "FX nativos, LFO e VST3", sub: "Sidechain real, modulação e plugins externos",
+    box: [610, 385, 290, 270], tag: "FX + LFO + VST3",
+    quip: "Todos a bordo do trem de FX!",
+    html: `<p>Cadeia <b>Track FX</b> em série ou paralelo com <b>PDC</b>, modulação <b>LFO lock-free</b> e VST3.</p> <ul> <li><b>FX nativos:</b> Hay Comp (<b>sidechain real</b>), Limiter, Echo/Reverb (<b>Time | Sync</b>), Filter, Utility e <b>Tejer EQ</b>.</li> <li>VST3 no Linux (nativos ou yabridge) e no Windows com editor original e MIDI Learn.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      text(g, 22, 34, "Track FX", "txt");
+      [[18, "Spec"], [108, "VST3"], [198, "LFO"]].forEach(([x, t]) => { path(g, roughRect(x, 52, 74, 44), "shape"); text(g, x + 12, 80, t, "txt"); });
+      path(g, "M92 74 L108 74 M182 74 L198 74", "shape");
+      path(g, roughRect(18, 128, 130, 100), "shape"); text(g, 30, 152, "Hay Comp", "txt");
+      for (let i = 0; i < 4; i++) path(g, circ(40 + i * 28, 190, 9), "shape light");
+      [0, 1, 2, 3, 4].forEach(i => path(g, roughRect(174 + i * 20, 160 + (i % 3) * 8, 14, 66 - (i % 3) * 14), "shape fill"));
+    },
+    big(g) {
+      P(g, "M20 190 L400 190", ""); for (let i = 0; i < 14; i++) P(g, `M${24 + i*28} 190 L${24 + i*28} 198`, "l");
+      P(g, roughRect(20, 100, 100, 70, 2), "o"); P(g, roughRect(20, 100, 100, 70, 2), "f fo");
+      P(g, roughRect(86, 78, 34, 22, 2), ""); face(g, 56, 125, .8); T(g, 28, 160, "Hay Comp", "s");
+      [38, 100].forEach(x => { P(g, circ(x, 182, 12), ""); P(g, circ(x, 182, 3), "l"); });
+      P(g, circ(100, 56, 8), "l"); P(g, circ(114, 36, 11), "l"); P(g, circ(130, 14, 14), "l");
+      [[140, "Spectrum", "fb"], [236, "VST3", "fy"], [332, "LFO", "fb"]].forEach(([x, t, f]) => {
+        P(g, roughRect(x, 120, 84, 50, 2), ""); P(g, roughRect(x, 120, 84, 50, 2), "f " + f); T(g, x + 8, 150, t, "");
+        [x + 18, x + 66].forEach(cx => { P(g, circ(cx, 182, 11), ""); P(g, circ(cx, 182, 3), "l"); });
+        P(g, `M${x - 20} 160 L${x} 160`, "");
+      });
+      P(g, "M150 120 Q192 96 236 120", "l"); T(g, 160, 100, "piuí!", "r");
+      note(g, 250, 80, "b"); note(g, 310, 60, "b"); T(g, 260, 226, "tudo na mesma faixa", "o");
+    }
+  },
+  {
+    id: "spec", n: 8, title: "Spectrum", sub: "ver o sinal antes e depois",
+    box: [915, 385, 265, 125], tag: "ver o som",
+    quip: "Veja o que está tocando.",
+    html: `<p>Um analisador como mais um nó da cadeia (<code>Spectrum → VST3 → Spectrum</code>).</p> <ul> <li>Espectro, forma de onda, espectrogramas log/linear e nível estéreo com <code>&lt; &gt;</code>.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      const c = "M20 100 C50 50,80 20,110 60 S160 100,190 52 S225 34,245 88";
+      path(g, c, "shape"); path(g, c + " L245 104 L20 104 Z", "shape fill");
+      path(g, roughLine(20, 108, 245, 108), "shape light");
+      text(g, 22, 28, "20 Hz", "txt small"); text(g, 196, 28, "20 kHz", "txt small");
+    },
+    big(g) {
+      const c = "M20 200 C50 150,70 110,100 140 S140 210,170 120 S200 40,235 110 S290 190,320 130 S370 90,400 190";
+      P(g, c, ""); P(g, c + " L400 220 L20 220 Z", "f fb");
+      P(g, "M170 98 Q205 60 240 98 Q205 128 170 98", ""); P(g, "M170 98 Q205 60 240 98 Q205 128 170 98", "f fy");
+      P(g, circ(208, 96, 12), "r"); P(g, circ(208, 96, 12), "f fr"); P(g, circ(212, 94, 4), "");
+      P(g, "M176 74 Q200 56 232 70", "");
+      for (let i = 0; i < 7; i++) P(g, `M${40 + i*52} 232 l0 8`, "l");
+      T(g, 20, 20, "20 Hz", "s"); T(g, 350, 20, "20 kHz", "s"); T(g, 240, 50, "o que toca aqui?", "r");
+      P(g, "M100 140 L100 232 M320 130 L320 232", "l");
+    }
+  },
+  {
+    id: "loro", n: 9, title: "Sessão compartilhada (P2P)", sub: "colaboração ao vivo sem servidores",
+    box: [915, 550, 265, 105], tag: "duas janelas, uma sessão",
+    quip: "O que você toca, seu amigo ouve.",
+    html: `<p><b>Arquivo → Compartilhar sessão</b> copia um token <code>hay-live:...</code> para colaborar ao vivo via <b>Loro CRDT + Iroh QUIC</b>.</p> <ul> <li>Envio automático de WAVs e wavetables personalizadas por P2P, ForceSync e bypass elegante de VST3.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(10, 10, 90, 85), "shape"); path(g, roughRect(165, 10, 90, 85), "shape");
+      path(g, "M100 40 C120 25,145 25,165 40 M156 28 L165 40 L152 44", "shape");
+      path(g, "M165 68 C145 90,120 90,100 68 M110 74 L100 68 L114 64", "shape");
+      text(g, 38, 58, "você", "txt"); text(g, 192, 58, "ela", "txt");
+    },
+    big(g) {
+      P(g, roughRect(14, 40, 100, 80, 2), ""); P(g, roughLine(14, 60, 114, 60), "l"); T(g, 50, 96, "você", "");
+      P(g, roughRect(306, 40, 100, 80, 2), ""); P(g, roughLine(306, 60, 406, 60), "l"); T(g, 338, 96, "ela", "");
+      note(g, 40, 130, "b"); note(g, 372, 130, "b");
+      P(g, "M175 150 C165 110,185 100,210 100 C240 100,250 130,245 170 C240 205,215 215,200 215 C180 210,178 180,175 150", "o");
+      P(g, "M175 150 C165 110,185 100,210 100 C240 100,250 130,245 170 C240 205,215 215,200 215 C180 210,178 180,175 150", "f fo");
+      P(g, circ(210, 80, 28), "r"); P(g, circ(210, 80, 28), "f fr");
+      P(g, "M232 76 Q256 80 244 98 Q232 96 232 76", "o"); P(g, "M232 76 Q256 80 244 98 Q232 96 232 76", "f fy");
+      P(g, circ(212, 72, 4), ""); P(g, "M196 56 Q210 38 226 52", "r");
+      P(g, "M188 150 C180 175,200 190,214 170", "b");
+      P(g, "M195 215 L185 245 M205 217 L205 248 M215 215 L226 244", "r"); P(g, "M150 252 L270 252", "");
+      P(g, "M114 80 C140 60,160 70,184 76", "b"); P(g, "M306 80 C280 60,262 66,244 76", "b");
+      T(g, 262, 40, "dó-ré-mi!", "o"); T(g, 90, 28, "sigo sua sessão!", "r");
+    }
+  },
+  {
+    id: "synth", n: 10, title: "Hay Synth (MPE + Voice Lab)", sub: "wavetable Hi-Fi, MPE por voz e .vital / .fxp",
+    box: [20, 690, 376, 205], tag: "Hay Synth · MPE",
+    quip: "Vital, Serum e MPE polifônico nativos!",
+    html: `<p>Sintetizador <b>Hi-Fi band-limited</b> com <b>MPE polifônico por voz</b> (Pitch Ramp ±48 st, Slide Y, Pressure Z) e <b>Mod Matrix de 12 slots</b>.</p> <ul> <li>Importa presets e bancos <code>.vital</code> / <code>.vitalbank</code> e <code>.fxp</code> (Serum), salvos em <code>.loro</code> e via P2P.</li> <li>Disponível direto na categoria <b>Hey</b> de <code>[+]</code> ou com <code>:sy</code>, com osciloscópio e ADSR ao vivo.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      text(g, 22, 32, "Hay Synth · MPE · .vital / .fxp", "txt");
+      path(g, roughRect(20, 44, 186, 86, 1.5), "shape");
+      path(g, "M30 88 C52 52,72 52,92 88 S132 124,152 88 S180 56,196 86", "shape");
+      path(g, "M30 98 C56 66,80 66,104 98 S144 122,168 92 S184 70,196 94", "shape light");
+      text(g, 28, 122, "MPE · osc · ADSR", "txt small");
+      path(g, roughRect(218, 44, 138, 86, 1.5), "shape");
+      text(g, 228, 64, "Mod Matrix · 12", "txt small");
+      for (let i = 0; i < 3; i++) {
+        const y = 76 + i * 16;
+        path(g, roughLine(228, y, 272, y), "shape light");
+        path(g, arrow(274, y, 298, y), "shape");
+        path(g, roughRect(302, y - 5, 42, 10, 1), i === 0 ? "shape fill" : "shape");
+      }
+      [L("Espaço"), L("Corpo"), L("Intenção")].forEach((lbl, i) => {
+        const cx = 64 + i * 124;
+        path(g, circ(cx, 158, 14), "shape");
+        path(g, `M${cx} 158 l${6 - i * 4} -9`, "shape");
+        text(g, cx - 24, 188, lbl, "txt small");
+      });
+    },
+    big(g) {
+      P(g, roughRect(20, 22, 232, 136, 2), ""); P(g, roughRect(20, 22, 232, 136, 2), "f fb");
+      T(g, 32, 44, "Voice Lab · MPE", "b");
+      P(g, "M34 106 C62 56,88 56,114 106 S166 146,194 98 S224 64,238 104", "o");
+      P(g, "M34 118 C64 78,94 78,120 118 S170 144,200 108 S226 82,238 112", "l");
+      P(g, "M34 94 C60 66,86 66,110 94 S162 130,190 88 S220 56,238 92", "r");
+      P(g, roughRect(272, 24, 128, 36, 1.5), "o"); P(g, roughRect(272, 24, 128, 36, 1.5), "f fo");
+      T(g, 290, 48, ".vital / .bank", "");
+      P(g, roughRect(272, 72, 128, 36, 1.5), "r"); P(g, roughRect(272, 72, 128, 36, 1.5), "f fy");
+      T(g, 292, 96, ".fxp (Serum)", "r");
+      P(g, arrow(270, 42, 254, 62), "o"); P(g, arrow(270, 90, 254, 92), "r");
+      P(g, roughRect(272, 122, 128, 70, 1.5), "");
+      T(g, 282, 144, "MPE + Mod", "b"); T(g, 282, 164, "Slide Y → Cut", "s"); T(g, 282, 182, "Press Z → Vol", "s");
+      [[L("Espaço"), 64], [L("Corpo"), 150], [L("Intenção"), 236]].forEach(([lbl, cx], i) => {
+        P(g, circ(cx, 206, 20), ""); P(g, circ(cx, 206, 20), "f fg");
+        P(g, `M${cx} 206 l${10 - i * 8} -14`, "r"); T(g, cx - 26, 244, lbl, "s");
+      });
+      T(g, 276, 232, "0 aliasing · RT", "o");
+    }
+  },
+  {
+    id: "mpc", n: 11, title: "Drums PCM e Pads MPC 4×4", sub: "sampler sem cliques, 16 Levels e Note Repeat RT",
+    box: [412, 690, 376, 205], tag: "MPC 4×4 + timing",
+    quip: "Mande ver nos pads sem um único clique!",
+    html: `<p>Sequenciador de bateria com <b>motor PCM nativo sem cliques</b> e duas visualizações: <b>Passos</b> e <b>Pads MPC 4×4</b>.</p> <ul> <li>Bancos A–D, QWERTY 4×4 (<code>ZXCV/ASDF/QWER/1234</code>), <b>16 Levels</b>, <b>Note Repeat RT</b> e <b>Overdub</b>.</li> <li>Timing offset visual, swing (<code>0–75%</code>), kits <code>.haykit</code> e audição estável no PipeWire/ALSA.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      text(g, 20, 32, "Drums · Passos | MPC 4×4", "txt");
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const px = 20 + c * 34, py = 46 + r * 34;
+          path(g, roughRect(px, py, 28, 28, 1.3), "shape");
+          if ((r + c) % 3 === 0) path(g, roughRect(px + 3, py + 3, 22, 22, 1), "shape fill");
+        }
+      }
+      text(g, 166, 58, "16 Levels · Note Repeat", "txt small");
+      for (let r = 0; r < 3; r++) {
+        const y = 74 + r * 36;
+        text(g, 166, y + 16, ["Kick", "Snr", "Hat"][r], "txt small");
+        for (let s = 0; s < 5; s++) {
+          const sx = 206 + s * 30;
+          path(g, roughRect(sx, y, 24, 22, 1.1), "shape");
+          if ((r === 0 && (s === 0 || s === 3)) || (r === 1 && s === 2) || (r === 2 && s % 2 === 0)) {
+            path(g, roughRect(sx + 5, y + 3, 16, 16, 1), "shape fill");
+          }
+        }
+      }
+      text(g, 166, 190, "PCM bit-exato · .haykit", "txt small");
+    },
+    big(g) {
+      P(g, roughRect(20, 22, 208, 208, 2), ""); T(g, 30, 44, "MPC 4×4", "r"); T(g, 134, 44, "Bank A", "s");
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          const x = 32 + c * 46, y = 56 + r * 40;
+          const hot = (r === 3 && c === 0) || (r === 2 && c === 1) || (r === 1 && c === 2);
+          P(g, roughRect(x, y, 38, 32, 1.5), hot ? "o" : "");
+          if (hot) P(g, roughRect(x, y, 38, 32, 1.5), "f fo");
+        }
+      }
+      P(g, roughRect(248, 26, 152, 42, 1.6), "b"); P(g, roughRect(248, 26, 152, 42, 1.6), "f fb");
+      T(g, 262, 52, "16 Levels · Vel", "b");
+      P(g, roughRect(248, 82, 152, 42, 1.6), "o"); P(g, roughRect(248, 82, 152, 42, 1.6), "f fy");
+      T(g, 260, 108, "Note Repeat 1/16", "o");
+      P(g, roughRect(248, 144, 152, 64, 1.8), ""); P(g, roughRect(250, 146, 46, 60, 1), "f fg");
+      P(g, "M296 146 L296 206", "r"); T(g, 304, 174, "+14 ms", "r"); T(g, 304, 194, "swing", "s");
+      T(g, 248, 232, "PCM nativo · 0 cliques", "o");
+    }
+  },
+  {
+    id: "mcp", n: 12, title: "IA nativa (MCP) e Explorer", sub: "analisador acústico DSP e 22 tools ao vivo",
+    box: [804, 690, 376, 205], tag: "MCP + analisador DSP",
+    quip: "Agora a IA sabe mesmo como soam seus samples!",
+    html: `<p><b>Servidor MCP integrado</b> (<code>--mcp</code>, 22 ferramentas) e <b>Explorer acústico</b> offline (0% de impacto RT).</p> <ul> <li>Mede transiente, ataque, decay, brilho, 4 bandas (<b>Sub / Grv / Méd / Agd</b>) e tom fundamental.</li> <li>Gemini CLI ou Claude navegam pela sua biblioteca, montam kits, escrevem MIDI/Drums e ajustam FX ao vivo.</li> </ul>`,
+    draw(g, w, h) {
+      path(g, roughRect(8, 8, w - 16, h - 16), "shape");
+      text(g, 20, 32, "Explorer acústico ⇄ MCP (22)", "txt");
+      path(g, roughRect(18, 46, 168, 128, 1.5), "shape");
+      text(g, 26, 66, "808.wav · C1", "txt small");
+      text(g, 26, 84, "suave · escuro", "txt small");
+      [["Sub", 96], ["Grv", 34], ["Med", 14], ["Agd", 8]].forEach(([lbl, v], i) => {
+        const y = 98 + i * 17;
+        text(g, 26, y + 8, lbl, "txt small");
+        path(g, roughRect(58, y, 114 * (v / 100), 9, 1), "shape fill");
+      });
+      path(g, arrow(192, 110, 222, 110), "shape");
+      path(g, roughRect(228, 50, 130, 120, 1.5), "shape");
+      text(g, 238, 76, "IA (--mcp)", "txt");
+      text(g, 238, 100, "analyze_sample", "txt small");
+      text(g, 238, 120, "write_midi_clip", "txt small");
+      text(g, 238, 140, "export_audio", "txt small");
+      text(g, 238, 160, "Unix / TCP · 0%", "txt small");
+      text(g, 20, 190, "ouvidos acústicos + controle ao vivo", "txt small");
+    },
+    big(g) {
+      P(g, roughRect(34, 62, 110, 90, 2), "b"); P(g, roughRect(34, 62, 110, 90, 2), "f fb");
+      P(g, "M34 94 C18 94,18 124,34 124 M144 94 C160 94,160 124,144 124", "o");
+      P(g, "M28 92 C28 34,150 34,150 92", "o"); face(g, 89, 104, 1.0, ""); T(g, 52, 176, "MCP · IA", "b");
+      P(g, arrow(162, 98, 214, 98), "r"); P(g, arrow(214, 118, 162, 118), "b"); T(g, 168, 86, "22 tools", "r");
+      P(g, roughRect(226, 28, 176, 192, 2), ""); P(g, roughRect(226, 28, 176, 192, 2), "f fy");
+      T(g, 238, 52, "kick_03.wav", ""); T(g, 238, 72, "punchy · 2ms · C1", "r");
+      [["Sub", 82], ["Grv", 58], ["Med", 24], ["Agd", 14]].forEach(([lbl, pct], i) => {
+        const y = 92 + i * 26;
+        T(g, 238, y + 12, lbl, "s");
+        P(g, roughRect(274, y, 112, 12, 1), "l");
+        P(g, roughRect(274, y, Math.round(112 * pct / 100), 12, 1), "f fo");
+      });
+      T(g, 238, 206, "0% impacto RT", "o"); T(g, 34, 236, "escolhe samples com critério musical", "r");
+    }
+  }
+];
+
+/* ---------- boceto interactivo ---------- */
+const scene = document.getElementById("scene");
+const nodes = {};
+COMPONENTS.forEach(c => {
+  const g = el("g", { class: "comp", tabindex: 0, role: "button", "aria-label": c.title, "data-id": c.id }, scene);
+  const [x, y, w, h] = c.box;
+  el("rect", { class: "hit", x: x - 6, y: y - 6, width: w + 12, height: h + 12, rx: 10 }, g);
+  const body = el("g", { transform: `translate(${x} ${y})` }, g);
+  c.draw(body, w, h);
+  const ink = el("g", { class: "ink" }, g);
+  el("path", { d: roughRect(x - 4, y - 4, w + 8, h + 8, 3), pathLength: 1 }, ink);
+  el("path", { d: roughRect(x - 2, y - 6, w + 6, h + 10, 3), pathLength: 1 }, ink);
+  const tag = el("text", { class: "tag", x: x + 10, y: c.id === "cmd" || c.id === "plus" ? y - 6 : y + h + 22 }, g);
+  tag.textContent = c.n + " · " + c.tag;
+  nodes[c.id] = g;
+  g.addEventListener("click", () => select(c.id));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(c.id); } });
+});
+
+const doodles = document.getElementById("doodles");
+function scribble(x, y, s, rot = 0) { const t = text(doodles, x, y, s, "scribble"); t.setAttribute("transform", `rotate(${rot} ${x} ${y})`); }
+scribble(790, 112, "← aqui mora sua música", -3);
+scribble(60, -22, "↓ clique em qualquer módulo!", -2);
+scribble(640, 372, "teclado ou mouse: tanto faz", 1);
+scribble(400, 678, "↓ v0.9.0: MPE polifônico, 5 idiomas, MPC 4×4 e IA", -1);
+el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", fill: "none", stroke: "var(--red)", "stroke-width": 2, "stroke-linejoin": "round", class: "pulse" }, doodles);
+
+/* ---------- carrot guía ---------- */
+const carrotG = document.getElementById("carrotG");
+const bubble = document.getElementById("bubble");
+const thread = document.getElementById("thread");
+const quips = [L("Ai, não me aperte!"), L("Sou 100% grafite e vitaminas."), L("Já testou o MPE no Hay Synth?"), L("Já experimentou o Tejer?"), L("Cenoura com latência zero.")];
+let quipI = 0;
+function placeCarrot(c) {
+  const [x, y, w] = c.box;
+  const cx = x + w - 44, cy = y + 6;
+  carrotG.style.transform = `translate(${cx}px,${cy}px)`;
+  carrotG.classList.remove("jump"); void carrotG.getBoundingClientRect(); carrotG.classList.add("jump");
+  say(c.quip, cx, cy);
+}
+function say(s, cx, cy) {
+  const t = bubble.querySelector("text"), b = bubble.querySelector(".bb");
+  t.textContent = s;
+  const w = s.length * 8.6 + 22, h = 32;
+  let bx = cx - w - 26; if (bx < 8) bx = cx + 30;
+  const by = cy - 62;
+  t.setAttribute("x", bx + 12); t.setAttribute("y", by + 21);
+  const right = bx > cx;
+  const tailX = right ? bx : bx + w;
+  b.setAttribute("d", `M${bx + 6} ${by} H${bx + w - 6} Q${bx + w} ${by} ${bx + w} ${by + 6} V${by + h - 6} Q${bx + w} ${by + h} ${bx + w - 6} ${by + h} H${bx + 6} Q${bx} ${by + h} ${bx} ${by + h - 6} V${by + 6} Q${bx} ${by} ${bx + 6} ${by}`
+    + ` M${tailX} ${by + h - 8} L${right ? bx - 16 : bx + w + 16} ${by + h + 12} L${tailX} ${by + h - 18}`);
+  bubble.setAttribute("opacity", 1);
+  clearTimeout(say.t); say.t = setTimeout(() => bubble.setAttribute("opacity", 0), 3600);
+}
+carrotG.addEventListener("click", () => { say(quips[quipI++ % quips.length], ...carrotXY()); carrotG.classList.remove("jump"); void carrotG.getBoundingClientRect(); carrotG.classList.add("jump"); popNotes(...carrotXY()); });
+carrotG.addEventListener("keydown", e => { if (e.key === "Enter") carrotG.dispatchEvent(new Event("click")); });
+function carrotXY() { const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(carrotG.style.transform); return [Number(m[1]), Number(m[2])]; }
+function popNotes(cx, cy) {
+  ["♪", "♫", "♩", "♬", "♪"].forEach((s, i) => {
+    const t = text(doodles, cx + j(60), cy + j(30), s, "note-pop");
+    t.style.setProperty("--dx", j(110) + "px"); t.style.setProperty("--r", j(55) + "deg");
+    t.style.animationDelay = i * 0.06 + "s";
+    setTimeout(() => t.remove(), 1600);
+  });
+}
+
+/* ---------- navegación del boceto ---------- */
+const note$ = document.getElementById("note");
+const visited = [];
+let current = null;
+const center = c => [c.box[0] + c.box[2] / 2, c.box[1] + c.box[3] / 2];
+
+function threadPath() {
+  if (visited.length < 2) return "";
+  const pts = visited.map(id => center(COMPONENTS.find(c => c.id === id)));
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [px, py] = pts[i - 1], [x, y] = pts[i];
+    d += ` Q${(px + x) / 2} ${(py + y) / 2 - 40} ${x} ${y}`;
+  }
+  return d;
+}
+
+function bigSvg(c) {
+  nIdx = 0;
+  const s = el("svg", { viewBox: "0 -6 420 270", class: "big", role: "img", "aria-label": L("Desenho de {title}").replace("{title}", c.title) });
+  c.big(s);
+  return s;
+}
+function reveal(svg) { requestAnimationFrame(() => requestAnimationFrame(() => svg.classList.add("drawn"))); }
+
+function select(id) {
+  const c = COMPONENTS.find(k => k.id === id);
+  if (current) nodes[current].classList.remove("active");
+  nodes[id].classList.add("seen", "active");
+  current = id;
+  if (visited[visited.length - 1] !== id) visited.push(id);
+  thread.setAttribute("d", threadPath());
+  const idx = COMPONENTS.indexOf(c), seen = new Set(visited).size;
+  note$.innerHTML = `<h2>${c.n}. ${c.title}</h2><p class="sub">${c.sub}</p><div id="bigslot"></div>${c.html}
+    <div class="nav"><button type="button" data-d="-1">${L("← anterior")}</button><button type="button" data-d="1">${L("próximo →")}</button></div>
+    <div class="progress">${L("Tour: {seen} de {total} módulos nesta mesma folha.").replace("{seen}", seen).replace("{total}", COMPONENTS.length)}</div>`;
+  const svg = bigSvg(c); note$.querySelector("#bigslot").appendChild(svg); reveal(svg);
+  note$.classList.remove("flip"); void note$.offsetWidth; note$.classList.add("flip");
+  note$.querySelectorAll("button").forEach(b => b.addEventListener("click", () =>
+    select(COMPONENTS[(idx + Number(b.dataset.d) + COMPONENTS.length) % COMPONENTS.length].id)));
+  placeCarrot(c);
+  const [cx, cy] = center(c); popNotes(cx, cy);
+}
+
+// Arranca directamente mostrando el componente destacado de v0.9.0 (Hay Synth MPE) o introducción rápida
+note$.innerHTML = L(`
+  <h2>Escolha um módulo</h2> <p class="sub">tudo vive nesta folha</p> <p>Cada quadro do desenho é uma parte real do DAW. Clique em qualquer um para ver o esboço animado e os detalhes.</p> <p>Use <b>Tab</b>, <b>Enter</b> ou as setas <b>← / →</b> para percorrer os 12 módulos sem rolar a página.</p> <div class="nav"> <button type="button" id="start">começar pelo 1 →</button> <button type="button" id="startMpe">ver Hay Synth MPE</button> </div>`);
+document.getElementById("start").addEventListener("click", () => select(COMPONENTS[0].id));
+document.getElementById("startMpe").addEventListener("click", () => select("synth"));
+
+document.addEventListener("keydown", e => {
+  if (!current || e.target.closest("input,textarea,button,a")) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    const idx = COMPONENTS.findIndex(k => k.id === current);
+    const delta = e.key === "ArrowRight" ? 1 : -1;
+    select(COMPONENTS[(idx + delta + COMPONENTS.length) % COMPONENTS.length].id);
+  }
+});
+
+/* ---------- pestañas compactas + mini-grilla de 12 módulos ---------- */
+const tabBtns = document.querySelectorAll(".tab-btn");
+const tabPanels = document.querySelectorAll(".tab-panel");
+tabBtns.forEach(btn => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    tabBtns.forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+    tabPanels.forEach(p => p.classList.toggle("active", p.id === "panel-" + target));
+  });
+});
+
+const miniGrid = document.getElementById("miniGrid");
+COMPONENTS.forEach(c => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "mcard";
+  b.innerHTML = `<div class="mcard-top"><span class="mcard-num">${c.n}.</span><span class="mcard-title">${c.title}</span></div><span class="mcard-sub">${c.sub}</span>`;
+  b.addEventListener("click", () => {
+    document.getElementById("boceto").scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => select(c.id), 280);
+  });
+  miniGrid.appendChild(b);
+});
+
+/* ---------- botones copiar comandos ---------- */
+document.querySelectorAll(".copy-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const text = btn.dataset.copy;
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    const orig = btn.textContent;
+    btn.textContent = L("✓ Copiado");
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  });
+});
+
+/* ---------- idioma: recuerda la elección para que / no redirija ---------- */
+document.querySelectorAll(".lang-switch a").forEach(a => a.addEventListener("click", () => {
+  document.cookie = `jap_lang=${a.hreflang}; path=/; max-age=31536000; SameSite=Lax`;
+}));
+
+/* ---------- tema claro / oscuro ---------- */
+const themeToggle = document.getElementById("themeToggle");
+const themeLabel = themeToggle.querySelector(".theme-label");
+const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+const THEME_KEY = "jap-landing-theme";
+
+function applyTheme(theme, persist = false) {
+  const isDark = theme === "dark";
+  document.documentElement.dataset.theme = isDark ? "dark" : "light";
+  themeToggle.setAttribute("aria-pressed", String(isDark));
+  themeToggle.setAttribute("aria-label", isDark ? L("Mudar para modo claro") : L("Mudar para modo escuro"));
+  themeLabel.textContent = isDark ? L("Claro") : L("Escuro");
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, isDark ? "dark" : "light"); } catch (e) {}
+  }
+}
+applyTheme(document.documentElement.dataset.theme || (themeMedia.matches ? "dark" : "light"));
+themeToggle.addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true));
+themeMedia.addEventListener("change", e => {
+  try { if (!localStorage.getItem(THEME_KEY)) applyTheme(e.matches ? "dark" : "light"); }
+  catch (err) { applyTheme(e.matches ? "dark" : "light"); }
+});
+
+/* ---------- modal de video bajo demanda ---------- */
+const introStage = document.getElementById("introStage");
+const introVideo = document.getElementById("introVideo");
+const introUnmute = document.getElementById("introUnmute");
+const introSoundBtn = document.getElementById("introSoundBtn");
+const introSkip = document.getElementById("introSkip");
+const replayIntro = document.getElementById("replayIntro");
+
+function syncSoundUi() {
+  const muted = introVideo.muted || introVideo.volume === 0;
+  introUnmute.classList.toggle("off", !muted);
+  introSoundBtn.textContent = muted ? L("🔊 Ativar som") : L("🔇 Silenciar");
+}
+function openIntro(withSound = true) {
+  introStage.classList.remove("hidden");
+  document.body.classList.add("intro-open");
+  introVideo.currentTime = 0;
+  introVideo.muted = !withSound;
+  introVideo.volume = 1;
+  syncSoundUi();
+  introVideo.play().catch(() => {
+    introVideo.muted = true; syncSoundUi(); introVideo.play().catch(() => {});
+  });
+}
+function closeIntro() {
+  if (introStage.classList.contains("hidden")) return;
+  introVideo.pause();
+  introStage.classList.add("hidden");
+  document.body.classList.remove("intro-open");
+}
+function enableSound(restartIfEarly = true) {
+  if (restartIfEarly && introVideo.currentTime < 4) introVideo.currentTime = 0;
+  introVideo.muted = false; introVideo.volume = 1;
+  introVideo.play().catch(() => {});
+  syncSoundUi();
+}
+introUnmute.addEventListener("click", () => enableSound(true));
+introSoundBtn.addEventListener("click", () => {
+  if (introVideo.muted || introVideo.volume === 0) enableSound(true);
+  else { introVideo.muted = true; syncSoundUi(); }
+});
+introVideo.addEventListener("volumechange", syncSoundUi);
+introVideo.addEventListener("ended", closeIntro);
+introSkip.addEventListener("click", closeIntro);
+replayIntro.addEventListener("click", () => openIntro(true));
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !introStage.classList.contains("hidden")) closeIntro();
+});
+if (new URLSearchParams(location.search).get("intro") === "1") openIntro(false);
+</script>
+</body>
+</html>

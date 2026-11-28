@@ -10,6 +10,8 @@ on:
       - "landing/**"
       - "cloudflare/**"
       - "wrangler.jsonc"
+      - "i18n/landing/**"
+      - "scripts/i18n-landing.py"
       - "docs/**"
       - "assets/video-sfx/**"
       - "scripts/render_video.py"

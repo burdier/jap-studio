@@ -5,7 +5,9 @@
   "compatibility_date": "2026-01-01",
   "assets": {
     "directory": "./landing",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // "/" pasa por el Worker para redirigir según idioma (cloudflare/worker.js).
+    "run_worker_first": ["/"]
   },
   "routes": [
     {

@@ -1,15 +1,56 @@
+// Idiomas publicados por scripts/i18n-landing.py: "/" es español (x-default) y el
+// resto vive en /<lang>/. Solo "/" pasa por aquí (assets.run_worker_first en wrangler.jsonc).
+const LANGS = ["es", "en", "pt", "fr", "ja"];
+const BOT = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse/i;
+
+// Cookie elegida en el selector > (los bots se quedan en español) > Accept-Language.
+function preferredLang(request) {
+  const saved = /(?:^|;\s*)jap_lang=([a-z]{2})/.exec(request.headers.get("Cookie") || "");
+  if (saved && LANGS.includes(saved[1])) return saved[1];
+  if (BOT.test(request.headers.get("User-Agent") || "")) return "es";
+  const ranked = (request.headers.get("Accept-Language") || "")
+    .split(",")
+    .map((part, i) => {
+      const [tag, ...params] = part.trim().split(";");
+      const q = params.map(p => p.trim()).find(p => p.startsWith("q="));
+      return { lang: tag.trim().toLowerCase().slice(0, 2), q: q ? Number(q.slice(2)) : 1, i };
+    })
+    .filter(x => x.q > 0 && LANGS.includes(x.lang))
+    .sort((a, b) => b.q - a.q || a.i - b.i);
+  return ranked.length ? ranked[0].lang : "es";
+}
+
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const isRoot = path === "/" && (request.method === "GET" || request.method === "HEAD");
+    if (isRoot) {
+      const lang = preferredLang(request);
+      if (lang !== "es") {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `/${lang}/${url.search}`,
+            Vary: "Accept-Language, Cookie",
+            "Cache-Control": "private, max-age=0",
+          },
+        });
+      }
+    }
     const res = await env.ASSETS.fetch(request);
     const headers = new Headers(res.headers);
-    const path = new URL(request.url).pathname;
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     if (path.endsWith(".mp4") || path.endsWith(".png") || path.endsWith(".svg") || path.endsWith(".ico")) {
       headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
     } else if (path.endsWith(".pdf")) {
       headers.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-    } else if (path === "/" || path.endsWith(".html")) {
+    } else if (isRoot) {
+      headers.set("Content-Language", "es");
+      headers.set("Vary", "Accept-Language, Cookie");
+      headers.set("Cache-Control", "private, max-age=300");
+    } else if (path.endsWith("/") || path.endsWith(".html")) {
       headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     }
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });

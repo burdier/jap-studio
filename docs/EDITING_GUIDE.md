@@ -6,6 +6,7 @@ Tejer EQ por bandas: `musical/fx/bands.rs` valida los cruces, `audio/effects/cro
 
 | Tarea | Archivo principal | Revisar también |
 |---|---|---|
+| Landing traducido y SEO multilingüe | `landing/index.html` (fuente ES) | `scripts/i18n-landing.py build` regenera `landing/{en,pt,fr,ja}/index.html` y `landing/sitemap.xml`; corregir traducciones en `i18n/landing/<lang>.json` (campo `t`); textos JS visibles en `L("…")`; redirección de `/` en `cloudflare/worker.js` (`run_worker_first` en `wrangler.jsonc`). |
 | Crossfade entre capas Z | `audio/crossfade.rs` | Play, exportación y medidor calculan los pesos por frame. `ui/views/arrangement.rs` edita la pareja y `project/audio.rs` la guarda en Loro. |
 | Fundidos de entrada y salida | `ui/timeline/fades.rs` | En la onda, arrastra el cuadrado para ajustar la duración o el punto central en vertical para cambiar la curva. Doble clic elimina el fundido o endereza la curva según el control. |
 | Ganancia en la onda y pico de solapamiento | `ui/timeline/overlap.rs` | Ctrl+Mayús y arrastre vertical sobre la onda ajusta la ganancia. `ui/timeline/paint.rs` marca el máximo de la suma estéreo de las capas. |

@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://jap.sevenpitch.dev/</loc>
     <lastmod>2026-11-27</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
     <video:video>
       <video:thumbnail_loc>https://jap.sevenpitch.dev/og-image.png</video:thumbnail_loc>
       <video:title>Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI sin cambiar de pantalla</video:title>
@@ -14,6 +21,54 @@
       <video:duration>67</video:duration>
       <video:family_friendly>yes</video:family_friendly>
     </video:video>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/en/</loc>
+    <lastmod>2026-11-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/pt/</loc>
+    <lastmod>2026-11-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/fr/</loc>
+    <lastmod>2026-11-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/ja/</loc>
+    <lastmod>2026-11-27</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/manual-jap-studio.pdf</loc>
