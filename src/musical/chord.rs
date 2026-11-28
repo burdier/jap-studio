@@ -53,6 +53,18 @@ impl MidiChordExpander {
         for &pitch in chord_pitches {
             if pitch <= 127 && !unique.contains(&pitch) {
                 unique.push(pitch);
+                let already_held = self
+                    .active
+                    .iter()
+                    .any(|(ch, _, notes)| *ch == channel && notes.contains(&pitch));
+                if already_held {
+                    // Cierra la voz compartida antes de re-atacar para mantener
+                    // paridad exacta 1:1 NoteOn/NoteOff en MidiServer e instrumentos.
+                    out.push(MidiInputEvent {
+                        channel,
+                        message: MidiMessage::NoteOff { note: pitch },
+                    });
+                }
                 out.push(MidiInputEvent {
                     channel,
                     message: MidiMessage::NoteOn {
@@ -66,6 +78,12 @@ impl MidiChordExpander {
             self.active.push((channel, trigger_note, unique));
         }
         out
+    }
+
+    pub fn has_trigger(&self, channel: u8, trigger_note: u8) -> bool {
+        self.active
+            .iter()
+            .any(|&(ch, note, _)| ch == channel && note == trigger_note)
     }
 
     pub fn expand_note_off(&mut self, channel: u8, trigger_note: u8) -> Vec<MidiInputEvent> {
@@ -283,11 +301,39 @@ mod tests {
         assert_eq!(scale_degree_for_note(72, 9, true).0, 2);
 
         let mut exp = MidiChordExpander::default();
+        let target = MidiTarget::Instrument(super::super::model::InstrumentId(4));
+        let mut server = super::super::midi::MidiServer::new(Some(target));
+        let mut synth_held = std::collections::HashSet::<u8>::new();
+        fn apply(
+            server: &mut super::super::midi::MidiServer,
+            synth_held: &mut std::collections::HashSet<u8>,
+            events: Vec<MidiInputEvent>,
+        ) {
+            for routed in server.publish_inputs(events) {
+                match routed.message {
+                    MidiMessage::NoteOn { note, .. } => {
+                        synth_held.insert(note);
+                    }
+                    MidiMessage::NoteOff { note } => {
+                        synth_held.remove(&note);
+                    }
+                    _ => {}
+                }
+            }
+        }
+
         // Pulsa Cmaj (60, 64, 67) y luego Am (57, 60, 64) en legato: comparten 60 y 64.
         let on1 = exp.expand_note_on(0, 60, 100, &[60, 64, 67]);
         assert_eq!(on1.len(), 3);
-        let on2 = exp.expand_note_on(0, 57, 100, &[57, 60, 64]);
-        assert_eq!(on2.len(), 3);
+        apply(&mut server, &mut synth_held, on1);
+        assert_eq!(synth_held.len(), 3);
+
+        let on2 = exp.expand_note_on(0, 57, 110, &[57, 60, 64]);
+        // 57 nuevo + Off/On para 60 + Off/On para 64 => mantiene paridad 1:1 en MidiServer.
+        assert_eq!(on2.len(), 5);
+        apply(&mut server, &mut synth_held, on2);
+        assert_eq!(synth_held.len(), 4);
+
         // Al soltar 60, solo debe apagar 67 (60 y 64 siguen sostenidas por 57).
         let off1 = exp.expand_note_off(0, 60);
         assert_eq!(
@@ -297,9 +343,22 @@ mod tests {
                 message: MidiMessage::NoteOff { note: 67 }
             }]
         );
-        // Al soltar 57, apaga las 3 restantes (57, 60, 64).
+        apply(&mut server, &mut synth_held, off1);
+        assert_eq!(synth_held.len(), 3);
+        assert!(!synth_held.contains(&67));
+
+        // Al soltar 57, apaga las 3 restantes (57, 60, 64) sin dejar NINGUNA colgada en MidiServer.
         let off2 = exp.expand_note_off(0, 57);
         assert_eq!(off2.len(), 3);
+        apply(&mut server, &mut synth_held, off2);
         assert!(!exp.is_active());
+        assert!(
+            synth_held.is_empty(),
+            "no deben quedar notas colgadas tras soltar acordes en legato: {synth_held:?}"
+        );
+        assert!(
+            server.release_all().is_empty(),
+            "MidiServer no debe conservar dueños fantasma tras soltar acordes"
+        );
     }
 }

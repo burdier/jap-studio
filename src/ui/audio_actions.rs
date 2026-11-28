@@ -468,13 +468,20 @@ impl DawApp {
                         continue;
                     }
                     MidiMessage::NoteOff { note } | MidiMessage::NoteOn { note, velocity: 0 } => {
-                        to_publish.extend(
-                            self.piano_roll
-                                .chord_sequence
-                                .midi_expander
-                                .expand_note_off(input.channel, note),
-                        );
-                        continue;
+                        if self
+                            .piano_roll
+                            .chord_sequence
+                            .midi_expander
+                            .has_trigger(input.channel, note)
+                        {
+                            to_publish.extend(
+                                self.piano_roll
+                                    .chord_sequence
+                                    .midi_expander
+                                    .expand_note_off(input.channel, note),
+                            );
+                            continue;
+                        }
                     }
                     MidiMessage::AllNotesOff => {
                         to_publish
@@ -1129,6 +1136,7 @@ impl DawApp {
     }
     pub(super) fn all_notes_off(&mut self) {
         let _ = self.piano_roll.chord_sequence.audition.release();
+        let _ = self.piano_roll.chord_sequence.midi_expander.release_all();
         if let Some(player) = &self.player {
             player.all_live_notes_off();
         }

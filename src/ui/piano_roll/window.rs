@@ -22,6 +22,7 @@ impl DetachedPianoRoll {
             if let Some(app) = weak.upgrade() {
                 app.update(cx, |app, cx| {
                     app.release_chord_audition();
+                    app.release_midi_chord_expander();
                     app.piano_roll_window = None;
                     if app
                         .action_form
@@ -85,6 +86,10 @@ impl Render for DetachedPianoRoll {
                         this.release_chord_audition();
                     }),
                 )
+                .on_key_up(cx.listener(|this, event: &gpui::KeyUpEvent, _, cx| {
+                    this.handle_key_up(event);
+                    cx.notify();
+                }))
                 .child(content)
                 .children(picker)
                 .children(settings)
