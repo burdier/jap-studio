@@ -97,9 +97,10 @@ impl DawApp {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });
                 if sent {
+                    let now_ns = self.now_ns();
                     self.midi_capture.record(
                         MidiMessage::NoteOn { note, velocity },
-                        self.session_epoch.elapsed().as_nanos() as u64,
+                        now_ns,
                         self.timeline.tempo.bpm(),
                     );
                 } else {
@@ -122,9 +123,10 @@ impl DawApp {
         ) {
             Ok(()) => {
                 self.sampler.note_on(note, velocity);
+                let now_ns = self.now_ns();
                 self.midi_capture.record(
                     MidiMessage::NoteOn { note, velocity },
-                    self.session_epoch.elapsed().as_nanos() as u64,
+                    now_ns,
                     self.timeline.tempo.bpm(),
                 );
             }
@@ -143,9 +145,10 @@ impl DawApp {
                 } else {
                     self.sampler.note_off(note);
                 }
+                let now_ns = self.now_ns();
                 self.midi_capture.record(
                     MidiMessage::NoteOff { note },
-                    self.session_epoch.elapsed().as_nanos() as u64,
+                    now_ns,
                     self.timeline.tempo.bpm(),
                 );
             }

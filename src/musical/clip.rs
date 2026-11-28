@@ -289,6 +289,7 @@ pub struct CapturedControl {
 pub struct MidiCapture {
     recording: bool,
     origin_ns: Option<u64>,
+    origin_beat: Option<f64>,
     capture_bpm: Option<f64>,
     last_event_ns: Option<u64>,
     active: HashMap<u8, (Tick, u8)>,
@@ -299,7 +300,7 @@ pub struct MidiCapture {
 /// Si el músico deja de tocar más de 6 segundos cuando no está grabando explícitamente,
 /// la siguiente frase inicia una captura retrospectiva limpia.
 const RETROSPECTIVE_GAP_NS: u64 = 6_000_000_000;
-const MIN_DURATION_TICKS: i64 = 60;
+const MIN_DURATION_TICKS: i64 = 24;
 const MAX_CAPTURED_CONTROLS: usize = 32_768;
 
 impl MidiCapture {
@@ -339,11 +340,34 @@ impl MidiCapture {
 
     pub fn clear(&mut self) {
         self.origin_ns = None;
+        self.origin_beat = None;
         self.capture_bpm = None;
         self.last_event_ns = None;
         self.active.clear();
         self.notes.clear();
         self.controls.clear();
+    }
+
+    /// Ancla el origen de la captura al reloj musical real del transporte (`beat`) cuando
+    /// el usuario toca mientras Play/Metrónomo está activo, preservando pickups y contratiempos.
+    pub fn set_transport_anchor(&mut self, beat: f64, event_ns: u64, bpm: f64) {
+        if !beat.is_finite() || beat < 0.0 {
+            return;
+        }
+        if !self.recording
+            && let Some(last) = self.last_event_ns
+            && self.active.is_empty()
+            && event_ns.saturating_sub(last) > RETROSPECTIVE_GAP_NS
+        {
+            self.clear();
+        }
+        if self.origin_beat.is_none() {
+            let origin = *self.origin_ns.get_or_insert(event_ns);
+            let capture_bpm = *self.capture_bpm.get_or_insert(bpm);
+            let elapsed_beats =
+                event_ns.saturating_sub(origin) as f64 / 1_000_000_000.0 * (capture_bpm / 60.0);
+            self.origin_beat = Some((beat - elapsed_beats).max(0.0));
+        }
     }
 
     /// Registra un mensaje MIDI con marca de tiempo en nanosegundos monotónicos.
@@ -360,6 +384,18 @@ impl MidiCapture {
                 let origin = *self.origin_ns.get_or_insert(now_ns);
                 let capture_bpm = *self.capture_bpm.get_or_insert(bpm);
                 let tick = ns_to_tick(now_ns.saturating_sub(origin), capture_bpm);
+                // Si la misma nota vuelve a dispararse antes de su NoteOff (p. ej. pedal sustain o rebote),
+                // cerrar la instancia previa en lugar de descartarla.
+                if let Some((prev_start, prev_vel)) = self.active.remove(&note) {
+                    let duration = Tick((tick.0 - prev_start.0).max(MIN_DURATION_TICKS));
+                    self.notes.push(CapturedNote {
+                        start: prev_start,
+                        duration,
+                        pitch: note,
+                        velocity: prev_vel,
+                        release_velocity: 64,
+                    });
+                }
                 self.active.insert(note, (tick, velocity.max(1)));
                 self.last_event_ns = Some(now_ns);
             }
@@ -505,6 +541,47 @@ impl MidiCapture {
         bpm: f64,
         meter: Meter,
     ) -> Option<MidiClip> {
+        self.build_clip(
+            name, track, start_beat, instrument, now_ns, bpm, meter, false,
+        )
+    }
+
+    /// Si se tocó con Play/Metrónomo activo (`origin_beat`), alinea el clip al inicio del compás
+    /// preservando el pulso exacto y contratiempos reales; si se tocó en reposo, normaliza a `Tick(0)`.
+    pub fn to_clip_aligned(
+        &mut self,
+        name: impl Into<String>,
+        track: usize,
+        fallback_start_beat: f64,
+        instrument: InstrumentId,
+        now_ns: u64,
+        bpm: f64,
+        meter: Meter,
+    ) -> Option<MidiClip> {
+        self.build_clip(
+            name,
+            track,
+            fallback_start_beat,
+            instrument,
+            now_ns,
+            bpm,
+            meter,
+            true,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_clip(
+        &mut self,
+        name: impl Into<String>,
+        track: usize,
+        fallback_start_beat: f64,
+        instrument: InstrumentId,
+        now_ns: u64,
+        bpm: f64,
+        meter: Meter,
+        align_to_transport: bool,
+    ) -> Option<MidiClip> {
         self.flush_active(now_ns, self.capture_bpm.unwrap_or(bpm));
         if self.notes.is_empty() && self.controls.is_empty() {
             return None;
@@ -517,26 +594,36 @@ impl MidiCapture {
             (None, Some(b)) => b,
             (None, None) => 0,
         };
+        let bar_ticks = meter.ticks_per_bar();
+        let (clip_start_beat, shift_ticks) =
+            if align_to_transport && let Some(origin_beat) = self.origin_beat {
+                let first_beat = (origin_beat + min_start as f64 / PPQ as f64).max(0.0);
+                let bar_beats = bar_ticks as f64 / PPQ as f64;
+                let bar_start = (first_beat / bar_beats).floor().max(0.0) * bar_beats;
+                let lead_in = ((first_beat - bar_start) * PPQ as f64).round().max(0.0) as i64;
+                (bar_start, lead_in - min_start)
+            } else {
+                (fallback_start_beat, -min_start)
+            };
         let max_note_end = self
             .notes
             .iter()
-            .map(|n| n.start.0 - min_start + n.duration.0)
+            .map(|n| (n.start.0 + shift_ticks).max(0) + n.duration.0)
             .max()
             .unwrap_or(0);
         let max_ctrl_end = self
             .controls
             .iter()
-            .map(|c| c.at.0 - min_start + 1)
+            .map(|c| (c.at.0 + shift_ticks).max(0) + 1)
             .max()
             .unwrap_or(0);
         let max_end = max_note_end.max(max_ctrl_end).max(PPQ);
-        let bar_ticks = meter.ticks_per_bar();
         let length_ticks = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
         let mut pattern = Pattern::new(Tick(length_ticks)).ok()?;
         let mut sorted = self.notes.clone();
         sorted.sort_by_key(|n| (n.start.0, n.pitch));
         for note in sorted {
-            let start = Tick((note.start.0 - min_start).max(0));
+            let start = Tick((note.start.0 + shift_ticks).max(0));
             let duration = Tick(note.duration.0.min(length_ticks - start.0).max(1));
             if let Ok(id) = pattern.add_note(instrument, start, duration, note.pitch, note.velocity)
             {
@@ -548,10 +635,10 @@ impl MidiCapture {
             }
         }
         for ctrl in &self.controls {
-            let at = Tick((ctrl.at.0 - min_start).clamp(0, length_ticks - 1));
+            let at = Tick((ctrl.at.0 + shift_ticks).clamp(0, length_ticks - 1));
             let _ = pattern.set_control(ctrl.lane, at, ctrl.value);
         }
-        Some(MidiClip::new(name, track, start_beat, pattern))
+        Some(MidiClip::new(name, track, clip_start_beat, pattern))
     }
 }
 
@@ -767,5 +854,53 @@ mod tests {
             pts.iter()
                 .any(|p| p.lane == ControlLane::Cc(64) && p.value == 127)
         );
+    }
+
+    #[test]
+    fn transport_anchored_capture_preserves_offbeat_and_restrike() {
+        let mut capture = MidiCapture::new();
+        let inst = InstrumentId(1);
+        let beat_ns = 500_000_000_u64; // 120 BPM => 0.5s por negra
+        // El usuario entra en contratiempo: pulso 5.5 (compás 2, beat 1.5)
+        capture.set_transport_anchor(5.5, 1_000_000_000, DEFAULT_BPM);
+        capture.record(
+            MidiMessage::NoteOn {
+                note: 60,
+                velocity: 100,
+            },
+            1_000_000_000,
+            DEFAULT_BPM,
+        );
+        // Re-ataque rápido de la misma nota sin NoteOff intermedio (p. ej. pedal sustain):
+        capture.record(
+            MidiMessage::NoteOn {
+                note: 60,
+                velocity: 112,
+            },
+            1_000_000_000 + beat_ns / 2,
+            DEFAULT_BPM,
+        );
+        capture.record(
+            MidiMessage::NoteOff { note: 60 },
+            1_000_000_000 + beat_ns,
+            DEFAULT_BPM,
+        );
+        let clip = capture
+            .to_clip_aligned(
+                "Contratiempo",
+                0,
+                0.0,
+                inst,
+                1_000_000_000 + beat_ns,
+                DEFAULT_BPM,
+                Meter::default(),
+            )
+            .expect("debe crear el clip alineado");
+        assert_eq!(clip.start_beat, 4.0);
+        assert_eq!(clip.notes().len(), 2);
+        assert_eq!(clip.notes()[0].start, Tick(PPQ + PPQ / 2));
+        assert_eq!(clip.notes()[0].duration, Tick(PPQ / 2));
+        assert_eq!(clip.notes()[1].start, Tick(2 * PPQ));
+        assert_eq!(clip.notes()[1].velocity, 112);
     }
 }

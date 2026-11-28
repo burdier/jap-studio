@@ -505,12 +505,15 @@ fn paint_notes(
     cx: &mut gpui::App,
 ) {
     let clip_accent = ds.clip_color(clip.track, clip.props);
+    let preview_notes: HashSet<NoteId> = preview
+        .map(|p| p.notes.iter().copied().collect())
+        .unwrap_or_default();
     let preview_pitch_delta = match preview {
         Some(preview) if !preview.resize => {
             let (min_pitch, max_pitch) = clip
                 .notes()
                 .iter()
-                .filter(|note| preview.notes.contains(&note.id))
+                .filter(|note| preview_notes.contains(&note.id))
                 .fold((127, 0), |(min, max), note| {
                     let pitch = i32::from(note.pitch);
                     (min.min(pitch), max.max(pitch))
@@ -530,7 +533,7 @@ fn paint_notes(
             bounds.size.width =
                 px(f32::from(bounds.size.width + edges.offset.y - edges.offset.x).max(2.0));
         }
-        if let Some(preview) = preview.filter(|preview| preview.notes.contains(&note.id)) {
+        if let Some(preview) = preview.filter(|_| preview_notes.contains(&note.id)) {
             if preview.resize {
                 bounds.size.width = px(f32::from(bounds.size.width + preview.offset.x).max(2.0));
                 resizing = preview.dragging;

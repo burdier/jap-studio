@@ -140,6 +140,7 @@ struct DawApp {
     midi_pitch_bend: i16,
     _midi_hotplug_task: gpui::Task<()>,
     midi_capture: MidiCapture,
+    midi_event_ns_override: Option<u64>,
     session_epoch: Instant,
     instrument_window: Option<WindowHandle<gpui::base::Root>>,
     window_request: Option<bool>,

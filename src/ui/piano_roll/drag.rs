@@ -25,6 +25,7 @@ impl DawApp {
                 let right = origin.x.max(position.x);
                 let top = origin.y.min(position.y);
                 let bottom = origin.y.max(position.y);
+                let additive_set: std::collections::HashSet<_> = additive.iter().copied().collect();
                 self.piano_roll.selected_notes = additive
                     .iter()
                     .copied()
@@ -32,18 +33,20 @@ impl DawApp {
                         clip.notes()
                             .iter()
                             .filter(|note| {
-                                let bounds =
-                                    grid.note_bounds(note.start, note.duration, note.pitch);
-                                bounds.left() <= right
-                                    && bounds.right() >= left
-                                    && bounds.top() <= bottom
-                                    && bounds.bottom() >= top
-                                    && !additive.contains(&note.id)
+                                !additive_set.contains(&note.id) && {
+                                    let bounds =
+                                        grid.note_bounds(note.start, note.duration, note.pitch);
+                                    bounds.left() <= right
+                                        && bounds.right() >= left
+                                        && bounds.top() <= bottom
+                                        && bounds.bottom() >= top
+                                }
                             })
                             .map(|note| note.id),
                     )
                     .collect();
                 self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
+                return;
             }
             Some(RollDrag::Move {
                 origin,

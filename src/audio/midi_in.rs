@@ -9,10 +9,16 @@ use std::time::{Duration, Instant};
 const QUEUE_CAPACITY: usize = 512;
 const HOTPLUG_SCAN_INTERVAL: Duration = Duration::from_millis(1200);
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TimestampedMidiInput {
+    pub event: MidiInputEvent,
+    pub at: Instant,
+}
+
 struct PortStream {
     name: String,
     _connection: MidiInputConnection<()>,
-    consumer: Consumer<MidiInputEvent>,
+    consumer: Consumer<TimestampedMidiInput>,
 }
 
 pub(crate) struct MidiHardwareIn {
@@ -37,7 +43,7 @@ impl MidiHardwareIn {
     }
 
     fn connect_port(
-        scanner: &MidiInput,
+        _scanner: &MidiInput,
         port: &midir::MidiInputPort,
         name: String,
     ) -> Option<PortStream> {
@@ -49,8 +55,9 @@ impl MidiHardwareIn {
                 port,
                 "hay-midi-port",
                 move |_timestamp, bytes, ()| {
-                    if let Some(msg) = MidiMessage::input_from_bytes(bytes) {
-                        let _ = producer.push(msg);
+                    let at = Instant::now();
+                    if let Some(event) = MidiMessage::input_from_bytes(bytes) {
+                        let _ = producer.push(TimestampedMidiInput { event, at });
                     }
                 },
                 (),
@@ -144,12 +151,15 @@ impl MidiHardwareIn {
         !self.streams.is_empty()
     }
 
-    pub fn drain(&mut self) -> Vec<MidiInputEvent> {
+    pub fn drain(&mut self) -> Vec<TimestampedMidiInput> {
         let mut out = Vec::new();
         for stream in &mut self.streams {
             while let Ok(msg) = stream.consumer.pop() {
                 out.push(msg);
             }
+        }
+        if out.len() > 1 {
+            out.sort_by_key(|item| item.at);
         }
         out
     }

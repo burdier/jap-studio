@@ -565,9 +565,10 @@ impl DawApp {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });
                 if sent {
+                    let now_ns = self.now_ns();
                     self.midi_capture.record(
                         MidiMessage::NoteOn { note, velocity },
-                        self.session_epoch.elapsed().as_nanos() as u64,
+                        now_ns,
                         self.timeline.tempo.bpm(),
                     );
                 } else {
@@ -587,9 +588,10 @@ impl DawApp {
             self.track_fx_gain(track),
         ) {
             Ok(true) => {
+                let now_ns = self.now_ns();
                 self.midi_capture.record(
                     MidiMessage::NoteOn { note, velocity },
-                    self.session_epoch.elapsed().as_nanos() as u64,
+                    now_ns,
                     self.timeline.tempo.bpm(),
                 );
             }
@@ -613,9 +615,10 @@ impl DawApp {
                 if self.synth.active_note_count() == 0 {
                     self.synth_ui.note_released_at = Some(std::time::Instant::now());
                 }
+                let now_ns = self.now_ns();
                 self.midi_capture.record(
                     MidiMessage::NoteOff { note },
-                    self.session_epoch.elapsed().as_nanos() as u64,
+                    now_ns,
                     self.timeline.tempo.bpm(),
                 );
             }

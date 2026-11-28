@@ -18,8 +18,7 @@ pub struct PushEdit {
 }
 
 pub struct NotePush {
-    lua: Lua,
-    project: Function,
+    lua: Option<(Lua, Function)>,
     deadline: Rc<Cell<Instant>>,
     notes: Vec<NoteEvent>,
     selected: HashSet<NoteId>,
@@ -35,55 +34,67 @@ impl NotePush {
         if pattern.notes().len() > super::output::MAX_NOTES || selected.is_empty() {
             return Err("Empuje: selecciona notas (máximo 16384 en el clip)".into());
         }
-        let lua = Lua::new_with(StdLib::MATH | StdLib::TABLE, LuaOptions::default())
-            .map_err(|e| e.to_string())?;
-        for key in ["dofile", "loadfile", "load", "pcall", "xpcall"] {
-            lua.globals()
-                .set(key, mlua::Nil)
-                .map_err(|e| e.to_string())?;
-        }
-        lua.set_memory_limit(8 * 1024 * 1024)
-            .map_err(|e| e.to_string())?;
-        let deadline = Rc::new(Cell::new(Instant::now() + Duration::from_millis(12)));
-        let budget = deadline.clone();
-        lua.set_hook(
-            HookTriggers::new().every_nth_instruction(1000),
-            move |_, _| {
-                if Instant::now() >= budget.get() {
-                    Err(mlua::Error::runtime(
-                        "Empuje Lua excedió el presupuesto del gesto",
-                    ))
-                } else {
-                    Ok(VmState::Continue)
-                }
-            },
-        )
-        .map_err(|e| e.to_string())?;
         let selected: HashSet<_> = selected.iter().copied().collect();
-        let rows = lua
-            .create_table_with_capacity(selected.len(), 0)
-            .map_err(|e| e.to_string())?;
         let mut neighbors = vec![Vec::new(); 128];
         let mut lanes = HashSet::new();
-        let mut count = 0;
+        let mut has_neighbors = false;
         for (index, note) in pattern.notes().iter().enumerate() {
             if selected.contains(&note.id) {
-                count += 1;
                 lanes.insert(note.pitch);
-                rows.raw_set(count, geometry(&lua, index, note)?)
-                    .map_err(|e| e.to_string())?;
             } else {
                 neighbors[usize::from(note.pitch)].push(index);
+                has_neighbors = true;
             }
         }
-        deadline.set(Instant::now() + Duration::from_millis(12));
-        let project = lua
-            .load(include_str!("../../assets/scripts/midi/push.lua"))
-            .call(rows)
+        let deadline = Rc::new(Cell::new(Instant::now() + Duration::from_millis(12)));
+        // Camino rápido O(1): si no existen notas vecinas sin seleccionar (p.ej. Ctrl+A),
+        // no hace falta arrancar una VM Lua ni serializar tablas de notas.
+        let lua_state = if has_neighbors {
+            let lua = Lua::new_with(StdLib::MATH | StdLib::TABLE, LuaOptions::default())
+                .map_err(|e| e.to_string())?;
+            for key in ["dofile", "loadfile", "load", "pcall", "xpcall"] {
+                lua.globals()
+                    .set(key, mlua::Nil)
+                    .map_err(|e| e.to_string())?;
+            }
+            lua.set_memory_limit(8 * 1024 * 1024)
+                .map_err(|e| e.to_string())?;
+            let budget = deadline.clone();
+            lua.set_hook(
+                HookTriggers::new().every_nth_instruction(1000),
+                move |_, _| {
+                    if Instant::now() >= budget.get() {
+                        Err(mlua::Error::runtime(
+                            "Empuje Lua excedió el presupuesto del gesto",
+                        ))
+                    } else {
+                        Ok(VmState::Continue)
+                    }
+                },
+            )
             .map_err(|e| e.to_string())?;
+            let rows = lua
+                .create_table_with_capacity(selected.len(), 0)
+                .map_err(|e| e.to_string())?;
+            let mut count = 0;
+            for (index, note) in pattern.notes().iter().enumerate() {
+                if selected.contains(&note.id) {
+                    count += 1;
+                    rows.raw_set(count, geometry(&lua, index, note)?)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            deadline.set(Instant::now() + Duration::from_millis(12));
+            let project = lua
+                .load(include_str!("../../assets/scripts/midi/push.lua"))
+                .call(rows)
+                .map_err(|e| e.to_string())?;
+            Some((lua, project))
+        } else {
+            None
+        };
         Ok(Self {
-            lua,
-            project,
+            lua: lua_state,
             deadline,
             notes: pattern.notes().to_vec(),
             selected,
@@ -102,6 +113,29 @@ impl NotePush {
         if self.last == Some((delta, pitch, resize)) {
             return Ok(&self.result);
         }
+        let has_lane_neighbors = self.lanes.iter().any(|lane| {
+            usize::try_from(i32::from(*lane) + pitch)
+                .ok()
+                .and_then(|p| self.neighbors.get(p))
+                .is_some_and(|list| !list.is_empty())
+        });
+        let Some((lua, project)) = &self.lua else {
+            self.last = Some((delta, pitch, resize));
+            self.result = PushEdit {
+                delta,
+                neighbors: HashMap::new(),
+            };
+            return Ok(&self.result);
+        };
+        if !has_lane_neighbors {
+            self.last = Some((delta, pitch, resize));
+            self.loaded_pitch = Some(pitch);
+            self.result = PushEdit {
+                delta,
+                neighbors: HashMap::new(),
+            };
+            return Ok(&self.result);
+        }
         // Solo cargar vecinas al entrar en otro tono; CC y demás filas nunca cruzan a Lua.
         let rows = if self.loaded_pitch != Some(pitch) {
             let indices: Vec<_> = self
@@ -115,12 +149,11 @@ impl NotePush {
                 .flatten()
                 .copied()
                 .collect();
-            let rows = self
-                .lua
+            let rows = lua
                 .create_table_with_capacity(indices.len(), 0)
                 .map_err(|e| e.to_string())?;
             for (row, index) in indices.into_iter().enumerate() {
-                rows.raw_set(row + 1, geometry(&self.lua, index, &self.notes[index])?)
+                rows.raw_set(row + 1, geometry(lua, index, &self.notes[index])?)
                     .map_err(|e| e.to_string())?;
             }
             Some(rows)
@@ -129,8 +162,7 @@ impl NotePush {
         };
         self.deadline
             .set(Instant::now() + Duration::from_millis(12));
-        let (allowed, changes): (f64, Table) = self
-            .project
+        let (allowed, changes): (f64, Table) = project
             .call((delta, pitch, resize, rows))
             .map_err(|e| e.to_string())?;
         if !allowed.is_finite()
