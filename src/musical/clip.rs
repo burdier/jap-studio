@@ -273,9 +273,16 @@ pub struct CapturedNote {
     pub release_velocity: u8,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CapturedControl {
+    pub at: Tick,
+    pub lane: super::automation::ControlLane,
+    pub value: i16,
+}
+
 /// Grabadora y búfer retrospectivo de salida MIDI.
-/// - Siempre conserva las últimas notas tocadas (para «Recuperar MIDI» estilo Capture MIDI
-///   aunque no hubieras pulsado Record antes de tocar).
+/// - Siempre conserva las últimas notas y controles (CC, Pitch Bend) tocados (para «Recuperar MIDI»
+///   estilo Capture MIDI aunque no hubieras pulsado Record antes de tocar).
 /// - También admite modo `recording` explícito (`R` / botón `●` en transporte) que limpia
 ///   la toma al armar y construye el `MidiClip` al detener.
 #[derive(Debug, Default)]
@@ -286,12 +293,14 @@ pub struct MidiCapture {
     last_event_ns: Option<u64>,
     active: HashMap<u8, (Tick, u8)>,
     notes: Vec<CapturedNote>,
+    controls: Vec<CapturedControl>,
 }
 
 /// Si el músico deja de tocar más de 6 segundos cuando no está grabando explícitamente,
 /// la siguiente frase inicia una captura retrospectiva limpia.
 const RETROSPECTIVE_GAP_NS: u64 = 6_000_000_000;
 const MIN_DURATION_TICKS: i64 = 60;
+const MAX_CAPTURED_CONTROLS: usize = 32_768;
 
 impl MidiCapture {
     pub fn new() -> Self {
@@ -306,8 +315,16 @@ impl MidiCapture {
         self.notes.len() + self.active.len()
     }
 
+    pub fn control_count(&self) -> usize {
+        self.controls.len()
+    }
+
     pub fn has_notes(&self) -> bool {
         !self.notes.is_empty() || !self.active.is_empty()
+    }
+
+    pub fn has_events(&self) -> bool {
+        self.has_notes() || !self.controls.is_empty()
     }
 
     pub fn start_recording(&mut self) {
@@ -326,6 +343,7 @@ impl MidiCapture {
         self.last_event_ns = None;
         self.active.clear();
         self.notes.clear();
+        self.controls.clear();
     }
 
     /// Registra un mensaje MIDI con marca de tiempo en nanosegundos monotónicos.
@@ -366,9 +384,57 @@ impl MidiCapture {
             MidiMessage::AllNotesOff => {
                 self.flush_active(now_ns, self.capture_bpm.unwrap_or(bpm));
             }
-            MidiMessage::ControlChange { .. }
-            | MidiMessage::PitchBend { .. }
-            | MidiMessage::ProgramChange { .. } => {}
+            MidiMessage::ControlChange { cc, value } => {
+                if cc < 128 && value < 128 {
+                    self.record_control(
+                        super::automation::ControlLane::Cc(cc),
+                        i16::from(value),
+                        now_ns,
+                        bpm,
+                    );
+                }
+            }
+            MidiMessage::PitchBend { bend } => {
+                self.record_control(
+                    super::automation::ControlLane::PitchBend,
+                    bend.clamp(-8192, 8191),
+                    now_ns,
+                    bpm,
+                );
+            }
+            MidiMessage::ProgramChange { .. } => {}
+        }
+    }
+
+    fn record_control(
+        &mut self,
+        lane: super::automation::ControlLane,
+        value: i16,
+        now_ns: u64,
+        bpm: f64,
+    ) {
+        if !self.recording
+            && let Some(last) = self.last_event_ns
+            && self.active.is_empty()
+            && now_ns.saturating_sub(last) > RETROSPECTIVE_GAP_NS
+        {
+            self.clear();
+        }
+        let origin = *self.origin_ns.get_or_insert(now_ns);
+        let capture_bpm = *self.capture_bpm.get_or_insert(bpm);
+        let at = ns_to_tick(now_ns.saturating_sub(origin), capture_bpm);
+        self.last_event_ns = Some(now_ns);
+        if let Some(prev) = self.controls.iter_mut().rev().find(|c| c.lane == lane) {
+            if prev.at == at {
+                prev.value = value;
+                return;
+            }
+            if prev.value == value {
+                return;
+            }
+        }
+        if self.controls.len() < MAX_CAPTURED_CONTROLS {
+            self.controls.push(CapturedControl { at, lane, value });
         }
     }
 
@@ -440,16 +506,30 @@ impl MidiCapture {
         meter: Meter,
     ) -> Option<MidiClip> {
         self.flush_active(now_ns, self.capture_bpm.unwrap_or(bpm));
-        if self.notes.is_empty() {
+        if self.notes.is_empty() && self.controls.is_empty() {
             return None;
         }
-        let min_start = self.notes.iter().map(|n| n.start.0).min().unwrap_or(0);
-        let max_end = self
+        let min_note = self.notes.iter().map(|n| n.start.0).min();
+        let min_ctrl = self.controls.iter().map(|c| c.at.0).min();
+        let min_start = match (min_note, min_ctrl) {
+            (Some(a), Some(b)) => a.min(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => 0,
+        };
+        let max_note_end = self
             .notes
             .iter()
             .map(|n| n.start.0 - min_start + n.duration.0)
             .max()
-            .unwrap_or(PPQ);
+            .unwrap_or(0);
+        let max_ctrl_end = self
+            .controls
+            .iter()
+            .map(|c| c.at.0 - min_start + 1)
+            .max()
+            .unwrap_or(0);
+        let max_end = max_note_end.max(max_ctrl_end).max(PPQ);
         let bar_ticks = meter.ticks_per_bar();
         let length_ticks = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
         let mut pattern = Pattern::new(Tick(length_ticks)).ok()?;
@@ -466,6 +546,10 @@ impl MidiCapture {
                     i16::from(note.release_velocity),
                 );
             }
+        }
+        for ctrl in &self.controls {
+            let at = Tick((ctrl.at.0 - min_start).clamp(0, length_ticks - 1));
+            let _ = pattern.set_control(ctrl.lane, at, ctrl.value);
         }
         Some(MidiClip::new(name, track, start_beat, pattern))
     }
@@ -626,5 +710,62 @@ mod tests {
         let tiled = clip.playback_pattern();
         let starts: Vec<i64> = tiled.notes().iter().map(|n| n.start.0).collect();
         assert_eq!(starts, vec![0, PPQ * 4, PPQ * 8]);
+    }
+
+    #[test]
+    fn midi_capture_records_cc_and_pitch_bend_alongside_notes() {
+        use crate::musical::automation::ControlLane;
+        let mut capture = MidiCapture::new();
+        let inst = InstrumentId(1);
+        capture.start_recording();
+        capture.record(
+            MidiMessage::NoteOn {
+                note: 60,
+                velocity: 100,
+            },
+            1_000_000_000,
+            DEFAULT_BPM,
+        );
+        capture.record(
+            MidiMessage::ControlChange { cc: 1, value: 64 },
+            1_250_000_000,
+            DEFAULT_BPM,
+        );
+        capture.record(
+            MidiMessage::PitchBend { bend: 4096 },
+            1_500_000_000,
+            DEFAULT_BPM,
+        );
+        capture.record(
+            MidiMessage::ControlChange { cc: 64, value: 127 },
+            1_750_000_000,
+            DEFAULT_BPM,
+        );
+        capture.record(
+            MidiMessage::NoteOff { note: 60 },
+            2_000_000_000,
+            DEFAULT_BPM,
+        );
+        capture.stop_recording(2_000_000_000, DEFAULT_BPM);
+
+        assert!(capture.has_events());
+        assert_eq!(capture.control_count(), 3);
+        let clip = capture
+            .to_clip("CC+Bend", 0, 0.0, inst, 2_000_000_000, DEFAULT_BPM)
+            .expect("debe crear clip con notas y controles");
+        let pts = clip.pattern.controls().points();
+        assert_eq!(pts.len(), 3);
+        assert!(
+            pts.iter()
+                .any(|p| p.lane == ControlLane::Cc(1) && p.value == 64)
+        );
+        assert!(
+            pts.iter()
+                .any(|p| p.lane == ControlLane::PitchBend && p.value == 4096)
+        );
+        assert!(
+            pts.iter()
+                .any(|p| p.lane == ControlLane::Cc(64) && p.value == 127)
+        );
     }
 }

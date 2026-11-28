@@ -288,6 +288,41 @@ impl AutomationLane {
         idx
     }
 
+    /// Graba un punto de automatización en vivo desde un controlador MIDI con reducción inteligente
+    /// de densidad (evita duplicados cercanos o mesetas redundantes manteniendo curvas suaves).
+    pub fn record_live(&mut self, beat: f64, value: f32) -> bool {
+        const LIVE_THIN_BEATS: f64 = 0.04;
+        const FLAT_VALUE_EPS: f32 = 0.004;
+        let point = AutomationPoint::new(beat, value);
+        if let Some(existing) = self
+            .points
+            .iter()
+            .position(|p| (p.beat - point.beat).abs() < LIVE_THIN_BEATS)
+        {
+            let prev_v = self.points[existing].value;
+            self.points[existing].value = point.value;
+            return (prev_v - point.value).abs() >= 1e-4;
+        }
+        let idx = self.points.partition_point(|p| p.beat < point.beat);
+        // Si los dos puntos anteriores ya están en el mismo valor plano, deslizar el último punto.
+        if idx >= 2 {
+            let p1 = self.points[idx - 1];
+            let p2 = self.points[idx - 2];
+            if (p1.value - point.value).abs() < FLAT_VALUE_EPS
+                && (p2.value - point.value).abs() < FLAT_VALUE_EPS
+            {
+                self.points[idx - 1].beat = point.beat;
+                self.points[idx - 1].value = point.value;
+                return true;
+            }
+        }
+        if self.points.len() >= MAX_AUTOMATION_POINTS {
+            return false;
+        }
+        self.points.insert(idx, point);
+        true
+    }
+
     /// Ajusta la tensión de curvatura (`-1.0..=1.0`) del segmento que parte del punto `index`.
     pub fn set_segment_curve(&mut self, index: usize, curve: f32) -> bool {
         let Some(point) = self.points.get_mut(index) else {
@@ -790,5 +825,23 @@ mod tests {
         assert!(auto.lane(send).is_empty());
         assert!(auto.lane(fx).is_empty());
         assert!(!auto.lane(inst).is_empty());
+    }
+
+    #[test]
+    fn record_live_thins_dense_and_flat_controller_points() {
+        let mut lane = AutomationLane::default();
+        assert!(lane.record_live(1.00, 0.25));
+        // Punto dentro de la ventana de 0.04 beats actualiza en sitio en vez de duplicar.
+        assert!(lane.record_live(1.01, 0.30));
+        assert_eq!(lane.len(), 1);
+        assert!((lane.points()[0].value - 0.30).abs() < 1e-6);
+
+        // Valores planos repetidos deslizan el último punto sin acumular puntos redundantes.
+        assert!(lane.record_live(1.20, 0.80));
+        assert!(lane.record_live(1.40, 0.80));
+        assert!(lane.record_live(1.60, 0.80));
+        assert!(lane.record_live(1.80, 0.80));
+        assert_eq!(lane.len(), 3);
+        assert!((lane.points()[2].beat - 1.80).abs() < 1e-6);
     }
 }

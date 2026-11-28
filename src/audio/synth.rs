@@ -1023,7 +1023,10 @@ impl NativeSynthEngine {
                     self.note_off(event.pitch);
                 }
             }
-            EventKind::Control { .. } => {}
+            EventKind::Control { lane, value } => {
+                let (cmd, d1, d2) = lane.midi(value);
+                self.midi(cmd, d1, d2);
+            }
         }
     }
 

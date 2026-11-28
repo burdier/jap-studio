@@ -346,6 +346,9 @@ impl DawApp {
         let mut to_publish = Vec::new();
         let chord_midi_active = self.piano_roll.chord_pad.midi_chord_mode
             && self.midi_server.active_target() != Some(MidiTarget::Sequencer);
+        let now_ns = self.now_ns();
+        let bpm = self.timeline.tempo.bpm();
+        let routing_to_instrument = self.midi_server.active_target() != Some(MidiTarget::Sequencer);
         for input in inputs {
             match input.message {
                 MidiMessage::NoteOn { note, velocity } if velocity > 0 => {
@@ -372,14 +375,28 @@ impl DawApp {
             }
             let effects = self.midi_mapper.process(input.message);
             let mut learned = false;
+            let mut consumed_by_map = false;
             for effect in effects {
                 if matches!(effect, MappedEffect::Learned { .. }) {
                     learned = true;
+                } else {
+                    consumed_by_map = true;
                 }
                 self.apply_mapped_effect(effect);
             }
             if learned {
                 continue;
+            }
+            // Capturar Mod Wheel, Sustain, Pitch Bend y cualquier CC no mapeado en MidiCapture
+            // (funciona tanto en grabación explícita ● REC como en captura retrospectiva +MIDI).
+            if routing_to_instrument
+                && !consumed_by_map
+                && matches!(
+                    input.message,
+                    MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
+                )
+            {
+                self.midi_capture.record(input.message, now_ns, bpm);
             }
             if chord_midi_active {
                 match input.message {
@@ -449,67 +466,70 @@ impl DawApp {
                     target.label()
                 );
             }
-            MappedEffect::SetNormalized { target, fraction } => match target {
-                MidiBindTarget::TrackVolume(track_id) => {
-                    if let Some(idx) = self.tracks.iter().position(|t| t.id == track_id) {
-                        self.set_track_level(idx, (fraction * 100.0).round() as i32);
-                        self.status_message =
-                            format!("{}: {}%", self.tracks[idx].name, self.track_levels[idx]);
+            MappedEffect::SetNormalized { target, fraction } => {
+                match target {
+                    MidiBindTarget::TrackVolume(track_id) => {
+                        if let Some(idx) = self.tracks.iter().position(|t| t.id == track_id) {
+                            self.set_track_level(idx, (fraction * 100.0).round() as i32);
+                            self.status_message =
+                                format!("{}: {}%", self.tracks[idx].name, self.track_levels[idx]);
+                        }
                     }
-                }
-                MidiBindTarget::TrackPan(track_id) => {
-                    if let Some(idx) = self.tracks.iter().position(|t| t.id == track_id) {
-                        self.set_track_pan(idx, (fraction * 100.0).round() as i32);
-                        let signed = self.track_pans[idx] - 50;
-                        self.status_message =
-                            format!("{} · Pan: {signed:+}", self.tracks[idx].name);
+                    MidiBindTarget::TrackPan(track_id) => {
+                        if let Some(idx) = self.tracks.iter().position(|t| t.id == track_id) {
+                            self.set_track_pan(idx, (fraction * 100.0).round() as i32);
+                            let signed = self.track_pans[idx] - 50;
+                            self.status_message =
+                                format!("{} · Pan: {signed:+}", self.tracks[idx].name);
+                        }
                     }
-                }
-                MidiBindTarget::TrackSend { track, target } => {
-                    if let Some(idx) = self.tracks.iter().position(|t| t.id == track) {
-                        self.set_track_send(idx, target, (fraction * 100.0).round() as u8);
+                    MidiBindTarget::TrackSend { track, target } => {
+                        if let Some(idx) = self.tracks.iter().position(|t| t.id == track) {
+                            self.set_track_send(idx, target, (fraction * 100.0).round() as u8);
+                        }
                     }
-                }
-                MidiBindTarget::MasterGain => {
-                    let target_gain = (fraction * 2.0).clamp(0.0, 2.0);
-                    self.change_gain(target_gain - self.utility.state().gain);
-                }
-                MidiBindTarget::InstrumentParam(idx) => {
-                    if let Some(spec) = SPECS.get(usize::from(idx)) {
-                        self.set_piano_param(spec.id, spec.from_fraction(fraction));
+                    MidiBindTarget::MasterGain => {
+                        let target_gain = (fraction * 2.0).clamp(0.0, 2.0);
+                        self.change_gain(target_gain - self.utility.state().gain);
                     }
-                }
-                MidiBindTarget::FxParam { track, fx, param } => {
-                    if let Some(effect) = self.vst_effects.instances.get(&fx) {
-                        effect.editor.set_parameter(param, f64::from(fraction));
-                    } else if let Some(component) = self.lua_components.instances.get(&fx)
-                        && let Some(spec) = component
-                            .descriptor()
-                            .controls
-                            .iter()
-                            .find(|c| c.id == param)
-                    {
-                        let value = spec.from_fraction(fraction);
-                        let _ = self.edit_fx(
-                            track,
-                            elevate::musical::fx::FxEdit::Parameter(fx, param, value),
-                        );
+                    MidiBindTarget::InstrumentParam(idx) => {
+                        if let Some(spec) = SPECS.get(usize::from(idx)) {
+                            self.set_piano_param(spec.id, spec.from_fraction(fraction));
+                        }
                     }
-                }
-                MidiBindTarget::VstInstrumentParam { instrument, param } => {
-                    let editor = if self.vst.id == instrument {
-                        self.vst.editor()
-                    } else {
-                        self.vst_instances
-                            .get(&instrument)
-                            .and_then(|inst| inst.editor())
-                    };
-                    if let Some(editor) = editor {
-                        editor.set_parameter(param, f64::from(fraction));
+                    MidiBindTarget::FxParam { track, fx, param } => {
+                        if let Some(effect) = self.vst_effects.instances.get(&fx) {
+                            effect.editor.set_parameter(param, f64::from(fraction));
+                        } else if let Some(component) = self.lua_components.instances.get(&fx)
+                            && let Some(spec) = component
+                                .descriptor()
+                                .controls
+                                .iter()
+                                .find(|c| c.id == param)
+                        {
+                            let value = spec.from_fraction(fraction);
+                            let _ = self.edit_fx(
+                                track,
+                                elevate::musical::fx::FxEdit::Parameter(fx, param, value),
+                            );
+                        }
                     }
+                    MidiBindTarget::VstInstrumentParam { instrument, param } => {
+                        let editor = if self.vst.id == instrument {
+                            self.vst.editor()
+                        } else {
+                            self.vst_instances
+                                .get(&instrument)
+                                .and_then(|inst| inst.editor())
+                        };
+                        if let Some(editor) = editor {
+                            editor.set_parameter(param, f64::from(fraction));
+                        }
+                    }
+                    MidiBindTarget::Action(_) => {}
                 }
-                MidiBindTarget::Action(_) => {}
-            },
+                self.record_mapped_midi_automation(target, fraction);
+            }
             MappedEffect::TriggerAction(action) => match action {
                 MidiAction::PlayToggle => self.play_context(),
                 MidiAction::Stop => self.stop_transport(),
@@ -522,6 +542,53 @@ impl DawApp {
             },
         }
     }
+    /// Si hay una grabación activa durante Play, escribe el movimiento del controlador MIDI
+    /// directamente en el carril de automatización de la pista para reproducirlo y editarlo luego.
+    fn record_mapped_midi_automation(&mut self, target: MidiBindTarget, fraction: f32) {
+        use elevate::musical::track_automation::AutomationParam;
+        if !(self.midi_capture.is_recording() || self.is_audio_recording()) {
+            return;
+        }
+        let Some(beat) = self.player.as_ref().map(|p| p.beat()) else {
+            return;
+        };
+        if !beat.is_finite() || beat < 0.0 {
+            return;
+        }
+        let resolved = match target {
+            MidiBindTarget::TrackVolume(track_id) => Some((track_id, AutomationParam::Volume)),
+            MidiBindTarget::TrackPan(track_id) => Some((track_id, AutomationParam::Pan)),
+            MidiBindTarget::TrackSend { track, target } => {
+                Some((track, AutomationParam::Send(target)))
+            }
+            MidiBindTarget::FxParam { track, fx, param } => {
+                Some((track, AutomationParam::FxParam { fx, param }))
+            }
+            MidiBindTarget::VstInstrumentParam { instrument, param } => self
+                .tracks
+                .iter()
+                .find(|t| t.instrument == Some(instrument))
+                .map(|t| (t.id, AutomationParam::InstrumentParam(param))),
+            MidiBindTarget::MasterGain
+            | MidiBindTarget::InstrumentParam(_)
+            | MidiBindTarget::Action(_) => None,
+        };
+        let Some((track_id, auto_param)) = resolved else {
+            return;
+        };
+        if self
+            .timeline
+            .automation
+            .lane_mut(track_id, auto_param)
+            .record_live(beat, fraction.clamp(0.0, 1.0))
+        {
+            self.timeline
+                .set_track_automation_param(track_id, auto_param);
+            self.timeline.automation_mode = true;
+            self.track_revision = self.track_revision.wrapping_add(1);
+        }
+    }
+
     pub(super) fn toggle_midi_learn(&mut self) {
         let on = self.midi_mapper.toggle_learn_mode();
         self.status_message = if on {
@@ -1070,6 +1137,7 @@ impl DawApp {
             return;
         };
         let note_count = clip.notes().len();
+        let ctrl_count = clip.pattern.controls().points().len();
         let duration = clip.duration_beats();
         if self.tracks[target_track].hilo.is_none()
             && self.tracks[target_track].instrument.is_none()
@@ -1084,8 +1152,13 @@ impl DawApp {
         }
         self.timeline.insert_midi_clip(clip);
         self.sync_midi_focus();
+        let ctrl_suffix = if ctrl_count > 0 {
+            format!(", {ctrl_count} CC/Pitch")
+        } else {
+            String::new()
+        };
         self.status_message = format!(
-            "Clip MIDI insertado en {} ({note_count} notas, {duration:.1} negras) · Space: reproducir",
+            "Clip MIDI insertado en {} ({note_count} notas{ctrl_suffix}, {duration:.1} negras) · Space: reproducir",
             self.tracks[target_track].name
         );
     }
@@ -1159,10 +1232,13 @@ impl DawApp {
             if self.player.is_some() || self.file_playback.is_some() {
                 self.stop_audio();
             }
-            if self.midi_capture.has_notes() {
+            if self.midi_capture.has_events() {
                 self.capture_midi_to_track();
+            } else if self.timeline.automation_mode {
+                self.status_message =
+                    "● Grabación detenida · automatización MIDI guardada en la pista".into();
             } else {
-                self.status_message = "Grabación MIDI detenida (sin notas)".into();
+                self.status_message = "Grabación MIDI detenida (sin notas ni controles)".into();
             }
         } else {
             self.all_notes_off();
