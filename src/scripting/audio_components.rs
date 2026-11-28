@@ -318,9 +318,53 @@ mod tests {
                 include_str!("../../assets/scripts/components/audio/reverb.lua"),
                 "hay.fx.reverb",
             ),
+            (
+                include_str!("../../assets/scripts/components/audio/transient_shaper.lua"),
+                "hay.fx.transient",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/saturator.lua"),
+                "hay.fx.saturator",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/ott.lua"),
+                "hay.fx.ott",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/utility_pro.lua"),
+                "hay.fx.utility_pro",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/shaper.lua"),
+                "hay.fx.shaper",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/disperser.lua"),
+                "hay.fx.disperser",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/modulation.lua"),
+                "hay.fx.modulation",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/erosion.lua"),
+                "hay.fx.erosion",
+            ),
         ] {
             let parsed = parse(source).unwrap_or_else(|e| panic!("{expected_id}: {e}"));
             assert_eq!(parsed.id, expected_id);
+            let spec = crate::ProcessSpec::new(48_000.0).unwrap();
+            let mut dev = crate::devices::audio_component::AudioComponentDevice::new(
+                std::sync::Arc::new(parsed),
+                spec,
+            )
+            .unwrap_or_else(|e| panic!("{expected_id} device init: {e}"));
+            let mut frames = vec![[0.25_f32, -0.25_f32]; 256];
+            crate::devices::Device::process(&mut dev, &mut frames);
+            assert!(
+                frames.iter().flatten().all(|v| v.is_finite()),
+                "{expected_id} produjo muestras no finitas"
+            );
         }
     }
 

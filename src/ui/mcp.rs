@@ -468,6 +468,25 @@ impl DawApp {
         let resolved = match raw_id.to_lowercase().as_str() {
             "eq" | "hay eq" | "hey eq" => "hay.fx.eq",
             "comp" | "compressor" | "hay comp" | "hey comp" => "hay.fx.compressor",
+            "transient" | "transient shaper" | "hay transient" | "hey transient" => {
+                "hay.fx.transient"
+            }
+            "shaper" | "duck" | "ducking" | "kickstart" | "lfo tool" | "hay shaper" => {
+                "hay.fx.shaper"
+            }
+            "disperser" | "hay disperser" | "allpass" => "hay.fx.disperser",
+            "mod" | "chorus" | "flanger" | "phaser" | "hay mod" | "modulation" => {
+                "hay.fx.modulation"
+            }
+            "erosion" | "hay erosion" | "grit" => "hay.fx.erosion",
+            "saturator" | "sat" | "clipper" | "hay saturator" | "hey saturator" => {
+                "hay.fx.saturator"
+            }
+            "multiband filter" | "mb filter" | "hay multiband filter" | "multiband_filter" => {
+                "hay.fx.multiband_filter"
+            }
+            "ott" | "hay ott" | "hey ott" | "multiband" => "hay.fx.ott",
+            "utility pro" | "utility_pro" | "bass mono" | "hay utility pro" => "hay.fx.utility_pro",
             "limiter" | "hay limiter" | "hey limiter" => "hay.fx.limiter",
             "echo" | "delay" | "hay echo" | "hey echo" => "hay.fx.echo",
             "reverb" | "hay reverb" | "hey reverb" => "hay.fx.reverb",

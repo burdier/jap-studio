@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::{collections::BTreeMap, sync::Arc};
 pub(crate) enum Plan {
     Gain(f32),
+    UtilityGain(FxId, f32),
     Cabinet(FxId, Cabinet, u64),
     BranchGain(FxId, f32),
     Effect(FxId, Arc<Effect>, u32, Option<SidechainSource>),
@@ -179,6 +180,24 @@ impl Plan {
                     f[1] *= gain;
                 }
             }
+            Self::UtilityGain(fx_id, base_gain) => {
+                let bpm = time.map_or(120.0, |t| t.bpm);
+                let gain = automation
+                    .and_then(|(auto, beat)| {
+                        auto.evaluate_fx_param_modulated(
+                            *fx_id,
+                            0,
+                            beat,
+                            bpm,
+                            (*base_gain * 0.5).clamp(0.0, 1.0),
+                        )
+                    })
+                    .map_or(*base_gain, |norm| (norm * 2.0).clamp(0.0, 2.0));
+                for f in frames {
+                    f[0] *= gain;
+                    f[1] *= gain;
+                }
+            }
             Self::Effect(fx_id, effect, _, sc_src) => {
                 if rate != effect.rate {
                     frames.fill([0.; 2]);
@@ -209,6 +228,7 @@ impl Plan {
                     automation.map(|(a, beat)| (a, *fx_id, beat)),
                     sc_frames,
                     time.map(|t| t.bpm),
+                    time.filter(|t| t.playing).map(|t| t.beat()),
                 );
             }
             Self::Analyzer(tap) => tap.capture(frames, rate),
@@ -422,7 +442,7 @@ pub(crate) fn compile(
                     if !gain.is_finite() || !(0. ..=2.).contains(&gain) {
                         return Err("Ganancia Utility inválida".into());
                     }
-                    Plan::Gain(gain)
+                    Plan::UtilityGain(n.id, gain)
                 }
                 FxKind::Effect {
                     plugin_id: TrackDevice::Hay { catalog_id },

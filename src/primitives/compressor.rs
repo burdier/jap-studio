@@ -216,6 +216,8 @@ impl Compressor {
             if use_hp {
                 let out_l = hp_alpha * (self.hp_prev_out[0] + det_l - self.hp_prev_in[0]);
                 let out_r = hp_alpha * (self.hp_prev_out[1] + det_r - self.hp_prev_in[1]);
+                let out_l = if out_l.abs() < 1e-24 { 0.0 } else { out_l };
+                let out_r = if out_r.abs() < 1e-24 { 0.0 } else { out_r };
                 self.hp_prev_in = [det_l, det_r];
                 self.hp_prev_out = [out_l, out_r];
                 det_l = out_l;
@@ -224,6 +226,9 @@ impl Compressor {
             let level_lin = if self.rms_mode {
                 let sq = 0.5 * (det_l * det_l + det_r * det_r);
                 self.rms_sq = sq + (self.rms_sq - sq) * rms_coeff;
+                if self.rms_sq < 1e-24 {
+                    self.rms_sq = 0.0;
+                }
                 self.rms_sq.max(0.0).sqrt()
             } else {
                 det_l.abs().max(det_r.abs())

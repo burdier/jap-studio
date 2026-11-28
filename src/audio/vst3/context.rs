@@ -36,6 +36,14 @@ impl TransportContext {
         })
     }
 
+    pub fn beat(self) -> f64 {
+        if self.rate == 0 {
+            0.0
+        } else {
+            self.frame as f64 * self.bpm / (60.0 * f64::from(self.rate))
+        }
+    }
+
     pub fn offset(self, frames: usize) -> Self {
         Self {
             frame: if self.playing {

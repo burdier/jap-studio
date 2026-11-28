@@ -207,7 +207,7 @@ impl Primitive for Filter {
                     wet += out[0] * weight;
                 }
                 if !self.bypassed {
-                    *input = wet;
+                    *input = if wet.abs() < 1e-24 { 0.0 } else { wet };
                 }
             }
         }

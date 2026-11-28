@@ -1,0 +1,578 @@
+//! Hay Shaper: Volume Shaper / Sidechain Ducking sincronizado al compás del DAW.
+//! 5 formas rítmicas (4x4 Pump, Tight Kick, Deep Duck, Trance Gate, Reverse Swell),
+//! tensión de curva (-100..+100%), suavizado anti-clic, desplazamiento de fase y
+//! crossover LR4 opcional (`Split Hz`) para ducking quirúrgico solo de graves.
+//! Cero reservas en RT, sin subnormales, determinista en Play RT y Export offline.
+use super::{
+    ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
+    SignalProperty, StereoFrame,
+};
+
+pub const SHAPE: ParameterId = ParameterId(0);
+pub const RATE: ParameterId = ParameterId(1);
+pub const DEPTH: ParameterId = ParameterId(2);
+pub const CURVE: ParameterId = ParameterId(3);
+pub const SMOOTH: ParameterId = ParameterId(4);
+pub const PHASE: ParameterId = ParameterId(5);
+pub const SPLIT_HZ: ParameterId = ParameterId(6);
+pub const MIX: ParameterId = ParameterId(7);
+
+pub const SHAPE_PUMP: u8 = 0;
+pub const SHAPE_TIGHT: u8 = 1;
+pub const SHAPE_DEEP: u8 = 2;
+pub const SHAPE_GATE: u8 = 3;
+pub const SHAPE_SWELL: u8 = 4;
+
+/// Divisiones musicales del ciclo del shaper (`1/16` .. `2c`).
+pub const SHAPER_RATES: [(&str, f64); 6] = [
+    ("1/16", 0.25),
+    ("1/8", 0.5),
+    ("1/4", 1.0),
+    ("1/2", 2.0),
+    ("1c", 4.0),
+    ("2c", 8.0),
+];
+
+pub fn rate_beats(index: u8) -> f64 {
+    SHAPER_RATES
+        .get(usize::from(index))
+        .map_or(1.0, |&(_, b)| b)
+}
+
+pub fn rate_label(index: u8) -> &'static str {
+    SHAPER_RATES
+        .get(usize::from(index))
+        .map_or("1/4", |&(l, _)| l)
+}
+
+/// Evalúa la envolvente normalizada `0.0..=1.0` (0 = duck total, 1 = ganancia unidad)
+/// para la fase `phase ∈ [0, 1)`, forma `shape` (`0..=4`) y curvatura `curve_pct` (`-100..=100`).
+/// Compartida entre el motor DSP RT y la visualización interactiva de la UI.
+#[inline]
+pub fn evaluate_shape(phase: f32, shape: u8, curve_pct: f32) -> f32 {
+    let p = phase.rem_euclid(1.0);
+    let c = (curve_pct / 100.0).clamp(-1.0, 1.0);
+    // Exponente suave: c > 0 hace recuperación más rápida/convexa; c < 0 más profunda/cóncava.
+    let exp = 2.0_f32.powf(-c * 2.2);
+    match shape {
+        SHAPE_TIGHT => {
+            // Duck corto y agresivo (primer 38% del pulso), resto a ganancia unidad.
+            if p >= 0.38 {
+                1.0
+            } else {
+                (p / 0.38).powf(exp).clamp(0.0, 1.0)
+            }
+        }
+        SHAPE_DEEP => {
+            // Mantiene el piso 18% del ciclo y bombea de vuelta hasta el 96%.
+            if p <= 0.18 {
+                0.0
+            } else if p >= 0.96 {
+                1.0
+            } else {
+                ((p - 0.18) / 0.78).powf(exp).clamp(0.0, 1.0)
+            }
+        }
+        SHAPE_GATE => {
+            // Compuerta rítmica con ancho modulado por Curve (25%..80% duty cycle).
+            let duty = (0.52 + c * 0.28).clamp(0.18, 0.85);
+            if p < duty { 1.0 } else { 0.0 }
+        }
+        SHAPE_SWELL => {
+            // Crece suavemente hacia el final del pulso y cae limpio justo antes del siguiente golpe.
+            if p <= 0.90 {
+                (p / 0.90).powf(exp * 1.4).clamp(0.0, 1.0)
+            } else {
+                (1.0 - (p - 0.90) / 0.10).clamp(0.0, 1.0)
+            }
+        }
+        _ => {
+            // SHAPE_PUMP: sidechain 4x4 clásico con caída en t=0 y subida musical.
+            if p >= 0.97 {
+                // Micro-rampa descendente al final del ciclo para evitar saltos bruscos al volver a 0.
+                let tail = (1.0 - (p - 0.97) / 0.03).clamp(0.0, 1.0);
+                tail
+            } else {
+                (p / 0.97).powf(exp).clamp(0.0, 1.0)
+            }
+        }
+    }
+}
+
+const PARAMETERS: [ParameterSpec; 8] = [
+    ParameterSpec {
+        id: SHAPE,
+        key: "shape",
+        name: "Forma",
+        unit: "tipo",
+        min: 0.0,
+        max: 4.0,
+        default: 0.0,
+    },
+    ParameterSpec {
+        id: RATE,
+        key: "rate",
+        name: "Ritmo",
+        unit: "tipo",
+        min: 0.0,
+        max: 5.0,
+        default: 2.0,
+    },
+    ParameterSpec {
+        id: DEPTH,
+        key: "depth",
+        name: "Depth",
+        unit: "%",
+        min: 0.0,
+        max: 100.0,
+        default: 80.0,
+    },
+    ParameterSpec {
+        id: CURVE,
+        key: "curve",
+        name: "Curva",
+        unit: "%",
+        min: -100.0,
+        max: 100.0,
+        default: 0.0,
+    },
+    ParameterSpec {
+        id: SMOOTH,
+        key: "smooth",
+        name: "Smooth",
+        unit: "ms",
+        min: 0.5,
+        max: 25.0,
+        default: 3.0,
+    },
+    ParameterSpec {
+        id: PHASE,
+        key: "phase",
+        name: "Fase",
+        unit: "%",
+        min: -50.0,
+        max: 50.0,
+        default: 0.0,
+    },
+    ParameterSpec {
+        id: SPLIT_HZ,
+        key: "split_hz",
+        name: "Solo graves",
+        unit: "Hz",
+        min: 20.0,
+        max: 2000.0,
+        default: 20.0,
+    },
+    ParameterSpec {
+        id: MIX,
+        key: "mix",
+        name: "Dry/Wet",
+        unit: "%",
+        min: 0.0,
+        max: 100.0,
+        default: 100.0,
+    },
+];
+
+static INFO: PrimitiveInfo = PrimitiveInfo {
+    id: "elevate.dynamics.shaper",
+    name: "Hay Shaper",
+    properties: &[SignalProperty::Amplitude, SignalProperty::Time],
+    parameters: &PARAMETERS,
+};
+
+#[derive(Clone, Copy, Default)]
+struct Biquad2 {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: [f32; 2],
+    z2: [f32; 2],
+}
+
+impl Biquad2 {
+    fn set_lp(&mut self, fc: f32, sr: f32) {
+        let w0 = std::f32::consts::TAU * (fc / sr).clamp(1e-4, 0.45);
+        let c = w0.cos();
+        let alpha = w0.sin() / std::f32::consts::SQRT_2;
+        let inv = 1.0 / (1.0 + alpha);
+        self.b0 = ((1.0 - c) * 0.5) * inv;
+        self.b1 = (1.0 - c) * inv;
+        self.b2 = ((1.0 - c) * 0.5) * inv;
+        self.a1 = (-2.0 * c) * inv;
+        self.a2 = (1.0 - alpha) * inv;
+    }
+
+    fn set_hp(&mut self, fc: f32, sr: f32) {
+        let w0 = std::f32::consts::TAU * (fc / sr).clamp(1e-4, 0.45);
+        let c = w0.cos();
+        let alpha = w0.sin() / std::f32::consts::SQRT_2;
+        let inv = 1.0 / (1.0 + alpha);
+        self.b0 = ((1.0 + c) * 0.5) * inv;
+        self.b1 = -(1.0 + c) * inv;
+        self.b2 = ((1.0 + c) * 0.5) * inv;
+        self.a1 = (-2.0 * c) * inv;
+        self.a2 = (1.0 - alpha) * inv;
+    }
+
+    #[inline]
+    fn process(&mut self, ch: usize, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1[ch];
+        let mut z1 = self.b1 * x - self.a1 * y + self.z2[ch];
+        let mut z2 = self.b2 * x - self.a2 * y;
+        if z1.abs() < 1e-24 {
+            z1 = 0.0;
+        }
+        if z2.abs() < 1e-24 {
+            z2 = 0.0;
+        }
+        self.z1[ch] = z1;
+        self.z2[ch] = z2;
+        if y.abs() < 1e-24 { 0.0 } else { y }
+    }
+
+    fn reset(&mut self) {
+        self.z1 = [0.0; 2];
+        self.z2 = [0.0; 2];
+    }
+}
+
+pub struct Shaper {
+    sample_rate: f32,
+    tempo_bpm: f64,
+    transport_beat: Option<f64>,
+    internal_beat: f64,
+    bypassed: bool,
+
+    shape: u8,
+    rate: u8,
+    depth_pct: f32,
+    curve_pct: f32,
+    smooth_ms: f32,
+    phase_pct: f32,
+    split_hz: f32,
+    mix_pct: f32,
+
+    // Estado DSP (cero asignaciones RT)
+    env_gain: f32,
+    smooth_wet: f32,
+    lp1: Biquad2,
+    lp2: Biquad2,
+    hp1: Biquad2,
+    hp2: Biquad2,
+    coeff_split_hz: f32,
+    last_gr_db: f32,
+}
+
+impl Shaper {
+    pub const INFO: &'static PrimitiveInfo = &INFO;
+
+    pub fn new(spec: ProcessSpec) -> Self {
+        let sr = spec.sample_rate().max(8_000.0) as f32;
+        let mut s = Self {
+            sample_rate: sr,
+            tempo_bpm: 120.0,
+            transport_beat: None,
+            internal_beat: 0.0,
+            bypassed: false,
+            shape: SHAPE_PUMP,
+            rate: 2, // 1/4
+            depth_pct: 80.0,
+            curve_pct: 0.0,
+            smooth_ms: 3.0,
+            phase_pct: 0.0,
+            split_hz: 20.0,
+            mix_pct: 100.0,
+            env_gain: 1.0,
+            smooth_wet: 1.0,
+            lp1: Biquad2::default(),
+            lp2: Biquad2::default(),
+            hp1: Biquad2::default(),
+            hp2: Biquad2::default(),
+            coeff_split_hz: 0.0,
+            last_gr_db: 0.0,
+        };
+        s.sync_crossover();
+        s
+    }
+
+    fn sync_crossover(&mut self) {
+        let target = self.split_hz.clamp(20.0, 2000.0);
+        if (self.coeff_split_hz - target).abs() > 0.1 {
+            self.lp1.set_lp(target, self.sample_rate);
+            self.lp2.set_lp(target, self.sample_rate);
+            self.hp1.set_hp(target, self.sample_rate);
+            self.hp2.set_hp(target, self.sample_rate);
+            self.coeff_split_hz = target;
+        }
+    }
+
+    fn run_block(&mut self, frames: &mut [StereoFrame]) {
+        if self.bypassed || frames.is_empty() {
+            self.last_gr_db = 0.0;
+            return;
+        }
+        self.sync_crossover();
+        let sr = self.sample_rate.max(8_000.0);
+        let bpm = self.tempo_bpm.clamp(20.0, 360.0);
+        let beats_per_sample = (bpm / 60.0) / f64::from(sr);
+        let cycle_beats = rate_beats(self.rate).max(0.0625);
+        let phase_offset = f64::from(self.phase_pct / 100.0);
+        let depth = (self.depth_pct / 100.0).clamp(0.0, 1.0);
+        let target_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
+        let env_smooth = (-1.0 / (self.smooth_ms.clamp(0.5, 25.0) * 0.001 * sr)).exp();
+        let mix_smooth = (-1.0 / (0.004 * sr)).exp();
+        let low_only = self.split_hz > 22.0;
+
+        let base_beat = self.transport_beat.unwrap_or(self.internal_beat);
+        let mut min_gain = 1.0_f32;
+
+        for (i, frame) in frames.iter_mut().enumerate() {
+            let beat = base_beat + i as f64 * beats_per_sample;
+            let phase = ((beat / cycle_beats) + phase_offset).rem_euclid(1.0) as f32;
+            let env = evaluate_shape(phase, self.shape, self.curve_pct);
+            let target_gain = (1.0 - depth * (1.0 - env)).clamp(0.0, 1.0);
+
+            self.env_gain = target_gain + (self.env_gain - target_gain) * env_smooth;
+            if self.env_gain < 1e-6 {
+                self.env_gain = 0.0;
+            }
+            self.smooth_wet = target_wet + (self.smooth_wet - target_wet) * mix_smooth;
+            let wet = self.smooth_wet;
+            let dry = 1.0 - wet;
+
+            let g = self.env_gain;
+            if g < min_gain {
+                min_gain = g;
+            }
+
+            if low_only {
+                for ch in 0..2 {
+                    let x = frame[ch];
+                    let lo = self.lp2.process(ch, self.lp1.process(ch, x));
+                    let hi = self.hp2.process(ch, self.hp1.process(ch, x));
+                    let shaped = lo * g + hi;
+                    let out = x * dry + shaped * wet;
+                    frame[ch] = if out.abs() < 1e-24 { 0.0 } else { out };
+                }
+            } else {
+                let eff_gain = dry + wet * g;
+                let l = frame[0] * eff_gain;
+                let r = frame[1] * eff_gain;
+                frame[0] = if l.abs() < 1e-24 { 0.0 } else { l };
+                frame[1] = if r.abs() < 1e-24 { 0.0 } else { r };
+            }
+        }
+
+        let end_beat = base_beat + frames.len() as f64 * beats_per_sample;
+        self.internal_beat = end_beat;
+        if let Some(ref mut tb) = self.transport_beat {
+            *tb = end_beat;
+        }
+
+        self.last_gr_db = if min_gain >= 0.999 {
+            0.0
+        } else {
+            (-20.0 * min_gain.max(1e-4).log10()).clamp(0.0, 48.0)
+        };
+    }
+}
+
+impl Primitive for Shaper {
+    fn info(&self) -> &'static PrimitiveInfo {
+        Self::INFO
+    }
+
+    fn parameter(&self, parameter: ParameterId) -> Result<f32, PrimitiveError> {
+        Ok(match parameter {
+            SHAPE => f32::from(self.shape),
+            RATE => f32::from(self.rate),
+            DEPTH => self.depth_pct,
+            CURVE => self.curve_pct,
+            SMOOTH => self.smooth_ms,
+            PHASE => self.phase_pct,
+            SPLIT_HZ => self.split_hz,
+            MIX => self.mix_pct,
+            _ => return Err(PrimitiveError::UnknownParameter(parameter)),
+        })
+    }
+
+    fn set_parameter(&mut self, parameter: ParameterId, value: f32) -> Result<(), PrimitiveError> {
+        let spec = PARAMETERS
+            .iter()
+            .find(|p| p.id == parameter)
+            .ok_or(PrimitiveError::UnknownParameter(parameter))?;
+        spec.validate(value)?;
+        match parameter {
+            SHAPE => self.shape = value.round().clamp(0.0, 4.0) as u8,
+            RATE => self.rate = value.round().clamp(0.0, 5.0) as u8,
+            DEPTH => self.depth_pct = value,
+            CURVE => self.curve_pct = value,
+            SMOOTH => self.smooth_ms = value,
+            PHASE => self.phase_pct = value,
+            SPLIT_HZ => self.split_hz = value,
+            MIX => self.mix_pct = value,
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn prepare(&mut self, specification: ProcessSpec) {
+        self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        self.coeff_split_hz = 0.0;
+        self.sync_crossover();
+        self.reset();
+    }
+
+    fn set_tempo_bpm(&mut self, bpm: f64) {
+        if bpm.is_finite() && bpm >= 20.0 {
+            self.tempo_bpm = bpm.clamp(20.0, 360.0);
+        }
+    }
+
+    fn set_transport_beat(&mut self, beat: Option<f64>) {
+        self.transport_beat = beat.filter(|b| b.is_finite() && *b >= 0.0);
+    }
+
+    fn process(&mut self, frames: &mut [StereoFrame]) {
+        self.run_block(frames);
+    }
+
+    fn gain_reduction_db(&self) -> f32 {
+        self.last_gr_db
+    }
+
+    fn reset(&mut self) {
+        self.internal_beat = 0.0;
+        self.transport_beat = None;
+        self.env_gain = 1.0;
+        self.smooth_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
+        self.lp1.reset();
+        self.lp2.reset();
+        self.hp1.reset();
+        self.hp2.reset();
+        self.last_gr_db = 0.0;
+    }
+
+    fn is_bypassed(&self) -> bool {
+        self.bypassed
+    }
+
+    fn set_bypassed(&mut self, bypassed: bool) {
+        self.bypassed = bypassed;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaper_ducks_on_downbeat_and_recovers_by_end_of_beat() {
+        let spec = ProcessSpec::new(48_000.0).unwrap();
+        let mut shaper = Shaper::new(spec);
+        shaper.set_tempo_bpm(120.0); // 1 beat = 0.5 s = 24000 muestras
+        shaper.set_parameter(DEPTH, 100.0).unwrap();
+        shaper.set_parameter(SMOOTH, 1.0).unwrap();
+
+        // Bloque justo al inicio del compás (beat 0.0): debe atenuar fuertemente.
+        shaper.set_transport_beat(Some(0.0));
+        let mut downbeat = vec![[0.8_f32, 0.8_f32]; 1024];
+        shaper.process(&mut downbeat);
+        let tail_downbeat = downbeat[900][0].abs();
+        assert!(
+            tail_downbeat < 0.25,
+            "El inicio del beat debió duckear fuerte, obtuvo {tail_downbeat}"
+        );
+        assert!(shaper.gain_reduction_db() > 10.0);
+
+        // Bloque al 85% del beat: debe haber recuperado cerca de ganancia unidad.
+        shaper.set_transport_beat(Some(0.85));
+        let mut recovery = vec![[0.8_f32, 0.8_f32]; 1024];
+        shaper.process(&mut recovery);
+        let tail_recovery = recovery[900][0].abs();
+        assert!(
+            tail_recovery > 0.65,
+            "Al 85% del beat debió recuperar señal, obtuvo {tail_recovery}"
+        );
+    }
+
+    #[test]
+    fn shaper_low_band_split_ducks_sub_while_preserving_highs() {
+        let spec = ProcessSpec::new(48_000.0).unwrap();
+        let mut shaper = Shaper::new(spec);
+        shaper.set_tempo_bpm(120.0);
+        shaper.set_parameter(DEPTH, 100.0).unwrap();
+        shaper.set_parameter(SHAPE, f32::from(SHAPE_DEEP)).unwrap();
+        shaper.set_parameter(SPLIT_HZ, 250.0).unwrap();
+        shaper.set_parameter(SMOOTH, 1.0).unwrap();
+        shaper.set_transport_beat(Some(0.0));
+
+        // 60 Hz (bajo el corte) vs 4 kHz (sobre el corte) dentro de la ventana ducked (0..0.18 beat = 4320 muestras).
+        let mut sub: Vec<StereoFrame> = (0..3200)
+            .map(|i| {
+                let s = 0.7 * (std::f32::consts::TAU * 60.0 * i as f32 / 48_000.0).sin();
+                [s, s]
+            })
+            .collect();
+        shaper.process(&mut sub);
+        let sub_rms = (sub[1600..].iter().map(|f| f[0] * f[0]).sum::<f32>() / 1600.0).sqrt();
+
+        shaper.reset();
+        shaper.set_transport_beat(Some(0.0));
+        let mut hi: Vec<StereoFrame> = (0..3200)
+            .map(|i| {
+                let s = 0.7 * (std::f32::consts::TAU * 4_000.0 * i as f32 / 48_000.0).sin();
+                [s, s]
+            })
+            .collect();
+        shaper.process(&mut hi);
+        let hi_rms = (hi[1600..].iter().map(|f| f[0] * f[0]).sum::<f32>() / 1600.0).sqrt();
+
+        assert!(
+            sub_rms < 0.08,
+            "60 Hz debió ser duckeado bajo 250 Hz, RMS={sub_rms}"
+        );
+        assert!(
+            hi_rms > 0.42,
+            "4 kHz debió pasar casi intacto sobre 250 Hz, RMS={hi_rms}"
+        );
+    }
+
+    #[test]
+    fn shaper_is_partition_invariant() {
+        let spec = ProcessSpec::new(48_000.0).unwrap();
+        let src: Vec<StereoFrame> = (0..4096)
+            .map(|i| {
+                let s = 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / 48_000.0).sin();
+                [s, -s * 0.8]
+            })
+            .collect();
+
+        let mut mono = src.clone();
+        let mut a = Shaper::new(spec);
+        a.set_tempo_bpm(132.0);
+        a.set_parameter(SPLIT_HZ, 180.0).unwrap();
+        a.process(&mut mono);
+
+        let mut chunked = src;
+        let mut b = Shaper::new(spec);
+        b.set_tempo_bpm(132.0);
+        b.set_parameter(SPLIT_HZ, 180.0).unwrap();
+        for c in chunked.chunks_mut(113) {
+            b.process(c);
+        }
+
+        let diff = mono
+            .iter()
+            .zip(&chunked)
+            .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
+            .fold(0.0_f32, f32::max);
+        assert!(
+            diff < 1e-5,
+            "Shaper varió con el tamaño de bloque: {diff:e}"
+        );
+    }
+}

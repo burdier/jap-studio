@@ -3,8 +3,10 @@ use super::Device;
 use crate::{
     ComponentError, ParameterId, ProcessSpec, StereoFrame,
     primitives::{
-        Primitive, amplitude::Volume, compressor::Compressor, echo::Echo, filter::Filter,
-        limiter::Limiter, reverb::Reverb,
+        Primitive, amplitude::Volume, compressor::Compressor, disperser::Disperser, echo::Echo,
+        erosion::Erosion, filter::Filter, limiter::Limiter, modulation::ModulationFx,
+        multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb, saturator::Saturator,
+        shaper::Shaper, transient_shaper::TransientShaper, utility_pro::UtilityPro,
     },
     scripting::audio_components::{AudioComponent, NativeKind},
 };
@@ -33,6 +35,15 @@ impl AudioComponentDevice {
                 NativeKind::Limiter => Box::new(Limiter::new(spec)),
                 NativeKind::Echo => Box::new(Echo::new(spec)),
                 NativeKind::Reverb => Box::new(Reverb::new(spec)),
+                NativeKind::TransientShaper => Box::new(TransientShaper::new(spec)),
+                NativeKind::Saturator => Box::new(Saturator::new(spec)),
+                NativeKind::Shaper => Box::new(Shaper::new(spec)),
+                NativeKind::Disperser => Box::new(Disperser::new(spec)),
+                NativeKind::Modulation => Box::new(ModulationFx::new(spec)),
+                NativeKind::MultibandFilter => Box::new(MultibandFilter::new(spec)),
+                NativeKind::Erosion => Box::new(Erosion::new(spec)),
+                NativeKind::Ott => Box::new(Ott::new(spec)),
+                NativeKind::UtilityPro => Box::new(UtilityPro::new(spec)),
             };
             for (id, value) in node.values.iter().enumerate() {
                 primitive.set_parameter(ParameterId(id as u32), *value)?;
@@ -109,7 +120,7 @@ impl AudioComponentDevice {
         self.processors
             .iter()
             .map(|p| p.gain_reduction_db())
-            .fold(0.0_f32, f32::max)
+            .fold(0.0_f32, |acc, v| if v.abs() > acc.abs() { v } else { acc })
     }
 
     pub fn set_tempo_bpm(&mut self, bpm: f64) {
@@ -117,6 +128,12 @@ impl AudioComponentDevice {
             for p in &mut self.processors {
                 p.set_tempo_bpm(bpm);
             }
+        }
+    }
+
+    pub fn set_transport_beat(&mut self, beat: Option<f64>) {
+        for p in &mut self.processors {
+            p.set_transport_beat(beat);
         }
     }
 }

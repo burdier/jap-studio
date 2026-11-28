@@ -28,6 +28,15 @@ impl LuaComponents {
             include_str!("../../assets/scripts/components/audio/limiter.lua"),
             include_str!("../../assets/scripts/components/audio/echo.lua"),
             include_str!("../../assets/scripts/components/audio/reverb.lua"),
+            include_str!("../../assets/scripts/components/audio/transient_shaper.lua"),
+            include_str!("../../assets/scripts/components/audio/saturator.lua"),
+            include_str!("../../assets/scripts/components/audio/ott.lua"),
+            include_str!("../../assets/scripts/components/audio/utility_pro.lua"),
+            include_str!("../../assets/scripts/components/audio/shaper.lua"),
+            include_str!("../../assets/scripts/components/audio/disperser.lua"),
+            include_str!("../../assets/scripts/components/audio/modulation.lua"),
+            include_str!("../../assets/scripts/components/audio/multiband_filter.lua"),
+            include_str!("../../assets/scripts/components/audio/erosion.lua"),
         ]
         .into_iter()
         .map(|source| {
@@ -183,6 +192,7 @@ impl DawApp {
         let fx_id = node.id;
         let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
         let effect = ComponentEffect::prepare(descriptor, rate)?;
+        effect.set_bpm(self.timeline.tempo.bpm() as f32);
         self.lua_components.instances.insert(fx_id, effect);
         if let Err(error) = self.edit_fx(target.track, FxEdit::Insert(node, placement)) {
             self.lua_components.instances.remove(&fx_id);

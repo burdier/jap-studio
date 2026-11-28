@@ -3,8 +3,10 @@ use super::*;
 use crate::{
     PrimitiveInfo,
     primitives::{
-        amplitude::Volume, compressor::Compressor, echo::Echo, filter::Filter, limiter::Limiter,
-        reverb::Reverb,
+        amplitude::Volume, compressor::Compressor, disperser::Disperser, echo::Echo,
+        erosion::Erosion, filter::Filter, limiter::Limiter, modulation::ModulationFx,
+        multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb, saturator::Saturator,
+        shaper::Shaper, transient_shaper::TransientShaper, utility_pro::UtilityPro,
     },
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +17,15 @@ pub enum NativeKind {
     Limiter,
     Echo,
     Reverb,
+    TransientShaper,
+    Saturator,
+    Shaper,
+    Disperser,
+    Modulation,
+    MultibandFilter,
+    Erosion,
+    Ott,
+    UtilityPro,
 }
 #[derive(Debug, Clone)]
 pub struct AudioNode {
@@ -31,6 +42,15 @@ impl AudioNode {
             NativeKind::Limiter => Limiter::INFO,
             NativeKind::Echo => Echo::INFO,
             NativeKind::Reverb => Reverb::INFO,
+            NativeKind::TransientShaper => TransientShaper::INFO,
+            NativeKind::Saturator => Saturator::INFO,
+            NativeKind::Shaper => Shaper::INFO,
+            NativeKind::Disperser => Disperser::INFO,
+            NativeKind::Modulation => ModulationFx::INFO,
+            NativeKind::MultibandFilter => MultibandFilter::INFO,
+            NativeKind::Erosion => Erosion::INFO,
+            NativeKind::Ott => Ott::INFO,
+            NativeKind::UtilityPro => UtilityPro::INFO,
         }
     }
 }
@@ -47,6 +67,15 @@ pub(super) fn parse_node(
         "elevate.dynamics.limiter" if version == 2 => NativeKind::Limiter,
         "elevate.time.echo" if version == 2 => NativeKind::Echo,
         "elevate.space.reverb" if version == 2 => NativeKind::Reverb,
+        "elevate.dynamics.transient_shaper" if version == 2 => NativeKind::TransientShaper,
+        "elevate.saturation.saturator" if version == 2 => NativeKind::Saturator,
+        "elevate.dynamics.shaper" if version == 2 => NativeKind::Shaper,
+        "elevate.phase.disperser" if version == 2 => NativeKind::Disperser,
+        "elevate.modulation.chorus" if version == 2 => NativeKind::Modulation,
+        "elevate.filter.multiband" if version == 2 => NativeKind::MultibandFilter,
+        "elevate.texture.erosion" if version == 2 => NativeKind::Erosion,
+        "elevate.dynamics.ott" if version == 2 => NativeKind::Ott,
+        "elevate.spatial.utility_pro" if version == 2 => NativeKind::UtilityPro,
         _ => {
             return Err(format!(
                 "{path}.primitive: primitiva desconocida o versión incompatible"
@@ -85,6 +114,9 @@ pub(super) fn parse_node(
         spec.validate(value).map_err(|e| format!("{path}: {e}"))?;
         if kind == NativeKind::Filter {
             Filter::validate(spec.id, value).map_err(|e| format!("{path}: {e}"))?;
+        }
+        if kind == NativeKind::MultibandFilter {
+            MultibandFilter::validate(spec.id, value).map_err(|e| format!("{path}: {e}"))?;
         }
         node.values.push(value);
     }

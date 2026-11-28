@@ -380,11 +380,14 @@ impl Primitive for Echo {
             let mut proc = [tap_l, tap_r];
             for ch in 0..2 {
                 let hp = hp_alpha * (self.hp_prev_out[ch] + proc[ch] - self.hp_prev_in[ch]);
+                let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
                 self.hp_prev_in[ch] = proc[ch];
                 self.hp_prev_out[ch] = hp;
                 let lp = self.lp_state[ch] + lp_alpha * (hp - self.lp_state[ch]);
+                let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 self.lp_state[ch] = lp;
-                proc[ch] = Self::saturate(lp, drive);
+                let sat = Self::saturate(lp, drive);
+                proc[ch] = if sat.abs() < 1e-24 { 0.0 } else { sat };
             }
 
             let in_l = frame[0];
@@ -415,20 +418,22 @@ impl Primitive for Echo {
                 }
             };
 
-            self.buf_l[self.write_pos] = if write_l.is_finite() {
+            self.buf_l[self.write_pos] = if write_l.is_finite() && write_l.abs() >= 1e-24 {
                 write_l.clamp(-4.0, 4.0)
             } else {
                 0.0
             };
-            self.buf_r[self.write_pos] = if write_r.is_finite() {
+            self.buf_r[self.write_pos] = if write_r.is_finite() && write_r.abs() >= 1e-24 {
                 write_r.clamp(-4.0, 4.0)
             } else {
                 0.0
             };
             self.write_pos = (self.write_pos + 1) % len;
 
-            frame[0] = in_l * dry + out_l * wet;
-            frame[1] = in_r * dry + out_r * wet;
+            let mix_l = in_l * dry + out_l * wet;
+            let mix_r = in_r * dry + out_r * wet;
+            frame[0] = if mix_l.abs() < 1e-24 { 0.0 } else { mix_l };
+            frame[1] = if mix_r.abs() < 1e-24 { 0.0 } else { mix_r };
         }
     }
 

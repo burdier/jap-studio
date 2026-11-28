@@ -1,0 +1,43 @@
+-- Hay Utility Pro: Gain (dB), Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.
+return {
+    api_version = 2, kind = "audio_component", id = "hay.fx.utility_pro",
+    name = "Hay Utility Pro",
+    description = "Utilidad de mezcla y club: Gain en dB, Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.",
+    ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
+    graph = {
+        nodes = { {
+            id = "util", primitive = "elevate.spatial.utility_pro",
+            parameters = {
+                gain = 0.0, width = 100.0, bass_mono = 0.0, bass_freq = 120.0,
+                balance = 0.0, phase = 0.0, dc_filter = 1.0,
+            },
+        } },
+        edges = { { from = "input", to = "util" }, { from = "util", to = "output" } },
+    },
+    controls = {
+        { id = 2, key = "bass_mono", label = "Bass Mono", kind = "choice",
+          choices = { "Stereo Full", "Bass Mono" },
+          min = 0, max = 1, default = 0, step = 1, unit = "modo",
+          targets = { { node = "util", parameter = "bass_mono" } } },
+        { id = 5, key = "phase", label = "Fase", kind = "choice",
+          choices = { "Normal", "Inv L", "Inv R", "Inv L+R" },
+          min = 0, max = 3, default = 0, step = 1, unit = "modo",
+          targets = { { node = "util", parameter = "phase" } } },
+        { id = 6, key = "dc_filter", label = "DC", kind = "choice",
+          choices = { "DC Off", "DC Block" },
+          min = 0, max = 1, default = 1, step = 1, unit = "modo",
+          targets = { { node = "util", parameter = "dc_filter" } } },
+        { id = 0, key = "gain", label = "Gain", kind = "number",
+          min = -60, max = 24, default = 0, step = 0.5, unit = "dB",
+          targets = { { node = "util", parameter = "gain" } } },
+        { id = 1, key = "width", label = "Width", kind = "number",
+          min = 0, max = 200, default = 100, step = 1, unit = "%",
+          targets = { { node = "util", parameter = "width" } } },
+        { id = 3, key = "bass_freq", label = "Bass Freq", kind = "number", scale = "log",
+          min = 50, max = 300, default = 120, step = 1, unit = "Hz",
+          targets = { { node = "util", parameter = "bass_freq" } } },
+        { id = 4, key = "balance", label = "Balance", kind = "number",
+          min = -100, max = 100, default = 0, step = 1, unit = "%",
+          targets = { { node = "util", parameter = "balance" } } },
+    },
+}

@@ -1,0 +1,42 @@
+-- Saturador / Clipper estéreo con oversampling 2x, 5 modos, Bias, Tone y DC Blocker.
+return {
+    api_version = 2, kind = "audio_component", id = "hay.fx.saturator",
+    name = "Hay Saturator",
+    description = "Saturador y clipper estéreo con 5 modos (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) y oversampling 2x.",
+    ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
+    graph = {
+        nodes = { {
+            id = "sat", primitive = "elevate.saturation.saturator",
+            parameters = {
+                drive = 6.0, bias = 0.0, tone = 0.0,
+                output = 0.0, mix = 100.0, mode = 0.0, oversample = 1.0,
+            },
+        } },
+        edges = { { from = "input", to = "sat" }, { from = "sat", to = "output" } },
+    },
+    controls = {
+        { id = 5, key = "mode", label = "Modo", kind = "choice",
+          choices = { "Soft Sine", "Warm Tape", "Hard Clip", "Wavefold", "Bitcrush" },
+          min = 0, max = 4, default = 0, step = 1, unit = "tipo",
+          targets = { { node = "sat", parameter = "mode" } } },
+        { id = 6, key = "oversample", label = "OS", kind = "choice",
+          choices = { "1x", "2x HQ" },
+          min = 0, max = 1, default = 1, step = 1, unit = "modo",
+          targets = { { node = "sat", parameter = "oversample" } } },
+        { id = 0, key = "drive", label = "Drive", kind = "number",
+          min = 0, max = 36, default = 6, step = 0.5, unit = "dB",
+          targets = { { node = "sat", parameter = "drive" } } },
+        { id = 1, key = "bias", label = "Bias", kind = "number",
+          min = -100, max = 100, default = 0, step = 1, unit = "%",
+          targets = { { node = "sat", parameter = "bias" } } },
+        { id = 2, key = "tone", label = "Tone", kind = "number",
+          min = -100, max = 100, default = 0, step = 1, unit = "%",
+          targets = { { node = "sat", parameter = "tone" } } },
+        { id = 3, key = "output", label = "Output", kind = "number",
+          min = -24, max = 12, default = 0, step = 0.5, unit = "dB",
+          targets = { { node = "sat", parameter = "output" } } },
+        { id = 4, key = "mix", label = "Dry/Wet", kind = "number",
+          min = 0, max = 100, default = 100, step = 1, unit = "%",
+          targets = { { node = "sat", parameter = "mix" } } },
+    },
+}

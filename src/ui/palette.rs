@@ -83,6 +83,51 @@ impl Palette {
             tools: Vec::new(),
             components: vec![
                 (
+                    "hay.fx.multiband_filter".into(),
+                    "Hay Multiband Filter".into(),
+                    "Filtro multibanda de 3 bandas (Low/Mid/High LR4 en fase) con SVF independiente por banda (Thru, LP, HP, BP, Notch), Solo y Mix.".into(),
+                ),
+                (
+                    "hay.fx.shaper".into(),
+                    "Hay Shaper".into(),
+                    "Volume Shaper / sidechain ducking sincronizado al compás (4x4 Pump, Tight Kick, Deep Duck, Gate, Swell) con Split solo graves.".into(),
+                ),
+                (
+                    "hay.fx.disperser".into(),
+                    "Hay Disperser".into(),
+                    "Cascada all-pass (1-32 etapas) de rotación de fase para bajos elásticos, kicks láser y transientes modernos.".into(),
+                ),
+                (
+                    "hay.fx.modulation".into(),
+                    "Hay Mod".into(),
+                    "Modulación estéreo 3-en-1 (Chorus, Flanger y Phaser) con Tempo Sync, Feedback bipolar, Stereo y Calidez.".into(),
+                ),
+                (
+                    "hay.fx.erosion".into(),
+                    "Hay Erosion".into(),
+                    "Textura y degradación de fase (Sine FM, Ruido y Ruido Estéreo) para crujido moderno en snares, hats y bajos.".into(),
+                ),
+                (
+                    "hay.fx.saturator".into(),
+                    "Hay Saturator".into(),
+                    "Saturador y clipper estéreo con 5 modos (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) y oversampling 2x.".into(),
+                ),
+                (
+                    "hay.fx.ott".into(),
+                    "Hay OTT".into(),
+                    "Dinámica multibanda OTT de 3 bandas (Low/Mid/High LR4) con compresión Upward + Downward, Depth y Time.".into(),
+                ),
+                (
+                    "hay.fx.utility_pro".into(),
+                    "Hay Utility Pro".into(),
+                    "Utilidad de mezcla y club: Gain en dB, Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.".into(),
+                ),
+                (
+                    "hay.fx.transient".into(),
+                    "Hay Transient".into(),
+                    "Transient Shaper estéreo independiente de umbral: controla Attack (pegada), Sustain (cola), Speed y Soft Clip.".into(),
+                ),
+                (
                     "hay.fx.compressor".into(),
                     "Hay Comp".into(),
                     "Compresor estéreo estilo Ableton con Peak/RMS, Soft Knee, Dry/Wet y Sidechain.".into(),

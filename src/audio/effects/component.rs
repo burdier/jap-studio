@@ -137,6 +137,7 @@ impl ComponentEffect {
         )>,
         sidechain: Option<&[[f32; 2]]>,
         bpm: Option<f64>,
+        transport_beat: Option<f64>,
     ) {
         if self
             .busy
@@ -160,6 +161,8 @@ impl ComponentEffect {
             self.active_rate.store(rate, Ordering::Relaxed);
             let processor = unsafe { &mut *prepared.processor.get() };
             processor.set_tempo_bpm(effective_bpm);
+            processor
+                .set_transport_beat(transport_beat.or_else(|| automated.map(|(_, _, beat)| beat)));
             for (id, value) in &self.controls {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
                 let effective = if let Some((auto, fx_id, beat)) = automated

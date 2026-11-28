@@ -6,7 +6,7 @@ mod context;
 pub(crate) use context::TransportContext;
 mod editor;
 mod events;
-pub(crate) use editor::{EditorHandle, EditorMidiKey, PendingState, PluginState};
+pub(crate) use editor::{EditorHandle, EditorMidiKey, PendingState, PluginState, VstParamInfo};
 pub(crate) mod environment;
 mod host;
 mod lifecycle;

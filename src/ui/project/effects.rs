@@ -79,8 +79,14 @@ pub(super) fn prepare(
     previous_master: Option<&elevate::musical::fx::FxChain>,
     config: &AudioConfig,
 ) -> Result<PreparedEffects, String> {
-    let (ready, _) =
-        prepare_inner(tracks, previous, master_chain, previous_master, config, false)?;
+    let (ready, _) = prepare_inner(
+        tracks,
+        previous,
+        master_chain,
+        previous_master,
+        config,
+        false,
+    )?;
     Ok(ready)
 }
 
@@ -93,7 +99,14 @@ pub(super) fn prepare_tolerant(
     previous_master: Option<&elevate::musical::fx::FxChain>,
     config: &AudioConfig,
 ) -> Result<(PreparedEffects, Vec<String>), String> {
-    prepare_inner(tracks, previous, master_chain, previous_master, config, true)
+    prepare_inner(
+        tracks,
+        previous,
+        master_chain,
+        previous_master,
+        config,
+        true,
+    )
 }
 
 fn prepare_inner(

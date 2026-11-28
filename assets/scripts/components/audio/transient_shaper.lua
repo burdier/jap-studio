@@ -1,0 +1,41 @@
+-- Transient Shaper estéreo independiente de umbral (Attack, Sustain, Speed, Detector HP y Soft Clip).
+return {
+    api_version = 2, kind = "audio_component", id = "hay.fx.transient",
+    name = "Hay Transient",
+    description = "Transient Shaper estéreo independiente de umbral: controla Attack (pegada), Sustain (cola), Speed y Soft Clip.",
+    ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
+    graph = {
+        nodes = { {
+            id = "ts", primitive = "elevate.dynamics.transient_shaper",
+            parameters = {
+                attack = 0.0, sustain = 0.0, speed = 50.0,
+                sc_hp = 20.0, output = 0.0, mix = 100.0, clip = 1.0,
+            },
+        } },
+        edges = { { from = "input", to = "ts" }, { from = "ts", to = "output" } },
+    },
+    controls = {
+        { id = 0, key = "attack", label = "Attack", kind = "number",
+          min = -100, max = 100, default = 0, step = 1, unit = "%",
+          targets = { { node = "ts", parameter = "attack" } } },
+        { id = 1, key = "sustain", label = "Sustain", kind = "number",
+          min = -100, max = 100, default = 0, step = 1, unit = "%",
+          targets = { { node = "ts", parameter = "sustain" } } },
+        { id = 2, key = "speed", label = "Speed", kind = "number",
+          min = 0, max = 100, default = 50, step = 1, unit = "%",
+          targets = { { node = "ts", parameter = "speed" } } },
+        { id = 3, key = "sc_hp", label = "Detector HP", kind = "number", scale = "log",
+          min = 20, max = 2000, default = 20, step = 1, unit = "Hz",
+          targets = { { node = "ts", parameter = "sc_hp" } } },
+        { id = 4, key = "output", label = "Output", kind = "number",
+          min = -18, max = 18, default = 0, step = 0.5, unit = "dB",
+          targets = { { node = "ts", parameter = "output" } } },
+        { id = 5, key = "mix", label = "Dry/Wet", kind = "number",
+          min = 0, max = 100, default = 100, step = 1, unit = "%",
+          targets = { { node = "ts", parameter = "mix" } } },
+        { id = 6, key = "clip", label = "Soft Clip", kind = "choice",
+          choices = { "Off", "Soft Clip" },
+          min = 0, max = 1, default = 1, step = 1, unit = "modo",
+          targets = { { node = "ts", parameter = "clip" } } },
+    },
+}

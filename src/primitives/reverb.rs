@@ -303,8 +303,10 @@ impl Reverb {
         let read_idx = (pos + len - delay.min(len - 1)) % len;
         let delayed = buf[read_idx];
         let v = input - g * delayed;
+        let v = if v.abs() < 1e-24 { 0.0 } else { v };
         buf[pos] = v;
-        delayed + g * v
+        let out = delayed + g * v;
+        if out.abs() < 1e-24 { 0.0 } else { out }
     }
 }
 
@@ -453,9 +455,11 @@ impl Primitive for Reverb {
             // 2. Filtros de entrada (Low Cut + High Cut)
             for ch in 0..2 {
                 let hp = hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
+                let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
                 self.in_hp_prev_in[ch] = sig[ch];
                 self.in_hp_prev_out[ch] = hp;
                 let lp = self.in_lp_state[ch] + lp_alpha * (hp - self.in_lp_state[ch]);
+                let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 self.in_lp_state[ch] = lp;
                 sig[ch] = if freeze { 0.0 } else { lp };
             }
@@ -496,6 +500,7 @@ impl Primitive for Reverb {
                     + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac;
                 // Damping HF por línea
                 let damped = raw * (1.0 - damp_coeff) + self.fdn_damp[ch] * damp_coeff;
+                let damped = if damped.abs() < 1e-24 { 0.0 } else { damped };
                 self.fdn_damp[ch] = damped;
                 taps[ch] = damped * fdn_gains[ch];
             }
@@ -509,7 +514,7 @@ impl Primitive for Reverb {
                 let inject = if ch % 2 == 0 { d_l } else { d_r } * inject_scale;
                 let val = mixed[ch] + inject;
                 let pos = self.fdn_pos[ch];
-                self.fdn_bufs[ch][pos] = if val.is_finite() {
+                self.fdn_bufs[ch][pos] = if val.is_finite() && val.abs() >= 1e-24 {
                     val.clamp(-4.0, 4.0)
                 } else {
                     0.0
@@ -521,8 +526,10 @@ impl Primitive for Reverb {
             let out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
             let out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
 
-            frame[0] = in_l * dry + out_l * wet;
-            frame[1] = in_r * dry + out_r * wet;
+            let mix_l = in_l * dry + out_l * wet;
+            let mix_r = in_r * dry + out_r * wet;
+            frame[0] = if mix_l.abs() < 1e-24 { 0.0 } else { mix_l };
+            frame[1] = if mix_r.abs() < 1e-24 { 0.0 } else { mix_r };
         }
     }
 
