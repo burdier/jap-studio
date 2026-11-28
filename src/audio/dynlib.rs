@@ -6,10 +6,7 @@ use std::ffi::{CStr, c_void};
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn LoadLibraryA(lp_lib_file_name: *const std::ffi::c_char) -> *mut c_void;
-    fn GetProcAddress(
-        h_module: *mut c_void,
-        lp_proc_name: *const std::ffi::c_char,
-    ) -> *mut c_void;
+    fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const std::ffi::c_char) -> *mut c_void;
     fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
     fn GetLastError() -> u32;
 }

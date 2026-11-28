@@ -360,9 +360,11 @@ async fn send_asset(send: &mut SendStream, asset: &SharedAsset) -> Result<()> {
         return Err("Archivo de audio inválido o demasiado grande para P2P".into());
     }
     let key_bytes = asset.key.as_bytes();
-    send.write_all(&(key_bytes.len() as u16).to_be_bytes()).await?;
+    send.write_all(&(key_bytes.len() as u16).to_be_bytes())
+        .await?;
     send.write_all(key_bytes).await?;
-    send.write_all(&(asset.bytes.len() as u32).to_be_bytes()).await?;
+    send.write_all(&(asset.bytes.len() as u32).to_be_bytes())
+        .await?;
     send.write_all(&asset.bytes).await?;
     Ok(())
 }

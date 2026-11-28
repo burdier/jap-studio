@@ -2,13 +2,13 @@
 //! Sin puertos de red ni dependencias externas: comunica clientes IA con la instancia abierta del DAW.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+#[cfg(not(unix))]
+use std::net::{TcpListener, TcpStream};
 #[cfg(unix)]
 use std::os::unix::{
     fs::PermissionsExt,
     net::{UnixListener, UnixStream},
 };
-#[cfg(not(unix))]
-use std::net::{TcpListener, TcpStream};
 use std::{
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},

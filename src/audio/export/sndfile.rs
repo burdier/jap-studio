@@ -145,7 +145,9 @@ mod platform {
     impl Writer {
         pub fn new(file: File, format: Format, options: &ExportOptions) -> Result<Self, String> {
             if format != Format::Wav {
-                return Err("En Windows actualmente la exportación nativa admite WAV (PCM/Float32)".into());
+                return Err(
+                    "En Windows actualmente la exportación nativa admite WAV (PCM/Float32)".into(),
+                );
             }
             let channels: u16 = if options.mono { 1 } else { 2 };
             let (audio_format, bits_per_sample): (u16, u16) = match options.bits {
@@ -159,10 +161,12 @@ mod platform {
             let mut w = BufWriter::new(file);
             // Cabecera RIFF/WAVE estándar de 44 bytes (tamaños actualizados en finish).
             w.write_all(b"RIFF").map_err(|e| e.to_string())?;
-            w.write_all(&0u32.to_le_bytes()).map_err(|e| e.to_string())?;
+            w.write_all(&0u32.to_le_bytes())
+                .map_err(|e| e.to_string())?;
             w.write_all(b"WAVE").map_err(|e| e.to_string())?;
             w.write_all(b"fmt ").map_err(|e| e.to_string())?;
-            w.write_all(&16u32.to_le_bytes()).map_err(|e| e.to_string())?;
+            w.write_all(&16u32.to_le_bytes())
+                .map_err(|e| e.to_string())?;
             w.write_all(&audio_format.to_le_bytes())
                 .map_err(|e| e.to_string())?;
             w.write_all(&channels.to_le_bytes())
@@ -176,7 +180,8 @@ mod platform {
             w.write_all(&bits_per_sample.to_le_bytes())
                 .map_err(|e| e.to_string())?;
             w.write_all(b"data").map_err(|e| e.to_string())?;
-            w.write_all(&0u32.to_le_bytes()).map_err(|e| e.to_string())?;
+            w.write_all(&0u32.to_le_bytes())
+                .map_err(|e| e.to_string())?;
             Ok(Self {
                 file: w,
                 channels,

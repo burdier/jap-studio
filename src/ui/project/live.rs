@@ -8,9 +8,7 @@ pub(super) use presence::IdentityDialog;
 use super::{DawApp, Snapshot};
 use crate::{
     audio::AudioClip,
-    collaboration::live::{
-        Event, MAX_ASSET_BYTES, Packet, Presence, Room, SharedAsset, Start,
-    },
+    collaboration::live::{Event, MAX_ASSET_BYTES, Packet, Presence, Room, SharedAsset, Start},
 };
 use elevate::project::ProjectDoc;
 use gpui::{AppContext, Context, Task, Window};

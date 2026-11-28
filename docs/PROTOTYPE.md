@@ -29,6 +29,17 @@ acotada de selección por NoteOn durante la reproducción.
 
 ## Disponible
 
+- **Suite extendida de FX nativos Rust DSP + curvas interactivas (0 asignaciones RT, 44.1–192 kHz anti-denormals)**:
+  - **`Hay Transient`** (`hay.fx.transient`): modelador diferencial Attack/Sustain + Speed + Soft Clip + sidechain y curva envolvente interactiva.
+  - **`Hay Saturator`** (`hay.fx.saturator`): 5 modos (`Soft Sine`, `Warm Tape`, `Hard Clip`, `Wavefold`, `Bitcrush`), oversampling 2×, DC blocker y Mix suavizado.
+  - **`Hay OTT`** (`hay.fx.ott`): compresor multibanda de 3 bandas LR4 en fase (Upward + Downward) con Depth, Time y ganancia por banda.
+  - **`Hay Utility Pro`** (`hay.fx.utility_pro`): Gain, Width Mid/Side (`0–200%`), Bass Mono LR4, Balance suavizado, inversión de fase L/R y DC Filter.
+  - **`Hay Shaper`** (`hay.fx.shaper`): volume shaper / ducking rítmico sincronizado al compás (`set_transport_beat` en pistas y Bus Máster) con 5 curvas, fase y crossover LR4 solo graves.
+  - **`Hay Disperser`** (`hay.fx.disperser`), **`Hay Mod`** (`hay.fx.modulation`, Chorus/Flanger/Phaser con Tempo Sync) y **`Hay Erosion`** (`hay.fx.erosion`, Sine FM / Noise / Wide Noise).
+  - **`Hay Multiband Filter`** (`hay.fx.multiband_filter`): filtro multibanda de 3 bandas LR4 en fase con Cytomic ZDF SVF independiente por banda (`Thru/LP/HP/BP/Notch`), `Solo` (`All/Low/Mid/High`), `Mix` y curva analítica interactiva.
+- **Automatización curva, Selector de Parámetros y Hay LFO gráfico**: segmentos de automatización con tensión curva (`Alt+arrastrar` y tirador central, persistido de forma retrocompatible en Loro), selector 2 columnas Componente → Parámetro con búsqueda y caché asíncrona VST3, y panel gráfico Hay LFO con mapeo en 1 clic (`Map`).
+- **Hay Arp visual arrastrable, Reverse instantáneo (`R`), MIDI exclusivo para Pads y Vistas A/B/C**: arpegiador de barras horizontales drag-and-drop en Piano Roll con respaldo de acordes originales (`src/musical/arp.rs`), inversión instantánea de clips de audio con `R`, foco MIDI exclusivo `● MIDI → Pads` en Drums, y slots de layout `[A | B | C | Guardar]` + intercambio de lado (`⇄`) persistidos en `~/.jaybu.profile`.
+- **Suite de QA integral del motor (`tests/engine_qa.rs`)**: 20 pruebas headless sobre las 15 primitivas nativas con verificador real `#[global_allocator]` de 0 asignaciones RT, null test Play vs Export, matriz de frecuencias `44.1–192 kHz` anti-denormals y detector de *zipper noise* / bypass bit-exacto.
 - **Warp por clip de audio estilo Ableton (`Off | Re-Pitch | Beats | Complex`)**: estiramiento temporal no destructivo por instancia en el editor de audio (`Warp / Tono`) con estimación automática del BPM original del loop (`Auto`), botones rápidos `=DAW`, `:2`, `1×`, `×2`, seguimiento automático al cambiar el BPM del proyecto, compartido entre Play, preescucha y Exportar, y persistido en `.loro` (`src/audio/sample_warp.rs`).
 - **Dinámica y Espacio estilo Ableton (`Hay Comp`, `Hay Limiter`, `Hay Echo`, `Hay Reverb`), Sidechain real y Monitoreo de Entrada Pro**:
   - **`Hay Comp`** (`elevate.dynamics.compressor` / `hay.fx.compressor`): modos `Peak` y `RMS`, Umbral, Ratio, Ataque, Release, Soft Knee, Makeup/Salida, Dry/Wet, ganancia y filtro pasa-altos de Sidechain, curva de transferencia interactiva y medidor de Gain Reduction (GR) en vivo.

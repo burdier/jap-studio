@@ -81,8 +81,7 @@ impl DawApp {
                 existing.params = state.params.clone();
                 existing.update_live();
             } else {
-                let mut synth =
-                    crate::instruments::synth::Synth::from_params(state.params.clone());
+                let mut synth = crate::instruments::synth::Synth::from_params(state.params.clone());
                 synth.configure_audio(self.settings.audio.saved.clone());
                 self.synth_instances.insert(state.id, synth);
             }

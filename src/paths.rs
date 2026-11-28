@@ -419,7 +419,11 @@ pub fn default_group_paths(group: PathGroup) -> Vec<PathBuf> {
             {
                 push(dir.join("assets").join("soundfonts"));
             }
-            push(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("soundfonts"));
+            push(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("assets")
+                    .join("soundfonts"),
+            );
             if let Some(d) = &data {
                 push(d.join("jap-studio").join("soundfonts"));
             }
@@ -444,13 +448,20 @@ pub fn default_group_paths(group: PathGroup) -> Vec<PathBuf> {
                 #[cfg(target_os = "windows")]
                 {
                     push(h.join("Documents").join("Vital"));
-                    push(h.join("Documents").join("Xfer").join("Serum Presets").join("Presets"));
+                    push(
+                        h.join("Documents")
+                            .join("Xfer")
+                            .join("Serum Presets")
+                            .join("Presets"),
+                    );
                     push(h.join("Music"));
                 }
                 #[cfg(target_os = "macos")]
                 {
                     push(h.join("Music").join("Vital"));
-                    push(PathBuf::from("/Library/Audio/Presets/Xfer Records/Serum Presets/Presets"));
+                    push(PathBuf::from(
+                        "/Library/Audio/Presets/Xfer Records/Serum Presets/Presets",
+                    ));
                     push(h.join("Music"));
                 }
             }

@@ -36,7 +36,11 @@ impl MidiHardwareIn {
         this
     }
 
-    fn connect_port(scanner: &MidiInput, port: &midir::MidiInputPort, name: String) -> Option<PortStream> {
+    fn connect_port(
+        scanner: &MidiInput,
+        port: &midir::MidiInputPort,
+        name: String,
+    ) -> Option<PortStream> {
         let mut input = MidiInput::new("hay-daw-in").ok()?;
         input.ignore(Ignore::ActiveSense);
         let (mut producer, consumer) = RingBuffer::new(QUEUE_CAPACITY);

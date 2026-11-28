@@ -255,10 +255,7 @@ fn measure_envelope(mono: &[f32], sample_rate: u32) -> (f32, f32, f32) {
         env.push((e / (end - idx) as f32).sqrt());
         idx += hop;
     }
-    let Some((peak_idx, &peak_val)) = env
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.total_cmp(b.1))
+    let Some((peak_idx, &peak_val)) = env.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))
     else {
         return (0.0, 0.0, 1.0);
     };
@@ -475,11 +472,7 @@ fn mean_slice(xs: &[f32]) -> f32 {
 }
 
 fn lin_to_db(v: f32) -> f32 {
-    if v <= 1e-6 {
-        -120.0
-    } else {
-        20.0 * v.log10()
-    }
+    if v <= 1e-6 { -120.0 } else { 20.0 * v.log10() }
 }
 
 fn round1(v: f32) -> f32 {
@@ -511,8 +504,16 @@ mod tests {
             frames.push([s, s]);
         }
         let p = analyze_frames(&frames, sr);
-        assert!(p.bands.sub_pct > 60.0, "expected sub energy, got {:?}", p.bands);
-        assert!(p.attack_ms >= 12.0, "expected slow attack, got {}", p.attack_ms);
+        assert!(
+            p.bands.sub_pct > 60.0,
+            "expected sub energy, got {:?}",
+            p.bands
+        );
+        assert!(
+            p.attack_ms >= 12.0,
+            "expected slow attack, got {}",
+            p.attack_ms
+        );
         assert_eq!(p.brightness_label, "muy oscuro/sub");
         assert!(
             p.transient_strength < 0.55,
@@ -538,7 +539,11 @@ mod tests {
             frames.push([s, s]);
         }
         let p = analyze_frames(&frames, sr);
-        assert!(p.bands.high_pct > 75.0, "expected high energy, got {:?}", p.bands);
+        assert!(
+            p.bands.high_pct > 75.0,
+            "expected high energy, got {:?}",
+            p.bands
+        );
         assert!(
             p.spectral_centroid_hz > 6000.0,
             "expected bright centroid, got {}",

@@ -3,12 +3,12 @@ pub mod audio_component;
 pub mod filter;
 pub mod fx_gain;
 pub mod sampler;
+#[cfg(feature = "ui")]
+pub mod serum_import;
 pub mod spectrum;
 pub mod synth;
 pub mod utility;
 pub mod utility_slot;
-#[cfg(feature = "ui")]
-pub mod serum_import;
 #[cfg(feature = "ui")]
 pub mod vital_import;
 

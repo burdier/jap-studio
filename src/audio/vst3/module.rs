@@ -117,7 +117,9 @@ impl Module {
             };
             #[cfg(target_os = "windows")]
             let exit = {
-                if let Ok(init_dll) = symbol_raw::<unsafe extern "C" fn() -> bool>(handle, c"InitDll") {
+                if let Ok(init_dll) =
+                    symbol_raw::<unsafe extern "C" fn() -> bool>(handle, c"InitDll")
+                {
                     if !init_dll() {
                         return Err("VST3: InitDll falló".into());
                     }
@@ -126,8 +128,9 @@ impl Module {
             };
             #[cfg(target_os = "macos")]
             let exit = {
-                let _ = symbol_raw::<unsafe extern "C" fn(*mut c_void) -> bool>(handle, c"bundleEntry")
-                    .map(|entry| entry(handle));
+                let _ =
+                    symbol_raw::<unsafe extern "C" fn(*mut c_void) -> bool>(handle, c"bundleEntry")
+                        .map(|entry| entry(handle));
                 symbol_raw::<unsafe extern "C" fn() -> bool>(handle, c"bundleExit").ok()
             };
             #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]

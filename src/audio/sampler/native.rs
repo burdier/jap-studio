@@ -70,7 +70,8 @@ impl Api {
     }
     unsafe fn from_lib(lib: DynLib) -> Result<Self, String> {
         unsafe fn sym<T: Copy>(lib: &DynLib, name: &CStr) -> Result<T, String> {
-            unsafe { lib.symbol(name) }.map_err(|_| format!("sfizz: falta {}", name.to_string_lossy()))
+            unsafe { lib.symbol(name) }
+                .map_err(|_| format!("sfizz: falta {}", name.to_string_lossy()))
         }
         unsafe {
             Ok(Self {

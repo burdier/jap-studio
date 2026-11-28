@@ -123,7 +123,8 @@ pub(crate) fn resolve_path(raw: &str) -> Option<PathBuf> {
 }
 
 fn candidate_roots() -> Vec<PathBuf> {
-    let mut roots = elevate::paths::AppPaths::effective_paths(elevate::paths::PathGroup::SoundFonts);
+    let mut roots =
+        elevate::paths::AppPaths::effective_paths(elevate::paths::PathGroup::SoundFonts);
     let extras = [
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/soundfonts"),
         PathBuf::from("assets/soundfonts"),
