@@ -40,6 +40,8 @@ impl DawApp {
         self.leave_shared_project();
         self.import_task = None;
         self.stop_all();
+        self.midi_capture = Default::default();
+        self.reset_midi_capture();
         self.audio_loop = None;
         self.pattern_editor = crate::ui::pattern_editor::PatternEditor::new();
         self.pattern_editor.session = snapshot.drums;

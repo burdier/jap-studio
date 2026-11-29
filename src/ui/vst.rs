@@ -264,9 +264,7 @@ impl DawApp {
         } else if let Some(vst) = self.vst_instances.get_mut(&id) {
             vst.send_midi(message);
         }
-        let now_ns = self.now_ns();
-        self.midi_capture
-            .record(message, now_ns, self.timeline.tempo.bpm());
+        self.record_instrument_midi(id, message);
     }
     pub(in crate::ui) fn mix_vst(&mut self) {
         for track in 0..self.tracks.len() {

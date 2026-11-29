@@ -708,8 +708,8 @@ acotada de selección por NoteOn durante la reproducción.
   muestra el nombre oficial y los créditos/licencia del autor leídos de cada `.readme.txt`.
 - Componente `MidiClip` y grabación/recuperación MIDI (`MidiCapture`): mapea todo lo tocado
   (por controlador o teclado gráfico) a `NoteEvent` en ticks (`Pattern`), permite **Recuperar MIDI**
-  retrospectivamente o **Grabar MIDI** (`●` / `:record` / `:capture`), inserta el clip en el carril
-  del Arrangement y lo reproduce de forma sample-accurate a través del instrumento SoundFont.
+  retrospectivamente o **Grabar MIDI** (`●` / `:record` / `:capture`). **+MIDI** inserta la última
+  toma en la pista donde sonó el instrumento, aunque el cursor esté en otra pista.
 - Track Headers configurables estilo REAPER TCP (`TrackHeaderConfig` en `src/ui/views/tracks.rs`)
   con perillas rotatorias en GPU (`src/ui/components/knob.rs`): Pan bipolar y Volumen unipolar en
   forma de perilla (`knobs`, activo por defecto) o barras (`bars`), arrastre vertical o rueda para ajustar y

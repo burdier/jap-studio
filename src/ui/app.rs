@@ -165,6 +165,8 @@ impl DawApp {
             midi_pitch_bend: 0,
             _midi_hotplug_task: midi_hotplug_task,
             midi_capture: MidiCapture::new(),
+            midi_capture_source: None,
+            other_midi_captures: Default::default(),
             midi_event_ns_override: None,
             session_epoch: Instant::now(),
             instrument_window: None,

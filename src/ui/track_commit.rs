@@ -79,6 +79,13 @@ impl DawApp {
                 120.0,
             );
         }
+        self.other_midi_captures.retain(|&(id, source_track), _| {
+            source_track.is_none_or(|source_track| {
+                tracks
+                    .iter()
+                    .any(|track| track.id == source_track && track.instrument == Some(id))
+            })
+        });
         self.track_control_drag = None;
         self.track_reorder_drag = None;
         self.clip_menu = None;

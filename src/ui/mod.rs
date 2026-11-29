@@ -77,6 +77,7 @@ use elevate::musical::{
     controller::ComputerKeyboard,
     midi::MidiServer,
     midi_map::MidiMapper,
+    model::InstrumentId,
     track::{Track, TrackId},
 };
 use gpui::{FocusHandle, ScrollHandle, WindowHandle};
@@ -140,6 +141,8 @@ struct DawApp {
     midi_pitch_bend: i16,
     _midi_hotplug_task: gpui::Task<()>,
     midi_capture: MidiCapture,
+    midi_capture_source: Option<(InstrumentId, Option<TrackId>)>,
+    other_midi_captures: HashMap<(InstrumentId, Option<TrackId>), MidiCapture>,
     midi_event_ns_override: Option<u64>,
     session_epoch: Instant,
     instrument_window: Option<WindowHandle<gpui::base::Root>>,

@@ -565,12 +565,7 @@ impl DawApp {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });
                 if sent {
-                    let now_ns = self.now_ns();
-                    self.midi_capture.record(
-                        MidiMessage::NoteOn { note, velocity },
-                        now_ns,
-                        self.timeline.tempo.bpm(),
-                    );
+                    self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.synth.note_off_shared(note);
                     self.status_message =
@@ -588,12 +583,7 @@ impl DawApp {
             self.track_fx_gain(track),
         ) {
             Ok(true) => {
-                let now_ns = self.now_ns();
-                self.midi_capture.record(
-                    MidiMessage::NoteOn { note, velocity },
-                    now_ns,
-                    self.timeline.tempo.bpm(),
-                );
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             }
             Ok(false) => {}
             Err(e) => self.status_message = format!("Hay Synth: {e}"),
@@ -615,12 +605,7 @@ impl DawApp {
                 if self.synth.active_note_count() == 0 {
                     self.synth_ui.note_released_at = Some(std::time::Instant::now());
                 }
-                let now_ns = self.now_ns();
-                self.midi_capture.record(
-                    MidiMessage::NoteOff { note },
-                    now_ns,
-                    self.timeline.tempo.bpm(),
-                );
+                self.record_instrument_midi(self.active_synth_id, message);
             }
             MidiMessage::AllNotesOff => {
                 if let Some(player) = &self.player

@@ -199,7 +199,7 @@ impl DawApp {
         let bpm = self.timeline.tempo.bpm();
         if self.timeline.midi_clip.is_none() {
             self.capture_midi_to_track();
-            self.midi_capture.clear();
+            self.reset_midi_capture();
             self.piano_roll.hint = self.status_message.clone();
             cx.notify();
             return;
@@ -277,7 +277,7 @@ impl DawApp {
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.replace_pattern(pattern);
         }
-        self.midi_capture.clear();
+        self.reset_midi_capture();
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
         let clip_len = self

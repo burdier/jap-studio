@@ -6,6 +6,7 @@ use elevate::musical::{
     drums::DrumPlaybackSource,
     midi::{MidiInputEvent, MidiMessage, MidiTarget, RoutedMidi},
     midi_map::{MappedEffect, MidiAction, MidiBindTarget},
+    model::InstrumentId,
     pitch::note_name,
     track::{HiloMode, TrackKind, UNITY_LEVEL, assign_instrument, effective_mix},
 };
@@ -323,29 +324,11 @@ impl DawApp {
         if messages.is_empty() {
             return;
         }
-        let poll_ns = self.session_epoch.elapsed().as_nanos() as u64;
-        let bpm = self.timeline.tempo.bpm();
-        let player_beat = self
-            .player
-            .as_ref()
-            .filter(|player| !player.is_counting_in())
-            .map(|player| player.beat());
-        let routing_to_instrument = self.midi_server.active_target() != Some(MidiTarget::Sequencer);
         for item in messages {
             let event_ns = item
                 .at
                 .saturating_duration_since(self.session_epoch)
                 .as_nanos() as u64;
-            if routing_to_instrument
-                && self.midi_mapper.armed_target().is_none()
-                && matches!(item.event.message, MidiMessage::NoteOn { velocity, .. } if velocity > 0)
-                && let Some(beat_now) = player_beat
-            {
-                let lag_secs = poll_ns.saturating_sub(event_ns) as f64 / 1_000_000_000.0;
-                let exact_beat = (beat_now - lag_secs * (bpm / 60.0)).max(0.0);
-                self.midi_capture
-                    .set_transport_anchor(exact_beat, event_ns, bpm);
-            }
             self.midi_event_ns_override = Some(event_ns);
             self.apply_midi_inputs([item.event]);
             self.midi_event_ns_override = None;
@@ -374,23 +357,12 @@ impl DawApp {
         let mut to_publish = Vec::new();
         let chord_midi_active = self.piano_roll.chord_pad.midi_chord_mode
             && self.midi_server.active_target() != Some(MidiTarget::Sequencer);
-        let now_ns = self.now_ns();
-        let bpm = self.timeline.tempo.bpm();
         let routing_to_instrument = self.midi_server.active_target() != Some(MidiTarget::Sequencer);
         for input in inputs {
             match input.message {
                 MidiMessage::NoteOn { note, velocity } if velocity > 0 => {
                     self.midi_last_note = Some(note);
                     self.midi_last_vel = velocity;
-                    if self.midi_event_ns_override.is_none()
-                        && routing_to_instrument
-                        && self.midi_mapper.armed_target().is_none()
-                        && let Some(player) = &self.player
-                        && !player.is_counting_in()
-                    {
-                        self.midi_capture
-                            .set_transport_anchor(player.beat(), now_ns, bpm);
-                    }
                 }
                 MidiMessage::PitchBend { bend } => {
                     self.midi_pitch_bend = bend;
@@ -433,7 +405,20 @@ impl DawApp {
                     MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
                 )
             {
-                self.midi_capture.record(input.message, now_ns, bpm);
+                if self.midi_capture.is_recording() {
+                    self.midi_capture.record(
+                        input.message,
+                        self.now_ns(),
+                        self.timeline.tempo.bpm(),
+                    );
+                } else {
+                    for index in 0..self.midi_server.active_targets().len() {
+                        if let MidiTarget::Instrument(id) = self.midi_server.active_targets()[index]
+                        {
+                            self.record_instrument_midi(id, input.message);
+                        }
+                    }
+                }
             }
             if chord_midi_active {
                 match input.message {
@@ -785,8 +770,6 @@ impl DawApp {
                     if id == self.active_sampler_id {
                         self.sampler_midi(message);
                     } else if self.sampler_instances.contains_key(&id) {
-                        let now_ns = self.now_ns();
-                        let bpm = self.timeline.tempo.bpm();
                         let player_has = self
                             .player
                             .as_ref()
@@ -801,14 +784,14 @@ impl DawApp {
                                                 .as_ref()
                                                 .is_some_and(|p| p.send_live_midi(id, message))
                                             {
-                                                self.midi_capture.record(message, now_ns, bpm);
+                                                self.record_instrument_midi(id, message);
                                             } else {
                                                 sampler.note_off_shared(note);
                                             }
                                         }
                                     } else {
                                         sampler.note_on(note, velocity);
-                                        self.midi_capture.record(message, now_ns, bpm);
+                                        self.record_instrument_midi(id, message);
                                     }
                                 }
                                 MidiMessage::NoteOff { note } => {
@@ -820,14 +803,14 @@ impl DawApp {
                                     } else {
                                         sampler.note_off(note);
                                     }
-                                    self.midi_capture.record(message, now_ns, bpm);
+                                    self.record_instrument_midi(id, message);
                                 }
                                 MidiMessage::AllNotesOff => {
                                     if player_has && let Some(player) = &self.player {
                                         player.send_live_midi(id, message);
                                     }
                                     sampler.all_off();
-                                    self.midi_capture.record(message, now_ns, bpm);
+                                    self.record_instrument_midi(id, message);
                                 }
                                 _ => {}
                             }
@@ -850,8 +833,6 @@ impl DawApp {
                             .player
                             .as_ref()
                             .is_some_and(|player| player.has_instrument(id));
-                        let now_ns = self.now_ns();
-                        let bpm = self.timeline.tempo.bpm();
                         if let Some(synth) = self.synth_instances.get_mut(&id) {
                             match message {
                                 MidiMessage::NoteOn { note, velocity } => {
@@ -862,7 +843,7 @@ impl DawApp {
                                                 .as_ref()
                                                 .is_some_and(|p| p.send_live_midi(id, message))
                                             {
-                                                self.midi_capture.record(message, now_ns, bpm);
+                                                self.record_instrument_midi(id, message);
                                             } else {
                                                 synth.note_off_shared(note);
                                             }
@@ -872,7 +853,7 @@ impl DawApp {
                                             synth.note_on(note, velocity, gain, utility, pan, fx),
                                             Ok(true)
                                         ) {
-                                            self.midi_capture.record(message, now_ns, bpm);
+                                            self.record_instrument_midi(id, message);
                                         }
                                     }
                                 }
@@ -885,14 +866,14 @@ impl DawApp {
                                     } else {
                                         synth.note_off(note);
                                     }
-                                    self.midi_capture.record(message, now_ns, bpm);
+                                    self.record_instrument_midi(id, message);
                                 }
                                 MidiMessage::AllNotesOff => {
                                     if player_has && let Some(player) = &self.player {
                                         player.send_live_midi(id, message);
                                     }
                                     synth.all_notes_off();
-                                    self.midi_capture.record(message, now_ns, bpm);
+                                    self.record_instrument_midi(id, message);
                                 }
                                 _ => {}
                             }
@@ -989,11 +970,7 @@ impl DawApp {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });
                 if sent {
-                    self.midi_capture.record(
-                        MidiMessage::NoteOn { note, velocity },
-                        self.now_ns(),
-                        self.timeline.tempo.bpm(),
-                    );
+                    self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                     self.status_message = format!(
                         "Note On {} · {}",
                         note_name(note),
@@ -1007,17 +984,12 @@ impl DawApp {
             }
             return;
         }
-        let now = self.now_ns();
-        self.midi_capture.record(
-            MidiMessage::NoteOn { note, velocity },
-            now,
-            self.timeline.tempo.bpm(),
-        );
         match self
             .instrument
             .note_on(note, velocity, self.piano_gain(), self.utility.clone())
         {
             Ok(true) => {
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 self.status_message = format!(
                     "Note On {} · {}",
                     note_name(note),
@@ -1041,16 +1013,14 @@ impl DawApp {
         for vst in self.vst_instances.values_mut() {
             if vst.held.contains(&note) {
                 vst.midi(0x80, note, 64);
+                let id = vst.id;
+                self.record_instrument_midi(id, MidiMessage::NoteOff { note });
                 return;
             }
         }
         if self.sampler.held(note) {
             self.sampler.note_off(note);
-            self.midi_capture.record(
-                MidiMessage::NoteOff { note },
-                self.now_ns(),
-                self.timeline.tempo.bpm(),
-            );
+            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
             return;
         }
         if self.synth.held(note) {
@@ -1076,12 +1046,7 @@ impl DawApp {
         if shared && let Some(player) = &self.player {
             player.send_live_midi(id, MidiMessage::NoteOff { note });
         }
-        let now = self.now_ns();
-        self.midi_capture.record(
-            MidiMessage::NoteOff { note },
-            now,
-            self.timeline.tempo.bpm(),
-        );
+        self.record_instrument_midi(id, MidiMessage::NoteOff { note });
         self.status_message = format!(
             "Note Off {} · {}",
             note_name(note),
@@ -1092,10 +1057,17 @@ impl DawApp {
         if let Some(note) = self.vst.mouse.take() {
             self.vst_midi_to(self.vst.id, MidiMessage::NoteOff { note });
         }
-        for vst in self.vst_instances.values_mut() {
-            if let Some(note) = vst.mouse.take() {
+        let released: Vec<_> = self
+            .vst_instances
+            .values_mut()
+            .filter_map(|vst| {
+                let note = vst.mouse.take()?;
                 vst.midi(0x80, note, 64);
-            }
+                Some((vst.id, note))
+            })
+            .collect();
+        for (id, note) in released {
+            self.record_instrument_midi(id, MidiMessage::NoteOff { note });
         }
         if let Some(note) = self.sampler.mouse.take() {
             if self
@@ -1110,6 +1082,7 @@ impl DawApp {
             } else {
                 self.sampler.note_off(note);
             }
+            self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
         }
         if let Some(note) = self.synth.mouse.take() {
             self.synth_midi(MidiMessage::NoteOff { note });
@@ -1154,8 +1127,11 @@ impl DawApp {
         let server_off = self.midi_server.release_all();
         self.dispatch_routed_midi(server_off);
         let now = self.now_ns();
-        self.midi_capture
-            .record(MidiMessage::AllNotesOff, now, self.timeline.tempo.bpm());
+        let bpm = self.timeline.tempo.bpm();
+        self.midi_capture.record(MidiMessage::AllNotesOff, now, bpm);
+        for capture in self.other_midi_captures.values_mut() {
+            capture.record(MidiMessage::AllNotesOff, now, bpm);
+        }
         if self.instrument.all_notes_off() {
             self.status_message = "Todas las notas liberadas".into();
         }
@@ -1163,22 +1139,111 @@ impl DawApp {
             piano.all_notes_off();
         }
     }
-    /// Recupera el MIDI tocado en el búfer del controlador y lo inserta como `MidiClip`
-    /// en la pista seleccionada (o en la pista asignada al instrumento).
-    pub(super) fn capture_midi_to_track(&mut self) {
+    pub(in crate::ui) fn record_instrument_midi(&mut self, id: InstrumentId, message: MidiMessage) {
         let now = self.now_ns();
-        let target_track = self.cursor_row;
-        if !self.track_accepts_clips(target_track) {
+        let bpm = self.timeline.tempo.bpm();
+        let note_on = matches!(message, MidiMessage::NoteOn { velocity, .. } if velocity > 0);
+        let anchor = self
+            .player
+            .as_ref()
+            .filter(|player| note_on && !player.is_counting_in())
+            .map(|player| {
+                let lag = (self.session_epoch.elapsed().as_nanos() as u64).saturating_sub(now);
+                (player.beat() - lag as f64 / 1_000_000_000.0 * (bpm / 60.0)).max(0.0)
+            });
+        let capture = if self.midi_capture.is_recording() {
+            &mut self.midi_capture
+        } else {
+            let track = self
+                .tracks
+                .iter()
+                .find(|track| track.instrument == Some(id));
+            let source = (id, track.map(|track| track.id));
+            if self.midi_capture_source == Some(source) {
+                &mut self.midi_capture
+            } else if note_on {
+                let next = self.other_midi_captures.remove(&source).unwrap_or_default();
+                let previous = std::mem::replace(&mut self.midi_capture, next);
+                if let Some(previous_source) = self.midi_capture_source.replace(source) {
+                    self.other_midi_captures.insert(previous_source, previous);
+                }
+                &mut self.midi_capture
+            } else if matches!(
+                message,
+                MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
+            ) {
+                if self.midi_capture_source.is_none() {
+                    self.midi_capture_source = Some(source);
+                    &mut self.midi_capture
+                } else {
+                    self.other_midi_captures.entry(source).or_default()
+                }
+            } else {
+                let Some(capture) = self.other_midi_captures.get_mut(&source) else {
+                    return;
+                };
+                capture
+            }
+        };
+        if let Some(beat) = anchor {
+            capture.set_transport_anchor(beat, now, bpm);
+        }
+        capture.record(message, now, bpm);
+    }
+
+    /// Inserta la última toma en la pista donde sonó, identificada por TrackId.
+    pub(super) fn capture_midi_to_track(&mut self) {
+        if !self.midi_capture.has_events() {
+            self.status_message =
+                "No hay notas MIDI recientes para insertar · toca algo primero".into();
+            return;
+        }
+        let Some((id, track_id)) = self.midi_capture_source else {
+            self.insert_recorded_midi();
+            return;
+        };
+        let target = if let Some(track_id) = track_id {
+            self.tracks
+                .iter()
+                .position(|track| track.id == track_id && track.instrument == Some(id))
+        } else {
+            self.tracks
+                .iter()
+                .position(|track| track.instrument == Some(id))
+                .or_else(|| {
+                    self.tracks
+                        .get(self.cursor_row)
+                        .filter(|track| track.instrument.is_none() && track.hilo.is_none())
+                        .map(|_| self.cursor_row)
+                })
+        };
+        let Some(track) = target.filter(|&track| self.track_accepts_clips(track)) else {
+            self.status_message =
+                "La pista del instrumento de la captura MIDI no está disponible".into();
+            return;
+        };
+        let title = format!("MIDI · {}", self.tracks[track].name);
+        self.insert_midi_capture(track, id, title);
+    }
+
+    fn insert_recorded_midi(&mut self) {
+        let track = self.cursor_row;
+        if !self.track_accepts_clips(track) {
             self.status_message = "Selecciona una pista de audio/MIDI".into();
             return;
         }
-        let start_beat = self.timeline.edit_beat();
         let title = format!("MIDI · {}", self.active_instrument_name());
+        self.insert_midi_capture(track, self.active_instrument_id(), title);
+    }
+
+    fn insert_midi_capture(&mut self, target_track: usize, id: InstrumentId, title: String) {
+        let now = self.now_ns();
+        let start_beat = self.timeline.edit_beat();
         let Some(clip) = self.midi_capture.to_clip_aligned(
             title,
             target_track,
             start_beat,
-            self.active_instrument_id(),
+            id,
             now,
             self.timeline.tempo.bpm(),
             self.timeline.meter,
@@ -1193,13 +1258,15 @@ impl DawApp {
         if self.tracks[target_track].hilo.is_none()
             && self.tracks[target_track].instrument.is_none()
         {
-            let id = self.active_instrument_id();
-            if self.is_piano_id(id) {
+            if self.midi_capture_source.is_none() && self.is_piano_id(id) {
                 self.assign_piano_instance(target_track);
             } else {
                 assign_instrument(&mut self.tracks, target_track, id);
             }
             self.track_revision = self.track_revision.wrapping_add(1);
+        }
+        if let Some(instrument) = self.tracks[target_track].instrument {
+            self.midi_capture_source = Some((instrument, Some(self.tracks[target_track].id)));
         }
         self.timeline.insert_midi_clip(clip);
         self.sync_midi_focus();
@@ -1216,12 +1283,17 @@ impl DawApp {
 
     pub(in crate::ui) fn clear_midi_capture_buffer(&mut self) {
         let count = self.midi_capture.note_count();
-        self.midi_capture.clear();
+        self.reset_midi_capture();
         self.status_message = if count > 0 {
             format!("Búfer de recuperación MIDI vaciado ({count} notas)")
         } else {
             "El búfer de recuperación MIDI ya estaba vacío".into()
         };
+    }
+    pub(in crate::ui) fn reset_midi_capture(&mut self) {
+        self.midi_capture.clear();
+        self.midi_capture_source = None;
+        self.other_midi_captures.clear();
     }
     pub(in crate::ui) fn toggle_metronome(&mut self) {
         let on = self.metronome.toggle();
@@ -1284,7 +1356,7 @@ impl DawApp {
                 self.stop_audio();
             }
             if self.midi_capture.has_events() {
-                self.capture_midi_to_track();
+                self.insert_recorded_midi();
             } else if self.timeline.automation_mode {
                 self.status_message =
                     "● Grabación detenida · automatización MIDI guardada en la pista".into();
@@ -1293,6 +1365,7 @@ impl DawApp {
             }
         } else {
             self.all_notes_off();
+            self.reset_midi_capture();
             self.midi_capture.start_recording();
             self.metronome.set_keep_running(true);
             if !self.controller.enabled() {
@@ -1482,7 +1555,7 @@ impl DawApp {
             self.midi_capture
                 .stop_recording(now, self.timeline.tempo.bpm());
             if self.midi_capture.has_notes() {
-                self.capture_midi_to_track();
+                self.insert_recorded_midi();
             } else {
                 self.status_message = "Grabación detenida (sin notas)".into();
             }

@@ -97,12 +97,7 @@ impl DawApp {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });
                 if sent {
-                    let now_ns = self.now_ns();
-                    self.midi_capture.record(
-                        MidiMessage::NoteOn { note, velocity },
-                        now_ns,
-                        self.timeline.tempo.bpm(),
-                    );
+                    self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.sampler.note_off_shared(note);
                     self.status_message =
@@ -123,12 +118,7 @@ impl DawApp {
         ) {
             Ok(()) => {
                 self.sampler.note_on(note, velocity);
-                let now_ns = self.now_ns();
-                self.midi_capture.record(
-                    MidiMessage::NoteOn { note, velocity },
-                    now_ns,
-                    self.timeline.tempo.bpm(),
-                );
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             }
             Err(e) => self.status_message = e,
         }
@@ -145,12 +135,7 @@ impl DawApp {
                 } else {
                     self.sampler.note_off(note);
                 }
-                let now_ns = self.now_ns();
-                self.midi_capture.record(
-                    MidiMessage::NoteOff { note },
-                    now_ns,
-                    self.timeline.tempo.bpm(),
-                );
+                self.record_instrument_midi(self.active_sampler_id, message);
             }
             MidiMessage::AllNotesOff => {
                 if let Some(player) = &self.player
