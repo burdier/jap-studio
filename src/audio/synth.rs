@@ -2288,10 +2288,15 @@ mod tests {
             poly_peak < 0.96,
             "Clipping in 6-voice chord: peak={poly_peak}"
         );
+        // El umbral estricto de tiempo de pared (<250 ms por 1 s de audio) aplica en release;
+        // en debug (opt-level = 0) el mismo bucle de 6 voces × 7 unison supera ~750 ms incluso aislado.
+        #[cfg(not(debug_assertions))]
         assert!(
             elapsed_ms < 250.0,
             "Synth RT callback too slow (risk of xruns): {elapsed_ms:.1} ms for 1s audio"
         );
+        #[cfg(debug_assertions)]
+        let _ = (elapsed_ms, cpu_pct);
     }
 
     #[test]

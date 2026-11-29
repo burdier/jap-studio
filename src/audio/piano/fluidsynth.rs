@@ -76,7 +76,7 @@ fn api() -> Option<&'static FluidApi> {
         let lib = candidates
             .into_iter()
             .find_map(|name| DynLib::open(name).ok())?;
-        Some(FluidApi {
+        let api = FluidApi {
             new_settings: sym(&lib, c"new_fluid_settings")?,
             delete_settings: sym(&lib, c"delete_fluid_settings")?,
             settings_setnum: sym(&lib, c"fluid_settings_setnum")?,
@@ -104,7 +104,19 @@ fn api() -> Option<&'static FluidApi> {
             set_gen: sym(&lib, c"fluid_synth_set_gen")?,
             write_float: sym(&lib, c"fluid_synth_write_float")?,
             _lib: lib,
-        })
+        };
+        // libfluidsynth inicializa tablas y moduladores globales por defecto en el primer
+        // new_fluid_synth() sin mutex interno. Precalentar una instancia vacía bajo OnceLock
+        // evita carreras cuando varios hilos crean instancias concurrentemente.
+        let warmup_settings = (api.new_settings)();
+        if !warmup_settings.is_null() {
+            let warmup_synth = (api.new_synth)(warmup_settings);
+            if !warmup_synth.is_null() {
+                (api.delete_synth)(warmup_synth);
+            }
+            (api.delete_settings)(warmup_settings);
+        }
+        Some(api)
     })
     .as_ref()
 }
