@@ -322,7 +322,7 @@ fn fast_automation_and_bypass_click_detector() {
     let sr = 48_000.0;
     let spec = ProcessSpec::new(sr).unwrap();
 
-    // 1. Bypass exacto (bit-a-bit) en las 10 primitivas.
+    // 1. Bypass exacto (bit-a-bit) en las 15 primitivas.
     let probe: Vec<StereoFrame> = (0..512)
         .map(|i| {
             let s = 0.45 * (std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin();
@@ -370,8 +370,10 @@ fn fast_automation_and_bypass_click_detector() {
             prev = *frame;
         }
     }
+    // Valor medido en barrido continuo: ~0.0126 (acorde al slew natural de 220 Hz a +6 dB).
+    // Umbral 0.03 deja margen >2x sin ocultar saltos reales por falta de suavizado.
     assert!(
-        max_linear_slew < 0.06,
+        max_linear_slew < 0.03,
         "Zipper noise / clic detectado en UtilityPro (Gain/Width/Balance): salto máximo = {max_linear_slew}"
     );
 
@@ -454,8 +456,10 @@ fn limiter_ceiling_and_mid_side_phase_coherence() {
         .flatten()
         .map(|v| v.abs())
         .fold(0.0_f32, f32::max);
+    // Pico medido con lookahead de 6 ms: 0.891251 (overshoot 0.0000 dB sobre -1.0 dBFS).
+    // Margen +0.005 (~0.05 dB) absorbe redondeo flotante y detecta fugas reales del limitador.
     assert!(
-        peak <= ceiling_lin + 0.03,
+        peak <= ceiling_lin + 0.005,
         "Limiter superó ceiling ({ceiling_lin:.3}): pico = {peak:.3}"
     );
     assert!(lim.gain_reduction_db() > 5.0);
