@@ -1,5 +1,5 @@
 use super::support::{Fixture, NUMBER, altered, source};
-use elevate::scripting::packages::PackagePhase;
+use elevate::{actions::ParameterKind, scripting::packages::PackagePhase};
 
 fn rejects(body: &str, field: &str) {
     let fixture = Fixture::new();
@@ -53,7 +53,10 @@ fn identifiers_and_reserved_namespace_are_enforced() {
     rejects("p.id=string.rep('a',64)..'.b'", "id");
     let fixture = Fixture::new();
     fixture.write("ok.lua", source("u.a_1", ""));
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    let pkg = registry.get("u.a_1").expect("paquete u.a_1 registrado");
+    assert_eq!(pkg.descriptor().id, "u.a_1");
+    assert_eq!(pkg.descriptor().api_version, 1);
 }
 
 #[test]
@@ -84,7 +87,16 @@ fn descriptive_text_limits_measure_utf8_bytes_and_reject_blank_or_multiline() {
     }
     let fixture = Fixture::new();
     fixture.write("ok.lua", altered("p.name=string.rep('é',64); p.description=string.rep('x',512); p.parameters[1].hint=''; p.parameters[1].unit=''"));
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    let desc = registry.get("user.midi.accent").unwrap().descriptor();
+    assert_eq!(desc.name.len(), 128);
+    assert_eq!(desc.name.chars().count(), 64);
+    assert_eq!(desc.description.len(), 512);
+    assert_eq!(desc.parameters[0].hint, "");
+    assert!(matches!(
+        &desc.parameters[0].kind,
+        ParameterKind::Number { unit, .. } if unit.is_empty()
+    ));
 }
 
 #[test]
@@ -147,7 +159,21 @@ fn number_ranges_steps_defaults_and_exact_types_are_validated() {
         "ok.lua",
         altered("p.parameters[1].whole=nil; p.parameters[1].default=0.3; p.parameters[1].step=0.5"),
     );
-    assert!(fixture.load().is_ok(), "step no cuantiza el valor inicial");
+    let registry = fixture.load().expect("step no cuantiza el valor inicial");
+    let param = &registry
+        .get("user.midi.accent")
+        .unwrap()
+        .descriptor()
+        .parameters[0];
+    assert_eq!(param.default, "0.3");
+    assert!(matches!(
+        param.kind,
+        ParameterKind::Number {
+            step,
+            whole: false,
+            ..
+        } if (step - 0.5).abs() < 1e-9
+    ));
 }
 
 #[test]
@@ -177,7 +203,12 @@ fn text_and_bool_defaults_are_strict_and_reject_fields_of_other_kinds() {
             ),
         ),
     );
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    let params = &registry.get("user.valid").unwrap().descriptor().parameters;
+    assert_eq!(params.len(), 2);
+    assert_eq!(params[1].key, "t");
+    assert_eq!(params[1].default.len(), 1024);
+    assert_eq!(params[1].kind, ParameterKind::Text);
 }
 
 #[test]
@@ -200,5 +231,9 @@ fn isolated_descriptor_evaluation_rejects_errors_and_unavailable_capabilities() 
     }
     let checks = "assert(io==nil and os==nil and debug==nil and package==nil and require==nil and load==nil and loadfile==nil and dofile==nil and pcall==nil and xpcall==nil and print==nil and warn==nil and notes==nil and controls==nil)";
     fixture.write("bad.lua", format!("{checks}; {}", source("user.safe", "")));
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    assert_eq!(registry.packages().len(), 1);
+    let desc = registry.get("user.safe").unwrap().descriptor();
+    assert_eq!(desc.id, "user.safe");
+    assert!(desc.parameters.is_empty());
 }

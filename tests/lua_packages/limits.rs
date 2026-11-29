@@ -36,7 +36,9 @@ fn files_are_utf8_text_and_at_most_256_kib() {
     let mut valid = source("user.limit", "");
     valid.push_str(&" ".repeat(256 * 1024 - valid.len()));
     fixture.write("bad.lua", &valid);
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    let pkg = registry.get("user.limit").unwrap();
+    assert_eq!(pkg.source().len(), 256 * 1024);
     valid.push(' ');
     fixture.write("bad.lua", valid);
     assert!(fixture.load().unwrap_err().message.contains("256 KiB"));
@@ -46,7 +48,15 @@ fn files_are_utf8_text_and_at_most_256_kib() {
 fn parameter_limit_is_32_and_empty_arrays_are_valid() {
     let fixture = Fixture::new();
     fixture.write("tool.lua", source("user.empty", ""));
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    assert!(
+        registry
+            .get("user.empty")
+            .unwrap()
+            .descriptor()
+            .parameters
+            .is_empty()
+    );
     let body = "p.parameters={}; for i=1,32 do p.parameters[i]={key='p'..i,label='P',kind='bool',default=false} end";
     fixture.write("tool.lua", altered(body));
     assert_eq!(
@@ -97,7 +107,9 @@ fn entry_limit_counts_ignored_files_too() {
     for i in 0..1024 {
         fixture.write(&format!("{i}.txt"), "");
     }
-    assert!(fixture.load().is_ok());
+    let registry = fixture.load().unwrap();
+    assert_eq!(registry.packages().len(), 0);
+    assert_eq!(registry.generation(), 1);
     fixture.write("overflow.txt", "");
     assert!(
         fixture

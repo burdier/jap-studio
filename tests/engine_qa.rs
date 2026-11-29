@@ -961,7 +961,9 @@ fn mixer_send_return_routing_and_orphan_pruning() {
     let valid_tracks = HashSet::from([TrackId(1), ret_a]);
     let valid_fx = HashSet::new();
     auto.prune_orphans(&valid_tracks, &valid_fx);
-    assert!(!auto.lane(AutomationParam::Send(ret_a)).is_empty());
+    let kept = auto.lane(AutomationParam::Send(ret_a));
+    assert_eq!(kept.len(), 2);
+    assert!((auto.evaluate_send(ret_a, 2.0, 0.0) - 0.5).abs() < 1e-6);
     assert!(auto.lane(AutomationParam::Send(ret_b)).is_empty());
     assert!(
         auto.lane(AutomationParam::FxParam { fx: fx_1, param: 0 })
@@ -981,21 +983,26 @@ fn drum_choke_groups_and_one_shot_drum_preset() {
 
     // 2. DrumKit con grupos de corte mutuo (choke groups) entre slices.
     let mut kit = DrumKit::default();
+    let expected_slices = [(0.0_f32, 25.0_f32), (25.0, 50.0), (50.0, 100.0)];
     let sliced = kit
         .add_sliced_sample(
             "breakbeat.wav".into(),
             "Chop",
-            &[(0.0, 25.0), (25.0, 50.0), (50.0, 100.0)],
+            &expected_slices,
             Some(1u16),
             false,
         )
         .unwrap();
     assert_eq!(sliced.len(), 3);
-    for id in sliced {
-        let piece = kit.pieces.iter().find(|p| p.id == id).unwrap();
+    for (id, &(start, end)) in sliced.iter().zip(&expected_slices) {
+        let piece = kit.pieces.iter().find(|p| p.id == *id).unwrap();
         assert_eq!(piece.choke_group, Some(1u16));
+        assert_eq!(piece.sampler.get(sampler::START), start);
+        assert_eq!(piece.sampler.get(sampler::END), end);
+        assert_eq!(piece.layers.len(), 1);
+        assert_eq!(piece.layers[0].source, "breakbeat.wav");
     }
-    assert!(kit.validate().is_ok());
+    kit.validate().unwrap();
 }
 
 #[test]

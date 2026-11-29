@@ -16,7 +16,12 @@ fn failed_reload_keeps_forms_valid_and_successful_reload_invalidates_them() {
     let form = registry.form("user.midi.accent").unwrap();
     fixture.write("tool.lua", altered("p.api_version=2"));
     assert!(registry.reload(&fixture.directories).is_err());
-    assert!(form.submit(&registry, &values).is_ok());
+    let preserved = form
+        .submit(&registry, &values)
+        .unwrap()
+        .edit_midi(&pattern(), &[], MidiOptions::default())
+        .unwrap();
+    assert_eq!(preserved.pattern.notes()[0].velocity, 12);
     fixture.write("tool.lua", source("context.notes[1].velocity=120", NUMBER));
     registry.reload(&fixture.directories).unwrap();
     assert_eq!(
@@ -67,7 +72,7 @@ fn submitted_work_finishes_with_its_version_after_the_package_is_removed() {
 fn concurrent_clip_changes_lock_and_drag_reject_the_pending_result() {
     let original = MidiClip::new("Original", 0, 0.0, pattern());
     let target = MidiScriptTarget::capture(&original);
-    assert!(target.validate(Some(&original), false).is_ok());
+    target.validate(Some(&original), false).unwrap();
     assert!(target.validate(None, false).is_err());
     assert!(target.validate(Some(&original), true).is_err());
     let other = MidiClip::new("Otro", 0, 0.0, original.pattern.clone());

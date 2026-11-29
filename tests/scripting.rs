@@ -209,13 +209,15 @@ fn lua_budget_errors_and_missing_fields_cannot_bypass_validation() {
 
 #[test]
 fn named_actions_share_parameter_contracts_and_reject_invalid_grid() {
-    for (command, argument) in [
-        ("midi.quantize", "8"),
-        ("midi.subdivide", "32"),
-        ("midi.humanize", "75"),
+    for (command, argument, expected_grid, expected_amount) in [
+        ("midi.quantize", "8", 8, 50),
+        ("midi.subdivide", "32", 32, 50),
+        ("midi.humanize", "75", 16, 75),
     ] {
         let tool = MidiTool::from_command(command).unwrap();
-        assert!(tool.options(&[argument.into()], options(16)).is_ok());
+        let parsed = tool.options(&[argument.into()], options(16)).unwrap();
+        assert_eq!(parsed.grid.denominator(), expected_grid);
+        assert_eq!(parsed.amount, expected_amount);
         assert_eq!(elevate::actions::find(command).unwrap().command, command);
         assert!(elevate::catalog::entries().iter().any(|entry|
             matches!(entry.action, elevate::catalog::CatalogAction::Invoke(value) if value == command)));

@@ -71,7 +71,14 @@ fn two_new_tracks_publish_together_with_stable_ids_and_loro_projection() {
         .collect();
     let project = ProjectDoc::from_tracks("Lote", &tracks).unwrap();
     assert_eq!(project.tracks().unwrap().len(), 4);
-    assert!(project.snapshot().is_ok());
+    let bytes = project.snapshot().unwrap();
+    let restored = ProjectDoc::import(&bytes).unwrap();
+    let restored_tracks = restored.tracks().unwrap();
+    assert_eq!(restored_tracks.len(), 4);
+    assert_eq!(restored_tracks[2].id, result.handles["left"]);
+    assert_eq!(restored_tracks[2].name, "Izquierda");
+    assert_eq!(restored_tracks[3].id, result.handles["right"]);
+    assert_eq!(restored_tracks[3].name, "Derecha");
 }
 
 #[test]
