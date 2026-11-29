@@ -43,7 +43,7 @@ mkdir -p \
   "$APP_SHARE/assets/soundfonts" \
   "$FILES/share/applications" \
   "$FILES/share/metainfo" \
-  "$FILES/share/icons/hicolor/scalable/apps"
+  "$FILES/share/icons/hicolor/128x128/apps"
 
 echo "==> Copiando binario (stripped), libsfizz y assets..."
 cp "$BIN_SRC" "$APP_SHARE/hay-daw"
@@ -88,7 +88,8 @@ fi
 install -m 755 "$ROOT_DIR/packaging/flatpak/jap-studio-launcher.sh" "$FILES/bin/jap-studio"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.desktop" "$FILES/share/applications/${APP_ID}.desktop"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.metainfo.xml" "$FILES/share/metainfo/${APP_ID}.metainfo.xml"
-install -m 644 "$ROOT_DIR/assets/icons/hay-app-icon-release.svg" "$FILES/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
+# El PNG exporta el icono en runners con la instalación mínima de Flatpak.
+install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.png" "$FILES/share/icons/hicolor/128x128/apps/${APP_ID}.png"
 
 echo "==> Finalizando permisos del sandbox..."
 flatpak build-finish "$BUILD_DIR" \
