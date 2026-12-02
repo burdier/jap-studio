@@ -311,5 +311,14 @@
   "lfo.status.map_cancelled": "Modo Map do LFO cancelado",
   "lfo.status.mapped": "〜 LFO #{id} mapeado → {target}",
   "lfo.status.no_vst": "Toque primeiro em um parâmetro no seu plugin VST3 para mapear ao LFO",
-  "lfo.status.deleted": "〜 LFO #{id} removido"
+  "lfo.status.deleted": "〜 LFO #{id} removido",
+  "clip.locked": "🔒 Clipe bloqueado",
+  "clip.locked_drag_hint": "🔒 Clipe bloqueado · pressione L na barra ou clique com o botão direito para desbloquear",
+  "clip.locked_selection": "🔒 A seleção contém clipes bloqueados",
+  "clip.audio_deleted": "Clipe de áudio removido",
+  "clip.pasted_count": "{count} {unit} colados",
+  "clip.pasted_fallback": "{count} {unit} colados em «{track}» (faixa original ausente)",
+  "clip.paste_missing_track": "Falta a faixa original dos clipes copiados · selecione uma faixa válida",
+  "track.z_folded": "Camadas Z recolhidas · clique em ▸ Z para expandir",
+  "track.z_unfolded": "Camadas Z expandidas ({count} linhas)"
 }
