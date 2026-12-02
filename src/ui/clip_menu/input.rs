@@ -219,10 +219,11 @@ impl DawApp {
             }
             A::Move(delta) => self.move_active_clip_track(kind, delta),
             A::ExtractFromGroup => self.extract_active_clips_from_group(kind),
+            A::SeparateToNewTrack => self.separate_active_clips_to_new_track(kind),
             A::RouteMidi(target) => self.route_active_midi_clip(target),
             A::Delete => self.delete_active_clip(kind),
-            A::Copy => self.copy_arrangement_midi(false),
-            A::Cut => self.copy_arrangement_midi(true),
+            A::Copy => self.copy_arrangement_selection(false),
+            A::Cut => self.copy_arrangement_selection(true),
             A::Page(_) | A::InsertMidi | A::InsertCapture => unreachable!(),
         }
         self.clip_menu = None;

@@ -497,6 +497,13 @@ impl DawApp {
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && self.timeline.is_dragging_clip(),
+                |el| el.cursor(gpui::CursorStyle::ClosedHand),
+            )
+            .when(
+                area == TimelineArea::Lanes
+                    && !self.timeline.automation_mode
+                    && !self.timeline.is_dragging_clip()
                     && self.timeline.hovering_fade_handle(&self.ds),
                 |el| {
                     el.cursor(if self.timeline.dragging_fade() {
@@ -567,7 +574,7 @@ impl DawApp {
                     if event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform {
                         if this.clone_clip_at_for_drag(event.position) {
                             this.timeline
-                                .begin_clip_drag(event.position, this.ds.track_header_height);
+                                .begin_cloned_clip_drag(event.position, this.ds.track_header_height);
                             cx.stop_propagation();
                             cx.notify();
                             return;
@@ -667,25 +674,31 @@ impl DawApp {
                     // Mantén el ancho del Arrangement desde el primer clic hasta soltar el clip.
                     let sample_open = this.shown_sample().is_some();
                     if !sample_open { this.timeline.sample_editor.id = None; }
-                    if let Some(hit) = this
+                    // Difiere la cápsula `[i|M|L|⟳]` al soltar sin arrastrar para que
+                    // agarrar un clip desde su cabecera (incluidos Z-tracks) nunca bloquee el drag.
+                    let pending_bar = this
                         .timeline
                         .hit_clip_bar(event.position, this.ds.track_header_height)
-                    {
-                        this.handle_clip_bar_hit(hit, event.position, window.viewport_size());
-                        window.focus(&this.focus_handle, cx);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
+                        .map(|hit| (hit, event.position, window.viewport_size()));
                     let midi_hit = this
                         .timeline
                         .activate_midi_clip_at(event.position, this.ds.track_header_height);
+                    let mut narrow_sel = None;
                     if midi_hit {
-                        if event.click_count == 2 || this.timeline.midi_clip.as_ref()
-                            .is_some_and(|clip| !this.timeline.selected_midi.contains(&clip.id))
-                        {
+                        let already_selected = this
+                            .timeline
+                            .midi_clip
+                            .as_ref()
+                            .is_some_and(|clip| this.timeline.selected_midi.contains(&clip.id));
+                        if event.click_count == 2 || !already_selected {
                             this.timeline.selected_audio.clear();
                             this.timeline.select_active_midi(false);
+                        } else if this.timeline.selected_midi.len()
+                            + this.timeline.selected_audio.len()
+                            > 1
+                            && let Some(id) = this.timeline.midi_clip.as_ref().map(|c| c.id)
+                        {
+                            narrow_sel = Some((crate::ui::timeline::DragKind::Midi, id));
                         }
                     }
                     if !midi_hit {
@@ -706,6 +719,12 @@ impl DawApp {
                                 this.timeline.selected_midi.clear();
                                 this.timeline.selected_audio =
                                     this.timeline.clip.iter().map(|c| c.id).collect();
+                            } else if this.timeline.selected_midi.len()
+                                + this.timeline.selected_audio.len()
+                                > 1
+                                && let Some(id) = this.timeline.clip.as_ref().map(|c| c.id)
+                            {
+                                narrow_sel = Some((crate::ui::timeline::DragKind::Audio, id));
                             }
                             this.timeline.sample_editor.pending=Some(crate::ui::timeline::DragKind::Audio);
                         } else if event.click_count == 2 {
@@ -734,15 +753,23 @@ impl DawApp {
                     if midi_hit {
                         this.timeline.sample_editor.pending=Some(crate::ui::timeline::DragKind::Midi);
                     }
-                    if midi_hit && event.click_count == 2 {
+                    if midi_hit && event.click_count == 2 && pending_bar.is_none() {
                         this.show_selected_editor(crate::ui::timeline::DragKind::Midi);
                         this.focus_piano_roll(window, cx);
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
-                    this.timeline
+                    let blocked_by_lock = this
+                        .timeline
                         .begin_clip_drag(event.position, this.ds.track_header_height);
+                    this.timeline.pending_clip_bar = pending_bar;
+                    this.timeline.pending_narrow_selection = narrow_sel;
+                    if blocked_by_lock && pending_bar.is_none() {
+                        this.status_message =
+                            "🔒 Clip bloqueado · pulsa L en su barra o clic derecho para desbloquear"
+                                .into();
+                    }
                     if let Some(track) = this.timeline.place_cursor(
                         event.position,
                         area,

@@ -154,9 +154,7 @@ impl DawApp {
             }
             ClipBarHit::Mute(kind) => self.toggle_clip_mute(kind),
             ClipBarHit::Lock(kind) => self.toggle_clip_lock(kind),
-            ClipBarHit::Loop(_) => {
-                self.status_message = "Repetición de clips pendiente de implementar".into();
-            }
+            ClipBarHit::Loop(kind) => self.toggle_clip_loop(kind),
         }
     }
 }

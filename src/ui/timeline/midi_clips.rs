@@ -104,6 +104,9 @@ impl Timeline {
         }
         let rel_y = f32::from(position.y - bounds.top());
         let row = self.row_at_y(rel_y, track_height)?;
+        if Self::in_band_lane(row, rel_y) {
+            return None;
+        }
         let local_y = rel_y - Self::lane_top(row, rel_y);
         // La cápsula comienza en el borde superior del carril.
         let top = super::clip_frame::CONTROL_TOP;

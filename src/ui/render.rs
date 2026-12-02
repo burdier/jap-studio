@@ -652,11 +652,17 @@ impl Render for DawApp {
                             &this.tracks,
                         )
                     {
-                        if this.timeline.pending_extract_group().is_some() {
-                            this.status_message = format!(
-                                "Suelta para sacar del grupo en una pista nueva · {}",
-                                this.timeline.position_label()
-                            );
+                        if let Some(extract) = this.timeline.pending_extract() {
+                            let label = match extract {
+                                super::timeline::PendingClipExtract::FromGroup(_) => {
+                                    "Suelta para sacar del grupo en una pista nueva"
+                                }
+                                super::timeline::PendingClipExtract::ToNewTrack => {
+                                    "Suelta para separar el clip a una pista nueva"
+                                }
+                            };
+                            this.status_message =
+                                format!("{label} · {}", this.timeline.position_label());
                         } else if this.timeline.slipping() {
                             this.status_message = if this.timeline.slip_has_room() {
                                 "Desplazando contenido · bordes y pista fijos".into()

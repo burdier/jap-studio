@@ -14,6 +14,10 @@ impl Timeline {
         (((y - row.top) / (row.height / row.lanes as f32)) as usize).min(row.lanes - 1)
     }
 
+    pub(super) fn in_band_lane(row: TrackRow, y: f32) -> bool {
+        Self::pointer_slot(row, y) >= row.clip_lanes()
+    }
+
     pub(super) fn lane_top(row: TrackRow, y: f32) -> f32 {
         row.top + Self::pointer_slot(row, y) as f32 * (row.height / row.lanes as f32)
     }
@@ -24,9 +28,12 @@ impl Timeline {
         y: f32,
         id: elevate::musical::clip::ClipId,
     ) -> bool {
-        self.layout
-            .as_ref()
-            .is_none_or(|layout| layout.clip_slot(row, id) == Self::pointer_slot(row, y))
+        self.layout.as_ref().is_none_or(|layout| {
+            let slot = Self::pointer_slot(row, y);
+            // En filas de banda Tejer EQ (Z1, Z2…), el clip padre controla el tiempo de
+            // todas las bandas: permitir clicar y arrastrar el clip directamente desde ahí.
+            slot >= row.clip_lanes() || layout.clip_slot(row, id) == slot
+        })
     }
 
     pub(super) fn row_at_y(&self, y: f32, default_height: f32) -> Option<TrackRow> {

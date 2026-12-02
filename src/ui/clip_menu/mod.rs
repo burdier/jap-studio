@@ -41,6 +41,7 @@ pub(super) enum ClipAction {
     Gain(Option<f32>),
     Move(isize),
     ExtractFromGroup,
+    SeparateToNewTrack,
     RouteMidi(Option<elevate::musical::track::TrackId>),
     Delete,
     Page(MenuPage),
