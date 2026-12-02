@@ -479,6 +479,12 @@ impl DawApp {
             }
             to_publish.push(input);
         }
+        let capture_unrouted = self.should_capture_unrouted_notes();
+        if capture_unrouted {
+            for input in &to_publish {
+                self.record_unrouted_midi(input.message);
+            }
+        }
         let was_full = self.midi_server.capacity_exceeded();
         let routed = self.midi_server.publish_inputs(to_publish);
         self.dispatch_routed_midi(routed);
@@ -880,11 +886,20 @@ impl DawApp {
                                             }
                                         }
                                     } else if let Some((gain, pan, fx)) = mix {
-                                        if matches!(
-                                            synth.note_on(note, velocity, gain, utility, pan, fx),
-                                            Ok(true)
-                                        ) {
-                                            self.record_instrument_midi(id, message);
+                                        match synth.note_on(note, velocity, gain, utility, pan, fx)
+                                        {
+                                            Ok(true) => {
+                                                self.clear_audio_output_error();
+                                                self.record_instrument_midi(id, message);
+                                            }
+                                            Ok(false) => {}
+                                            Err(error) => {
+                                                self.report_audio_output_error(format!(
+                                                    "Hay Synth: {error}"
+                                                ));
+                                                self.audio_feedback.insert_silent_note(id, note);
+                                                self.record_instrument_midi(id, message);
+                                            }
                                         }
                                     }
                                 }
@@ -963,17 +978,29 @@ impl DawApp {
     }
     /// Teclas del controlador para cualquier ventana. `true` si la tecla se consumió.
     pub(super) fn controller_key_down(&mut self, key: &str, repeat: bool) -> bool {
+        let prev_oct = self.controller.octave();
+        let prev_vel = self.controller.velocity();
+        let prev_enabled = self.controller.enabled();
         let Some(messages) = self.controller.key_down(key, repeat) else {
             return false;
         };
+        let status_before = self.status_message.clone();
         self.apply_midi(messages);
-        self.status_message = self.controller_status();
+        if self.status_message == status_before
+            && (self.controller.octave() != prev_oct
+                || self.controller.velocity() != prev_vel
+                || self.controller.enabled() != prev_enabled)
+        {
+            self.status_message = self.controller_status();
+        }
         true
     }
     pub(super) fn toggle_controller(&mut self) {
         let messages = self.controller.set_enabled(!self.controller.enabled());
         self.apply_midi(messages);
-        self.status_message = self.controller_status();
+        if self.audio_feedback.output_error.is_none() {
+            self.status_message = self.controller_status();
+        }
     }
     fn note_on_velocity(&mut self, note: u8, velocity: u8) {
         if self.vst_selected() {
@@ -993,10 +1020,11 @@ impl DawApp {
     }
     fn piano_note_on(&mut self, note: u8, velocity: u8) {
         self.publish_track_fx();
-        if note > 127 || self.instrument.held(note) {
+        let id = self.instrument.id();
+        if note > 127 || self.instrument.held(note) || self.audio_feedback.has_silent_note(id, note)
+        {
             return;
         }
-        let id = self.instrument.id();
         if self
             .player
             .as_ref()
@@ -1026,6 +1054,9 @@ impl DawApp {
             .note_on(note, velocity, self.piano_gain(), self.utility.clone())
         {
             Ok(true) => {
+                if self.instrument.is_running() {
+                    self.clear_audio_output_error();
+                }
                 self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 self.status_message = format!(
                     "Note On {} · {}",
@@ -1035,15 +1066,18 @@ impl DawApp {
             }
             Ok(false) => {}
             Err(error) => {
-                self.status_message = format!(
-                    "No se pudo iniciar {}: {error}",
+                self.report_audio_output_error(format!(
+                    "{}: {error}",
                     self.instrument.active_name()
-                );
+                ));
+                self.audio_feedback.insert_silent_note(id, note);
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             }
         }
     }
     pub(super) fn note_off(&mut self, note: u8) {
-        if self.vst.held.contains(&note) {
+        if self.vst.held.contains(&note) || self.audio_feedback.take_silent_note(self.vst.id, note)
+        {
             self.vst_midi_to(self.vst.id, MidiMessage::NoteOff { note });
             return;
         }
@@ -1055,12 +1089,20 @@ impl DawApp {
                 return;
             }
         }
-        if self.sampler.held(note) {
+        if self.sampler.held(note)
+            || self
+                .audio_feedback
+                .take_silent_note(self.active_sampler_id, note)
+        {
             self.sampler.note_off(note);
             self.record_instrument_midi(self.active_sampler_id, MidiMessage::NoteOff { note });
             return;
         }
-        if self.synth.held(note) {
+        if self.synth.held(note)
+            || self
+                .audio_feedback
+                .take_silent_note(self.active_synth_id, note)
+        {
             self.synth_midi(MidiMessage::NoteOff { note });
             return;
         }
@@ -1077,18 +1119,21 @@ impl DawApp {
         } else {
             self.instrument.note_off(note)
         };
-        if !released {
+        let silent_released = self.audio_feedback.take_silent_note(id, note);
+        if !released && !silent_released {
             return;
         }
         if shared && let Some(player) = &self.player {
             player.send_live_midi(id, MidiMessage::NoteOff { note });
         }
         self.record_instrument_midi(id, MidiMessage::NoteOff { note });
-        self.status_message = format!(
-            "Note Off {} · {}",
-            note_name(note),
-            self.instrument.active_name()
-        );
+        if released && self.audio_feedback.output_error.is_none() {
+            self.status_message = format!(
+                "Note Off {} · {}",
+                note_name(note),
+                self.instrument.active_name()
+            );
+        }
     }
     pub(super) fn release_mouse_note(&mut self) {
         if let Some(note) = self.vst.mouse.take() {
@@ -1177,61 +1222,7 @@ impl DawApp {
         }
     }
     pub(in crate::ui) fn record_instrument_midi(&mut self, id: InstrumentId, message: MidiMessage) {
-        let now = self.now_ns();
-        let bpm = self.timeline.tempo.bpm();
-        let note_on = matches!(message, MidiMessage::NoteOn { velocity, .. } if velocity > 0);
-        let anchor = self
-            .player
-            .as_ref()
-            .filter(|player| note_on && !player.is_counting_in())
-            .map(|player| {
-                let lag = (self.session_epoch.elapsed().as_nanos() as u64).saturating_sub(now);
-                (player.beat() - lag as f64 / 1_000_000_000.0 * (bpm / 60.0)).max(0.0)
-            })
-            .or_else(|| {
-                note_on
-                    .then(|| self.file_playback.as_ref().map(|pending| pending.beat))
-                    .flatten()
-            });
-        let capture = if self.midi_capture.is_recording() {
-            &mut self.midi_capture
-        } else {
-            let track = self
-                .tracks
-                .iter()
-                .find(|track| track.instrument == Some(id));
-            let source = (id, track.map(|track| track.id));
-            if !self.midi_capture_is_mpc && self.midi_capture_source == Some(source) {
-                &mut self.midi_capture
-            } else if note_on {
-                self.midi_capture_is_mpc = false;
-                let next = self.other_midi_captures.remove(&source).unwrap_or_default();
-                let previous = std::mem::replace(&mut self.midi_capture, next);
-                if let Some(previous_source) = self.midi_capture_source.replace(source) {
-                    self.other_midi_captures.insert(previous_source, previous);
-                }
-                &mut self.midi_capture
-            } else if matches!(
-                message,
-                MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
-            ) {
-                if self.midi_capture_source.is_none() && !self.midi_capture_is_mpc {
-                    self.midi_capture_source = Some(source);
-                    &mut self.midi_capture
-                } else {
-                    self.other_midi_captures.entry(source).or_default()
-                }
-            } else {
-                let Some(capture) = self.other_midi_captures.get_mut(&source) else {
-                    return;
-                };
-                capture
-            }
-        };
-        if let Some(beat) = anchor {
-            capture.set_transport_anchor(beat, now, bpm);
-        }
-        capture.record(message, now, bpm);
+        self.record_midi_to_source(id, None, message);
     }
 
     pub(in crate::ui) fn record_mpc_midi(&mut self, message: MidiMessage) {
@@ -1285,9 +1276,9 @@ impl DawApp {
             return;
         };
         let target = if let Some(track_id) = track_id {
-            self.tracks
-                .iter()
-                .position(|track| track.id == track_id && track.instrument == Some(id))
+            self.tracks.iter().position(|track| {
+                track.id == track_id && (track.instrument == Some(id) || track.instrument.is_none())
+            })
         } else {
             self.tracks
                 .iter()
@@ -1775,6 +1766,7 @@ impl DawApp {
         }
         self.controller.release_all();
         self.midi_server.release_all();
+        self.audio_feedback.clear_silent_notes();
         self.stop_audio();
         self.stop_pattern();
         self.stop_instrument();

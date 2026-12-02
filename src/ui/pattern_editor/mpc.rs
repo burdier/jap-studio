@@ -244,9 +244,12 @@ impl DawApp {
                 bpm,
                 self.drum_note_repeat.clone(),
             ) {
-                Ok(audition) => self.drum_audition = Some(audition),
+                Ok(audition) => {
+                    self.clear_audio_output_error();
+                    self.drum_audition = Some(audition);
+                }
                 Err(error) => {
-                    self.status_message = error;
+                    self.report_audio_output_error(error);
                     return false;
                 }
             }
