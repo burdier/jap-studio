@@ -462,15 +462,28 @@ impl DesignSystem {
 
     /// Superficie continua del chasis base sobre la que emergen paneles y controles.
     pub(in crate::ui) fn gutter_color(&self) -> u32 {
-        self.bg
+        if self.is_dark() {
+            blend_color(self.bg, self.panel_dark, 68)
+        } else {
+            blend_color(self.bg, self.panel_dark, 45)
+        }
     }
 
-    /// Contorno ultrasutil de separación (sin bordes duros tipo GTK/Ardour).
+    /// Borde arquitectónico visible para delimitar módulos y ventanas acopladas.
+    pub(in crate::ui) fn module_border(&self) -> u32 {
+        if self.is_dark() {
+            blend_color(self.border, self.text, 18)
+        } else {
+            blend_color(self.border, self.text, 20)
+        }
+    }
+
+    /// Contorno sutil de separación interna para subpaneles y tarjetas.
     pub(in crate::ui) fn frame_border(&self) -> u32 {
         if self.is_dark() {
-            blend_color(self.panel, self.border, 45)
+            blend_color(self.panel, self.border, 72)
         } else {
-            blend_color(self.panel, self.border, 38)
+            blend_color(self.panel, self.border, 62)
         }
     }
 

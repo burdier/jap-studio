@@ -131,13 +131,15 @@ impl DawApp {
             .filter_map(|(track, source)| {
                 let mut view =
                     source.and_then(|i| self.track_presentation.get(&self.tracks[i].id).copied());
-                // Compactar al agrupar o insertar dentro de un grupo. Las copias
-                // conservan la presentación de su origen, incluida la altura elegida.
-                let enters_group = track.parent.is_some()
-                    && source.is_none_or(|i| {
-                        self.tracks[i].id == track.id && self.tracks[i].parent != track.parent
-                    });
-                if enters_group {
+                // Compactar solo al entrar a un grupo carpeta; Tejer conserva la altura de cada pista.
+                let enters_folder_group = track.parent.is_some_and(|parent| {
+                    tracks
+                        .iter()
+                        .any(|group| group.id == parent && group.hilo.is_none())
+                }) && source.is_none_or(|i| {
+                    self.tracks[i].id == track.id && self.tracks[i].parent != track.parent
+                });
+                if enters_folder_group {
                     view.get_or_insert_with(Default::default).height =
                         Some(super::track_layout::COMPACT_TRACK_HEIGHT);
                 }

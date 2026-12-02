@@ -99,31 +99,37 @@ impl DawApp {
                 self.request_fx_action(target, command);
                 return Ok(());
             }
-            "fx.serial" | "fx.parallel" => {
+            "fx.container" | "fx.serial" | "fx.parallel" => {
                 let chain = self.fx_chain(target.track).ok_or("La pista ya no existe")?;
                 if target.node.is_some_and(|id| chain.find(id).is_none()) {
                     return Err("El destino ya no existe".into());
                 }
-                let kind = if command == "fx.serial" {
-                    FxKind::SerialChain {
-                        children: Vec::new(),
-                    }
-                } else {
+                let parallel = command == "fx.parallel";
+                let kind = if parallel {
                     FxKind::ParallelChain {
                         branches: Vec::new(),
                     }
+                } else {
+                    FxKind::SerialChain {
+                        children: Vec::new(),
+                    }
                 };
-                FxEdit::Insert(
-                    FxNode::new(
-                        if command == "fx.serial" {
-                            "Serie"
-                        } else {
-                            "Paralelo"
-                        },
-                        kind,
-                    ),
-                    chain.insertion_after(target.node),
-                )
+                let name = match command {
+                    "fx.parallel" => "Paralelo",
+                    "fx.serial" => "Serie",
+                    _ => "Contenedor",
+                };
+                FxEdit::Insert(FxNode::new(name, kind), chain.insertion_after(target.node))
+            }
+            "fx.mode.toggle" | "fx.mode.serial" | "fx.mode.parallel" => {
+                let id = selected()?;
+                let node = self.fx_node(target).ok_or("El contenedor ya no existe")?;
+                let next_parallel = match command {
+                    "fx.mode.serial" => false,
+                    "fx.mode.parallel" => true,
+                    _ => !matches!(node.kind, FxKind::ParallelChain { .. }),
+                };
+                FxEdit::SetParallel(id, next_parallel)
             }
             "fx.rename" => {
                 FxEdit::Rename(selected()?, parts.get(1).ok_or("Falta el nombre")?.clone())

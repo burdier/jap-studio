@@ -31,7 +31,7 @@ impl From<&DesignSystem> for TreeStyle {
     fn from(ds: &DesignSystem) -> Self {
         Self {
             panel: ds.panel_dark,
-            border: ds.border,
+            border: ds.module_border(),
             text: ds.text,
             muted: ds.muted,
             accent: ds.accent,

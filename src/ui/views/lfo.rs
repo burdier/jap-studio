@@ -11,95 +11,12 @@ use crate::ui::{
     },
 };
 use elevate::musical::modulation::{LfoDivision, LfoPolarity, LfoRate, LfoShape, LfoSpec};
-use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
 use std::rc::Rc;
 
 const MAP_AMBER: u32 = 0xf59e0b;
 
 impl DawApp {
-    /// Barra compacta siempre visible en Track FX para abrir/alternar **Hay LFO** en 1 clic.
-    pub(super) fn render_lfo_toggle_bar(&self, cx: &mut Context<Self>) -> Div {
-        let ds = &self.ds;
-        let open = self.lfo_ui.open;
-        let armed = self.lfo_map_armed();
-        let total_lfos = self.timeline.modulation.lfos.len();
-        let track_routes = self
-            .tracks
-            .get(self.cursor_row)
-            .map(|t| self.track_lfo_count(t.id))
-            .unwrap_or(0);
-        let accent = if armed { MAP_AMBER } else { ds.cyan };
-        let badge = if armed {
-            self.tr("lfo.map_armed_short").to_string()
-        } else if track_routes > 0 {
-            format!("{track_routes}·ON")
-        } else if total_lfos > 0 {
-            format!("{total_lfos}")
-        } else {
-            "+".to_string()
-        };
-
-        div()
-            .px_2()
-            .py(px(4.0))
-            .border_t_1()
-            .border_color(rgb(ds.frame_border()))
-            .bg(rgb(ds.panel_dark))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_1()
-            .child(
-                flat_control(ds, open || armed, accent)
-                    .id("fx-lfo-toggle")
-                    .flex_1()
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(led_dot(
-                                if track_routes > 0 || armed {
-                                    accent
-                                } else {
-                                    ds.muted
-                                },
-                                6.0,
-                                track_routes > 0 || open || armed,
-                            ))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(if open || armed { accent } else { ds.text }))
-                                    .child(self.tr("lfo.title")),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_family("monospace")
-                            .text_color(rgb(if track_routes > 0 || armed {
-                                accent
-                            } else {
-                                ds.muted
-                            }))
-                            .child(badge),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.toggle_lfo_panel();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-    }
-
     /// Panel visual principal **Hay LFO** (estilo Ableton Live LFO).
     pub(super) fn render_lfo_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;

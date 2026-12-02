@@ -22,10 +22,18 @@ use std::rc::Rc;
 impl DawApp {
     pub(super) fn cabinet_panel(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         let target = self.fx.current?;
-        let id = target.node?;
-        if self.tracks.get(self.cursor_row)?.id != target.track {
+        if self.active_fx_track_id() != Some(target.track) {
             return None;
         }
+        self.cabinet_panel_for(target, cx)
+    }
+
+    pub(super) fn cabinet_panel_for(
+        &self,
+        target: FxTarget,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Div> {
+        let id = target.node?;
         let node = self.fx_node(target)?;
         let FxKind::Effect {
             plugin_id: TrackDevice::Hay { catalog_id },

@@ -40,10 +40,12 @@ impl TrackLayout {
     ) -> Self {
         let mut layout = Self::default();
         for (track, data) in tracks.iter().enumerate() {
-            if data
-                .parent
-                .is_some_and(|id| presentation.get(&id).is_some_and(|p| p.collapsed))
-            {
+            if data.parent.is_some_and(|id| {
+                tracks
+                    .iter()
+                    .any(|group| group.id == id && group.hilo.is_none())
+                    && presentation.get(&id).is_some_and(|p| p.collapsed)
+            }) {
                 continue;
             }
             let height = presentation

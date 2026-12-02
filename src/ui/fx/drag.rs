@@ -7,7 +7,7 @@ use elevate::musical::{
 };
 use gpui::{Context, Div, IntoElement, Render, Stateful, Window, div, prelude::*, px, rgb};
 #[derive(Clone)]
-pub(super) struct FxDrag {
+pub(in crate::ui) struct FxDrag {
     pub track: TrackId,
     pub node: FxId,
     pub label: String,

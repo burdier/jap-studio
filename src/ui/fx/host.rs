@@ -1,5 +1,5 @@
 //! Conecta eventos del TreeView con catálogo, comandos y pista por identidad estable.
-use super::{FxEvent, FxTarget, FxTree, HiloBranchView};
+use super::{FxEvent, FxTarget, FxTree};
 use crate::ui::{CenterView, DawApp, components::tree::TreeStyle};
 use elevate::musical::{fx::FxEdit, track::TrackId};
 use gpui::{AppContext, Context, Entity, Subscription, Window};
@@ -14,13 +14,15 @@ pub(in crate::ui) struct FxDock {
     pub current: Option<FxTarget>,
     pub master_focus: bool,
     pub editor_track: Option<TrackId>,
+    pub rack_tree_mode: bool,
+    pub rack_container: Option<(TrackId, elevate::musical::fx::FxId)>,
     pub tejer: Option<FxTarget>,
     pub tejer_width: Option<f32>,
     pub cut_draft: Option<(elevate::musical::fx::FxId, u16)>,
     pub menu: Option<super::menu::FxMenu>,
     pending: Option<(FxTarget, &'static str)>,
     pub form_target: Option<FxTarget>,
-    select_request: Option<FxTarget>,
+    pub select_request: Option<FxTarget>,
     instrument_select_request: Option<TrackId>,
     _subscription: Subscription,
 }
@@ -32,16 +34,10 @@ impl FxDock {
                 FxEvent::Focused => {
                     this.sync_midi_focus();
                 }
-                FxEvent::Close => this.fx.width = 0.0,
+                FxEvent::Close => this.close_fx_dock(),
                 FxEvent::Selection(target) => {
                     this.fx.current = Some(*target);
                     this.workspace_focus.active = crate::ui::workspace_focus::Panel::Fx;
-                }
-                FxEvent::Reveal(target) => this.fx.select_request = Some(*target),
-                FxEvent::Action(target, command @ ("fx.serial" | "fx.parallel")) => {
-                    if let Err(error) = this.execute_fx_at(*target, command) {
-                        this.status_message = error;
-                    }
                 }
                 FxEvent::Instrument(track) => this.open_track_instrument(*track),
                 FxEvent::Add(target) => this.open_fx_palette(*target),
@@ -58,21 +54,6 @@ impl FxDock {
                         selected: 0,
                     })
                 }
-                FxEvent::BranchSelect(id) => {
-                    if let Some(index) = this.tracks.iter().position(|track| track.id == *id) {
-                        this.select_track(index, false, false);
-                    }
-                }
-                FxEvent::BranchMute(id) => {
-                    if let Some(index) = this.tracks.iter().position(|track| track.id == *id) {
-                        this.toggle_track_mute(index);
-                    }
-                }
-                FxEvent::BranchLevel(id, delta) => {
-                    if let Some(index) = this.tracks.iter().position(|track| track.id == *id) {
-                        this.set_track_level(index, this.track_levels[index] + delta);
-                    }
-                }
             }
             cx.notify();
         });
@@ -86,6 +67,8 @@ impl FxDock {
             current: None,
             master_focus: false,
             editor_track: None,
+            rack_tree_mode: false,
+            rack_container: None,
             tejer: None,
             tejer_width: None,
             cut_draft: None,
@@ -99,6 +82,26 @@ impl FxDock {
     }
 }
 impl DawApp {
+    pub(in crate::ui) fn editor_instrument_track(
+        &self,
+    ) -> Option<(usize, &elevate::musical::track::Track)> {
+        let id = self.fx.editor_track?;
+        self.tracks
+            .iter()
+            .enumerate()
+            .find(|(_, track)| track.id == id && track.instrument.is_some())
+    }
+    pub(in crate::ui) fn active_panel_instrument(
+        &self,
+    ) -> Option<elevate::musical::model::InstrumentId> {
+        self.editor_instrument_track()
+            .and_then(|(_, track)| track.instrument)
+            .or_else(|| {
+                self.tracks
+                    .get(self.cursor_row)
+                    .and_then(|track| track.instrument)
+            })
+    }
     pub(in crate::ui) fn open_selected_instrument(&mut self) {
         if let Some(track) = self
             .tracks
@@ -112,6 +115,13 @@ impl DawApp {
         }
     }
     pub(in crate::ui) fn open_track_instrument(&mut self, track: TrackId) {
+        self.open_track_instrument_with_selection(track, true);
+    }
+    /// Abre el panel del instrumento de `track` sin pisar la pista seleccionada actual.
+    pub(in crate::ui) fn open_track_instrument_panel(&mut self, track: TrackId) {
+        self.open_track_instrument_with_selection(track, false);
+    }
+    fn open_track_instrument_with_selection(&mut self, track: TrackId, select_track: bool) {
         let Some(index) = self
             .tracks
             .iter()
@@ -121,8 +131,13 @@ impl DawApp {
         };
         self.fx.tejer = None;
         self.fx.cut_draft = None;
-        self.select_track(index, false, false);
-        if self.vst_selected() {
+        if select_track {
+            self.select_track(index, false, false);
+        }
+        if self.tracks[index]
+            .instrument
+            .is_some_and(|id| self.is_vst_id(id))
+        {
             if let Some(id) = self.tracks[index].instrument {
                 self.activate_vst(id);
             }
@@ -132,11 +147,47 @@ impl DawApp {
             return;
         }
         self.fx.editor_track = Some(track);
+        self.workspace_focus.bottom_tab = crate::ui::workspace_focus::BottomTab::Instrument;
         self.workspace_focus.active = crate::ui::workspace_focus::Panel::Instrument;
-        self.focus_midi_instrument();
+        if self.center_view == CenterView::Mixer {
+            self.set_center_view(CenterView::Arrangement);
+        }
+        if select_track {
+            self.focus_midi_instrument();
+        }
         self.fx.instrument_select_request = Some(track);
-        self.show_fx();
         self.fx.focus_request = false;
+    }
+    pub(in crate::ui) fn close_fx_dock(&mut self) {
+        self.fx.width = 0.0;
+        self.sync_bottom_tab_after_close();
+    }
+    pub(in crate::ui) fn sync_bottom_tab_after_close(&mut self) {
+        use crate::ui::workspace_focus::BottomTab;
+        let instrument_open = self.editor_instrument_track().is_some();
+        let piano_roll_open = self.piano_roll.open && self.timeline.midi_clip.is_some();
+        let fx_open = self.fx.width > 0.0
+            && !self.is_module_detached(crate::ui::detached::DetachedModuleKind::Fx);
+        let mixer_open = self.center_view == CenterView::Mixer
+            && !self.is_module_detached(crate::ui::detached::DetachedModuleKind::Mixer);
+        let current_valid = match self.workspace_focus.bottom_tab {
+            BottomTab::Mixer => mixer_open,
+            BottomTab::Instrument => instrument_open,
+            BottomTab::PianoRoll => piano_roll_open,
+            BottomTab::Fx => fx_open,
+        };
+        if current_valid {
+            return;
+        }
+        if fx_open {
+            self.workspace_focus.bottom_tab = BottomTab::Fx;
+        } else if piano_roll_open {
+            self.workspace_focus.bottom_tab = BottomTab::PianoRoll;
+        } else if instrument_open {
+            self.workspace_focus.bottom_tab = BottomTab::Instrument;
+        } else if mixer_open {
+            self.workspace_focus.bottom_tab = BottomTab::Mixer;
+        }
     }
     pub(in crate::ui) fn resize_fx(&mut self, width: f32) {
         let width = width.clamp(0.0, 600.0);
@@ -144,12 +195,19 @@ impl DawApp {
             self.fx.last_width = width;
         }
         self.fx.width = if width < 40.0 { 0.0 } else { width };
+        if self.fx.width == 0.0 {
+            self.sync_bottom_tab_after_close();
+        }
     }
     pub(in crate::ui) fn show_fx(&mut self) {
         if self.workspace_focus.expanded != Some(crate::ui::workspace_focus::Panel::Fx) {
             self.workspace_focus.expanded = None;
         }
-        self.set_center_view(CenterView::Arrangement);
+        if self.center_view == CenterView::Mixer {
+            self.set_center_view(CenterView::Arrangement);
+        }
+        self.workspace_focus.bottom_tab = crate::ui::workspace_focus::BottomTab::Fx;
+        self.workspace_focus.active = crate::ui::workspace_focus::Panel::Fx;
         self.fx.focus_request = true;
         if self.fx.width == 0.0 {
             self.fx.width = self.fx.last_width;
@@ -265,22 +323,6 @@ impl DawApp {
             self.fx.track_ids = self.tracks.iter().map(|track| track.id).collect();
         }
         let track = self.tracks.get(self.cursor_row);
-        let hilo_branches: Vec<_> = track
-            .filter(|track| track.hilo.is_some())
-            .map(|group| {
-                self.tracks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, child)| child.parent == Some(group.id))
-                    .map(|(index, child)| HiloBranchView {
-                        id: child.id,
-                        name: child.name.to_string(),
-                        level: self.track_levels.get(index).copied().unwrap_or(75),
-                        muted: child.muted,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
         let select = self.fx.select_request.take();
         let instrument_select = self.fx.instrument_select_request.take();
         self.fx.view.update(cx, |tree, cx| {
@@ -304,10 +346,6 @@ impl DawApp {
                     "",
                     cx,
                 );
-                if !tree.hilo_branches.is_empty() {
-                    tree.hilo_branches.clear();
-                    cx.notify();
-                }
             } else if let Some(track) = track {
                 let instrument_name = match track.instrument {
                     Some(id) if self.is_vst_id(id) => self.vst_name(id),
@@ -323,13 +361,8 @@ impl DawApp {
                     instrument_name,
                     cx,
                 );
-                if tree.hilo_branches != hilo_branches {
-                    tree.hilo_branches = hilo_branches;
-                    cx.notify();
-                }
             } else if tree.track.take().is_some() {
                 tree.rows.clear();
-                tree.hilo_branches.clear();
                 cx.notify();
             }
             if let Some(id) = instrument_select {
@@ -390,6 +423,7 @@ impl DawApp {
                 | FxEdit::Remove(_)
                 | FxEdit::BranchLevel(..)
                 | FxEdit::BranchSolo(..)
+                | FxEdit::SetParallel(..)
                 | FxEdit::Cabinet(..)
                 | FxEdit::Sidechain(..)
         );
@@ -504,5 +538,17 @@ impl DawApp {
     }
     pub(in crate::ui) fn request_fx_action(&mut self, target: FxTarget, command: &'static str) {
         self.fx.pending = Some((target, command));
+    }
+
+    pub(in crate::ui) fn open_fx_menu(
+        &mut self,
+        target: FxTarget,
+        position: gpui::Point<gpui::Pixels>,
+    ) {
+        self.fx.menu = Some(super::menu::FxMenu {
+            target,
+            position,
+            selected: 0,
+        });
     }
 }

@@ -184,6 +184,19 @@ impl Piano {
         self.held.remove(&note)
     }
 
+    /// Libera el stream autónomo conservando `held` para transferir notas vivas a Play sin cortarlas.
+    pub fn handoff_held_notes(&mut self) -> Vec<u8> {
+        if matches!(self.loading.pending, Some(PendingPlayback::Notes { .. })) {
+            self.loading.pending = None;
+        }
+        if self.held.is_empty() {
+            return Vec::new();
+        }
+        let notes: Vec<u8> = self.held.iter().copied().collect();
+        self.player = None;
+        notes
+    }
+
     pub fn set_mouse_note(&mut self, note: Option<u8>) {
         self.mouse = note;
     }

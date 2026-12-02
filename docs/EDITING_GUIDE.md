@@ -95,7 +95,8 @@ Tejer EQ por bandas: `musical/fx/bands.rs` valida los cruces, `audio/effects/cro
 | Motor SoundFont C aislado (`libfluidsynth` vía `dlopen` + respaldo `RustySynth`) | `src/audio/piano/fluidsynth.rs` | `audio/piano/render.rs`, `instruments/piano.rs` |
 | Componente `MidiClip` y captura/grabación MIDI | `src/musical/clip.rs` | `ui/audio_actions.rs`, `ui/timeline/waveform.rs` |
 | Materialize MIDI y selección múltiple por identidad | `src/musical/materialize.rs` | `ui/timeline/materialize.rs`, `tests/materialize.rs`, `ui/clip_menu/` |
-| Editar clips MIDI en grupo | `src/ui/timeline/midi_edit.rs` | `clip_actions.rs`, `views/arrangement.rs`, `timeline/interaction.rs`. Selección por ClipId, arrastre, portapapeles y undo compartido con las ediciones básicas del Piano Roll |
+| Undo / Redo global Loro (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`) | `src/ui/history.rs` | `ui/{input,clip_actions,detached,render}.rs`, `ui/piano_roll/keyboard.rs`, `ui/fx/input.rs`, `instruments/piano/persistence.rs`: temporizador de settle event-driven, gestos continuos unificados, sincronización en vivo de pistas/clips/FX/LFO/MIDI Learn/Master Utility/Drums/instrumentos/componentes Lua y soporte en ventanas separadas |
+| Editar clips MIDI en grupo | `src/ui/timeline/midi_edit.rs` | `clip_actions.rs`, `views/arrangement.rs`, `timeline/interaction.rs`. Selección por ClipId, arrastre y portapapeles integrados con el Undo global Loro (`src/ui/history.rs`) |
 | Rango del teclado (C3–B5) | `src/instruments/piano.rs` | `musical/keyboard.rs` |
 | Geometría y etiquetas de octava | `src/musical/keyboard.rs` | `ui/components/keyboard.rs` |
 | Teclado MIDI reutilizable (UI) | `src/ui/components/keyboard.rs` | `views/instrument.rs` |
@@ -262,6 +263,9 @@ fuera del callback de `playback.rs`.
 ## Comandos (desde la raíz)
 
 ```bash
+# Salud del repo (< 1 s): fronteras arquitectónicas, presupuestos por capa y paridad i18n
+bash scripts/repo-health.sh --changed
+
 # Formato y verificación completa del incremento
 distrobox enter gpui-dev -- bash scripts/check.sh
 
@@ -304,5 +308,5 @@ Backend PipeWire: instalar `pipewire-devel clang-devel` en gpui-dev; `cargo run 
 
 Para la acción `track.tuner`, consulta `src/ui/vst/effects.rs` (monitor local de la pista del cursor), `src/audio/vst3/buffers.rs` (entrada mono) y `src/audio/vst3/editor/session.rs` (publicación de la frecuencia del VST3) y `src/ui/views/chrome.rs` (lectura integrada y toggle). El corte de audio en Arrangement entra por `src/ui/clip_actions.rs`; las curvas de cruce compartidas por las dos mitades viven en `src/audio/crossfade.rs`.
 
-La vista Ruta de Track FX vive en `src/ui/fx/route.rs`. Lee el árbol de la pista y usa los mismos eventos del panel para añadir, seleccionar y editar nodos.
-El nivel posterior a los FX y el solo de cada rama se guardan por ID. `musical/fx` define la ganancia compartida por `devices/fx_gain.rs` y `audio/effects/plan.rs`.
+El rack horizontal inferior de FX vive en `src/ui/views/fx_rack.rs`: cada contenedor es su propio árbol editable en línea y alterna directamente entre `Serie` y `Paralelo` mediante `FxEdit::SetParallel` (`src/musical/fx/edit.rs`).
+El nivel posterior a los FX y el solo de cada elemento dentro de un contenedor paralelo se guardan por ID. `musical/fx` define la ganancia compartida por `devices/fx_gain.rs` y `audio/effects/plan.rs`.

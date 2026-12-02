@@ -76,6 +76,10 @@ impl DawApp {
             self.import_hydrogen(path.clone(), None, cx);
             return;
         }
+        let drop_beat = self.timeline.beat_at_position(
+            window.mouse_position(),
+            super::timeline::TimelineArea::Lanes,
+        );
         let track = header.or_else(|| {
             self.timeline.place_cursor(
                 window.mouse_position(),
@@ -86,6 +90,15 @@ impl DawApp {
         });
         if let Some(track) = track {
             self.import_audio(path.clone(), track, self.timeline.edit_beat(), cx);
+        } else if let Some(beat) = drop_beat {
+            if EntryKind::for_file(path) == EntryKind::Audio {
+                self.import_audio_stack(std::slice::from_ref(path), None, beat, cx);
+            } else {
+                self.insert_audio_track_at_end();
+                if let Some(target) = self.tracks.len().checked_sub(1) {
+                    self.import_audio(path.clone(), target, beat, cx);
+                }
+            }
         }
         cx.notify();
     }
@@ -147,7 +160,14 @@ impl DawApp {
                 .iter()
                 .position(|track| track.id == id)
                 .ok_or("La pista de destino fue eliminada")?;
-            let group = self.tracks[index].parent.unwrap_or(id);
+            let group = self.tracks[index]
+                .parent
+                .filter(|parent| {
+                    self.tracks
+                        .iter()
+                        .any(|track| track.id == *parent && track.hilo.is_none())
+                })
+                .unwrap_or(id);
             index
                 + 1
                 + self.tracks[index + 1..]

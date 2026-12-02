@@ -10,6 +10,7 @@ mod convolver;
 mod empty_arrangement;
 mod export_dialog;
 mod fx_analyzers;
+mod fx_rack;
 mod general_note;
 mod icon_picker;
 mod icon_picker_browser;
@@ -71,8 +72,10 @@ impl DawApp {
             }
             CenterView::Session => self.render_drum_workspace(cx).into_any_element(),
         };
-        let explorer_open = self.explorer_visible();
-        let fx_open = self.fx.width > 0.0;
+        let explorer_open = self.explorer.width > 0.0
+            || self.is_module_detached(super::detached::DetachedModuleKind::Explorer);
+        let fx_open =
+            self.fx.width > 0.0 || self.is_module_detached(super::detached::DetachedModuleKind::Fx);
         let roll_open = self.piano_roll_window.is_some()
             || (self.piano_roll.open && self.timeline.midi_clip.is_some());
         let active_panel = self.workspace_focus.active.label(self.center_view);
@@ -339,9 +342,8 @@ impl DawApp {
                                 panel_toggle(
                                     "panel-flip-side",
                                     "⇄",
-                                    "Intercambiar lado izquierdo/derecho (Shift+clic: mover Explorador)",
+                                    "Intercambiar lado izquierdo/derecho de Drums o Explorador",
                                     self.workspace_presets.drum_on_right
-                                        || self.workspace_presets.fx_right
                                         || self.workspace_presets.explorer_right,
                                     ds.cyan,
                                 )
@@ -364,6 +366,16 @@ impl DawApp {
 
 impl DawApp {
     fn render_drum_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let arrangement = self.render_arrangement_workspace(cx);
+        if self.is_module_detached(super::detached::DetachedModuleKind::Drums) {
+            return div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .overflow_hidden()
+                .child(arrangement);
+        }
         let ratio = self.pattern_editor.workspace_ratio.unwrap_or(0.5);
         let on_right = self.workspace_presets.drum_on_right;
         let dragging = matches!(self.split_drag, Some(SplitDrag::DrumWorkspace { .. }));
@@ -390,7 +402,6 @@ impl DawApp {
                 cx.notify();
             }),
         );
-        let arrangement = self.render_arrangement_workspace(cx);
         let row = div().flex().flex_1().min_h_0().min_w_0().overflow_hidden();
         if on_right {
             row.child(arrangement).child(splitter).child(drums)

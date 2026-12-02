@@ -102,6 +102,7 @@ impl FxTree {
                 if let Some(node) = row.id.and_then(|id| chain.find(id)) {
                     row.name.clone_from(&node.name);
                     row.enabled = node.enabled;
+                    row.parallel = matches!(node.kind, FxKind::ParallelChain { .. });
                 } else if row.instrument {
                     row.name = instrument_name.into();
                 } else if row.id.is_none() {

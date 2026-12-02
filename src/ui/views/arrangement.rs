@@ -585,7 +585,11 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    if !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.platform
+                    if !over_clip_title
+                        && !event.modifiers.control
+                        && !event.modifiers.shift
+                        && !event.modifiers.alt
+                        && !event.modifiers.platform
                         && this.begin_clip_fade(event.position, event.click_count >= 2)
                     {
                         cx.stop_propagation();

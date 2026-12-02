@@ -164,12 +164,12 @@ impl Analyzers {
 }
 impl DawApp {
     pub(in crate::ui) fn poll_fx_analyzers(&mut self) {
-        let shown = self.fx.width > 0.
-            && self.center_view == CenterView::Arrangement
-            && matches!(
-                self.workspace_focus.expanded,
-                None | Some(crate::ui::workspace_focus::Panel::Fx)
-            );
+        let shown = self.is_module_detached(crate::ui::detached::DetachedModuleKind::Fx)
+            || (self.fx.width > 0.
+                && matches!(
+                    self.workspace_focus.expanded,
+                    None | Some(crate::ui::workspace_focus::Panel::Fx)
+                ));
         let mut active: Vec<_> = self
             .active_fx_track_id()
             .and_then(|id| self.fx_chain(id))

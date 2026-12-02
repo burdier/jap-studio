@@ -26,6 +26,7 @@ pub(in crate::ui) const SONG_BARS_PER_PAGE: i64 = 8;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum PatternOptions {
     Grid,
+    Kit,
 }
 
 #[derive(Clone, Copy)]
@@ -98,6 +99,10 @@ impl Default for PatternEditor {
 impl PatternEditor {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.offset_drag.is_some()
     }
 
     pub fn pattern(&self) -> &Pattern {

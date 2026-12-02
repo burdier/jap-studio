@@ -86,9 +86,36 @@ impl DawApp {
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(rgb(ds.muted))
-                            .child("VST3 · Bus Aux #2"),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                flat_control(ds, false, ds.cyan)
+                                    .id(("vst3-gui-open", id.0 as usize))
+                                    .px(px(7.))
+                                    .py(px(2.))
+                                    .text_xs()
+                                    .text_color(rgb(ds.cyan))
+                                    .child("Abrir GUI")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            if let Err(e) =
+                                                this.execute_fx_at(target, "fx.parameters")
+                                            {
+                                                this.status_message = e;
+                                            }
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(ds.muted))
+                                    .child("VST3 · Bus Aux #2"),
+                            ),
                     ),
             )
             .child(self.render_sidechain_bar(

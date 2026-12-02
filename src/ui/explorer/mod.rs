@@ -17,6 +17,8 @@ pub(super) enum ExplorerEvent {
     PreviewPhrase(PathBuf, u8, i32),
     LoadRoot(PathBuf, u8, i32),
     AddToHilo(PathBuf, u8, i32),
+    Detach,
+    Maximize,
     Close,
     Focused,
 }

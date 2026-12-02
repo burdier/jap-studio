@@ -25,6 +25,7 @@ pub(super) struct ExplorerDock {
     pub width: f32,
     last_width: f32,
     focus_request: Option<bool>,
+    maximize_request: bool,
     pending_import: Option<ImportRequest>,
     _subscription: Subscription,
 }
@@ -69,7 +70,23 @@ impl ExplorerDock {
                 ExplorerEvent::AddToHilo(path, root, cents) => {
                     this.add_sample_to_hilo(path.clone(), *root, *cents, cx);
                 }
-                ExplorerEvent::Close => this.hide_explorer(),
+                ExplorerEvent::Detach => {
+                    this.toggle_detached_module(super::detached::DetachedModuleKind::Explorer, cx);
+                }
+                ExplorerEvent::Maximize => {
+                    this.workspace_focus.active = Panel::Explorer;
+                    this.explorer.maximize_request = true;
+                }
+                ExplorerEvent::Close => {
+                    if this.is_module_detached(super::detached::DetachedModuleKind::Explorer) {
+                        this.toggle_detached_module(
+                            super::detached::DetachedModuleKind::Explorer,
+                            cx,
+                        );
+                    } else {
+                        this.hide_explorer();
+                    }
+                }
                 ExplorerEvent::Focused => {
                     this.workspace_focus.active = super::workspace_focus::Panel::Explorer;
                     this.release_explorer_keyboard();
@@ -82,6 +99,7 @@ impl ExplorerDock {
             width: 0.0,
             last_width: 270.0,
             focus_request: None,
+            maximize_request: false,
             pending_import: None,
             _subscription: subscription,
         }
@@ -90,7 +108,8 @@ impl ExplorerDock {
 
 impl DawApp {
     pub(super) fn explorer_visible(&self) -> bool {
-        self.explorer.width > 0.0
+        (self.explorer.width > 0.0
+            || self.is_module_detached(super::detached::DetachedModuleKind::Explorer))
             && self
                 .workspace_focus
                 .expanded
@@ -98,7 +117,7 @@ impl DawApp {
     }
 
     pub(super) fn toggle_explorer(&mut self) {
-        if self.explorer_visible() {
+        if self.explorer.width > 0.0 {
             self.hide_explorer();
             return;
         }
@@ -143,6 +162,9 @@ impl DawApp {
     }
 
     pub(super) fn sync_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.explorer.maximize_request) {
+            self.toggle_workspace_focus(window, cx);
+        }
         self.flush_file_import(cx);
         let style = ExplorerStyle::from(&self.ds);
         let audio = &self.settings.audio.saved;

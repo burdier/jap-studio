@@ -104,6 +104,7 @@ pub(in crate::ui) struct HeldPad {
     pub pad: usize,
     pub piece: InstrumentId,
     pub pitch: u8,
+    pub recovery_pitch: u8,
     pub velocity: u8,
     pub key: Option<&'static str>,
 }
@@ -303,13 +304,22 @@ impl DawApp {
                 self.pattern_editor.cursor_lane = lane;
             }
         }
-        let Some((_lane, piece, pitch, velocity)) =
+        let Some((lane, piece, pitch, velocity)) =
             self.pattern_editor.resolve_mpc_pad(pad, input_velocity)
         else {
             return;
         };
+        let recovery_pitch = if self.pattern_editor.mpc.sixteen_levels == SixteenLevelsMode::Pitch {
+            pitch
+        } else {
+            36u8.saturating_add(lane.min(91) as u8)
+        };
         self.pattern_editor.mpc.pad_flash[pad] = Some(Instant::now());
         let _ = self.trigger_drum_audition(piece, pitch, velocity);
+        self.record_mpc_midi(elevate::musical::midi::MidiMessage::NoteOn {
+            note: recovery_pitch,
+            velocity,
+        });
 
         if self.pattern_editor.mpc.overdub {
             self.overdub_mpc_hit(piece, pitch, velocity);
@@ -328,6 +338,7 @@ impl DawApp {
                 pad,
                 piece,
                 pitch,
+                recovery_pitch,
                 velocity,
                 key: from_key,
             });
@@ -337,6 +348,7 @@ impl DawApp {
                 pad,
                 piece,
                 pitch,
+                recovery_pitch,
                 velocity,
                 key: from_key,
             });
@@ -345,7 +357,11 @@ impl DawApp {
 
     pub(in crate::ui) fn mpc_pad_release(&mut self) {
         self.drum_note_repeat.stop();
-        self.pattern_editor.mpc.held = None;
+        if let Some(held) = self.pattern_editor.mpc.held.take() {
+            self.record_mpc_midi(elevate::musical::midi::MidiMessage::NoteOff {
+                note: held.recovery_pitch,
+            });
+        }
     }
 
     pub(in crate::ui) fn handle_mpc_key_down(&mut self, key: &str, is_repeat: bool) -> bool {
@@ -515,6 +531,10 @@ impl DawApp {
             self.pattern_editor.mpc.last_repeat_hits = hits;
             if let Some(held) = self.pattern_editor.mpc.held {
                 self.pattern_editor.mpc.pad_flash[held.pad] = Some(Instant::now());
+                self.record_mpc_midi(elevate::musical::midi::MidiMessage::NoteOn {
+                    note: held.recovery_pitch,
+                    velocity: held.velocity,
+                });
                 if self.pattern_editor.mpc.overdub {
                     self.overdub_mpc_hit(held.piece, held.pitch, held.velocity);
                 }

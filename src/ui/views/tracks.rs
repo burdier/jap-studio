@@ -359,7 +359,31 @@ impl DawApp {
         } else {
             base
         };
-        let stripe = if self.is_track_frozen(self.tracks[i].id) {
+        let hilo_parent = self.tracks[i].parent.filter(|parent| {
+            self.tracks
+                .iter()
+                .any(|group| group.id == *parent && group.hilo.is_some())
+        });
+        let folder_child = self.tracks[i].parent.is_some() && hilo_parent.is_none();
+        let hilo_active = if self.tracks[i].hilo.is_some() {
+            let group_id = self.tracks[i].id;
+            self.tracks
+                .iter()
+                .filter(|t| t.parent == Some(group_id))
+                .filter_map(|t| t.instrument)
+                .any(|id| {
+                    self.hilo_branch_pulse
+                        .get(&id)
+                        .is_some_and(|at| at.elapsed().as_millis() < 400)
+                })
+        } else {
+            hilo_parent.is_some()
+                && self.tracks[i]
+                    .instrument
+                    .and_then(|id| self.hilo_branch_pulse.get(&id))
+                    .is_some_and(|at| at.elapsed().as_millis() < 400)
+        };
+        let stripe = if self.is_track_frozen(self.tracks[i].id) || hilo_active {
             ds.cyan
         } else if selected || drag_glow {
             color
@@ -373,6 +397,7 @@ impl DawApp {
         } else {
             gpui::rgba(0x0f172a14)
         };
+        let mut_tall_z = height > self.track_height(i) + 2.0;
         let mut track_box = div()
             .relative()
             .w_full()
@@ -381,12 +406,11 @@ impl DawApp {
             .overflow_hidden()
             .flex()
             .flex_col()
-            .justify_between()
+            .when(!mut_tall_z, |header| header.justify_between())
+            .when(mut_tall_z, |header| header.gap(px(4.0)))
             .pl(px(10.0))
             .pr(px(13.0))
-            .when(self.tracks[i].parent.is_some(), |header| {
-                header.pl(px(18.0))
-            })
+            .when(folder_child, |header| header.pl(px(18.0)))
             .py(px(if height < 47.0 { 2.0 } else { 4.0 }))
             .bg(rgb(background))
             .border_b_1()
@@ -655,7 +679,7 @@ impl DawApp {
                     },
                 )
                 .when(
-                    track.kind == elevate::musical::track::TrackKind::Group,
+                    track.kind == elevate::musical::track::TrackKind::Group && track.hilo.is_none(),
                     |el| {
                         el.child(
                             div()
@@ -672,6 +696,97 @@ impl DawApp {
                                     cx.listener(move |this, _, window, cx| {
                                         this.toggle_track_fold(i);
                                         window.focus(&this.focus_handle, cx);
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
+                        )
+                    },
+                )
+                .when_some(
+                    track.hilo.map(|mode| (track.id, mode)),
+                    |el, (group_id, mode)| {
+                        let branches = self
+                            .tracks
+                            .iter()
+                            .filter(|t| t.parent == Some(group_id))
+                            .collect::<Vec<_>>();
+                        let total = branches.len();
+                        let active = branches.iter().filter_map(|t| t.instrument).any(|id| {
+                            self.hilo_branch_pulse
+                                .get(&id)
+                                .is_some_and(|at| at.elapsed().as_millis() < 400)
+                        });
+                        let mode_name = match mode {
+                            elevate::musical::track::HiloMode::Layer => "Hilo",
+                            elevate::musical::track::HiloMode::RoundRobin => "Tejer",
+                        };
+                        let pill_color = if active { ds.accent } else { ds.cyan };
+                        el.child(
+                            div()
+                                .px(px(4.0))
+                                .py(px(1.0))
+                                .rounded(px(ds.radius_sm))
+                                .bg(gpui::rgba(
+                                    (pill_color << 8) | if active { 0x44 } else { 0x20 },
+                                ))
+                                .border_1()
+                                .border_color(gpui::rgba(
+                                    (pill_color << 8) | if active { 0xaa } else { 0x60 },
+                                ))
+                                .text_size(px(9.0))
+                                .text_color(rgb(pill_color))
+                                .child(format!("🧵 {mode_name}·{total}")),
+                        )
+                    },
+                )
+                .when_some(
+                    track.parent.and_then(|parent| {
+                        self.tracks
+                            .iter()
+                            .enumerate()
+                            .find(|(_, g)| g.id == parent && g.hilo.is_some())
+                            .map(|(hilo_idx, g)| (hilo_idx, g.id))
+                    }),
+                    |el, (hilo_idx, hilo_id)| {
+                        let branches: Vec<_> = self
+                            .tracks
+                            .iter()
+                            .filter(|t| t.parent == Some(hilo_id) && t.instrument.is_some())
+                            .collect();
+                        let total = branches.len().max(1);
+                        let pos = branches
+                            .iter()
+                            .position(|t| t.id == track.id)
+                            .map(|idx| idx + 1);
+                        let active = track
+                            .instrument
+                            .and_then(|id| self.hilo_branch_pulse.get(&id))
+                            .is_some_and(|at| at.elapsed().as_millis() < 400);
+                        let pill_color = if active { ds.accent } else { ds.cyan };
+                        let label = pos
+                            .map_or_else(|| "🧵".to_string(), |idx| format!("🧵 #{idx}/{total}"));
+                        el.child(
+                            div()
+                                .px(px(4.0))
+                                .py(px(1.0))
+                                .rounded(px(ds.radius_sm))
+                                .bg(gpui::rgba(
+                                    (pill_color << 8) | if active { 0x48 } else { 0x20 },
+                                ))
+                                .border_1()
+                                .border_color(gpui::rgba(
+                                    (pill_color << 8) | if active { 0xb8 } else { 0x60 },
+                                ))
+                                .cursor_pointer()
+                                .text_size(px(9.0))
+                                .text_color(rgb(pill_color))
+                                .child(label)
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.select_track(hilo_idx, false, false);
+                                        this.reveal_track();
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),

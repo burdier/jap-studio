@@ -1,23 +1,27 @@
 //! Historial global persistente respaldado por Loro (`ProjectDoc` + `CommitOptions` + `Frontiers`).
-//! Cada edición asentada se registra como un commit CRDT real que viaja dentro del archivo `.loro`
-//! y permite Ctrl+Z / Ctrl+Y y *time-travel* instantáneo desde el panel `🕒 Historial`.
+//! Cada edición asentada (en cualquier vista o ventana) se registra como un commit CRDT real
+//! que viaja dentro del archivo `.loro` y permite Ctrl+Z / Ctrl+Y y *time-travel* instantáneo.
 use super::DawApp;
-use crate::audio::{AudioClip, AudioFile};
+use crate::audio::{AudioClip, AudioFile, effects::ComponentEffect};
 use elevate::{
+    devices::utility_slot::UtilityState,
     musical::{
         clip::{ClipId, MidiClip},
         drums::DrumSession,
+        fx::{FxId, FxKind, FxNode},
+        midi_map::{MidiBinding, MidiMapper},
+        modulation::ModulationMatrix,
         time::{Meter, Tempo},
-        track::{Track, TrackSnapshot},
+        track::{Track, TrackDevice, TrackSnapshot},
     },
     project::{
         ArrangementNavigation, ProjectCommit, ProjectDoc, ProjectPiano, ProjectSampler,
         ProjectSynth,
     },
 };
-use gpui::{Context, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, MouseButton, Task, div, prelude::*, px, rgb, rgba};
 use std::{
-    collections::{HashMap, hash_map::DefaultHasher},
+    collections::{HashMap, HashSet, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::Arc,
@@ -25,8 +29,9 @@ use std::{
 };
 
 const MAX_COMMITS_SHOWN: usize = 128;
-const CHECK_INTERVAL: Duration = Duration::from_millis(220);
-const SETTLE_DELAY: Duration = Duration::from_millis(280);
+const CHECK_INTERVAL: Duration = Duration::from_millis(60);
+const SETTLE_DELAY: Duration = Duration::from_millis(220);
+const MIN_SPLIT_AGE: Duration = Duration::from_millis(120);
 
 /// Resumen ligero del estado actual usado solo para detectar cambios y redactar
 /// descripciones legibles del commit Loro sin duplicar la historia en RAM.
@@ -35,6 +40,7 @@ struct HistorySummary {
     tracks: Vec<Track>,
     track_levels: Vec<i32>,
     track_pans: Vec<i32>,
+    master_utility: UtilityState,
     audio_count: usize,
     midi_count: usize,
     midi_clips: Vec<MidiClip>,
@@ -43,7 +49,12 @@ struct HistorySummary {
     meter: Meter,
     navigation: ArrangementNavigation,
     automation: elevate::musical::track_automation::ArrangementAutomation,
+    modulation: ModulationMatrix,
+    midi_bindings: Vec<MidiBinding>,
     master_chain: elevate::musical::fx::FxChain,
+    pianos: Vec<ProjectPiano>,
+    samplers: Vec<ProjectSampler>,
+    synths: Vec<ProjectSynth>,
 }
 
 #[derive(Default)]
@@ -59,7 +70,9 @@ pub(in crate::ui) struct ProjectHistory {
     current_signature: u64,
     last_summary: Option<HistorySummary>,
     last_check: Option<Instant>,
-    pending: Option<(u64, Instant)>,
+    pending: Option<(u64, HistorySummary, Instant)>,
+    /// Temporizador real para asentar commits aunque GPUI esté en reposo sin eventos nuevos.
+    settle_task: Option<Task<()>>,
     /// Caché O(1) de archivos de audio decodificados (`Arc<AudioFile>`) para time-travel sin E/S.
     audio_files: HashMap<PathBuf, Arc<AudioFile>>,
     /// Última versión conocida de cada clip de audio (para reutilizar `Processing` si el PCM no cambió).
@@ -145,6 +158,48 @@ pub(in crate::ui) fn local_hhmm() -> String {
     format!("{h:02}:{min:02}")
 }
 
+/// Copia todo el estado persistido de un `ProjectDoc` histórico sobre `dest`
+/// (usado al ramificar desde un commit pasado sin perder ningún subsistema).
+fn copy_project_doc_state(from: &ProjectDoc, dest: &ProjectDoc) -> Result<(), String> {
+    let (tracks, midi) = from.materialize_midi_session()?;
+    let (tempo, meter) = from.timing()?;
+    let nav = from.arrangement_navigation()?;
+    let auto = from.track_automation()?;
+    let modulation = from.modulation()?;
+    let audio = from.audio_clips()?;
+    let pianos = from.pianos()?;
+    let samplers = from.samplers()?;
+    let synths = from.synths()?;
+    let master_chain = from.master_chain()?;
+    let master_utility = from.master_utility()?;
+
+    dest.reconcile_tracks(&tracks)?;
+    dest.set_timing(tempo, meter)?;
+    dest.set_arrangement_navigation(&nav)?;
+    dest.set_track_automation(&auto)?;
+    dest.set_modulation(&modulation)?;
+    if let Some(bindings) = from.midi_bindings()? {
+        dest.set_midi_bindings(&bindings)?;
+    } else {
+        dest.set_midi_bindings(&[])?;
+    }
+    dest.set_master_utility(master_utility)?;
+    dest.set_master_chain(&master_chain)?;
+    for track in &tracks {
+        if let Ok(mix) = from.track_mix(track.id) {
+            dest.set_track_mix(track.id, mix)?;
+        }
+    }
+    if let Ok(Some(drums)) = from.drum_session() {
+        dest.set_drum_session(&drums)?;
+    }
+    dest.reconcile_session_clips(&midi, &audio)?;
+    dest.set_pianos(&pianos)?;
+    dest.set_samplers(&samplers)?;
+    dest.set_synths(&synths)?;
+    Ok(())
+}
+
 impl DawApp {
     pub(in crate::ui) fn is_gesture_active(&self) -> bool {
         self.track_control_drag.is_some()
@@ -152,11 +207,87 @@ impl DawApp {
             || self.track_reorder_drag.is_some()
             || self.split_drag.is_some()
             || self.timeline.tempo_drag.is_some()
-            || self.timeline.clip_moved()
+            || self.timeline.holds_clip_layout()
+            || self.timeline.dragging_fade()
+            || self.timeline.overlap.dragging()
             || self.timeline.automation_dragging()
+            || self.timeline.sample_editor.anchor.is_some()
+            || self.piano_roll.drag.is_some()
+            || self.piano_roll.pitch_drag.is_some()
+            || self.piano_roll.control_drag
+            || self.pattern_editor.is_dragging()
+            || self.piano_ui.drag.is_some()
             || self.sampler_ui.drag.is_some()
             || self.sampler_ui.wave_drag.is_some()
             || self.synth_ui.dragging()
+    }
+
+    fn collect_project_pianos(&self, tracks: &[Track]) -> Vec<ProjectPiano> {
+        let mut pianos = Vec::new();
+        for id in tracks.iter().filter_map(|t| t.instrument) {
+            if pianos.iter().any(|p: &ProjectPiano| p.id == id) {
+                continue;
+            }
+            if id == self.instrument.id() {
+                pianos.push(self.instrument.project_state());
+            } else if let Some(piano) = self.piano_instances.get(&id) {
+                pianos.push(piano.project_state());
+            }
+        }
+        pianos.sort_by_key(|p| p.id.0);
+        pianos
+    }
+
+    fn collect_project_samplers(&self, tracks: &[Track]) -> Vec<ProjectSampler> {
+        let mut samplers = Vec::new();
+        for id in tracks
+            .iter()
+            .filter_map(|t| t.instrument)
+            .filter(|id| self.is_sampler_id(*id))
+        {
+            if samplers.iter().any(|s: &ProjectSampler| s.id == id) {
+                continue;
+            }
+            let sampler = if id == self.active_sampler_id {
+                Some(&self.sampler)
+            } else {
+                self.sampler_instances.get(&id)
+            };
+            if let Some(sampler) = sampler {
+                let source = sampler
+                    .asset
+                    .as_ref()
+                    .and_then(|a| a.source.to_str())
+                    .unwrap_or("")
+                    .to_owned();
+                samplers.push(ProjectSampler {
+                    id,
+                    source,
+                    params: sampler.params.clone(),
+                });
+            }
+        }
+        samplers.sort_by_key(|s| s.id.0);
+        samplers
+    }
+
+    fn collect_project_synths(&self, tracks: &[Track]) -> Vec<ProjectSynth> {
+        let mut synths = Vec::new();
+        for id in tracks
+            .iter()
+            .filter_map(|t| t.instrument)
+            .filter(|id| self.is_synth_id(*id))
+        {
+            if synths.iter().any(|s: &ProjectSynth| s.id == id) {
+                continue;
+            }
+            synths.push(ProjectSynth {
+                id,
+                params: self.synth_snapshot(id),
+            });
+        }
+        synths.sort_by_key(|s| s.id.0);
+        synths
     }
 
     fn capture_summary(&self) -> (HistorySummary, u64) {
@@ -170,11 +301,17 @@ impl DawApp {
         midi_clips.sort_by_key(|c| c.id.value());
         let audio_count = self.timeline.clip.iter().count() + self.timeline.other_audio_clips.len();
         let midi_count = midi_clips.len();
+        let master_utility = self.utility.state();
+        let midi_bindings = self.midi_mapper.bindings().to_vec();
+        let pianos = self.collect_project_pianos(&self.tracks);
+        let samplers = self.collect_project_samplers(&self.tracks);
+        let synths = self.collect_project_synths(&self.tracks);
 
         let mut h = DefaultHasher::new();
         format!("{:?}", self.tracks).hash(&mut h);
         self.track_levels.hash(&mut h);
         self.track_pans.hash(&mut h);
+        format!("{master_utility:?}").hash(&mut h);
         let mut audio_refs: Vec<&AudioClip> = self
             .timeline
             .clip
@@ -200,21 +337,18 @@ impl DawApp {
         format!("{:?}", self.timeline.meter).hash(&mut h);
         format!("{:?}", self.timeline.navigation).hash(&mut h);
         format!("{:?}", self.timeline.automation).hash(&mut h);
+        format!("{:?}", self.timeline.modulation).hash(&mut h);
+        format!("{midi_bindings:?}").hash(&mut h);
         format!("{:?}", self.master_chain.nodes()).hash(&mut h);
-        format!("{:?}", self.synth.params).hash(&mut h);
-        let mut synth_ids: Vec<_> = self.synth_instances.keys().copied().collect();
-        synth_ids.sort_by_key(|id| id.0);
-        for id in synth_ids {
-            id.0.hash(&mut h);
-            if let Some(s) = self.synth_instances.get(&id) {
-                format!("{:?}", s.params).hash(&mut h);
-            }
-        }
+        format!("{pianos:?}").hash(&mut h);
+        format!("{samplers:?}").hash(&mut h);
+        format!("{synths:?}").hash(&mut h);
 
         let summary = HistorySummary {
             tracks: self.tracks.clone(),
             track_levels: self.track_levels.clone(),
             track_pans: self.track_pans.clone(),
+            master_utility,
             audio_count,
             midi_count,
             midi_clips,
@@ -223,7 +357,12 @@ impl DawApp {
             meter: self.timeline.meter,
             navigation: self.timeline.navigation.clone(),
             automation: self.timeline.automation.clone(),
+            modulation: self.timeline.modulation.clone(),
+            midi_bindings,
             master_chain: self.master_chain.clone(),
+            pianos,
+            samplers,
+            synths,
         };
         (summary, h.finish())
     }
@@ -259,7 +398,7 @@ impl DawApp {
         }
     }
 
-    /// Sincroniza el estado vivo del DAW dentro de `doc` y crea un commit Loro etiquetado.
+    /// Sincroniza el estado vivo completo del DAW dentro de `doc`.
     fn write_live_state_to_doc(&self, doc: &ProjectDoc) -> Result<(), String> {
         let mut tracks = self.tracks.clone();
         for track in &mut tracks {
@@ -296,52 +435,13 @@ impl DawApp {
         }
         audio.sort_by_key(|c| c.id.value());
 
-        let mut pianos = Vec::new();
-        for id in tracks.iter().filter_map(|t| t.instrument) {
-            if pianos.iter().any(|p: &ProjectPiano| p.id == id) {
-                continue;
-            }
-            if id == self.instrument.id() {
-                pianos.push(self.instrument.project_state());
-            } else if let Some(piano) = self.piano_instances.get(&id) {
-                pianos.push(piano.project_state());
-            }
-        }
-        pianos.sort_by_key(|p| p.id.0);
-
-        let mut samplers = Vec::new();
-        for id in tracks
-            .iter()
-            .filter_map(|t| t.instrument)
-            .filter(|id| self.is_sampler_id(*id))
-        {
-            if let Ok(snapshot) = self.sampler_snapshot(id)
-                && let Some(source) = snapshot.asset.source.to_str()
-                && !source.is_empty()
-            {
-                samplers.push(ProjectSampler {
-                    id,
-                    source: source.to_owned(),
-                    params: snapshot.params,
-                });
-            }
-        }
-        samplers.sort_by_key(|s| s.id.0);
-        samplers.dedup_by_key(|s| s.id);
-
-        let mut synths = Vec::new();
-        for id in tracks
-            .iter()
-            .filter_map(|t| t.instrument)
-            .filter(|id| self.is_synth_id(*id))
-        {
-            synths.push(ProjectSynth {
-                id,
-                params: self.synth_snapshot(id),
-            });
-        }
-        synths.sort_by_key(|s| s.id.0);
-        synths.dedup_by_key(|s| s.id);
+        let pianos = self.collect_project_pianos(&tracks);
+        let samplers: Vec<_> = self
+            .collect_project_samplers(&tracks)
+            .into_iter()
+            .filter(|s| !s.source.is_empty())
+            .collect();
+        let synths = self.collect_project_synths(&tracks);
 
         let track_snapshot =
             TrackSnapshot::capture(&tracks, &self.track_levels, &self.track_pans, 0)?;
@@ -349,6 +449,9 @@ impl DawApp {
         doc.set_timing(self.timeline.tempo, self.timeline.meter)?;
         doc.set_arrangement_navigation(&self.timeline.navigation)?;
         doc.set_track_automation(&self.timeline.automation)?;
+        doc.set_modulation(&self.timeline.modulation)?;
+        doc.set_midi_bindings(self.midi_mapper.bindings())?;
+        doc.set_master_utility(self.utility.state())?;
         let mut master_chain = self.master_chain.clone();
         for (id, effect) in &self.vst_effects.instances {
             if master_chain.find(*id).is_some()
@@ -371,6 +474,7 @@ impl DawApp {
 
     /// Inicia un documento Loro limpio con un commit inicial.
     pub(in crate::ui) fn reset_history(&mut self, label: &str) {
+        self.history.settle_task = None;
         self.history.audio_files.clear();
         self.history.audio_clips.clear();
         self.cache_current_audio();
@@ -410,6 +514,7 @@ impl DawApp {
 
     /// Actualiza el documento Loro vivo tras un `Ctrl+S` conservando la caché de audio en RAM.
     pub(in crate::ui) fn sync_loro_history_bytes(&mut self, bytes: &[u8], fallback_label: &str) {
+        self.history.settle_task = None;
         self.cache_current_audio();
         let (summary, signature) = self.capture_summary();
         match ProjectDoc::import(bytes) {
@@ -440,43 +545,14 @@ impl DawApp {
         };
 
         // Si el usuario estaba viajando en el pasado (cursor < último commit) y hace una edición
-        // nueva, primero consolidamos el punto de partida en el OpLog para que el próximo Ctrl+Z
-        // regrese exactamente a ese estado y no salte a una rama descartada.
+        // nueva, consolidamos primero ese punto en el OpLog para que el próximo Ctrl+Z vuelva
+        // exactamente allí y no salte a una rama descartada.
         if self.history.cursor + 1 < self.history.commits.len()
             && let Some(anchor) = self.history.commits.get(self.history.cursor).cloned()
             && let Ok(past) = doc.checkout_commit(&anchor.frontiers)
+            && copy_project_doc_state(&past, doc).is_ok()
         {
-            if let Ok((tracks, midi)) = past.materialize_midi_session()
-                && let Ok((tempo, meter)) = past.timing()
-                && let Ok(nav) = past.arrangement_navigation()
-                && let Ok(auto) = past.track_automation()
-                && let Ok(audio) = past.audio_clips()
-                && let Ok(pianos) = past.pianos()
-                && let Ok(samplers) = past.samplers()
-            {
-                let _ = doc.reconcile_tracks(&tracks);
-                let _ = doc.set_timing(tempo, meter);
-                let _ = doc.set_arrangement_navigation(&nav);
-                let _ = doc.set_track_automation(&auto);
-                if let Ok(mchain) = past.master_chain() {
-                    let _ = doc.set_master_chain(&mchain);
-                }
-                for t in &tracks {
-                    if let Ok(mix) = past.track_mix(t.id) {
-                        let _ = doc.set_track_mix(t.id, mix);
-                    }
-                }
-                if let Ok(Some(drums)) = past.drum_session() {
-                    let _ = doc.set_drum_session(&drums);
-                }
-                let _ = doc.reconcile_session_clips(&midi, &audio);
-                let _ = doc.set_pianos(&pianos);
-                let _ = doc.set_samplers(&samplers);
-                if let Ok(synths) = past.synths() {
-                    let _ = doc.set_synths(&synths);
-                }
-                doc.commit_change(&format!("Volver a: {}", anchor.message), unix_now_secs());
-            }
+            doc.commit_change(&format!("Volver a: {}", anchor.message), unix_now_secs());
         }
 
         if self.write_live_state_to_doc(doc).is_ok() {
@@ -486,44 +562,41 @@ impl DawApp {
                 self.history.cursor = commits.len() - 1;
                 self.history.commits = commits;
             }
+            self.history.current_signature = signature;
+            self.history.last_summary = Some(summary);
         }
-        self.history.current_signature = signature;
-        self.history.last_summary = Some(summary);
         self.history.pending = None;
+        self.history.settle_task = None;
     }
 
-    pub(in crate::ui) fn tick_history(&mut self) {
-        if self.history.doc.is_none() || self.history.commits.is_empty() {
-            self.reset_history("Inicio de sesión");
-            return;
-        }
-        if self.is_gesture_active() || self.project_busy_for_history() {
-            return;
-        }
-        if self
-            .history
-            .last_check
-            .is_some_and(|t| t.elapsed() < CHECK_INTERVAL)
-        {
-            return;
-        }
-        self.history.last_check = Some(Instant::now());
+    fn schedule_history_settle(&mut self, expected_hash: u64, cx: &mut Context<Self>) {
+        self.history.settle_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SETTLE_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.is_gesture_active() || this.project_busy_for_history() {
+                    // Reintentar al soltar el gesto.
+                    this.history.settle_task = None;
+                    return;
+                }
+                let matches_pending = this
+                    .history
+                    .pending
+                    .as_ref()
+                    .is_some_and(|(h, _, _)| *h == expected_hash);
+                if matches_pending {
+                    this.flush_pending_history();
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn flush_pending_history(&mut self) {
         let (summary, hash) = self.capture_summary();
         if hash == self.history.current_signature {
             self.history.pending = None;
+            self.history.settle_task = None;
             return;
-        }
-        let now = Instant::now();
-        match self.history.pending {
-            Some((pending_hash, since)) if pending_hash == hash => {
-                if since.elapsed() < SETTLE_DELAY {
-                    return;
-                }
-            }
-            _ => {
-                self.history.pending = Some((hash, now));
-                return;
-            }
         }
         let label = self
             .history
@@ -534,7 +607,73 @@ impl DawApp {
         self.record_loro_commit(summary, hash, label);
     }
 
+    pub(in crate::ui) fn tick_history(&mut self, cx: &mut Context<Self>) {
+        if self.history.doc.is_none() || self.history.commits.is_empty() {
+            self.reset_history("Inicio de sesión");
+            return;
+        }
+        let force_check = self.timeline.take_history_dirty();
+        if self.is_gesture_active() || self.project_busy_for_history() {
+            return;
+        }
+        if !force_check
+            && self
+                .history
+                .last_check
+                .is_some_and(|t| t.elapsed() < CHECK_INTERVAL)
+        {
+            return;
+        }
+        self.history.last_check = Some(Instant::now());
+        let (summary, hash) = self.capture_summary();
+        if hash == self.history.current_signature {
+            self.history.pending = None;
+            self.history.settle_task = None;
+            return;
+        }
+        let now = Instant::now();
+        match self.history.pending.take() {
+            Some((pending_hash, pending_summary, since)) if pending_hash == hash => {
+                if since.elapsed() >= SETTLE_DELAY {
+                    let label = self
+                        .history
+                        .last_summary
+                        .as_ref()
+                        .map(|prev| describe_change(prev, &summary))
+                        .unwrap_or_else(|| "Edición".into());
+                    self.record_loro_commit(summary, hash, label);
+                } else {
+                    self.history.pending = Some((pending_hash, pending_summary, since));
+                    if self.history.settle_task.is_none() {
+                        self.schedule_history_settle(hash, cx);
+                    }
+                }
+            }
+            Some((prev_hash, prev_summary, since))
+                if since.elapsed() >= MIN_SPLIT_AGE
+                    && prev_hash != self.history.current_signature =>
+            {
+                // Había una edición discreta anterior sin asentar antes de esta nueva acción:
+                // registrarla primero evita que dos ediciones distintas colapsen en un solo Ctrl+Z.
+                let prev_label = self
+                    .history
+                    .last_summary
+                    .as_ref()
+                    .map(|prev| describe_change(prev, &prev_summary))
+                    .unwrap_or_else(|| "Edición".into());
+                self.record_loro_commit(prev_summary, prev_hash, prev_label);
+                self.history.pending = Some((hash, summary, now));
+                self.schedule_history_settle(hash, cx);
+            }
+            _ => {
+                self.history.pending = Some((hash, summary, now));
+                self.schedule_history_settle(hash, cx);
+            }
+        }
+    }
+
     pub(in crate::ui) fn undo_project(&mut self) {
+        self.history.settle_task = None;
         // Si hay un cambio reciente sin asentarse, commitéalo primero en Loro para no perder Redo.
         let (summary, hash) = self.capture_summary();
         if hash != self.history.current_signature {
@@ -552,21 +691,72 @@ impl DawApp {
         }
         let target = self.history.cursor - 1;
         let label = self.history.commits[self.history.cursor].message.clone();
-        self.jump_history(target, Some(format!("↶ Deshecho (Loro): {label}")));
+        self.jump_history(target, Some(format!("↶ Deshecho: {label}")));
     }
 
     pub(in crate::ui) fn redo_project(&mut self) {
+        self.history.settle_task = None;
         if !self.history.can_redo() {
             self.status_message = "Nada para rehacer".into();
             return;
         }
         let target = self.history.cursor + 1;
         let label = self.history.commits[target].message.clone();
-        self.jump_history(target, Some(format!("↷ Rehecho (Loro): {label}")));
+        self.jump_history(target, Some(format!("↷ Rehecho: {label}")));
+    }
+
+    /// Reconcilia instancias DSP de componentes nativos/Lua con las cadenas restauradas.
+    fn sync_lua_component_instances(&mut self) {
+        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
+        let mut keep = HashSet::new();
+        let mut nodes_to_sync = Vec::new();
+        fn collect(nodes: &[FxNode], out: &mut Vec<(FxId, String, Vec<(u32, f32)>)>) {
+            for node in nodes {
+                if let FxKind::Effect {
+                    plugin_id: TrackDevice::Hay { catalog_id },
+                    parameters,
+                } = &node.kind
+                {
+                    out.push((
+                        node.id,
+                        catalog_id.clone(),
+                        parameters.iter().map(|(&k, &v)| (k, v)).collect(),
+                    ));
+                }
+                if let Some(children) = node.children() {
+                    collect(children, out);
+                }
+            }
+        }
+        for track in &self.tracks {
+            collect(track.chain.nodes(), &mut nodes_to_sync);
+        }
+        collect(self.master_chain.nodes(), &mut nodes_to_sync);
+
+        for (id, catalog_id, params) in nodes_to_sync {
+            let Some(descriptor) = self.lua_components.registry.get(&catalog_id).cloned() else {
+                continue;
+            };
+            keep.insert(id);
+            if let Some(effect) = self.lua_components.instances.get(&id) {
+                for (param_id, value) in params {
+                    let _ = effect.set(param_id, value);
+                }
+            } else if let Ok(effect) = ComponentEffect::prepare(descriptor, rate) {
+                for (param_id, value) in params {
+                    let _ = effect.set(param_id, value);
+                }
+                self.lua_components.instances.insert(id, effect);
+            }
+        }
+        self.lua_components
+            .instances
+            .retain(|id, _| keep.contains(id));
     }
 
     /// Time-travel Loro real: reconstruye el estado exacto desde `doc.checkout_commit(frontiers)`.
     pub(in crate::ui) fn jump_history(&mut self, index: usize, message: Option<String>) {
+        self.history.settle_task = None;
         self.cache_current_audio();
         let Some(commit) = self.history.commits.get(index).cloned() else {
             return;
@@ -598,6 +788,13 @@ impl DawApp {
         };
         let navigation = historical.arrangement_navigation().unwrap_or_default();
         let automation = historical.track_automation().unwrap_or_default();
+        let modulation = historical.modulation().unwrap_or_default();
+        let midi_bindings = historical
+            .midi_bindings()
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let master_utility = historical.master_utility().ok();
         let master_chain = historical.master_chain().unwrap_or_default();
         let drums = historical.drum_session().ok().flatten().unwrap_or_default();
         let mut levels = Vec::with_capacity(tracks.len());
@@ -610,7 +807,7 @@ impl DawApp {
             pans.push(pan);
         }
 
-        // Resolver clips de audio usando caché en memoria O(1) (y disco solo si es de sesión previa).
+        // Resolver clips de audio usando caché en memoria O(1) y el BPM restaurado.
         let project_root = self
             .project
             .path
@@ -659,10 +856,14 @@ impl DawApp {
             let Some(orig_file) = file_opt else {
                 continue;
             };
+            let tempo_same = (self.timeline.tempo.bpm() - tempo.bpm()).abs() < 1e-6;
             let (file, processing) = if let Some(cached) = self.history.audio_clips.get(&clip.id)
                 && Arc::ptr_eq(cached.original_file(), &orig_file)
                 && cached.props.pitch_semitones == clip.props.pitch_semitones
                 && cached.processing.edit.same_pcm(&clip.edit)
+                && (tempo_same
+                    || (!clip.edit.warp.is_active(tempo.bpm())
+                        && !clip.edit.warp.is_active(self.timeline.tempo.bpm())))
             {
                 let mut proc = cached.processing.clone();
                 proc.edit.fades = clip.edit.fades;
@@ -674,7 +875,7 @@ impl DawApp {
                     orig_file,
                     clip.edit.clone(),
                     clip.props.pitch_semitones,
-                    self.timeline.tempo.bpm(),
+                    tempo.bpm(),
                 ) {
                     Ok(pair) => pair,
                     Err(_) => continue,
@@ -697,6 +898,9 @@ impl DawApp {
         }
 
         self.timeline.end_clip_drag();
+        self.piano_roll.drag = None;
+        self.piano_roll.pitch_drag = None;
+        self.piano_roll.control_drag = false;
         self.stop_audio();
 
         self.tracks = tracks;
@@ -710,6 +914,17 @@ impl DawApp {
         }
         self.selected_tracks
             .retain(|id| self.tracks.iter().any(|t| t.id == *id));
+
+        if let Some((c_track, c_id)) = self.fx.rack_container {
+            let valid = self
+                .fx_chain(c_track)
+                .and_then(|c| c.find(c_id))
+                .and_then(FxNode::children)
+                .is_some();
+            if !valid {
+                self.fx.rack_container = None;
+            }
+        }
 
         self.timeline.clip = None;
         self.timeline.other_audio_clips.clear();
@@ -747,6 +962,32 @@ impl DawApp {
         }
 
         self.pattern_editor.session = drums;
+
+        if let Ok(pianos) = historical.pianos() {
+            for state in pianos {
+                if state.id == self.instrument.id() {
+                    self.instrument.apply_project_state(&state);
+                } else if let Some(piano) = self.piano_instances.get_mut(&state.id) {
+                    piano.apply_project_state(&state);
+                } else if let Ok(mut piano) = crate::instruments::Piano::restore_project(&state) {
+                    piano.configure_audio(self.settings.audio.saved.clone());
+                    self.piano_instances.insert(state.id, piano);
+                }
+            }
+        }
+
+        if let Ok(samplers) = historical.samplers() {
+            for state in samplers {
+                if state.id == self.active_sampler_id {
+                    self.sampler.params = state.params;
+                    self.sampler.update_live();
+                } else if let Some(sampler) = self.sampler_instances.get_mut(&state.id) {
+                    sampler.params = state.params;
+                    sampler.update_live();
+                }
+            }
+        }
+
         if let Ok(synths) = historical.synths() {
             for state in synths {
                 if state.id == self.active_synth_id {
@@ -762,10 +1003,16 @@ impl DawApp {
                 }
             }
         }
+
         self.timeline.tempo = tempo;
         self.timeline.meter = meter;
         self.timeline.navigation = navigation;
         self.timeline.automation = automation;
+        self.timeline.modulation = modulation;
+        self.midi_mapper = MidiMapper::from_bindings(midi_bindings);
+        if let Some(utility) = master_utility {
+            let _ = self.utility.restore(utility);
+        }
         self.master_chain = master_chain;
 
         if let Some(opened_id) = self.piano_roll.opened_clip.as_ref().map(|c| c.id) {
@@ -777,16 +1024,23 @@ impl DawApp {
                 .find(|c| c.id == opened_id)
                 .cloned()
             {
+                self.piano_roll
+                    .selected_notes
+                    .retain(|id| updated.notes().iter().any(|n| n.id == *id));
                 self.piano_roll.opened_clip = Some(updated);
             } else {
+                self.piano_roll.selected_notes.clear();
                 self.piano_roll.opened_clip = None;
                 self.piano_roll.open = false;
             }
         }
 
+        self.sync_lua_component_instances();
         self.sync_vst_effects();
         self.publish_track_fx();
         self.publish_all_automation();
+        self.publish_all_modulation();
+        self.publish_drum_edit();
         self.publish_clip_edit();
         self.sync_midi_focus();
 
@@ -1095,8 +1349,17 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
     if prev.track_levels != next.track_levels || prev.track_pans != next.track_pans {
         return "Mezcla (volumen / pan)".into();
     }
+    if prev.master_utility != next.master_utility {
+        return "Editar salida Master".into();
+    }
     if prev.automation != next.automation {
         return "Editar automatización".into();
+    }
+    if prev.modulation != next.modulation {
+        return "Editar modulación LFO".into();
+    }
+    if prev.midi_bindings != next.midi_bindings {
+        return "Editar MIDI Learn".into();
     }
     if prev.master_chain.nodes() != next.master_chain.nodes() {
         return "Editar Master FX".into();
@@ -1116,6 +1379,15 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
     if prev.drums != next.drums {
         return "Editar secuenciador de batería".into();
     }
+    if prev.pianos != next.pianos {
+        return "Editar Hay Piano".into();
+    }
+    if prev.samplers != next.samplers {
+        return "Editar Hay Sampler".into();
+    }
+    if prev.synths != next.synths {
+        return "Editar Hay Synth".into();
+    }
     if prev.tracks != next.tracks {
         let fx_changed = prev
             .tracks
@@ -1125,10 +1397,89 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
         if fx_changed {
             return "Editar cadena FX".into();
         }
-        return "Editar pistas (mute / solo / orden)".into();
+        return "Editar pistas (mute / solo / envíos / orden)".into();
     }
     if prev.midi_clips != next.midi_clips {
         return "Editar notas / clips MIDI".into();
     }
     "Editar clips de audio".into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::{
+        fx::{FxEdit, FxPlacement},
+        midi_map::{MidiBindTarget, MidiBinding, MidiSource},
+        modulation::{LfoRate, LfoShape},
+        track::{Track, TrackKind},
+    };
+
+    #[test]
+    fn copy_project_doc_state_preserves_lfo_midi_learn_utility_and_fx_mode_across_time_travel() {
+        let doc = ProjectDoc::new("undo-test").unwrap();
+        let mut t1 = Track::new("Lead", TrackKind::Audio);
+        let container = FxNode::new(
+            "Contenedor",
+            FxKind::SerialChain {
+                children: Vec::new(),
+            },
+        );
+        let container_id = container.id;
+        t1.chain
+            .apply(FxEdit::Insert(container, FxPlacement::Inside(None)))
+            .unwrap();
+        doc.reconcile_tracks(std::slice::from_ref(&t1)).unwrap();
+        doc.commit_change("Inicial", 100);
+
+        // Commit 2: activar modo Paralelo + LFO + MIDI Learn + Master Utility.
+        t1.chain
+            .apply(FxEdit::SetParallel(container_id, true))
+            .unwrap();
+        let mut modulation = ModulationMatrix::default();
+        let _lfo_id = modulation
+            .add_lfo(None, LfoShape::Triangle, LfoRate::default())
+            .unwrap();
+        let bindings = vec![MidiBinding {
+            source: MidiSource::Cc(74),
+            target: MidiBindTarget::TrackVolume(t1.id),
+            min: 0.0,
+            max: 1.0,
+        }];
+        let mut util = UtilityState::default();
+        util.gain = 0.5;
+        doc.reconcile_tracks(std::slice::from_ref(&t1)).unwrap();
+        doc.set_modulation(&modulation).unwrap();
+        doc.set_midi_bindings(&bindings).unwrap();
+        doc.set_master_utility(util).unwrap();
+        doc.commit_change("Editar FX + LFO + MIDI Learn", 200);
+
+        let commits = doc.history_commits(16);
+        assert_eq!(commits.len(), 2);
+
+        // Time-travel al commit 0 (estado inicial) y copia al documento destino (simula ramificar).
+        let past = doc.checkout_commit(&commits[0].frontiers).unwrap();
+        let (past_tracks, _) = past.materialize_midi_session().unwrap();
+        assert!(matches!(
+            past_tracks[0].chain.find(container_id).unwrap().kind,
+            FxKind::SerialChain { .. }
+        ));
+        assert!(past.modulation().unwrap().lfos.is_empty());
+
+        // Time-travel al commit 1 y verificar copia completa mediante `copy_project_doc_state`.
+        let edited = doc.checkout_commit(&commits[1].frontiers).unwrap();
+        let clone_doc = ProjectDoc::new("branch").unwrap();
+        copy_project_doc_state(&edited, &clone_doc).unwrap();
+        let (restored_tracks, _) = clone_doc.materialize_midi_session().unwrap();
+        assert!(matches!(
+            restored_tracks[0].chain.find(container_id).unwrap().kind,
+            FxKind::ParallelChain { .. }
+        ));
+        assert_eq!(clone_doc.modulation().unwrap().lfos.len(), 1);
+        assert_eq!(
+            clone_doc.midi_bindings().unwrap().unwrap_or_default().len(),
+            1
+        );
+        assert!((clone_doc.master_utility().unwrap().gain - 0.5).abs() < 1e-5);
+    }
 }

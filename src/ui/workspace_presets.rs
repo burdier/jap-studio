@@ -317,17 +317,9 @@ impl DawApp {
         self.status_message = format!("Vista {label} ({tag}) activada");
     }
 
-    /// Invierte el lado izquierdo/derecho del panel principal o del Explorador (`⇄`).
+    /// Invierte el lado izquierdo/derecho de Drums (en vista Drums) o del Explorador (`⇄`).
     pub(in crate::ui) fn flip_workspace_side(&mut self, flip_explorer: bool) {
-        if flip_explorer {
-            self.workspace_presets.explorer_right = !self.workspace_presets.explorer_right;
-            let side = if self.workspace_presets.explorer_right {
-                "derecha"
-            } else {
-                "izquierda"
-            };
-            self.status_message = format!("⇄ Explorador movido a la {side}");
-        } else if self.center_view == CenterView::Session {
+        if !flip_explorer && self.center_view == CenterView::Session {
             self.workspace_presets.drum_on_right = !self.workspace_presets.drum_on_right;
             let side = if self.workspace_presets.drum_on_right {
                 "derecha"
@@ -336,13 +328,13 @@ impl DawApp {
             };
             self.status_message = format!("⇄ Drums movido a la {side}");
         } else {
-            self.workspace_presets.fx_right = !self.workspace_presets.fx_right;
-            let side = if self.workspace_presets.fx_right {
+            self.workspace_presets.explorer_right = !self.workspace_presets.explorer_right;
+            let side = if self.workspace_presets.explorer_right {
                 "derecha"
             } else {
                 "izquierda"
             };
-            self.status_message = format!("⇄ Track FX movido a la {side}");
+            self.status_message = format!("⇄ Explorador movido a la {side}");
         }
     }
 }

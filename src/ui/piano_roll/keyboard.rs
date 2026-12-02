@@ -30,7 +30,11 @@ impl DawApp {
             }
             "z" | "y" => {
                 if !event.is_held && self.piano_roll.drag.is_none() {
-                    self.arrangement_midi_undo(key == "y" || modifiers.shift);
+                    if key == "y" || modifiers.shift {
+                        self.redo_project();
+                    } else {
+                        self.undo_project();
+                    }
                 }
                 return true;
             }

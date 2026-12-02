@@ -105,7 +105,7 @@ impl DawApp {
         let Some(track) = self
             .tracks
             .get(index)
-            .filter(|t| t.kind == TrackKind::Group)
+            .filter(|t| t.kind == TrackKind::Group && t.hilo.is_none())
         else {
             return;
         };

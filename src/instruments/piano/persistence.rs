@@ -61,4 +61,38 @@ impl Piano {
         InstrumentId::reserve_restored(state.id)?;
         Ok(piano)
     }
+
+    /// Aplica parámetros y banco/preset sobre una instancia viva para Undo/Redo sin reconstruirla si el banco no cambió.
+    pub fn apply_project_state(&mut self, state: &ProjectPiano) {
+        if state.parameters.len() == piano_params::SPECS.len() {
+            for (spec, &value) in piano_params::SPECS.iter().zip(&state.parameters) {
+                if value.is_finite() && value >= spec.min && value <= spec.max {
+                    self.set_param(spec.id, value);
+                }
+            }
+        }
+        if !state.source.is_empty() {
+            let current = self
+                .banks
+                .get(self.bank_index)
+                .map(|b| b.path.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if current != state.source
+                && let Some(idx) = self
+                    .banks
+                    .iter()
+                    .position(|b| b.path.to_string_lossy() == state.source)
+            {
+                let _ = self.select_bank(idx);
+            }
+        }
+        let target_preset = state.preset as usize;
+        if target_preset < self.presets.len() {
+            if self.preset_index != target_preset {
+                self.select_preset(target_preset);
+            }
+        } else {
+            self.preset_index = target_preset;
+        }
+    }
 }

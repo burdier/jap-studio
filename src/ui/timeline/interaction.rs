@@ -53,6 +53,7 @@ impl Timeline {
         self.clip_drag = None;
         self.clip_drag_origin = None;
         self.group_drag = None;
+        self.pending_extract_group = None;
         self.slip_drag = None;
         let bounds = self.lanes_bounds.get();
         if !bounds.contains(&position) {
@@ -151,6 +152,123 @@ impl Timeline {
         });
         true
     }
+    /// Desplaza `orig` en `clip_delta` pistas que aceptan clips, saltando grupos y envíos.
+    pub(super) fn shift_clip_track(
+        tracks: &[elevate::musical::track::Track],
+        orig: usize,
+        clip_delta: isize,
+    ) -> Option<usize> {
+        let clip_tracks: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.accepts_clips().then_some(i))
+            .collect();
+        let pos = clip_tracks.iter().position(|&i| i == orig)?;
+        let next = pos.checked_add_signed(clip_delta)?;
+        clip_tracks.get(next).copied()
+    }
+
+    /// Distancia medida en pistas que aceptan clips entre `from` y `to`.
+    pub(super) fn clip_track_delta(
+        tracks: &[elevate::musical::track::Track],
+        from: usize,
+        to: usize,
+    ) -> Option<isize> {
+        let clip_tracks: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| t.accepts_clips().then_some(i))
+            .collect();
+        let a = clip_tracks.iter().position(|&i| i == from)?;
+        let b = clip_tracks.iter().position(|&i| i == to)?;
+        Some(b as isize - a as isize)
+    }
+
+    fn clip_drag_source_group(
+        &self,
+        tracks: &[elevate::musical::track::Track],
+    ) -> Option<elevate::musical::track::TrackId> {
+        let (_, orig_track) = self.clip_drag_origin?;
+        tracks.get(orig_track).and_then(|t| t.parent)
+    }
+
+    fn apply_group_drag(
+        &mut self,
+        position: Point<Pixels>,
+        dest_index: Option<usize>,
+        tracks: &[elevate::musical::track::Track],
+    ) -> bool {
+        let Some((origin, offset, moved, kind)) = self.clip_drag else {
+            return false;
+        };
+        if !moved
+            && (position.x - origin.x).abs() < px(3.0)
+            && (position.y - origin.y).abs() < px(3.0)
+        {
+            return false;
+        }
+        let bounds = self.lanes_bounds.get();
+        let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
+        let raw_anchor = self.magnet_start((beat - offset).max(0.0));
+        let group = self.group_drag.as_ref().unwrap();
+        let min_start = group
+            .audio
+            .iter()
+            .chain(&group.midi)
+            .map(|&(_, start, _)| start)
+            .fold(f64::INFINITY, f64::min);
+        let delta_beat = (raw_anchor - group.anchor_beat).max(-min_start);
+        let clip_delta = dest_index
+            .and_then(|dest| Self::clip_track_delta(tracks, group.anchor_track, dest))
+            .unwrap_or(0);
+        let mapped_audio: Option<Vec<_>> = group
+            .audio
+            .iter()
+            .map(|&(id, start, orig)| {
+                Self::shift_clip_track(tracks, orig, clip_delta)
+                    .map(|trk| (id, start + delta_beat, trk))
+            })
+            .collect();
+        let mapped_midi: Option<Vec<_>> = group
+            .midi
+            .iter()
+            .map(|&(id, start, orig)| {
+                Self::shift_clip_track(tracks, orig, clip_delta)
+                    .map(|trk| (id, start + delta_beat, trk))
+            })
+            .collect();
+        let (audio_moves, midi_moves) = match (mapped_audio, mapped_midi) {
+            (Some(a), Some(m)) => (a, m),
+            _ => (
+                group
+                    .audio
+                    .iter()
+                    .map(|&(id, start, orig)| (id, start + delta_beat, orig))
+                    .collect(),
+                group
+                    .midi
+                    .iter()
+                    .map(|&(id, start, orig)| (id, start + delta_beat, orig))
+                    .collect(),
+            ),
+        };
+        for clip in self.clip.iter_mut().chain(&mut self.other_audio_clips) {
+            if let Some(&(_, start, trk)) = audio_moves.iter().find(|(id, _, _)| *id == clip.id) {
+                clip.start_beat = start;
+                clip.track = trk;
+            }
+        }
+        for clip in self.midi_clips_mut() {
+            if let Some(&(_, start, trk)) = midi_moves.iter().find(|(id, _, _)| *id == clip.id) {
+                clip.start_beat = start;
+                clip.track = trk;
+            }
+        }
+        self.edit_beat = (self.group_drag.as_ref().unwrap().anchor_beat + delta_beat).max(0.0);
+        self.clip_drag = Some((origin, offset, true, kind));
+        true
+    }
+
     pub(crate) fn move_clip_in_tracks(
         &mut self,
         position: Point<Pixels>,
@@ -167,89 +285,52 @@ impl Timeline {
             && self.trim_drag.is_none()
             && self.slip_drag.is_none()
         {
-            let index =
-                self.drag_track_at_y(f32::from(position.y - bounds.top()), height, tracks.len())?;
-            if !tracks[index].accepts_clips() {
-                return None;
-            }
-            if let Some((origin, offset, moved, kind)) = self.clip_drag
-                && self.group_drag.is_some()
-            {
-                if !moved
-                    && (position.x - origin.x).abs() < px(3.0)
-                    && (position.y - origin.y).abs() < px(3.0)
+            let y_rel = f32::from(position.y - bounds.top());
+            let total_height = self
+                .layout
+                .as_ref()
+                .map_or(tracks.len() as f32 * height, |l| l.height);
+            let below_all_tracks = y_rel > total_height + 6.0;
+            let index = self.drag_track_at_y(y_rel, height, tracks.len())?;
+            let source_group = self.clip_drag_source_group(tracks);
+            let extract_target = source_group.filter(|_| {
+                below_all_tracks
+                    || (!tracks[index].accepts_clips()
+                        && tracks[index].kind == elevate::musical::track::TrackKind::Group)
+            });
+            self.pending_extract_group = extract_target;
+            if extract_target.is_some() || !tracks[index].accepts_clips() {
+                if self.group_drag.is_some() {
+                    return self
+                        .apply_group_drag(position, None, tracks)
+                        .then_some(index);
+                }
+                if let Some((origin, offset, moved, DragKind::Midi)) = self.clip_drag
+                    && self
+                        .midi_gesture
+                        .as_ref()
+                        .is_some_and(|gesture| gesture.clips.len() > 1)
                 {
-                    return None;
-                }
-                let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
-                let raw_anchor = self.magnet_start((beat - offset).max(0.0));
-                let group = self.group_drag.as_ref().unwrap();
-                let min_start = group
-                    .audio
-                    .iter()
-                    .chain(&group.midi)
-                    .map(|&(_, start, _)| start)
-                    .fold(f64::INFINITY, f64::min);
-                let delta_beat = (raw_anchor - group.anchor_beat).max(-min_start);
-                let candidate_track_delta = index as isize - group.anchor_track as isize;
-                let tracks_valid =
-                    group
-                        .audio
-                        .iter()
-                        .chain(&group.midi)
-                        .all(|&(_, _, orig_track)| {
-                            let dest = orig_track as isize + candidate_track_delta;
-                            dest >= 0
-                                && (dest as usize) < tracks.len()
-                                && tracks[dest as usize].accepts_clips()
-                        });
-                let delta_track = if tracks_valid {
-                    candidate_track_delta
-                } else {
-                    0
-                };
-                let audio_moves: Vec<_> = group
-                    .audio
-                    .iter()
-                    .map(|&(id, start, orig)| {
-                        (
-                            id,
-                            start + delta_beat,
-                            (orig as isize + delta_track) as usize,
-                        )
-                    })
-                    .collect();
-                let midi_moves: Vec<_> = group
-                    .midi
-                    .iter()
-                    .map(|&(id, start, orig)| {
-                        (
-                            id,
-                            start + delta_beat,
-                            (orig as isize + delta_track) as usize,
-                        )
-                    })
-                    .collect();
-                for clip in self.clip.iter_mut().chain(&mut self.other_audio_clips) {
-                    if let Some(&(_, start, trk)) =
-                        audio_moves.iter().find(|(id, _, _)| *id == clip.id)
+                    if !moved
+                        && (position.x - origin.x).abs() < px(3.0)
+                        && (position.y - origin.y).abs() < px(3.0)
                     {
-                        clip.start_beat = start;
-                        clip.track = trk;
+                        return None;
                     }
-                }
-                for clip in self.midi_clips_mut() {
-                    if let Some(&(_, start, trk)) =
-                        midi_moves.iter().find(|(id, _, _)| *id == clip.id)
-                    {
-                        clip.start_beat = start;
-                        clip.track = trk;
+                    let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
+                    let anchor_track = self.midi_clip.as_ref()?.track;
+                    let result = self.move_midi_group(beat - offset, anchor_track, tracks);
+                    if result.is_some() {
+                        self.clip_drag = Some((origin, offset, true, DragKind::Midi));
                     }
+                    return result;
                 }
-                self.edit_beat =
-                    (self.group_drag.as_ref().unwrap().anchor_beat + delta_beat).max(0.0);
-                self.clip_drag = Some((origin, offset, true, kind));
-                return Some(index);
+                return self.move_clip_with_track(position, height, tracks.len(), false);
+            }
+            if self.group_drag.is_some() {
+                return self
+                    .apply_group_drag(position, Some(index), tracks)
+                    .then_some(index);
             }
             if let Some((origin, offset, moved, DragKind::Midi)) = self.clip_drag
                 && self
@@ -279,6 +360,16 @@ impl Timeline {
         track_height: f32,
         track_count: usize,
     ) -> Option<usize> {
+        self.move_clip_with_track(position, track_height, track_count, true)
+    }
+
+    fn move_clip_with_track(
+        &mut self,
+        position: Point<Pixels>,
+        track_height: f32,
+        track_count: usize,
+        allow_track_change: bool,
+    ) -> Option<usize> {
         if self.slip_drag.is_some() {
             return self.apply_slip(position);
         }
@@ -298,11 +389,18 @@ impl Timeline {
         let beat = self
             .viewport
             .beat_at(f64::from(f32::from(position.x - bounds.left())));
-        let track = self.drag_track_at_y(
-            f32::from(position.y - bounds.top()),
-            track_height,
-            track_count,
-        )?;
+        let track = if allow_track_change {
+            self.drag_track_at_y(
+                f32::from(position.y - bounds.top()),
+                track_height,
+                track_count,
+            )?
+        } else {
+            match kind {
+                DragKind::Audio => self.clip.as_ref()?.track,
+                DragKind::Midi => self.midi_clip.as_ref()?.track,
+            }
+        };
         match kind {
             DragKind::Audio => {
                 let start = self.magnet_start(beat - grab_offset);
@@ -339,8 +437,33 @@ impl Timeline {
         self.clip_drag
             .and_then(|(_, _, moved, kind)| moved.then_some(kind))
     }
+    pub(in crate::ui) fn pending_extract_group(&self) -> Option<elevate::musical::track::TrackId> {
+        self.pending_extract_group
+    }
+    pub(in crate::ui) fn take_extract_group(&mut self) -> Option<elevate::musical::track::TrackId> {
+        self.pending_extract_group.take()
+    }
+    pub(in crate::ui) fn dragged_clip_ids(
+        &self,
+    ) -> (
+        Vec<elevate::musical::clip::ClipId>,
+        Vec<elevate::musical::clip::ClipId>,
+    ) {
+        if let Some(group) = &self.group_drag {
+            return (
+                group.audio.iter().map(|(id, _, _)| *id).collect(),
+                group.midi.iter().map(|(id, _, _)| *id).collect(),
+            );
+        }
+        match self.clip_drag.map(|(_, _, _, kind)| kind) {
+            Some(DragKind::Audio) => (self.clip.iter().map(|c| c.id).collect(), Vec::new()),
+            Some(DragKind::Midi) => (Vec::new(), self.midi_edit_targets()),
+            None => (Vec::new(), Vec::new()),
+        }
+    }
     /// Devuelve el clip arrastrado a su posición original (útil al soltarlo en el Sampler).
     pub(in crate::ui) fn restore_clip_drag_origin(&mut self) {
+        self.pending_extract_group = None;
         let Some((_, _, _, kind)) = self.clip_drag else {
             return;
         };
@@ -395,6 +518,7 @@ impl Timeline {
         self.clip_drag = None;
         self.clip_drag_origin = None;
         self.group_drag = None;
+        self.pending_extract_group = None;
         self.trim_drag = None;
         self.slip_drag = None;
         self.region_drag = None;
@@ -548,7 +672,7 @@ impl Timeline {
             return false;
         };
         let title_h = super::clip_frame::title_height(design);
-        if y - row.top > title_h {
+        if y - Self::lane_top(row, y) > title_h {
             return false;
         }
         let beat = self
@@ -629,5 +753,64 @@ impl Timeline {
             let x = f64::from(f32::from(event.position.x - self.bounds(area).get().left()));
             self.viewport.zoom_at(x, factor);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::{
+        clip::MidiClip,
+        model::Pattern,
+        time::{PPQ, Tick},
+        track::{Track, TrackKind},
+    };
+    use gpui::{Bounds, size};
+
+    #[test]
+    fn clip_track_delta_and_shift_jump_over_folder_group_rows() {
+        let root_a = Track::new("Root A", TrackKind::Audio);
+        let root_b = Track::new("Root B", TrackKind::Audio);
+        let group = Track::new("Grupo", TrackKind::Group);
+        let mut child_a = Track::new("Hija A", TrackKind::Audio);
+        child_a.parent = Some(group.id);
+        let mut child_b = Track::new("Hija B", TrackKind::Audio);
+        child_b.parent = Some(group.id);
+        let tracks = [root_a, root_b, group, child_a, child_b];
+
+        // Desplazar desde Hija A (3) hacia Root B (1) es -1 paso de pista de clips,
+        // así Hija B (4) salta sobre el encabezado del Grupo (2) hasta Root B (1)
+        // y Hija A llega a Root A (0).
+        let delta = Timeline::clip_track_delta(&tracks, 3, 1).unwrap();
+        assert_eq!(delta, -1);
+        assert_eq!(Timeline::shift_clip_track(&tracks, 3, -2), Some(0));
+        assert_eq!(Timeline::shift_clip_track(&tracks, 4, -2), Some(1));
+        assert_eq!(Timeline::shift_clip_track(&tracks, 1, 1), Some(3));
+    }
+
+    #[test]
+    fn dragging_grouped_clip_onto_group_header_or_below_marks_extract() {
+        let group = Track::new("Grupo", TrackKind::Group);
+        let mut child = Track::new("Hija", TrackKind::Audio);
+        child.parent = Some(group.id);
+        let tracks = [group.clone(), child];
+
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(800.0), px(120.0)),
+        ));
+        let clip = MidiClip::new("MIDI", 1, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        timeline.insert_midi_clip(clip);
+
+        // Inicio del arrastre sobre la pista hija (fila 1, Y = 50).
+        timeline.begin_clip_drag(Point::new(px(20.0), px(50.0)), 40.0);
+        // Al arrastrar sobre el encabezado del Grupo (fila 0, Y = 10) marca extracción.
+        timeline.move_clip_in_tracks(Point::new(px(60.0), px(10.0)), 40.0, &tracks);
+        assert_eq!(timeline.pending_extract_group(), Some(group.id));
+
+        // Al arrastrar debajo de todas las pistas (Y = 100 > 80 + 6) también marca extracción.
+        timeline.move_clip_in_tracks(Point::new(px(80.0), px(100.0)), 40.0, &tracks);
+        assert_eq!(timeline.pending_extract_group(), Some(group.id));
     }
 }

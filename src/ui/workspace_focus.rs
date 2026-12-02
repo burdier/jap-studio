@@ -3,6 +3,15 @@ use super::{CenterView, DawApp};
 use gpui::{Context, KeyDownEvent, Window};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::ui) enum BottomTab {
+    PianoRoll,
+    Instrument,
+    #[default]
+    Fx,
+    Mixer,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Panel {
     #[default]
     Arrangement,
@@ -19,7 +28,7 @@ impl Panel {
             Self::Arrangement => "Arrangement",
             Self::PianoRoll => "Piano Roll",
             Self::Instrument => "Instrumento",
-            Self::Fx => "Track FX",
+            Self::Fx => "FX Rack",
             Self::Explorer => "Explorador",
             Self::Center => match center {
                 CenterView::Arrangement => "Arrangement",
@@ -33,6 +42,7 @@ impl Panel {
 pub(super) struct WorkspaceFocus {
     pub expanded: Option<Panel>,
     pub active: Panel,
+    pub bottom_tab: BottomTab,
 }
 impl DawApp {
     pub(super) fn arrangement_visible(&self) -> bool {
@@ -50,6 +60,7 @@ impl DawApp {
         let id = window.window_handle().window_id();
         self.instrument_window.is_some_and(|w| w.window_id() == id)
             || self.piano_roll_window.is_some_and(|w| w.window_id() == id)
+            || self.detached_windows.values().any(|w| w.window_id() == id)
     }
     pub(super) fn workspace_key(
         &mut self,
@@ -143,12 +154,7 @@ impl DawApp {
                     && self.piano_roll_window.is_none()
             }
             Some(Panel::Instrument) => {
-                self.instrument_window.is_none()
-                    && self.fx.editor_track.is_some_and(|id| {
-                        self.tracks
-                            .get(self.cursor_row)
-                            .is_some_and(|t| t.id == id && t.instrument.is_some())
-                    })
+                self.instrument_window.is_none() && self.editor_instrument_track().is_some()
             }
             Some(Panel::Fx) => self.fx.width > 0.,
             Some(Panel::Explorer) => self.explorer.width > 0.,

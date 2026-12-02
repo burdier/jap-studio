@@ -218,6 +218,7 @@ impl DawApp {
                 return;
             }
             A::Move(delta) => self.move_active_clip_track(kind, delta),
+            A::ExtractFromGroup => self.extract_active_clips_from_group(kind),
             A::RouteMidi(target) => self.route_active_midi_clip(target),
             A::Delete => self.delete_active_clip(kind),
             A::Copy => self.copy_arrangement_midi(false),

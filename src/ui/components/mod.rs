@@ -16,3 +16,4 @@ pub(super) mod snap_guide;
 pub(super) mod spectrum;
 pub(super) mod splitter;
 pub(super) mod tree;
+pub(super) mod window_frame;

@@ -3,11 +3,11 @@ use super::{CenterView, DawApp};
 use elevate::musical::track::{HiloMode, TrackEdit, TrackKind, edit_tracks};
 
 impl DawApp {
-    /// Agrupa la selección y activa el reparto de notas en una sola operación.
+    /// Marca la selección como ramas de un Hilo Tejer sin mover las pistas de lugar.
     pub(in crate::ui) fn tejer_selected_tracks(&mut self) {
         let selected = self.selected_tracks.clone();
-        let (mut tracks, sources) =
-            match edit_tracks(&self.tracks, &selected, TrackEdit::Group, self.cursor_row) {
+        let (tracks, sources) =
+            match edit_tracks(&self.tracks, &selected, TrackEdit::Tejer, self.cursor_row) {
                 Ok(plan) => plan,
                 Err(error) => {
                     self.status_message = error;
@@ -43,11 +43,6 @@ impl DawApp {
             }
             _ => {}
         }
-        tracks
-            .iter_mut()
-            .find(|track| track.id == group)
-            .unwrap()
-            .hilo = Some(HiloMode::RoundRobin);
         let levels = sources
             .iter()
             .map(|source| source.map_or(75, |i| self.track_levels[i]))
@@ -60,7 +55,9 @@ impl DawApp {
         self.midi_armed_tracks.clear();
         self.midi_armed_tracks.insert(group);
         self.sync_midi_focus();
-        self.status_message = "Tejer activo: cada nota irá a la siguiente pista del Hilo".into();
+        self.status_message =
+            "🧵 Tejer activo: pistas enlazadas en su sitio · cada nota irá a la siguiente rama"
+                .into();
     }
 
     pub(in crate::ui) fn set_hilo_mode(&mut self, mode: Option<HiloMode>) {

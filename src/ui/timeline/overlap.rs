@@ -74,7 +74,7 @@ impl Overlap {
     pub(super) fn finish_gain(&mut self) -> bool {
         self.drag.take().is_some()
     }
-    pub(super) fn dragging(&self) -> bool {
+    pub(in crate::ui) fn dragging(&self) -> bool {
         self.drag.is_some()
     }
     pub(in crate::ui) fn clear_selection(&mut self) {

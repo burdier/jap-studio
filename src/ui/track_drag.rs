@@ -108,7 +108,9 @@ impl DawApp {
             .enumerate()
             .filter(|(_, track)| {
                 track.id == drag.source
-                    || (source.kind == TrackKind::Group && track.parent == Some(drag.source))
+                    || (source.kind == TrackKind::Group
+                        && source.hilo.is_none()
+                        && track.parent == Some(drag.source))
             })
             .map(|(index, _)| index)
             .collect();
@@ -132,7 +134,9 @@ impl DawApp {
                 .position(|index| self.tracks[*index].id == target)?;
             let insert_at = if !after {
                 destination
-            } else if self.tracks[order[destination]].kind == TrackKind::Group {
+            } else if self.tracks[order[destination]].kind == TrackKind::Group
+                && self.tracks[order[destination]].hilo.is_none()
+            {
                 order.iter().rposition(|index| {
                     self.tracks[*index].id == target || self.tracks[*index].parent == Some(target)
                 })? + 1
@@ -186,23 +190,37 @@ impl DawApp {
         let y = f32::from(position.y - bounds.top());
         let layout = self.track_layout();
         let row = layout.at_y(y)?;
+        let folder_parent = |track: &elevate::musical::track::Track| {
+            track.parent.filter(|parent| {
+                self.tracks
+                    .iter()
+                    .any(|group| group.id == *parent && group.hilo.is_none())
+            })
+        };
         let hovered = &self.tracks[row.track];
-        let target = if source.parent.is_none() {
-            hovered.parent.unwrap_or(hovered.id)
+        let hovered_folder = folder_parent(hovered);
+        let source_folder = folder_parent(source);
+        let target = if source_folder.is_none() {
+            hovered_folder.unwrap_or(hovered.id)
         } else {
             hovered.id
         };
         let target_index = self.tracks.iter().position(|track| track.id == target)?;
         let destination = &self.tracks[target_index];
-        if destination.parent != source.parent || target == source_id {
+        if folder_parent(destination) != source_folder || target == source_id {
             return None;
         }
         let target_row = layout.row(target_index)?;
-        let end = if destination.kind == TrackKind::Group && destination.parent.is_none() {
+        let end = if destination.kind == TrackKind::Group
+            && destination.hilo.is_none()
+            && destination.parent.is_none()
+        {
             layout
                 .rows
                 .iter()
-                .find(|row| row.top > target_row.top && self.tracks[row.track].parent.is_none())
+                .find(|row| {
+                    row.top > target_row.top && folder_parent(&self.tracks[row.track]).is_none()
+                })
                 .map_or(layout.height, |row| row.top)
         } else {
             target_row.top + target_row.height

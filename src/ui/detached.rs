@@ -41,7 +41,10 @@ impl Render for DetachedPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (content, bg, text, rem_size, loading) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
-            if !app.sampler_selected() && !app.vst_selected() && !app.synth_selected() {
+            let panel_inst = app.active_panel_instrument();
+            if !panel_inst
+                .is_some_and(|id| app.is_sampler_id(id) || app.is_vst_id(id) || app.is_synth_id(id))
+            {
                 app.instrument.request_resources();
             }
             app.poll_piano_resources(cx);
@@ -140,8 +143,37 @@ impl DawApp {
         self.instrument_window.is_some()
     }
 
-    /// La ventana separada comparte transporte; Esc conserva la liberación de notas.
+    /// Atajos globales de deshacer/rehacer compartidos en ventanas separadas.
+    pub(super) fn handle_global_undo_key(&mut self, event: &KeyDownEvent) -> bool {
+        if event.is_held {
+            return false;
+        }
+        let mods = event.keystroke.modifiers;
+        if !(mods.control || mods.platform) || mods.alt {
+            return false;
+        }
+        match event.keystroke.key.to_ascii_lowercase().as_str() {
+            "z" if !mods.shift => {
+                self.undo_project();
+                true
+            }
+            "z" if mods.shift => {
+                self.redo_project();
+                true
+            }
+            "y" if !mods.shift => {
+                self.redo_project();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// La ventana separada comparte transporte y Undo/Redo; Esc conserva la liberación de notas.
     pub(super) fn handle_detached_key(&mut self, event: &KeyDownEvent) {
+        if self.handle_global_undo_key(event) {
+            return;
+        }
         if self.handle_performance_key(event) {
             return;
         }
@@ -222,4 +254,233 @@ fn close(handle: WindowHandle<gpui::base::Root>, cx: &mut App) {
     handle
         .update(cx, |_, window, _| window.remove_window())
         .ok();
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(in crate::ui) enum DetachedModuleKind {
+    Explorer,
+    Fx,
+    Mixer,
+    Drums,
+}
+
+impl DetachedModuleKind {
+    pub(in crate::ui) fn label(self) -> &'static str {
+        match self {
+            Self::Explorer => "Explorador",
+            Self::Fx => "FX Rack",
+            Self::Mixer => "Mixer",
+            Self::Drums => "Drums",
+        }
+    }
+
+    fn default_size(self) -> (f32, f32) {
+        match self {
+            Self::Explorer => (420.0, 680.0),
+            Self::Fx => (1160.0, 420.0),
+            Self::Mixer => (1080.0, 460.0),
+            Self::Drums => (960.0, 620.0),
+        }
+    }
+}
+
+/// Ventana independiente reutilizable para Explorador, FX Rack, Mixer o Drums.
+pub(super) struct DetachedModule {
+    app: Entity<DawApp>,
+    kind: DetachedModuleKind,
+    focus_handle: FocusHandle,
+    _observe_app: Subscription,
+}
+
+impl DetachedModule {
+    fn new(
+        app: Entity<DawApp>,
+        kind: DetachedModuleKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus_handle = cx.focus_handle();
+        window.focus(&focus_handle, cx);
+        let weak = app.downgrade();
+        cx.on_release(move |_, cx| {
+            weak.update(cx, |app, cx| {
+                app.detached_windows.remove(&kind);
+                app.status_message = format!("{} acoplado", kind.label());
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        Self {
+            _observe_app: cx.observe(&app, |_, _, cx| cx.notify()),
+            app,
+            kind,
+            focus_handle,
+        }
+    }
+}
+
+impl Render for DetachedModule {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let kind = self.kind;
+        let (content, bg, text, rem_size, animate) = self.app.update(cx, |app, cx| {
+            app.poll_live_midi();
+            if kind == DetachedModuleKind::Fx {
+                app.sync_fx(window, cx);
+                app.poll_fx_analyzers();
+            } else if kind == DetachedModuleKind::Explorer {
+                app.sync_explorer(window, cx);
+            } else if kind == DetachedModuleKind::Mixer {
+                if let Some(player) = &mut app.player {
+                    player.poll_master_meter(true);
+                }
+            }
+            let content = match kind {
+                DetachedModuleKind::Explorer => app
+                    .explorer
+                    .view
+                    .clone()
+                    .cached(gpui::StyleRefinement::default().size_full())
+                    .into_any_element(),
+                DetachedModuleKind::Fx => app.render_fx_rack(cx).into_any_element(),
+                DetachedModuleKind::Mixer => app.render_mixer(cx).into_any_element(),
+                DetachedModuleKind::Drums => app.render_pattern(cx).into_any_element(),
+            };
+            (
+                content,
+                app.ds.bg,
+                app.ds.text,
+                app.ds.rem_size(),
+                app.player.is_some() || app.midi_hw.has_ports(),
+            )
+        });
+        window.set_rem_size(px(rem_size));
+        if animate {
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
+            window.request_animation_frame();
+        }
+        div()
+            .id(("hay-detached-module", kind as usize))
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(bg))
+            .text_color(rgb(text))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    window.focus(&this.focus_handle, cx);
+                }),
+            )
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let handled = this.app.update(cx, |app, cx| {
+                    if app.handle_global_undo_key(event) {
+                        return true;
+                    }
+                    if app.workspace_key(event, window, cx) {
+                        return true;
+                    }
+                    if app.handle_transport_key(event) {
+                        return true;
+                    }
+                    false
+                });
+                if handled {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                this.app.update(cx, |app, cx| {
+                    if app.update_drum_offset_drag(event)
+                        || app.update_mixer_drag(
+                            event.position.y,
+                            event.dragging(),
+                            event.modifiers.shift,
+                        )
+                    {
+                        cx.notify();
+                    }
+                });
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.app.update(cx, |app, cx| {
+                        app.mixer_drag = None;
+                        app.release_mouse_note();
+                        cx.notify();
+                    });
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.app.update(cx, |app, cx| {
+                        app.mixer_drag = None;
+                        app.release_mouse_note();
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(content)
+    }
+}
+
+impl DawApp {
+    pub(in crate::ui) fn is_module_detached(&self, kind: DetachedModuleKind) -> bool {
+        self.detached_windows.contains_key(&kind)
+    }
+
+    pub(in crate::ui) fn toggle_detached_module(
+        &mut self,
+        kind: DetachedModuleKind,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(handle) = self.detached_windows.remove(&kind) {
+            cx.defer(move |cx| close(handle, cx));
+            self.status_message = format!("{} acoplado", kind.label());
+            return;
+        }
+        let app = cx.entity();
+        cx.defer(move |cx| open_module_window(app, kind, cx));
+    }
+}
+
+fn open_module_window(app: Entity<DawApp>, kind: DetachedModuleKind, cx: &mut App) {
+    if app.read(cx).detached_windows.contains_key(&kind) {
+        return;
+    }
+    let (w, h) = kind.default_size();
+    let title = format!("Jap Studio · {}", kind.label());
+    let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
+    let panel_app = app.clone();
+    let opened = cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some(title.into()),
+                ..Default::default()
+            }),
+            app_id: Some("hay-daw".to_string()),
+            ..Default::default()
+        },
+        |window, cx| {
+            let panel = cx.new(|cx| DetachedModule::new(panel_app, kind, window, cx));
+            cx.new(|cx| gpui::base::Root::new(panel, window, cx))
+        },
+    );
+    app.update(cx, |this, cx| {
+        match opened {
+            Ok(handle) => {
+                this.detached_windows.insert(kind, handle);
+                this.status_message = format!("{} en ventana separada", kind.label());
+            }
+            Err(error) => {
+                this.status_message = format!("No se pudo separar {}: {error}", kind.label());
+            }
+        }
+        cx.notify();
+    });
 }

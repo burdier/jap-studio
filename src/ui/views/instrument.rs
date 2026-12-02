@@ -8,13 +8,14 @@ use std::rc::Rc;
 
 impl DawApp {
     pub(in crate::ui) fn render_instrument(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.vst_selected() {
+        let inst = self.active_panel_instrument();
+        if inst.is_some_and(|id| self.is_vst_id(id)) {
             return self.render_vst(cx).into_any_element();
         }
-        if self.sampler_selected() {
+        if inst.is_some_and(|id| self.is_sampler_id(id)) {
             return self.render_sampler(cx).into_any_element();
         }
-        if self.synth_selected() {
+        if inst.is_some_and(|id| self.is_synth_id(id)) {
             return self.render_synth(cx).into_any_element();
         }
         let ds = &self.ds;

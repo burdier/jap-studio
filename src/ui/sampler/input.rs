@@ -230,10 +230,28 @@ impl DawApp {
         kind: crate::ui::timeline::DragKind,
         cx: &mut Context<Self>,
     ) {
+        let previous_selected = self.selected_tracks.clone();
+        let previous_cursor_id = self.tracks.get(self.cursor_row).map(|t| t.id);
         let (target_track, target_sampler) = match self.active_sampler_target() {
             Some(pair) => pair,
             None => {
                 self.insert_sampler_track();
+                if !previous_selected.is_empty() {
+                    let valid: Vec<_> = previous_selected
+                        .iter()
+                        .copied()
+                        .filter(|id| self.tracks.iter().any(|t| t.id == *id))
+                        .collect();
+                    if !valid.is_empty() {
+                        self.selected_tracks = valid;
+                    }
+                }
+                if let Some(prev_id) = previous_cursor_id
+                    && let Some(prev_index) = self.tracks.iter().position(|t| t.id == prev_id)
+                {
+                    self.cursor_row = prev_index;
+                    self.sync_midi_focus();
+                }
                 let Some(pair) = self.active_sampler_target() else {
                     return;
                 };
@@ -241,7 +259,7 @@ impl DawApp {
             }
         };
         self.activate_sampler(target_sampler);
-        self.open_track_instrument(target_track);
+        self.open_track_instrument_panel(target_track);
 
         match kind {
             crate::ui::timeline::DragKind::Midi => {

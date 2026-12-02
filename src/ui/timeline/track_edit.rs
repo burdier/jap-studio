@@ -56,7 +56,7 @@ impl Timeline {
     }
     pub(crate) fn remap_tracks(&mut self, sources: &[Option<usize>], original: &[Option<usize>]) {
         self.end_clip_drag();
-        self.reset_midi_history();
+        self.mark_history_dirty();
         self.import_preview = None;
         self.hover_track = None;
         self.hover_clip = None;

@@ -297,12 +297,22 @@ impl Timeline {
             ds,
         )?;
         let mut nearest = None;
-        let mut distance = 121.;
+        let mut distance = f32::INFINITY;
+        if f32::from(at.y) < g.top - 2.0 {
+            return None;
+        }
         for (side, fade) in clip.processing.edit.fades.into_iter().enumerate() {
+            let max_d = if fade.active() {
+                81.0
+            } else if g.height < 28.0 {
+                20.0
+            } else {
+                36.0
+            };
             for (i, handle) in g.handles(fade, side).into_iter().enumerate() {
                 if let Some((x, y)) = handle {
                     let d = (x - f32::from(at.x)).powi(2) + (y - f32::from(at.y)).powi(2);
-                    if d <= distance {
+                    if d <= max_d && d < distance {
                         distance = d;
                         nearest = Some(FadeDrag {
                             id,

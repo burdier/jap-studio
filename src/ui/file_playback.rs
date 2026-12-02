@@ -347,7 +347,19 @@ impl DawApp {
 
     pub(super) fn finish_arrangement_drag(&mut self) -> bool {
         let moved = self.timeline.clip_moved();
+        let extract = if moved {
+            self.timeline
+                .take_extract_group()
+                .map(|_| self.timeline.dragged_clip_ids())
+        } else {
+            self.timeline.take_extract_group();
+            None
+        };
         let finished = self.timeline.end_clip_drag();
+        if let Some((audio_ids, midi_ids)) = extract {
+            self.extract_clip_ids_from_group(&audio_ids, &midi_ids);
+            return true;
+        }
         if moved {
             self.publish_clip_edit();
         }
@@ -498,6 +510,7 @@ impl DawApp {
                 let counting = player.is_counting_in();
                 self.drum_audition = None;
                 self.player = Some(player);
+                self.handoff_held_to_player();
                 self.status_message = if counting {
                     format!(
                         "● Pre-cuenta ({} comp.) · prepárate para entrar…",

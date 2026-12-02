@@ -5,18 +5,7 @@ use elevate::musical::{
     track::Track,
 };
 use gpui::{Bounds, Pixels, Point, point, px, size};
-use std::collections::{HashMap, HashSet, VecDeque};
-
-#[derive(Default)]
-pub(super) struct History {
-    undo: VecDeque<Edit>,
-    redo: Vec<Edit>,
-}
-
-struct Edit {
-    before: EditDraft,
-    after: EditDraft,
-}
+use std::collections::{HashMap, HashSet};
 
 pub(in crate::ui) struct EditDraft {
     pub(super) clips: Vec<MidiClip>,
@@ -62,7 +51,7 @@ impl Timeline {
         self.other_midi_clips.iter().chain(self.midi_clip.iter())
     }
 
-    pub(super) fn midi_clips_mut(&mut self) -> impl Iterator<Item = &mut MidiClip> {
+    pub(in crate::ui) fn midi_clips_mut(&mut self) -> impl Iterator<Item = &mut MidiClip> {
         self.other_midi_clips
             .iter_mut()
             .chain(self.midi_clip.iter_mut())
@@ -98,55 +87,15 @@ impl Timeline {
         {
             return;
         }
-        const HISTORY_LIMIT: usize = 32;
-        if self.midi_history.undo.len() == HISTORY_LIMIT {
-            self.midi_history.undo.pop_front();
-        }
-        self.midi_history.undo.push_back(Edit { before, after });
-        self.midi_history.redo.clear();
+        self.history_dirty = true;
     }
 
-    pub(in crate::ui) fn undo_midi_edit(&mut self, redo: bool) -> Result<(), &'static str> {
-        let edit = if redo {
-            self.midi_history.redo.pop()
-        } else {
-            self.midi_history.undo.pop_back()
-        }
-        .ok_or(if redo {
-            "No hay edición MIDI para rehacer"
-        } else {
-            "No hay edición MIDI para deshacer"
-        })?;
+    pub(in crate::ui) fn mark_history_dirty(&mut self) {
+        self.history_dirty = true;
+    }
 
-        let (current, target) = if redo {
-            (&edit.before, &edit.after)
-        } else {
-            (&edit.after, &edit.before)
-        };
-        let states: HashMap<_, _> = self.midi_clips().map(|clip| (clip.id, clip)).collect();
-        let valid = current
-            .clips
-            .iter()
-            .all(|clip| states.get(&clip.id) == Some(&clip))
-            && target.clips.iter().all(|clip| {
-                !states.contains_key(&clip.id) || current.clips.iter().any(|old| old.id == clip.id)
-            });
-        if !valid {
-            if redo {
-                self.midi_history.redo.push(edit);
-            } else {
-                self.midi_history.undo.push_back(edit);
-            }
-            return Err("Los clips cambiaron después de esta edición");
-        }
-        let touched: Vec<_> = current.clips.iter().map(|clip| clip.id).collect();
-        self.apply_midi_edit(&touched, target);
-        if redo {
-            self.midi_history.undo.push_back(edit);
-        } else {
-            self.midi_history.redo.push(edit);
-        }
-        Ok(())
+    pub(in crate::ui) fn take_history_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.history_dirty)
     }
 
     fn apply_midi_edit(&mut self, touched: &[ClipId], target: &EditDraft) {
@@ -295,22 +244,25 @@ impl Timeline {
         let originals = &self.midi_gesture.as_ref()?.clips;
         let anchor = originals.iter().find(|clip| clip.id == active)?;
         let anchor_start = anchor.start_beat;
-        let track_delta = track as isize - anchor.track as isize;
+        let clip_delta = Self::clip_track_delta(tracks, anchor.track, track).unwrap_or(0);
         let earliest = originals
             .iter()
             .map(|clip| clip.start_beat)
             .reduce(f64::min)?;
         let minimum = anchor_start - earliest;
-        let geometry: HashMap<_, _> = originals
+        let mapped: Option<HashMap<_, _>> = originals
             .iter()
             .map(|clip| {
-                let index = clip.track.checked_add_signed(track_delta)?;
-                if !tracks.get(index)?.accepts_clips() {
-                    return None;
-                }
+                let index = Self::shift_clip_track(tracks, clip.track, clip_delta)?;
                 Some((clip.id, (index, clip.start_beat - anchor_start)))
             })
-            .collect::<Option<_>>()?;
+            .collect();
+        let geometry: HashMap<_, _> = mapped.unwrap_or_else(|| {
+            originals
+                .iter()
+                .map(|clip| (clip.id, (clip.track, clip.start_beat - anchor_start)))
+                .collect()
+        });
         let start = self.magnet_start(raw.max(minimum)).max(minimum);
         for clip in self.midi_clips_mut() {
             if let Some(&(index, offset)) = geometry.get(&clip.id) {
@@ -427,31 +379,31 @@ impl Timeline {
         selection.moved
     }
 
-    pub(super) fn reset_midi_history(&mut self) {
-        self.midi_history = History::default();
-    }
-
     pub(in crate::ui) fn shift_midi_selection(
         &mut self,
-        delta: isize,
+        current: usize,
+        destination: usize,
         tracks: &[Track],
     ) -> Result<(), &'static str> {
-        let ids = self.midi_edit_targets();
-        if self
-            .midi_clips()
-            .filter(|clip| ids.contains(&clip.id))
-            .any(|clip| {
-                clip.props.locked
-                    || clip
-                        .track
-                        .checked_add_signed(delta)
-                        .and_then(|index| tracks.get(index))
-                        .is_none_or(|track| !track.accepts_clips())
-            })
-        {
+        let Some(clip_delta) = Self::clip_track_delta(tracks, current, destination) else {
             return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+        };
+        let ids = self.midi_edit_targets();
+        let mut moves = Vec::new();
+        for clip in self.midi_clips().filter(|clip| ids.contains(&clip.id)) {
+            if clip.props.locked {
+                return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+            }
+            let Some(next) = Self::shift_clip_track(tracks, clip.track, clip_delta) else {
+                return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+            };
+            moves.push((clip.id, next));
         }
-        self.change_selected_midi(|clip| clip.track = clip.track.saturating_add_signed(delta));
+        self.change_selected_midi(|clip| {
+            if let Some(&(_, next)) = moves.iter().find(|&&(id, _)| id == clip.id) {
+                clip.track = next;
+            }
+        });
         Ok(())
     }
 }

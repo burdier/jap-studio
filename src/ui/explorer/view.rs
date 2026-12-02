@@ -93,17 +93,86 @@ impl Render for Explorer {
                     )
                     .child(
                         div()
-                            .id("close-explorer")
-                            .p_1()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(rgb(style.selected)))
-                            .child(render_svg_icon(CLOSE, 13.0, style.muted))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|_, _, _, cx| {
-                                    cx.emit(ExplorerEvent::Close);
-                                    cx.stop_propagation();
-                                }),
+                            .flex()
+                            .flex_shrink_0()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .id("detach-explorer")
+                                    .h(px(20.0))
+                                    .min_w(px(22.0))
+                                    .px(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.0))
+                                    .border_1()
+                                    .border_color(rgb(style.border))
+                                    .cursor_pointer()
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(style.muted))
+                                    .hover(move |s| {
+                                        s.bg(rgb(style.selected)).text_color(rgb(style.accent))
+                                    })
+                                    .child("↗")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|_, _, _, cx| {
+                                            cx.emit(ExplorerEvent::Detach);
+                                            cx.stop_propagation();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("maximize-explorer")
+                                    .h(px(20.0))
+                                    .min_w(px(22.0))
+                                    .px(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.0))
+                                    .border_1()
+                                    .border_color(rgb(style.border))
+                                    .cursor_pointer()
+                                    .text_size(px(10.5))
+                                    .text_color(rgb(style.muted))
+                                    .hover(move |s| {
+                                        s.bg(rgb(style.selected)).text_color(rgb(style.accent))
+                                    })
+                                    .child("⤢")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|_, _, _, cx| {
+                                            cx.emit(ExplorerEvent::Maximize);
+                                            cx.stop_propagation();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("close-explorer")
+                                    .h(px(20.0))
+                                    .min_w(px(22.0))
+                                    .px(px(5.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded(px(4.0))
+                                    .border_1()
+                                    .border_color(rgb(style.border))
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(style.selected)))
+                                    .child(render_svg_icon(CLOSE, 12.0, style.muted))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|_, _, _, cx| {
+                                            cx.emit(ExplorerEvent::Close);
+                                            cx.stop_propagation();
+                                        }),
+                                    ),
                             ),
                     ),
             )

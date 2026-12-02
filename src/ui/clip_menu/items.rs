@@ -212,6 +212,18 @@ impl DawApp {
                     MenuItem::new("Mover a pista siguiente", A::Move(1))
                         .enabled(!props.locked && menu.track + 1 < self.tracks.len()),
                 ]);
+                if self.tracks.get(menu.track).and_then(|t| t.parent).is_some() {
+                    items.push(
+                        MenuItem::new("Sacar del grupo", A::ExtractFromGroup)
+                            .enabled(!props.locked),
+                    );
+                }
+                if self.tracks.get(menu.track).and_then(|t| t.parent).is_some() {
+                    items.push(
+                        MenuItem::new("Sacar del grupo", A::ExtractFromGroup)
+                            .enabled(!props.locked),
+                    );
+                }
                 items.push(MenuItem::new("Eliminar clip", A::Delete).separated());
                 items.push(
                     MenuItem::new("Color de la pista", A::Color(None))

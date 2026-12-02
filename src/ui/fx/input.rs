@@ -45,22 +45,26 @@ impl FxTree {
         if matches!(key, "space" | " ") {
             return;
         }
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control && !modifiers.alt && !modifiers.shift && key.eq_ignore_ascii_case("d")
+        {
+            cx.stop_propagation();
+            if !event.is_held
+                && let Some(target) = self.target()
+                && let Some(id) = target.node
+            {
+                cx.emit(FxEvent::Edit(target.track, FxEdit::Duplicate(id)));
+            }
+            return;
+        }
+        // Dejar propagar atajos globales con Ctrl/Cmd/Alt (Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+H, etc.).
+        if modifiers.control || modifiers.alt || modifiers.platform {
+            return;
+        }
         cx.stop_propagation();
         let Some(target) = self.target() else {
             return;
         };
-        let modifiers = event.keystroke.modifiers;
-        if modifiers.control && key == "d" {
-            if !event.is_held {
-                if let Some(id) = target.node {
-                    cx.emit(FxEvent::Edit(target.track, FxEdit::Duplicate(id)));
-                }
-            }
-            return;
-        }
-        if modifiers.control || modifiers.alt || modifiers.platform {
-            return;
-        }
         let current = self
             .rows
             .iter()

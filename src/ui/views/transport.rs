@@ -774,7 +774,7 @@ fn transport_group(ds: &DesignSystem) -> Div {
         .rounded(px(10.0))
         .bg(rgb(ds.panel))
         .border_1()
-        .border_color(rgba(if ds.is_dark() { 0xffffff0e } else { 0x0f172a14 }))
+        .border_color(rgb(ds.module_border()))
         .shadow(panel_shadow(ds))
 }
 

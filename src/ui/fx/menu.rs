@@ -7,47 +7,76 @@ use gpui::{
     Context, IntoElement, KeyDownEvent, MouseButton, Pixels, Point, Window, prelude::*, px,
 };
 use std::rc::Rc;
-const ITEMS: &[(&str, &str)] = &[
-    ("Add Effect…", "fx.add"),
-    ("Add Serial Chain", "fx.serial"),
-    ("Add Parallel Chain", "fx.parallel"),
-    ("Parámetros…", "fx.parameters"),
-    ("Rename…", "fx.rename"),
-    ("Duplicate", "fx.duplicate"),
-    ("Bypass / Enable", "fx.bypass"),
-    ("Remove", "fx.remove"),
-];
 pub(in crate::ui) struct FxMenu {
     pub target: FxTarget,
     pub position: Point<Pixels>,
     pub selected: usize,
 }
 impl DawApp {
+    fn fx_menu_entries(&self, target: FxTarget) -> Vec<(String, &'static str, bool, bool)> {
+        let Some(node) = target.node.and_then(|_| self.fx_node(target)) else {
+            return vec![
+                ("Añadir efecto…".into(), "fx.add", false, false),
+                ("Añadir contenedor".into(), "fx.container", false, false),
+            ];
+        };
+        let is_mode_container = matches!(
+            node.kind,
+            elevate::musical::fx::FxKind::SerialChain { .. }
+                | elevate::musical::fx::FxKind::ParallelChain { .. }
+        );
+        let is_parallel = matches!(
+            node.kind,
+            elevate::musical::fx::FxKind::ParallelChain { .. }
+        );
+        let mut out = vec![
+            ("Añadir efecto…".into(), "fx.add", false, false),
+            ("Añadir contenedor".into(), "fx.container", false, false),
+        ];
+        if is_mode_container {
+            out.push((
+                if is_parallel {
+                    "Modo contenedor: cambiar a Serie".into()
+                } else {
+                    "Modo contenedor: cambiar a Paralelo".into()
+                },
+                "fx.mode.toggle",
+                false,
+                false,
+            ));
+        }
+        out.push(("Parámetros…".into(), "fx.parameters", false, true));
+        out.push(("Renombrar…".into(), "fx.rename", false, false));
+        out.push(("Duplicar".into(), "fx.duplicate", false, false));
+        out.push((
+            if node.enabled {
+                "Bypass".into()
+            } else {
+                "Activar".into()
+            },
+            "fx.bypass",
+            !node.enabled,
+            false,
+        ));
+        out.push(("Eliminar".into(), "fx.remove", false, true));
+        out
+    }
+
     pub(in crate::ui) fn render_fx_menu(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let menu = self.fx.menu.as_ref().unwrap();
-        let count = if menu.target.node.is_some() {
-            ITEMS.len()
-        } else {
-            3
-        };
-        let mut panel = menu_panel(&self.ds, 240.0);
-        for (index, (label, command)) in ITEMS.iter().take(count).enumerate() {
-            if index == 3 || index == 7 {
+        let entries = self.fx_menu_entries(menu.target);
+        let count = entries.len();
+        let mut panel = menu_panel(&self.ds, 248.0);
+        for (index, (label, _command, muted, separator)) in entries.iter().enumerate() {
+            if *separator {
                 panel = panel.child(menu_separator(&self.ds));
             }
-            let bypass = *command == "fx.bypass";
-            let enabled = self.fx_node(menu.target).is_some_and(|node| node.enabled);
-            let label = if bypass {
-                if enabled { "Bypass" } else { "Enable" }
-            } else {
-                *label
-            };
             panel = panel.child(
-                menu_row(&self.ds, label, menu.selected == index, bypass && !enabled)
+                menu_row(&self.ds, label, menu.selected == index, *muted)
                     .on_mouse_move(cx.listener(move |this, _, _, cx| {
                         if let Some(menu) = &mut this.fx.menu {
                             menu.selected = index;
@@ -67,7 +96,7 @@ impl DawApp {
         let position = gpui::point(
             menu.position
                 .x
-                .min((window.viewport_size().width - px(248.0)).max(px(0.0))),
+                .min((window.viewport_size().width - px(256.0)).max(px(0.0))),
             menu.position
                 .y
                 .min((window.viewport_size().height - px(count as f32 * 30.0 + 24.0)).max(px(0.0))),
@@ -83,7 +112,8 @@ impl DawApp {
     }
     fn run_fx_menu(&mut self, index: usize) {
         if let Some(menu) = self.fx.menu.take() {
-            if let Some((_, command)) = ITEMS.get(index) {
+            let entries = self.fx_menu_entries(menu.target);
+            if let Some((_, command, _, _)) = entries.get(index) {
                 if let Err(error) = self.execute_fx_at(menu.target, command) {
                     self.status_message = error;
                 }
@@ -91,13 +121,12 @@ impl DawApp {
         }
     }
     pub(in crate::ui) fn handle_fx_menu_key(&mut self, event: &KeyDownEvent) {
-        let Some(menu) = &mut self.fx.menu else {
+        let Some(target) = self.fx.menu.as_ref().map(|menu| menu.target) else {
             return;
         };
-        let count = if menu.target.node.is_some() {
-            ITEMS.len()
-        } else {
-            3
+        let count = self.fx_menu_entries(target).len().max(1);
+        let Some(menu) = &mut self.fx.menu else {
+            return;
         };
         match event.keystroke.key.as_str() {
             "escape" => self.fx.menu = None,

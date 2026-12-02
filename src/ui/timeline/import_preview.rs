@@ -9,7 +9,6 @@ use std::path::PathBuf;
 #[derive(Clone)]
 pub(crate) struct ImportPreview {
     label: String,
-    stacked: bool,
 }
 
 impl Timeline {
@@ -29,7 +28,6 @@ impl Timeline {
                         "{kind} · {}",
                         path.file_name().unwrap_or_default().to_string_lossy()
                     ),
-                    stacked: false,
                 })
             }
             paths
@@ -40,7 +38,6 @@ impl Timeline {
             {
                 Some(ImportPreview {
                     label: format!("{} audios · pistas nuevas", paths.len()),
-                    stacked: true,
                 })
             }
             _ => None,
@@ -88,14 +85,13 @@ impl ImportPreview {
         let local_y = f32::from(position.y - bounds.top());
         let (color, row_top, row_height) = match layout.at_y(local_y) {
             Some(row) => (design.track_color(row.track), row.top, row.height),
-            None if self.stacked => (
+            None => (
                 design.accent,
                 layout
                     .height
                     .min((f32::from(bounds.size.height) - 36.0).max(0.0)),
                 36.0,
             ),
-            None => return,
         };
         let beat = viewport
             .beat_at(f64::from(f32::from(position.x - bounds.left())))
@@ -193,7 +189,7 @@ mod tests {
             timeline
                 .import_preview
                 .as_ref()
-                .is_some_and(|preview| preview.stacked)
+                .is_some_and(|preview| preview.label == "2 audios · pistas nuevas")
         );
     }
 }

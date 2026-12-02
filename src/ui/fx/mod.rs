@@ -7,9 +7,9 @@ mod host;
 mod input;
 mod menu;
 mod presentation;
-mod route;
 mod view;
 use super::components::tree::TreeStyle;
+pub(in crate::ui) use drag::FxDrag;
 use elevate::musical::{
     fx::{FxChain, FxEdit, FxId},
     model::InstrumentId,
@@ -20,7 +20,7 @@ pub(super) use host::FxDock;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy)]
-pub(super) struct FxTarget {
+pub(in crate::ui) struct FxTarget {
     pub track: TrackId,
     pub node: Option<FxId>,
 }
@@ -28,23 +28,12 @@ pub(super) struct FxTarget {
 pub(super) enum FxEvent {
     Focused,
     Selection(FxTarget),
-    Reveal(FxTarget),
     Instrument(TrackId),
     Close,
     Add(FxTarget),
     Action(FxTarget, &'static str),
     Edit(TrackId, FxEdit),
     Menu(FxTarget, Point<Pixels>),
-    BranchSelect(TrackId),
-    BranchMute(TrackId),
-    BranchLevel(TrackId, i32),
-}
-#[derive(Clone, PartialEq)]
-struct HiloBranchView {
-    id: TrackId,
-    name: String,
-    level: i32,
-    muted: bool,
 }
 #[derive(Default)]
 struct Presentation {
@@ -72,10 +61,8 @@ pub(super) struct FxTree {
     chain: FxChain,
     instrument: Option<InstrumentId>,
     instrument_name: String,
-    hilo_branches: Vec<HiloBranchView>,
     views: HashMap<TrackId, Presentation>,
     rows: Vec<Row>,
-    tree_mode: bool,
     suspended: bool,
 }
 impl EventEmitter<FxEvent> for FxTree {}
@@ -89,10 +76,8 @@ impl FxTree {
             chain: FxChain::new(),
             instrument: None,
             instrument_name: String::new(),
-            hilo_branches: Vec::new(),
             views: HashMap::new(),
             rows: Vec::new(),
-            tree_mode: false,
             suspended: false,
         }
     }

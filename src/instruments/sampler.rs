@@ -102,6 +102,19 @@ impl Sampler {
     pub fn note_off_shared(&mut self, note: u8) -> bool {
         self.held.remove(&note)
     }
+
+    /// Silencia el stream autónomo conservando `held` para transferir notas vivas a Play sin cortarlas.
+    pub fn handoff_held_notes(&mut self) -> Vec<u8> {
+        if self.held.is_empty() {
+            return Vec::new();
+        }
+        let notes: Vec<u8> = self.held.iter().copied().collect();
+        self.stop_clip();
+        if let Some(player) = &self.player {
+            player.all_notes_off();
+        }
+        notes
+    }
     pub fn start(
         &mut self,
         gain: f32,

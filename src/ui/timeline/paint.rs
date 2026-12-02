@@ -203,6 +203,22 @@ impl Timeline {
                             if let Some(color) = color {
                                 window.paint_quad(fill(lane, rgb(color)));
                             }
+                            let clip_lanes = row.lanes.saturating_sub(row.bands);
+                            if clip_lanes > 1 {
+                                let lane_h = row.height / row.lanes as f32;
+                                for lane_idx in 1..clip_lanes {
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(
+                                                bounds.left(),
+                                                top + px(lane_idx as f32 * lane_h),
+                                            ),
+                                            size(bounds.size.width, px(1.0)),
+                                        ),
+                                        rgba((design.text << 8) | 0x16),
+                                    ));
+                                }
+                            }
                             if row.bands > 0 {
                                 let height = row.height / row.lanes as f32;
                                 for band in 0..row.bands {

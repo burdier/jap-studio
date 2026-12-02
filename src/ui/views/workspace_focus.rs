@@ -1,7 +1,10 @@
 //! Vista ampliada: presenta la misma entidad/editor y conserva el layout subyacente.
 use crate::ui::{
     CenterView, DawApp,
-    components::button::{flat_control, led_dot},
+    components::{
+        button::{flat_control, led_dot},
+        window_frame::{module_container, window_caption_button},
+    },
     workspace_focus::Panel,
 };
 use gpui::{
@@ -44,7 +47,7 @@ impl DawApp {
                 .render_piano_roll(&self.piano_roll_focus, cx)
                 .into_any_element(),
             Panel::Instrument => self.render_instrument(cx).into_any_element(),
-            Panel::Fx => self.render_fx_column(cx).into_any_element(),
+            Panel::Fx => self.render_fx_rack(cx).into_any_element(),
             Panel::Explorer => self
                 .explorer
                 .view
@@ -59,13 +62,12 @@ impl DawApp {
             },
         };
         Some(
-            div()
+            module_container(&self.ds, true)
                 .flex_1()
                 .min_h_0()
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(6.0))
                 .overflow_hidden()
                 .child(
                     div()
@@ -75,6 +77,9 @@ impl DawApp {
                         .justify_between()
                         .items_center()
                         .px_3()
+                        .bg(rgb(self.ds.panel_dark))
+                        .border_b_1()
+                        .border_color(rgb(self.ds.module_border()))
                         .child(
                             div()
                                 .flex()
@@ -89,7 +94,35 @@ impl DawApp {
                                         .child(format!("PANEL AMPLIADO · {panel_name}")),
                                 ),
                         )
-                        .child(self.workspace_zoom_button(cx)),
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(self.workspace_zoom_button(cx))
+                                .child(
+                                    window_caption_button(
+                                        &self.ds,
+                                        "expanded-restore-close",
+                                        "×",
+                                        "Restaurar distribución (Esc)",
+                                        false,
+                                        self.ds.danger,
+                                    )
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, window, cx| {
+                                            this.execute_command_with_context(
+                                                "view.maximize",
+                                                window,
+                                                cx,
+                                            );
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                                ),
+                        ),
                 )
                 .child(
                     div()

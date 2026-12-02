@@ -14,7 +14,7 @@ impl Render for DawApp {
             self.timeline.sample_editor.silence();
         }
         self.refresh_project_dirty();
-        self.tick_history();
+        self.tick_history(cx);
         self.tick_autosave(cx);
         super::kit::sync_theme(&self.ds, cx);
         window.set_rem_size(px(self.ds.rem_size()));
@@ -67,23 +67,19 @@ impl Render for DawApp {
         self.poll_mpc_live();
         self.poll_audio_recording();
         self.scan_palette_plugins(cx);
-        if (self.fx.editor_track.is_some_and(|id| {
-            self.arrangement_visible()
-                && self.tracks.get(self.cursor_row).is_some_and(|track| {
-                    track.id == id && track.instrument == Some(self.instrument.id())
-                })
+        let panel_inst = self.active_panel_instrument();
+        if (self.editor_instrument_track().is_some_and(|(_, track)| {
+            self.arrangement_visible() && track.instrument == Some(self.instrument.id())
         }) || self.instrument_detached())
-            && !self.sampler_selected()
-            && !self.synth_selected()
+            && !panel_inst.is_some_and(|id| {
+                self.is_sampler_id(id) || self.is_synth_id(id) || self.is_vst_id(id)
+            })
         {
             self.instrument.request_resources();
         }
         self.poll_piano_resources(cx);
-        let piano_editor = self.fx.editor_track.is_some_and(|id| {
-            self.arrangement_visible()
-                && self.tracks.get(self.cursor_row).is_some_and(|track| {
-                    track.id == id && track.instrument == Some(self.instrument.id())
-                })
+        let piano_editor = self.editor_instrument_track().is_some_and(|(_, track)| {
+            self.arrangement_visible() && track.instrument == Some(self.instrument.id())
         });
         self.instrument.set_spectrum_enabled(piano_editor);
         if piano_editor {
@@ -98,15 +94,9 @@ impl Render for DawApp {
                 }
             }
         }
-        let synth_editor = self.synth_selected()
+        let synth_editor = panel_inst.is_some_and(|id| self.is_synth_id(id))
             && (self.instrument_detached()
-                || self.fx.editor_track.is_some_and(|id| {
-                    self.arrangement_visible()
-                        && self
-                            .tracks
-                            .get(self.cursor_row)
-                            .is_some_and(|track| track.id == id)
-                }));
+                || (self.arrangement_visible() && self.editor_instrument_track().is_some()));
         self.synth.set_spectrum_enabled(synth_editor);
         if synth_editor {
             let mut scratch = std::mem::take(&mut self.synth_ui.scope_scratch);
@@ -541,18 +531,6 @@ impl Render for DawApp {
                             return;
                         }
                         match drag {
-                            SplitDrag::Fx {
-                                start_x,
-                                start_width,
-                            } => {
-                                let dx = f32::from(event.position.x) - start_x;
-                                let signed = if this.workspace_presets.fx_right {
-                                    -dx
-                                } else {
-                                    dx
-                                };
-                                this.resize_fx(start_width + signed);
-                            }
                             SplitDrag::Tejer {
                                 start_x,
                                 start_width,
@@ -674,8 +652,12 @@ impl Render for DawApp {
                             &this.tracks,
                         )
                     {
-                        this.cursor_row = track;
-                        if this.timeline.slipping() {
+                        if this.timeline.pending_extract_group().is_some() {
+                            this.status_message = format!(
+                                "Suelta para sacar del grupo en una pista nueva · {}",
+                                this.timeline.position_label()
+                            );
+                        } else if this.timeline.slipping() {
                             this.status_message = if this.timeline.slip_has_room() {
                                 "Desplazando contenido · bordes y pista fijos".into()
                             } else {

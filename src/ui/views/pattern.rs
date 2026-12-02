@@ -6,11 +6,13 @@ mod song;
 mod steps;
 
 use crate::ui::{
-    DawApp, DesignSystem,
+    CenterView, DawApp, DesignSystem,
     components::{
         button::{flat_control, led_dot, panel_shadow},
         meter::track_peak_meter,
+        window_frame::{module_titlebar, window_caption_button, window_controls_group},
     },
+    detached::DetachedModuleKind,
     explorer::ExplorerSampleDrag,
     pattern_editor::{DrumSampleTarget, DrumViewMode, PatternAction, PatternOptions},
     workspace_focus::Panel,
@@ -106,6 +108,83 @@ impl DawApp {
             has_kit && !editor.mixer_open && editor.session.source == DrumPlaybackSource::Song;
 
         let show_toolbar = has_kit || editor.mixer_open || editor.view_mode == DrumViewMode::Pads;
+        let focused = self.workspace_focus.active == Panel::Center;
+        let detached = self.is_module_detached(DetachedModuleKind::Drums);
+        let drums_titlebar = module_titlebar(
+            &self.ds,
+            "DRUMS",
+            Some(editor.session.active_pattern().name.clone().into()),
+            focused,
+            self.ds.orange,
+        )
+        .child(window_controls_group(
+            Some(
+                window_caption_button(
+                    &self.ds,
+                    "drums-detach",
+                    if detached { "↙" } else { "↗" },
+                    if detached {
+                        "Acoplar Drums"
+                    } else {
+                        "Separar Drums en ventana independiente"
+                    },
+                    detached,
+                    self.ds.cyan,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.toggle_detached_module(DetachedModuleKind::Drums, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
+            ),
+            (!detached).then(|| {
+                window_caption_button(
+                    &self.ds,
+                    "drums-maximize",
+                    "⤢",
+                    "Maximizar Drums (F11)",
+                    false,
+                    self.ds.accent,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        this.workspace_focus.active = Panel::Center;
+                        this.toggle_workspace_focus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .into_any_element()
+            }),
+            Some(
+                window_caption_button(
+                    &self.ds,
+                    "drums-close",
+                    "×",
+                    "Cerrar panel Drums",
+                    false,
+                    self.ds.danger,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if detached {
+                            this.toggle_detached_module(DetachedModuleKind::Drums, cx);
+                        } else {
+                            this.set_center_view(CenterView::Arrangement);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
+            ),
+        ));
         div()
             .id("drums-latex")
             .flex()
@@ -114,7 +193,16 @@ impl DawApp {
             .min_w_0()
             .min_h_0()
             .overflow_hidden()
+            .rounded(px(self.ds.radius_lg))
+            .border_1()
+            .border_color(rgb(if focused {
+                self.ds.accent
+            } else {
+                self.ds.module_border()
+            }))
             .bg(rgb(self.ds.bg))
+            .shadow(panel_shadow(&self.ds))
+            .child(drums_titlebar)
             .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
                 if this.workspace_focus.active != Panel::Center {
                     this.workspace_focus.active = Panel::Center;
@@ -125,8 +213,12 @@ impl DawApp {
             .when(show_toolbar, |panel| {
                 panel
                     .child(self.render_drum_toolbar(cx))
-                    .when(!editor.mixer_open && editor.options.is_some(), |p| {
-                        p.child(self.render_grid_picker_drawer(cx))
+                    .when(
+                        !editor.mixer_open && editor.options == Some(PatternOptions::Grid),
+                        |p| p.child(self.render_grid_picker_drawer(cx)),
+                    )
+                    .when(editor.options == Some(PatternOptions::Kit), |p| {
+                        p.child(self.render_kit_actions_drawer(cx))
                     })
                     .when(show_song, |p| p.child(self.render_drum_song(cx)))
                     .when_some(
@@ -354,8 +446,20 @@ impl DawApp {
         let can_shrink = length > bar_ticks;
         let peak = self.mpc_bus_peak();
         let multiple_patterns = session.patterns.len() > 1;
+        let in_mixer = editor.mixer_open;
+        let roll_piece_name = editor.roll.piece.and_then(|id| {
+            session
+                .kit
+                .pieces
+                .iter()
+                .find(|piece| piece.id == id)
+                .map(|piece| piece.name.clone())
+        });
+        let in_roll = !in_mixer && roll_piece_name.is_some();
+        let in_pads = !in_mixer && !in_roll && editor.view_mode == DrumViewMode::Pads;
+        let in_steps = !in_mixer && !in_roll && editor.view_mode == DrumViewMode::Steps;
 
-        // 1. Cápsula de patrones (selector + crear + duplicar)
+        // 1. Cápsula de patrones (selector rápido + crear; acciones secundarias en Kit ▾)
         let mut pattern_capsule = drum_capsule(ds);
         for (idx, pat) in session.patterns.iter().enumerate() {
             let active = pat.id == session.active;
@@ -393,13 +497,8 @@ impl DawApp {
                     ),
             );
         }
-        let has_notes = !pattern.notes.notes().is_empty();
-        let active_id = session.active;
         let lang = self.settings.language;
         let tip_new_pat = self.tr("drums.toolbar.new_pattern_tooltip");
-        let tip_dup_pat = self.tr("drums.toolbar.duplicate_tooltip");
-        let tip_clear_pat = self.tr("drums.toolbar.clear_tooltip");
-        let tip_del_pat = self.tr("drums.toolbar.delete_pattern_tooltip");
         let tip_rem_bar = self.tr("drums.toolbar.remove_bar_tooltip");
         let tip_add_bar = self.tr("drums.toolbar.add_bar_tooltip");
         let tip_swing = self.tr("drums.toolbar.swing_tooltip");
@@ -407,101 +506,32 @@ impl DawApp {
         let tip_view_2bars = self.tr("drums.toolbar.view_2bars_tooltip");
         let tip_follow = self.tr("drums.toolbar.follow_tooltip");
         let tip_add_sample = self.tr("drums.toolbar.add_sample_tooltip");
-        let tip_commit = self.tr("drums.toolbar.commit_tooltip");
         let tip_inspector = self.tr("drums.toolbar.inspector_tooltip");
         let tip_mixer = self.tr("drums.toolbar.mixer_tooltip");
-        let tip_save_kit = self.tr("drums.toolbar.save_kit_tooltip");
-        let tip_load_kit = self.tr("drums.toolbar.load_kit_tooltip");
         let tip_bus_peak = self.tr("drums.toolbar.bus_peak_tooltip");
-        pattern_capsule = pattern_capsule
-            .child(
-                flat_control(ds, false, ds.accent)
-                    .id("drum-new-pattern")
-                    .w(px(22.0))
-                    .h(px(22.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(12.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(ds.text))
-                    .tooltip(move |window, cx| Tooltip::new(tip_new_pat).build(window, cx))
-                    .child("+")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.apply_pattern_action(PatternAction::NewPattern);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, false, ds.accent)
-                    .id("drum-dup-pattern")
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.muted))
-                    .tooltip(move |window, cx| Tooltip::new(tip_dup_pat).build(window, cx))
-                    .child(self.tr("drums.toolbar.duplicate"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.apply_pattern_action(PatternAction::Duplicate);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, false, ds.warning)
-                    .id("drum-clear-pattern")
-                    .h(px(22.0))
-                    .px(px(7.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.muted))
-                    .when(!has_notes, |el| el.opacity(0.45))
-                    .tooltip(move |window, cx| Tooltip::new(tip_clear_pat).build(window, cx))
-                    .child(self.tr("drums.toolbar.clear"))
-                    .when(has_notes, |el| {
-                        el.on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.apply_pattern_action(PatternAction::ClearPattern);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )
+        pattern_capsule = pattern_capsule.child(
+            flat_control(ds, false, ds.accent)
+                .id("drum-new-pattern")
+                .w(px(22.0))
+                .h(px(22.0))
+                .rounded(px(ds.radius_sm))
+                .text_size(px(12.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(ds.text))
+                .tooltip(move |window, cx| Tooltip::new(tip_new_pat).build(window, cx))
+                .child("+")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.apply_pattern_action(PatternAction::NewPattern);
+                        cx.stop_propagation();
+                        cx.notify();
                     }),
-            )
-            .when(multiple_patterns, |cap| {
-                cap.child(
-                    flat_control(ds, false, ds.danger)
-                        .id("drum-delete-pattern")
-                        .w(px(22.0))
-                        .h(px(22.0))
-                        .rounded(px(ds.radius_sm))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(ds.danger))
-                        .tooltip(move |window, cx| Tooltip::new(tip_del_pat).build(window, cx))
-                        .child("×")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.apply_pattern_action(PatternAction::DeletePattern(active_id));
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-            });
+                ),
+        );
 
-        // 2. Cápsula de ritmo (duración en compases + rejilla/pasos)
-        let rhythm_capsule = drum_capsule(ds)
+        // 2. Cápsula de duración / ritmo contextual por pestaña
+        let bars_capsule = drum_capsule(ds)
             .child(
                 flat_control(ds, false, ds.accent)
                     .id("drum-bars-dec")
@@ -552,108 +582,110 @@ impl DawApp {
                         }),
                     ),
             )
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h(px(14.0))
-                    .mx(px(2.0))
-                    .bg(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a18 })),
-            )
-            .child(
-                flat_control(ds, editor.options == Some(PatternOptions::Grid), ds.cyan)
-                    .id("drum-grid-menu")
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .gap(px(5.0))
-                    .rounded(px(ds.radius_sm))
-                    .font_family("monospace")
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(if editor.options == Some(PatternOptions::Grid) {
-                        ds.text
-                    } else {
-                        ds.muted
-                    }))
-                    .tooltip({
-                        let tip = self.tr_fmt(
-                            "drums.toolbar.grid_tooltip",
-                            &[
-                                ("name", grid_note_name(pattern.grid.denominator())),
-                                ("steps", &pattern.step_count().to_string()),
-                            ],
-                        );
-                        move |window, cx| Tooltip::new(tip.clone()).build(window, cx)
-                    })
-                    .when(editor.options == Some(PatternOptions::Grid), |el| {
-                        el.child(led_dot(ds.cyan, 4.5, true))
-                    })
-                    .child(format!(
-                        "1/{} · {}p",
-                        pattern.grid.denominator(),
-                        pattern.step_count()
-                    ))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            let options = &mut this.pattern_editor.options;
-                            *options = (*options != Some(PatternOptions::Grid))
-                                .then_some(PatternOptions::Grid);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child({
-                let swing = pattern.swing;
-                let has_swing = swing > 0;
-                flat_control(ds, has_swing, ds.warning)
-                    .id("drum-pattern-swing")
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .gap(px(4.0))
-                    .rounded(px(ds.radius_sm))
-                    .font_family("monospace")
-                    .text_size(px(10.0))
-                    .font_weight(if has_swing {
-                        FontWeight::SEMIBOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .text_color(rgb(if has_swing { ds.text } else { ds.muted }))
-                    .tooltip(move |window, cx| Tooltip::new(tip_swing).build(window, cx))
-                    .when(has_swing, |el| el.child(led_dot(ds.warning, 4.5, true)))
-                    .child(format!("Swing {swing}%"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                            let delta = if event.click_count >= 2 || event.modifiers.alt {
-                                i16::MIN
-                            } else {
-                                5
-                            };
-                            this.apply_pattern_action(PatternAction::Swing(delta));
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _, _, cx| {
-                            this.apply_pattern_action(PatternAction::Swing(-5));
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
-                        let delta = f32::from(event.delta.pixel_delta(px(24.0)).y);
-                        if delta != 0.0 {
-                            this.apply_pattern_action(PatternAction::Swing(
-                                delta.signum() as i16 * 5,
-                            ));
-                            cx.stop_propagation();
-                            cx.notify();
-                        }
-                    }))
+            .when(in_steps || in_pads || in_roll, |cap| {
+                cap.child(
+                    div()
+                        .w(px(1.0))
+                        .h(px(14.0))
+                        .mx(px(2.0))
+                        .bg(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a18 })),
+                )
+                .child(
+                    flat_control(ds, editor.options == Some(PatternOptions::Grid), ds.cyan)
+                        .id("drum-grid-menu")
+                        .h(px(22.0))
+                        .px(px(8.0))
+                        .gap(px(5.0))
+                        .rounded(px(ds.radius_sm))
+                        .font_family("monospace")
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(if editor.options == Some(PatternOptions::Grid) {
+                            ds.text
+                        } else {
+                            ds.muted
+                        }))
+                        .tooltip({
+                            let tip = self.tr_fmt(
+                                "drums.toolbar.grid_tooltip",
+                                &[
+                                    ("name", grid_note_name(pattern.grid.denominator())),
+                                    ("steps", &pattern.step_count().to_string()),
+                                ],
+                            );
+                            move |window, cx| Tooltip::new(tip.clone()).build(window, cx)
+                        })
+                        .when(editor.options == Some(PatternOptions::Grid), |el| {
+                            el.child(led_dot(ds.cyan, 4.5, true))
+                        })
+                        .child(format!(
+                            "1/{} · {}p",
+                            pattern.grid.denominator(),
+                            pattern.step_count()
+                        ))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                let options = &mut this.pattern_editor.options;
+                                *options = (*options != Some(PatternOptions::Grid))
+                                    .then_some(PatternOptions::Grid);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child({
+                    let swing = pattern.swing;
+                    let has_swing = swing > 0;
+                    flat_control(ds, has_swing, ds.warning)
+                        .id("drum-pattern-swing")
+                        .h(px(22.0))
+                        .px(px(8.0))
+                        .gap(px(4.0))
+                        .rounded(px(ds.radius_sm))
+                        .font_family("monospace")
+                        .text_size(px(10.0))
+                        .font_weight(if has_swing {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(rgb(if has_swing { ds.text } else { ds.muted }))
+                        .tooltip(move |window, cx| Tooltip::new(tip_swing).build(window, cx))
+                        .when(has_swing, |el| el.child(led_dot(ds.warning, 4.5, true)))
+                        .child(format!("Swing {swing}%"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                                let delta = if event.click_count >= 2 || event.modifiers.alt {
+                                    i16::MIN
+                                } else {
+                                    5
+                                };
+                                this.apply_pattern_action(PatternAction::Swing(delta));
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, cx| {
+                                this.apply_pattern_action(PatternAction::Swing(-5));
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                        .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
+                            let delta = f32::from(event.delta.pixel_delta(px(24.0)).y);
+                            if delta != 0.0 {
+                                this.apply_pattern_action(PatternAction::Swing(
+                                    delta.signum() as i16 * 5,
+                                ));
+                                cx.stop_propagation();
+                                cx.notify();
+                            }
+                        }))
+                })
             });
 
         let total_bars = editor.step_total_bars(meter);
@@ -667,7 +699,7 @@ impl DawApp {
             let page_ticks = bars_per_page as i64 * bar_ticks.max(1);
             ((t.max(0) / page_ticks) as usize).min(page_count - 1)
         });
-        let page_capsule = (total_bars > 1 && !editor.mixer_open).then(|| {
+        let page_capsule = (in_steps && total_bars > 1).then(|| {
             let mut cap = drum_capsule(ds);
             for (bars, label) in [(1usize, "1c"), (2usize, "2c")] {
                 let active = bars_per_page == bars;
@@ -853,7 +885,8 @@ impl DawApp {
             }),
         );
 
-        // 4. Cápsula de acciones del kit (+ Muestra · Volcar · Ajustes · Mixer · Pico)
+        // 4. Cápsula compacta de Kit y bus (+ Muestra · Ajustes · Kit ▾ · Pico)
+        let kit_open = editor.options == Some(PatternOptions::Kit);
         let kit_capsule = drum_capsule(ds)
             .child(
                 flat_control(ds, false, ds.cyan)
@@ -875,123 +908,63 @@ impl DawApp {
                         }),
                     ),
             )
+            .when(!in_mixer, |cap| {
+                cap.child(
+                    flat_control(ds, editor.inspector_open, ds.accent)
+                        .id("drum-inspector-toggle")
+                        .h(px(22.0))
+                        .px(px(8.0))
+                        .gap(px(5.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.5))
+                        .font_weight(if editor.inspector_open {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(rgb(if editor.inspector_open {
+                            ds.text
+                        } else {
+                            ds.muted
+                        }))
+                        .tooltip(move |window, cx| Tooltip::new(tip_inspector).build(window, cx))
+                        .when(editor.inspector_open, |el| {
+                            el.child(led_dot(ds.accent, 4.5, true))
+                        })
+                        .child(self.tr("drums.toolbar.inspector"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.pattern_editor.inspector_open =
+                                    !this.pattern_editor.inspector_open;
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .child(
-                flat_control(ds, false, ds.accent)
-                    .id("send-drums-to-arrangement")
+                flat_control(ds, kit_open, ds.cyan)
+                    .id("drum-kit-actions-toggle")
                     .h(px(22.0))
                     .px(px(8.0))
+                    .gap(px(4.0))
                     .rounded(px(ds.radius_sm))
                     .text_size(px(10.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.text))
-                    .tooltip(move |window, cx| Tooltip::new(tip_commit).build(window, cx))
-                    .child(self.tr("drums.toolbar.commit"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.send_drums_to_arrangement();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, editor.inspector_open, ds.accent)
-                    .id("drum-inspector-toggle")
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .gap(px(5.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.5))
-                    .font_weight(if editor.inspector_open {
+                    .font_weight(if kit_open {
                         FontWeight::SEMIBOLD
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .text_color(rgb(if editor.inspector_open {
-                        ds.text
-                    } else {
-                        ds.muted
-                    }))
-                    .tooltip(move |window, cx| Tooltip::new(tip_inspector).build(window, cx))
-                    .when(editor.inspector_open, |el| {
-                        el.child(led_dot(ds.accent, 4.5, true))
-                    })
-                    .child(self.tr("drums.toolbar.inspector"))
+                    .text_color(rgb(if kit_open { ds.text } else { ds.muted }))
+                    .when(kit_open, |el| el.child(led_dot(ds.cyan, 4.5, true)))
+                    .child("Kit ▾")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.inspector_open =
-                                !this.pattern_editor.inspector_open;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, editor.mixer_open, ds.cyan)
-                    .id("drums-mixer-toggle")
-                    .h(px(22.0))
-                    .px(px(8.0))
-                    .gap(px(5.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.5))
-                    .font_weight(if editor.mixer_open {
-                        FontWeight::SEMIBOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .text_color(rgb(if editor.mixer_open { ds.text } else { ds.muted }))
-                    .tooltip(move |window, cx| Tooltip::new(tip_mixer).build(window, cx))
-                    .when(editor.mixer_open, |el| {
-                        el.child(led_dot(ds.cyan, 4.5, true))
-                    })
-                    .child(self.tr("drums.toolbar.mixer"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.mixer_open = !this.pattern_editor.mixer_open;
-                            this.mixer_drag = None;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, false, ds.cyan)
-                    .id("drum-save-kit")
-                    .h(px(22.0))
-                    .px(px(7.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.muted))
-                    .tooltip(move |window, cx| Tooltip::new(tip_save_kit).build(window, cx))
-                    .child(self.tr("drums.toolbar.save_kit"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.save_drum_kit_dialog(cx);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, false, ds.cyan)
-                    .id("drum-load-kit")
-                    .h(px(22.0))
-                    .px(px(7.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.muted))
-                    .tooltip(move |window, cx| Tooltip::new(tip_load_kit).build(window, cx))
-                    .child(self.tr("drums.toolbar.load_kit"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.load_drum_kit_dialog(cx);
+                            let options = &mut this.pattern_editor.options;
+                            *options = (*options != Some(PatternOptions::Kit))
+                                .then_some(PatternOptions::Kit);
                             cx.stop_propagation();
                             cx.notify();
                         }),
@@ -1037,8 +1010,8 @@ impl DawApp {
                 },
             );
 
-        // 0. Selector de superficie (Pasos · Pads MPC)
-        let view_capsule = drum_capsule(ds).children(
+        // 0. Pestañas principales (Pasos · Pads MPC · Mixer [+ Roll activo])
+        let mut view_capsule = drum_capsule(ds).children(
             [
                 (
                     "drum-view-steps",
@@ -1057,7 +1030,7 @@ impl DawApp {
             ]
             .into_iter()
             .map(|(id, label, tip, mode, color)| {
-                let active = !editor.mixer_open && editor.view_mode == mode;
+                let active = !in_mixer && !in_roll && editor.view_mode == mode;
                 flat_control(ds, active, color)
                     .id(id)
                     .h(px(22.0))
@@ -1086,27 +1059,270 @@ impl DawApp {
                     )
             }),
         );
+        view_capsule = view_capsule.child(
+            flat_control(ds, in_mixer, ds.cyan)
+                .id("drums-mixer-toggle")
+                .h(px(22.0))
+                .px(px(8.0))
+                .gap(px(5.0))
+                .rounded(px(ds.radius_sm))
+                .text_size(px(10.5))
+                .font_weight(if in_mixer {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(rgb(if in_mixer { ds.text } else { ds.muted }))
+                .tooltip(move |window, cx| Tooltip::new(tip_mixer).build(window, cx))
+                .when(in_mixer, |el| el.child(led_dot(ds.cyan, 4.5, true)))
+                .child(self.tr("drums.toolbar.mixer"))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.pattern_editor.mixer_open = !this.pattern_editor.mixer_open;
+                        this.mixer_drag = None;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        );
+        if let Some(piece_name) = roll_piece_name.filter(|_| in_roll) {
+            view_capsule = view_capsule.child(
+                flat_control(ds, true, ds.cyan)
+                    .id("drum-roll-tab")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .gap(px(4.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.text))
+                    .tooltip(|window, cx| Tooltip::new("Cerrar Drum Roll").build(window, cx))
+                    .child(led_dot(ds.cyan, 4.5, true))
+                    .child(format!("Roll · {piece_name} ×"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.roll.piece = None;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
+        }
+
+        let top_row = div()
+            .flex()
+            .flex_wrap()
+            .w_full()
+            .min_w_0()
+            .items_center()
+            .justify_between()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(view_capsule)
+                    .child(mode_capsule),
+            )
+            .child(kit_capsule);
+
+        let context_row = (in_steps || in_pads || in_roll).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .w_full()
+                .min_w_0()
+                .items_center()
+                .gap(px(6.0))
+                .child(pattern_capsule)
+                .child(bars_capsule)
+                .when_some(page_capsule, |row, cap| row.child(cap))
+        });
 
         div()
             .id("drum-pattern-controls")
             .flex()
-            .flex_wrap()
+            .flex_col()
             .flex_shrink_0()
             .w_full()
             .min_w_0()
-            .items_center()
-            .gap(px(6.0))
+            .gap(px(5.0))
             .px(px(8.0))
             .py(px(6.0))
             .bg(rgb(ds.bg))
             .border_b_1()
             .border_color(rgba(if ds.is_dark() { 0xffffff0d } else { 0x0f172a12 }))
-            .child(view_capsule)
-            .child(pattern_capsule)
-            .when(!editor.mixer_open, |row| row.child(rhythm_capsule))
-            .when_some(page_capsule, |row, cap| row.child(cap))
-            .child(mode_capsule)
-            .child(kit_capsule)
+            .child(top_row)
+            .when_some(context_row, |panel, row| panel.child(row))
+    }
+
+    fn render_kit_actions_drawer(&self, cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
+        let session = &self.pattern_editor.session;
+        let pattern = session.active_pattern();
+        let has_notes = !pattern.notes.notes().is_empty();
+        let multiple_patterns = session.patterns.len() > 1;
+        let active_id = session.active;
+        let tip_dup_pat = self.tr("drums.toolbar.duplicate_tooltip");
+        let tip_clear_pat = self.tr("drums.toolbar.clear_tooltip");
+        let tip_del_pat = self.tr("drums.toolbar.delete_pattern_tooltip");
+        let tip_commit = self.tr("drums.toolbar.commit_tooltip");
+        let tip_save_kit = self.tr("drums.toolbar.save_kit_tooltip");
+        let tip_load_kit = self.tr("drums.toolbar.load_kit_tooltip");
+
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(10.0))
+            .py(px(5.0))
+            .flex_shrink_0()
+            .bg(rgb(ds.panel))
+            .border_b_1()
+            .border_color(rgba(if ds.is_dark() { 0xffffff0d } else { 0x0f172a12 }))
+            .child(
+                flat_control(ds, false, ds.accent)
+                    .id("drum-dup-pattern")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(ds.text))
+                    .tooltip(move |window, cx| Tooltip::new(tip_dup_pat).build(window, cx))
+                    .child(self.tr("drums.toolbar.duplicate"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::Duplicate);
+                            this.pattern_editor.options = None;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, false, ds.warning)
+                    .id("drum-clear-pattern")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(ds.muted))
+                    .when(!has_notes, |el| el.opacity(0.45))
+                    .tooltip(move |window, cx| Tooltip::new(tip_clear_pat).build(window, cx))
+                    .child(self.tr("drums.toolbar.clear"))
+                    .when(has_notes, |el| {
+                        el.on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.apply_pattern_action(PatternAction::ClearPattern);
+                                this.pattern_editor.options = None;
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                    }),
+            )
+            .when(multiple_patterns, |drawer| {
+                drawer.child(
+                    flat_control(ds, false, ds.danger)
+                        .id("drum-delete-pattern")
+                        .h(px(22.0))
+                        .px(px(8.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.danger))
+                        .tooltip(move |window, cx| Tooltip::new(tip_del_pat).build(window, cx))
+                        .child("×")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.apply_pattern_action(PatternAction::DeletePattern(active_id));
+                                this.pattern_editor.options = None;
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
+            .child(
+                div()
+                    .w(px(1.0))
+                    .h(px(14.0))
+                    .mx(px(2.0))
+                    .bg(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a18 })),
+            )
+            .child(
+                flat_control(ds, false, ds.accent)
+                    .id("send-drums-to-arrangement")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(ds.text))
+                    .tooltip(move |window, cx| Tooltip::new(tip_commit).build(window, cx))
+                    .child(self.tr("drums.toolbar.commit"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.send_drums_to_arrangement();
+                            this.pattern_editor.options = None;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, false, ds.cyan)
+                    .id("drum-save-kit")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(ds.muted))
+                    .tooltip(move |window, cx| Tooltip::new(tip_save_kit).build(window, cx))
+                    .child(self.tr("drums.toolbar.save_kit"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.options = None;
+                            this.save_drum_kit_dialog(cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, false, ds.cyan)
+                    .id("drum-load-kit")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(ds.muted))
+                    .tooltip(move |window, cx| Tooltip::new(tip_load_kit).build(window, cx))
+                    .child(self.tr("drums.toolbar.load_kit"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.options = None;
+                            this.load_drum_kit_dialog(cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
     }
 
     fn render_grid_picker_drawer(&self, cx: &mut Context<Self>) -> Div {

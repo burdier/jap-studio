@@ -1,9 +1,6 @@
 use super::{FxEvent, FxTarget, FxTree, drag::FxDrag};
-use crate::ui::{
-    components::tree::{self, TreeRow},
-    icons::render_svg_icon,
-};
-use elevate::musical::fx::{FxEdit, FxPlacement};
+use crate::ui::components::tree::{self, TreeRow};
+use elevate::musical::fx::{FxEdit, FxKind, FxPlacement};
 use gpui::{
     Context, Div, IntoElement, MouseButton, MouseDownEvent, Render, Stateful, Window, div,
     prelude::*, px, rgb,
@@ -28,180 +25,6 @@ impl Render for FxTree {
                     cx.stop_propagation();
                 }),
             )
-            .child(
-                tree::header()
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(rgb(style.muted))
-                            .child("TRACK FX"),
-                    )
-                    .children([("Ruta", false), ("Árbol", true)].into_iter().map(
-                        |(label, tree)| {
-                            div()
-                                .id(label)
-                                .px_2()
-                                .py_1()
-                                .rounded(px(style.radius))
-                                .cursor_pointer()
-                                .bg(rgb(if self.tree_mode == tree {
-                                    style.selected
-                                } else {
-                                    style.panel
-                                }))
-                                .text_color(rgb(if self.tree_mode == tree {
-                                    style.text
-                                } else {
-                                    style.muted
-                                }))
-                                .child(label)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, window, cx| {
-                                        this.tree_mode = tree;
-                                        window.focus(&this.focus, cx);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                )
-                        },
-                    ))
-                    .child(
-                        div()
-                            .id("close-fx")
-                            .p_1()
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(rgb(style.selected)))
-                            .child(render_svg_icon(tree::CLOSE, 13.0, style.muted))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|_, _, _, cx| {
-                                    cx.emit(FxEvent::Close);
-                                    cx.stop_propagation();
-                                }),
-                            ),
-                    ),
-            )
-            .child(
-                div().px_2().pb_2().child(
-                    div()
-                        .id("fx-add-button")
-                        .px_2()
-                        .py_1()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .border_1()
-                        .border_color(rgb(style.border))
-                        .bg(rgb(style.hover))
-                        .cursor_pointer()
-                        .hover(move |s| s.border_color(rgb(style.accent)).bg(rgb(style.selected)))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(gpui::px(6.0))
-                                .child(render_svg_icon(tree::EFFECT, 13.0, style.accent))
-                                .child(
-                                    div()
-                                        .text_color(rgb(style.text))
-                                        .child("+ Instrumento / efecto"),
-                                ),
-                        )
-                        .child(div().text_color(rgb(style.muted)).child("A"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                if let Some(target) = this.target() {
-                                    cx.emit(FxEvent::Add(target));
-                                }
-                            }),
-                        ),
-                ),
-            )
-            .when(!self.hilo_branches.is_empty(), |panel| {
-                panel.child(
-                    div()
-                        .px_2()
-                        .pb_2()
-                        .children(self.hilo_branches.iter().map(|branch| {
-                            let id = branch.id;
-                            let muted = branch.muted;
-                            div()
-                                .id(format!("hilo-branch-{}", id.0))
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .py_1()
-                                .px_2()
-                                .border_1()
-                                .border_color(rgb(style.border))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .cursor_pointer()
-                                        .text_color(rgb(style.text))
-                                        .child(branch.name.clone())
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |_, _, _, cx| {
-                                                cx.emit(FxEvent::BranchSelect(id));
-                                                cx.stop_propagation();
-                                            }),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_color(rgb(style.muted))
-                                        .child(format!("{}%", branch.level)),
-                                )
-                                .child(
-                                    div()
-                                        .cursor_pointer()
-                                        .text_color(rgb(style.accent))
-                                        .child("−")
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |_, _, _, cx| {
-                                                cx.emit(FxEvent::BranchLevel(id, -5));
-                                                cx.stop_propagation();
-                                            }),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .cursor_pointer()
-                                        .text_color(rgb(style.accent))
-                                        .child("+")
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |_, _, _, cx| {
-                                                cx.emit(FxEvent::BranchLevel(id, 5));
-                                                cx.stop_propagation();
-                                            }),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .cursor_pointer()
-                                        .text_color(rgb(if muted {
-                                            style.muted
-                                        } else {
-                                            style.text
-                                        }))
-                                        .child(if muted { "OFF" } else { "ON" })
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |_, _, _, cx| {
-                                                cx.emit(FxEvent::BranchMute(id));
-                                                cx.stop_propagation();
-                                            }),
-                                        ),
-                                )
-                        })),
-                )
-            })
             .when(self.track.is_none(), |panel| {
                 panel.child(
                     div()
@@ -209,12 +32,7 @@ impl Render for FxTree {
                         .child("Selecciona una pista para administrar sus efectos."),
                 )
             })
-            .when(!self.tree_mode, |panel| {
-                panel.when_some(self.target(), |panel, target| {
-                    panel.child(self.render_route(target, cx))
-                })
-            })
-            .when(self.tree_mode, |panel| {
+            .when(self.track.is_some(), |panel| {
                 panel
                     .child(tree::list(
                         "fx-nodes",
@@ -226,7 +44,7 @@ impl Render for FxTree {
                     ))
                     .child(
                         tree::footer(style)
-                            .child("Doble clic / Enter: parámetros · A: Add")
+                            .child("Doble clic / Enter: parámetros · A: Añadir FX")
                             .child("B: bypass · Delete: quitar · F2: nombre")
                             .child("Arrastra: borde para ordenar, centro para entrar"),
                     )
@@ -280,8 +98,10 @@ impl FxTree {
                 icon_color,
                 status: if row.instrument {
                     Some("Instrumento")
-                } else if row.parallel {
-                    Some("Paralelo")
+                } else if row.container && id.is_some() {
+                    None
+                } else if row.container {
+                    None
                 } else {
                     Some("FX")
                 },
@@ -340,8 +160,50 @@ impl FxTree {
                 label: row.name.clone(),
                 style,
             };
+            let is_mode_container = self.chain.find(id).is_some_and(|n| {
+                matches!(
+                    n.kind,
+                    FxKind::SerialChain { .. } | FxKind::ParallelChain { .. }
+                )
+            });
+            let parallel = row.parallel;
             line = line
                 .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                .when(is_mode_container, |row_el| {
+                    row_el.child(
+                        div()
+                            .id(("fx-tree-mode", id.0 as usize))
+                            .ml_1()
+                            .px(px(5.0))
+                            .py(px(1.0))
+                            .rounded(px(3.0))
+                            .cursor_pointer()
+                            .bg(rgb(if parallel {
+                                style.selected
+                            } else {
+                                style.panel
+                            }))
+                            .text_size(px(10.0))
+                            .text_color(rgb(if parallel { style.accent } else { style.muted }))
+                            .child(if parallel {
+                                "∥ Paralelo"
+                            } else {
+                                "→ Serie"
+                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, window, cx| {
+                                    window.focus(&this.focus, cx);
+                                    cx.emit(FxEvent::Focused);
+                                    cx.emit(FxEvent::Edit(
+                                        track,
+                                        FxEdit::SetParallel(id, !parallel),
+                                    ));
+                                    cx.stop_propagation();
+                                }),
+                            ),
+                    )
+                })
                 .child(
                     div()
                         .id(("fx-bypass", id.0 as usize))
