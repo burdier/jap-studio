@@ -347,18 +347,38 @@ impl DawApp {
 
     pub(super) fn finish_arrangement_drag(&mut self) -> bool {
         let moved = self.timeline.clip_moved();
+        let pending_bar = self.timeline.pending_clip_bar.take();
+        let pending_narrow = self.timeline.pending_narrow_selection.take();
         let extract = if moved {
             self.timeline
-                .take_extract_group()
-                .map(|_| self.timeline.dragged_clip_ids())
+                .take_extract()
+                .map(|kind| (kind, self.timeline.dragged_clip_ids()))
         } else {
-            self.timeline.take_extract_group();
+            self.timeline.take_extract();
             None
         };
         let finished = self.timeline.end_clip_drag();
-        if let Some((audio_ids, midi_ids)) = extract {
-            self.extract_clip_ids_from_group(&audio_ids, &midi_ids);
+        if let Some((kind, (audio_ids, midi_ids))) = extract {
+            let only_grouped = matches!(kind, super::timeline::PendingClipExtract::FromGroup(_));
+            self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, only_grouped);
             return true;
+        }
+        if !moved && let Some((hit, pos, viewport)) = pending_bar {
+            self.timeline.sample_editor.pending = None;
+            self.handle_clip_bar_hit(hit, pos, viewport);
+            return true;
+        }
+        if !moved && let Some((kind, id)) = pending_narrow {
+            match kind {
+                super::timeline::DragKind::Midi => {
+                    self.timeline.selected_audio.clear();
+                    self.timeline.selected_midi = vec![id];
+                }
+                super::timeline::DragKind::Audio => {
+                    self.timeline.selected_midi.clear();
+                    self.timeline.selected_audio = vec![id];
+                }
+            }
         }
         if moved {
             self.publish_clip_edit();

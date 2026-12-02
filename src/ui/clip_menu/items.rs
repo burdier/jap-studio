@@ -146,8 +146,6 @@ impl DawApp {
                             .enabled(self.export_job.is_none()),
                     );
                     items.push(MenuItem::new("Exportar MIDI (.mid)…", A::ExportMidi));
-                    items.push(MenuItem::new("Copiar selección · Ctrl+C", A::Copy));
-                    items.push(MenuItem::new("Cortar selección · Ctrl+X", A::Cut));
                     let destination = self
                         .timeline
                         .midi_clip
@@ -184,8 +182,10 @@ impl DawApp {
                     );
                 }
                 items.extend([
+                    MenuItem::new("Copiar selección · Ctrl+C", A::Copy).separated(),
+                    MenuItem::new("Cortar selección · Ctrl+X", A::Cut),
                     MenuItem::new("Renombrar…", A::Page(MenuPage::Rename)),
-                    MenuItem::new("Duplicar a continuación", A::Duplicate),
+                    MenuItem::new("Duplicar a continuación · Ctrl+D", A::Duplicate),
                     MenuItem::new("Consolidar · Ctrl+J", A::Consolidate),
                     MenuItem::new("Dividir en el cursor", A::Split)
                         .enabled(!props.locked && self.timeline.can_split_clip(kind, menu.beat)),
@@ -218,9 +218,14 @@ impl DawApp {
                             .enabled(!props.locked),
                     );
                 }
-                if self.tracks.get(menu.track).and_then(|t| t.parent).is_some() {
+                let in_z_track = self
+                    .timeline
+                    .layout
+                    .as_ref()
+                    .is_some_and(|layout| layout.has_z_layers(menu.track));
+                if in_z_track {
                     items.push(
-                        MenuItem::new("Sacar del grupo", A::ExtractFromGroup)
+                        MenuItem::new("Separar a pista nueva (salir de Z)", A::SeparateToNewTrack)
                             .enabled(!props.locked),
                     );
                 }

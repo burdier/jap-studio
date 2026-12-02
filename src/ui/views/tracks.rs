@@ -671,6 +671,12 @@ impl DawApp {
                                             .entry(this.tracks[i].id)
                                             .or_default();
                                         entry.z_folded = !entry.z_folded;
+                                        this.status_message = if entry.z_folded {
+                                            "Capas Z plegadas · pulsa ▸ Z para volver a desplegarlas"
+                                                .into()
+                                        } else {
+                                            format!("Capas Z desplegadas ({n} filas)")
+                                        };
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),

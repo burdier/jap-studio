@@ -7,6 +7,7 @@ mod audio_record;
 mod audio_to_midi;
 mod automation_picker;
 mod clip_actions;
+mod clip_clipboard;
 mod clip_menu;
 mod collect;
 mod command_suggestions;

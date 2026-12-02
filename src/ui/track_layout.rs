@@ -23,6 +23,13 @@ pub(crate) struct TrackRow {
     pub height: f32,
 }
 
+impl TrackRow {
+    /// Cantidad de carriles de clips (excluyendo las filas inferiores de bandas Tejer EQ).
+    pub(crate) fn clip_lanes(self) -> usize {
+        self.lanes.saturating_sub(self.bands).max(1)
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct TrackLayout {
     pub rows: Vec<TrackRow>,
@@ -113,7 +120,19 @@ impl TrackLayout {
     }
 
     pub(crate) fn clip_slot(&self, row: TrackRow, id: ClipId) -> usize {
-        self.slots.get(&id).copied().unwrap_or(0).min(row.lanes - 1)
+        let clip_lanes = row.clip_lanes();
+        self.slots
+            .get(&id)
+            .copied()
+            .unwrap_or(0)
+            .min(clip_lanes - 1)
+    }
+
+    /// Asigna el mismo subcarril Z al clon recién creado (para Alt+arrastre inmediato en Z2/Z3).
+    pub(crate) fn copy_clip_slot(&mut self, from: ClipId, to: ClipId) {
+        if let Some(&slot) = self.slots.get(&from) {
+            std::rc::Rc::make_mut(&mut self.slots).insert(to, slot);
+        }
     }
 
     pub(crate) fn clip_row(&self, track: usize, id: ClipId) -> Option<TrackRow> {
@@ -125,6 +144,11 @@ impl TrackLayout {
 
     pub(crate) fn row(&self, track: usize) -> Option<TrackRow> {
         self.rows.iter().find(|row| row.track == track).copied()
+    }
+
+    pub(in crate::ui) fn has_z_layers(&self, track: usize) -> bool {
+        self.counts.get(&track).copied().unwrap_or(1) > 1
+            || self.row(track).is_some_and(|row| row.lanes > 1)
     }
 
     pub(crate) fn at_y(&self, y: f32) -> Option<TrackRow> {

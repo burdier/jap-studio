@@ -83,6 +83,12 @@ pub(crate) enum ClipBarHit {
     Loop(DragKind),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum PendingClipExtract {
+    FromGroup(elevate::musical::track::TrackId),
+    ToNewTrack,
+}
+
 struct GroupDrag {
     anchor_beat: f64,
     anchor_track: usize,
@@ -118,7 +124,9 @@ pub(crate) struct Timeline {
     clip_drag: Option<(Point<Pixels>, f64, bool, DragKind)>,
     clip_drag_origin: Option<(f64, usize)>,
     group_drag: Option<GroupDrag>,
-    pending_extract_group: Option<elevate::musical::track::TrackId>,
+    pending_extract: Option<PendingClipExtract>,
+    pub(in crate::ui) pending_clip_bar: Option<(ClipBarHit, Point<Pixels>, gpui::Size<Pixels>)>,
+    pub(in crate::ui) pending_narrow_selection: Option<(DragKind, elevate::musical::clip::ClipId)>,
     trim_drag: Option<trim::TrimDrag>,
     fade_drag: Option<fades::FadeDrag>,
     slip_drag: Option<slip::SlipDrag>,
@@ -139,6 +147,7 @@ pub(crate) struct Timeline {
     midi_gesture: Option<midi_edit::EditDraft>,
     midi_box: Option<midi_edit::SelectionBox>,
     pub(super) midi_clipboard: Vec<(elevate::musical::track::TrackId, MidiClip)>,
+    pub(super) audio_clipboard: Vec<(elevate::musical::track::TrackId, AudioClip)>,
     pub playhead: Option<f64>,
     pub(super) last_stop_beat: Option<f64>,
     visual_transport: visual_transport::VisualTransport,
@@ -182,7 +191,9 @@ impl Timeline {
             clip_drag: None,
             clip_drag_origin: None,
             group_drag: None,
-            pending_extract_group: None,
+            pending_extract: None,
+            pending_clip_bar: None,
+            pending_narrow_selection: None,
             trim_drag: None,
             fade_drag: None,
             slip_drag: None,
@@ -202,6 +213,7 @@ impl Timeline {
             midi_gesture: None,
             midi_box: None,
             midi_clipboard: Vec::new(),
+            audio_clipboard: Vec::new(),
             playhead: None,
             last_stop_beat: None,
             visual_transport: Default::default(),

@@ -199,7 +199,7 @@ Tejer EQ por bandas: `musical/fx/bands.rs` valida los cruces, `audio/effects/cro
 | Brillo de borde de clips en Arrangement | `src/ui/timeline/clip_frame.rs` | `interaction.rs` detecta el extremo con el mismo umbral que `trim.rs`; `paint.rs` y `waveform.rs` comparten el dibujo para audio/MIDI |
 | Menú contextual de clips audio/MIDI e inserción | `src/ui/clip_menu/` | `views/clip_menu.rs`, `components/context_menu.rs`; filas y acciones compartidas por ratón/teclado |
 | Selector visual de color de clips y pistas | `src/ui/components/color_picker.rs` | `views/{clip_menu,track_color_menu}.rs`; `design.rs::clip_palette` mantiene los índices existentes |
-| Renombrar, duplicar, silenciar y mover clips | `src/ui/clip_actions.rs` | `audio/assets.rs` conserva el nombre de cada instancia de audio |
+| Renombrar, duplicar, copiar/pegar, borrar, silenciar y mover clips | `src/ui/clip_actions.rs`, `src/ui/clip_clipboard.rs` | `audio/assets.rs` conserva el nombre de cada instancia de audio; `clip_clipboard.rs` unifica Ctrl+C/X/V/D/Delete Audio+MIDI y separación de clips desde Grupos/capas Z a pista nueva |
 | Dividir y restaurar recorte de clips | `src/ui/timeline/clip_edit.rs` | `clip_edit_tests.rs`; fuentes intactas, respeta bloqueo y origen temporal |
 | Regla/cursor/carriles | `src/ui/timeline/paint.rs` | `waveform.rs` |
 | Marcas y números adaptativos del Arrangement y piano roll | `src/ui/time_grid/musical.rs` | `components/bar_grid.rs`, `timeline/paint.rs`, `views/piano_roll/grid_background.rs`: ticks enteros, estilos y etiquetas comunes según zoom; respeta resolución del piano roll sin cambiar snap. Verificar con `cargo test --bin daw-gpui ui:: --locked` en gpui-dev |

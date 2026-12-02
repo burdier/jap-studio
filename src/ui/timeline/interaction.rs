@@ -49,17 +49,37 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn begin_clip_drag(&mut self, position: Point<Pixels>, track_height: f32) {
+    /// Inicia el arrastre o recorte del clip bajo el puntero. Devuelve `true` si un clip
+    /// bloqueado impidió iniciar el movimiento (para avisar al usuario).
+    pub(crate) fn begin_clip_drag(&mut self, position: Point<Pixels>, track_height: f32) -> bool {
+        self.begin_clip_drag_inner(position, track_height, true)
+    }
+
+    /// Inicia arrastre directo de un clip recién clonado (Alt+arrastre), sin activar recorte.
+    pub(crate) fn begin_cloned_clip_drag(
+        &mut self,
+        position: Point<Pixels>,
+        track_height: f32,
+    ) -> bool {
+        self.begin_clip_drag_inner(position, track_height, false)
+    }
+
+    fn begin_clip_drag_inner(
+        &mut self,
+        position: Point<Pixels>,
+        track_height: f32,
+        allow_trim: bool,
+    ) -> bool {
         self.clip_drag = None;
         self.clip_drag_origin = None;
         self.group_drag = None;
-        self.pending_extract_group = None;
+        self.pending_extract = None;
         self.slip_drag = None;
         let bounds = self.lanes_bounds.get();
         if !bounds.contains(&position) {
-            return;
+            return false;
         }
-        if self.begin_trim(position, track_height) {
+        if allow_trim && self.begin_trim(position, track_height) {
             if let Some(clip) = &self.midi_clip
                 && self
                     .trim_drag
@@ -67,14 +87,14 @@ impl Timeline {
             {
                 self.begin_midi_gesture(&[clip.id]);
             }
-            return;
+            return false;
         }
         let beat = self
             .viewport
             .beat_at(f64::from(f32::from(position.x - bounds.left())));
         let y = f32::from(position.y - bounds.top());
         let Some(row) = self.row_at_y(y, track_height) else {
-            return;
+            return false;
         };
         let track = row.track;
         let total_selected = self.selected_audio.len() + self.selected_midi.len();
@@ -84,6 +104,9 @@ impl Timeline {
             && beat >= midi_clip.start_beat
             && beat < midi_clip.end_beat()
         {
+            if midi_clip.props.locked {
+                return true;
+            }
             let grab_offset = beat - midi_clip.start_beat;
             let orig = (midi_clip.start_beat, midi_clip.track);
             if total_selected > 1
@@ -94,13 +117,14 @@ impl Timeline {
                     self.clip_drag = Some((position, grab_offset, false, DragKind::Midi));
                     self.clip_drag_origin = Some(orig);
                 }
-                return;
+                return false;
             }
             if self.begin_midi_gesture(&self.midi_edit_targets()) {
                 self.clip_drag = Some((position, grab_offset, false, DragKind::Midi));
                 self.clip_drag_origin = Some(orig);
+                return false;
             }
-            return;
+            return true;
         }
         if let Some(clip) = &self.clip
             && track == clip.track
@@ -108,20 +132,22 @@ impl Timeline {
             && beat >= clip.start_beat
             && beat < clip.end_beat(self.tempo.bpm())
         {
-            if !clip.props.locked {
-                let grab_offset = beat - clip.start_beat;
-                let orig = (clip.start_beat, clip.track);
-                if total_selected > 1 && self.selected_audio.contains(&clip.id) {
-                    if self.start_group_drag(clip.start_beat, clip.track) {
-                        self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
-                        self.clip_drag_origin = Some(orig);
-                    }
-                    return;
-                }
-                self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
-                self.clip_drag_origin = Some(orig);
+            if clip.props.locked {
+                return true;
             }
+            let grab_offset = beat - clip.start_beat;
+            let orig = (clip.start_beat, clip.track);
+            if total_selected > 1 && self.selected_audio.contains(&clip.id) {
+                if self.start_group_drag(clip.start_beat, clip.track) {
+                    self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
+                    self.clip_drag_origin = Some(orig);
+                }
+                return false;
+            }
+            self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
+            self.clip_drag_origin = Some(orig);
         }
+        false
     }
 
     fn start_group_drag(&mut self, anchor_beat: f64, anchor_track: usize) -> bool {
@@ -293,12 +319,19 @@ impl Timeline {
             let below_all_tracks = y_rel > total_height + 6.0;
             let index = self.drag_track_at_y(y_rel, height, tracks.len())?;
             let source_group = self.clip_drag_source_group(tracks);
-            let extract_target = source_group.filter(|_| {
-                below_all_tracks
+            let extract_target = if let Some(group_id) = source_group
+                && (below_all_tracks
                     || (!tracks[index].accepts_clips()
-                        && tracks[index].kind == elevate::musical::track::TrackKind::Group)
-            });
-            self.pending_extract_group = extract_target;
+                        && tracks[index].kind == elevate::musical::track::TrackKind::Group))
+            {
+                Some(super::PendingClipExtract::FromGroup(group_id))
+            } else if below_all_tracks {
+                // Permite separar clips desde una capa Z2/Z3 o desde la última pista a una pista nueva.
+                Some(super::PendingClipExtract::ToNewTrack)
+            } else {
+                None
+            };
+            self.pending_extract = extract_target;
             if extract_target.is_some() || !tracks[index].accepts_clips() {
                 if self.group_drag.is_some() {
                     return self
@@ -433,15 +466,18 @@ impl Timeline {
             || self.trim_drag.is_some()
             || self.slip_drag.is_some()
     }
+    pub(in crate::ui) fn is_dragging_clip(&self) -> bool {
+        self.clip_drag.is_some_and(|(_, _, moved, _)| moved) || self.slip_drag.is_some()
+    }
     pub(in crate::ui) fn active_clip_drag_kind(&self) -> Option<DragKind> {
         self.clip_drag
             .and_then(|(_, _, moved, kind)| moved.then_some(kind))
     }
-    pub(in crate::ui) fn pending_extract_group(&self) -> Option<elevate::musical::track::TrackId> {
-        self.pending_extract_group
+    pub(in crate::ui) fn pending_extract(&self) -> Option<super::PendingClipExtract> {
+        self.pending_extract
     }
-    pub(in crate::ui) fn take_extract_group(&mut self) -> Option<elevate::musical::track::TrackId> {
-        self.pending_extract_group.take()
+    pub(in crate::ui) fn take_extract(&mut self) -> Option<super::PendingClipExtract> {
+        self.pending_extract.take()
     }
     pub(in crate::ui) fn dragged_clip_ids(
         &self,
@@ -463,7 +499,7 @@ impl Timeline {
     }
     /// Devuelve el clip arrastrado a su posición original (útil al soltarlo en el Sampler).
     pub(in crate::ui) fn restore_clip_drag_origin(&mut self) {
-        self.pending_extract_group = None;
+        self.pending_extract = None;
         let Some((_, _, _, kind)) = self.clip_drag else {
             return;
         };
@@ -518,7 +554,9 @@ impl Timeline {
         self.clip_drag = None;
         self.clip_drag_origin = None;
         self.group_drag = None;
-        self.pending_extract_group = None;
+        self.pending_extract = None;
+        self.pending_clip_bar = None;
+        self.pending_narrow_selection = None;
         self.trim_drag = None;
         self.slip_drag = None;
         self.region_drag = None;
@@ -759,6 +797,7 @@ impl Timeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::timeline::PendingClipExtract;
     use elevate::musical::{
         clip::MidiClip,
         model::Pattern,
@@ -807,10 +846,104 @@ mod tests {
         timeline.begin_clip_drag(Point::new(px(20.0), px(50.0)), 40.0);
         // Al arrastrar sobre el encabezado del Grupo (fila 0, Y = 10) marca extracción.
         timeline.move_clip_in_tracks(Point::new(px(60.0), px(10.0)), 40.0, &tracks);
-        assert_eq!(timeline.pending_extract_group(), Some(group.id));
+        assert_eq!(
+            timeline.pending_extract(),
+            Some(PendingClipExtract::FromGroup(group.id))
+        );
 
         // Al arrastrar debajo de todas las pistas (Y = 100 > 80 + 6) también marca extracción.
         timeline.move_clip_in_tracks(Point::new(px(80.0), px(100.0)), 40.0, &tracks);
-        assert_eq!(timeline.pending_extract_group(), Some(group.id));
+        assert_eq!(
+            timeline.pending_extract(),
+            Some(PendingClipExtract::FromGroup(group.id))
+        );
+    }
+
+    #[test]
+    fn tejer_eq_z_band_rows_allow_picking_and_dragging_parent_clip() {
+        use crate::ui::track_layout::{TrackLayout, TrackRow};
+        let tracks = [Track::new("Lead", TrackKind::Audio)];
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(800.0), px(200.0)),
+        ));
+        let clip = MidiClip::new("MIDI", 0, 1.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        let clip_id = clip.id;
+        timeline.insert_midi_clip(clip);
+
+        // Simula una pista con 1 carril de clip + 2 bandas Tejer EQ (Z1 en y=40..80, Z2 en y=80..120).
+        timeline.layout = Some(TrackLayout {
+            rows: vec![TrackRow {
+                track: 0,
+                lanes: 3,
+                bands: 2,
+                selected_band: Some(0),
+                top: 0.0,
+                height: 120.0,
+            }],
+            height: 120.0,
+            ..Default::default()
+        });
+
+        // Clic y arrastre dentro de la fila Z1 (y = 55) debe activar y mover el clip padre,
+        // sin activar falsamente la cápsula `[i|M|L|⟳]` (que solo existe en el carril superior).
+        assert!(
+            timeline
+                .hit_clip_bar(Point::new(px(48.0), px(46.0)), 40.0)
+                .is_none()
+        );
+        assert!(timeline.activate_midi_clip_at(Point::new(px(100.0), px(55.0)), 40.0));
+        assert!(!timeline.begin_clip_drag(Point::new(px(100.0), px(55.0)), 40.0));
+        timeline.move_clip_in_tracks(Point::new(px(180.0), px(55.0)), 40.0, &tracks);
+        assert_eq!(timeline.midi_clip.as_ref().unwrap().id, clip_id);
+        assert!((timeline.midi_clip.as_ref().unwrap().start_beat - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn z2_layer_clip_can_clone_and_drag_out_below_all_tracks() {
+        use crate::ui::track_layout::{TrackLayout, TrackRow};
+        let tracks = [Track::new("Pista Z", TrackKind::Audio)];
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(800.0), px(200.0)),
+        ));
+        let clip_a = MidiClip::new("A", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        let clip_b = MidiClip::new("B", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        let id_a = clip_a.id;
+        let id_b = clip_b.id;
+        timeline.insert_midi_clip(clip_a);
+        timeline.insert_midi_clip(clip_b);
+
+        let mut layout = TrackLayout {
+            rows: vec![TrackRow {
+                track: 0,
+                lanes: 2,
+                bands: 0,
+                selected_band: None,
+                top: 0.0,
+                height: 80.0,
+            }],
+            height: 80.0,
+            ..Default::default()
+        };
+        layout.assign_layers(vec![(0, 0.0, 4.0, id_a), (0, 0.0, 4.0, id_b)]);
+        let b_slot = layout.clip_slot(layout.rows[0], id_b);
+        assert_eq!(b_slot, 1);
+
+        // Simula Alt+arrastre sobre el clip en Z2 (slot 1): el clon hereda slot 1 y arrastra.
+        let clone = timeline.midi_clip.as_ref().unwrap().duplicate();
+        let clone_id = clone.id;
+        layout.copy_clip_slot(id_b, clone_id);
+        timeline.layout = Some(layout);
+        timeline.insert_midi_clip(clone);
+        assert!(!timeline.begin_cloned_clip_drag(Point::new(px(40.0), px(60.0)), 40.0));
+        timeline.move_clip_in_tracks(Point::new(px(120.0), px(100.0)), 40.0, &tracks);
+        assert_eq!(
+            timeline.pending_extract(),
+            Some(PendingClipExtract::ToNewTrack)
+        );
+        assert!((timeline.midi_clip.as_ref().unwrap().start_beat - 2.0).abs() < 1e-6);
     }
 }
