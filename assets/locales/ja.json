@@ -311,5 +311,14 @@
   "lfo.status.map_cancelled": "LFO Map モードを解除しました",
   "lfo.status.mapped": "〜 LFO #{id} をマップ → {target}",
   "lfo.status.no_vst": "先に VST3 プラグインのパラメーターを操作してから LFO にマップしてください",
-  "lfo.status.deleted": "〜 LFO #{id} を削除しました"
+  "lfo.status.deleted": "〜 LFO #{id} を削除しました",
+  "clip.locked": "🔒 クリップはロックされています",
+  "clip.locked_drag_hint": "🔒 ロック中 · ヘッダーで L キーまたは右クリックで解除",
+  "clip.locked_selection": "🔒 ロックされたクリップが含まれています",
+  "clip.audio_deleted": "オーディオクリップを削除しました",
+  "clip.pasted_count": "{count} {unit} を貼り付けました",
+  "clip.pasted_fallback": "{count} {unit} を「{track}」へ貼り付けました（元のトラックが見つかりません）",
+  "clip.paste_missing_track": "コピー元のトラックがありません · 有効なトラックを選択してください",
+  "track.z_folded": "Z レイヤーを折りたたみました · ▸ Z で展開",
+  "track.z_unfolded": "Z レイヤーを展開しました（{count} 行）"
 }

@@ -119,12 +119,15 @@ impl Timeline {
                 }
                 return false;
             }
-            if self.begin_midi_gesture(&self.midi_edit_targets()) {
+            let targets = self.midi_edit_targets();
+            if self.begin_midi_gesture(&targets) {
                 self.clip_drag = Some((position, grab_offset, false, DragKind::Midi));
                 self.clip_drag_origin = Some(orig);
                 return false;
             }
-            return true;
+            return self
+                .midi_clips()
+                .any(|clip| targets.contains(&clip.id) && clip.props.locked);
         }
         if let Some(clip) = &self.clip
             && track == clip.track

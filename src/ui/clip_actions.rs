@@ -540,6 +540,10 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn duplicate_active_clip(&mut self, kind: DragKind) {
+        if self.active_clip_props(kind).is_some_and(|p| p.locked) {
+            self.status_message = self.tr("clip.locked").into();
+            return;
+        }
         match kind {
             DragKind::Midi => {
                 let ids = self.timeline.midi_edit_targets();
@@ -553,7 +557,9 @@ impl DawApp {
                         copy.name, copy.start_beat
                     );
                     self.timeline.insert_audio_clip(copy);
+                    self.timeline.mark_history_dirty();
                     self.publish_clip_edit();
+                    self.commit_history_now("Duplicar clip de audio");
                 }
             }
         }
@@ -571,7 +577,7 @@ impl DawApp {
                 return false;
             };
             if active.props.locked {
-                self.status_message = "🔒 Clip bloqueado".into();
+                self.status_message = self.tr("clip.locked").into();
                 return false;
             }
             let orig_id = active.id;
@@ -596,7 +602,7 @@ impl DawApp {
                 return false;
             };
             if active.props.locked {
-                self.status_message = "🔒 Clip bloqueado".into();
+                self.status_message = self.tr("clip.locked").into();
                 return false;
             }
             let orig_id = active.id;
@@ -619,19 +625,25 @@ impl DawApp {
 
     pub(in crate::ui) fn delete_active_clip(&mut self, kind: DragKind) {
         if self.active_clip_props(kind).is_some_and(|p| p.locked) {
-            self.status_message = "Clip bloqueado".into();
+            self.status_message = self.tr("clip.locked").into();
             return;
         }
         match kind {
             DragKind::Midi => {
                 let ids = self.timeline.midi_edit_targets();
-                self.remove_arrangement_midi(&ids);
+                if self.remove_arrangement_midi(&ids) {
+                    self.commit_history_now("Eliminar clip MIDI");
+                }
             }
             DragKind::Audio => {
                 if let Some(id) = self.timeline.clip.as_ref().map(|c| c.id) {
-                    self.remove_arrangement_audio(&[id]);
-                    self.publish_clip_edit();
-                    self.status_message = "Clip de audio eliminado".into();
+                    let removed = self.remove_arrangement_audio(&[id]);
+                    if removed > 0 {
+                        self.timeline.mark_history_dirty();
+                        self.publish_clip_edit();
+                        self.commit_history_now("Eliminar clip de audio");
+                        self.status_message = self.tr("clip.audio_deleted").into();
+                    }
                 }
             }
         }
@@ -925,10 +937,19 @@ impl DawApp {
     }
 
     pub(super) fn duplicate_arrangement_midi(&mut self, ids: &[elevate::musical::clip::ClipId]) {
+        if self
+            .timeline
+            .midi_clips()
+            .any(|clip| ids.contains(&clip.id) && clip.props.locked)
+        {
+            self.status_message = self.tr("clip.locked_selection").into();
+            return;
+        }
         self.stop_audio();
         let count = self.timeline.duplicate_midi_selection(ids);
         if count > 0 {
             self.reconcile_arrangement_midi_focus();
+            self.commit_history_now("Duplicar clips MIDI");
             self.status_message = format!("{count} clips MIDI duplicados");
         }
     }
