@@ -574,6 +574,9 @@ impl DawApp {
             }
             return;
         }
+        if self.synth.held(note) || self.audio_feedback.has_silent_note(id, note) {
+            return;
+        }
         match self.synth.note_on(
             note,
             velocity,
@@ -583,10 +586,15 @@ impl DawApp {
             self.track_fx_gain(track),
         ) {
             Ok(true) => {
+                self.clear_audio_output_error();
                 self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             }
             Ok(false) => {}
-            Err(e) => self.status_message = format!("Hay Synth: {e}"),
+            Err(e) => {
+                self.report_audio_output_error(format!("Hay Synth: {e}"));
+                self.audio_feedback.insert_silent_note(id, note);
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
+            }
         }
     }
 
@@ -594,6 +602,8 @@ impl DawApp {
         match message {
             MidiMessage::NoteOn { note, velocity } => self.synth_note_on(note, velocity),
             MidiMessage::NoteOff { note } => {
+                self.audio_feedback
+                    .take_silent_note(self.active_synth_id, note);
                 if let Some(player) = &self.player
                     && player.has_instrument(self.active_synth_id)
                 {

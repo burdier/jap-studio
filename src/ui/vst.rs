@@ -255,7 +255,20 @@ impl DawApp {
                 .is_some_and(VstInstrument::ready)
         };
         if !ready {
-            self.status_message = "VST3 sin cargar; selecciónalo desde [+]".into();
+            match message {
+                MidiMessage::NoteOn { note, velocity } if velocity > 0 => {
+                    self.audio_feedback.insert_silent_note(id, note);
+                    self.status_message =
+                        "VST3 sin cargar; selecciónalo desde [+] · MIDI capturado".into();
+                }
+                MidiMessage::NoteOff { note } | MidiMessage::NoteOn { note, velocity: 0 } => {
+                    self.audio_feedback.take_silent_note(id, note);
+                }
+                _ => {
+                    self.status_message = "VST3 sin cargar; selecciónalo desde [+]".into();
+                }
+            }
+            self.record_instrument_midi(id, message);
             return;
         }
         self.mix_vst();

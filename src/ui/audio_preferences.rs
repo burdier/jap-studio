@@ -183,6 +183,7 @@ impl DawApp {
                             vst.unload();
                         }
                         this.settings.audio.saved = config.clone();
+                        this.clear_audio_output_error();
                         this.prepare_sampler(cx);
                         match profile::save(&config) {
                             Ok(()) => this.audio_message(
@@ -201,7 +202,10 @@ impl DawApp {
                         false,
                         "La configuración cambió durante la validación; aplica de nuevo".into(),
                     ),
-                    Err(error) => this.audio_message(false, error),
+                    Err(error) => {
+                        this.audio_feedback.set_error(error.clone());
+                        this.audio_message(false, error);
+                    }
                 }
                 cx.notify();
             });

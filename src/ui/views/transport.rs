@@ -288,15 +288,37 @@ impl DawApp {
                     }),
                 ),
             )
-            .child(
-                transport_action_btn(ds, "▶", playing, ds.success, btn_h).on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.play_context();
-                        cx.notify();
-                    }),
-                ),
-            )
+            .child({
+                let play_color = if !playing && self.audio_feedback.output_error.is_some() {
+                    ds.warning
+                } else {
+                    ds.success
+                };
+                let play_tip: SharedString = self
+                    .audio_feedback
+                    .output_error
+                    .as_ref()
+                    .map(|err| {
+                        format!(
+                            "Play (Espacio) · ⚠ Sin salida de audio: {err} · Configura la interfaz en Ajustes → Audio"
+                        )
+                    })
+                    .unwrap_or_else(|| "Play / Reproducir (Espacio)".into())
+                    .into();
+                transport_action_btn(ds, "▶", playing, play_color, btn_h)
+                    .id("transport-play")
+                    .when(!playing && self.audio_feedback.output_error.is_some(), |btn| {
+                        btn.text_color(rgb(ds.warning))
+                    })
+                    .tooltip(move |window, cx| Tooltip::new(play_tip.clone()).build(window, cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.play_context();
+                            cx.notify();
+                        }),
+                    )
+            })
             .child(
                 transport_action_btn(ds, "■", false, ds.text, btn_h).on_mouse_down(
                     MouseButton::Left,
