@@ -17,6 +17,7 @@ pub enum FxEdit {
     Cabinet(FxId, u8, Option<super::cabinet::CabinetImpulse>),
     BranchLevel(FxId, FxId, i16),
     BranchSolo(FxId, FxId),
+    SetParallel(FxId, bool),
     Parameter(FxId, u32, f32),
     Sidechain(FxId, Option<super::SidechainSource>),
     Move(FxId, FxPlacement),
@@ -94,6 +95,29 @@ impl FxChain {
             FxEdit::BranchSolo(parent, id) => {
                 let mix = next.branch_mut(parent, id)?;
                 mix.solo = !mix.solo;
+                Some(id)
+            }
+            FxEdit::SetParallel(id, parallel) => {
+                let node = next.node_mut(id)?;
+                match std::mem::replace(
+                    &mut node.kind,
+                    FxKind::SerialChain {
+                        children: Vec::new(),
+                    },
+                ) {
+                    FxKind::SerialChain { children }
+                    | FxKind::ParallelChain { branches: children } => {
+                        node.kind = if parallel {
+                            FxKind::ParallelChain { branches: children }
+                        } else {
+                            FxKind::SerialChain { children }
+                        };
+                    }
+                    other => {
+                        node.kind = other;
+                        return Err("Solo los contenedores admiten modo Serie / Paralelo".into());
+                    }
+                }
                 Some(id)
             }
             FxEdit::Parameter(id, parameter, value) => {
@@ -211,4 +235,98 @@ fn siblings(nodes: &mut Vec<FxNode>, id: FxId) -> Option<&mut Vec<FxNode>> {
     nodes
         .iter_mut()
         .find_map(|node| siblings(node.children_mut()?, id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::musical::track::TrackDevice;
+    use std::collections::BTreeMap;
+
+    fn dummy_fx(name: &str) -> FxNode {
+        FxNode::new(
+            name,
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.utility".into(),
+                },
+                parameters: BTreeMap::new(),
+            },
+        )
+    }
+
+    #[test]
+    fn set_parallel_toggles_container_preserving_children_and_ids() {
+        let mut chain = FxChain::new();
+        let container = FxNode::new(
+            "Contenedor",
+            FxKind::SerialChain {
+                children: Vec::new(),
+            },
+        );
+        let container_id = container.id;
+        chain
+            .apply(FxEdit::Insert(container, FxPlacement::Inside(None)))
+            .unwrap();
+        let fx_a = dummy_fx("Filtro");
+        let fx_a_id = fx_a.id;
+        let fx_b = dummy_fx("Reverb");
+        let fx_b_id = fx_b.id;
+        chain
+            .apply(FxEdit::Insert(
+                fx_a,
+                FxPlacement::Inside(Some(container_id)),
+            ))
+            .unwrap();
+        chain
+            .apply(FxEdit::Insert(
+                fx_b,
+                FxPlacement::Inside(Some(container_id)),
+            ))
+            .unwrap();
+
+        chain
+            .apply(FxEdit::SetParallel(container_id, true))
+            .unwrap();
+        assert!(matches!(
+            chain.find(container_id).unwrap().kind,
+            FxKind::ParallelChain { .. }
+        ));
+        let children: Vec<_> = chain
+            .find(container_id)
+            .unwrap()
+            .children()
+            .unwrap()
+            .iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(children, vec![fx_a_id, fx_b_id]);
+
+        // Ahora los hijos directos admiten ajuste de nivel/solo en modo paralelo.
+        chain
+            .apply(FxEdit::BranchLevel(container_id, fx_a_id, -60))
+            .unwrap();
+        assert_eq!(chain.find(fx_a_id).unwrap().branch_mix.db10, -60);
+
+        // Volver a Serie conserva los hijos y sus IDs intactos.
+        chain
+            .apply(FxEdit::SetParallel(container_id, false))
+            .unwrap();
+        assert!(matches!(
+            chain.find(container_id).unwrap().kind,
+            FxKind::SerialChain { .. }
+        ));
+        let children: Vec<_> = chain
+            .find(container_id)
+            .unwrap()
+            .children()
+            .unwrap()
+            .iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(children, vec![fx_a_id, fx_b_id]);
+
+        // Un efecto hoja rechaza SetParallel.
+        assert!(chain.apply(FxEdit::SetParallel(fx_a_id, true)).is_err());
+    }
 }

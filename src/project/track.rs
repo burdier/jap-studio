@@ -1,6 +1,6 @@
 //! Adaptador entre pistas musicales y el esquema CRDT.
 use super::ProjectTrack;
-use crate::musical::track::{TrackId, TrackKind, validate_track_layout};
+use crate::musical::track::{TrackId, TrackKind, validate_track_layout_with_hilos};
 use loro::ToJson;
 
 pub(super) fn read_string(map: &loro::LoroMap, key: &str) -> Result<String, String> {
@@ -80,10 +80,10 @@ pub(super) fn validate_tracks(tracks: &[ProjectTrack]) -> Result<(), String> {
     {
         return Err("Una regla Tejer requiere un Hilo activo".into());
     }
-    validate_track_layout(
+    validate_track_layout_with_hilos(
         tracks
             .iter()
-            .map(|track| (track.id, track.kind, track.parent)),
+            .map(|track| (track.id, track.kind, track.parent, track.hilo.is_some())),
     )
 }
 pub(super) fn kind_code(kind: TrackKind) -> i64 {

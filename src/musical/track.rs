@@ -16,7 +16,9 @@ pub use batch::{
 };
 pub use management::{TrackEdit, edit_tracks};
 pub use snapshot::{TrackMix, TrackSnapshot, TrackSnapshotEntry};
-pub use validation::{validate_track_layout, validate_track_structure};
+pub use validation::{
+    validate_track_layout, validate_track_layout_with_hilos, validate_track_structure,
+};
 
 pub const TRACK_COUNT: usize = 8;
 

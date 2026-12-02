@@ -1,5 +1,5 @@
 //! Ediciones estructurales de pistas. Un nivel de grupos, orden estable e IDs no reutilizados.
-use super::{Track, TrackId, TrackKind, validate_track_structure};
+use super::{HiloMode, Track, TrackId, TrackKind, validate_track_structure};
 
 #[derive(Clone, Copy)]
 pub enum TrackEdit {
@@ -8,6 +8,7 @@ pub enum TrackEdit {
     Delete,
     Duplicate,
     Group,
+    Tejer,
     Ungroup,
     Move { target: TrackId, after: bool },
 }
@@ -29,16 +30,25 @@ pub fn edit_tracks(
     let mut duplicates = Vec::new();
     match edit {
         TrackEdit::Insert => {
-            let mut track = Track::new("Nueva pista", TrackKind::Audio);
-            let after = tracks.get(cursor);
-            track.parent = after.and_then(|t| {
-                if t.kind == TrackKind::Group {
-                    Some(t.id)
-                } else {
-                    t.parent
+            let track = Track::new("Nueva pista", TrackKind::Audio);
+            let mut at = (cursor + 1).min(output.len());
+            if let Some(current) = tracks.get(cursor) {
+                let block_group = (current.kind == TrackKind::Group && current.hilo.is_none())
+                    .then_some(current.id)
+                    .or_else(|| {
+                        current.parent.filter(|parent| {
+                            tracks
+                                .iter()
+                                .any(|group| group.id == *parent && group.hilo.is_none())
+                        })
+                    });
+                if let Some(group_id) = block_group {
+                    while at < output.len() && output[at].parent == Some(group_id) {
+                        at += 1;
+                    }
                 }
-            });
-            output.insert((cursor + 1).min(output.len()), track);
+            }
+            output.insert(at, track);
         }
         TrackEdit::InsertReturn => {
             let existing = tracks
@@ -119,6 +129,31 @@ pub fn edit_tracks(
                 })),
             );
         }
+        TrackEdit::Tejer => {
+            let member_ids: Vec<_> = tracks
+                .iter()
+                .filter(|t| {
+                    selected.contains(&t.id) && t.kind != TrackKind::Group && t.accepts_clips()
+                })
+                .map(|t| t.id)
+                .collect();
+            if member_ids.len() < 2 {
+                return Err("Selecciona al menos dos pistas con Ctrl+clic o Shift+clic".into());
+            }
+            let mut group = Track::new("Tejer", TrackKind::Group);
+            group.hilo = Some(HiloMode::RoundRobin);
+            let id = group.id;
+            for t in &mut output {
+                if member_ids.contains(&t.id) {
+                    t.parent = Some(id);
+                }
+            }
+            let position = output
+                .iter()
+                .position(|t| t.kind == TrackKind::Effect)
+                .unwrap_or(output.len());
+            output.insert(position, group);
+        }
         TrackEdit::Ungroup => {
             let groups: Vec<_> = tracks
                 .iter()
@@ -146,7 +181,14 @@ pub fn edit_tracks(
                 .iter()
                 .find(|track| track.id == target)
                 .ok_or("La pista de destino ya no existe")?;
-            if source.parent != destination.parent {
+            let folder_parent = |track: &Track| {
+                track.parent.filter(|parent| {
+                    tracks
+                        .iter()
+                        .any(|group| group.id == *parent && group.hilo.is_none())
+                })
+            };
+            if folder_parent(source) != folder_parent(destination) {
                 return Err("Mueve pistas dentro del mismo grupo o nivel".into());
             }
             if source.id != target {
@@ -163,15 +205,25 @@ pub fn edit_tracks(
             }
         }
     }
-    // Mantener todos los hijos contiguos incluso al reagrupar o duplicar una selección dispersa.
-    let mut ordered = Vec::new();
-    for track in output.iter().filter(|t| t.parent.is_none()) {
+    // Mantener contiguos los hijos de grupos carpeta; las ramas de Tejer/Hilo conservan su posición.
+    let folder_child = |track: &Track| {
+        track.parent.is_some_and(|parent| {
+            output
+                .iter()
+                .any(|group| group.id == parent && group.hilo.is_none())
+        })
+    };
+    let mut ordered = Vec::with_capacity(output.len());
+    for track in &output {
+        if folder_child(track) {
+            continue;
+        }
         ordered.push(track.clone());
-        if track.kind == TrackKind::Group {
+        if track.kind == TrackKind::Group && track.hilo.is_none() {
             ordered.extend(
                 output
                     .iter()
-                    .filter(|t| t.parent == Some(track.id))
+                    .filter(|child| child.parent == Some(track.id))
                     .cloned(),
             );
         }
