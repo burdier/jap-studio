@@ -2,6 +2,7 @@
 
 ## Leer primero
 
+- `CONTRIBUTING.md`: presupuestos de código por capa (Lua, dominio, motor RT, UI), flujo de PRs y reglas compartidas con colaboradores humanos.
 - `docs/EDITING_GUIDE.md`: mapa tarea → archivo y comandos de verificación.
 - `docs/ARCHITECTURE.md`: fronteras y contratos actuales.
 - `docs/PROTOTYPE.md`: qué funciona y siguiente incremento.
@@ -64,9 +65,10 @@ integrar.
 
 ## Verificación
 
-Desde la raíz: `distrobox enter gpui-dev -- bash scripts/check.sh`.
+Desde la raíz: `bash scripts/repo-health.sh --changed` (fronteras y presupuesto por capa) y
+`distrobox enter gpui-dev -- bash scripts/check.sh`.
 Para un cambio localizado usar primero los comandos específicos de la guía.
 La suite temporal del MVP está habilitada; no añadir tests que solo repitan la implementación.
 
 Este directorio es un repositorio Git. Haz commits pequeños y revisa `git status` antes de
-cambios amplios. El remoto todavía no está configurado.
+cambios amplios. Para cambios grandes, trabaja en una rama y abre un PR siguiendo `CONTRIBUTING.md`.

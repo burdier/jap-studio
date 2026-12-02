@@ -18,7 +18,12 @@ on:
       - "scripts/gen_video_foley.py"
       - "scripts/build-manual-pdf.sh"
       - "README.md"
+      - "CONTRIBUTING.md"
+      - "AGENTS.md"
       - "LICENSE"
+      - "scripts/repo-health.sh"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
       - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
     inputs:

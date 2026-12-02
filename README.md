@@ -24,6 +24,7 @@ multiplataforma para **macOS**).
 - **Video de release:** [`landing/video.html`](landing/video.html) (escenas animadas con los dibujos del landing);
   `python3 scripts/render_video.py` lo exporta a `dist/video/jap-studio-release.mp4` (Chrome headless + `ffmpeg`)
 - **Visión original:** [`SPEC.md`](SPEC.md)
+- **Cómo contribuir:** [`CONTRIBUTING.md`](CONTRIBUTING.md) (rutas por nivel, presupuestos de tamaño por capa y flujo de PRs)
 - **Documentación técnica:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) · [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) · [`AGENTS.md`](AGENTS.md)
 
 ---
@@ -253,14 +254,25 @@ Teclado / ratón / comandos : / scripts Lua / MCP (IA)
 
 | Pieza | Ubicación principal | Estado actual |
 | --- | --- | --- |
-| Núcleo musical headless | [`src/musical/`](src/musical/) | Tiempo, pistas, grupos, Hilos, Tejer, clips, MPE, automatización, MIDI Learn, Drums, acordes |
-| Primitivos DSP (FunDSP) | [`src/primitives/`](src/primitives/) | `Volume`, `Filter` (SVF), `Compressor`, `Limiter`, `Echo`, `Reverb`; bloques `[f32; 2]` sin reservas RT |
+| Núcleo musical headless | [`src/musical/`](src/musical/) | Tiempo, pistas, grupos, Hilos, Tejer, clips, MPE, automatización, LFO, MIDI Learn, Drums, acordes |
+| Primitivos DSP (FunDSP) | [`src/primitives/`](src/primitives/) | 15 primitivos nativos (`Volume`, `Filter`, `MultibandFilter`, `Compressor`, `Limiter`, `Echo`, `Reverb`, `Saturator`, `OTT`, `Transient`, `UtilityPro`, `Shaper`, `Disperser`, `Mod`, `Erosion`); bloques `[f32; 2]` sin reservas RT |
 | Dispositivos headless | [`src/devices/`](src/devices/) | `Utility`, `Filter`, `Sampler`, `Spectrum`, `Synth` (Voice Lab + `.vital`/`.fxp`), `AudioComponent` |
 | Motor de audio y mezcla | [`src/audio/`](src/audio/) | Mezcla multipista, PDC, Sidechain, Send/Return, Warp, VST3, SoundFont, sfizz, PCM Drums, Export EBU R128 |
-| Proyecto y P2P | [`src/project/`](src/project/), [`src/collaboration/`](src/collaboration/) | Esquema Loro CRDT, `audio.collect`, colaboración P2P en vivo con Iroh + transferencia de assets |
+| Proyecto y P2P | [`src/project/`](src/project/), [`src/collaboration/`](src/collaboration/) | Esquema Loro CRDT, Undo/Redo global con time-travel, `audio.collect`, colaboración P2P en vivo con Iroh + transferencia de assets |
 | Scripting Lua y MCP | [`src/scripting/`](src/scripting/), [`src/mcp.rs`](src/mcp.rs) | Herramientas MIDI, lotes de pistas, componentes DSP v2, Tejer y servidor MCP de 22 herramientas |
-| Interfaz GPUI | [`src/ui/`](src/ui/) | Arrangement, Piano Roll, Hay Chord, Drums/MPC, Mixer, Track FX, Explorer acústico, 4 temas Studio/Cuaderno |
-| Siguientes pasos | [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) | Registro general unificado de plugins (VST2/CLAP), LFO libre enrutable y eventos/debugger observables |
+| Interfaz GPUI | [`src/ui/`](src/ui/) | Arrangement, Piano Roll, Hay Chord, Drums/MPC, Mixer, rack FX horizontal, Explorer acústico, 4 temas Studio/Cuaderno |
+| Siguientes pasos | [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) | Registro general unificado de plugins (VST2/CLAP) y eventos/debugger observables |
+
+---
+
+## Contribuir
+
+¿Quieres aportar un script Lua, un tema, una traducción, una mejora de UI o un primitivo DSP? Empieza por [`CONTRIBUTING.md`](CONTRIBUTING.md): ahí encontrarás qué capas son más rápidas para empezar y **qué presupuesto de código y rigor aplica a cada módulo** (desde scripts Lua declarativos de ≤ 80 líneas hasta módulos estrictos del motor RT).
+
+```bash
+# Chequeo instantáneo (< 1 s): fronteras arquitectónicas, presupuestos por capa y paridad de idiomas
+bash scripts/repo-health.sh --changed
+```
 
 ### Recorrido rápido por el motor headless (`elevate`)
 
