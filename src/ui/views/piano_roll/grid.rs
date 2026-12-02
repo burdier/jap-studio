@@ -558,14 +558,29 @@ fn paint_notes(
         let x = bounds.left();
         let width = f32::from(bounds.size.width);
         let invalid = moving && !pitch_scale.contains(preview_pitch);
-        let color = if clip.muted_notes.contains(&note.id) {
+        let is_muted = clip.muted_notes.contains(&note.id);
+        let is_selected = selected == Some(note.id) || selected_notes.contains(&note.id);
+        let has_expression = !note.pitch_curve.points().is_empty()
+            || note.expression.pan != 0
+            || note.expression.probability < 100
+            || note.expression.release_velocity != 64
+            || note.expression.slide != 64
+            || note.expression.pressure > 0;
+        let color = if is_muted {
             ds.muted
         } else if invalid {
             ds.danger
-        } else if selected == Some(note.id) || selected_notes.contains(&note.id) {
-            ds.text
         } else {
             clip_accent
+        };
+        let note_style = super::note_frame::NoteFrameStyle {
+            color,
+            velocity: note.velocity,
+            selected: is_selected,
+            muted: is_muted,
+            hovered: hovered_note == Some(note.id) || resizing,
+            resize_edge: (hovered_note == Some(note.id) && hovered_resize_edge) || resizing,
+            has_expression,
         };
         window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
             if pitch_mode {
@@ -615,26 +630,24 @@ fn paint_notes(
                 && bounds.bottom() >= grid.notes.top()
                 && bounds.top() <= grid.notes.bottom()
             {
-                super::note_frame::paint(
-                    bounds,
-                    color,
-                    hovered_note == Some(note.id) || resizing,
-                    (hovered_note == Some(note.id) && hovered_resize_edge) || resizing,
-                    ds,
-                    window,
-                );
+                super::note_frame::paint(bounds, note_style, ds, window);
                 if !note.pitch_curve.points().is_empty() {
                     paint_pitch_curve(*grid, note, &note.pitch_curve, ds.cyan, false, window, cx);
                 }
             }
         });
         if !pitch_mode && show_note_names && width > 30.0 {
+            let label_color = if is_muted || note.velocity < 72 && !is_selected {
+                ds.text
+            } else {
+                ds.panel_dark
+            };
             super::grid_background::label(
                 window,
                 cx,
                 &elevate::musical::pitch::note_name(note.pitch),
-                point(x + px(4.0), bounds.top() + px(1.0)),
-                ds.panel_dark,
+                point(x + px(5.0), bounds.top() + px(1.0)),
+                label_color,
                 ds.font_size_xs - 1.0,
             );
         }

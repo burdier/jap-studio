@@ -120,6 +120,9 @@ impl DawApp {
                         });
                     }
                     self.publish_clip_edit();
+                    if !self.piano_roll.control_drag {
+                        self.commit_history_now("Editar propiedad de nota");
+                    }
                     self.piano_roll.hint =
                         format!("{}: {}", lane.label(), lane.format_value(frac),);
                 }
@@ -240,6 +243,9 @@ impl DawApp {
         }
         if changed {
             self.publish_clip_edit();
+            if self.piano_roll.paint_stroke.is_none() {
+                self.commit_history_now("Editar nota");
+            }
         }
     }
 

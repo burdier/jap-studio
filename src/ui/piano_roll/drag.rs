@@ -81,12 +81,19 @@ impl DawApp {
         if self.finish_roll_pitch() {
             return;
         }
-        self.piano_roll.paint_stroke = None;
-        self.piano_roll.control_drag = false;
-        self.piano_roll.lane_span = None;
+        let had_stroke = self.piano_roll.paint_stroke.take().is_some();
+        let had_control = std::mem::take(&mut self.piano_roll.control_drag);
+        let had_span = self.piano_roll.lane_span.take().is_some();
         let step = self.piano_roll.resolution.ticks().0;
         self.drag_roll_to(position);
         let Some(drag) = self.piano_roll.drag.take() else {
+            if had_stroke || had_control || had_span {
+                self.commit_history_now(if had_stroke {
+                    "Pintar notas"
+                } else {
+                    "Editar expresión MIDI"
+                });
+            }
             return;
         };
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
@@ -155,6 +162,10 @@ impl DawApp {
             } => {
                 let offset = current - origin;
                 if offset.x.abs() < gpui::px(2.0) && (resize || offset.y.abs() < gpui::px(2.0)) {
+                    if !resize && !duplicate && self.piano_roll.selected_notes.len() > 1 {
+                        self.piano_roll.selected_notes =
+                            self.piano_roll.selected.into_iter().collect();
+                    }
                     self.piano_roll.snap_guide.land(None);
                     self.piano_roll.motion.borrow_mut().clear();
                     self.piano_roll.push = None;
@@ -216,18 +227,29 @@ impl DawApp {
                 clip.replace_pattern(pattern);
             }
             self.timeline.commit_midi_edit(before, &ids);
+            let action_label = if duplicate {
+                "Duplicar notas"
+            } else if resize {
+                "Redimensionar notas"
+            } else {
+                "Mover notas"
+            };
             if let Some(added) = new_selected {
                 self.piano_roll.selected = added.first().copied();
                 self.piano_roll.hint = format!("{} notas duplicadas", added.len());
                 self.piano_roll.selected_notes = added;
             }
             self.publish_clip_edit();
+            self.commit_history_now(action_label);
         } else {
             self.piano_roll.motion.borrow_mut().clear();
         }
     }
 
     pub(in crate::ui) fn end_roll_drag(&mut self) {
+        let flush_gesture = self.piano_roll.paint_stroke.is_some()
+            || self.piano_roll.control_drag
+            || self.piano_roll.lane_span.is_some();
         self.stop_roll_audition();
         self.piano_roll.snap_guide.clear();
         self.piano_roll.paint_stroke = None;
@@ -238,6 +260,9 @@ impl DawApp {
         self.piano_roll.push = None;
         self.piano_roll.push_error = None;
         self.piano_roll.motion.borrow_mut().clear();
+        if flush_gesture {
+            self.commit_history_now("Editar notas MIDI");
+        }
     }
 }
 

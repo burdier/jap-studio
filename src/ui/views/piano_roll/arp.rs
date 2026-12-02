@@ -108,6 +108,7 @@ impl DawApp {
                 self.piano_roll.selected_notes = selected;
                 self.publish_clip_edit();
                 self.refresh_project_dirty();
+                self.commit_history_now("Aplicar arpegio");
                 let order: String = self
                     .piano_roll
                     .arp
@@ -154,6 +155,7 @@ impl DawApp {
         self.piano_roll.selected_notes.clear();
         self.publish_clip_edit();
         self.refresh_project_dirty();
+        self.commit_history_now("Restaurar acordes");
         self.status_message = "↺ Acordes originales restaurados".into();
         self.piano_roll.hint = self.status_message.clone();
         cx.notify();

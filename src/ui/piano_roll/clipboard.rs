@@ -61,6 +61,7 @@ impl DawApp {
             self.piano_roll.selected_notes.clear();
             self.timeline.commit_midi_edit(before, &ids);
             self.publish_clip_edit();
+            self.commit_history_now("Cortar notas");
         }
         self.piano_roll.copied_notes = notes;
         self.piano_roll.hint = format!(
@@ -123,6 +124,7 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
+        self.commit_history_now("Pegar notas");
         self.piano_roll.hint = format!("{} notas pegadas", selected.len());
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
