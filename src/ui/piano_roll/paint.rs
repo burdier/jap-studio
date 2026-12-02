@@ -301,6 +301,7 @@ impl DawApp {
             });
         }
         self.publish_clip_edit();
+        self.commit_history_now("Moldear carril MIDI");
         self.piano_roll.hint = format!(
             "{} · {} aplicado a {count} notas",
             self.piano_roll.active_lane.short_label(),

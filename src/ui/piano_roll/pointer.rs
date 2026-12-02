@@ -64,6 +64,9 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
+        if self.piano_roll.paint_stroke.is_none() {
+            self.commit_history_now("Añadir nota");
+        }
         if self.player.is_none() {
             self.audition_roll_pitch(pitch);
         }

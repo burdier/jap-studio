@@ -70,6 +70,11 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &edited);
         self.publish_clip_edit();
+        self.commit_history_now(if count == 1 {
+            "Eliminar nota"
+        } else {
+            "Eliminar notas"
+        });
         self.piano_roll
             .selected_notes
             .retain(|id| !ids.contains(id));

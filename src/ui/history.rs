@@ -28,7 +28,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const MAX_COMMITS_SHOWN: usize = 128;
+const MAX_COMMITS_SHOWN: usize = 256;
 const CHECK_INTERVAL: Duration = Duration::from_millis(60);
 const SETTLE_DELAY: Duration = Duration::from_millis(220);
 const MIN_SPLIT_AGE: Duration = Duration::from_millis(120);
@@ -214,6 +214,8 @@ impl DawApp {
             || self.timeline.sample_editor.anchor.is_some()
             || self.piano_roll.drag.is_some()
             || self.piano_roll.pitch_drag.is_some()
+            || self.piano_roll.paint_stroke.is_some()
+            || self.piano_roll.lane_span.is_some()
             || self.piano_roll.control_drag
             || self.pattern_editor.is_dragging()
             || self.piano_ui.drag.is_some()
@@ -544,17 +546,32 @@ impl DawApp {
             return;
         };
 
-        // Si el usuario estaba viajando en el pasado (cursor < último commit) y hace una edición
-        // nueva, consolidamos primero ese punto en el OpLog para que el próximo Ctrl+Z vuelva
-        // exactamente allí y no salte a una rama descartada.
+        // Si el usuario deshizo y hace una edición nueva, bifurcamos el documento Loro
+        // en `anchor.frontiers` para podar la rama futura descartada y garantizar que Ctrl+Z
+        // retroceda exactamente 1 a 1 sin volver jamás a pasos ya deshechos.
         if self.history.cursor + 1 < self.history.commits.len()
             && let Some(anchor) = self.history.commits.get(self.history.cursor).cloned()
-            && let Ok(past) = doc.checkout_commit(&anchor.frontiers)
-            && copy_project_doc_state(&past, doc).is_ok()
         {
-            doc.commit_change(&format!("Volver a: {}", anchor.message), unix_now_secs());
+            match doc.checkout_commit(&anchor.frontiers) {
+                Ok(branched) => {
+                    self.history.doc = Some(branched);
+                }
+                Err(_) => {
+                    if let Ok(past) = doc.checkout_commit(&anchor.frontiers)
+                        && copy_project_doc_state(&past, doc).is_ok()
+                    {
+                        doc.commit_change(
+                            &format!("Volver a: {}", anchor.message),
+                            unix_now_secs(),
+                        );
+                    }
+                }
+            }
         }
 
+        let Some(doc) = self.history.doc.as_ref() else {
+            return;
+        };
         if self.write_live_state_to_doc(doc).is_ok() {
             doc.commit_change(&label, unix_now_secs());
             let commits = doc.history_commits(MAX_COMMITS_SHOWN);
@@ -567,6 +584,32 @@ impl DawApp {
         }
         self.history.pending = None;
         self.history.settle_task = None;
+    }
+
+    /// Registra de forma síncrona un paso discreto en el historial (p. ej. al añadir o borrar una nota)
+    /// para que Ctrl+Z siempre deshaga exactamente una operación cada vez, sin importar cuán rápido se edite.
+    pub(in crate::ui) fn commit_history_now(&mut self, label: impl Into<String>) {
+        self.history.settle_task = None;
+        self.history.pending = None;
+        let _ = self.timeline.take_history_dirty();
+        if self.history.doc.is_none() || self.history.commits.is_empty() {
+            self.reset_history("Inicio de sesión");
+        }
+        let (summary, hash) = self.capture_summary();
+        if hash == self.history.current_signature {
+            return;
+        }
+        let requested = label.into();
+        let label = if requested.is_empty() {
+            self.history
+                .last_summary
+                .as_ref()
+                .map(|prev| describe_change(prev, &summary))
+                .unwrap_or_else(|| "Edición".into())
+        } else {
+            requested
+        };
+        self.record_loro_commit(summary, hash, label);
     }
 
     fn schedule_history_settle(&mut self, expected_hash: u64, cx: &mut Context<Self>) {
@@ -612,10 +655,10 @@ impl DawApp {
             self.reset_history("Inicio de sesión");
             return;
         }
-        let force_check = self.timeline.take_history_dirty();
         if self.is_gesture_active() || self.project_busy_for_history() {
             return;
         }
+        let force_check = self.timeline.take_history_dirty();
         if !force_check
             && self
                 .history
@@ -900,6 +943,8 @@ impl DawApp {
         self.timeline.end_clip_drag();
         self.piano_roll.drag = None;
         self.piano_roll.pitch_drag = None;
+        self.piano_roll.paint_stroke = None;
+        self.piano_roll.lane_span = None;
         self.piano_roll.control_drag = false;
         self.stop_audio();
 
@@ -1027,8 +1072,14 @@ impl DawApp {
                 self.piano_roll
                     .selected_notes
                     .retain(|id| updated.notes().iter().any(|n| n.id == *id));
+                self.piano_roll.selected = self
+                    .piano_roll
+                    .selected
+                    .filter(|id| updated.notes().iter().any(|n| n.id == *id))
+                    .or_else(|| self.piano_roll.selected_notes.last().copied());
                 self.piano_roll.opened_clip = Some(updated);
             } else {
+                self.piano_roll.selected = None;
                 self.piano_roll.selected_notes.clear();
                 self.piano_roll.opened_clip = None;
                 self.piano_roll.open = false;
@@ -1400,6 +1451,24 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
         return "Editar pistas (mute / solo / envíos / orden)".into();
     }
     if prev.midi_clips != next.midi_clips {
+        let prev_notes: usize = prev.midi_clips.iter().map(|c| c.notes().len()).sum();
+        let next_notes: usize = next.midi_clips.iter().map(|c| c.notes().len()).sum();
+        if next_notes > prev_notes {
+            let added = next_notes - prev_notes;
+            return if added == 1 {
+                "Añadir nota".into()
+            } else {
+                format!("Añadir {added} notas")
+            };
+        }
+        if next_notes < prev_notes {
+            let removed = prev_notes - next_notes;
+            return if removed == 1 {
+                "Eliminar nota".into()
+            } else {
+                format!("Eliminar {removed} notas")
+            };
+        }
         return "Editar notas / clips MIDI".into();
     }
     "Editar clips de audio".into()
@@ -1481,5 +1550,54 @@ mod tests {
             1
         );
         assert!((clone_doc.master_utility().unwrap().gain - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn branching_from_past_commit_prunes_discarded_redo_history_linearly() {
+        use elevate::musical::{clip::MidiClip, model::Pattern, time::Tick};
+
+        let mut doc = ProjectDoc::new("linear-undo").unwrap();
+        let track = Track::new("Piano", TrackKind::Synth);
+        doc.reconcile_tracks(std::slice::from_ref(&track)).unwrap();
+        let mut clip = MidiClip::new("Piano", 0, 0.0, Pattern::new(Tick(1920)).unwrap());
+        doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
+            .unwrap();
+        doc.commit_change("Inicio", 10);
+
+        let instr = elevate::musical::model::InstrumentId(1);
+        clip.edit_pattern(|p| p.add_note(instr, Tick(0), Tick(480), 60, 100))
+            .unwrap();
+        doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
+            .unwrap();
+        doc.commit_change("Nota 1", 20);
+
+        clip.edit_pattern(|p| p.add_note(instr, Tick(480), Tick(480), 62, 100))
+            .unwrap();
+        doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
+            .unwrap();
+        doc.commit_change("Nota 2", 30);
+
+        clip.edit_pattern(|p| p.add_note(instr, Tick(960), Tick(480), 64, 100))
+            .unwrap();
+        doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
+            .unwrap();
+        doc.commit_change("Nota 3", 40);
+
+        let commits = doc.history_commits(32);
+        assert_eq!(commits.len(), 4);
+
+        // Deshacer 2 pasos hasta "Nota 1" (cursor = 1) y bifurcar añadiendo una nueva nota.
+        doc = doc.checkout_commit(&commits[1].frontiers).unwrap();
+        let (_, mut restored) = doc.materialize_midi_session().unwrap();
+        assert_eq!(restored[0].notes().len(), 1);
+        restored[0]
+            .edit_pattern(|p| p.add_note(instr, Tick(1440), Tick(480), 67, 100))
+            .unwrap();
+        doc.reconcile_session_clips(&restored, &[]).unwrap();
+        doc.commit_change("Nota 4", 50);
+
+        let linear = doc.history_commits(32);
+        let labels: Vec<&str> = linear.iter().map(|c| c.message.as_str()).collect();
+        assert_eq!(labels, vec!["Inicio", "Nota 1", "Nota 4"]);
     }
 }

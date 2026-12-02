@@ -191,12 +191,21 @@ impl DawApp {
                                         grid.note_bounds(note.start, note.duration, note.pitch);
                                     let active = selected == Some(note.id);
                                     let color = if active { ds.accent } else { ds.cyan };
+                                    let style = note_frame::NoteFrameStyle {
+                                        color,
+                                        velocity: note.velocity,
+                                        selected: active,
+                                        muted: false,
+                                        hovered: active,
+                                        resize_edge: false,
+                                        has_expression: note.expression.pan != 0
+                                            || note.expression.probability < 100
+                                            || note.expression.release_velocity != 64,
+                                    };
                                     window.with_content_mask(
                                         Some(ContentMask { bounds: grid.notes }),
                                         |window| {
-                                            note_frame::paint(
-                                                rect, color, active, false, &ds, window,
-                                            );
+                                            note_frame::paint(rect, style, &ds, window);
                                         },
                                     );
                                     window.with_content_mask(

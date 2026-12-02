@@ -47,6 +47,7 @@ impl DetachedPianoRoll {
 impl Render for DetachedPianoRoll {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.app.update(cx, |app, cx| {
+            app.tick_history(cx);
             window.set_rem_size(px(app.ds.rem_size()));
             app.sync_audio_selectors(window, cx);
             let content = app

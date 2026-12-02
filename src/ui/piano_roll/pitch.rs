@@ -182,6 +182,7 @@ impl DawApp {
             let _ = clip.edit_pattern(|pattern| pattern.set_pitch_curve(note, curve));
         }
         self.publish_clip_edit();
+        self.commit_history_now("Editar curva de pitch");
     }
 
     fn mpe_target_notes(&self) -> Vec<NoteId> {
@@ -293,6 +294,7 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.refresh_project_dirty();
+        self.commit_history_now("Editar expresión MPE");
         self.piano_roll.hint = format!("MPE · curva aplicada a {count} nota(s)");
     }
 
@@ -324,6 +326,7 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.refresh_project_dirty();
+        self.commit_history_now("Editar expresión MPE");
         self.piano_roll.hint = format!("MPE · expresión ({value}) aplicada a {count} nota(s)");
     }
 }

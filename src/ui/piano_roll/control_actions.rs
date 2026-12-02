@@ -43,6 +43,9 @@ impl DawApp {
         self.piano_roll.selected_control =
             Some(clip.edit_pattern(|pattern| pattern.set_control(lane, at, value))?);
         self.publish_clip_edit();
+        if !self.piano_roll.control_drag {
+            self.commit_history_now("Editar control MIDI");
+        }
         self.piano_roll.hint = format!(
             "{}: {value} · {}",
             lane.key(),
@@ -111,6 +114,7 @@ impl DawApp {
                 clip.edit_pattern(|pattern| pattern.remove_control(id));
             }
             self.publish_clip_edit();
+            self.commit_history_now("Eliminar control MIDI");
             self.piano_roll.selected_control = None;
             self.piano_roll.hint = "Punto MIDI eliminado".into();
         }
