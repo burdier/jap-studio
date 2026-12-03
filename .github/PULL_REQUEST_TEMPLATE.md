@@ -1,24 +1,24 @@
-## Qué cambia y por qué
+## What Changes and Why
 
-<!-- Describe en 2–4 líneas el problema que resuelve o la capacidad que añade este PR. -->
+<!-- Describe in 2–4 lines the problem this PR solves or the capability it adds. -->
 
-## Capa(s) tocadas
+## Layer(s) Touched
 
-- [ ] Scripts Lua / Temas / Traducciones (`assets/`)
-- [ ] Dominio musical / Proyecto `.loro` / P2P (`src/musical/`, `src/project/`, `src/collaboration/`)
-- [ ] Primitivos / Dispositivos DSP (`src/primitives/`, `src/devices/`)
-- [ ] Motor de audio RT / Instrumentos (`src/audio/`, `src/instruments/`)
-- [ ] Interfaz GPUI (`src/ui/`)
-- [ ] Documentación / Scripts (`docs/`, `scripts/`)
+- [ ] Lua Scripts / Themes / Locales (`assets/`)
+- [ ] Musical Domain / `.loro` Project / P2P (`src/musical/`, `src/project/`, `src/collaboration/`)
+- [ ] DSP Primitives / Devices (`src/primitives/`, `src/devices/`)
+- [ ] RT Audio Engine / Instruments (`src/audio/`, `src/instruments/`)
+- [ ] GPUI Interface (`src/ui/`)
+- [ ] Documentation / Scripts (`docs/`, `scripts/`)
 
-## Verificación
+## Verification
 
-- [ ] `bash scripts/repo-health.sh --changed` revisado (sin romper fronteras y respetando el presupuesto de la capa; si se tocó un archivo heredado grande, no creció).
-- [ ] `cargo fmt --all` y `bash scripts/check.sh` en verde.
-- [ ] Si toca `src/audio/` o `src/primitives/`: sin asignaciones, locks ni E/S en el callback RT; `engine_qa` pasa.
-- [ ] Si añade textos visibles de UI: claves actualizadas en los 5 idiomas (`assets/locales/*.json`).
-- [ ] Si cambia una frontera o capacidad: actualizado [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md).
+- [ ] `bash scripts/repo-health.sh --changed` checked (no broken boundaries and within layer budget; if a large legacy file was touched, it did not grow).
+- [ ] `cargo fmt --all` and `bash scripts/check.sh` pass.
+- [ ] If touching `src/audio/` or `src/primitives/`: no allocations, locks, or I/O in the RT callback; `engine_qa` passes.
+- [ ] If adding visible UI text: keys updated across all 5 languages (`assets/locales/*.json`).
+- [ ] If changing a boundary or capability: updated [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md).
 
-## Notas para quien revisa
+## Notes for Reviewers
 
-<!-- Capturas, pasos para probarlo manualmente o decisiones de diseño relevantes. -->
+<!-- Screenshots, manual testing steps, or key design decisions. -->

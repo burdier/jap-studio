@@ -1,115 +1,123 @@
 # Hay Sampler · sfizz
 
-**Insertar sampler** está disponible en `[+]`, el menú contextual de pistas y como
-`:sa` (`:track.insert_sampler`). Crea y selecciona una pista llamada Hay Sampler con
-el instrumento asignado y abre su panel. Respeta la inserción dentro de grupos.
-Repetir la acción crea otra pista y otra instancia con parámetros y sample propios.
-La acción del catálogo también se puede vincular a un icono de la barra.
+**Insert Sampler** is available in `[+]`, the track context menu, and as `:sa`
+(`:track.insert_sampler`). It creates and selects a track named Hay Sampler with the
+instrument assigned and opens its panel. It respects insertion inside groups.
+Repeating the action creates another track and another instance with its own sample and
+parameters. The catalog action can also be bound to a toolbar icon.
 
-En el [+] existente, busca **Hay Sampler**. También acepta `:sampler`. Se asigna a la
-pista seleccionada, aparece en Track FX y abre el editor inferior. Carga un archivo con **Cargar sample…**, suéltalo
-sobre el panel o usa **Desde biblioteca** con un archivo seleccionado en el explorador.
+In the existing `[+]` menu, search for **Hay Sampler** (also accepts `:sampler`). It
+assigns to the selected track, appears in Track FX, and opens the bottom editor. Load a
+file with **Load Sample…**, drop it onto the panel, or use **From Library** with a file
+selected in the browser.
 
-En el Explorador, **Detectar raíz** propone una nota y su desviación en cents a
-partir de varios tramos de la muestra. Puedes elegir la raíz con **− / +**.
-**Usar como raíz** carga el archivo en el Hay Sampler de la pista activa y
-compensa los cents detectados. **Preescuchar con la frase** usa el clip MIDI
-seleccionado, su recorte y el tempo del proyecto. La preescucha arranca desde
-el inicio del clip en una salida independiente y dura hasta 30 segundos.
-**Añadir al Hilo** incorpora el sample afinado como rama con su propio fader.
-Desde una pista raíz con instrumento crea un Hilo en modo Capas. En un Hilo
-existente conserva su modo y mantiene la identidad del clip MIDI. La edición
-estructural detiene Play. Guardar conserva la ruta del sample y los parámetros,
-incluida la raíz.
+In the Browser, **Detect Root** proposes a root note and cent deviation from several
+segments of the sample. You can adjust the root with **− / +**.
+**Use as Root** loads the file into the active track's Hay Sampler and compensates for the
+detected cents. **Preview with Phrase** uses the selected MIDI clip, its trim, and the
+project tempo. Preview starts from the beginning of the clip on an independent output and
+runs for up to 30 seconds.
+**Add to Thread** inserts the tuned sample as a branch with its own fader. From a root
+track with an instrument, it creates a Thread in Layers mode. On an existing Thread, it
+preserves its mode and keeps the MIDI clip identity. Structural edits stop Play. Saving
+preserves the sample path and parameters, including the root note.
 
-El dispositivo conserva colores, tipografía, botones, perillas y teclado de Hay. La
-organización sigue la referencia de Simpler: modos a la izquierda, waveform arriba,
-región/afinación/voces debajo y filtro/ADSR/salida en una segunda fila.
+The device keeps Hay's colors, typography, buttons, knobs, and keyboard. Its layout
+follows Simpler as a reference: modes on the left, waveform on top, region/tuning/voices
+below, and filter/ADSR/output on a second row.
 
-- **Drum Kit (Simpler para drums):** atajo que activa `1-Shot`, `Keytrack` apagado (cualquier tecla MIDI dispara el golpe a su tono original), `Choke` (`group=1 off_by=1`) para que cada golpe corte la cola del anterior (p. ej. hi-hats), envolvente **AHD** (`Attack`, `Hold`, `Decay`, `Sustain = 0`), filtro activo y sensibilidad de velocidad.
-- **Classic:** la duración de la nota gobierna el instrumento; **Loop** repite entre el
-  marcador de loop y Final mientras se sostiene, con salida de loop al liberar.
-- **1-Shot:** el sample continúa al soltar la nota, hasta su final o el cierre de la envolvente AHD.
-- **Keytrack / Choke / Reverse:** botones independientes para fijar o cromatizar el tono (`pitch_keytrack`), cortar voces previas de la instancia o invertir el sample (`direction=reverse`).
-- Inicio, Final y Loop se expresan en porcentaje del archivo. Arrastra los marcadores
-  blancos; Alt+arrastre edita el inicio del loop. Se validan orden y rango mínimo.
-- **Filtro estilo Hay Filter (`CurveOverlay`):** modos **LP / HP / BP** (`lpf_2p`, `hpf_2p`, `bpf_2p`) con curva interactiva 2D donde el arrastre horizontal controla la frecuencia (escala log continua) y el vertical o la rueda controla la resonancia (dB), con `Shift` para ajuste fino y doble clic para restaurar.
-- Los controles incluyen además **Hold**, **Pitch Env** (semitonos), **Pitch Decay** (ms) para dar ataque percusivo a kicks/toms, **Vel → Vol** (`amp_veltrack`) y **Vel → Cut** (`fil_veltrack`) para que las curvas/rampas/ondas de Velocity del Piano Roll modulen dinámica y brillo del filtro.
-- Volumen, pan, afinación, cutoff/resonancia y envolvente usan CC de alta resolución de
-  sfizz. Los valores son efectivos según las reglas de modulación/envolventes de sfizz;
-  cambiar la envolvente no reinicia una nota ya disparada.
-- Región, modo, activación del filtro, nota raíz y número de voces preparan otra instancia
-  en background. Al terminar se cortan las notas anteriores. En arrastres se prepara al
-  soltar; las solicitudes durante una preparación se agrupan y se aplica la más reciente.
-- **M** activa el teclado MIDI existente. También funcionan teclado clicable y entrada
-  MIDI. Los clips MIDI de la pista asignada usan sfizz al pulsar Play junto a las pistas
-  WAV y los demás samplers en el mismo reloj y salida.
-- Exportar captura el sample y sus parámetros. Crea instancias independientes de sfizz
-  para los clips exportados y utiliza el mismo consumidor de eventos que la audición.
+- **Drum Kit (Simpler for drums):** shortcut that enables `1-Shot`, turns `Keytrack` off
+  (any MIDI key triggers the hit at its original pitch), enables `Choke` (`group=1 off_by=1`)
+  so each hit cuts the tail of the previous one (e.g. hi-hats), sets an **AHD** envelope
+  (`Attack`, `Hold`, `Decay`, `Sustain = 0`), enables the filter, and enables velocity sensitivity.
+- **Classic:** note length governs playback; **Loop** repeats between the loop marker and
+  End while held, exiting the loop on note release.
+- **1-Shot:** the sample continues playing after note release until its end or the AHD
+  envelope closes.
+- **Keytrack / Choke / Reverse:** independent toggles to fix or chromatically track pitch
+  (`pitch_keytrack`), choke previous voices of the instance, or reverse the sample
+  (`direction=reverse`).
+- Start, End, and Loop are expressed as percentages of the file. Drag the white markers;
+  Alt+drag edits the loop start. Order and minimum range are validated.
+- **Hay Filter-style filter (`CurveOverlay`):** **LP / HP / BP** modes (`lpf_2p`, `hpf_2p`,
+  `bpf_2p`) with an interactive 2D curve where horizontal dragging controls cutoff frequency
+  (continuous log scale) and vertical dragging or scroll wheel controls resonance (dB),
+  with `Shift` for fine adjustment and double-click to reset.
+- Additional controls include **Hold**, **Pitch Env** (semitones), **Pitch Decay** (ms)
+  for percussive punch on kicks/toms, **Vel → Vol** (`amp_veltrack`), and **Vel → Cut**
+  (`fil_veltrack`) so Piano Roll velocity curves/ramps/waves modulate dynamics and filter
+  brightness.
+- Volume, pan, tuning, cutoff/resonance, and envelope use sfizz high-resolution CCs.
+  Values take effect according to sfizz modulation/envelope rules; changing the envelope
+  does not retrigger an already sounding note.
+- Region, mode, filter enable, root note, and voice count prepare a new instance in the
+  background. Once ready, previous notes are cut. While dragging, preparation triggers on
+  release; requests arriving during preparation are coalesced so only the latest applies.
+- **M** toggles the existing MIDI keyboard. The clickable keyboard and MIDI input also work.
+  MIDI clips on the assigned track use sfizz on Play alongside WAV tracks and other
+  samplers on the same clock and output.
+- Export captures the sample and its parameters. It creates independent sfizz instances
+  for exported clips and uses the same event consumer as live playback.
 
-## Límites de este incremento
+## Limits of This Increment
 
-Varias instancias sampler pueden sonar juntas en el Arrangement. No incluye Warp,
-Slice, LFO ni MPE. La audición live conserva un adaptador
-individual y al tocar interrumpe Play.
-El sampler conserva su stream de audición silencioso tras Stop para permitir volver
-a tocar sin cargar otra vez. El proyecto guarda la referencia al archivo y restaura
-el sampler al abrirlo.
+Multiple sampler instances can play simultaneously in the Arrangement. Warp, Slice, LFO,
+and MPE are not included. Live audition keeps an individual adapter and interrupts Play
+when triggered.
+The sampler retains its silent audition stream after Stop so you can play again without
+reloading. The project saves the file reference and restores the sampler on open.
 
-La carga decodifica el archivo completo con Symphonia y prepara un WAV float temporal
-para sfizz. Así comparte los formatos de importación de Hay sin depender de los codecs
-con los que se compiló sfizz. El recurso tiene propiedad compartida entre reproducción,
-preparación y exportación; se elimina al soltar su última referencia. Los picos visuales
-se reducen a un máximo de 1024 fuera de la UI. Las notas no hacen E/S en nuestro adaptador.
+Loading decodes the entire file with Symphonia and stages a temporary float WAV for sfizz.
+This shares Hay's supported import formats without depending on the codecs sfizz was
+compiled with. The asset has shared ownership across playback, preparation, and export,
+and is deleted when its last reference drops. Visual peaks are downsampled to at most 1024
+points outside the UI. Note playback performs no I/O in our adapter.
 
-## Prueba rápida de PR-05
+## Quick PR-05 Smoke Test
 
-Inserta dos pistas con `:sa`, carga un WAV distinto en cada panel y crea un clip
-MIDI con notas en cada pista. Importa otro WAV en una tercera pista y pulsa Play
-desde Arrangement: deben oírse los tres a la vez. Mute/Solo debe afectar solo a
-su pista; al cambiar el sample o un parámetro de un sampler y volver a pulsar Play,
-el otro conserva su sonido. Stop corta las voces. Desde Session, Space suma el
-patrón provisional al arreglo en la misma salida y mantiene el patrón en loop.
+Insert two tracks with `:sa`, load a different WAV in each panel, and create a MIDI clip
+with notes on each track. Import another WAV onto a third track and press Play from
+Arrangement: all three should be audible together. Mute/Solo should affect only its own
+track; changing the sample or a parameter on one sampler and pressing Play again must
+leave the other's sound intact. Stop cuts all voices. From Session, Space sums the
+provisional pattern into the arrangement on the same output and keeps the pattern looping.
 
-## Biblioteca nativa y compilación
+## Native Library and Build
 
-Se integra **sfizz 1.2.3**, revisión
-`4e70dc0bef53b41f2853ed46e26f5911114c92d0`, mediante su API C. Licencia BSD-2-Clause;
-las dependencias nativas y sus licencias están descritas en el README oficial:
-<https://github.com/sfztools/sfizz/tree/1.2.3>.
+Integrates **sfizz 1.2.3**, revision `4e70dc0bef53b41f2853ed46e26f5911114c92d0`, via its
+C API. License: BSD-2-Clause; native dependencies and their licenses are listed in the
+official README: <https://github.com/sfztools/sfizz/tree/1.2.3>.
 
-No se añade un crate. Se reutiliza libc para cargar la biblioteca dinámica con dueño
-RAII, símbolos comprobados y synth exclusivo por hilo. La biblioteca vive hasta después
-de destruir el synth. Los fallos de carga se muestran sin sustituir sfizz por un simulador.
+No Rust crate is added. `libc` is reused to load the shared library with an RAII owner,
+checked symbols, and an exclusive synth per thread. The library stays loaded until after
+the synth is destroyed. Load failures are reported without substituting a mock synth.
 
-En Linux, desde un entorno con git, CMake, make y compilador C/C++:
+On Linux, in an environment with git, CMake, make, and a C/C++ compiler:
 
 ```sh
 bash scripts/build-sfizz.sh
 ```
 
-Construye solo la biblioteca, sin plugins, UI, JACK ni tests. La instala dentro de
-`.local/sfizz/`, ignorado por Git. Se busca en `HAY_SFIZZ`, bibliotecas del sistema y
-`.local/sfizz/lib{,64}` desde la raíz del proyecto. Si se ejecuta desde otra carpeta,
-configura `HAY_SFIZZ` con la ruta absoluta a `libsfizz.so`. **Recargar** vuelve a preparar
-el instrumento; también permite recuperarse de un error al abrir el dispositivo.
+This builds only the library—no plugins, UI, JACK, or tests—and installs it into
+`.local/sfizz/` (gitignored). Lookup checks `HAY_SFIZZ`, system libraries, and
+`.local/sfizz/lib{,64}` relative to the repository root. If running from another
+directory, set `HAY_SFIZZ` to the absolute path of `libsfizz.so`. **Reload** re-prepares
+the instrument and also recovers from audio device open errors.
 
-Verificación solicitada: compilación de sfizz, `cargo check --all-targets --locked`,
-`cargo check --no-default-features --lib --locked` y build de la aplicación. No se ejecutan
-tests ni se afirma validación auditiva o interactiva de esta UI.
+Requested verification: sfizz build, `cargo check --all-targets --locked`,
+`cargo check --no-default-features --lib --locked`, and application build. No tests were
+run, and auditory or interactive UI validation is not claimed.
 
+## Drums Latex Envelope
 
-## Envolvente de Drums Latex
-
-Cada pieza usa su propia envolvente de amplitud y conserva esos ajustes al guardar.
-**Cola completa** selecciona one-shot y pone Sustain al 100 %. Los pasos disparan
-la muestra, y su duración audible se ajusta con el archivo y la envolvente.
-**Cortar al repetir** hace que el siguiente golpe de la misma pieza apague
-el anterior, incluso al cambiar de tono. **Grupo de corte** permite enlazar piezas.
-Las muestras nuevas traen activados Cola completa y Cortar al repetir.
-Para una muestra ya guardada, actívalos desde **Ajustes** de esa pieza.
-La ganancia inicial de una muestra nueva es 0 dB. Jap Studio inicializa
-la salida de sfizz y el volumen MIDI a ganancia unitaria. El nivel de
-cada golpe sigue respondiendo a la velocidad y al fader de la pieza.
-Los proyectos guardados conservan el valor de ganancia de cada muestra,
-aunque el nivel resultante puede subir al quitarse el recorte interno de sfizz.
+Each drum piece uses its own amplitude envelope and persists those settings on save.
+**Full Tail** selects one-shot mode and sets Sustain to 100%. Steps trigger the sample,
+and its audible duration is shaped by the file and the envelope.
+**Cut on Repeat** makes the next hit of the same piece silence the previous one, even
+across pitch changes. **Choke Group** links multiple pieces together.
+Newly added samples have Full Tail and Cut on Repeat enabled by default. For an already
+saved sample, enable them in that piece's **Settings**.
+The initial gain for a new sample is 0 dB. Jap Studio initializes sfizz output and MIDI
+volume to unity gain. Each hit's level continues to respond to velocity and the piece
+fader. Saved projects retain each sample's stored gain value, though the resulting level
+may be louder now that sfizz's internal attenuation has been removed.

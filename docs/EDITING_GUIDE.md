@@ -1,312 +1,312 @@
-# Guía de edición localizada
+# Localized Editing Guide
 
-Tejer EQ por bandas: `musical/fx/bands.rs` valida los cruces, `audio/effects/crossover.rs` procesa las dos ramas y `ui/views/tejer.rs` proyecta las bandas en las filas Z. El gráfico de selección y los gestos de corte viven en `ui/views/tejer/selector.rs`. El separador de Tejer EQ se monta en `ui/views/workspace.rs` y usa `SplitDrag` para ajustar su ancho local.
+Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/crossover.rs` processes both branches, and `ui/views/tejer.rs` projects the bands onto the Z rows. The selection graph and split gestures live in `ui/views/tejer/selector.rs`. The Weave EQ splitter is mounted in `ui/views/workspace.rs` and uses `SplitDrag` to adjust its local width.
 
-## Dónde cambiar cada cosa
+## Where to change each thing
 
-| Tarea | Archivo principal | Revisar también |
+| Task | Main file | Also check |
 |---|---|---|
-| Landing traducido y SEO multilingüe | `landing/index.html` (fuente ES) | `scripts/i18n-landing.py build` regenera `landing/{en,pt,fr,ja}/index.html` y `landing/sitemap.xml`; corregir traducciones en `i18n/landing/<lang>.json` (campo `t`); textos JS visibles en `L("…")`; redirección de `/` en `cloudflare/worker.js` (`run_worker_first` en `wrangler.jsonc`). |
-| Crossfade entre capas Z | `audio/crossfade.rs` | Play, exportación y medidor calculan los pesos por frame. `ui/views/arrangement.rs` edita la pareja y `project/audio.rs` la guarda en Loro. |
-| Fundidos de entrada y salida | `ui/timeline/fades.rs` | En la onda, arrastra el cuadrado para ajustar la duración o el punto central en vertical para cambiar la curva. Doble clic elimina el fundido o endereza la curva según el control. |
-| Ganancia en la onda y pico de solapamiento | `ui/timeline/overlap.rs` | Ctrl+Mayús y arrastre vertical sobre la onda ajusta la ganancia. `ui/timeline/paint.rs` marca el máximo de la suma estéreo de las capas. |
-| Afinación bajo el puntero en la onda | `audio/fundamental.rs` | `ui/timeline/pitch_probe.rs` analiza en segundo plano un tramo del PCM editado dentro del recorte visible. |
-| Editor contextual WAV/MIDI | `ui/sample_editor.rs`, `ui/views/sample_editor.rs` | `audio/sample_edit.rs` prepara el PCM. `audio/chord_slices.rs` detecta cambios armónicos para invertir cada tramo desde el menú del WAV. `project/audio.rs` conserva el EQ y los procesos por rango en Loro. |
-| Estado VST3 para exportación | `audio/vst3/editor/state.rs` | `audio/export/plugins.rs` captura y prepara instrumentos y cadenas FX privadas para el máster y las pistas |
-| Latencia en ramas FX paralelas | `audio/effects/{plan,pdc}.rs` | El host lee muestras de latencia al activar el VST3. El plan prepara el retardo de la rama más rápida para Play y Exportar. `audio/playback/score.rs` incluye el vaciado del rack al final del proyecto. |
-| Menús Archivo y Vista | `src/ui/views/menu_bar.rs` | `views/{chrome,palette}.rs`, `render.rs`; usan las tarjetas de Add y llaman a las acciones de proyecto, vista y barra existentes |
-| Ampliar panel / preferencia Vim | `src/ui/{workspace_focus,keyboard_preferences}.rs` | `views/{workspace_focus,workspace,piano_roll/mod,settings_shortcuts}.rs`, `input.rs`, `render.rs`, `detached.rs`; acciones `view.maximize` y `vim.toggle`, perfil `VIM_ENABLED`, conserva geometría y foco |
-| Reordenar pistas durante Play | `src/ui/track_commit.rs` | Una permutación conserva el stream y los buses por TrackId. Se republica el Arrangement con los índices nuevos. |
-| Mezcla de ediciones Z durante Play | `src/audio/playback/score.rs` | El worker prepara fuentes y planes MIDI. El callback conserva voces, efectos y cursor, y devuelve el plan anterior para retirarlo fuera del audio. |
-| Capas Z y cursor del Arrangement | `src/ui/track_layout.rs`, `src/ui/transport.rs` | `track_presentation.rs` y `timeline/rows.rs` comparten geometría de dibujo y puntero. `audio_actions.rs` conserva la última parada aparte del marcador. |
-| Spectrum insertable y vistas de análisis | `src/audio/analyzer{,/tap}.rs` | `audio/effects/plan.rs`, `devices/spectrum.rs`, `ui/fx/analyzers.rs`, `ui/spectrum.rs`, `ui/components/spectrum{,/plot}.rs`, `ui/views/fx_analyzers.rs`; mismo componente en piano y Track FX, captura acotada, sin FFT en RT |
-| Interfaz y preferencias de audio | `src/audio/{device,output,device_probe}.rs` | `audio/device/{inventory,aliases}.rs`, `ui/audio_preferences{,/commands,/profile,/probe}.rs`, `views/settings_audio.rs`, `actions/audio.rs`; `:list device`, `:use device`, IDs CPAL, PipeWire compartido, rutas por nombre/canales locales, Hz, buffer, pruebas y perfil |
-| Mezcla de WAV, MIDI y percusión en una salida (PR-05) | `src/audio/playback/mix.rs` | `playback.rs`, `ui/file_playback.rs`, `audio/drums/mix.rs`: preparación en worker, suma MIDI/WAV por pista antes de FX y percusión en master; un transporte por frames; `playback/mix/tests.rs` verifica fuentes simultáneas |
-| FX de grupos | `src/audio/playback/mix.rs` | `ui/file_playback.rs` resuelve el padre por TrackId. Play y Exportar alinean las hijas antes de sumarlas y procesan el rack y el fader del grupo sobre esa suma. |
-| Contexto temporal VST3 de la mezcla (PR-06, commit 1) | `src/audio/vst3/context.rs` | `vst3/process.rs`, `audio/{playback,effects,fx_gain}.rs`: frame absoluto, BPM, compás y loop por bloque de FX; flags válidos según Steinberg, sin reloj nuevo |
-| Instancia VST3 por pista (PR-06, commit 2) | `src/ui/vst.rs` | `instruments/vst.rs`, `ui/{audio_actions,track_commit,audio_preferences,render}.rs`, `ui/vst/effects.rs`: ID, foco MIDI, editor, FX, retiro y recarga por pista; la audición aún usa streams individuales |
-| Instrumentos VST3 en Play común (PR-06, commit 3) | `src/audio/vst3/shared.rs` | `audio/piano/{backend,voice,render,prepare}.rs`, `audio/playback{,/mix}.rs`, `ui/file_playback.rs`: misma instancia/editora cambia de audición a Arrangement; CAS y cola MIDI acotada, eventos por frame y contexto temporal, cola de sonido limitada; `examples/vst3_probe.rs --shared` |
-| Acción Lua VST3 (PR-06, commit 4) | `src/scripting/vst3.rs` | `ui/vst/script.rs`, `actions.rs`, `catalog.rs`, `docs/VST3_LUA.md`: una acción validada por TrackId/FxId y revisión; carga y FX delegan a controladores existentes, parámetros internos pendientes |
-| Recuperar MIDI en la pista que sonó | `src/ui/audio_actions.rs` | Piano, Sampler, Synth y VST3 entregan el ID de la instancia al capturar. La última toma conserva el TrackId de origen. |
-| MIDI interno en vivo durante Play | `src/audio/playback.rs` | `audio/playback/mix.rs`, `audio/piano/voice.rs`, `ui/{audio_actions,file_playback}.rs`, `ui/sampler/audio.rs`, `instruments/{piano,sampler}.rs`: cola acotada hacia las voces preparadas, incluso sin clip MIDI; tocar sobre WAV conserva el transporte |
-| Fuente de clip sin stream (PR-04, commit 1) | `src/audio/clip_source.rs` | Fuente inmutable con render por posición absoluta; pruebas de recortes, particiones, seek y buffer remuestreado. `audio/playback.rs` conserva CPAL, transporte y FX del reproductor actual |
-| Preparación y remuestreo de clips para salida | `src/ui/file_playback.rs` | `audio/playback.rs`, `audio/export/soxr.rs`; worker cancelable, Stop cancela el arranque, snapshots de audio/MIDI/patrón y voz por instancia |
-| Documento CRDT de proyecto, pistas, FX, MIDI, audio, tiempo y mezcla | `src/project.rs` | `src/project/{track,fx,midi,audio,session_state}.rs`, `audio/assets.rs`, `ui/track_batch.rs`, `docs/LORO_SESSION.md`: esquema 4, IDs estables, metadata WAV por TrackId y ruta, tempo/compás, snapshots/updates; abrir/guardar local mediante `ui/project/` |
-| Abrir/guardar proyecto local | `src/ui/project/{mod,snapshot,dialogs,install,location}.rs` | `project/instruments.rs`, `instruments/piano/persistence.rs`, `input.rs`, `render.rs`, `views/chrome.rs`; candidato completo en worker, selector nativo, extensión `.loro`, guardado atómico, pruebas `ui::project::tests` |
-| Colaboración P2P | `src/collaboration/{mod,live,probe}.rs`, `src/ui/project/live{,/apply,/presence}.rs` | La feature `p2p` activa los comandos de Archivo y el intercambio puntual `--collab`. En vivo se comparte el snapshot editable mediante operaciones Loro y se preparan los recursos recibidos antes de actualizar la UI. Archivo → Nombre e historial de edición permite cambiar el nombre de la sesión y consultar los últimos ocho cambios atribuidos. La presencia indica en vivo el clip por ID y se limpia al desconectar. El historial se guarda en el proyecto |
-| Colectar fuentes de audio | `src/project/collect.rs` | `ui/collect.rs`, `actions.rs`, `catalog.rs`, `tests/project_audio.rs`: copia deduplicada a carpeta nueva `Audio/`, snapshot Loro con rutas relativas y publicación tras completar; no abre la sesión completa |
-| Expresión MPE por nota (Pitch, Slide Y, Pressure Z, probabilidad) | `src/musical/{note_expression,pitch_curve}.rs` | `scheduler.rs`, `project/pattern.rs`, `audio/synth.rs`, `audio/piano/backend.rs`, `audio/vst3/note_pitch.rs`, `ui/piano_roll/{pitch,lane,actions}.rs`, `views/piano_roll/{mpe,inspector,grid,toolbar}.rs`: curvas polifónicas por nota en Hay Synth y VST3, carriles MPE Slide/Pressure, generadores (Glide, Scoop, Fall, Vibrato, Legato Slide, Quantize, Invert) |
-| Controles MIDI, CC, pitch bend y presión | `src/musical/automation.rs` | `scheduler.rs`, `project/midi_controls.rs`, `scripting/controls.rs`, `ui/piano_roll/control_actions.rs`, `views/piano_roll/control_lane.rs`; puntos por ID, acciones y mensajes por frame |
-| Drums Latex: Canción, Pads y Piano Roll Light | `src/ui/pattern_editor{,/action,/roll,/inspector}.rs` | `ui/views/pattern/`, `workspace_focus.rs`, `musical/drums.rs`: matriz en ticks, foco propio de Session, rejilla por patrón, arrastre de audio desde `ui/explorer/` y notas de la pieza por ID |
-| Compás, rejilla y duración de Drums Latex | `src/ui/views/pattern.rs` | `ui/views/pattern/steps.rs` sitúa regla, pads y golpes en ticks. Compás reagrupa la regla, Rejilla divide el pulso y Duración cambia el final del patrón. |
-| Tiras de mezcla del proyecto y Drums Latex | `src/ui/views/mixer{,/channel,/fader}.rs` | `ui/mixer.rs`, `ui/audio_actions.rs`, `ui/file_playback.rs` y `ui/components/meter.rs`: gestos por ID, nivel/pan/M/S y picos del Player |
-| Acciones e inventario del piano roll | `src/ui/piano_roll/{actions,commands,properties,choices,keyboard,paint,edit}.rs` | `docs/PIANO_ROLL_ACTIONS.md`, `views/piano_roll/{toolbar,grid,inspector}.rs`, `musical/{model,clip}.rs`; botones, teclado y canvas comparten controlador |
-| Secuencia y audición de acordes | `src/musical/chord.rs` | `ui/piano_roll/chord_sequence.rs`, `ui/views/piano_roll/chord_sequence.rs`: posiciones por compás/tiempo, plan de notas y NoteOn/NoteOff reutilizables; ratón libera al soltar, inserción completa en copia del patrón |
-| Escala y feedback de notas | `src/musical/scale.rs` | `views/piano_roll/{grid,grid_background}.rs`: Escala mayor/menor y tónica editables, iluminación del borde de duración y color `danger` fuera de escala |
-| Marcadores y región de loop | `src/ui/timeline/navigation.rs`, `src/ui/views/arrangement_navigation.rs` | Añade marcadores en la regla y arrastra la franja de loop. Mayús ajusta a subdivisiones. Loro guarda marcadores y límites, y el botón Loop controla el estado de reproducción en cada ventana. |
-| Zoom de onda | `src/ui/timeline/waveform.rs` | Ctrl+rueda acerca el tiempo hasta ver el PCM. Onda −/+ ajusta el dibujo en vertical y Ver clip encuadra el audio seleccionado. |
-| Franjas por compás | `src/ui/components/bar_grid.rs`, `src/ui/time_grid.rs` | `timeline/paint.rs`, `views/piano_roll/grid_background.rs`; alternancia por índice absoluto, divisiones independientes del snap y firma real |
-| Eje e intervalos temporales compartidos Arrangement/piano roll | `src/ui/time_grid.rs` | `timeline/{viewport,trim}.rs`, `piano_roll/{geometry,edit}.rs`, `views/piano_roll/grid_background.rs`: beats/píxeles, snap, densidad, borde, mover/recortar; ejes verticales distintos |
-| Overlay 2D de curvas y formas (`CurveOverlay`) | `src/ui/components/curve_overlay.rs` | `curve_overlay/{paint,shapes}.rs`, `views/lua_component/response.rs`, `sampler/controls.rs`, `views/piano_roll/control_lane.rs`: curva decidida por el implementador, arrastre continuo con Shift/rueda/reset y contornos sobre palitos del piano roll |
-| Sampler: contrato de parámetros/unidades | `src/devices/sampler.rs` | Headless; región, afinación, voces, LP/HP/BP, AHDSR, Pitch Env, Vel→Vol/Cut, Keytrack/Choke/Reverse y preset Drum |
-| Espectro y visualizador | `src/audio/analyzer.rs`, `src/ui/components/spectrum.rs` | RealFFT fuera del callback; cola acotada desde piano; panel UI reutilizable con `<` `>` y modos Espectro/Visualizador |
-| Plan Spectro, LFO y host CLAP/VST3 | `docs/VISUAL_MODULATION.md` | Puertos tipados, rutas estables, eventos por frame y adaptación de plugins; requiere ampliar el motor |
-| Modulación LFO lock-free por pista | `src/musical/modulation.rs` | `musical/track_automation.rs`, `audio/playback/mix.rs`, `audio/effects/{component,plan}.rs`, `project/session_state.rs`, `ui/modulation.rs`, `ui/views/{lfo,tracks}.rs`: Hay LFO gráfico estilo Ableton con osciloscopio en vivo, mapeo en 1 clic (`Map`) y multimapa determinista (`Hz`/`Sync`), persistido en Loro y compartido entre Play RT y Exportar |
-| Selector de Automatización Componente → Parámetro | `src/ui/automation_picker.rs`, `src/ui/views/automation_picker.rs` | `ui/timeline/{mod,automation,paint}.rs`, `ui/views/{arrangement,arrangement_navigation,tracks}.rs`, `devices/{synth,sampler}.rs`, `audio/piano/{backend,voice}.rs`: selector de 2 columnas con buscador y caché asíncrona de parámetros VST3, carriles independientes por pista y automatización RT de Hay Synth, Hay Sampler, Hay Piano, Hay Utility, Hay FX y VST3 |
-| Pack de Dinámica, Color y Club (Fase 1) | `src/primitives/{transient_shaper,saturator,ott,utility_pro}.rs` | `assets/scripts/components/audio/{transient_shaper,saturator,ott,utility_pro}.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`: Hay Transient (doble envolvente diferencial + Soft Clip), Hay Saturator (5 modos + 2x oversampling + DC blocker), Hay OTT (3 bandas LR4 en fase Upward+Downward) y Hay Utility Pro (Width Mid/Side + Bass Mono LR4 + Fase + DC) con curvas interactivas |
-| Curvas de Automatización con Tensión y Hay Shaper (Fase 2) | `src/musical/track_automation.rs`, `src/primitives/shaper.rs` | `project/session_state.rs` (mapa retrocompatible `track_automation_curves`), `ui/timeline/automation.rs` (tirador central y `Alt+arrastrar`), `assets/scripts/components/audio/shaper.lua`, `audio/effects/component.rs` (`set_transport_beat` en pistas y Máster), `ui/views/lua_component.rs`: ducking rítmico sincronizado al compás con crossover LR4 solo graves y curva interactiva |
-| Hay Arp visual arrastrable y Reverse instantáneo `R` | `src/musical/arp.rs`, `src/ui/views/piano_roll/arp.rs` | `ui/piano_roll/{mod,actions}.rs`, `ui/views/piano_roll/{inspector,toolbar}.rs`, `ui/sample_editor.rs`, `ui/clip_actions.rs`: secuencia visual de barras horizontales arrastrables (drag-and-drop, octava con rueda, silencio con clic derecho, respaldo de acordes originales) + `R` en Arrangement para invertir clips de audio |
-| Enrutamiento MIDI exclusivo para Pads del Secuenciador | `src/ui/audio_actions.rs`, `src/ui/pattern_editor/mpc.rs` | `ui/pattern_editor.rs`, `ui/views/{pattern,workspace,piano_roll/mod}.rs`: foco MIDI dedicado `MidiTarget::Sequencer` al abrir/cargar kit en Drums, mapeo multi-octava (C1/C3/C4/C5/C0 + `base_note`) e indicador `● MIDI → Pads` |
-| Pack de Textura y Modulación Moderna (Fase 4) | `src/primitives/{disperser,modulation,erosion}.rs` | `assets/scripts/components/audio/{disperser,modulation,erosion}.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`: Hay Disperser (cascada all-pass 1–32 etapas + Spread), Hay Mod (Chorus/Flanger/Phaser con Tempo Sync y fase L/R en cuadratura) y Hay Erosion (Sine FM / Noise / Wide Noise determinista) con curvas interactivas |
-| Filtro Multibanda de 3 bandas (`Hay Multiband Filter`) | `src/primitives/multiband_filter.rs` | `assets/scripts/components/audio/multiband_filter.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`, `ui/palette.rs`, `ui/mcp.rs`: crossover LR4 en fase (Low/Mid/High), SVF Cytomic ZDF independiente por banda (`Thru/LP/HP/BP/Notch`), `Solo` (`All/Low/Mid/High`), `Mix` y curva analítica interactiva de 3 bandas |
-| Slots de vista A/B/C y paneles flexibles (`⇄`) | `src/ui/workspace_presets.rs` | `ui/views/{transport,workspace,mod}.rs`, `ui/render.rs`, `ui/profile.rs`, `ui/input.rs`: slots `[A | B | C | Guardar]` antes de `M-FX / Utility` persistidos en `~/.jaybu.profile`, intercambio de lado izquierdo/derecho (`⇄`) para Drums↔Arrangement, Track FX y Explorador, y divisores ampliables (`18–88%`) |
-| Suite de QA integral del motor | `tests/engine_qa.rs` | 20 pruebas headless sobre las 15 primitivas nativas con guardia RT 0-alloc, null test Play vs Export, matriz 44.1–192 kHz anti-denormals, detector de clics, roundtrip Loro, secuenciador/swing, Piano Roll MPE/split, MIDI Learn, Hay Shaper, Hay Arp y cadena Fase 4 |
-| Indicador de latencia de monitorización | `src/audio/input_monitor.rs` | `ui/audio_record.rs`, `ui/views/transport.rs`: desglose atómico lock-free de buffer E/S + ring + PDC FX en ms en la cápsula `Mon` |
-| Sampler: sfizz y recursos | `src/audio/sampler/` | ABI C, WAV temporal compartido, SFZ; preparación fuera de RT; `scripts/build-sfizz.sh` |
-| Sampler: ejecución y MIDI | `src/instruments/sampler.rs` | `ui/sampler/audio.rs`, `audio/piano/{backend,render}.rs`: reproductor y scheduler compartidos |
-| Voz de instrumento separada del stream (PR-05, commit 1) | `src/audio/piano/voice.rs` | `audio/piano/plan.rs` procesa eventos por frame también en export offline; `render.rs` conserva CPAL. La voz posee sintetizador, canal y patrón, sin GPUI ni dispositivo. Todavía se instancia dentro de un stream exclusivo |
-| Varias instancias de Hay Piano por pista | `src/ui/piano_instances.rs` | `instruments/piano.rs`, `ui/{palette,audio_actions,file_playback,track_commit,fx/audio,vst/effects,export}.rs`; ID por instancia, editor activo, MIDI al destino original y snapshot de Play por rama; exportación multipiano rechazada explícitamente |
-| Conjunto de voces por ID (PR-05, commit 2) | `src/audio/piano/voice.rs` | `PreparedVoices` registra motores ya preparados, enruta comandos y suma bloques; `audio/piano/render.rs` usa el conjunto con una voz local. Prueba con dos RustySynth y SoundFont compartido; aún sin asignación multipista en UI |
-| Plan MIDI multipista por frames (PR-05) | `src/musical/arrangement_midi.rs` | `musical/scheduler.rs` publica eventos preparados; `audio/piano/voice.rs` renderiza segmentos entre eventos y `audio/playback/mix.rs` los suma con WAV en el bus de su pista |
-| Hilo de grupo: capas y round robin (PR-07) | `src/musical/hilo.rs` | `musical/arrangement_midi/hilo.rs`, `musical/{track,midi}.rs`, `audio/playback/mix.rs`, `ui/{file_playback,audio_actions,track_menu,track_actions,fx/}.rs`, `project{,/midi}.rs`, `scripting/tracks/`; las hijas son ramas con FX/nivel propios, NoteOff vuelve a su rama y el grupo comparte transporte |
-| Tejer desde selección y regla preparada (PR-09) | `src/ui/track_actions.rs` | `ui/{track_menu,input,weave,audio_actions,file_playback}.rs`, `audio/midi_in.rs`, `catalog.rs`, `actions.rs`, `musical/{weave,midi,arrangement_midi/hilo,track}.rs`, `project{,/track}.rs`, `scripting/weave.rs`, `audio/playback/mix.rs`, `assets/scripts/hilos/tejer.lua`, `docs/TEJER.md`; agrupa/activa desde UI, guarda la secuencia de cada Hilo, Lua global opcional se evalúa al abrir, y MIDI físico conserva canal para emparejar NoteOff. `musical/clip.rs` guarda el destino del Hilo por TrackId; `ui/clip_menu/{items,input}.rs`, `ui/clip_actions.rs` eligen salida sin mover el clip; `ui/timeline/waveform.rs` muestra el destino, `project/midi.rs` lo persiste y `audio/export/` lo aplica offline |
-| Retirar una rama del Hilo durante Play | `src/ui/track_commit.rs` | `audio/playback{,/mix,/mix/retirement,/transport}.rs`, `musical/track/management.rs`; retirar por TrackId, procesar cola sin volver a leer la fuente y remapear la secuencia del Hilo |
-| Contrato de preset de Hilo (PR-10) | `docs/HILO_PRESETS.md` | Formato versionado previsto; todavía no hay captura VST3, guardado de preset ni carga desde la UI |
-| Despacho MIDI live por destino (PR-05, commit 4) | `src/musical/midi.rs` | `ui/audio_actions.rs`, `ui/views/tracks.rs`, `ui/sampler/audio.rs`, `ui/vst.rs`: pistas activadas por ID, varios destinos a la vez, NoteOff al ID original en cambios de foco, descarte de liberaciones tardías y limpieza al detener; ratón libera su propio instrumento |
-| Sampler: panel y carga | `src/ui/sampler/` | Catálogo `[+]`, perillas/teclado existentes, carga en background, waveform de 1024 picos |
-| Insertar pista sampler (`:sa`) | `src/ui/sampler/input.rs` | Cada inserción crea una pista e instancia nueva; `ui/sampler/audio.rs` cambia la instancia activa sin mezclar muestras, `ui/track_commit.rs` retira las eliminadas |
-| Explorador → Añadir al Hilo | `src/ui/sampler/hilo.rs` | Prepara sfizz fuera del hilo de UI, conserva el clip MIDI y guarda la muestra y el dispositivo en `project/instruments.rs`. |
-| Sampler: exportación | `src/audio/export/sources.rs` | Snapshot por tipo de instrumento; `docs/SAMPLER.md` |
-| Arranque/ventana | `src/ui/app.rs` | `src/main.rs` solo llama `ui::run()` |
-| GPUI Kit, tema y atajos de integración | `src/ui/kit.rs` | `Cargo.toml`: alias `gpui` → `gpui-kit =0.9.0`; una sola familia GPUI `0.3.11`; `Root` en las tres ventanas |
-| Estado de UI | `src/ui/mod.rs` | Mantenerlo privado al árbol UI |
-| Interpretación MIDI/Espacio con instrumento abierto | `src/ui/transport.rs` | `render.rs`, `input.rs`, `detached.rs`, `fx/host.rs`; prioridad en focos musicales, preserva formularios y menús |
-| Shift + arrastrar contenido de clip | `src/ui/timeline/slip.rs` | Slip continuo audio/MIDI mediante offsets de fuente; bordes y pista fijos; `views/arrangement.rs` inicia, `timeline/interaction.rs` mueve/finaliza |
-| Indicador MIDI del icono asignado | `src/ui/views/toolbar.rs` | `icons.rs` recibe estado activo; refleja `controller.enabled()`, incluida acción personalizada `midi`/`kbd`; M funciona también desde OFF |
-| LUFS y espectro del máster | `src/audio/analyzer/loudness.rs` | `audio/playback.rs` toma el estéreo tras Utility. Transporte muestra M (400 ms) y Utility también muestra S (3 s) y el espectro del máster. |
-| Movimiento visual del playhead/cursor | `src/ui/timeline/visual_transport.rs` | Interpolación acotada por frames de audio; Regla y Arrangement comparten posición con el piano roll. El dibujo y Follow del piano roll convierten la posición al tramo activo del clip MIDI, incluido su recorte |
-| Teclas y comandos | `src/ui/input.rs` | Controlador que ejecuta la acción |
-| Sugerencias del modo `:` | `src/ui/command_suggestions.rs` | `ui/views/command_bar.rs`, `ui/input.rs`, `ui/kit.rs`, `ui/render.rs`, `ui/piano_roll/window.rs`; catálogo + alias, flechas, Tab, clic y Enter |
-| Teclado del ordenador como MIDI (teclas, octava, velocity, sustain, bend, mod) | `src/musical/controller.rs` | `ui/audio_actions.rs`, `ui/input.rs` |
-| Mensajes (`wmidi`) y servidor MIDI (servidor/cliente) | `src/musical/midi.rs` | `ui/audio_actions.rs` |
-| Mapeo MIDI (`MidiMapper`) y `MIDI Learn` (CC/Nota → perilla/slider/acción) | `src/musical/midi_map.rs` | `ui/audio_actions.rs`, `views/{tracks,instrument_params}.rs` |
-| Importación de archivos `.mid` (`midly` SMF → `MidiClip`) | `src/musical/smf.rs` | `ui/file_import.rs`; lectura y parseo en background |
-| Entrada MIDI Hardware USB/ALSA (`midir` + `rtrb`) | `src/audio/midi_in.rs` | `ui/render.rs`, `ui/input.rs` (`:midi-scan`) |
-| Motor SoundFont C aislado (`libfluidsynth` vía `dlopen` + respaldo `RustySynth`) | `src/audio/piano/fluidsynth.rs` | `audio/piano/render.rs`, `instruments/piano.rs` |
-| Componente `MidiClip` y captura/grabación MIDI | `src/musical/clip.rs` | `ui/audio_actions.rs`, `ui/timeline/waveform.rs` |
-| Materialize MIDI y selección múltiple por identidad | `src/musical/materialize.rs` | `ui/timeline/materialize.rs`, `tests/materialize.rs`, `ui/clip_menu/` |
-| Undo / Redo global Loro (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`) | `src/ui/history.rs` | `ui/{input,clip_actions,detached,render}.rs`, `ui/piano_roll/keyboard.rs`, `ui/fx/input.rs`, `instruments/piano/persistence.rs`: temporizador de settle event-driven, gestos continuos unificados, sincronización en vivo de pistas/clips/FX/LFO/MIDI Learn/Master Utility/Drums/instrumentos/componentes Lua y soporte en ventanas separadas |
-| Editar clips MIDI en grupo | `src/ui/timeline/midi_edit.rs` | `clip_actions.rs`, `views/arrangement.rs`, `timeline/interaction.rs`. Selección por ClipId, arrastre y portapapeles integrados con el Undo global Loro (`src/ui/history.rs`) |
-| Rango del teclado (C3–B5) | `src/instruments/piano.rs` | `musical/keyboard.rs` |
-| Geometría y etiquetas de octava | `src/musical/keyboard.rs` | `ui/components/keyboard.rs` |
-| Teclado MIDI reutilizable (UI) | `src/ui/components/keyboard.rs` | `views/instrument.rs` |
-| Colores/dimensiones y contraste estructural | `src/ui/design.rs` | `~/.jaybu.profile`; 16 paletas Studio con acentos moderados, colores explícitos del perfil tienen prioridad; `gutter_color` y `frame_border` separan paneles sin un nuevo acento; revisar `views/{mod,arrangement,chrome,transport,workspace,tracks}.rs` y `components/splitter.rs` |
-| Presets Cuaderno Claro y Oscuro | `src/ui/design.rs` | `assets/themes/cuaderno-{claro,oscuro}.profile`: estilo cuaderno de bocetos de `landing/index.html` (papel crema/grafito y carbón/tiza); Configuración → Apariencia y `:theme cuaderno` / `:theme cuaderno-oscuro` |
-| Presets de atajos (Jap / Ableton / FL) | `src/ui/shortcuts.rs` | `ui/input.rs`, `ui/settings.rs`, `ui/views/{settings_shortcuts,menu_bar}.rs`, `ui/command_suggestions.rs`: `SHORTCUT_PRESET` en `~/.jaybu.profile`, `:keymap jap|ableton|fl`, atajos completos sin conflicto con MIDI QWERTY |
-| Idiomas de interfaz (ES/EN/PT/FR/JA) | `assets/locales/{es,en,pt,fr,ja}.json`, `src/ui/i18n.rs` | Catálogos JSON estándar con claves jerárquicas (`tr` / `tr_fmt`), caché `OnceLock` sin reservas en render, paridad 100% verificada por test, `LANGUAGE` en `~/.jaybu.profile`, `:lang es|en|pt|fr|ja`, y modal de bienvenida en `ui/views/welcome.rs` |
-| Preset Daynight Studio | `src/ui/design.rs` | `assets/themes/daynight-studio.profile`: variante oscura de Daylight, contraste entre superficies y acentos mates; Configuración → Apariencia |
-| Preset Ableton Live Dark | `src/ui/design.rs` | `assets/themes/ableton-live-dark.profile`: paleta y tamaños reconocidos por el perfil; se elige en Configuración → Apariencia |
-| Contraste de selección | `src/ui/design.rs::selection_color` | `SELECTION_CONTRAST`; `views/settings_appearance.rs`, `profile.rs`, cabeceras/carriles, clips y selectores compartidos |
-| Guardado automático de tema/cursor | `src/ui/profile.rs` | `settings.rs`, `profile_tests.rs`; conserva el resto del perfil y reemplaza el archivo de forma atómica |
-| Ciclo de render | `src/ui/render.rs` | Nunca avanzar aquí el transporte musical |
-| Seek y loop de mezcla de audio | `src/audio/playback/transport.rs` | `ui/transport/audio.rs`, `input.rs`, `views/transport.rs`, `toolbar/dispatch.rs`; reloj musical existente, comandos/GUI comunes, publicación RCU de pedidos y confirmación de revisión |
-| Preparación FX Lua a frecuencia real | `src/audio/effects/component.rs` | `effects/{mod,plan}.rs`, `audio/publication.rs`; variantes por frecuencia, valores comunes, preparación antes de conectar/publicar, retiro fuera del callback |
+| Translated landing page and multilingual SEO | `landing/index.html` (EN source) | `scripts/i18n-landing.py build` regenerates `landing/{es,pt,fr,ja}/index.html` and `landing/sitemap.xml`; fix translations in `i18n/landing/<lang>.json` (`t` field); visible JS strings in `L("…")`; `/` redirect in `cloudflare/worker.js` (`run_worker_first` in `wrangler.jsonc`). |
+| Crossfade between Z layers | `audio/crossfade.rs` | Play, export, and metering compute weights per frame. `ui/views/arrangement.rs` edits the pair and `project/audio.rs` saves it in Loro. |
+| Fade-ins and fade-outs | `ui/timeline/fades.rs` | On the waveform, drag the square handle to adjust duration or drag the center handle vertically to change the curve. Double-click removes the fade or straightens the curve depending on the handle. |
+| Waveform gain and overlap peak | `ui/timeline/overlap.rs` | Ctrl+Shift and vertical drag over the waveform adjusts gain. `ui/timeline/paint.rs` marks the peak of the stereo sum across layers. |
+| Pitch under pointer on the waveform | `audio/fundamental.rs` | `ui/timeline/pitch_probe.rs` analyzes a segment of the edited PCM within the visible trim in the background. |
+| Contextual WAV/MIDI editor | `ui/sample_editor.rs`, `ui/views/sample_editor.rs` | `audio/sample_edit.rs` prepares the PCM. `audio/chord_slices.rs` detects harmonic changes to reverse each slice from the WAV menu. `project/audio.rs` persists EQ and range processing in Loro. |
+| VST3 state for export | `audio/vst3/editor/state.rs` | `audio/export/plugins.rs` captures and prepares private instruments and FX chains for the master and tracks |
+| Latency in parallel FX branches | `audio/effects/{plan,pdc}.rs` | The host reads latency samples when activating the VST3. The plan prepares delay compensation for the faster branch for Play and Export. `audio/playback/score.rs` includes draining the rack tail at the end of the project. |
+| File and View menus | `src/ui/views/menu_bar.rs` | `views/{chrome,palette}.rs`, `render.rs`; use the Add cards and call existing project, view, and bar actions |
+| Maximize panel / Vim preference | `src/ui/{workspace_focus,keyboard_preferences}.rs` | `views/{workspace_focus,workspace,piano_roll/mod,settings_shortcuts}.rs`, `input.rs`, `render.rs`, `detached.rs`; `view.maximize` and `vim.toggle` actions, `VIM_ENABLED` profile setting, preserves geometry and focus |
+| Reordering tracks during Play | `src/ui/track_commit.rs` | A permutation preserves the stream and buses by TrackId. The Arrangement is republished with the new indices. |
+| Mixing Z edits during Play | `src/audio/playback/score.rs` | The worker prepares sources and MIDI plans. The callback preserves voices, effects, and cursor, and returns the previous plan to be retired outside audio. |
+| Z layers and Arrangement cursor | `src/ui/track_layout.rs`, `src/ui/transport.rs` | `track_presentation.rs` and `timeline/rows.rs` share drawing and pointer geometry. `audio_actions.rs` stores the last stop position separately from the marker. |
+| Insertable Spectrum and analysis views | `src/audio/analyzer{,/tap}.rs` | `audio/effects/plan.rs`, `devices/spectrum.rs`, `ui/fx/analyzers.rs`, `ui/spectrum.rs`, `ui/components/spectrum{,/plot}.rs`, `ui/views/fx_analyzers.rs`; same component in piano and Track FX, bounded capture, no FFT on RT |
+| Audio interface and preferences | `src/audio/{device,output,device_probe}.rs` | `audio/device/{inventory,aliases}.rs`, `ui/audio_preferences{,/commands,/profile,/probe}.rs`, `views/settings_audio.rs`, `actions/audio.rs`; `:list device`, `:use device`, CPAL IDs, shared PipeWire, routing by name/local channels, Hz, buffer, probes, and profile |
+| Mixing WAV, MIDI, and drums to one output (PR-05) | `src/audio/playback/mix.rs` | `playback.rs`, `ui/file_playback.rs`, `audio/drums/mix.rs`: worker preparation, per-track MIDI/WAV sum before FX and drums on master; single frame-based transport; `playback/mix/tests.rs` verifies simultaneous sources |
+| Group FX | `src/audio/playback/mix.rs` | `ui/file_playback.rs` resolves the parent by TrackId. Play and Export align child tracks before summing them and process the group's rack and fader on that sum. |
+| VST3 mix timing context (PR-06, commit 1) | `src/audio/vst3/context.rs` | `vst3/process.rs`, `audio/{playback,effects,fx_gain}.rs`: absolute frame, BPM, time signature, and loop per FX block; valid flags per Steinberg spec, no new clock |
+| Per-track VST3 instance (PR-06, commit 2) | `src/ui/vst.rs` | `instruments/vst.rs`, `ui/{audio_actions,track_commit,audio_preferences,render}.rs`, `ui/vst/effects.rs`: ID, MIDI focus, editor, FX, retirement, and reload per track; auditioning still uses individual streams |
+| VST3 instruments in shared Play (PR-06, commit 3) | `src/audio/vst3/shared.rs` | `audio/piano/{backend,voice,render,prepare}.rs`, `audio/playback{,/mix}.rs`, `ui/file_playback.rs`: same instance/editor switches between auditioning and Arrangement; CAS and bounded MIDI queue, per-frame events and timing context, bounded audio tail; `examples/vst3_probe.rs --shared` |
+| VST3 Lua action (PR-06, commit 4) | `src/scripting/vst3.rs` | `ui/vst/script.rs`, `actions.rs`, `catalog.rs`, `docs/VST3_LUA.md`: one validated action by TrackId/FxId and revision; loading and FX delegate to existing controllers, internal parameters pending |
+| Recover MIDI on the track that sounded | `src/ui/audio_actions.rs` | Piano, Sampler, Synth, and VST3 provide the instance ID on capture. The last take preserves the originating TrackId. |
+| Live internal MIDI during Play | `src/audio/playback.rs` | `audio/playback/mix.rs`, `audio/piano/voice.rs`, `ui/{audio_actions,file_playback}.rs`, `ui/sampler/audio.rs`, `instruments/{piano,sampler}.rs`: bounded queue to prepared voices, even without a MIDI clip; playing over WAV preserves transport |
+| Streamless clip source (PR-04, commit 1) | `src/audio/clip_source.rs` | Immutable source rendering by absolute position; tests for trims, splits, seek, and resampled buffer. `audio/playback.rs` preserves CPAL, transport, and FX of the current player |
+| Clip preparation and resampling for output | `src/ui/file_playback.rs` | `audio/playback.rs`, `audio/export/soxr.rs`; cancellable worker, Stop cancels startup, audio/MIDI/pattern snapshots, and voice per instance |
+| CRDT document for project, tracks, FX, MIDI, audio, timing, and mix | `src/project.rs` | `src/project/{track,fx,midi,audio,session_state}.rs`, `audio/assets.rs`, `ui/track_batch.rs`, `docs/LORO_SESSION.md`: schema 4, stable IDs, WAV metadata by TrackId and path, tempo/time signature, snapshots/updates; local open/save via `ui/project/` |
+| Open/save local project | `src/ui/project/{mod,snapshot,dialogs,install,location}.rs` | `project/instruments.rs`, `instruments/piano/persistence.rs`, `input.rs`, `render.rs`, `views/chrome.rs`; full candidate built on worker, native picker, `.loro` extension, atomic save, `ui::project::tests` |
+| P2P collaboration | `src/collaboration/{mod,live,probe}.rs`, `src/ui/project/live{,/apply,/presence}.rs` | The `p2p` feature enables File menu commands and one-shot `--collab` exchange. In live mode, the editable snapshot is shared via Loro operations and received resources are prepared before updating the UI. File → Name and edit history lets you change the session name and inspect the last eight attributed changes. Presence shows the active clip by ID live and clears on disconnect. History is saved in the project |
+| Collect audio sources | `src/project/collect.rs` | `ui/collect.rs`, `actions.rs`, `catalog.rs`, `tests/project_audio.rs`: deduplicated copy into a new `Audio/` folder, Loro snapshot with relative paths, and publication after completion; does not open the full session |
+| Per-note MPE expression (Pitch, Slide Y, Pressure Z, probability) | `src/musical/{note_expression,pitch_curve}.rs` | `scheduler.rs`, `project/pattern.rs`, `audio/synth.rs`, `audio/piano/backend.rs`, `audio/vst3/note_pitch.rs`, `ui/piano_roll/{pitch,lane,actions}.rs`, `views/piano_roll/{mpe,inspector,grid,toolbar}.rs`: polyphonic per-note curves in Hay Synth and VST3, MPE Slide/Pressure lanes, generators (Glide, Scoop, Fall, Vibrato, Legato Slide, Quantize, Invert) |
+| MIDI controls, CC, pitch bend, and pressure | `src/musical/automation.rs` | `scheduler.rs`, `project/midi_controls.rs`, `scripting/controls.rs`, `ui/piano_roll/control_actions.rs`, `views/piano_roll/control_lane.rs`; points by ID, actions, and per-frame messages |
+| Drums Latex: Song, Pads, and Piano Roll Light | `src/ui/pattern_editor{,/action,/roll,/inspector}.rs` | `ui/views/pattern/`, `workspace_focus.rs`, `musical/drums.rs`: matrix in ticks, dedicated Session focus, per-pattern grid, audio drag from `ui/explorer/`, and kit-piece notes by ID |
+| Drums Latex time signature, grid, and length | `src/ui/views/pattern.rs` | `ui/views/pattern/steps.rs` places the ruler, pads, and hits in ticks. Time signature regroups the ruler, Grid subdivides the beat, and Length changes the end of the pattern. |
+| Project and Drums Latex mixer strips | `src/ui/views/mixer{,/channel,/fader}.rs` | `ui/mixer.rs`, `ui/audio_actions.rs`, `ui/file_playback.rs`, and `ui/components/meter.rs`: gestures by ID, level/pan/M/S, and Player peaks |
+| Piano roll actions and inventory | `src/ui/piano_roll/{actions,commands,properties,choices,keyboard,paint,edit}.rs` | `docs/PIANO_ROLL_ACTIONS.md`, `views/piano_roll/{toolbar,grid,inspector}.rs`, `musical/{model,clip}.rs`; buttons, keyboard, and canvas share the controller |
+| Chord sequence and auditioning | `src/musical/chord.rs` | `ui/piano_roll/chord_sequence.rs`, `ui/views/piano_roll/chord_sequence.rs`: positions by bar/beat, reusable note plan and NoteOn/NoteOff; mouse releases on mouse-up, full insertion into a copy of the pattern |
+| Scale and note feedback | `src/musical/scale.rs` | `views/piano_roll/{grid,grid_background}.rs`: editable major/minor scale and root, duration border highlight, and `danger` color for out-of-scale notes |
+| Markers and loop region | `src/ui/timeline/navigation.rs`, `src/ui/views/arrangement_navigation.rs` | Add markers on the ruler and drag the loop bar. Shift snaps to subdivisions. Loro saves markers and bounds, and the Loop button controls playback state in every window. |
+| Waveform zoom | `src/ui/timeline/waveform.rs` | Ctrl+wheel zooms time down to individual PCM samples. Wave −/+ scales vertical drawing, and View clip frames the selected audio. |
+| Bar-alternating bands | `src/ui/components/bar_grid.rs`, `src/ui/time_grid.rs` | `timeline/paint.rs`, `views/piano_roll/grid_background.rs`; alternation by absolute bar index, subdivisions independent of snap, and true time signature |
+| Shared Arrangement/piano roll time axis and intervals | `src/ui/time_grid.rs` | `timeline/{viewport,trim}.rs`, `piano_roll/{geometry,edit}.rs`, `views/piano_roll/grid_background.rs`: beats/pixels, snap, density, edge detection, move/trim; distinct vertical axes |
+| 2D curve and shape overlay (`CurveOverlay`) | `src/ui/components/curve_overlay.rs` | `curve_overlay/{paint,shapes}.rs`, `views/lua_component/response.rs`, `sampler/controls.rs`, `views/piano_roll/control_lane.rs`: curve chosen by implementer, continuous drag with Shift/wheel/reset, and contours over piano roll stems |
+| Sampler: parameter/unit contract | `src/devices/sampler.rs` | Headless; region, tuning, voices, LP/HP/BP, AHDSR, Pitch Env, Vel→Vol/Cut, Keytrack/Choke/Reverse, and Drum preset |
+| Spectrum and visualizer | `src/audio/analyzer.rs`, `src/ui/components/spectrum.rs` | RealFFT outside the callback; bounded queue from piano; reusable UI panel with `<` `>` and Spectrum/Visualizer modes |
+| Spectro, LFO, and CLAP/VST3 host plan | `docs/VISUAL_MODULATION.md` | Typed ports, stable paths, per-frame events, and plugin adaptation; requires extending the engine |
+| Lock-free per-track LFO modulation | `src/musical/modulation.rs` | `musical/track_automation.rs`, `audio/playback/mix.rs`, `audio/effects/{component,plan}.rs`, `project/session_state.rs`, `ui/modulation.rs`, `ui/views/{lfo,tracks}.rs`: Ableton-style graphical Hay LFO with live oscilloscope, 1-click mapping (`Map`), and deterministic multimap (`Hz`/`Sync`), persisted in Loro and shared between RT Play and Export |
+| Component → Parameter Automation Picker | `src/ui/automation_picker.rs`, `src/ui/views/automation_picker.rs` | `ui/timeline/{mod,automation,paint}.rs`, `ui/views/{arrangement,arrangement_navigation,tracks}.rs`, `devices/{synth,sampler}.rs`, `audio/piano/{backend,voice}.rs`: 2-column picker with search and async VST3 parameter cache, independent lanes per track, and RT automation for Hay Synth, Hay Sampler, Hay Piano, Hay Utility, Hay FX, and VST3 |
+| Dynamics, Color, and Club Pack (Phase 1) | `src/primitives/{transient_shaper,saturator,ott,utility_pro}.rs` | `assets/scripts/components/audio/{transient_shaper,saturator,ott,utility_pro}.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`: Hay Transient (dual differential envelope + Soft Clip), Hay Saturator (5 modes + 2x oversampling + DC blocker), Hay OTT (3-band phase-aligned LR4 Upward+Downward), and Hay Utility Pro (Mid/Side Width + LR4 Bass Mono + Phase + DC) with interactive curves |
+| Automation Curves with Tension and Hay Shaper (Phase 2) | `src/musical/track_automation.rs`, `src/primitives/shaper.rs` | `project/session_state.rs` (backward-compatible `track_automation_curves` map), `ui/timeline/automation.rs` (center handle and `Alt+drag`), `assets/scripts/components/audio/shaper.lua`, `audio/effects/component.rs` (`set_transport_beat` on tracks and Master), `ui/views/lua_component.rs`: beat-synced rhythmic ducking with low-only LR4 crossover and interactive curve |
+| Visual draggable Hay Arp and instant Reverse `R` | `src/musical/arp.rs`, `src/ui/views/piano_roll/arp.rs` | `ui/piano_roll/{mod,actions}.rs`, `ui/views/piano_roll/{inspector,toolbar}.rs`, `ui/sample_editor.rs`, `ui/clip_actions.rs`: visual sequence of draggable horizontal bars (drag-and-drop, wheel for octave, right-click for rest, original chord backup) + `R` in Arrangement to reverse audio clips |
+| Dedicated MIDI routing for Sequencer Pads | `src/ui/audio_actions.rs`, `src/ui/pattern_editor/mpc.rs` | `ui/pattern_editor.rs`, `ui/views/{pattern,workspace,piano_roll/mod}.rs`: dedicated `MidiTarget::Sequencer` MIDI focus when opening/loading a kit in Drums, multi-octave mapping (C1/C3/C4/C5/C0 + `base_note`), and `● MIDI → Pads` indicator |
+| Modern Texture and Modulation Pack (Phase 4) | `src/primitives/{disperser,modulation,erosion}.rs` | `assets/scripts/components/audio/{disperser,modulation,erosion}.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`: Hay Disperser (1–32-stage all-pass cascade + Spread), Hay Mod (Chorus/Flanger/Phaser with Tempo Sync and quadrature L/R phase), and Hay Erosion (deterministic Sine FM / Noise / Wide Noise) with interactive curves |
+| 3-Band Multiband Filter (`Hay Multiband Filter`) | `src/primitives/multiband_filter.rs` | `assets/scripts/components/audio/multiband_filter.lua`, `scripting/audio_components/native.rs`, `devices/audio_component.rs`, `ui/views/lua_component.rs`, `ui/palette.rs`, `ui/mcp.rs`: phase-aligned LR4 crossover (Low/Mid/High), independent Cytomic ZDF SVF per band (`Thru/LP/HP/BP/Notch`), `Solo` (`All/Low/Mid/High`), `Mix`, and interactive 3-band analytical curve |
+| A/B/C view slots and flexible panels (`⇄`) | `src/ui/workspace_presets.rs` | `ui/views/{transport,workspace,mod}.rs`, `ui/render.rs`, `ui/profile.rs`, `ui/input.rs`: `[A | B | C | Save]` slots before `M-FX / Utility` persisted in `~/.jaybu.profile`, left/right side swap (`⇄`) for Drums↔Arrangement, Track FX, and Explorer, and wide-range splitters (`18–88%`) |
+| Comprehensive engine QA suite | `tests/engine_qa.rs` | 20 headless tests covering all 15 native primitives with RT 0-alloc guard, Play vs Export null test, 44.1–192 kHz anti-denormal matrix, click detector, Loro roundtrip, sequencer/swing, Piano Roll MPE/split, MIDI Learn, Hay Shaper, Hay Arp, and Phase 4 chain |
+| Monitoring latency indicator | `src/audio/input_monitor.rs` | `ui/audio_record.rs`, `ui/views/transport.rs`: lock-free atomic breakdown of I/O buffer + ring + FX PDC in ms inside the `Mon` pill |
+| Sampler: sfizz and resources | `src/audio/sampler/` | C ABI, shared temporary WAV, SFZ; prepared outside RT; `scripts/build-sfizz.sh` |
+| Sampler: execution and MIDI | `src/instruments/sampler.rs` | `ui/sampler/audio.rs`, `audio/piano/{backend,render}.rs`: shared player and scheduler |
+| Instrument voice decoupled from stream (PR-05, commit 1) | `src/audio/piano/voice.rs` | `audio/piano/plan.rs` also processes per-frame events in offline export; `render.rs` retains CPAL. The voice owns synth, channel, and pattern, without GPUI or audio device. Still instantiated inside a dedicated stream |
+| Multiple Hay Piano instances per track | `src/ui/piano_instances.rs` | `instruments/piano.rs`, `ui/{palette,audio_actions,file_playback,track_commit,fx/audio,vst/effects,export}.rs`; ID per instance, active editor, MIDI routed to original target, and Play snapshot per branch; multi-piano export explicitly rejected |
+| Voice pool by ID (PR-05, commit 2) | `src/audio/piano/voice.rs` | `PreparedVoices` registers already-prepared engines, routes commands, and sums blocks; `audio/piano/render.rs` uses the pool with one local voice. Tested with two RustySynth instances and a shared SoundFont; no multi-track UI assignment yet |
+| Per-frame multi-track MIDI plan (PR-05) | `src/musical/arrangement_midi.rs` | `musical/scheduler.rs` publishes prepared events; `audio/piano/voice.rs` renders segments between events and `audio/playback/mix.rs` sums them with WAV on their track bus |
+| Group Thread (Hilo): layers and round robin (PR-07) | `src/musical/hilo.rs` | `musical/arrangement_midi/hilo.rs`, `musical/{track,midi}.rs`, `audio/playback/mix.rs`, `ui/{file_playback,audio_actions,track_menu,track_actions,fx/}.rs`, `project{,/midi}.rs`, `scripting/tracks/`; children are branches with their own FX/level, NoteOff returns to its originating branch, and the group shares transport |
+| Weave from selection and prepared rule (PR-09) | `src/ui/track_actions.rs` | `ui/{track_menu,input,weave,audio_actions,file_playback}.rs`, `audio/midi_in.rs`, `catalog.rs`, `actions.rs`, `musical/{weave,midi,arrangement_midi/hilo,track}.rs`, `project{,/track}.rs`, `scripting/weave.rs`, `audio/playback/mix.rs`, `assets/scripts/hilos/tejer.lua`, `docs/TEJER.md`; groups/enables from UI, saves each Thread's sequence, optional global Lua evaluated on open, and hardware MIDI preserves channel to match NoteOff. `musical/clip.rs` stores the Thread target by TrackId; `ui/clip_menu/{items,input}.rs`, `ui/clip_actions.rs` pick output without moving the clip; `ui/timeline/waveform.rs` displays the target, `project/midi.rs` persists it, and `audio/export/` applies it offline |
+| Retiring a Thread branch during Play | `src/ui/track_commit.rs` | `audio/playback{,/mix,/mix/retirement,/transport}.rs`, `musical/track/management.rs`; retire by TrackId, drain the tail without reading the source again, and remap the Thread sequence |
+| Thread preset contract (PR-10) | `docs/HILO_PRESETS.md` | Planned versioned format; no VST3 capture, preset saving, or UI loading yet |
+| Live MIDI dispatch by target (PR-05, commit 4) | `src/musical/midi.rs` | `ui/audio_actions.rs`, `ui/views/tracks.rs`, `ui/sampler/audio.rs`, `ui/vst.rs`: armed tracks by ID, multiple simultaneous targets, NoteOff sent to original ID on focus change, late release filtering, and cleanup on stop; mouse releases its own instrument |
+| Sampler: panel and loading | `src/ui/sampler/` | `[+]` catalog, existing knobs/keyboard, background loading, 1024-peak waveform |
+| Insert sampler track (`:sa`) | `src/ui/sampler/input.rs` | Each insertion creates a new track and instance; `ui/sampler/audio.rs` switches active instance without mixing samples, `ui/track_commit.rs` retires removed ones |
+| Explorer → Add to Thread | `src/ui/sampler/hilo.rs` | Prepares sfizz off the UI thread, preserves the MIDI clip, and saves the sample and device in `project/instruments.rs`. |
+| Sampler: export | `src/audio/export/sources.rs` | Snapshot per instrument type; `docs/SAMPLER.md` |
+| Startup/window | `src/ui/app.rs` | `src/main.rs` only calls `ui::run()` |
+| GPUI Kit, theme, and integration shortcuts | `src/ui/kit.rs` | `Cargo.toml`: `gpui` alias → `gpui-kit =0.9.0`; single GPUI `0.3.11` family; `Root` in all three windows |
+| UI state | `src/ui/mod.rs` | Keep private to the UI tree |
+| MIDI playing / Space with instrument open | `src/ui/transport.rs` | `render.rs`, `input.rs`, `detached.rs`, `fx/host.rs`; priority on musical focus targets, preserves forms and menus |
+| Shift + drag clip content | `src/ui/timeline/slip.rs` | Continuous audio/MIDI slip via source offsets; edges and track stay fixed; `views/arrangement.rs` initiates, `timeline/interaction.rs` moves/finishes |
+| Assigned icon MIDI indicator | `src/ui/views/toolbar.rs` | `icons.rs` receives active state; reflects `controller.enabled()`, including custom `midi`/`kbd` actions; `M` also works from OFF |
+| Master LUFS and spectrum | `src/audio/analyzer/loudness.rs` | `audio/playback.rs` taps stereo post-Utility. Transport shows M (400 ms) and Utility also shows S (3 s) and the master spectrum. |
+| Visual playhead/cursor motion | `src/ui/timeline/visual_transport.rs` | Bounded interpolation from audio frames; Ruler and Arrangement share position with the piano roll. Piano roll drawing and Follow convert position into the active MIDI clip segment, including its trim |
+| Keys and commands | `src/ui/input.rs` | Controller executing the action |
+| `:` mode suggestions | `src/ui/command_suggestions.rs` | `ui/views/command_bar.rs`, `ui/input.rs`, `ui/kit.rs`, `ui/render.rs`, `ui/piano_roll/window.rs`; catalog + aliases, arrow keys, Tab, click, and Enter |
+| Computer keyboard as MIDI (keys, octave, velocity, sustain, bend, mod) | `src/musical/controller.rs` | `ui/audio_actions.rs`, `ui/input.rs` |
+| Messages (`wmidi`) and MIDI server (server/client) | `src/musical/midi.rs` | `ui/audio_actions.rs` |
+| MIDI mapping (`MidiMapper`) and `MIDI Learn` (CC/Note → knob/slider/action) | `src/musical/midi_map.rs` | `ui/audio_actions.rs`, `views/{tracks,instrument_params}.rs` |
+| `.mid` file import (`midly` SMF → `MidiClip`) | `src/musical/smf.rs` | `ui/file_import.rs`; background file read and parsing |
+| USB/ALSA hardware MIDI input (`midir` + `rtrb`) | `src/audio/midi_in.rs` | `ui/render.rs`, `ui/input.rs` (`:midi-scan`) |
+| Isolated C SoundFont engine (`libfluidsynth` via `dlopen` + `RustySynth` fallback) | `src/audio/piano/fluidsynth.rs` | `audio/piano/render.rs`, `instruments/piano.rs` |
+| `MidiClip` component and MIDI capture/recording | `src/musical/clip.rs` | `ui/audio_actions.rs`, `ui/timeline/waveform.rs` |
+| Materialize MIDI and multi-selection by identity | `src/musical/materialize.rs` | `ui/timeline/materialize.rs`, `tests/materialize.rs`, `ui/clip_menu/` |
+| Global Loro Undo / Redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`) | `src/ui/history.rs` | `ui/{input,clip_actions,detached,render}.rs`, `ui/piano_roll/keyboard.rs`, `ui/fx/input.rs`, `instruments/piano/persistence.rs`: event-driven settle timer, unified continuous gestures, live sync of tracks/clips/FX/LFO/MIDI Learn/Master Utility/Drums/instruments/Lua components, and detached window support |
+| Group editing of MIDI clips | `src/ui/timeline/midi_edit.rs` | `clip_actions.rs`, `views/arrangement.rs`, `timeline/interaction.rs`. Selection by ClipId, dragging, and clipboard integrated with global Loro Undo (`src/ui/history.rs`) |
+| Keyboard range (C3–B5) | `src/instruments/piano.rs` | `musical/keyboard.rs` |
+| Geometry and octave labels | `src/musical/keyboard.rs` | `ui/components/keyboard.rs` |
+| Reusable MIDI keyboard (UI) | `src/ui/components/keyboard.rs` | `views/instrument.rs` |
+| Colors/dimensions and structural contrast | `src/ui/design.rs` | `~/.jaybu.profile`; 16 Studio palettes with restrained accents, explicit profile colors take precedence; `gutter_color` and `frame_border` separate panels without a new accent; check `views/{mod,arrangement,chrome,transport,workspace,tracks}.rs` and `components/splitter.rs` |
+| Cuaderno Light and Dark presets | `src/ui/design.rs` | `assets/themes/cuaderno-{claro,oscuro}.profile`: sketchbook style from `landing/index.html` (cream paper/graphite and charcoal/chalk); Settings → Appearance and `:theme cuaderno` / `:theme cuaderno-oscuro` |
+| Shortcut presets (Jap / Ableton / FL) | `src/ui/shortcuts.rs` | `ui/input.rs`, `ui/settings.rs`, `ui/views/{settings_shortcuts,menu_bar}.rs`, `ui/command_suggestions.rs`: `SHORTCUT_PRESET` in `~/.jaybu.profile`, `:keymap jap|ableton|fl`, complete shortcuts without conflicting with MIDI QWERTY |
+| Interface languages (ES/EN/PT/FR/JA) | `assets/locales/{es,en,pt,fr,ja}.json`, `src/ui/i18n.rs` | Standard JSON catalogs with hierarchical keys (`tr` / `tr_fmt`), `OnceLock` cache with zero allocations in render, 100% parity verified by test, `LANGUAGE` in `~/.jaybu.profile`, `:lang es|en|pt|fr|ja`, and welcome modal in `ui/views/welcome.rs` |
+| Daynight Studio preset | `src/ui/design.rs` | `assets/themes/daynight-studio.profile`: dark variant of Daylight, contrast between surfaces and matte accents; Settings → Appearance |
+| Ableton Live Dark preset | `src/ui/design.rs` | `assets/themes/ableton-live-dark.profile`: palette and sizes recognized by the profile; selected in Settings → Appearance |
+| Selection contrast | `src/ui/design.rs::selection_color` | `SELECTION_CONTRAST`; `views/settings_appearance.rs`, `profile.rs`, headers/lanes, clips, and shared pickers |
+| Automatic saving of theme/cursor | `src/ui/profile.rs` | `settings.rs`, `profile_tests.rs`; preserves the rest of the profile and replaces the file atomically |
+| Render loop | `src/ui/render.rs` | Never advance the musical transport here |
+| Audio mix seek and loop | `src/audio/playback/transport.rs` | `ui/transport/audio.rs`, `input.rs`, `views/transport.rs`, `toolbar/dispatch.rs`; existing musical clock, shared commands/GUI, RCU publication of requests, and revision acknowledgment |
+| Lua FX preparation at actual sample rate | `src/audio/effects/component.rs` | `effects/{mod,plan}.rs`, `audio/publication.rs`; variants per sample rate, common values, prepared before connecting/publishing, retired outside the callback |
 | Play/Stop | `src/ui/audio_actions.rs` | `src/audio/` |
-| Espacio para Play/Stop desde cualquier panel | `src/ui/transport.rs` | `input.rs`, `views/piano_roll/mod.rs`, `detached.rs`; el explorador deja propagar Espacio; excluye texto/modales y repetición de tecla |
-| Importación común a drop, explorador y comandos | `src/ui/file_import.rs` | Audio/MIDI preparados en background; destino por TrackId y beat capturados |
-| Árbol de bibliotecas y lectura de carpetas | `src/explorer/{mod,tree,scan}.rs` | Headless; cache por carpeta y filas expandidas, sin recorrido recursivo del disco |
-| Persistencia de bibliotecas | `src/explorer/persistence.rs` | Mapeos en `dirs::config_dir()/hay-daw/libraries`; escritura atómica, no modifica archivos de las bibliotecas |
-| TreeView visual compartido por archivos y FX | `src/ui/components/tree.rs` | Superficie, cabecera, pie, lista virtualizada y filas originales del explorador; tokens `TreeStyle` |
-| Topología FX por pista | `src/musical/fx/{mod,edit}.rs` | `Track.chain`; IDs estables, serie/paralelo recursivos, ediciones transaccionales y rechazo de ciclos |
-| Track FX Tree y memoria visual | `src/ui/fx/{mod,presentation,view,input,drag}.rs` | Entidad cacheada, selección/expansión/scroll por TrackId; comparte TreeView con archivos |
-| Instrumento en Track FX | `src/ui/fx/{presentation,host,input}.rs`, `src/ui/views/workspace.rs` | Fila virtual por asignación de pista; editor bajo Arrangement, sin duplicar el dispositivo en la cadena DSP |
-| Add contextual, menú y comandos FX | `src/ui/fx/{host,commands,menu}.rs` | `palette.rs`, `actions/fx.rs`, `action_form.rs`; reutiliza catálogo, menú plano y formulario; destino TrackId/FxId |
-| Audio de cadenas Utility | `src/devices/fx_gain.rs`, `src/audio/fx_gain.rs` | Compilación lineal fuera del callback, publicación atómica y rampa de 256 frames; `ui/fx/audio.rs`, streams audio/piano y snapshot export |
-| Preescucha de bibliotecas | `src/ui/explorer/preview.rs` | `src/audio/sample_preview.rs`: decodificación en background, volumen independiente y reproducción por frames en la salida elegida |
-| Buscar y preescuchar en el Explorador | `src/ui/explorer/{search,input}.rs` | Ctrl+F busca por nombre o ruta dentro de las bibliotecas, incluidas carpetas cerradas. Enter devuelve el foco a los resultados y → reproduce la muestra seleccionada desde el inicio en cada pulsación. |
-| Explorador visual independiente | `src/ui/explorer/` | Entidad GPUI propia, `uniform_list`, E/S en workers y guardados serializados |
-| Atajo e, ancho y acción insertar archivo | `src/ui/explorer_host.rs` | `input.rs`, `views/workspace.rs`, `render.rs`, `catalog.rs`, `actions.rs`; acción compartida con doble clic e iconos |
-| Catálogo de instrumentos/acciones | `src/catalog.rs`, `src/catalog/{entry,tools}.rs` | `tests/catalog.rs`, `tests/lua_tools.rs`; entradas nativas estáticas y metadatos Lua propios, sin VM |
-| Plugins VST3 instalados en el buscador | `src/catalog/plugins.rs` | `ui/palette/plugins.rs`, `ui/palette.rs`; enumera bundles; `audio/vst3/scan.rs` consulta fábricas en proceso separado y clasifica sus clases |
-| Host VST3 de instrumento | `src/audio/vst3/{mod,lifecycle,module,buffers,events,parameters,process,host}.rs` | `instruments/vst.rs`, `ui/vst{,/commands,/view}.rs`, `audio/piano/{backend,prepare}.rs`; lifecycle COM, MIDI y audio estéreo; límites en `docs/VST3.md` |
-| Estado de efectos VST3 en Loro | `src/ui/project/effects.rs`, `src/project/fx.rs`, `src/audio/vst3/editor/state.rs` | El hilo propietario captura componente, controlador y parámetros pendientes. Abrir y colaboración resuelven la clase instalada y preparan las instancias modificadas en segundo plano. |
-| Efectos VST3 en pistas | `src/audio/effects/{mod,plan}.rs`, `src/audio/publication.rs`, `src/ui/vst/effects.rs` | Plan de audio publicado por RCU; FX Tree, catálogo y comandos `fx.vst3.load/editor`; alcance en `docs/VST3.md` |
-| Editor original VST3 | `src/audio/vst3/editor/{session,window,x11,frame,handler,stream}.rs` | `ui/fx/host.rs` abre la ventana original X11/XWayland desde Track FX. IPlugView/IRunLoop y cola de parámetros |
-| Teclado en editor VST3 | `src/audio/vst3/editor/{x11,window,shortcut}.rs` | `ui/vst.rs` drena Espacio y teclas musicales del hijo X11. El controlador compartido conserva las notas, repeticiones y liberaciones al cambiar el foco |
-| Pitch MPE por nota | `src/musical/{pitch_curve,scheduler}.rs` | `ui/piano_roll/pitch.rs`, `views/piano_roll/grid.rs`, `project/pattern.rs`, `audio/vst3/note_pitch.rs`: curvas en cents, guardado, rampas por frames y canales independientes |
-| Wine del host desde distrobox | `scripts/wine-host.sh` | `scripts/run.sh`, `audio/vst3/environment.rs`, `ui/app.rs`; WINELOADER, prefijo compartido, diagnóstico `examples/vst3_probe.rs` |
-| Contrato/registro de parámetros de acciones | `src/actions.rs` | `CatalogAction::parameters()`, `export/action.rs`; texto, cantidades con unidad y booleanos |
-| Herramientas Lua para MIDI | `src/scripting.rs`, `src/scripting/{actions,builtin,output}.rs` | `ui/scripting.rs`, `assets/scripts/midi/`, `assets/scripts/tools/midi/`, `tests/scripting.rs`, `docs/LUA.md`; paquetes generan notas desde una fuente seleccionada con escala activa; Acentuar/Subdividir mantienen aliases; cortes y notas nuevas validados por ID |
-| Transpositor Lua previo a Play (PR-08, alcance revisado) | `src/scripting/{live,live_notes,live_preplay}.rs` | `ui/file_playback{,/lua}.rs`, `assets/scripts/components/midi/transposer.lua`, `examples/lua_live_latency.rs`, `docs/{LUA_LIVE_PROFILE,LUA_LIVE_REPORT}.md`; snapshots en worker, error atómico, ninguna llamada Lua en RT |
-| Registro headless de paquetes Lua v1 | `src/scripting/packages/{mod,scan,descriptor,fields,parameters,error}.rs` | `scripting/sandbox.rs`, `actions.rs`, `tests/lua_packages.rs`: carga explícita acotada, metadatos propios, generaciones y conservación ante fallo; contrato en `docs/LUA_PACKAGES.md` |
-| Ejecutar/recargar herramientas Lua (PR-01, commit 4) | `src/scripting/packages/{command,invocation,execute}.rs`, `src/ui/lua_tools.rs` | `ui/scripting{,/commands}.rs`, `scripting/{notes,controls,arrays,target}.rs`, `ui/palette/{entry,activate,tools}.rs`, `assets/scripts/tools/midi/`, `tests/lua_tools.rs`; formulario por generación, worker con snapshot, aliases de Acentuar/Subdividir y commit MIDI compartido |
-| Presets Hay Acent para selección MIDI | `assets/scripts/midi/hay_acent/` | Pulso, Alternado, Creciente y Clic 4/4 por `midi.script`; `tests/hay_acent.rs`, `docs/LUA.md#hay-acent`; modifican notas existentes, sin registro dinámico ni metrónomo global |
-| Rejilla y subdivisión de notas | `src/musical/grid.rs`, `src/ui/piano_roll/grid_actions.rs` | `piano_roll/{actions,edit,navigation}.rs`, `views/piano_roll/{toolbar,grid_background}.rs`; Alt+1/2, Alt+rueda, Shift+pellizco; `midi.subdivide` ejecuta Lua |
-| Formulario flotante de acciones | `src/ui/action_form.rs` | `action_form/{input,defaults,submit}.rs`, `views/action_form.rs`, `actions/owned.rs`; contratos propios, controles compartidos, suscripciones, generación Lua y foco en la ventana de origen |
-| Select reutilizable y selectores Audio | `src/ui/components/select.rs` | Adaptador tipado de GPUI Kit: búsqueda, popup anclado, teclado; `audio_preferences/{selectors,selector_models}.rs` conserva entidades por ventana; diagnóstico `cargo run --example audio_devices -- SSL` |
-| Controles de parámetros reutilizables | `src/ui/components/parameter_field.rs` | Input, NumberInput y Checkbox de Kit; conserva unidades/límites del contrato y delega edición, IME, selección y portapapeles |
-| Acciones del catálogo y despacho de edición de clips | `src/catalog.rs` | `ui/palette.rs`, `ui/clip_actions.rs`, `ui/input.rs` |
-| Apunte general persistente (`:note`) | `src/ui/general_note.rs` | `views/general_note.rs`, `catalog.rs`; textarea de GPUI Kit, guardado en datos del usuario |
-| Pistas y asignación de instrumento | `src/musical/track.rs` | `ui/palette.rs`, `views/tracks.rs` |
-| Insertar/eliminar/duplicar/agrupar pistas | `src/musical/track/management.rs` | `ui/track_actions.rs`, `timeline/track_edit.rs`; devuelve mapa de origen para conservar clips, controles y MIDI Learn |
-| Lotes Lua de pistas (PR-02) | `src/musical/track/{snapshot,validation,batch}.rs` | `scripting/tracks/`, `ui/{track_scripts,track_batch,track_commit}.rs`, `ui/timeline/track_edit.rs`, `project{,/track,/fx}.rs`, `assets/scripts/tracks/`, `tests/track_batch*.rs`; contrato y límites en `docs/LUA_TRACK_BATCHES.md` |
-| Filtro nativo y kit Lua v2 (PR-03B) | `src/primitives/filter.rs` | `scripting/audio_components/{native,fields,graph}.rs`, `assets/scripts/components/audio/filter.lua`, `ui/views/lua_component/response.rs`, `tests/lua_filter.rs`; SVF FunDSP, choice/log, curva de respuesta y comandos comunes |
-| Componentes de audio Lua (PR-03) | `src/scripting/audio_components.rs` | `docs/LUA_AUDIO_COMPONENTS.md`, `assets/scripts/components/audio/`, `devices/audio_component.rs`, `audio/effects/{component,plan}.rs`, `ui/{lua_components,palette}.rs`, `ui/fx/{host,commands}.rs`, `ui/views/lua_component.rs`; grafo validado y preparado fuera de RT, controles por FxId y recarga explícita |
-| Arrastrar cabeceras para ordenar pistas | `src/ui/track_drag.rs` | `views/{tracks,arrangement}.rs`, `timeline/paint.rs`: proyecta filas y clips sin cambiar el modelo, deja un hueco y flota la pista por píxel; `TrackEdit::Move` al soltar |
-| Selección y menú de pistas | `src/ui/{track_actions,track_menu}.rs` | `views/{tracks,track_menu,empty_arrangement}.rs`; reutiliza `context_menu` y formulario declarativo para nombre |
-| Plegar grupos y altura individual de pistas | `src/ui/{track_layout,track_presentation}.rs` | Presentación por TrackId; `timeline/rows.rs` centraliza coordenadas para dibujo, picking, arrastre, recorte y preview |
-| Buscador: estado y teclas | `src/ui/palette.rs` | `ui/input.rs` |
-| Buscador: overlay | `src/ui/views/palette.rs` | `[+]` en `views/tracks.rs` |
-| Configuración por categorías | `src/ui/settings.rs` | `views/settings.rs`: navegación lateral; `settings_{appearance,tracks,shortcuts}.rs`: contenido |
-| Preferencias de exportación guardadas y formulario | `src/ui/export_preferences.rs` | `export_preferences/input.rs`, `views/settings_export.rs`, `profile.rs`; borrador validado antes de guardar |
-| Ventana separada de instrumento (`:detach`/`:dock`) | `src/ui/detached.rs` | `views/instrument.rs` |
-| Parámetros del piano (lista, rangos, traducción a MIDI/RPN) | `src/instruments/piano_params.rs` | `audio/piano/render.rs` |
-| Piano: panel compacto, bancos y acciones | `src/ui/views/instrument.rs` | `instrument_banks.rs`, `instrument_actions.rs`; listado de bancos/créditos desplegables |
-| Piano: bloques de parámetros, perillas y MIDI Learn | `src/ui/views/instrument_params.rs` | `ui/components/{knob,button}.rs`; índices de `piano_params::SPECS` conservados |
-| Piano: carga diferida y cancelación de notas/Play pendientes | `src/instruments/piano/loading.rs` | `audio/piano/prepare.rs`, `ui/render.rs`; un worker, resultados versionados, sin precarga al arrancar |
-| Piano: filtros LP/HP/BP y exportación | `src/devices/filter.rs`, `src/audio/piano/filter.rs` | `instruments/piano_params.rs`, `audio/piano/{render,offline}.rs`; filtro estéreo después de las voces |
-| Perilla rotatoria (knob) nativa en GPU | `src/ui/components/knob.rs` | `views/tracks.rs`, `KNOB_SIZE` en `design.rs` |
-| Botones, píldoras, chips y etiquetas reutilizables | `src/ui/components/button.rs` | `views/{transport,tracks,mixer,instrument,settings,palette}.rs` |
-| Medidores verticales y barras horizontales | `src/ui/components/meter.rs` | `views/{tracks,mixer}.rs` |
-| Fondo modal oscurecido reutilizable | `src/ui/components/modal.rs` | `views/{palette,settings}.rs` |
-| Separadores y redimensionado de módulos (`SplitDrag`) | `src/ui/components/splitter.rs` | `ui/render.rs`, `views/{arrangement,workspace}.rs` |
-| Carga y dibujo de SVG, estado de iconos asignados | `src/ui/icons.rs` | `assets/icons/toolbar/`, `views/toolbar.rs` |
-| Acciones asignables y persistencia del toolbar | `src/ui/toolbar/{catalog,dispatch,picker,persistence}.rs` | `src/ui/profile.rs`, `src/catalog.rs`, `views/icon_picker{,_browser}.rs`, `toolbar/tests.rs`; perfil guarda ambos ámbitos y comandos personalizados |
-| Estado del piano | `src/instruments/piano.rs` | `audio/piano/`, `views/instrument.rs` |
-| Editar pasos, rolls y velocity | `src/ui/pattern_editor/action.rs` | `src/musical/model.rs`, `ui/views/pattern/steps.rs`: clic derecho subdivide dentro del paso y la rueda ajusta sus golpes |
-| Importar Hydrogen | `src/ui/pattern_editor/hydrogen.rs` | Archivo → Importar Hydrogen, Explorador, selector + Muestra, arrastre a Drums Latex y `:hydrogen.import ruta.h2song [carpeta-de-samples]`. Lee .h2song o drumkit.xml descomprimido y avisa si hay muestras ausentes. |
-| Dibujar pasos | `src/ui/views/pattern.rs` | Controlador anterior |
-| Layout y contraste del Arrangement | `src/ui/views/arrangement.rs` | `views/tracks.rs`, `timeline/{appearance,paint}.rs`; la superficie y la selección se derivan del tema activo |
-| Fader, paneo y pico por pista | `src/ui/views/tracks/mix_controls.rs` | `views/tracks.rs`, `components/meter.rs`, `audio/playback{,/mix}.rs`: valores de mezcla compartidos, pico post-fader publicado al render sin procesar audio en la UI |
-| Track Headers configurables (TCP estilo REAPER) | `src/ui/views/tracks.rs` | `components/button.rs`, `views/settings_tracks.rs`, `design.rs`; identidad, mezcla, estado e instrumentos/FX comparten agrupación visual y opciones |
-| Estado M/S/R y audibilidad de pistas | `src/musical/track/mix.rs`, `src/ui/audio_actions.rs` | `src/musical/track.rs`, `views/tracks.rs` |
-| Workspace Arrangement + piano roll acoplado/separado | `src/ui/views/workspace.rs` | `src/ui/piano_roll/window.rs`, `views/piano_roll/` |
-| Pointer, selección y borrado de notas/regiones | `src/ui/piano_roll/{pointer,selection,edit,drag}.rs` | `keyboard`, `commands`, `actions` y `views/piano_roll/{toolbar,grid}`; catálogo compartido, Delete/Backspace, Ctrl+A y doble clic |
-| Suavizado visual de notas y snap | `src/ui/piano_roll/motion.rs` | `drag.rs`, `views/piano_roll/grid.rs`; interpolación por frame solo visual, independiente del motor |
-| Empuje entre notas MIDI | `assets/scripts/midi/push.lua`, `src/scripting/push.rs` | `ui/piano_roll/push.rs`: VM por gesto, recorte de vecinas del mismo tono a izquierda/derecha, límite de un tick; commit validado al soltar |
-| Borde y sombra de notas | `src/ui/views/piano_roll/note_frame.rs` | Canvas existente; borde de 0,7 px y sombra GPU tenue, sin alterar picking ni contenido |
-| Copiar/cortar/pegar notas | `src/ui/piano_roll/clipboard.rs` | Reutiliza selección; conserva expresión, offsets y mute |
-| Puntero GPU / efectos de cursor (`Fueguito`, etc.) | `src/ui/cursor_fx.rs` | `render.rs`, `views/settings.rs`, `views/chrome.rs` |
-| Piano clicable | `src/ui/views/instrument.rs` | `instruments/piano.rs` |
-| Mixers del proyecto y del kit | `src/ui/views/mixer.rs` | Tiras compartidas y picos del Player |
-| Título/estado | `src/ui/views/chrome.rs` | `views/transport.rs` para botones |
-| Zoom y conversión visual | `src/ui/timeline/viewport.rs` | `timeline/mod.rs` |
+| Space for Play/Stop from any panel | `src/ui/transport.rs` | `input.rs`, `views/piano_roll/mod.rs`, `detached.rs`; Explorer lets Space propagate; excludes text inputs/modals and key repeat |
+| Shared import for drop, explorer, and commands | `src/ui/file_import.rs` | Audio/MIDI prepared in background; target by captured TrackId and beat |
+| Library tree and folder reading | `src/explorer/{mod,tree,scan}.rs` | Headless; per-folder cache and expanded rows, no recursive disk walk |
+| Library persistence | `src/explorer/persistence.rs` | Mappings in `dirs::config_dir()/hay-daw/libraries`; atomic write, does not modify library files |
+| Shared visual TreeView for files and FX | `src/ui/components/tree.rs` | Surface, header, footer, virtualized list, and original explorer rows; `TreeStyle` tokens |
+| Per-track FX topology | `src/musical/fx/{mod,edit}.rs` | `Track.chain`; stable IDs, recursive series/parallel, transactional edits, and cycle rejection |
+| Track FX Tree and visual memory | `src/ui/fx/{mod,presentation,view,input,drag}.rs` | Cached entity, selection/expansion/scroll by TrackId; shares TreeView with files |
+| Instrument in Track FX | `src/ui/fx/{presentation,host,input}.rs`, `src/ui/views/workspace.rs` | Virtual row from track assignment; editor under Arrangement, without duplicating the device in the DSP chain |
+| Contextual Add, menu, and FX commands | `src/ui/fx/{host,commands,menu}.rs` | `palette.rs`, `actions/fx.rs`, `action_form.rs`; reuses catalog, flat menu, and form; TrackId/FxId target |
+| Utility chain audio | `src/devices/fx_gain.rs`, `src/audio/fx_gain.rs` | Linear compilation outside the callback, atomic publication, and 256-frame ramp; `ui/fx/audio.rs`, audio/piano streams, and export snapshot |
+| Library previewing | `src/ui/explorer/preview.rs` | `src/audio/sample_preview.rs`: background decoding, independent volume, and frame-based playback to the chosen output |
+| Search and preview in Explorer | `src/ui/explorer/{search,input}.rs` | Ctrl+F searches by name or path inside libraries, including collapsed folders. Enter returns focus to results and → plays the selected sample from the start on every press. |
+| Standalone visual Explorer | `src/ui/explorer/` | Dedicated GPUI entity, `uniform_list`, worker I/O, and serialized saves |
+| `e` shortcut, width, and insert-file action | `src/ui/explorer_host.rs` | `input.rs`, `views/workspace.rs`, `render.rs`, `catalog.rs`, `actions.rs`; action shared with double-click and icons |
+| Instrument/action catalog | `src/catalog.rs`, `src/catalog/{entry,tools}.rs` | `tests/catalog.rs`, `tests/lua_tools.rs`; static native entries and owned Lua metadata, no VM |
+| Installed VST3 plugins in the search palette | `src/catalog/plugins.rs` | `ui/palette/plugins.rs`, `ui/palette.rs`; enumerates bundles; `audio/vst3/scan.rs` queries factories in a separate process and classifies their classes |
+| VST3 instrument host | `src/audio/vst3/{mod,lifecycle,module,buffers,events,parameters,process,host}.rs` | `instruments/vst.rs`, `ui/vst{,/commands,/view}.rs`, `audio/piano/{backend,prepare}.rs`; COM lifecycle, MIDI, and stereo audio; limits in `docs/VST3.md` |
+| VST3 effect state in Loro | `src/ui/project/effects.rs`, `src/project/fx.rs`, `src/audio/vst3/editor/state.rs` | The owning thread captures component, controller, and pending parameters. Open and collaboration resolve the installed class and prepare modified instances in the background. |
+| VST3 effects on tracks | `src/audio/effects/{mod,plan}.rs`, `src/audio/publication.rs`, `src/ui/vst/effects.rs` | Audio plan published via RCU; FX Tree, catalog, and `fx.vst3.load/editor` commands; scope in `docs/VST3.md` |
+| Native VST3 editor | `src/audio/vst3/editor/{session,window,x11,frame,handler,stream}.rs` | `ui/fx/host.rs` opens the native X11/XWayland window from Track FX. IPlugView/IRunLoop and parameter queue |
+| Keyboard in VST3 editor | `src/audio/vst3/editor/{x11,window,shortcut}.rs` | `ui/vst.rs` drains Space and musical keys from the X11 child. The shared controller preserves notes, repeats, and releases across focus changes |
+| Per-note MPE pitch | `src/musical/{pitch_curve,scheduler}.rs` | `ui/piano_roll/pitch.rs`, `views/piano_roll/grid.rs`, `project/pattern.rs`, `audio/vst3/note_pitch.rs`: curves in cents, persistence, per-frame ramps, and independent channels |
+| Host Wine from distrobox | `scripts/wine-host.sh` | `scripts/run.sh`, `audio/vst3/environment.rs`, `ui/app.rs`; WINELOADER, shared prefix, diagnostic `examples/vst3_probe.rs` |
+| Action parameter contract/registry | `src/actions.rs` | `CatalogAction::parameters()`, `export/action.rs`; text, unit quantities, and booleans |
+| Lua tools for MIDI | `src/scripting.rs`, `src/scripting/{actions,builtin,output}.rs` | `ui/scripting.rs`, `assets/scripts/midi/`, `assets/scripts/tools/midi/`, `tests/scripting.rs`, `docs/LUA.md`; packages generate notes from a selected source with the active scale; Accent/Subdivide keep aliases; splits and new notes validated by ID |
+| Pre-Play Lua transposer (PR-08, revised scope) | `src/scripting/{live,live_notes,live_preplay}.rs` | `ui/file_playback{,/lua}.rs`, `assets/scripts/components/midi/transposer.lua`, `examples/lua_live_latency.rs`, `docs/{LUA_LIVE_PROFILE,LUA_LIVE_REPORT}.md`; snapshots on worker, atomic error handling, zero Lua calls on RT |
+| Headless Lua v1 package registry | `src/scripting/packages/{mod,scan,descriptor,fields,parameters,error}.rs` | `scripting/sandbox.rs`, `actions.rs`, `tests/lua_packages.rs`: bounded explicit loading, owned metadata, generations, and retention on failure; contract in `docs/LUA_PACKAGES.md` |
+| Run/reload Lua tools (PR-01, commit 4) | `src/scripting/packages/{command,invocation,execute}.rs`, `src/ui/lua_tools.rs` | `ui/scripting{,/commands}.rs`, `scripting/{notes,controls,arrays,target}.rs`, `ui/palette/{entry,activate,tools}.rs`, `assets/scripts/tools/midi/`, `tests/lua_tools.rs`; per-generation form, worker with snapshot, Accent/Subdivide aliases, and shared MIDI commit |
+| Hay Acent presets for MIDI selection | `assets/scripts/midi/hay_acent/` | Pulse, Alternating, Crescendo, and 4/4 Click via `midi.script`; `tests/hay_acent.rs`, `docs/LUA.md#hay-acent`; modify existing notes, no dynamic registry or global metronome |
+| Grid and note subdivision | `src/musical/grid.rs`, `src/ui/piano_roll/grid_actions.rs` | `piano_roll/{actions,edit,navigation}.rs`, `views/piano_roll/{toolbar,grid_background}.rs`; Alt+1/2, Alt+wheel, Shift+pinch; `midi.subdivide` executes Lua |
+| Floating action form | `src/ui/action_form.rs` | `action_form/{input,defaults,submit}.rs`, `views/action_form.rs`, `actions/owned.rs`; owned contracts, shared controls, subscriptions, Lua generation, and focus in originating window |
+| Reusable Select and Audio selectors | `src/ui/components/select.rs` | Typed GPUI Kit adapter: search, anchored popup, keyboard; `audio_preferences/{selectors,selector_models}.rs` retains per-window entities; diagnostic `cargo run --example audio_devices -- SSL` |
+| Reusable parameter controls | `src/ui/components/parameter_field.rs` | Kit Input, NumberInput, and Checkbox; preserves contract units/bounds and delegates editing, IME, selection, and clipboard |
+| Catalog actions and clip-edit dispatch | `src/catalog.rs` | `ui/palette.rs`, `ui/clip_actions.rs`, `ui/input.rs` |
+| Persistent general note (`:note`) | `src/ui/general_note.rs` | `views/general_note.rs`, `catalog.rs`; GPUI Kit textarea, saved in user data |
+| Tracks and instrument assignment | `src/musical/track.rs` | `ui/palette.rs`, `views/tracks.rs` |
+| Insert/delete/duplicate/group tracks | `src/musical/track/management.rs` | `ui/track_actions.rs`, `timeline/track_edit.rs`; returns origin map to preserve clips, controls, and MIDI Learn |
+| Lua track batches (PR-02) | `src/musical/track/{snapshot,validation,batch}.rs` | `scripting/tracks/`, `ui/{track_scripts,track_batch,track_commit}.rs`, `ui/timeline/track_edit.rs`, `project{,/track,/fx}.rs`, `assets/scripts/tracks/`, `tests/track_batch*.rs`; contract and limits in `docs/LUA_TRACK_BATCHES.md` |
+| Native filter and Lua kit v2 (PR-03B) | `src/primitives/filter.rs` | `scripting/audio_components/{native,fields,graph}.rs`, `assets/scripts/components/audio/filter.lua`, `ui/views/lua_component/response.rs`, `tests/lua_filter.rs`; FunDSP SVF, choice/log, response curve, and common commands |
+| Lua audio components (PR-03) | `src/scripting/audio_components.rs` | `docs/LUA_AUDIO_COMPONENTS.md`, `assets/scripts/components/audio/`, `devices/audio_component.rs`, `audio/effects/{component,plan}.rs`, `ui/{lua_components,palette}.rs`, `ui/fx/{host,commands}.rs`, `ui/views/lua_component.rs`; graph validated and prepared outside RT, controls by FxId, and explicit reload |
+| Dragging headers to reorder tracks | `src/ui/track_drag.rs` | `views/{tracks,arrangement}.rs`, `timeline/paint.rs`: projects rows and clips without mutating the model, leaves a gap, and floats the track per pixel; `TrackEdit::Move` on drop |
+| Track selection and menu | `src/ui/{track_actions,track_menu}.rs` | `views/{tracks,track_menu,empty_arrangement}.rs`; reuses `context_menu` and declarative form for renaming |
+| Folding groups and individual track heights | `src/ui/{track_layout,track_presentation}.rs` | Presentation by TrackId; `timeline/rows.rs` centralizes coordinates for drawing, picking, dragging, trimming, and preview |
+| Search palette: state and keys | `src/ui/palette.rs` | `ui/input.rs` |
+| Search palette: overlay | `src/ui/views/palette.rs` | `[+]` in `views/tracks.rs` |
+| Settings by category | `src/ui/settings.rs` | `views/settings.rs`: sidebar navigation; `settings_{appearance,tracks,shortcuts}.rs`: content |
+| Saved export preferences and form | `src/ui/export_preferences.rs` | `export_preferences/input.rs`, `views/settings_export.rs`, `profile.rs`; draft validated before saving |
+| Detached instrument window (`:detach`/`:dock`) | `src/ui/detached.rs` | `views/instrument.rs` |
+| Piano parameters (list, ranges, MIDI/RPN translation) | `src/instruments/piano_params.rs` | `audio/piano/render.rs` |
+| Piano: compact panel, banks, and actions | `src/ui/views/instrument.rs` | `instrument_banks.rs`, `instrument_actions.rs`; expandable banks/credits list |
+| Piano: parameter blocks, knobs, and MIDI Learn | `src/ui/views/instrument_params.rs` | `ui/components/{knob,button}.rs`; indices in `piano_params::SPECS` preserved |
+| Piano: lazy loading and cancellation of pending notes/Play | `src/instruments/piano/loading.rs` | `audio/piano/prepare.rs`, `ui/render.rs`; single worker, versioned results, no preload on startup |
+| Piano: LP/HP/BP filters and export | `src/devices/filter.rs`, `src/audio/piano/filter.rs` | `instruments/piano_params.rs`, `audio/piano/{render,offline}.rs`; stereo filter after voices |
+| Native GPU rotary knob | `src/ui/components/knob.rs` | `views/tracks.rs`, `KNOB_SIZE` in `design.rs` |
+| Reusable buttons, pills, chips, and labels | `src/ui/components/button.rs` | `views/{transport,tracks,mixer,instrument,settings,palette}.rs` |
+| Vertical meters and horizontal bars | `src/ui/components/meter.rs` | `views/{tracks,mixer}.rs` |
+| Reusable dimmed modal backdrop | `src/ui/components/modal.rs` | `views/{palette,settings}.rs` |
+| Splitters and module resizing (`SplitDrag`) | `src/ui/components/splitter.rs` | `ui/render.rs`, `views/{arrangement,workspace}.rs` |
+| SVG loading/drawing, assigned icon state | `src/ui/icons.rs` | `assets/icons/toolbar/`, `views/toolbar.rs` |
+| Assignable actions and toolbar persistence | `src/ui/toolbar/{catalog,dispatch,picker,persistence}.rs` | `src/ui/profile.rs`, `src/catalog.rs`, `views/icon_picker{,_browser}.rs`, `toolbar/tests.rs`; profile saves both scopes and custom commands |
+| Piano state | `src/instruments/piano.rs` | `audio/piano/`, `views/instrument.rs` |
+| Edit steps, rolls, and velocity | `src/ui/pattern_editor/action.rs` | `src/musical/model.rs`, `ui/views/pattern/steps.rs`: right-click subdivides inside the step and wheel adjusts its hits |
+| Import Hydrogen | `src/ui/pattern_editor/hydrogen.rs` | File → Import Hydrogen, Explorer, `+ Sample` picker, drag into Drums Latex, and `:hydrogen.import path.h2song [samples-folder]`. Reads `.h2song` or unpacked `drumkit.xml` and warns if samples are missing. |
+| Draw steps | `src/ui/views/pattern.rs` | Controller above |
+| Arrangement layout and contrast | `src/ui/views/arrangement.rs` | `views/tracks.rs`, `timeline/{appearance,paint}.rs`; surface and selection derive from the active theme |
+| Per-track fader, pan, and peak | `src/ui/views/tracks/mix_controls.rs` | `views/tracks.rs`, `components/meter.rs`, `audio/playback{,/mix}.rs`: shared mix values, post-fader peak published to render without processing audio in UI |
+| Configurable Track Headers (REAPER-style TCP) | `src/ui/views/tracks.rs` | `components/button.rs`, `views/settings_tracks.rs`, `design.rs`; identity, mix, state, and instruments/FX share visual grouping and options |
+| M/S/R state and track audibility | `src/musical/track/mix.rs`, `src/ui/audio_actions.rs` | `src/musical/track.rs`, `views/tracks.rs` |
+| Arrangement + docked/detached piano roll workspace | `src/ui/views/workspace.rs` | `src/ui/piano_roll/window.rs`, `views/piano_roll/` |
+| Pointer, selection, and deletion of notes/regions | `src/ui/piano_roll/{pointer,selection,edit,drag}.rs` | `keyboard`, `commands`, `actions`, and `views/piano_roll/{toolbar,grid}`; shared catalog, Delete/Backspace, Ctrl+A, and double-click |
+| Visual note smoothing and snap | `src/ui/piano_roll/motion.rs` | `drag.rs`, `views/piano_roll/grid.rs`; visual-only per-frame interpolation, independent of the engine |
+| Push between MIDI notes | `assets/scripts/midi/push.lua`, `src/scripting/push.rs` | `ui/piano_roll/push.rs`: VM per gesture, trims same-pitch neighbors left/right, one-tick limit; validated commit on release |
+| Note border and shadow | `src/ui/views/piano_roll/note_frame.rs` | Existing canvas; 0.7 px border and subtle GPU shadow, without altering picking or content |
+| Copy/cut/paste notes | `src/ui/piano_roll/clipboard.rs` | Reuses selection; preserves expression, offsets, and mute |
+| GPU pointer / cursor effects (`Fueguito`, etc.) | `src/ui/cursor_fx.rs` | `render.rs`, `views/settings.rs`, `views/chrome.rs` |
+| Clickable piano | `src/ui/views/instrument.rs` | `instruments/piano.rs` |
+| Project and kit mixers | `src/ui/views/mixer.rs` | Shared strips and Player peaks |
+| Title/status | `src/ui/views/chrome.rs` | `views/transport.rs` for buttons |
+| Zoom and visual conversion | `src/ui/timeline/viewport.rs` | `timeline/mod.rs` |
 | Drag/scroll/picking | `src/ui/timeline/interaction.rs` | `timeline/tests.rs` |
-| Arrastre de audio y MIDI al Arrangement | `src/ui/file_import.rs` | La guía en `ui/timeline/import_preview.rs` marca el inicio. Varios audios desde el gestor de archivos se alinean al soltar y crean una pista por archivo debajo del destino. |
-| Gestos de touchpad (pinch, dos ejes, Ctrl/Shift+rueda) | `src/ui/navigation.rs` | `timeline/interaction.rs`, `views/arrangement.rs`; `PinchEvent` nativo de GPUI, sin dependencia adicional |
-| Zoom, desplazamiento y picking del piano roll | `src/ui/piano_roll/navigation.rs` | Super+scroll: altura; Ctrl+scroll/pellizco: ancho; Alt+scroll/Shift+pellizco: subdividir selección. `geometry.rs`, `navigation_tests.rs`, `views/piano_roll/{grid,grid_background}.rs` |
-| Recorte no destructivo y solapamiento de clips | `src/ui/timeline/trim.rs` | `midi_clips.rs`, `waveform.rs`, `timeline/tests.rs` |
-| Brillo de borde de clips en Arrangement | `src/ui/timeline/clip_frame.rs` | `interaction.rs` detecta el extremo con el mismo umbral que `trim.rs`; `paint.rs` y `waveform.rs` comparten el dibujo para audio/MIDI |
-| Menú contextual de clips audio/MIDI e inserción | `src/ui/clip_menu/` | `views/clip_menu.rs`, `components/context_menu.rs`; filas y acciones compartidas por ratón/teclado |
-| Selector visual de color de clips y pistas | `src/ui/components/color_picker.rs` | `views/{clip_menu,track_color_menu}.rs`; `design.rs::clip_palette` mantiene los índices existentes |
-| Renombrar, duplicar, copiar/pegar, borrar, silenciar y mover clips | `src/ui/clip_actions.rs`, `src/ui/clip_clipboard.rs` | `audio/assets.rs` conserva el nombre de cada instancia de audio; `clip_clipboard.rs` unifica Ctrl+C/X/V/D/Delete Audio+MIDI y separación de clips desde Grupos/capas Z a pista nueva |
-| Dividir y restaurar recorte de clips | `src/ui/timeline/clip_edit.rs` | `clip_edit_tests.rs`; fuentes intactas, respeta bloqueo y origen temporal |
-| Regla/cursor/carriles | `src/ui/timeline/paint.rs` | `waveform.rs` |
-| Marcas y números adaptativos del Arrangement y piano roll | `src/ui/time_grid/musical.rs` | `components/bar_grid.rs`, `timeline/paint.rs`, `views/piano_roll/grid_background.rs`: ticks enteros, estilos y etiquetas comunes según zoom; respeta resolución del piano roll sin cambiar snap. Verificar con `cargo test --bin daw-gpui ui:: --locked` en gpui-dev |
-| Imán y guía de snap al arrastrar (clips y notas) | `src/ui/time_grid/magnet.rs` | Distancia en píxeles a la línea destino (puro). `components/snap_guide.rs` dibuja intención, captura, destello y etiqueta de posición; lo usan `timeline/interaction.rs` (inicio del clip, imán libre) y `piano_roll/push.rs` + `drag.rs` (preview pegado; el commit sigue ajustando a la resolución) |
-| Tempo y compás editables | `src/musical/time.rs`, `src/ui/timing.rs` | `src/ui/timeline/mod.rs`, `views/transport.rs`, `actions.rs`, `catalog.rs`, captura/importación MIDI, reproducción/exportación |
-| Regla inferior de minutos/segundos | `src/ui/timeline/time_ruler.rs` | `views/arrangement.rs`; mismo viewport, picking y gestos que la regla musical |
-| Partículas | `src/ui/timeline/particles.rs` | `paint.rs`, tokens en `design.rs` |
-| Decodificar archivo | `src/audio/assets.rs` | Symphonia, trabajo offline |
-| Opciones/parser y serialización de preferencias de exportación | `src/export/{mod,command,preset}.rs` | `tests/export.rs`, `docs/EXPORT.md`; argumentos explícitos prevalecen sobre los valores guardados |
-| Acción de exportación y snapshot de Arrangement | `src/ui/export.rs` | `ui/export/hilo.rs`, `input.rs`, `catalog.rs`, `render.rs`; captura ramas e instrumentos del Hilo sin abrir audio físico |
-| Mezcla offline y fuentes | `src/audio/export/{render,sources,hilo}.rs` | `job.rs`, `tests.rs`, `audio/piano/voice.rs`; posiciones por frames, rango común y plan de Tejer compartido con Play |
-| Codecs C y publicación de exportaciones | `src/audio/export/{sndfile,lame,soxr,native,files}.rs` | `docs/EXPORT.md`; carga dinámica y archivos temporales |
-| Síntesis compartida live/offline y snapshot del piano | `src/audio/piano/{backend,offline}.rs` | `render.rs`, `instruments/piano.rs`; sin abrir CPAL en export |
-| Elegir formato CPAL | `src/audio/output.rs` | Frecuencia, buffer y pareja física de salida; todos los reproductores usan `AudioConfig` |
-| Paneo estéreo sin asignaciones en callback | `src/audio/stereo_pan.rs` | `audio/playback.rs`, `audio/piano/render.rs` |
-| Reproducir clips | `src/audio/playback.rs` | Varias pistas; remuestreo SoXR preparado en worker, ruteo estéreo a interfaz multicanal |
-| Kit, patrones y Canción de batería | `src/musical/drums.rs` | `musical/drums/kit.rs`, `project/drums.rs`, `ui/pattern_editor.rs`, `ui/project/`: IDs persistentes, patrones en ticks y selector de audición |
-| Enviar y editar clips de Drums en Arrangement | `src/ui/timeline/drum_clips.rs` | `musical/drums/arrangement.rs`, `project/midi.rs` y `ui/file_playback.rs`: enlace por pieza, desacople al editar notas y plan absoluto en el bus del kit |
-| Reproducir el kit | `src/audio/drums/mix.rs` | Loop por frames en el mezclador común; `live.rs` publica ediciones durante Play |
-| Muestras, mezcla y picos de batería | `src/audio/drums/kit.rs` | Sampler sfizz con capas y offset de inicio guardado en `project/drums/kit.rs`, cortes entre piezas y bus Drums. `voice.rs` aporta la síntesis de respaldo |
-| Resaltar paso sonando | `src/ui/pattern_editor.rs` | `views/pattern.rs` |
-| Ejecutar la app | `scripts/run.sh` | `scripts/check.sh`, `scripts/build-release.sh` (compila release en `gpui-dev` y mantiene `.local/bin/hay-daw` enlazado a `target/release/daw-gpui`) |
-| Descargar bancos FreePats | `scripts/fetch_soundfonts.sh` | `scripts/soundfonts.txt`, `assets/soundfonts/freepats/` |
-| Descubrir/cargar SoundFonts y créditos | `src/audio/piano/soundfont.rs` | `HAY_SOUNDFONT`, `instruments/piano.rs` |
-| Render del piano | `src/audio/piano/render.rs` | Fachada `piano/mod.rs` |
-| Notas/validaciones | `src/musical/model.rs` | `tests/musical.rs` |
-| Conversión tick/frame | `src/musical/time.rs` | Scheduler y tests temporales |
-| Programar eventos y loop | `src/musical/scheduler.rs` | `drums/mix.rs`, `examples/sequencer.rs` |
-| DSP y composición | `src/primitives/`, `src/component.rs` | `tests/elevate.rs` |
-| Descriptor/fábrica de dispositivos internos y Hay Utility | `src/devices/{mod,utility}.rs` | `catalog.rs`, `tests/utility.rs`; Component → Volume → FunDSP |
-| Slot Utility de salida y snapshot para audio | `src/devices/utility_slot.rs` | `audio/{playback,piano/render}.rs`; prepara fuera del callback |
-| Controles/acciones de Utility | `src/ui/utility.rs` | `views/utility.rs`, `input.rs`, `views/transport.rs`; salida de audición, no pista |
+| Dragging audio and MIDI into Arrangement | `src/ui/file_import.rs` | The guide in `ui/timeline/import_preview.rs` marks the start. Multiple audio files from the file manager align on drop and create one track per file below the target. |
+| Touchpad gestures (pinch, two-axis, Ctrl/Shift+wheel) | `src/ui/navigation.rs` | `timeline/interaction.rs`, `views/arrangement.rs`; native GPUI `PinchEvent`, no extra dependency |
+| Piano roll zoom, pan, and picking | `src/ui/piano_roll/navigation.rs` | Super+scroll: height; Ctrl+scroll/pinch: width; Alt+scroll/Shift+pinch: subdivide selection. `geometry.rs`, `navigation_tests.rs`, `views/piano_roll/{grid,grid_background}.rs` |
+| Non-destructive trimming and clip overlap | `src/ui/timeline/trim.rs` | `midi_clips.rs`, `waveform.rs`, `timeline/tests.rs` |
+| Arrangement clip edge glow | `src/ui/timeline/clip_frame.rs` | `interaction.rs` detects the edge using the same threshold as `trim.rs`; `paint.rs` and `waveform.rs` share drawing for audio/MIDI |
+| Audio/MIDI clip context menu and insertion | `src/ui/clip_menu/` | `views/clip_menu.rs`, `components/context_menu.rs`; rows and actions shared across mouse/keyboard |
+| Visual clip and track color picker | `src/ui/components/color_picker.rs` | `views/{clip_menu,track_color_menu}.rs`; `design.rs::clip_palette` preserves existing indices |
+| Rename, duplicate, copy/paste, delete, mute, and move clips | `src/ui/clip_actions.rs`, `src/ui/clip_clipboard.rs` | `audio/assets.rs` preserves each audio instance name; `clip_clipboard.rs` unifies Ctrl+C/X/V/D/Delete for Audio+MIDI and breaking clips out from Groups/Z layers onto a new track |
+| Split and restore clip trim | `src/ui/timeline/clip_edit.rs` | `clip_edit_tests.rs`; sources untouched, respects lock and time origin |
+| Ruler/cursor/lanes | `src/ui/timeline/paint.rs` | `waveform.rs` |
+| Adaptive Arrangement and piano roll ticks and numbers | `src/ui/time_grid/musical.rs` | `components/bar_grid.rs`, `timeline/paint.rs`, `views/piano_roll/grid_background.rs`: integer ticks, shared styles and labels by zoom; respects piano roll resolution without changing snap. Verify with `cargo test --bin daw-gpui ui:: --locked` in gpui-dev |
+| Magnet and snap guide while dragging (clips and notes) | `src/ui/time_grid/magnet.rs` | Pixel distance to target line (pure). `components/snap_guide.rs` draws intent, capture, flash, and position label; used by `timeline/interaction.rs` (clip start, free magnet) and `piano_roll/push.rs` + `drag.rs` (snapped preview; commit still aligns to resolution) |
+| Editable tempo and time signature | `src/musical/time.rs`, `src/ui/timing.rs` | `src/ui/timeline/mod.rs`, `views/transport.rs`, `actions.rs`, `catalog.rs`, MIDI capture/import, playback/export |
+| Bottom minutes/seconds ruler | `src/ui/timeline/time_ruler.rs` | `views/arrangement.rs`; same viewport, picking, and gestures as the musical ruler |
+| Particles | `src/ui/timeline/particles.rs` | `paint.rs`, tokens in `design.rs` |
+| Decode file | `src/audio/assets.rs` | Symphonia, offline work |
+| Export preferences options/parser and serialization | `src/export/{mod,command,preset}.rs` | `tests/export.rs`, `docs/EXPORT.md`; explicit arguments override saved values |
+| Export action and Arrangement snapshot | `src/ui/export.rs` | `ui/export/hilo.rs`, `input.rs`, `catalog.rs`, `render.rs`; captures Thread branches and instruments without opening physical audio |
+| Offline mix and sources | `src/audio/export/{render,sources,hilo}.rs` | `job.rs`, `tests.rs`, `audio/piano/voice.rs`; frame-based positions, shared range, and Weave plan shared with Play |
+| C codecs and export publication | `src/audio/export/{sndfile,lame,soxr,native,files}.rs` | `docs/EXPORT.md`; dynamic loading and temporary files |
+| Shared live/offline synthesis and piano snapshot | `src/audio/piano/{backend,offline}.rs` | `render.rs`, `instruments/piano.rs`; no CPAL opened during export |
+| Choose CPAL format | `src/audio/output.rs` | Sample rate, buffer, and physical output pair; all players use `AudioConfig` |
+| Allocation-free stereo panning in callback | `src/audio/stereo_pan.rs` | `audio/playback.rs`, `audio/piano/render.rs` |
+| Play clips | `src/audio/playback.rs` | Multiple tracks; SoXR resampling prepared on worker, stereo routing to multichannel interface |
+| Drum kit, patterns, and Song | `src/musical/drums.rs` | `musical/drums/kit.rs`, `project/drums.rs`, `ui/pattern_editor.rs`, `ui/project/`: persistent IDs, tick-based patterns, and audition selector |
+| Send and edit Drums clips in Arrangement | `src/ui/timeline/drum_clips.rs` | `musical/drums/arrangement.rs`, `project/midi.rs`, and `ui/file_playback.rs`: link per kit piece, detach on note edit, and absolute plan on the kit bus |
+| Play the drum kit | `src/audio/drums/mix.rs` | Frame-based loop in the shared mixer; `live.rs` publishes edits during Play |
+| Drum samples, mix, and peaks | `src/audio/drums/kit.rs` | sfizz sampler with layers and start offset stored in `project/drums/kit.rs`, choke groups across pieces, and Drums bus. `voice.rs` provides fallback synthesis |
+| Highlight playing step | `src/ui/pattern_editor.rs` | `views/pattern.rs` |
+| Run the app | `scripts/run.sh` | `scripts/check.sh`, `scripts/build-release.sh` (builds release in `gpui-dev` and keeps `.local/bin/hay-daw` linked to `target/release/daw-gpui`) |
+| Download FreePats banks | `scripts/fetch_soundfonts.sh` | `scripts/soundfonts.txt`, `assets/soundfonts/freepats/` |
+| Discover/load SoundFonts and credits | `src/audio/piano/soundfont.rs` | `HAY_SOUNDFONT`, `instruments/piano.rs` |
+| Piano render | `src/audio/piano/render.rs` | `piano/mod.rs` facade |
+| Notes/validations | `src/musical/model.rs` | `tests/musical.rs` |
+| Tick/frame conversion | `src/musical/time.rs` | Scheduler and timing tests |
+| Schedule events and loop | `src/musical/scheduler.rs` | `drums/mix.rs`, `examples/sequencer.rs` |
+| DSP and composition | `src/primitives/`, `src/component.rs` | `tests/elevate.rs` |
+| Internal device descriptor/factory and Hay Utility | `src/devices/{mod,utility}.rs` | `catalog.rs`, `tests/utility.rs`; Component → Volume → FunDSP |
+| Output Utility slot and audio snapshot | `src/devices/utility_slot.rs` | `audio/{playback,piano/render}.rs`; prepares outside the callback |
+| Utility controls/actions | `src/ui/utility.rs` | `views/utility.rs`, `input.rs`, `views/transport.rs`; audition output, not track |
 
-## Protocolo para un cambio pequeño
+## Protocol for a small change
 
-1. Leer la fila de la tarea y el contrato del módulo, no todo el repositorio.
-2. Revisar consumidores del símbolo antes de modificar su firma.
-3. Mantener imports explícitos; usar visibilidad restringida al módulo cuando sea posible.
-4. Cambiar comportamiento en el controlador/modelo, no duplicarlo entre teclas y clicks.
-5. En builders GPUI, extraer subcomponentes con nombre antes de anidar closures largas.
-   `impl IntoElement + use<>` declara que un helper no devuelve préstamos de `cx`/`self`.
-6. Verificar el contrato afectado y actualizar esta tabla si se mueve un archivo.
+1. Read the task row and the module contract, not the entire repository.
+2. Check symbol consumers before modifying its signature.
+3. Keep imports explicit; use module-restricted visibility whenever possible.
+4. Change behavior in the controller/model, rather than duplicating it across keys and clicks.
+5. In GPUI builders, extract named subcomponents before nesting long closures.
+   `impl IntoElement + use<>` declares that a helper returns no borrows of `cx`/`self`.
+6. Verify the affected contract and update this table if a file moves.
 
-No interpretar nombres de archivos como garantías: `scheduler` planifica una pasada;
-el loop de percusión vive en `audio/drums/mix.rs`; `PatternAction` no es un bus;
-`playback/mix.rs` realiza la suma. `catalog` indexa metadatos: no
-instancia primitivos, componentes ni instrumentos. El buscador asigna el piano actual a la
-pista destino mediante `musical/track.rs`; `:sa` crea samplers por pista.
-La asignación es estado musical: no la guardes en la vista ni en `instruments::Piano`.
+Do not interpret filenames as guarantees: `scheduler` schedules a single pass;
+the drum loop lives in `audio/drums/mix.rs`; `PatternAction` is not a bus;
+`playback/mix.rs` performs the summing. `catalog` indexes metadata: it does not
+instantiate primitives, components, or instruments. The search palette assigns the current piano to the
+target track through `musical/track.rs`; `:sa` creates per-track samplers.
+Assignment is musical state: do not store it in the view or in `instruments::Piano`.
 
-La vista del piano no debe importar `audio::piano` ni `rustysynth`. El estado de ejecución
-(note-on/off, ratón, voces abiertas) pertenece a `src/instruments/piano.rs`; la UI solo
-presenta el descriptor del catálogo y llama al controlador. Al añadir un instrumento,
-registra su entrada en `src/catalog.rs` y evita duplicar comandos entre teclado y ratón.
+The piano view must not import `audio::piano` or `rustysynth`. Execution state
+(note-on/off, mouse, open voices) belongs to `src/instruments/piano.rs`; the UI only
+presents the catalog descriptor and calls the controller. When adding an instrument,
+register its entry in `src/catalog.rs` and avoid duplicating commands between keyboard and mouse.
 
-La percusión publica un plan inmutable por bloque. Las notas, la mezcla y los controles
-de sampler en vivo se actualizan durante Play. Un worker prepara cambios de capas y el
-hilo de control retira recursos. Mantén las asignaciones, reservas y liberaciones costosas
-fuera del callback de `playback.rs`.
+Drums publish an immutable plan per block. Notes, mixing, and live sampler
+controls update during Play. A worker prepares layer changes and the
+control thread retires resources. Keep allocations, reservations, and expensive frees
+outside the `playback.rs` callback.
 
-## Comandos (desde la raíz)
+## Commands (from the root)
 
 ```bash
-# Salud del repo (< 1 s): fronteras arquitectónicas, presupuestos por capa y paridad i18n
+# Repo health (< 1 s): architectural boundaries, per-layer budgets, and i18n parity
 bash scripts/repo-health.sh --changed
 
-# Formato y verificación completa del incremento
+# Formatting and full increment verification
 distrobox enter gpui-dev -- bash scripts/check.sh
 
-# Solo contratos musicales, sin UI ni dispositivo
+# Musical contracts only, no UI or audio device
 distrobox enter gpui-dev -- cargo test --no-default-features --test musical --locked
 
-# Registro de paquetes, sandbox MIDI y compatibilidad de acciones Lua
+# Package registry, MIDI sandbox, and Lua action compatibility
 distrobox enter gpui-dev -- cargo test --no-default-features --lib --test lua_packages --test lua_tools --test scripting --test hay_acent --test catalog --locked
 
-# Catálogo y asignación de acciones a iconos, sin ventana ni dispositivo
+# Catalog and action-to-icon assignment, no window or device
 distrobox enter gpui-dev -- cargo test --bin daw-gpui ui::toolbar --locked
 
-# Persistencia visual en perfiles temporales, sin tocar el perfil personal
+# Visual persistence in temporary profiles, without touching the personal profile
 distrobox enter gpui-dev -- cargo test --bin daw-gpui ui::profile --locked
 
-# Traza de eventos por bloque de 256 frames
+# Event trace per 256-frame block
 distrobox enter gpui-dev -- cargo run --no-default-features --example sequencer --locked
 
-# Compilar aplicación
+# Build application
 distrobox enter gpui-dev -- cargo build --bin daw-gpui --locked
 
-# Abrir por X11 en este entorno
+# Open over X11 in this environment
 distrobox enter gpui-dev -- env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET cargo run --bin daw-gpui --locked
 ```
 
-Los tests no necesitan un dispositivo; la ejecución del binario sí necesita una sesión gráfica.
-No añadir librerías para conseguir una comprobación que ya resuelve Cargo o la biblioteca estándar.
+Tests do not need an audio device; running the binary does require a graphical session.
+Do not add libraries to achieve a check that Cargo or the standard library already solves.
 
-## Rutas antiguas
+## Legacy paths
 
-- `src/main.rs` de 1839 líneas → `src/ui/` + arranque de seis líneas.
+- 1839-line `src/main.rs` → `src/ui/` + six-line entry point.
 - `src/audio.rs` → `src/audio/{assets,output,playback}.rs`.
-- `src/instrument.rs` → `src/audio/piano/` y `src/instruments/piano.rs`.
-- `src/ui/piano_keys.rs` → `src/instruments/piano.rs` y `src/musical/pitch.rs`.
+- `src/instrument.rs` → `src/audio/piano/` and `src/instruments/piano.rs`.
+- `src/ui/piano_keys.rs` → `src/instruments/piano.rs` and `src/musical/pitch.rs`.
 - `src/timeline.rs` → `src/ui/timeline/`.
 
-Biblioteca `elevate`, contratos DSP, SoundFont y comandos de ejecución conservan sus nombres.
+The `elevate` library, DSP contracts, SoundFont, and run commands keep their names.
 
-Backend PipeWire: instalar `pipewire-devel clang-devel` en gpui-dev; `cargo run --example audio_devices -- SSL PipeWire` enumera nombres/canales sin emitir audio. `cargo run --example audio_devices -- "Line Outputs 3 + 4" PipeWire --connect-silent` abre ocho segundos de silencio y comprueba actividad del callback; no cambia la salida del sistema.
+PipeWire backend: install `pipewire-devel clang-devel` in gpui-dev; `cargo run --example audio_devices -- SSL PipeWire` lists names/channels without emitting audio. `cargo run --example audio_devices -- "Line Outputs 3 + 4" PipeWire --connect-silent` opens eight seconds of silence and checks callback activity; it does not change the system output.
 
-Para la acción `track.tuner`, consulta `src/ui/vst/effects.rs` (monitor local de la pista del cursor), `src/audio/vst3/buffers.rs` (entrada mono) y `src/audio/vst3/editor/session.rs` (publicación de la frecuencia del VST3) y `src/ui/views/chrome.rs` (lectura integrada y toggle). El corte de audio en Arrangement entra por `src/ui/clip_actions.rs`; las curvas de cruce compartidas por las dos mitades viven en `src/audio/crossfade.rs`.
+For the `track.tuner` action, see `src/ui/vst/effects.rs` (local monitor on the cursor track), `src/audio/vst3/buffers.rs` (mono input), `src/audio/vst3/editor/session.rs` (publishing the VST3 frequency), and `src/ui/views/chrome.rs` (integrated readout and toggle). Audio splitting in Arrangement enters via `src/ui/clip_actions.rs`; the crossover curves shared by both halves live in `src/audio/crossfade.rs`.
 
-El rack horizontal inferior de FX vive en `src/ui/views/fx_rack.rs`: cada contenedor es su propio árbol editable en línea y alterna directamente entre `Serie` y `Paralelo` mediante `FxEdit::SetParallel` (`src/musical/fx/edit.rs`).
-El nivel posterior a los FX y el solo de cada elemento dentro de un contenedor paralelo se guardan por ID. `musical/fx` define la ganancia compartida por `devices/fx_gain.rs` y `audio/effects/plan.rs`.
+The bottom horizontal FX rack lives in `src/ui/views/fx_rack.rs`: each container is its own inline-editable tree and toggles directly between `Series` and `Parallel` via `FxEdit::SetParallel` (`src/musical/fx/edit.rs`).
+The post-FX level and solo of each item inside a parallel container are stored by ID. `musical/fx` defines the gain shared by `devices/fx_gain.rs` and `audio/effects/plan.rs`.

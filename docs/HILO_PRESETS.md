@@ -1,57 +1,60 @@
-# Preset de Hilo: contrato de archivo (PR-10)
+# Thread (Hilo) Preset: File Contract (PR-10)
 
-Un preset describe **un grupo Hilo y sus ramas**. No es un proyecto: no guarda
-clips, posición del transporte, armados MIDI, voces sonando ni ajustes de la
-salida física. Su carga prepara instancias nuevas y publica el grupo completo
-solo después de validar recursos, plugins, FX y conexiones.
+A preset describes **a Thread (Hilo) group and its branches**. It is not a
+project: it does not store clips, transport position, MIDI arm states, sounding
+voices, or physical output settings. Loading it prepares new instances and
+publishes the entire group only after validating resources, plugins, FX, and
+connections.
 
-## Archivo y versión
+## File and Version
 
-La extensión prevista es `.hayhilo`. El archivo contendrá una cabecera con
-firma `HAYHILO`, versión mayor `1`, longitud del manifiesto y longitudes de
-bloques binarios. El manifiesto usa un documento Loro, igual que la proyección
-musical existente. Los estados opacos de plugins viven en bloques separados;
-ningún blob se interpreta como Lua ni se copia a un callback de audio.
-Una versión mayor desconocida se rechaza sin modificar la sesión. Los límites
-de tamaño y el checksum se comprueban antes de reservar o cargar una instancia.
+The planned extension is `.hayhilo`. The file will contain a header with
+signature `HAYHILO`, major version `1`, manifest length, and binary block
+lengths. The manifest uses a Loro document, matching the existing musical
+projection. Opaque plugin states live in separate blocks; no blob is interpreted
+as Lua or copied into an audio callback. An unknown major version is rejected
+without modifying the session. Size limits and checksum are verified before
+allocating or loading any instance.
 
-## Identidad y contenido
+## Identity and Contents
 
-| Campo | Contrato |
+| Field | Contract |
 |---|---|
-| `group` | Nombre, modo (`layer`/`round_robin`) y secuencia Tejer de 1–64 pasos |
-| `branches` | Lista ordenada de 2–16 ramas con nombre, tipo de pista, nivel, pan, mute, solo y FX |
-| `instrument.type` | Identificador estable del tipo (`hay.piano`, `hay.sampler` o CID VST3), nunca el `InstrumentId` de la sesión |
-| `instrument.state` | Parámetros serializables y referencia a un bloque de estado VST3 cuando el plugin lo admite |
-| `resource` | Referencia a SoundFont, sample o bundle con ruta y huella; el archivo externo no se incorpora implícitamente |
-| `lua` | ID y versión del paquete, más parámetros permitidos; no se guarda una VM ni código de origen ajeno al paquete |
-| `connections` | Índices locales de rama y puertos tipados; se validan ciclos, tipos y límites antes de publicar |
+| `group` | Name, mode (`layer`/`round_robin`), and Weave sequence of 1–64 steps |
+| `branches` | Ordered list of 2–16 branches with name, track type, level, pan, mute, solo, and FX |
+| `instrument.type` | Stable type identifier (`hay.piano`, `hay.sampler`, or VST3 CID), never the session's `InstrumentId` |
+| `instrument.state` | Serializable parameters and reference to a VST3 state block when supported by the plugin |
+| `resource` | Reference to a SoundFont, sample, or bundle with path and fingerprint; the external file is not implicitly embedded |
+| `lua` | Package ID and version, plus allowed parameters; neither a VM nor source code outside the package is stored |
+| `connections` | Local branch indices and typed ports; cycles, types, and limits are validated before publishing |
 
-Los `TrackId`, `InstrumentId` y `FxId` del archivo son **locales al preset**.
-Cada carga asigna IDs nuevos y remapea todas las referencias internas. Duplicar
-el Hilo usa la misma ruta de carga en memoria, de modo que las dos copias nunca
-comparten estado mutable de instrumentos, FX o scripts. El orden de ramas es
-parte del sonido: cambiarlo cambia el significado de la secuencia Tejer.
+The `TrackId`, `InstrumentId`, and `FxId` values in the file are
+**preset-local**. Every load assigns fresh IDs and remaps all internal
+references. Duplicating a Thread uses the same in-memory loading path, so the
+two copies never share mutable state for instruments, FX, or scripts. Branch
+order is part of the sound: changing it changes the meaning of the Weave
+sequence.
 
-## Captura y restauración
+## Capture and Restoration
 
-La captura de VST3 se solicita al hilo propietario del componente/controlador
-con el procesador parado. `getState` del componente y del controlador se guardan
-por separado; en la restauración se cargan antes de activar el procesador y se
-sincroniza el controlador. Una operación no consulta un `IComponent` mientras
-el callback lo procesa. Un plugin que no implemente el estado requerido debe
-declararlo y bloquear el preset completo, sin reemplazarlo por otro instrumento.
+VST3 state capture is requested on the component/controller owner thread while
+the processor is stopped. Component and controller `getState` blobs are saved
+separately; during restoration they are loaded before activating the processor,
+and the controller is synchronized. An operation never queries an `IComponent`
+while the callback is processing it. A plugin that does not implement the
+required state must declare it and block the entire preset, without substituting
+another instrument.
 
-La carga verifica versión, tamaño, referencias, plugins, recursos y topología;
-prepara cada instancia fuera del callback; asigna IDs; y valida un candidato
-completo antes de sustituir el grupo. Si algo falla, informa el recurso o tipo
-que falta y conserva el grupo actual. Guardar escribe un temporal en el mismo
-directorio y publica el archivo completo mediante rename atómico.
+Loading checks version, size, references, plugins, resources, and topology;
+prepares each instance outside the callback; assigns IDs; and validates a
+complete candidate before replacing the group. If anything fails, it reports the
+missing resource or type and keeps the current group. Saving writes a temporary
+file in the same directory and publishes the complete file via atomic rename.
 
-## Estado actual
+## Current Status
 
-El formato es un contrato para el siguiente incremento. `ProjectDoc` ya guarda
-modo, secuencia y estructura musical de un Hilo, pero la interfaz todavía no
-guarda presets ni sesiones completas. El host VST3 todavía no expone captura y
-restauración de estado; sus recursos externos y las instancias Lua necesitan la
-ruta de preparación descrita arriba.
+This format is a contract for the next increment. `ProjectDoc` already stores a
+Thread's mode, sequence, and musical structure, but the UI does not yet save
+presets or full sessions. The VST3 host does not yet expose state capture and
+restoration; its external resources and Lua instances require the preparation
+path described above.

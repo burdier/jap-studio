@@ -1,193 +1,197 @@
-# Host VST3: instrumentos y efectos
+# VST3 Host: Instruments and Effects
 
-Inicia Hay desde el acceso del escritorio o `bash scripts/run.sh`. En una pista MIDI,
-abre `[+]` → Instrumentos, busca **Pianoteq** y pulsa Enter. La carga ocurre en background;
-la pista se asigna solo después de preparar el plugin y abrir la salida correctamente.
-Hay abre el **editor original** en una ventana separada. La fila del instrumento
-en Track FX permite reabrirlo. Cerrar la ventana conserva la instancia y su audio.
-En Wayland, Hay usa el backend nativo y los editores VST3 de tipo X11 como Vital
-usan XWayland.
-Activa el teclado MIDI con **M** en Hay antes de tocar. Las teclas musicales siguen
-llegando a Hay cuando el editor VST3 tiene el foco. Con el teclado MIDI desactivado
-puedes escribir en los campos del plugin. Espacio controla el transporte.
+Launch Hay from the desktop shortcut or `bash scripts/run.sh`. On a MIDI track, open
+`[+]` → Instruments, search for **Pianoteq**, and press Enter. Loading runs in the
+background; the track is assigned only after the plugin is prepared and output opens
+cleanly. Hay opens the **native plugin editor** in a separate window. The instrument row
+in Track FX lets you reopen it. Closing the window preserves the instance and its audio.
+On Wayland, Hay uses the native backend, while X11-based VST3 editors such as Vital run
+via XWayland.
+Enable the MIDI keyboard with **M** in Hay before playing. Musical keys continue to reach
+Hay even while the VST3 editor has focus. With the MIDI keyboard off, you can type into
+the plugin's text fields. Space controls the transport.
 
-Acciones: `instrument.vst3.load 'ruta/Plugin.vst3'` (formulario de ruta desde catálogo),
-`instrument.vst3.remove`, `instrument.vst3.editor` y `instrument.vst3.editor.close`. Cada pista MIDI
-puede conservar un VST3 distinto. Seleccionar una pista cambia el editor y el destino
-MIDI; retirar el instrumento de una pista conserva las demás instancias. Play
-procesa los VST3 cargados en el mismo transporte y salida que WAV y los demás
-instrumentos MIDI, con el sonido ya editado en cada instrumento. Stop devuelve cada
-VST3 a su audición en vivo.
+Actions: `instrument.vst3.load 'path/Plugin.vst3'` (path form from the catalog),
+`instrument.vst3.remove`, `instrument.vst3.editor`, and `instrument.vst3.editor.close`.
+Each MIDI track can hold a distinct VST3. Selecting a track switches the active editor and
+MIDI destination; removing one track's instrument preserves all other instances. Play
+processes loaded VST3s on the same transport and output as WAV clips and other MIDI
+instruments, using each instrument's edited sound. Stop returns each VST3 to live
+audition.
 
-Lua puede solicitar cargas y configurar las opciones admitidas por el host mediante
-`vst3.script` y handles de pista/FX. [Contrato y ejemplos](VST3_LUA.md).
+Lua can request plugin loads and configure host-supported options via `vst3.script` and
+track/FX handles. [Contract and examples](VST3_LUA.md).
 
-Para comprobar la separación, carga el mismo instrumento en dos pistas MIDI,
-selecciona cada una y modifica un parámetro distinto en su editor. Toca una nota
-en la primera, cambia de pista antes de soltarla y verifica que la liberación
-llega a la primera. Quita la segunda instancia y comprueba que la primera aún
-suena. Esta comprobación requiere plugins y una salida de audio reales.
+To verify instance isolation, load the same instrument on two MIDI tracks, select each
+one, and tweak a different parameter in its editor. Play a note on the first track,
+switch tracks before releasing it, and verify the note-off reaches the first track. Remove
+the second instance and confirm the first still plays. This check requires real plugins
+and an audio output device.
 
-Para comprobar Play común, coloca clips MIDI en ambas pistas VST3 y un WAV en una
-tercera. Pulsa Play, cambia un control en cada editor y prueba mute/solo, seek y
-loop; todo debe seguir el mismo cursor. El probe sin salida física ejercita el
-cambio de ruta del procesador con `cargo run --example vst3_probe --
-"$HOME/.vst3/yabridge/VST3/Pianoteq 9.vst3" --shared` desde `gpui-dev`.
-La prueba opcional `two_real_vst_instruments_share_one_mix_with_wav` requiere
-`HAY_VST3_TEST_BUNDLE` y procesa dos instancias reales más un WAV sin abrir CPAL.
+To verify shared Play, place MIDI clips on both VST3 tracks and a WAV on a third track.
+Press Play, tweak a control in each editor, and test mute/solo, seek, and loop; all tracks
+must follow the same playhead. The headless probe exercises the processor routing switch
+with `cargo run --example vst3_probe -- "$HOME/.vst3/yabridge/VST3/Pianoteq 9.vst3" --shared`
+inside `gpui-dev`. The optional test `two_real_vst_instruments_share_one_mix_with_wav`
+requires `HAY_VST3_TEST_BUNDLE` and processes two real instances plus a WAV without
+opening CPAL.
 
-## Efectos VST3 y Cathar Restore
+## VST3 Effects and Cathar Restore
 
-`[+]` descubre clases de instrumentos y efectos mediante `IPluginFactory2`, sin una
-lista de nombres permitidos. Los efectos aparecen como Componentes. Cada bundle se
-consulta en un proceso `--vst3-inspect` separado con timeout de 30 segundos; fallos
-se registran en consola, sin cargar la fábrica en el proceso de UI durante el escaneo.
-El catálogo sigue enumerando metadatos/archivos: no instancia procesadores.
+`[+]` discovers instrument and effect classes through `IPluginFactory2`, with no
+allowlist of plugin names. Effects appear under Components. Each bundle is queried in a
+separate `--vst3-inspect` process with a 30-second timeout; failures are logged to the
+console without loading the plugin factory into the UI process during scanning. The
+catalog continues to enumerate metadata/files and never instantiates processors.
 
-Selecciona una pista, abre `[+]` y elige **Cathar Restore**. Se inserta en el contexto
-actual del árbol FX, abre su interfaz original y procesa el audio de esa pista.
-Doble clic/Enter abre de nuevo el editor; B y el menú permiten bypass; Delete elimina.
-Serie y paralelo conservan su orden y topología. No hay controles específicos de Cathar.
+Select a track, open `[+]`, and pick **Cathar Restore**. It inserts at the current FX tree
+context, opens its native UI, and processes that track's audio. Double-click/Enter reopens
+the editor; B and the context menu toggle bypass; Delete removes it. Series and parallel
+containers keep their order and topology. There are no Cathar-specific controls.
 
-Acciones: `fx.vst3.load 'ruta/Plugin.vst3'` y `fx.vst3.editor`. La primera también tiene
-formulario de ruta en el catálogo. En bundles con varios efectos, la acción por ruta
-elige el primero; el catálogo permite elegir cada clase por su ID. Windows requiere
-el wrapper Linux de yabridge; pasar directamente una DLL muestra esa indicación.
+Actions: `fx.vst3.load 'path/Plugin.vst3'` and `fx.vst3.editor`. The former also has a
+path form in the catalog. For bundles containing multiple effects, the path action picks
+the first one; the catalog lets you choose each class by its ID. Windows plugins require
+the Linux yabridge wrapper; passing a `.dll` directly displays that guidance.
 
-Se copió el archivo del usuario al directorio VST3 del prefijo `.wine-vst` ya registrado
-y se sincronizó yabridge. Bundle disponible: `~/.vst3/yabridge/Cathar Restore.vst3`.
-No se añadieron crates ni se instaló otra biblioteca de hosting.
+The user's plugin file was copied into the VST3 directory of the already registered
+`.wine-vst` prefix and synced with yabridge. Available bundle:
+`~/.vst3/yabridge/Cathar Restore.vst3`. No crates were added and no external hosting
+library was installed.
 
-`audio/effects` prepara un plan inmutable de Utility/serie/paralelo/VST3 fuera del
-callback, conservando instancias por FxId al renombrar, mover y cambiar bypass. RCU
-publica el plan y retira el anterior en el escritor; el lector no toma mutexes ni
-reserva/destruye planes. Cada instancia protege su procesador mediante CAS sin espera
-ante uso concurrente accidental (silencia y marca fallo). El editor conserva su hilo
-propietario y publica parámetros por la cola SPSC existente. La entrada y salida
-principal de efectos son estéreo f32; buffers auxiliares desactivados. Los streams de
-archivos, piano, sampler y VST reciben la ruta antes de volumen/pan/Utility master.
-En Play compartido, los FX VST3 reciben posición absoluta en samples y negras, BPM,
-compás y loop mediante `ProcessContext`; seek y loop se reflejan por bloque. Solo se
-marcan los campos disponibles. La audición live todavía no entrega tiempo musical.
-Contrato de flags: [Steinberg ProcessContext](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/structSteinberg_1_1Vst_1_1ProcessContext.html).
+`audio/effects` prepares an immutable Utility/series/parallel/VST3 plan off the callback,
+preserving instances by `FxId` across renames, moves, and bypass toggles. RCU publishes
+the new plan and retires the old one on the writer; the reader takes no mutexes and
+neither allocates nor drops plans. Each instance guards its processor with a wait-free CAS
+against accidental concurrent use (silencing output and flagging a fault). The editor
+keeps its owning thread and publishes parameter edits over the existing SPSC queue. Main
+effect input and output are stereo `f32`; auxiliary buses are deactivated. File, piano,
+sampler, and VST streams run through the chain before track volume/pan/master Utility.
+During shared Play, VST3 effects receive absolute sample and quarter-note position, BPM,
+time signature, and loop state via `ProcessContext`; seek and loop are reflected per
+block. Only available flags are set. Live audition does not provide musical time yet.
+Flag contract: [Steinberg ProcessContext](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/structSteinberg_1_1Vst_1_1ProcessContext.html).
 
-Límites de este incremento: no buses VST3 de grupo ni FX en la audición del patrón de
-percusión provisional, compensación de latencia, sidechains, automatización Lua de
-parámetros internos, ni persistencia del estado binario del plugin. Duplicar un nodo VST3 no
-clona todavía la instancia: la validación rechaza la operación; se puede insertar una
-segunda instancia desde el catálogo. Duplicar/importar una pista con IDs sin instancias
-deja su cadena sin audio hasta recargar los plugins; nunca simula su procesamiento.
-Cambiar sample rate requiere recargar los efectos (una ruta incompatible silencia).
-La exportación se rechaza explícitamente si el proyecto contiene efectos VST3 para
-no producir un archivo sin ellos. Los plugins nativos cargados todavía no están aislados
-ante crashes; el aislamiento descrito arriba solo corresponde al escaneo.
+Limits of this increment: no group VST3 buses or FX on the provisional drum pattern
+audition, no latency compensation, no sidechains, no Lua automation of internal
+parameters, and no persistence of binary plugin state. Duplicating a VST3 node does not
+clone the instance yet: validation rejects the operation; a second instance can be
+inserted from the catalog. Duplicating or importing a track with IDs that lack instances
+leaves its chain silent until the plugins are reloaded; processing is never faked.
+Changing the sample rate requires reloading effects (an incompatible route outputs
+silence). Export is explicitly rejected if the project contains VST3 effects so it never
+produces a file missing them. Loaded native plugins are not crash-isolated yet; the
+process isolation described above applies only to scanning.
 
-Verificación manual: Cathar declara clase `436174686172526573746F7265303031`, tipo efecto.
-Procesó una senoide estéreo en memoria: pico **0.105957**, todas las muestras finitas,
-`failed=false`. `--editor` notificó apertura del editor original y terminó con código 0.
-La acción `fx.vst3.load` también insertó Cathar en Track FX dentro de Hay y abrió
-`Cathar Restore — Hay`; la captura mostró los controles originales. No equivale a
-una escucha física ni a una comprobación de todos sus controles.
+Manual verification: Cathar declares class `436174686172526573746F7265303031`, type
+effect. It processed an in-memory stereo sine wave: peak **0.105957**, all samples finite,
+`failed=false`. `--editor` reported opening the native editor and exited with code 0.
+The `fx.vst3.load` action also inserted Cathar into Track FX inside Hay and opened
+`Cathar Restore — Hay`; a screenshot showed its native controls. This does not substitute
+for listening on speakers or exercising every control.
 
-## Diagnóstico de StandardCLIP
+## StandardCLIP Diagnostics
 
-StandardCLIP en `~/.vst3/yabridge/SIR Audio Tools/StandardCLIP.vst3` se carga como
-efecto mediante Wine. Con Wine Staging 11.20 y yabridge 5.1.1, el editor dibujaba
-los controles y los clics quedaban fuera de sus posiciones al mover la ventana.
-Con la compilación de yabridge `5.1.1-72-g7529c2d6`, Gain y Ceiling respondieron en
-dos posiciones distintas en XWayland. El log confirmó cambios de parámetros
-recibidos por el host con el mismo binario de Jap Studio.
-[Registro de cambios de yabridge](https://github.com/robbert-vdh/yabridge/blob/master/CHANGELOG.md#unreleased)
+StandardCLIP at `~/.vst3/yabridge/SIR Audio Tools/StandardCLIP.vst3` loads as an effect
+through Wine. With Wine Staging 11.20 and yabridge 5.1.1, the editor rendered its controls
+but clicks landed offset after moving the window. With yabridge build
+`5.1.1-72-g7529c2d6`, Gain and Ceiling responded accurately at two different positions
+under XWayland. Logs confirmed parameter changes reaching the host with the same Jap
+Studio binary.
+[yabridge changelog](https://github.com/robbert-vdh/yabridge/blob/master/CHANGELOG.md#unreleased)
 
-Jap Studio solicita foco X11 tras recibir `MapNotify`, cuando el gestor ya mostró la ventana.
+Jap Studio requests X11 focus after receiving `MapNotify`, once the window manager has
+mapped the window.
 
-## Implementación
+## Implementation
 
-- Binding `vst3 =0.3.0`, MIT/Apache-2.0; no se incluye el código de yabridge.
-- `audio/vst3`: módulo/fábrica COM, componente/controlador, buses y lifecycle VST3.
-  El módulo permanece cargado hasta liberar todas las interfaces. No carga en el callback.
-- Buffers de buses, eventos y parámetros preparados de antemano. Render f32 en segmentos
-  de hasta 512 frames; el scheduler existente divide en las posiciones de los eventos.
-- Note-on/off, velocity de liberación, CC, sustain, pitch bend y presión de canal vía
-  `IMidiMapping`. No se traduce pan por nota a pan de canal. Panic libera las notas conocidas.
-- Salida principal estéreo; entrada principal activada para efectos, auxiliares desactivadas, con buffers
-  válidos y silenciosos para la topología declarada. Errores de process/samples no finitos
-  silencian la salida y se notifican a la UI.
-- `instruments/vst` conserva la ejecución sin GPUI. `ui/vst` coordina carga, asignación,
-  comandos y MIDI. El catálogo continúa indexando metadatos, sin instanciar plugins.
-- `audio/vst3/editor`: propietario de componente/controlador y ventana en un hilo
-  separado; `IPlugView`, `IPlugFrame` e `IRunLoop` estándares, sin controles específicos
-  de Pianoteq. El editor envía cambios por `IComponentHandler` y una cola SPSC al
-  procesador. No hay acceso a GPUI ni bloqueos de UI en el callback. Las acciones
-  Lua de carga y configuración del host usan el controlador compartido; los
-  parámetros internos del plugin siguen fuera del contrato Lua.
-## Pitch por nota
+- `vst3 =0.3.0` bindings (MIT/Apache-2.0); no yabridge code is bundled.
+- `audio/vst3`: COM module/factory, component/controller, buses, and VST3 lifecycle.
+  The module stays loaded until all interfaces are released. No loading in the callback.
+- Bus, event, and parameter buffers are preallocated. `f32` rendering runs in slices up
+  to 512 frames; the existing scheduler splits blocks at event boundaries.
+- Note-on/off, release velocity, CC, sustain, pitch bend, and channel pressure via
+  `IMidiMapping`. Per-note pan is not translated into channel pan. Panic releases known
+  notes.
+- Stereo main output; main input enabled for effects, auxiliary buses disabled, with valid
+  silent buffers matching the declared topology. Process errors or non-finite samples mute
+  output and notify the UI.
+- `instruments/vst` owns runtime execution without GPUI. `ui/vst` coordinates loading,
+  assignment, commands, and MIDI. The catalog continues indexing metadata without
+  instantiating plugins.
+- `audio/vst3/editor`: owns the component/controller and window on a dedicated thread;
+  standard `IPlugView`, `IPlugFrame`, and `IRunLoop`, with no Pianoteq-specific controls.
+  The editor sends edits through `IComponentHandler` and an SPSC queue to the processor.
+  No GPUI access or UI locks in the callback. Lua actions for host loading and
+  configuration use the shared controller; internal plugin parameters remain outside the
+  Lua contract.
 
-En el piano roll, activa **Pitch MPE**, selecciona una nota y arrastra su curva.
-Shift ajusta en cents, el doble clic retira un punto y Alt+clic reinicia la curva.
-Hay guarda la curva junto con la nota y usa canales MPE independientes para cada
-nota con pitch en un VST3 que mapea pitch bend por canal. En Vital, activa
-**Advanced → MPE Enabled** para usar el rango de ±48 semitonos. Cada instancia
-dispone de hasta 15 canales de expresión simultáneos. Los canales usados por clips
-MIDI convencionales de esa instancia quedan reservados para sus mensajes.
+## Per-Note Pitch
 
-## Wine para plugins de Windows
+In the piano roll, enable **Pitch MPE**, select a note, and drag its pitch curve.
+Shift adjusts in cents, double-click removes a point, and Alt+click resets the curve.
+Hay stores the curve alongside the note and assigns independent MPE channels to each
+pitched note on VST3 instruments that map per-channel pitch bend. In Vital, enable
+**Advanced → MPE Enabled** to use the ±48 semitone range. Each instance has up to 15
+simultaneous expression channels. Channels used by standard MIDI clips on that instance
+remain reserved for their messages.
 
-- En gpui-dev sin Wine, `scripts/run.sh` configura `WINELOADER=scripts/wine-host.sh`.
-  El arranque del binario también prepara un lanzador en caché antes de crear hilos;
-  funciona desde cargo y con lanzamiento directo. Reconoce el enlace absoluto del
-  Wine del host aunque su destino no exista dentro del contenedor.
-  Delega al Wine del host mediante distrobox-host-exec y conserva el prefijo elegido por
-  yabridge. Como los procesos tienen namespaces de PID distintos, desactiva el watchdog
-  de yabridge en ese caso. No cambia el Wine ni el bridge instalados.
+## Wine for Windows Plugins
 
-## Alcance actual
+- Inside `gpui-dev` without Wine, `scripts/run.sh` sets `WINELOADER=scripts/wine-host.sh`.
+  Binary startup also stages a cached launcher before spawning threads, so it works both
+  under cargo and when launched directly. It recognizes the host's absolute Wine symlink
+  even when its target does not exist inside the container. It delegates to the host's
+  Wine via `distrobox-host-exec` and preserves the prefix chosen by yabridge. Because
+  processes live in separate PID namespaces, it disables yabridge's watchdog in that case.
+  Neither the installed Wine nor the bridge is modified.
 
-No hay guardado/restauración de presets o estado VST3,
-automatización de parámetros, compensación de latencia ni buses auxiliares. El instrumento
-es una etapa previa a la cadena de efectos de la pista.
-No se guardan la ruta del bundle ni el estado del instrumento en el proyecto: hay que
-volver a cargarlo en cada sesión. La exportación que incluye MIDI de la pista VST3 se
-rechaza explícitamente, para evitar sustituirlo por SoundFont. Cambiar la interfaz de
-audio recarga las instancias en serie con la nueva frecuencia (se pierde su estado no persistido).
-La audición VST3 usa un stream por instancia; Play silencia esos streams y usa el
-motor común. El tail se acota entre 2 y 10 segundos; todavía no hay compensación
-de latencia ni buses auxiliares.
-Los plugins nativos se ejecutan dentro del proceso; este host no aísla crashes nativos.
-Espacio con foco en la ventana externa solicita Play/Stop al transporte común de Hay.
-El resto del teclado depende del editor; no se ha implementado el retorno de otras
-teclas sin consumir a Hay. La interacción de Espacio con un plugin real sigue
-pendiente de comprobación manual.
+## Current Scope
 
-## Verificación realizada
+There is no saving/restoring of VST3 presets or state, parameter automation, latency
+compensation, or auxiliary buses. The instrument sits before the track's effect chain.
+Neither bundle path nor instrument state is saved in the project: instruments must be
+reloaded each session. Exports including MIDI from a VST3 track are explicitly rejected to
+avoid silently falling back to SoundFont. Switching audio interfaces reloads instances
+serially at the new sample rate (unsaved plugin state is lost).
+VST3 live audition uses one stream per instance; Play silences those streams and uses the
+shared engine. Tail duration is clamped between 2 and 10 seconds; latency compensation and
+auxiliary buses are not implemented yet.
+Native plugins run in-process; this host does not isolate native crashes.
+Pressing Space while the external editor window is focused toggles Play/Stop on Hay's
+shared transport. All other keyboard handling depends on the editor; forwarding unconsumed
+keys back to Hay is not implemented yet. Spacebar interaction with a real plugin still
+needs manual verification.
 
-Pianoteq 9 se copió desde `~/Games/piano/drive_c/Pianoteq 9` a
+## Verification Performed
+
+Pianoteq 9 was copied from `~/Games/piano/drive_c/Pianoteq 9` to
 `~/.local/share/Steam/steamapps/compatdata/standardclip_test/pfx/drive_c/Pianoteq 9`,
-el mismo prefijo que StandardCLIP. Se actualizó el directorio registrado en
-yabridgectl y se sincronizó; el wrapper conserva `~/.vst3/yabridge/VST3/Pianoteq 9.vst3`.
-El original se conserva como respaldo. El probe confirmó el prefijo nuevo y audio
-con pico `0.341817`, sin error. El editor abre, pero la captura todavía muestra
-zonas negras/grises y controles parcialmente dibujados; trasladar el prefijo no
-ha resuelto esos defectos gráficos. La prueba con editor agotó el límite de 95 s
-sin terminar el proceso; su cierre limpio sigue pendiente, aunque el probe sin
-editor terminó correctamente.
+the same prefix used by StandardCLIP. The registered directory in `yabridgectl` was
+updated and synced; the wrapper remains at `~/.vst3/yabridge/VST3/Pianoteq 9.vst3`.
+The original copy is kept as backup. The probe confirmed the new prefix and audio output
+with peak `0.341817` and no errors. The editor opens, though screenshots still show
+black/gray regions and partially rendered controls; moving the prefix did not resolve
+those graphical defects. The editor probe hit the 95 s timeout without exiting; clean
+editor teardown remains pending, whereas the headless probe exited cleanly.
 
-`cargo check --all-targets --locked`, sin ejecutar la suite de tests.
-`vst3_probe` cargó el Pianoteq 9 del usuario mediante yabridge 5.1.1 y Wine Staging 11.20,
-tanto desde el host como desde gpui-dev. Renderizó note-on/off en memoria, sin salida
-física: pico **0.341817**, sin error de procesamiento. Esto verifica carga y síntesis;
-La ventana de Hay también mostró Pianoteq 9 asignado a una pista y su fila en Track FX,
-con carga exitosa en el log. También se abrió el editor original de Pianoteq con
-WINELOADER inicialmente ausente. La interfaz dibuja parcialmente: faltan textos y se
-observa un diálogo blanco. Inicialmente, `fc-match "Bitstream Vera Sans"` devolvía Noto
-Sans; faltaba la familia que JUCE solicita bajo Wine. [Reporte del mismo problema y
-solución con fuentes](https://github.com/giang17/wine/issues/13). Con autorización del
-usuario se instalaron las diez variantes de Bitstream Vera 1.10 y su licencia en
-`~/.local/share/fonts/bitstream-vera`, verificando el SHA-256 publicado por GNOME.
-Tras actualizar fontconfig, el host resuelve la familia a `Vera.ttf`. Wine no fue
-modificado; queda comprobar el dibujo al volver a cargar el plugin. No se verificaron todos los controles, cierre/reapertura limpios,
-entrada MIDI física ni escucha por altavoces. El diagnóstico con editor agotó su
-límite de 180 segundos durante el cierre; el cierre del plugin se mantiene fuera de GPUI.
+`cargo check --all-targets --locked` passed (test suite not run).
+`vst3_probe` loaded the user's Pianoteq 9 via yabridge 5.1.1 and Wine Staging 11.20, both
+on the host and inside `gpui-dev`. It rendered note-on/off in memory with no physical
+output: peak **0.341817**, no processing errors. This verifies loading and synthesis.
+Hay's window also showed Pianoteq 9 assigned to a track along with its Track FX row,
+with a successful load in the log. Pianoteq's native editor also opened even with
+`WINELOADER` initially unset. The UI rendered partially: text labels were missing and a
+blank white dialog appeared. Initially, `fc-match "Bitstream Vera Sans"` resolved to Noto
+Sans—the font family JUCE requests under Wine was missing. [Report of the same issue and
+font fix](https://github.com/giang17/wine/issues/13). With the user's authorization, all
+ten variants of Bitstream Vera 1.10 and its license were installed to
+`~/.local/share/fonts/bitstream-vera`, verifying the GNOME-published SHA-256. After
+refreshing fontconfig, the host resolves the family to `Vera.ttf`. Wine was not modified;
+verifying rendering on plugin reload remains pending. Full control testing, clean
+close/reopen, physical MIDI input, and speaker playback were not verified. The editor
+diagnostic hit its 180-second timeout during shutdown; plugin teardown remains outside
+GPUI.
 
 ```bash
 distrobox enter gpui-dev -- cargo build --example vst3_probe --locked

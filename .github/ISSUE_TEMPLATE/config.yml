@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Guía para contribuir y presupuestos por capa
+  - name: Contributing Guide and Per-Layer Budgets
     url: https://github.com/burdier/jap-studio/blob/main/CONTRIBUTING.md
-    about: Lee por dónde empezar, cómo se divide el código por capa y cómo verificar cambios.
+    about: Learn where to start, how code is structured by layer, and how to verify changes.

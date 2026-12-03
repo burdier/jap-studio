@@ -1,103 +1,103 @@
-# Hilos: identidad y contrato de ramas (PR-07, ruta fija)
+# Threads (Hilos): Identity and Branch Contract (PR-07, Fixed Route)
 
-Un **Hilo** es un contenedor musical de una pista. Recibe eventos MIDI, los envía a
-ramas con instrumento y suma audio de las ramas en el transporte existente. No es
-un hilo del sistema operativo ni una instancia de plugin. La primera ejecución
-puede recorrer las ramas de forma secuencial en el mismo callback de audio.
+A **Thread** (Hilo) is a musical container for a track. It receives MIDI events,
+sends them to instrument branches, and sums audio from the branches on the
+existing transport. It is neither an OS thread nor a plugin instance. The
+initial implementation may traverse branches sequentially within the same audio
+callback.
 
-## Identidades
+## Identities
 
-| Identidad | Qué representa | Regla |
+| Identity | What it represents | Rule |
 |---|---|---|
-| `TrackId` | Pista contenedora o pista hija usada como rama | Estable al reordenar; una rama pertenece a un solo contenedor |
-| `InstrumentId` | Instancia concreta de instrumento | No se comparte entre ramas; dos copias de un plugin tienen IDs y estado distintos |
-| `FxId` | Nodo de la cadena FX de una rama | Conserva la semántica de serie/paralelo y el estado de bypass existente |
-| `NoteId` | Nota de un clip MIDI | Su NoteOn y NoteOff conservan la misma rama, incluso tras otras notas |
-| Puerto | Entrada o salida tipada de una ruta | Su identidad pertenece al plan del Hilo; no sustituye los IDs anteriores |
+| `TrackId` | Container track or child track used as a branch | Stable across reordering; a branch belongs to a single container |
+| `InstrumentId` | Concrete instrument instance | Never shared across branches; two copies of a plugin have distinct IDs and state |
+| `FxId` | Node in a branch's FX chain | Preserves existing series/parallel semantics and bypass state |
+| `NoteId` | Note in a MIDI clip | Its NoteOn and NoteOff stay on the same branch, even after other notes |
+| Port | Typed input or output of a route | Its identity belongs to the Thread's plan; it does not replace the IDs above |
 
-El tipo o clase de plugin describe **qué cargar**; `InstrumentId` identifica
-**cuál instancia suena**. El nombre visible de una rama puede cambiar sin alterar
-ninguna conexión. Duplicar una rama exige un instrumento nuevo antes de publicar
-el plan; copiar un `InstrumentId` produciría dos dueños de la misma voz.
+A plugin type or class describes **what to load**; `InstrumentId` identifies
+**which instance sounds**. A branch's display name can change without altering
+any connection. Duplicating a branch requires a new instrument before publishing
+the plan; copying an `InstrumentId` would produce two owners of the same voice.
 
-## Puertos y recorrido
+## Ports and Routing
 
-La ruta mínima admite dos dominios:
+The minimal route supports two domains:
 
-| Puerto | Dato | Conexiones válidas |
+| Port | Data | Valid connections |
 |---|---|---|
-| `Events` | Eventos MIDI con canal, nota y offset de frame | Entrada del Hilo → entrada de instrumento |
-| `Audio` | Frames estéreo a la frecuencia de la salida | Salida de instrumento o audio de clip → FX de rama → sumador |
+| `Events` | MIDI events with channel, note, and frame offset | Thread input → instrument input |
+| `Audio` | Stereo frames at the output sample rate | Instrument output or clip audio → branch FX → summer |
 
-Una rama **de instrumento** convierte `Events` en `Audio`. Una rama **de audio**
-recibe `Audio` y no consume notas. Los FX existentes reciben y devuelven `Audio`;
-sus contenedores serie/paralelo conservan el orden y la suma actuales. Un cable
-`Audio → Events`, un ciclo o una referencia a un ID inexistente invalida el plan.
-La validación y preparación completa ocurren fuera del callback. Si fallan, se
-conserva el último plan válido y se informa el error sin publicar media ruta.
+An **instrument branch** converts `Events` into `Audio`. An **audio branch**
+receives `Audio` and does not consume notes. Existing FX receive and return
+`Audio`; their series/parallel containers preserve current ordering and summing.
+An `Audio → Events` wire, a cycle, or a reference to a nonexistent ID
+invalidates the plan. Full validation and preparation happen outside the
+callback. If they fail, the last valid plan is kept and the error is reported
+without publishing a partial route.
 
-El plan preparado fija el orden, recursos y buffers de cada rama. El callback
-solo procesa los eventos del bloque, ejecuta las ramas en ese orden y suma sus
-salidas. No abre plugins, decodifica archivos, crea buffers ni llama a
-temporizadores GPUI. Todas las ramas leen el mismo frame absoluto, BPM, compás y
-loop del transporte. **Hilo no promete ejecución multinúcleo.**
+The prepared plan fixes the order, resources, and buffers for each branch. The
+callback only processes the block's events, executes branches in that order, and
+sums their outputs. It does not open plugins, decode files, allocate buffers, or
+call GPUI timers. All branches read the same absolute frame, BPM, time
+signature, and transport loop. **Thread does not promise multicore execution.**
 
-## Distribución de notas
+## Note Distribution
 
-`Layer` envía cada NoteOn a todas las ramas de instrumento habilitadas.
-`RoundRobin` envía cada NoteOn a la siguiente rama habilitada, en el orden
-visible de las ramas, y vuelve al inicio después de la última. Cada NoteOff
-regresa a la rama o ramas que recibieron ese NoteOn. El mapeo usa `NoteId` para
-clips; en MIDI físico, que no trae ese ID, se mantiene una pila por pitch para
-las pulsaciones repetidas. Los CC y controles globales se difunden a las ramas
-de instrumento; una rama de audio no recibe MIDI.
+`Layer` sends every NoteOn to all enabled instrument branches. `RoundRobin`
+sends each NoteOn to the next enabled branch in the visible branch order,
+wrapping back to the start after the last one. Each NoteOff returns to the
+branch or branches that received that NoteOn. The mapping uses `NoteId` for
+clips; for physical MIDI, which carries no such ID, a per-pitch stack is
+maintained for repeated keypresses. CCs and global controls are broadcast to
+instrument branches; an audio branch does not receive MIDI.
 
-Para este PR, round robin es una opción simple de entrada del Hilo. **Tejer**
-podrá añadir después reglas, patrones, probabilidades y estado musical más rico
-sin cambiar la propiedad de las notas ni el transporte.
+For this PR, round robin is a simple input option on the Thread. **Weave**
+(Tejer) can later add richer rules, patterns, probabilities, and musical state
+without changing note ownership or the transport.
 
-## Nivel, bypass y ciclo de vida
+## Level, Bypass, and Lifecycle
 
-Cada rama conserva nivel, pan, FX y mute propios. Cambiar el nivel de una rama
-no cambia el de sus hermanas. Silenciar una rama deja procesar su voz y sus
-colas con ganancia de salida cero; permite recuperarla sin reconstruirla.
-Al quitar una rama de los destinos MIDI en vivo se liberan solo sus notas. En
-este primer recorrido, una edición estructural detiene Play y libera todas las
-notas antes de publicar el nuevo plan; todavía no conserva las colas de sonido
-de una rama retirada. La validación ocurre antes de confirmar la edición y no
-se destruye un plugin ni se hace trabajo costoso en el callback.
+Each branch retains its own level, pan, FX, and mute. Changing a branch's level
+does not affect its siblings. Muting a branch keeps processing its voice and
+tails at zero output gain, allowing it to be unmuted without rebuilding.
+Removing a branch from live MIDI targets releases only its notes. In this first
+pass, any structural edit stops Play and releases all notes before publishing
+the new plan; it does not yet preserve sound tails from a removed branch.
+Validation occurs before committing the edit, and no plugin destruction or
+expensive work runs in the callback.
 
-La UI y Lua describen la misma composición por IDs. Ambas pasan por la misma
-validación antes de confirmar. Guardar un documento musical no implica guardar
-recursos externos ni estado de plugins hasta que esos contratos existan.
+The UI and Lua describe the same composition by IDs. Both go through the same
+validation before committing. Saving a musical document does not imply saving
+external resources or plugin state until those contracts exist.
 
-## Criterios de cierre de PR-07
+## PR-07 Closing Criteria
 
-- Dos instrumentos distintos suenan en capas en una pista contenedora y sus
-  niveles se pueden cambiar por separado.
-- Round robin alterna NoteOn y devuelve NoteOff a la rama original, también con
-  notas del mismo pitch repetidas.
-- Una ruta inválida deja intacto el plan activo. Desarmar una rama MIDI en vivo
-  no libera las notas de otra; editar la estructura detiene Play.
-- Lua y Track FX muestran y editan el mismo Hilo; las pruebas de audio no
-  requieren abrir un dispositivo físico.
+- Two distinct instruments play layered inside a container track, and their
+  levels can be adjusted independently.
+- Round robin alternates NoteOn and returns NoteOff to the original branch,
+  including for repeated notes of the same pitch.
+- An invalid route leaves the active plan intact. Disarming a live MIDI branch
+  does not release another branch's notes; structural edits stop Play.
+- Lua and Track FX display and edit the same Thread; audio tests do not require
+  opening a physical device.
 
-## Cierre del recorrido fijo
+## Fixed-Route Closure
 
-Los cuatro criterios anteriores están implementados. `musical::hilo` valida la
-ruta; `musical::arrangement_midi::hilo` conserva la rama del NoteOff;
-`audio::playback::mix` suma dos voces SoundFont con niveles independientes y
-WAV; `track.template.hilo` y Track FX editan el grupo por los mismos IDs. Las
-pruebas `fixed_route_has_typed_ports_and_rejects_invalid_branches`,
+All four criteria above are implemented. `musical::hilo` validates the route;
+`musical::arrangement_midi::hilo` preserves the branch for NoteOff;
+`audio::playback::mix` sums two SoundFont voices with independent levels plus
+WAV; `track.template.hilo` and Track FX edit the group via the same IDs. The
+tests `fixed_route_has_typed_ports_and_rejects_invalid_branches`,
 `round_robin_keeps_each_release_on_its_note_on_branch`,
-`layer_hilo_sums_two_soundfonts_and_wav_with_independent_branch_levels` y
-`round_robin_template_groups_existing_instruments` cubren esos contratos sin
-abrir un dispositivo físico.
+`layer_hilo_sums_two_soundfonts_and_wav_with_independent_branch_levels`, and
+`round_robin_template_groups_existing_instruments` cover these contracts without
+opening a physical device.
 
-El cierre de PR-07 corresponde a esta topología fija, que es la que se puede
-usar y escuchar. Las conexiones de puertos editables (PR-12), la creación de
-instancias desde Lua (PR-10) y la conservación de colas al retirar una rama
-(PR-09) requieren ampliaciones posteriores; no se presentan aquí como
-capacidades implementadas.
-El estado visible se registra en [`PROTOTYPE.md`](PROTOTYPE.md) y en
-[`index.html`](../index.html).
+PR-07 closure applies to this fixed topology, which is usable and audible.
+Editable port connections (PR-12), creating instances from Lua (PR-10), and
+preserving tails when removing a branch (PR-09) require follow-up increments;
+they are not presented here as implemented capabilities. Visible status is
+tracked in [`PROTOTYPE.md`](PROTOTYPE.md) and [`index.html`](../index.html).

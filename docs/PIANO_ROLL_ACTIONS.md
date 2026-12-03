@@ -1,147 +1,147 @@
-# Piano roll: acciones y estado real
+# Piano Roll: Actions and Current State
 
-Los botones, el catálogo `[+]`, el modo `:` y los iconos configurables comparten
-controladores. `catalog.rs` registra las acciones; `actions/piano_roll.rs` y
-`scripting/actions.rs` describen sus parámetros. Sin argumentos, los comandos que
-requieren datos abren el formulario existente; con argumentos, ejecutan la acción.
-Las preferencias visuales se conservan al cambiar de clip durante la sesión.
+Toolbar buttons, the `[+]` catalog, `:` command mode, and configurable icons share the
+same controllers. `catalog.rs` registers the actions; `actions/piano_roll.rs` and
+`scripting/actions.rs` describe their parameters. Without arguments, commands that need
+input open the existing form; with arguments, they execute directly.
+Visual preferences persist when switching clips during the session.
 
-## Barra del mock
+## Toolbar Controls
 
-| Control | Acción / comportamiento |
+| Control | Action / behavior |
 |---|---|
-| ◀ / ▶ | `midi.clip.previous` / `midi.clip.next`; orden por pista, posición e ID |
-| Selector de clip | `midi.clip.select`; menú con nombres y pistas. `midi.clip.select <ID>` selecciona directamente |
-| Len | `midi.clip.length <compases>`; longitud del patrón, admite fracciones. Rechaza finales que eliminarían notas; conserva IDs y recorte válido |
-| Ch | `midi.clip.channel <1–16>`; salida del clip en playback y exportación. Guardado en el documento Loro; documentos anteriores usan canal 1 |
-| Grid / más fina / más gruesa | `midi.grid <denominador>`, `midi.grid.finer`, `midi.grid.coarser`. Figuras 1/1–1/128; Alt+1/2 |
-| Swing | `midi.swing <0–100>`; formulario y transformación Lua |
-| Q | `midi.quantize [denominador] [strength]`; formulario con rejilla e intensidad |
-| H | `midi.humanize [cantidad]`; jitter de tiempo y velocity. Usa la cantidad actual si se omite |
-| Subdividir | `midi.subdivide [denominador]`; usa el paquete recargable `hay.midi.subdivide` si está registrado; exige selección explícita; genera segmentos con IDs y mute heredados |
-| Lua… | `midi.script <ruta>`; formulario para un script propio. `midi.script.accent` conserva el alias de Acentuar, migrado a `hay.midi.accent` |
-| V: figura | `midi.draw.length <denominador>`; menú de duración de inserción, independiente del snap |
-| Ghost | `midi.ghost`; muestra otros clips de la misma pista en su posición temporal |
-| Follow | `midi.follow`; sigue el playhead leído del motor cuando sale de la zona visible; suspende desplazamiento durante arrastre |
-| Loop | `midi.clip.loop`; repite la ventana audible del clip desde el callback por frames. Exportación MIDI conserva una pasada finita |
-| Edited • | Indicador calculado comparando con el clip al abrir el editor; NO significa guardado de proyecto |
-| Pointer (V), Draw, Erase, Paint, Mute | `midi.tool.pointer` (alias `.select`), `.draw`, `.erase`, `.paint`, `.mute`; Paint actúa al arrastrar, una vez por celda. Pointer: clic selecciona/mueve, doble clic crea o borra una nota |
-| Región / Borrar región | `midi.select.region` (alias `midi.tool.box`) / `midi.delete.region`; arrastrar un rectángulo selecciona notas que lo intersectan. Borrar región confirma al soltar; Esc cancela sin borrar |
-| Eliminar · Del | `midi.delete.selection` (alias `midi.delete`); Delete/Backspace elimina exclusivamente la selección. Vacía: no borra nada. Respeta bloqueo, conserva CC y limpia mute de notas borradas |
-| Seleccionar todo / despejar | `midi.select.all` / `midi.select.clear`; Ctrl+A / Ctrl+Shift+A, también con Vim desactivado |
-| Caja / lápiz / longitud | `midi.tool.box`, `.draw`, `.length` |
-| Copiar / cortar / pegar | `midi.copy`, `midi.cut`, `midi.paste`; Ctrl+C/X/V, selección completa con offsets y mute. Pegar rechaza una selección que no cabe sin aplicar cambios parciales |
-| Selección aditiva | Ctrl+clic conmuta una nota y Ctrl+arrastre en vacío suma una región |
-| Duplicar y deshacer | Ctrl+D repite la selección después de su última nota. Ctrl+Z y Ctrl+Shift+Z / Ctrl+Y usan el historial global Loro (`src/ui/history.rs`) compartido con todo el DAW (incluyendo ventanas separadas) |
-| Scale / Key | `midi.scale.mode major\|minor`, `midi.scale.root C\|C#\|Db…`; menús de escala y doce tónicas |
-| Velocity… | `midi.velocity <1–127>`; transforma selección o todas las notas si no hay selección |
-| Gate… | `midi.gate <0–100>`; porcentaje de duración, mínimo un tick |
-| Humanize − / + / rueda | `midi.humanize.amount <0–100>`; ajusta la cantidad que consume H |
-| Ghost / Erase / Escala asignados a iconos | Mismas acciones que sus botones. `[+]` permite vincular acciones MIDI o comandos con argumentos |
-| ⚙ | `midi.settings`; abre la configuración existente |
+| ◀ / ▶ | `midi.clip.previous` / `midi.clip.next`; ordered by track, position, and ID |
+| Clip selector | `midi.clip.select`; menu with clip names and tracks. `midi.clip.select <ID>` selects directly |
+| Len | `midi.clip.length <bars>`; pattern length, accepts fractions. Rejects end points that would delete notes; preserves IDs and valid trim |
+| Ch | `midi.clip.channel <1–16>`; clip MIDI output channel for playback and export. Saved in the Loro document; older documents default to channel 1 |
+| Grid / finer / coarser | `midi.grid <denominator>`, `midi.grid.finer`, `midi.grid.coarser`. Note values 1/1–1/128; Alt+1/2 |
+| Swing | `midi.swing <0–100>`; form and Lua transformation |
+| Q | `midi.quantize [denominator] [strength]`; form with grid and strength |
+| H | `midi.humanize [amount]`; timing and velocity jitter. Uses the current amount if omitted |
+| Subdivide | `midi.subdivide [denominator]`; uses the reloadable `hay.midi.subdivide` package if registered; requires an explicit selection; creates segments with inherited IDs and mute state |
+| Lua… | `midi.script <path>`; form for a custom script. `midi.script.accent` keeps the Accent alias, migrated to `hay.midi.accent` |
+| V: note value | `midi.draw.length <denominator>`; insert duration menu, independent of snap |
+| Ghost | `midi.ghost`; displays other clips on the same track at their timeline position |
+| Follow | `midi.follow`; follows the engine playhead when it leaves the visible area; suspends scrolling while dragging |
+| Loop | `midi.clip.loop`; repeats the clip's audible window from the frame-based callback. MIDI export keeps a finite single pass |
+| Edited • | Indicator computed by comparing against the clip when the editor opened; does NOT mean project save state |
+| Pointer (V), Draw, Erase, Paint, Mute | `midi.tool.pointer` (alias `.select`), `.draw`, `.erase`, `.paint`, `.mute`; Paint acts while dragging, once per cell. Pointer: click selects/moves, double-click creates or deletes a note |
+| Region / Delete Region | `midi.select.region` (alias `midi.tool.box`) / `midi.delete.region`; dragging a rectangle selects intersecting notes. Delete Region confirms on release; Esc cancels without deleting |
+| Delete · Del | `midi.delete.selection` (alias `midi.delete`); Delete/Backspace removes only the selection. Empty selection deletes nothing. Respects lock, preserves CC, and cleans up mute state of deleted notes |
+| Select All / Clear | `midi.select.all` / `midi.select.clear`; Ctrl+A / Ctrl+Shift+A, even with Vim mode off |
+| Box / Pencil / Length | `midi.tool.box`, `.draw`, `.length` |
+| Copy / Cut / Paste | `midi.copy`, `midi.cut`, `midi.paste`; Ctrl+C/X/V, full selection with offsets and mute state. Paste rejects a selection that does not fit without applying partial changes |
+| Additive selection | Ctrl+click toggles a note and Ctrl+drag on empty space adds a region |
+| Duplicate and undo | Ctrl+D repeats the selection after its last note. Ctrl+Z and Ctrl+Shift+Z / Ctrl+Y use the global Loro history (`src/ui/history.rs`) shared across the entire DAW (including detached windows) |
+| Scale / Key | `midi.scale.mode major\|minor`, `midi.scale.root C\|C#\|Db…`; scale and 12-root menus |
+| Velocity… | `midi.velocity <1–127>`; transforms the selection, or all notes if nothing is selected |
+| Gate… | `midi.gate <0–100>`; duration percentage, minimum one tick |
+| Humanize − / + / wheel | `midi.humanize.amount <0–100>`; adjusts the amount consumed by H |
+| Ghost / Erase / Scale assigned to icons | Same actions as their toolbar buttons. `[+]` lets you bind MIDI actions or commands with arguments |
+| ⚙ | `midi.settings`; opens the existing settings dialog |
 
-Los menús reutilizan `components/context_menu`; Color reutiliza `color_picker`.
-Los botones configurables respetan la barra elegida y ejecutan su comando real.
-La ventana separada presenta también formularios, selector de iconos y configuración.
+Menus reuse `components/context_menu`; Color reuses `color_picker`.
+Configurable buttons respect the chosen toolbar and execute their real command.
+The detached window also hosts forms, the icon picker, and settings.
 
-Pointer inserta con la duración **Grid** actual, ajustando el inicio a esa rejilla y
-recortando solo si alcanza el final del clip. Draw/Paint conservan su duración **V: figura**.
-Un clic sin arrastre no cuantiza notas existentes. El suavizado al mover/redimensionar
-y acomodarse a la rejilla afecta solo la vista; los datos se confirman inmediatamente
-al soltar. Estas acciones Rust están disponibles en `[+]`, iconos y comandos `:`.
+Pointer inserts notes with the current **Grid** duration, snapping the start to that grid
+and trimming only if it hits the end of the clip. Draw/Paint preserve their **V: note value**
+duration. Clicking without dragging does not quantize existing notes. Visual smoothing when
+moving/resizing and settling onto the grid affects only the view; data commits immediately
+on release. These Rust actions are available in `[+]`, toolbar icons, and `:` commands.
 
-Al mover notas hacia una vecina del mismo tono, o alargar el borde derecho contra ella,
-el empuje Lua recorta la vecina desde el lado del contacto. Funciona a izquierda y derecha,
-con mínimo de un tick y sin borrar notas: al agotarse ese espacio el avance se limita.
-Los grupos seleccionados conservan sus distancias y los solapamientos previos quedan
-intactos. Mientras arrastras, retroceder recupera la longitud original; Esc cancela y
-soltar confirma con snap. La nota y sus vecinas comparten suavizado visual. El borde
-fino y la sombra no cambian la geometría del picking.
+When moving notes into a same-pitch neighbor, or extending the right edge into one, the Lua
+push trims the neighbor from the contact side. This works in both directions with a
+one-tick minimum and never deletes notes: once that space runs out, further movement stops.
+Selected groups keep their relative spacing and pre-existing overlaps remain intact. While
+dragging, pulling back restores the original length; Esc cancels and release commits with
+snap. The note and its neighbors share visual smoothing. The thin border and shadow do not
+alter picking geometry.
 
-## Inspector y vista
+## Inspector and View
 
-- En **Acordes**, elige grado, color y voicing; pulsa un cuadro vacío para añadirlo.
-  Pulsa uno ocupado para escucharlo mientras mantienes el botón. ▲/▼ ajustan su
-  inversión, ↺ lo sustituye por el acorde elegido y × lo deja como silencio.
-  Hay cuatro cuadros iniciales; **+ Cuadro** amplía hasta 16. **Compás/Tiempo**
-  fija la duración y separación según la firma actual. **Insertar secuencia**
-  alinea el primer cuadro al compás o tiempo del cursor y confirma todos los
-  acordes juntos; si no caben en el clip, no modifica ninguna nota.
-- `midi.clip.rename <nombre>`, `midi.clip.color auto|0–6`, `midi.clip.mute`:
-  propiedades del clip activo, con bloqueo respetado. Color sin argumentos abre el picker.
-- Length, Channel, escala, raíz, Q y Swing llaman las mismas acciones de la barra.
-  Start/End muestran la posición real en el Arrangement. Solo opera sobre **la pista**
-  del clip (`midi.track.solo`), no introduce otro estado de solo por clip.
-- `midi.inspector.clip`, `.notes`, `.scale`, `.view`: páginas del inspector.
+- In **Chords**, choose degree, color, and voicing; click an empty slot to add it.
+  Hold an occupied slot to audition it. ▲/▼ adjust its inversion, ↺ replaces it with
+  the currently selected chord, and × turns it into a rest. Four slots are shown initially;
+  **+ Slot** expands up to 16. **Bar/Beat** sets duration and spacing according to the
+  current time signature. **Insert Sequence** aligns the first slot to the cursor's bar
+  or beat and commits all chords together; if they do not fit in the clip, no notes are modified.
+- `midi.clip.rename <name>`, `midi.clip.color auto|0–6`, `midi.clip.mute`:
+  active clip properties, respecting clip lock. Color without arguments opens the picker.
+- Length, Channel, scale, root, Q, and Swing invoke the same toolbar actions.
+  Start/End display the real position in the Arrangement. Solo operates on the clip's
+  **track** (`midi.track.solo`) and does not introduce a separate per-clip solo state.
+- `midi.inspector.clip`, `.notes`, `.scale`, `.view`: inspector tabs.
 - `midi.scale.highlight`, `midi.scale.keyboard`, `midi.note.names`, `midi.velocities`:
-  visibilidad y resaltado independientes. Clamp Lua usa escala y tónica actuales.
-- `midi.view.reset`, `.zoom.in`, `.zoom.out`, `.taller`, `.shorter`: zoom y encuadre.
-- `midi.window`, `midi.close`: separar/acoplar y cerrar. `midi.lane` abre el selector.
-- Gestos de scroll/pinch, desplazamiento continuo y snap al soltar conservan el eje
-  compartido con Arrangement (`ui/time_grid.rs`). Rojo fuera de escala solo durante drag.
+  independent visibility and highlight toggles. Lua Clamp uses the active scale and root.
+- `midi.view.reset`, `.zoom.in`, `.zoom.out`, `.taller`, `.shorter`: zoom and framing.
+- `midi.window`, `midi.close`: detach/dock and close. `midi.lane` opens the lane selector.
+- Scroll/pinch gestures, continuous scrolling, and snap-on-release share the time axis
+  with Arrangement (`ui/time_grid.rs`). Out-of-scale red highlight appears only during drag.
 
-## Lua y procesamiento
+## Lua and Processing
 
-Q, H, Gate, Swing, Velocity, Release Velocity, Probability, Pan, Random y Clamp viven en
-`assets/scripts/midi/`; Acentuar, Subdividir y Fundamental a acordes viven en
-`assets/scripts/tools/midi/` como paquetes recargables. El último genera terceras y
-quintas según la escala activa mediante la salida validada del paquete. Lua recibe una copia de las notas
-en un worker; Rust valida
-IDs, posiciones, duraciones y límites antes de aplicar por ClipId. No hay GPUI ni
-trabajo Lua en el callback. `midi.random` sigue disponible en Notes y el catálogo.
+Q, H, Gate, Swing, Velocity, Release Velocity, Probability, Pan, Random, and Clamp live in
+`assets/scripts/midi/`; Accent, Subdivide, and Root-to-Chords live in
+`assets/scripts/tools/midi/` as reloadable packages. The latter generates thirds and fifths
+according to the active scale using the package's validated output. Lua receives a copy of
+the notes on a worker thread; Rust validates IDs, positions, durations, and bounds before
+applying changes by `ClipId`. There is no GPUI or Lua work in the audio callback.
+`midi.random` remains available in Notes and the catalog.
 
-Cambiar un dato musical detiene el plan inmutable: hay que pulsar Play para escuchar
-el nuevo plan. Loop reutiliza ese mismo reproductor y no crea otro transporte.
-SoundFont recibe el canal elegido; sfizz acepta todos los canales en una única instancia,
-sin separación multitimbral. El importador sigue consolidando las notas SMF en un clip:
-no conserva los canales originales por nota.
+Changing musical data stops the immutable playback plan: press Play to hear the updated
+plan. Loop reuses that same player and does not create a second transport.
+SoundFont receives the chosen channel; sfizz accepts all channels in a single instance
+without multitimbral separation. The SMF importer still consolidates notes into one clip
+and does not preserve per-note original channels.
 
-## Carriles de expresión y controles
+## Expression and Control Lanes
 
-Los carriles CC, pitch bend y presión de canal ya tienen puntos temporales independientes:
-clic/arrastre crea o actualiza; Erase elimina. `midi.cc <CC> <valor> <beat>`,
-`midi.pitch <valor> <beat>`, `midi.pressure <valor> <beat>` y
-`midi.control.remove` comparten operaciones con el canvas. La posición se mide en
-negras desde el inicio del patrón (origen 0). Sin argumentos se abre el formulario.
-Los eventos se conservan al editar notas, recortar, materializar y persistir en Loro.
-El importador SMF conserva CC, pitch bend y presión, incluso sin notas; sigue
-consolidando sus canales a la salida del clip. Lua puede editar `controls`.
+CC, pitch bend, and channel pressure lanes support independent timed points:
+click/drag creates or updates; Erase removes. `midi.cc <CC> <value> <beat>`,
+`midi.pitch <value> <beat>`, `midi.pressure <value> <beat>`, and `midi.control.remove`
+share operations with the canvas. Position is measured in quarter notes from the start of
+the pattern (0-based). Without arguments, the form opens.
+Events are preserved when editing notes, trimming, materializing, and persisting in Loro.
+The SMF importer preserves CC, pitch bend, and channel pressure even without notes, while
+still consolidating their channels to the clip's output channel. Lua can edit `controls`.
 
-La automatización usa pasos MIDI; el dibujo no implica interpolación entre puntos.
-El scheduler intercala controles antes de NoteOn en el mismo frame. Al iniciar desde
-un punto intermedio se recuperan los últimos valores anteriores. Sustain se libera al
-terminar el clip o detenerlo. En un loop los valores de control se mantienen hasta el
-siguiente punto: coloca el valor inicial en el tick 0 para reiniciarlo en cada vuelta.
+Automation uses stepped MIDI events; drawing does not imply interpolation between points.
+The scheduler orders control events before NoteOn on the same frame. Starting playback
+mid-clip recalls the latest preceding values. Sustain is released when the clip ends or
+stops. During a loop, control values persist until the next point: place an initial value
+at tick 0 to reset it on every pass.
 
-FluidSynth y sfizz reciben presión mediante su API nativa, contrastada con
-[FluidSynth](https://www.fluidsynth.org/api/group__midi__messages.html) y
-[sfizz 1.2.3](https://github.com/sfztools/sfizz/blob/1.2.3/src/sfizz.h). RustySynth 1.3.8 no procesa
-aftertouch ni todos los CC: la respuesta depende del backend y del banco/instrumento.
-Los carriles por nota editan velocity, release velocity (0–127), probabilidad (0–100%)
-y pan (−64 izquierda / 0 centro / +63 derecha), mediante clic/arrastre y acciones Lua
-`midi.release_velocity <valor>`, `midi.probability <porcentaje>` y `midi.pan <valor>`.
-Las acciones transforman la selección o todas las notas si no hay selección.
-`midi.lane.select <nombre>` permite asignar un carril a un icono: `velocity`,
-`release_velocity`, `pan`, `probability`, `pitch`, `pressure` o cualquiera de los CC
-ofrecidos por el selector (por ejemplo `cc74`). `midi.lane` conserva el menú existente.
+FluidSynth and sfizz receive channel pressure via their native APIs, verified against
+[FluidSynth](https://www.fluidsynth.org/api/group__midi__messages.html) and
+[sfizz 1.2.3](https://github.com/sfztools/sfizz/blob/1.2.3/src/sfizz.h). RustySynth 1.3.8
+does not process aftertouch or all CCs: actual response depends on the backend and
+soundbank/instrument.
+Per-note lanes edit velocity, release velocity (0–127), probability (0–100%), and pan
+(−64 left / 0 center / +63 right) via click/drag and the Lua actions
+`midi.release_velocity <value>`, `midi.probability <percentage>`, and `midi.pan <value>`.
+Actions transform the selection, or all notes if nothing is selected.
+`midi.lane.select <name>` lets you bind a lane to an icon: `velocity`, `release_velocity`,
+`pan`, `probability`, `pitch`, `pressure`, or any CC offered by the selector (e.g. `cc74`).
+`midi.lane` retains the existing menu.
 
-`NoteExpression` conserva estas propiedades al copiar, recortar, subdividir, materializar
-y guardar en Loro. Documentos antiguos usan release 64, probabilidad 100 y pan 0.
-La decisión de probabilidad es reproducible por ID y número de vuelta, compartida por
-NoteOn/NoteOff; cambia entre vueltas y se reinicia al pulsar Play. Exportar usa la primera
-pasada. Los NoteOff del final exacto del clip también conservan release velocity.
+`NoteExpression` preserves these properties across copy, trim, subdivide, materialize, and
+Loro persistence. Older documents default to release 64, probability 100, and pan 0.
+Probability decisions are deterministic per note ID and loop iteration, shared across
+NoteOn/NoteOff; they vary across loop passes and reset when pressing Play. Export uses
+the first pass. NoteOff events at the exact end of a clip also retain release velocity.
 
-Release velocity llega a sfizz, donde la respuesta depende del instrumento; FluidSynth
-y RustySynth no ofrecen ese valor en su NoteOff. Note Pan desplaza el panorama de las
-voces recién creadas de FluidSynth, conservando las capas del preset y sin modificar
-las demás notas. Se usa su [API de voces](https://www.fluidsynth.org/api/group__voices.html)
-con buffers acotados a la polifonía máxima (256), sin reservar memoria por nota.
-sfizz y RustySynth conservan Note Pan en el modelo pero todavía no lo aplican al audio;
-la descripción del carril y el formulario lo indican. CC10 sigue siendo panorama del canal.
+Release velocity reaches sfizz, where the response depends on the instrument; FluidSynth
+and RustySynth do not pass release velocity in NoteOff. Note Pan offsets the pan of newly
+allocated FluidSynth voices while preserving preset layers and leaving other notes
+untouched. It uses FluidSynth's [voice API](https://www.fluidsynth.org/api/group__voices.html)
+with buffers bounded to maximum polyphony (256), with no per-note allocations.
+sfizz and RustySynth store Note Pan in the model but do not apply it to audio yet;
+the lane description and form note this. CC10 remains channel pan.
 
-Tampoco hay undo/redo del proyecto ni portapapeles MIDI del sistema. El documento Loro
-puede conservar MIDI, incluido canal, pero el guardado completo de la sesión aún necesita
-audio y controles de mezcla. Las preferencias del piano roll aún no se guardan al reiniciar.
+There is still no project-level undo/redo or system MIDI clipboard. The Loro document can
+persist MIDI including channel, though full session saving still needs audio and mix
+controls. Piano roll preferences are not persisted across restarts yet.
 
-Validación de este incremento: `cargo check --all-targets --locked` dentro de `gpui-dev`.
-Sin ejecutar tests ni dar por comprobada la interacción visual/auditiva.
+Validation for this increment: `cargo check --all-targets --locked` inside `gpui-dev`.
+Tests were not run and visual/auditory interaction was not verified.

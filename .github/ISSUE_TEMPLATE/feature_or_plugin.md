@@ -1,27 +1,27 @@
 ---
-name: Propuesta de mejora o plugin / script
-about: Proponer una mejora de UX, herramienta Lua, primitivo DSP o capacidad del DAW
-title: "[Propuesta] "
+name: Feature, Plugin, or Script Proposal
+about: Propose a UX improvement, Lua tool, DSP primitive, or DAW capability
+title: "[Proposal] "
 labels: enhancement
 ---
 
-## Problema o flujo de trabajo que mejora
+## Problem or Workflow It Improves
 
-<!-- ¿Qué te frena hoy al producir, mezclar o diseñar sonido en Jap Studio? -->
+<!-- What slows you down today when producing, mixing, or sound designing in Jap Studio? -->
 
-## Propuesta
+## Proposal
 
-<!-- Describe la idea de forma concreta. -->
+<!-- Describe the idea concretely. -->
 
-## ¿En qué capa encaja mejor?
+## Which Layer Does It Fit Best?
 
-- [ ] Script / herramienta Lua (fuera de RT)
-- [ ] Tema / Traducción / Documentación
-- [ ] Interfaz / Flujo de trabajo GPUI
-- [ ] Dominio musical / Proyecto `.loro`
-- [ ] Primitivo DSP / Motor de audio RT
+- [ ] Lua script / tool (off-RT)
+- [ ] Theme / Translation / Documentation
+- [ ] GPUI Interface / Workflow
+- [ ] Musical Domain / `.loro` Project
+- [ ] DSP Primitive / RT Audio Engine
 
-## Encaje con la filosofía del proyecto
+## Fit with Project Philosophy
 
-- ¿Reutiliza acciones, primitivos o mapeos existentes en lugar de duplicar controles?
-- ¿Quieres implementarlo en un PR? (Consulta [`CONTRIBUTING.md`](../../CONTRIBUTING.md) para ver los presupuestos por capa y por dónde empezar.)
+- Does it reuse existing actions, primitives, or mappings instead of duplicating controls?
+- Would you like to implement it in a PR? (See [`CONTRIBUTING.md`](../../CONTRIBUTING.md) for per-layer budgets and where to start.)

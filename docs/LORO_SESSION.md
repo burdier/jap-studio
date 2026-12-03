@@ -1,145 +1,141 @@
-# Estado de sesión y colaboración
+# Session State and Collaboration
 
-La referencia de Ardour es su separación de responsabilidades: el archivo de
-sesión XML describe objetos editables y la carpeta guarda audio, MIDI y otros
-recursos. Ardour no usa Loro para ese archivo. Sus objetos exponen operaciones
-de lectura y restauración de estado; Hay puede aplicar la misma separación con
-su documento Loro, sin copiar el formato XML.
+Ardour serves as a reference for separation of concerns: the XML session file
+describes editable objects, while the session directory stores audio, MIDI, and other
+assets. Ardour does not use Loro for that file. Its objects expose state-reading and
+state-restoration operations; Hay can apply the same separation with its Loro
+document without copying the XML format.
 
-Referencias: [sesiones de Ardour](https://manual.ardour.org/introducing-ardour/understanding-basic-concepts-and-terminology/),
-[archivos y snapshots de Ardour](https://manual.ardour.org/ardourmanual.html),
-[sincronización Loro](https://loro.dev/docs/tutorial/sync).
+References: [Ardour sessions](https://manual.ardour.org/introducing-ardour/understanding-basic-concepts-and-terminology/),
+[Ardour files and snapshots](https://manual.ardour.org/ardourmanual.html),
+[Loro sync](https://loro.dev/docs/tutorial/sync).
 
-## Mapa de Hay
+## Hay Map
 
-| Estado editable | Documento Loro | Ejecución |
+| Editable state | Loro document | Runtime |
 |---|---|---|
-| Pistas, Hilos, FX y notas MIDI | IDs estables, listas y mapas por entidad | Planes y voces preparados fuera del callback |
-| Tempo y compás | Campos de proyecto separados | Transporte común en frames |
-| Nivel y panorama | Campos por `TrackId` | Controles de mezcla publicados al motor |
-| Clips de audio | ID, `TrackId`, ruta UTF-8, posición, recorte y propiedades | Archivo decodificado y buffers fuera del callback |
-| Plugins y samples | Pendiente: tipo, recurso y estado serializable | Instancias y editores con ciclo de vida propio |
+| Tracks, Threads, FX, and MIDI notes | Stable IDs, lists, and maps per entity | Plans and voices prepared outside the callback |
+| Tempo and time signature | Separate project fields | Shared transport in frames |
+| Level and pan | Fields per `TrackId` | Mix controls published to the engine |
+| Audio clips | ID, `TrackId`, UTF-8 path, position, trim, and properties | Decoded file and buffers outside the callback |
+| Plugins and samples | Pending: type, asset, and serializable state | Instances and editors with their own lifecycle |
 
-El esquema 4 acepta opcionalmente tempo, compás, nivel, panorama y clips de audio; un snapshot
-anterior recupera 120 BPM, 4/4, nivel 75 y panorama 50. `set_tempo`, `set_meter`,
-`set_track_level` y `set_track_pan` escriben campos independientes. Así, dos
-copias que editan controles distintos pueden fusionar sus operaciones sin que
-un guardado completo pise el otro. El compás se escribe como un valor único
-(`7/8`), para evitar mezclar partes de dos cambios concurrentes; todo
-merge se aplica a un candidato antes de publicar el documento.
+Schema 4 optionally accepts tempo, time signature, level, pan, and audio clips; an older
+snapshot defaults to 120 BPM, 4/4, level 75, and pan 50. `set_tempo`, `set_meter`,
+`set_track_level`, and `set_track_pan` write independent fields. This lets two replicas
+editing different controls merge their operations without a full save clobbering the
+other. Time signature is written as a single value (`7/8`) to avoid mixing parts of two
+concurrent edits; every merge is applied to a candidate before publishing the document.
 
-`project/audio` guarda metadata de cada clip WAV en mapas por ID y el orden en una
-lista movible. `AudioFile::decode` conserva la ruta canónica del recurso y los
-clips duplicados reciben ID nuevo, aunque compartan la misma fuente. El documento
-admite leer metadata aun cuando el archivo ya no exista: la resolución y
-decodificación deben hacerse al preparar una sesión candidata para Abrir. Las
-rutas son UTF-8. `audio.collect` copia las fuentes a una carpeta nueva `Audio/`
-y guarda `session.loro` con rutas relativas; si varios clips comparten archivo,
-se copia una sola vez. La carpeta se publica después de completar todas las copias
-y el snapshot. Los clips de la sesión abierta se redirigen a las copias si
-conservan su fuente; los originales permanecen donde estaban. Una fuente generada solo en memoria no puede guardarse
-como referencia de archivo.
-La posición y la ganancia disponen de ediciones por campo para fusionar cambios
-independientes de dos copias; todavía no se conectan a gestos de la UI.
+`project/audio` stores metadata for each WAV clip in per-ID maps and clip order in a
+movable list. `AudioFile::decode` retains the canonical asset path, and duplicated clips
+receive a new ID even when they share the same source. The document allows reading
+metadata even if the file no longer exists: path resolution and decoding must happen when
+preparing a candidate session for Open. Paths are UTF-8. `audio.collect` copies sources
+into a new `Audio/` folder and saves `session.loro` with relative paths; if multiple clips
+share a file, it is copied only once. The folder is published after all copies and the
+snapshot complete. Clips in the open session are repointed to the copies if they still use
+their original source; the original files remain untouched. An in-memory-only source cannot
+be saved as a file reference.
+Position and gain support per-field edits so independent changes from two replicas can
+merge; they are not wired to UI gestures yet.
 
-Loro hace converger las operaciones que reciban las copias. Hay debe definir
-la respuesta musical a cambios concurrentes que puedan dejar referencias
-inválidas, como borrar una rama mientras otra copia dirige un clip hacia ella.
-El `merge` actual rechaza candidatos inválidos. Para editar en continuo hay que
-resolver o aplazar esos cambios de forma determinista y probar convergencia en
-ambos órdenes. El transporte de audio, las voces y los buffers no son datos CRDT.
+Loro converges operations received by replicas. Hay must define the musical response to
+concurrent edits that could leave invalid references, such as deleting a branch while
+another replica routes a clip to it. The current `merge` rejects invalid candidates.
+Continuous editing requires deterministically resolving or deferring those changes and
+testing convergence in both orders. Audio transport, voices, and buffers are not CRDT data.
 
-## Apertura y guardado local
+## Local Open and Save
 
-`ui/project` captura el estado editable de la UI, conserva el documento del último
-archivo y reconcilia el siguiente guardado sobre él. Guardar como cambia la ubicación
-solo después del éxito. Las escrituras usan el reemplazo atómico de `ProjectDoc::save`.
+`ui/project` captures the editable UI state, keeps the document from the last opened file,
+and reconciles the next save onto it. Save As updates the file location only after success.
+Writes use the atomic replacement provided by `ProjectDoc::save`.
 
-La apertura valida el documento, resuelve recursos relativos al archivo, deduplica
-la decodificación de audio y comprueba SoundFonts/presets antes de publicar la sesión.
-Cambios durante la carga o un recurso faltante conservan la sesión anterior. Los IDs
-restaurados reservan los contadores para futuras pistas, clips e instrumentos.
-`project/instruments` añade registros opcionales de Hay Piano con ruta, preset y
-parámetros; documentos antiguos siguen siendo legibles, pero la UI rechaza instrumentos
-sin estado recuperable. Sampler/VST3/FX de host siguen pendientes.
+Opening validates the document, resolves paths relative to the project file, deduplicates
+audio decoding, and verifies SoundFonts/presets before publishing the session. Changes
+made during loading or a missing asset preserve the previous session. Restored IDs reserve
+the counters for future tracks, clips, and instruments.
+`project/instruments` adds optional Hay Piano records with path, preset, and parameters;
+older documents remain readable, while the UI rejects instruments without recoverable
+state. Sampler/VST3/host FX remain pending.
 
-El alcance y exclusiones de este incremento están en README, «Abrir y guardar proyectos».
-La acción `audio.collect` conserva su alcance anterior; no se convierte en un guardado
-completo ni incorpora SoundFonts automáticamente.
+The scope and exclusions for this increment are documented in README, "Open and Save Projects".
+The `audio.collect` action retains its previous scope; it is not a full project save and
+does not bundle SoundFonts automatically.
 
-## Colaboración en vivo por Iroh
+## Live Collaboration over Iroh
 
-Abre una copia guardada del mismo proyecto en cada ventana. En la primera, elige
-**Archivo → Compartir sesión** y pulsa **Copiar invitación** en el diálogo.
-También puedes seleccionar el código y copiarlo con Ctrl+C.
-En la segunda, copia esa invitación y elige **Archivo → Unirse**. El título muestra
-**En sesión** cuando entra el invitado. **Salir de la sesión** cierra la conexión.
-La prueba en Wayland leyó la invitación del portapapeles y la usó en la segunda
-ventana.
+Open a saved copy of the same project in each window. In the first window, choose
+**File → Share Session** and click **Copy Invite** in the dialog. You can also select
+the code and copy it with Ctrl+C.
+In the second window, copy that invite and choose **File → Join**. The window title shows
+**In Session** once the guest connects. **Leave Session** closes the connection.
+The Wayland test read the invite from the clipboard and used it in the second window.
 
-Ambas ventanas intercambian el estado editable del `.loro` en vivo. Incluye
-pistas, grupos, Hilos y Utility de pista, tempo y compás, mezcla, clips de
-Arrangement, sus notas y controles MIDI, Drums Latex y Hay Piano. Un arrastre de
-varios clips se publica al soltar el ratón. Si el Piano Roll tiene abierto el
-mismo clip, conserva el foco mientras llegan sus notas.
+Both windows exchange editable `.loro` state live. This includes tracks, groups, Threads,
+and track Utility, tempo and time signature, mix controls, Arrangement clips along with
+their MIDI notes and controls, Drums Latex, and Hay Piano. Dragging multiple clips
+publishes on mouse release. If the Piano Roll has the same clip open, it keeps focus as
+incoming notes arrive.
 
-Al entrar, la ventana invitada recibe el estado del anfitrión. Después, ambas
-envían operaciones Loro con la versión desde la que editaron. Las ediciones sobre
-clips distintos se pueden combinar. Si las dos cambian el mismo clip de maneras
-incompatibles o la fusión deja referencias inválidas, la sesión se cierra y cada
-músico puede guardar sus cambios en su copia. Guardar sigue siendo una acción local.
+On join, the guest window receives the host's state. Afterward, both sides send Loro
+operations tagged with the version they edited from. Edits on different clips can be
+merged. If both sides edit the same clip incompatibly or a merge leaves invalid
+references, the session closes and each musician can save their changes locally. Saving
+remains a local action.
 
-Las fuentes de audio, muestras y SoundFonts se comparten por referencia y deben
-estar disponibles en ambas copias. Sampler, el estado de plugins externos,
-MIDI Learn y Utility de salida quedan fuera del estado recuperable. Cada ventana
-controla su selección, su vista y su transporte.
+Audio sources, samples, and SoundFonts are shared by reference and must be available on
+both copies. Sampler, external plugin state, MIDI Learn, and output Utility remain outside
+recoverable state. Each window controls its own selection, view, and transport.
 
-Con dos ventanas del mismo release, se movieron, duplicaron y borraron dos
-clips de pistas distintas en ambos sentidos. Con el mismo clip abierto en
-ambos Piano Rolls, el anfitrión duplicó notas y el invitado las borró y restauró.
-Los cambios se vieron antes de guardar. Los dos archivos guardados conservaron
-los mismos IDs, posiciones y notas, además del tempo y el mute compartidos.
+Using two windows of the same release build, two clips on different tracks were moved,
+duplicated, and deleted in both directions. With the same clip open in both Piano Rolls,
+the host duplicated notes and the guest deleted and restored them. Changes appeared before
+saving. Both saved files retained identical IDs, positions, and notes, as well as the
+shared tempo and mute states.
 
-## Intercambio puntual desde terminal
+## One-Shot CLI Exchange
 
-Con la feature `p2p`, el propio binario de Hay ofrece un intercambio puntual entre
-dos copias `.loro` del mismo proyecto. El anfitrión genera una invitación de un uso
-y los dos procesos se autentican con identidades Iroh distintas. Cada lado valida
-el origen de la sesión y fusiona las operaciones de su par antes de guardar
-atómicamente su propia copia. La invitación da acceso al historial y se comparte
-con el colaborador previsto. El límite del piloto es 16 MiB de operaciones por copia.
+With the `p2p` feature enabled, the Hay binary itself provides a one-shot exchange between
+two `.loro` copies of the same project. The host generates a single-use invite and both
+processes authenticate with distinct Iroh identities. Each side validates the session
+origin and merges its peer's operations before atomically saving its own copy. The invite
+grants access to the document history and should be shared only with the intended
+collaborator. The pilot limit is 16 MiB of operations per replica.
 
 ```sh
 cargo build --release --bin daw-gpui --features p2p --locked -j 2
-target/release/daw-gpui --collab share anfitrion.loro
-target/release/daw-gpui --collab join invitado.loro '<invitación de HAY_INVITE>'
+target/release/daw-gpui --collab share host.loro
+target/release/daw-gpui --collab join guest.loro '<invite from HAY_INVITE>'
 ```
 
-`share` usa Iroh en modo automático. Opcionalmente acepta `direct` sin relay o
-`relay` sin conexión IP directa. Después de `relay` se puede indicar la URL de
-un relay propio. La salida `HAY_SYNC` muestra la ruta seleccionada.
+`share` runs Iroh in automatic mode. It optionally accepts `direct` (no relay) or `relay`
+(no direct IP connection). After `relay`, you may pass a custom relay URL. The `HAY_SYNC`
+output reports the chosen path.
 
-Para verificar ambos sentidos, usar dos carpetas de salida nuevas. `probe` crea
-un proyecto de prueba, copia la base y hace un cambio en cada copia. Lanza dos
-procesos del mismo ejecutable y comprueba que los dos archivos recuperen ambos cambios.
+To verify both directions, use two fresh output directories. `probe` creates a test
+project, copies the base file, makes one change in each copy, launches two processes of
+the same binary, and checks that both files recover both changes.
 
 ```sh
-target/release/daw-gpui --collab probe /tmp/hay-p2p-directo direct
+target/release/daw-gpui --collab probe /tmp/hay-p2p-direct direct
 target/release/daw-gpui --collab probe /tmp/hay-p2p-relay relay
 ```
 
-La prueba de release pasó primero por QUIC directo y luego por un
-`iroh-relay` oficial en local y por un relay público de Iroh. Las dos pruebas de
-relay desactivaron los sockets IP directos. En cada prueba las dos copias recuperaron
-el golpe de hi-hat del anfitrión y el nivel 53 del invitado.
+The release test passed first over direct QUIC, then via an official local `iroh-relay`,
+and via a public Iroh relay. Both relay tests disabled direct IP sockets. In every test,
+both copies recovered the host's hi-hat hit and the guest's level 53 change.
 
-Los cambios del intercambio puntual se publican en los archivos `.loro` y se ven
-al abrirlos en Hay.
+Changes from one-shot exchanges are written directly to the `.loro` files and appear when
+opened in Hay.
 
-## Siguientes incrementos
+## Next Increments
 
-1. Estado de Sampler, plugins, Pattern, MIDI Learn y Utility de salida.
-2. Integrar colectar en el proyecto activo y recuperación de recursos faltantes.
-3. Transferir los archivos de audio y SoundFonts asociados al proyecto compartido.
+1. State for Sampler, plugins, Pattern, MIDI Learn, and output Utility.
+2. Integrate asset collection into the active project and missing-asset recovery.
+3. Transfer audio files and SoundFonts associated with the shared project.
 
-Los nodos de efectos VST3 guardan su preset en el campo binario `vst_state`. Cada participante necesita la misma clase de efecto instalada. El volumen y Solo de las ramas se sincronizan por claves independientes y conservan la instancia que está sonando.
+VST3 effect nodes store their preset in the binary `vst_state` field. Each participant
+needs the same effect class installed. Branch volume and Solo sync under independent keys
+and preserve the currently sounding instance.

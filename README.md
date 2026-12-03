@@ -1,285 +1,284 @@
 > [!IMPORTANT]
-> **FILOSOFÍA FUNDAMENTAL DE HAY / ELEVATE — mantener siempre al inicio de este README.**
-> Hay se construye como un sistema basado en **plugins**, empezando por Volume.
-> Los **componentes** componen **primitivos**; los **mapeos son conexiones reales** que afectan
-> al procesamiento; toda operación ejecutable se expresa como una **acción**, al estilo REAPER,
-> y sus resultados y cambios se comunican mediante **eventos**.
-> Esta filosofía guía tanto las piezas ya integradas (acciones comunes, MIDI Learn/automatización
-> unificados, primitivos DSP y componentes Lua) como la evolución futura hacia un registro
-> general de plugins, fuentes LFO libres y eventos observables completos.
+> **CORE PHILOSOPHY OF HAY / ELEVATE — always keep at the top of this README.**
+> Hay is built as a **plugin-based** system, starting with Volume.
+> **Components** compose **primitives**; **mappings are real connections** that affect
+> processing; every executable operation is expressed as a REAPER-style **action**,
+> and its results and changes are communicated via **events**.
+> This philosophy guides both the pieces already integrated (shared actions, unified MIDI Learn/automation,
+> DSP primitives, and Lua components) and the future evolution toward a general plugin registry,
+> free LFO sources, and full observable events.
 
 # Jap Studio (Hay / Elevate)
 
-DAW nativo y de código abierto escrito en **Rust + GPUI**, pensado para producir, diseñar sonido,
-mezclar y colaborar **sin saltar de pantalla**. Disponible en **Linux** y **Windows** (con base
-multiplataforma para **macOS**).
+Native, open-source DAW written in **Rust + GPUI**, designed for producing, sound designing,
+mixing, and collaborating **without jumping between screens**. Available on **Linux** and **Windows**
+(with a cross-platform foundation for **macOS**).
 
-- **Landing interactivo:** [`landing/index.html`](landing/index.html)
-- **Landing traducido (SEO):** `landing/index.html` es la fuente en español (`/`, x-default).
-  `python3 scripts/i18n-landing.py build` genera `/en/`, `/pt/`, `/fr/` y `/ja/` estáticos con
-  `hreflang`, canonical propio y `sitemap.xml` con alternativas, a partir de la caché revisable
-  `i18n/landing/<lang>.json`. Con `--translate` traduce lo nuevo con Workers AI (lo hace el CI al
-  desplegar). Los textos de JS visibles van en `L("…")`. El Worker redirige `/` según `Accept-Language`
-  o la cookie `jap_lang` del selector; los bots ven siempre `/`.
-- **Video de release:** [`landing/video.html`](landing/video.html) (escenas animadas con los dibujos del landing);
-  `python3 scripts/render_video.py` lo exporta a `dist/video/jap-studio-release.mp4` (Chrome headless + `ffmpeg`)
-- **Visión original:** [`SPEC.md`](SPEC.md)
-- **Cómo contribuir:** [`CONTRIBUTING.md`](CONTRIBUTING.md) (rutas por nivel, presupuestos de tamaño por capa y flujo de PRs)
-- **Documentación técnica:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) · [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) · [`AGENTS.md`](AGENTS.md)
+- **Interactive landing page:** [`landing/index.html`](landing/index.html)
+- **Translated landing pages (SEO):** `landing/index.html` is the English source (`/`, x-default).
+  `python3 scripts/i18n-landing.py build` generates static `/es/`, `/pt/`, `/fr/`, and `/ja/` pages
+  with `hreflang`, self-referencing canonical URLs, and a `sitemap.xml` with alternates, from the
+  reviewable cache `i18n/landing/<lang>.json`. With `--translate`, new strings are translated using
+  Workers AI (run by CI on deploy). Visible JS strings live in `L("…")`. The Worker redirects `/`
+  based on `Accept-Language` or the language picker's `jap_lang` cookie; bots always see `/`.
+- **Release video:** [`landing/video.html`](landing/video.html) (animated scenes using the landing artwork);
+  `python3 scripts/render_video.py` exports it to `dist/video/jap-studio-release.mp4` (headless Chrome + `ffmpeg`)
+- **Original vision:** [`SPEC.md`](SPEC.md)
+- **How to contribute:** [`CONTRIBUTING.md`](CONTRIBUTING.md) (entry paths by level, per-layer code budgets, and PR workflow)
+- **Technical documentation:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) · [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) · [`AGENTS.md`](AGENTS.md)
 
 ---
 
-## Instalación y uso rápido
+## Installation and Quick Start
 
-### Linux (Flatpak único)
+### Linux (Single-File Flatpak)
 
-Empaquetado como un solo archivo `.flatpak` con el binario release, `libsfizz`, **23 bancos SoundFont**
-incluidos, colaboración **P2P** activada por defecto y servidor **MCP**:
+Packaged as a single `.flatpak` file with the release binary, `libsfizz`, **23 SoundFont banks**
+included, **P2P** collaboration enabled by default, and the **MCP** server:
 
 ```bash
 flatpak install --user dist/jap-studio-0.8.0-x86_64.flatpak
 flatpak run io.github.burdier.JapStudio
 ```
 
-Para construir el bundle Flatpak localmente tras compilar en release:
+To build the Flatpak bundle locally after compiling in release mode:
 
 ```bash
 cargo build --release --features ui,p2p
 bash scripts/build-flatpak-bundle.sh
 ```
 
-### Windows x64 (paquete portable)
+### Windows x64 (Portable Package)
 
-1. Descarga o genera `dist/JapStudio-Windows-x64.zip`.
-2. Descomprime la carpeta `JapStudio-Windows-x64` y ejecuta `jap-studio.exe`.
-   Usa **WASAPI** nativo, exportación **WAV** integrada y puente **MCP** por TCP local (`127.0.0.1`).
+1. Download or build `dist/JapStudio-Windows-x64.zip`.
+2. Extract the `JapStudio-Windows-x64` folder and run `jap-studio.exe`.
+   Uses native **WASAPI**, built-in **WAV** export, and an **MCP** bridge over local TCP (`127.0.0.1`).
 
-Para cross-compilar el paquete Windows desde Linux (con `cargo-xwin`):
+To cross-compile the Windows package from Linux (using `cargo-xwin`):
 
 ```bash
 bash scripts/build-windows.sh
 ```
 
-También existe un workflow automatizado en [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml).
+An automated workflow is also available at [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml).
 
-### Desde el código fuente (desarrollo)
+### From Source (Development)
 
-En Fedora / `gpui-dev` (con `pipewire-devel`, `clang-devel` y `alsa-lib-devel` instalados):
+On Fedora / `gpui-dev` (with `pipewire-devel`, `clang-devel`, and `alsa-lib-devel` installed):
 
 ```bash
-# Arrancar el DAW
+# Launch the DAW
 bash scripts/run.sh
 
-# Verificación completa (formato, tests headless, tests UI y check)
+# Full verification (formatting, headless tests, UI tests, and check)
 distrobox enter gpui-dev -- bash scripts/check.sh
 
-# Solo biblioteca DSP headless (elevate)
+# Headless DSP library only (elevate)
 distrobox enter gpui-dev -- cargo test --no-default-features --lib --tests --examples
 distrobox enter gpui-dev -- cargo run --no-default-features --example volume
 ```
 
 ---
 
-## Qué incluye hoy Jap Studio
+## What Jap Studio Includes Today
 
-### Instrumentos nativos y host VST3
+### Native Instruments and VST3 Host
 
-- **Hay Synth (Voice Lab):** sintetizador nativo Hi-Fi *band-limited* (0 aliasing en RT) con controles
-  de **Espacio, Cuerpo e Intención**, **Mod Matrix de 12 slots**, legato real, micro-fade anti-click,
-  visor vivo de osciloscopio/transiente/ADSR y barra clara de flujo de señal.
-  Importa presets y bancos **`.vital` / `.vitalbank`** y **`.fxp` (Serum)** con sus wavetables reales
-  (codificadas de forma compacta y persistidas en `.loro` y P2P), con navegador separado por origen.
-- **Hay Piano (SoundFont):** motor **FluidSynth** (con respaldo **RustySynth 1.3.8**), múltiples
-  instancias independientes por pista, filtro estéreo LP/HP/BP con espectro RealFFT y carga diferida
-  en segundo plano. Incluye **Upright Piano KW** (CC0, FreePats) y un pack de bancos FreePats en el
-  bundle Flatpak (`HAY_SOUNDFONT` o **Configuración → Rutas** para añadir tus `.sf2`).
-- **Hay Sampler (`:sa` / `:sampler`):** basado en **sfizz**, múltiples instancias por pista, modos
-  **Classic / Loop / 1-Shot**, filtro LP/HP/BP con curva interactiva, ADSR, detección automática de
-  nota raíz y pestaña **MPC Chop** (corte por transientes o rejilla 4/8/16 directo a los pads con Choke).
-- **Drums y Pads MPC 4×4 (`F2`):** secuenciador nativo con **motor PCM bit-exacto sin clics**
-  (fade anti-click en choke y filtro TPT SVF), vista **Pasos** con sombreado proporcional al micro-timing
-  offset, **Swing** por patrón (`0–75%`), probabilidad y pitch rápidos por paso, matriz **Canción**
-  estilo Hydrogen, kits `.haykit` e importación de proyectos Hydrogen (`.h2song` / `drumkit.xml`).
-  Su vista hermana **Pads MPC 4×4** ofrece bancos A–D, mapeo QWERTY 4×4 (`ZXCV/ASDF/QWER/1234`),
-  MIDI 36–51, **Full Level**, **16 Levels** (velocity/pitch), **Note Repeat RT** por frame y **Overdub**.
-- **Host VST3:** carga instrumentos y efectos VST3 nativos (y plugins de Windows en Linux mediante
-  **Wine/yabridge**, con Pianoteq y Cathar Restore validados), abre su editor original en X11/XWayland
-  o Windows conservando el teclado musical del DAW, compensa latencia (**PDC**) en ramas paralelas y
-  pistas, expone `last_touched` para MIDI Learn/automatización y persiste el estado en `.loro`.
-  [Alcance y límites VST3](docs/VST3.md).
+- **Hay Synth (Voice Lab):** native Hi-Fi *band-limited* synthesizer (0 aliasing in RT) with
+  **Space, Body, and Intention** controls, a **12-slot Mod Matrix**, true legato, anti-click micro-fades,
+  a live oscilloscope/transient/ADSR viewer, and a clear signal-flow bar.
+  Imports **`.vital` / `.vitalbank`** and **`.fxp` (Serum)** presets and banks with their actual
+  wavetables (compactly encoded and persisted in `.loro` and P2P), with a browser organized by source.
+- **Hay Piano (SoundFont):** **FluidSynth** engine (with **RustySynth 1.3.8** fallback), multiple
+  independent instances per track, stereo LP/HP/BP filter with RealFFT spectrum, and background lazy
+  loading. Includes **Upright Piano KW** (CC0, FreePats) and a FreePats bank pack in the Flatpak
+  bundle (`HAY_SOUNDFONT` or **Settings → Paths** to add your own `.sf2` files).
+- **Hay Sampler (`:sa` / `:sampler`):** powered by **sfizz**, multiple instances per track,
+  **Classic / Loop / 1-Shot** modes, LP/HP/BP filter with interactive curve, ADSR, automatic root-note
+  detection, and an **MPC Chop** tab (transient or 4/8/16 grid slicing straight to pads with Choke).
+- **Drums and 4×4 MPC Pads (`F2`):** native sequencer with a **click-free bit-exact PCM engine**
+  (anti-click choke fade and TPT SVF filter), **Steps** view with shading proportional to micro-timing
+  offset, per-pattern **Swing** (`0–75%`), quick per-step probability and pitch, Hydrogen-style **Song**
+  matrix, `.haykit` kits, and Hydrogen project import (`.h2song` / `drumkit.xml`).
+  Its sister view **4×4 MPC Pads** offers banks A–D, 4×4 QWERTY mapping (`ZXCV/ASDF/QWER/1234`),
+  MIDI 36–51, **Full Level**, **16 Levels** (velocity/pitch), per-frame **RT Note Repeat**, and **Overdub**.
+- **VST3 Host:** loads native VST3 instruments and effects (as well as Windows plugins on Linux via
+  **Wine/yabridge**, with Pianoteq and Cathar Restore validated), opens their native editor on X11/XWayland
+  or Windows while keeping the DAW's musical keyboard active, compensates latency (**PDC**) across
+  parallel branches and tracks, exposes `last_touched` for MIDI Learn/automation, and persists state in `.loro`.
+  [VST3 Scope and Limits](docs/VST3.md).
 
-### Arrangement, Audio, MIDI y Hay Chord
+### Arrangement, Audio, MIDI, and Hay Chord
 
-- **Mezcla multipista real:** pistas dinámicas, grupos plegables con rack FX propio, **buses auxiliares
-  Send / Return** (con *Solo Safe*), **Freeze / Unfreeze** de pistas a WAV 32-bit float y vista **Mixer**
-  (`F3`) con medidores post-fader.
-- **Edición de audio en contexto:** importación por arrastre o explorador (WAV/PCM, FLAC, MP3, OGG/Vorbis,
-  AAC/M4A con **Symphonia 0.6.1**), **Warp por clip estilo Ableton** (`Off | Re-Pitch | Beats | Complex`
-  con estimación automática de BPM y seguimiento al cambiar el tempo), **Audio → MIDI polifónico**
-  (Basic Pitch en segundo plano), filas **Z** para clips solapados, **crossfades** arrastrables,
-  ganancia directa sobre la onda (`Ctrl+Shift+arrastrar`), estimación de fundamental en Hz/nota/cents
-  bajo el puntero y editor contextual de WAV con EQ de campana y procesos de rango.
-- **Transporte vivo y grabación:** cambio de **BPM en tiempo real sin pausar**, **Tap Tempo** (`:tap`),
-  **Monitoreo de entrada en vivo (`MON: Off | IN | AUTO`)** pasando por toda la cadena FX de la pista
-  sin bloqueo RT (`:mon`, `:mon.auto`, `:mon.off`), grabación de audio y medidor LUFS en tiempo real.
-- **Piano Roll y Hay Chord:** edición MIDI con ratón/teclado, **Pitch MPE** por nota, carriles reales
-  de velocity, CC, pitch bend, presión, release velocity, probabilidad y pan por nota, empuje Lua entre
-  notas y ventana acoplada o separada. Incluye **Hay Chord** con configuración individual por pad
-  (color, voicing, bajo, inversión), audición en vivo y recuperación del MIDI tocado directo al clip.
-- **MIDI Hardware y Mapeo unificado:** detección **hot-plug automática** de controladores USB con visor
-  vivo de nota/octava (`C1..C9`) y pitch bend, más **MIDI Learn** y **Automatización** por IDs estables
-  para volumen, pan, envíos Return, FX nativos/Lua y parámetros VST3 (`:midi.map`, `:learn.vst`, `:auto.vst`).
+- **True multitrack mixing:** dynamic tracks, collapsible groups with their own FX rack, **Send / Return
+  aux buses** (with *Solo Safe*), track **Freeze / Unfreeze** to 32-bit float WAV, and **Mixer** view
+  (`F3`) with post-fader meters.
+- **In-context audio editing:** drag-and-drop or browser import (WAV/PCM, FLAC, MP3, OGG/Vorbis,
+  AAC/M4A via **Symphonia 0.6.1**), **Ableton-style per-clip Warp** (`Off | Re-Pitch | Beats | Complex`
+  with automatic BPM estimation and live tempo following), **polyphonic Audio → MIDI**
+  (Basic Pitch in the background), **Z rows** for overlapping clips, draggable **crossfades**,
+  direct clip-gain dragging on the waveform (`Ctrl+Shift+drag`), fundamental pitch estimation in
+  Hz/note/cents under the pointer, and a contextual WAV editor with bell EQ and range processes.
+- **Live transport and recording:** **real-time BPM changes without pausing**, **Tap Tempo** (`:tap`),
+  **live input monitoring (`MON: Off | IN | AUTO`)** routed through the entire track FX chain
+  without RT blocking (`:mon`, `:mon.auto`, `:mon.off`), audio recording, and real-time LUFS metering.
+- **Piano Roll and Hay Chord:** mouse/keyboard MIDI editing, per-note **MPE Pitch**, true lanes for
+  velocity, CC, pitch bend, pressure, release velocity, probability, and per-note pan, Lua note nudging,
+  and docked or detached window modes. Includes **Hay Chord** with per-pad configuration
+  (color, voicing, bass, inversion), live audition, and direct capture of played MIDI into a clip.
+- **MIDI Hardware and Unified Mapping:** automatic **hot-plug detection** for USB controllers with a live
+  note/octave (`C1..C9`) and pitch bend monitor, plus **MIDI Learn** and **Automation** using stable IDs
+  for volume, pan, Return sends, native/Lua FX, and VST3 parameters (`:midi.map`, `:learn.vst`, `:auto.vst`).
 
-### Efectos nativos, Sidechain, Tejer y Scripting Lua
+### Native Effects, Sidechain, Weave, and Lua Scripting
 
-- **Suite FX nativa (Track FX en árbol serie/paralelo):**
-  - **Hay Comp:** modos `Peak`/`RMS`, soft knee, curva interactiva, medidor GR y **Sidechain real**
-    (`Audio From: Off | Drums | Pista …`, también enrutable al bus auxiliar de plugins VST3).
-  - **Hay Limiter:** techo, release, lookahead (`1.5 / 3.0 / 6.0 ms`) y medidor GR.
-  - **Hay Echo:** `Stereo` / `Ping Pong` / `Mid/Side`, modo **`Time | Sync`** al BPM, filtros HP/LP,
-    saturación de cinta (`Drive`) y modulación (`Wobble`).
-  - **Hay Reverb:** FDN Hadamard estéreo de 8 canales, modo **`Time | Sync`**, damping y **`Freeze`** infinito.
-  - **Hay Filter:** filtro SVF FunDSP (LP/HP/BP) con respuesta en frecuencia interactiva.
-  - **Hay Spectrum:** analizador RealFFT insertable en cualquier punto de la cadena (`Spectrum → VST3 → Spectrum`)
-    con modos espectro, onda, espectrogramas log/lineal y nivel estéreo (`< >`). [Detalles](docs/VISUAL_MODULATION.md).
-  - **Hay Utility** y **Tejer EQ:** división multibanda de una pista en filas Z con FX independientes por banda.
-- **Hilos y Tejer:** agrupa 2–16 instrumentos en un Hilo con reparto en **capas** o **round robin**
-  (`Tejer pistas seleccionadas`, secuencia editable `1,3,2` o script Lua opcional), tanto en MIDI en vivo
-  como en clips y exportación. [Contrato Tejer](docs/TEJER.md).
-- **Lua 5.4 fuera de RT:** herramientas MIDI recargables (`:midi.tools.reload`, `:midi.tool`, `:midi.script`),
-  lotes atómicos de pistas (`:track.script`, `:track.template.two`), componentes de audio Lua v2
-  (`:fx.components.reload`) y transformaciones previas a Play (`HAY_LUA_PREPLAY_SCRIPT`).
-  [API MIDI Lua](docs/LUA.md) · [Lotes de pistas](docs/LUA_TRACK_BATCHES.md) · [Componentes DSP Lua](docs/LUA_AUDIO_COMPONENTS.md).
+- **Native FX suite (series/parallel tree Track FX):**
+  - **Hay Comp:** `Peak`/`RMS` modes, soft knee, interactive curve, GR meter, and **true Sidechain**
+    (`Audio From: Off | Drums | Track …`, also routable to the auxiliary bus of VST3 plugins).
+  - **Hay Limiter:** ceiling, release, lookahead (`1.5 / 3.0 / 6.0 ms`), and GR meter.
+  - **Hay Echo:** `Stereo` / `Ping Pong` / `Mid/Side`, **`Time | Sync`** to BPM, HP/LP filters,
+    tape saturation (`Drive`), and modulation (`Wobble`).
+  - **Hay Reverb:** 8-channel stereo Hadamard FDN, **`Time | Sync`** mode, damping, and infinite **`Freeze`**.
+  - **Hay Filter:** FunDSP SVF filter (LP/HP/BP) with interactive frequency response.
+  - **Hay Spectrum:** RealFFT analyzer insertable at any point in the chain (`Spectrum → VST3 → Spectrum`)
+    with spectrum, waveform, log/linear spectrogram, and stereo level (`< >`) modes. [Details](docs/VISUAL_MODULATION.md).
+  - **Hay Utility** and **Weave EQ:** multiband track splitting into Z rows with independent FX per band.
+- **Threads (Hilos) and Weave:** group 2–16 instruments into a Thread with **layered** or **round-robin**
+  distribution (`Weave selected tracks`, editable sequence `1,3,2`, or optional Lua script), across live MIDI,
+  clips, and export. [Weave Contract](docs/TEJER.md).
+- **Off-RT Lua 5.4:** hot-reloadable MIDI tools (`:midi.tools.reload`, `:midi.tool`, `:midi.script`),
+  atomic track batches (`:track.script`, `:track.template.two`), Lua v2 audio components
+  (`:fx.components.reload`), and pre-Play transforms (`HAY_LUA_PREPLAY_SCRIPT`).
+  [Lua MIDI API](docs/LUA.md) · [Track Batches](docs/LUA_TRACK_BATCHES.md) · [Lua DSP Components](docs/LUA_AUDIO_COMPONENTS.md).
 
-### Proyectos `.loro`, Colaboración P2P, Explorer acústico e IA (MCP)
+### `.loro` Projects, P2P Collaboration, Acoustic Browser, and AI (MCP)
 
-- **Proyectos `.loro` (Loro CRDT):** `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` (`:project.open`, `:project.save`,
-  `:project.save_as`, `:project.reveal`). Guarda Arrangement, pistas/grupos/Hilos, clips audio/MIDI,
-  Warp, crossfades, Tejer EQ, Drums, FX nativos y VST3, Hay Piano, Hay Synth (incluidas wavetables),
-  envíos Return, automatización y MIDI Learn. `:audio.collect` reúne fuentes en una carpeta autocontenida.
-- **Colaboración P2P en vivo (activada por defecto):** **Archivo → Compartir sesión** genera un token
-  `hay-live:...` para conectar otra ventana directamente vía **Loro CRDT + Iroh QUIC** sin servidor central.
-  Transfiere automáticamente assets de audio WAV/samples (content-addressed) y wavetables, resuelve
-  SoundFonts de forma portable, ofrece *ForceSync* desde el host y aplica bypass elegante en plugins VST3
-  ausentes. [Detalles P2P](docs/LORO_SESSION.md).
-- **Explorador de bibliotecas con analizador acústico (`e`):** árbol virtualizado con búsqueda (`Ctrl+F`),
-  preescucha instantánea (`Auto` / `→`) y **analizador acústico DSP offline** (0% impacto RT) que mide
-  fuerza de transiente, ataque, decay, brillo espectral, energía en 4 bandas (**Sub / Grv / Med / Agd**)
-  y tono fundamental.
-- **Servidor MCP nativo (`--mcp`):** expone **22 herramientas** JSON-RPC sobre stdio (conectadas al DAW
-  abierto por socket Unix en Linux o TCP local en Windows) para que agentes de IA (Gemini CLI, Claude,
-  etc.) exploren tus bibliotecas, analicen samples acústicamente, construyan kits/patrones/MIDI,
-  ajusten parámetros de FX y exporten audio en vivo:
+- **`.loro` projects (Loro CRDT):** `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` (`:project.open`, `:project.save`,
+  `:project.save_as`, `:project.reveal`). Saves Arrangement, tracks/groups/Threads, audio/MIDI clips,
+  Warp, crossfades, Weave EQ, Drums, native and VST3 FX, Hay Piano, Hay Synth (including wavetables),
+  Return sends, automation, and MIDI Learn. `:audio.collect` gathers external sources into a self-contained folder.
+- **Live P2P collaboration (enabled by default):** **File → Share session** generates a
+  `hay-live:...` token to connect another window directly over **Loro CRDT + Iroh QUIC** with no central server.
+  Automatically transfers content-addressed WAV/sample audio assets and wavetables, resolves SoundFonts
+  portably, provides host *ForceSync*, and gracefully bypasses missing VST3 plugins. [P2P Details](docs/LORO_SESSION.md).
+- **Library Browser with acoustic analyzer (`e`):** virtualized tree with search (`Ctrl+F`),
+  instant preview (`Auto` / `→`), and an **offline DSP acoustic analyzer** (0% RT impact) measuring
+  transient punch, attack, decay, spectral brightness, 4-band energy (**Sub / Low / Mid / High**),
+  and fundamental pitch.
+- **Native MCP server (`--mcp`):** exposes **22 JSON-RPC tools** over stdio (connected to the running DAW
+  via Unix socket on Linux or local TCP on Windows) so AI agents (Gemini CLI, Claude, etc.) can browse
+  your libraries, analyze samples acoustically, build kits/patterns/MIDI, tweak FX parameters, and
+  export audio live:
   ```bash
   # Linux (Flatpak)
   flatpak run io.github.burdier.JapStudio --mcp
   # Windows
   jap-studio.exe --mcp
   ```
-- **Export Pro (EBU R128):** render offline en segundo plano a WAV/MP3 y stems alineados (`:export`),
-  con medición `LUFS-I`, `dBTP` y `LRA`, normalización de sonoridad en 2 pasadas (`-lufs -14|off`) y
-  limitador True Peak 4× (`-tp -1|off`). [Guía de exportación](docs/EXPORT.md).
+- **Pro Export (EBU R128):** background offline rendering to WAV/MP3 and aligned stems (`:export`),
+  with `LUFS-I`, `dBTP`, and `LRA` metering, 2-pass loudness normalization (`-lufs -14|off`), and
+  4× True Peak limiting (`-tp -1|off`). [Export Guide](docs/EXPORT.md).
 
-### Interfaz, Audio, Rutas y Teclado
+### Interface, Audio, Paths, and Keyboard
 
-- **Audio multiplataforma:** **PipeWire** (compartiendo la interfaz con Linux) y **ALSA** en Linux;
-  **WASAPI** en Windows; **CoreAudio** en macOS. Controlable desde **Configuración → Audio** o con
-  `:list device` y `:use device [input|output] <número|nombre|default>`.
-- **Rutas centralizadas:** **Configuración → Rutas** gestiona las carpetas de **VST3**, **VST2**,
-  **CLAP**, **SoundFonts**, **Presets Synth (`.vital`/`.fxp`)**, **Samples** y **Drum Kits (`.haykit`)**
-  en `<config>/hay-daw/paths.profile`.
-- **Espacio de trabajo adaptable:** 4 temas integrados (**Cyberpunk Studio**, **Daylight Studio**,
-  **Cuaderno Claro** y **Cuaderno Oscuro**, inspirados en [`landing/index.html`](landing/index.html)),
-  contraste de selección ajustable, navegación directa por pestañas (`F1` Arrangement, `F2` Drums,
-  `F3` Mixer), ampliación de panel (`f` en Normal o `F11`), paleta de comandos (`:` / `Ctrl+P`),
-  buscador universal (`[+]` / `A` / `:add`) y navegación **Vim opcional** (`:vim.toggle`).
-- **Créditos de SoundFont incluido:** *Upright Piano KW* es un Kawai vertical grabado en enero de 2017
-  por Gonzalo y Roberto ([FreePats](http://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW)),
-  con la colaboración de Inma Martínez de Miguel, publicado bajo licencia **CC0**.
+- **Cross-platform audio:** **PipeWire** (sharing the interface with Linux) and **ALSA** on Linux;
+  **WASAPI** on Windows; **CoreAudio** on macOS. Configurable via **Settings → Audio** or with
+  `:list device` and `:use device [input|output] <number|name|default>`.
+- **Centralized paths:** **Settings → Paths** manages folders for **VST3**, **VST2**,
+  **CLAP**, **SoundFonts**, **Synth Presets (`.vital`/`.fxp`)**, **Samples**, and **Drum Kits (`.haykit`)**
+  in `<config>/hay-daw/paths.profile`.
+- **Adaptable workspace:** 4 built-in themes (**Cyberpunk Studio**, **Daylight Studio**,
+  **Notebook Light**, and **Notebook Dark**, inspired by [`landing/index.html`](landing/index.html)),
+  adjustable selection contrast, direct tab navigation (`F1` Arrangement, `F2` Drums,
+  `F3` Mixer), panel maximize (`f` in Normal mode or `F11`), command palette (`:` / `Ctrl+P`),
+  universal picker (`[+]` / `A` / `:add`), and **optional Vim navigation** (`:vim.toggle`).
+- **Bundled SoundFont credits:** *Upright Piano KW* is an upright Kawai recorded in January 2017
+  by Gonzalo and Roberto ([FreePats](http://freepats.zenvoid.org/Piano/acoustic-grand-piano.html#UprightKW)),
+  with the collaboration of Inma Martínez de Miguel, released under the **CC0** license.
 
 ---
 
-## Principios y arquitectura de Elevate
+## Elevate Principles and Architecture
 
-1. **Plugins desde la base.** Un plugin aporta capacidades al DAW: primitivos, componentes,
-   parámetros y acciones. Los plugins propios deben usar el mismo contrato que las extensiones.
-2. **Componer en lugar de duplicar.** Los componentes conectan instancias de primitivos con identidad
-   y parámetros direccionables.
-3. **Primitivos y parámetros son distintos.** Un primitivo procesa señal o control; los parámetros
-   gobiernan esa operación y las perillas/faders son solo su representación visual.
-4. **Mapping real.** Un mapeo conecta origen y destino con rango, profundidad y valor efectivo en DSP,
-   independientemente de que la UI esté abierta.
-5. **Acciones como lenguaje de operación.** Teclado, ratón, barra `:`, scripts Lua y servidor MCP
-   llegan a los mismos controladores y acciones.
-6. **Eventos como lenguaje de observación.** Las operaciones emiten cambios y errores observables;
-   la señal continua DSP/control corre en bloques de audio sin convertirse en eventos de UI por muestra.
-7. **Fronteras limpias.** `src/musical/` no importa GPUI ni CPAL; `src/audio/` no importa GPUI;
-   `src/instruments/` posee el estado de ejecución sin importar GPUI; `src/catalog.rs` y `src/paths.rs`
-   son headless; el callback RT nunca hace E/S ni reservas costosas (`rtrb` + `Publication`).
+1. **Plugins from the ground up.** A plugin contributes capabilities to the DAW: primitives, components,
+   parameters, and actions. Built-in plugins must use the same contract as extensions.
+2. **Compose instead of duplicating.** Components connect primitive instances with stable identities
+   and addressable parameters.
+3. **Primitives and parameters are distinct.** A primitive processes signal or control; parameters
+   govern that operation, and knobs/faders are merely their visual representation.
+4. **Real mapping.** A mapping connects source and target with range, depth, and effective value in DSP,
+   regardless of whether the UI is open.
+5. **Actions as the operational language.** Keyboard, mouse, the `:` bar, Lua scripts, and the MCP server
+   all route through the same controllers and actions.
+6. **Events as the observational language.** Operations emit observable changes and errors;
+   continuous DSP/control signals run in audio blocks without turning into per-sample UI events.
+7. **Clean boundaries.** `src/musical/` does not import GPUI or CPAL; `src/audio/` does not import GPUI;
+   `src/instruments/` owns runtime execution state without importing GPUI; `src/catalog.rs` and `src/paths.rs`
+   are headless; the RT callback never performs I/O or costly allocations (`rtrb` + `Publication`).
 
-### Diagrama conceptual — arquitectura objetivo
+### Conceptual Diagram — Target Architecture
 
 ```text
-Teclado / ratón / comandos : / scripts Lua / MCP (IA)
-                         │ invocan
+Keyboard / mouse / : commands / Lua scripts / MCP (AI)
+                         │ invoke
                          ▼
-                 SISTEMA DE ACCIONES
-     Play · Mover clip · Cambiar parámetro · Mapear
-                         │ ejecuta
+                   ACTION SYSTEM
+      Play · Move clip · Change parameter · Map
+                         │ executes
                          ▼
                       HAY HOST
-           Registro e instancias de plugins
-              │                       │
-              ▼                       ▼
-        Plugin Volume          Componente (p. ej. jeyeq / FX)
-        └─ Primitivo Volume    ├─ Primitivo filtro
-           └─ gain             │  ├─ frecuencia
+             Plugin registry & instances
+               │                       │
+               ▼                       ▼
+         Volume Plugin         Component (e.g. jeyeq / FX)
+         └─ Volume Primitive   ├─ Filter Primitive
+            └─ gain            │  ├─ frequency
                                │  └─ res ◄──────────────┐
-                               └─ Primitivo Volume      │
+                               └─ Volume Primitive      │
                                   └─ gain               │
                                                         │
-        Plugin LFO → Primitivo LFO → MAPEO REAL ────────┘
-                                    rango / profundidad
+         LFO Plugin → LFO Primitive → REAL MAPPING ─────┘
+                                     range / depth
 
-    Audio: entrada → [filtro → Volume] → salida
-    Control: salida LFO → mapeo → parámetro res del filtro
+    Audio: input → [filter → Volume] → output
+    Control: LFO output → mapping → filter res parameter
 
-    Acciones ejecutadas / cambios / errores
-                         │ emiten eventos
+    Executed actions / changes / errors
+                         │ emit events
                          ▼
-                UI / observadores / debugger
+                UI / observers / debugger
 ```
 
-### Mapa del código y estado frente a la filosofía
+### Code Map and Status Against the Philosophy
 
-| Pieza | Ubicación principal | Estado actual |
+| Piece | Primary Location | Current Status |
 | --- | --- | --- |
-| Núcleo musical headless | [`src/musical/`](src/musical/) | Tiempo, pistas, grupos, Hilos, Tejer, clips, MPE, automatización, LFO, MIDI Learn, Drums, acordes |
-| Primitivos DSP (FunDSP) | [`src/primitives/`](src/primitives/) | 15 primitivos nativos (`Volume`, `Filter`, `MultibandFilter`, `Compressor`, `Limiter`, `Echo`, `Reverb`, `Saturator`, `OTT`, `Transient`, `UtilityPro`, `Shaper`, `Disperser`, `Mod`, `Erosion`); bloques `[f32; 2]` sin reservas RT |
-| Dispositivos headless | [`src/devices/`](src/devices/) | `Utility`, `Filter`, `Sampler`, `Spectrum`, `Synth` (Voice Lab + `.vital`/`.fxp`), `AudioComponent` |
-| Motor de audio y mezcla | [`src/audio/`](src/audio/) | Mezcla multipista, PDC, Sidechain, Send/Return, Warp, VST3, SoundFont, sfizz, PCM Drums, Export EBU R128 |
-| Proyecto y P2P | [`src/project/`](src/project/), [`src/collaboration/`](src/collaboration/) | Esquema Loro CRDT, Undo/Redo global con time-travel, `audio.collect`, colaboración P2P en vivo con Iroh + transferencia de assets |
-| Scripting Lua y MCP | [`src/scripting/`](src/scripting/), [`src/mcp.rs`](src/mcp.rs) | Herramientas MIDI, lotes de pistas, componentes DSP v2, Tejer y servidor MCP de 22 herramientas |
-| Interfaz GPUI | [`src/ui/`](src/ui/) | Arrangement, Piano Roll, Hay Chord, Drums/MPC, Mixer, rack FX horizontal, Explorer acústico, 4 temas Studio/Cuaderno |
-| Siguientes pasos | [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) | Registro general unificado de plugins (VST2/CLAP) y eventos/debugger observables |
+| Headless musical core | [`src/musical/`](src/musical/) | Time, tracks, groups, Threads, Weave, clips, MPE, automation, LFO, MIDI Learn, Drums, chords |
+| DSP primitives (FunDSP) | [`src/primitives/`](src/primitives/) | 15 native primitives (`Volume`, `Filter`, `MultibandFilter`, `Compressor`, `Limiter`, `Echo`, `Reverb`, `Saturator`, `OTT`, `Transient`, `UtilityPro`, `Shaper`, `Disperser`, `Mod`, `Erosion`); `[f32; 2]` blocks with zero RT allocations |
+| Headless devices | [`src/devices/`](src/devices/) | `Utility`, `Filter`, `Sampler`, `Spectrum`, `Synth` (Voice Lab + `.vital`/`.fxp`), `AudioComponent` |
+| Audio and mixing engine | [`src/audio/`](src/audio/) | Multitrack mixing, PDC, Sidechain, Send/Return, Warp, VST3, SoundFont, sfizz, PCM Drums, EBU R128 Export |
+| Project and P2P | [`src/project/`](src/project/), [`src/collaboration/`](src/collaboration/) | Loro CRDT schema, global Undo/Redo with time-travel, `audio.collect`, live P2P collaboration via Iroh + asset transfer |
+| Lua scripting and MCP | [`src/scripting/`](src/scripting/), [`src/mcp.rs`](src/mcp.rs) | MIDI tools, track batches, v2 DSP components, Weave, and 22-tool MCP server |
+| GPUI interface | [`src/ui/`](src/ui/) | Arrangement, Piano Roll, Hay Chord, Drums/MPC, Mixer, horizontal FX rack, Acoustic Browser, 4 Studio/Notebook themes |
+| Next steps | [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md) | Unified general plugin registry (VST2/CLAP) and observable events/debugger |
 
 ---
 
-## Contribuir
+## Contributing
 
-¿Quieres aportar un script Lua, un tema, una traducción, una mejora de UI o un primitivo DSP? Empieza por [`CONTRIBUTING.md`](CONTRIBUTING.md): ahí encontrarás qué capas son más rápidas para empezar y **qué presupuesto de código y rigor aplica a cada módulo** (desde scripts Lua declarativos de ≤ 80 líneas hasta módulos estrictos del motor RT).
+Want to contribute a Lua script, theme, translation, UI improvement, or DSP primitive? Start with [`CONTRIBUTING.md`](CONTRIBUTING.md): it covers the fastest layers to jump into and **the code size budget and rigor required for each module** (from declarative Lua scripts ≤ 80 lines to strict RT engine modules).
 
 ```bash
-# Chequeo instantáneo (< 1 s): fronteras arquitectónicas, presupuestos por capa y paridad de idiomas
+# Instant check (< 1 s): architectural boundaries, per-layer budgets, and locale parity
 bash scripts/repo-health.sh --changed
 ```
 
-### Recorrido rápido por el motor headless (`elevate`)
+### Quick Tour of the Headless Engine (`elevate`)
 
-| Archivo | Qué explica |
+| File | What it explains |
 | --- | --- |
-| [`src/primitives.rs`](src/primitives.rs) | Contrato `Primitive` y metadatos de parámetros |
-| [`src/primitives/amplitude.rs`](src/primitives/amplitude.rs) | Implementación de `Volume` con FunDSP y suavizado sin clics |
-| [`src/component.rs`](src/component.rs) | Composición de instancias con `NodeId` estable y `ControlEvent` |
-| [`examples/volume.rs`](examples/volume.rs) | Demo offline de procesamiento en serie (`0.800 → 0.400 → 0.200`) |
-| [`tests/elevate.rs`](tests/elevate.rs) | Pruebas del contrato DSP, bloques, suavizado, bypass y errores |
+| [`src/primitives.rs`](src/primitives.rs) | `Primitive` contract and parameter metadata |
+| [`src/primitives/amplitude.rs`](src/primitives/amplitude.rs) | `Volume` implementation using FunDSP with click-free smoothing |
+| [`src/component.rs`](src/component.rs) | Composing instances with stable `NodeId` and `ControlEvent` |
+| [`examples/volume.rs`](examples/volume.rs) | Offline serial processing demo (`0.800 → 0.400 → 0.200`) |
+| [`tests/elevate.rs`](tests/elevate.rs) | Tests for the DSP contract, blocks, smoothing, bypass, and errors |
