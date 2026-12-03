@@ -664,10 +664,7 @@ impl PatternEditor {
     }
 
     fn paste_lane_midi(&mut self, lane: usize) -> Result<&'static str, String> {
-        let copied = self
-            .copied_lane
-            .as_ref()
-            .ok_or("Copy a row's MIDI first")?;
+        let copied = self.copied_lane.as_ref().ok_or("Copy a row's MIDI first")?;
         let piece = self
             .session
             .kit

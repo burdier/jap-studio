@@ -476,9 +476,8 @@ impl ProjectDoc {
 
     fn persist_next_clip_id(&self) -> Result<(), String> {
         let meta = self.doc.get_map("project");
-        let next = crate::musical::clip::ClipId::next_id().max(
-            u64::try_from(read_i64(&meta, "next_clip_id")?).map_err(|_| "Invalid clip ID")?,
-        );
+        let next = crate::musical::clip::ClipId::next_id()
+            .max(u64::try_from(read_i64(&meta, "next_clip_id")?).map_err(|_| "Invalid clip ID")?);
         meta.insert(
             "next_clip_id",
             i64::try_from(next).map_err(|_| "Clip ID exhausted")?,

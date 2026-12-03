@@ -489,7 +489,8 @@ impl DawApp {
         let routed = self.midi_server.publish_inputs(to_publish);
         self.dispatch_routed_midi(routed);
         if !was_full && self.midi_server.capacity_exceeded() {
-            self.status_message = "Weave: too many active notes; voices released. Press Stop to resume MIDI".into();
+            self.status_message =
+                "Weave: too many active notes; voices released. Press Stop to resume MIDI".into();
         }
     }
     fn apply_mapped_effect(&mut self, effect: MappedEffect) {
@@ -711,8 +712,7 @@ impl DawApp {
                 format!("🎯 Waiting for MIDI CC/Note for \"{label}\" (press ' to test with CC21)…");
         } else {
             self.status_message =
-                "Move a knob inside a VST3 plugin first before using Learn VST3"
-                    .into();
+                "Move a knob inside a VST3 plugin first before using Learn VST3".into();
         }
     }
     pub(in crate::ui) fn prune_midi_bindings_for(
@@ -1043,8 +1043,7 @@ impl DawApp {
                     );
                 } else {
                     self.instrument.note_off_shared(note);
-                    self.status_message =
-                        "Playback MIDI queue is full; play the note again".into();
+                    self.status_message = "Playback MIDI queue is full; play the note again".into();
                 }
             }
             return;
@@ -1259,8 +1258,7 @@ impl DawApp {
     /// Inserts the latest take into the track where it played, identified by TrackId.
     pub(super) fn capture_midi_to_track(&mut self) {
         if !self.midi_capture.has_events() {
-            self.status_message =
-                "No recent MIDI notes to insert · play something first".into();
+            self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         }
         if self.midi_capture_is_mpc {
@@ -1325,13 +1323,11 @@ impl DawApp {
         let bpm = self.timeline.tempo.bpm();
         let notes = self.midi_capture.normalized_notes(now, bpm);
         if notes.is_empty() {
-            self.status_message =
-                "No captured MPC hits to recover · play the pads first".into();
+            self.status_message = "No captured MPC hits to recover · play the pads first".into();
             return;
         }
         if self.pattern_editor.session.kit.pieces.is_empty() {
-            self.status_message =
-                "Load kit pieces into Drums before recovering hits".into();
+            self.status_message = "Load kit pieces into Drums before recovering hits".into();
             return;
         }
         let step_ticks = self.pattern_editor.ticks_per_step().max(1);
@@ -1404,8 +1400,7 @@ impl DawApp {
                 .refresh_drum_links(&self.pattern_editor.session, active);
             self.publish_drum_edit();
             self.refresh_project_dirty();
-            self.status_message =
-                format!("↶ MIDI recovered into the Drums pattern ({added} hits)");
+            self.status_message = format!("↶ MIDI recovered into the Drums pattern ({added} hits)");
         } else {
             self.status_message = "Could not insert the MPC hits into the pattern".into();
         }
@@ -1423,8 +1418,7 @@ impl DawApp {
             self.timeline.tempo.bpm(),
             self.timeline.meter,
         ) else {
-            self.status_message =
-                "No recent MIDI notes to insert · play something first".into();
+            self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         };
         let note_count = clip.notes().len();
@@ -1510,10 +1504,7 @@ impl DawApp {
 
     pub(in crate::ui) fn set_metronome_gain(&mut self, gain: f32) {
         self.metronome.set_gain(gain);
-        self.status_message = format!(
-            "♩ Metronome volume: {:.0}%",
-            self.metronome.gain() * 100.0
-        );
+        self.status_message = format!("♩ Metronome volume: {:.0}%", self.metronome.gain() * 100.0);
     }
 
     /// Starts or stops explicit MIDI output recording into a `MidiClip`.
@@ -1536,8 +1527,7 @@ impl DawApp {
             if self.midi_capture.has_events() {
                 self.insert_recorded_midi();
             } else if self.timeline.automation_mode {
-                self.status_message =
-                    "● Recording stopped · MIDI automation saved on track".into();
+                self.status_message = "● Recording stopped · MIDI automation saved on track".into();
             } else {
                 self.status_message = "MIDI recording stopped (no notes or controls)".into();
             }

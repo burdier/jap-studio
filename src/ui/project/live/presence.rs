@@ -336,9 +336,7 @@ impl DawApp {
                     .text_color(rgb(self.ds.muted))
                     .child("Recent edits"),
             )
-            .when(history.is_empty(), |d| {
-                d.child("No shared edits yet.")
-            })
+            .when(history.is_empty(), |d| d.child("No shared edits yet."))
             .children(history.into_iter().map(|s| div().text_sm().child(s)))
             .child(
                 div()

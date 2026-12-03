@@ -212,8 +212,7 @@ impl DawApp {
                 self.status_message = "Session synced with guest".into();
             }
             Ok(n) => {
-                self.status_message =
-                    format!("Session synced ({n} audio files sent)");
+                self.status_message = format!("Session synced ({n} audio files sent)");
             }
             Err(error) => {
                 self.status_message = error;

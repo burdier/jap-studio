@@ -24,7 +24,9 @@ pub(super) fn write_clips(
         if !ids.insert(clip.id.value()) {
             return Err("Duplicate MIDI clip ID".into());
         }
-        let track = tracks.get(clip.track).ok_or("MIDI track lane does not exist")?;
+        let track = tracks
+            .get(clip.track)
+            .ok_or("MIDI track lane does not exist")?;
         if track.kind == TrackKind::Group && track.hilo.is_none() {
             return Err("A group without a Thread does not allow MIDI clips".into());
         }
@@ -178,8 +180,7 @@ fn read_drum_target(map: &LoroMap) -> Result<Option<DrumClipTarget>, String> {
     if map.get("drum_kit").is_none() || read_i64(map, "drum_kit")? == -1 {
         return Ok(None);
     }
-    let id =
-        |key| u32::try_from(read_i64(map, key)?).map_err(|_| "Invalid drum ID".to_string());
+    let id = |key| u32::try_from(read_i64(map, key)?).map_err(|_| "Invalid drum ID".to_string());
     Ok(Some(DrumClipTarget {
         kit: DrumKitId(id("drum_kit")?),
         piece: InstrumentId(id("drum_piece")?),

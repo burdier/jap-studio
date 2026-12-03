@@ -144,8 +144,7 @@ impl DawApp {
                                                 .text_size(px(11.0))
                                                 .text_color(rgb(ds.danger))
                                                 .tooltip(|window, cx| {
-                                                    Tooltip::new("Delete pattern")
-                                                        .build(window, cx)
+                                                    Tooltip::new("Delete pattern").build(window, cx)
                                                 })
                                                 .child("×")
                                                 .on_mouse_down(
@@ -217,31 +216,31 @@ impl DawApp {
                             .font_family("monospace")
                             .text_size(px(10.0))
                             .text_color(rgb(ds.muted))
-                            .child(format!(
-                                "Bars {}–{}",
-                                page_start / bar + 1,
-                                page_end / bar,
-                            )),
+                            .child(format!("Bars {}–{}", page_start / bar + 1, page_end / bar,)),
                     )
-                    .child(div().flex().items_center().gap(px(4.0)).children(
-                        [("Prev", -1), ("Next", 1)].into_iter().map(|(label, delta)| {
-                            flat_control(ds, false, ds.cyan)
-                                .h(px(20.0))
-                                .px(px(8.0))
-                                .rounded(px(ds.radius_sm))
-                                .text_size(px(10.0))
-                                .text_color(rgb(ds.muted))
-                                .child(label)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        let page = &mut this.pattern_editor.song_page;
-                                        *page = (*page + delta).clamp(0, last_page + 1);
-                                        cx.notify();
-                                    }),
-                                )
-                        }),
-                    )),
+                    .child(
+                        div().flex().items_center().gap(px(4.0)).children(
+                            [("Prev", -1), ("Next", 1)]
+                                .into_iter()
+                                .map(|(label, delta)| {
+                                    flat_control(ds, false, ds.cyan)
+                                        .h(px(20.0))
+                                        .px(px(8.0))
+                                        .rounded(px(ds.radius_sm))
+                                        .text_size(px(10.0))
+                                        .text_color(rgb(ds.muted))
+                                        .child(label)
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _, _, cx| {
+                                                let page = &mut this.pattern_editor.song_page;
+                                                *page = (*page + delta).clamp(0, last_page + 1);
+                                                cx.notify();
+                                            }),
+                                        )
+                                }),
+                        ),
+                    ),
             )
     }
 }

@@ -104,11 +104,7 @@ impl DawApp {
             .child(
                 pill_button(
                     ds,
-                    if state.inserted {
-                        "Remove"
-                    } else {
-                        "Insert"
-                    },
+                    if state.inserted { "Remove" } else { "Insert" },
                     false,
                     ds.text,
                 )

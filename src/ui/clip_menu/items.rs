@@ -54,8 +54,7 @@ impl DawApp {
                     .and_then(|clip| clip.hilo_target);
                 let mut items = vec![
                     back,
-                    MenuItem::new("Lane output", A::RouteMidi(None))
-                        .checked(selected.is_none()),
+                    MenuItem::new("Lane output", A::RouteMidi(None)).checked(selected.is_none()),
                 ];
                 for (index, group) in self
                     .tracks

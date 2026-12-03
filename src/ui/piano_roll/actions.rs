@@ -256,7 +256,8 @@ impl DawApp {
                 }
                 self.piano_roll.chord_pad.midi_chord_mode = next;
                 self.piano_roll.hint = if next {
-                    "🎹 MIDI keyboard chords ACTIVE · play any key to audition chords in scale".into()
+                    "🎹 MIDI keyboard chords ACTIVE · play any key to audition chords in scale"
+                        .into()
                 } else {
                     "MIDI keyboard restored to single notes".into()
                 };

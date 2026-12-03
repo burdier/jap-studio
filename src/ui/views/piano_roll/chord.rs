@@ -12,8 +12,13 @@ use std::rc::Rc;
 const ROOT_LABELS: [&str; 12] = [
     "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B",
 ];
-const COLOR_CHOICES: [(&str, u8); 5] =
-    [("Basic", 0), ("7th", 1), ("9th", 2), ("Sus4", 3), ("5th", 4)];
+const COLOR_CHOICES: [(&str, u8); 5] = [
+    ("Basic", 0),
+    ("7th", 1),
+    ("9th", 2),
+    ("Sus4", 3),
+    ("5th", 4),
+];
 const VOICING_CHOICES: [(&str, u8); 3] = [("Close", 0), ("Open", 1), ("Drop 2", 2)];
 
 impl DawApp {

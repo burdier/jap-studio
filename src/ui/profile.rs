@@ -14,12 +14,7 @@ mod tests;
 fn path() -> io::Result<PathBuf> {
     dirs::home_dir()
         .map(|home| home.join(".jaybu.profile"))
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "Home directory not found",
-            )
-        })
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Home directory not found"))
 }
 
 pub(super) fn load() -> io::Result<String> {

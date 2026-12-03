@@ -148,7 +148,9 @@ impl DawApp {
                     return;
                 }
                 let result = result.and_then(|(effect, class_id)| {
-                    let chain = this.fx_chain(target.track).ok_or("Track no longer exists")?;
+                    let chain = this
+                        .fx_chain(target.track)
+                        .ok_or("Track no longer exists")?;
                     if target.node.is_some_and(|id| chain.find(id).is_none()) {
                         return Err("FX destination removed".into());
                     }

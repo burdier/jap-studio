@@ -68,8 +68,7 @@ impl DawApp {
                     NoteGrid::new(value.parse().map_err(|_| "Invalid note value")?)?
             }
             "midi.humanize.amount" => {
-                self.piano_roll.humanize_amount =
-                    value.parse().map_err(|_| "Invalid percentage")?
+                self.piano_roll.humanize_amount = value.parse().map_err(|_| "Invalid percentage")?
             }
             "midi.scale.root" => {
                 self.piano_roll.scale_root =

@@ -111,13 +111,7 @@ fn entry_limit_counts_ignored_files_too() {
     assert_eq!(registry.packages().len(), 0);
     assert_eq!(registry.generation(), 1);
     fixture.write("overflow.txt", "");
-    assert!(
-        fixture
-            .load()
-            .unwrap_err()
-            .message
-            .contains("1024 entries")
-    );
+    assert!(fixture.load().unwrap_err().message.contains("1024 entries"));
 }
 
 #[test]

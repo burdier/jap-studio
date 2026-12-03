@@ -257,7 +257,8 @@ fn read_children(
                 children: read_children(doc, track, Some(FxId(id)), depth + 1, ids)?,
             },
             3 => FxKind::Crossover {
-                hz: u16::try_from(read_int("hz")?).map_err(|_| "Crossover frequency out of range")?,
+                hz: u16::try_from(read_int("hz")?)
+                    .map_err(|_| "Crossover frequency out of range")?,
                 branches: read_children(doc, track, Some(FxId(id)), depth + 1, ids)?,
             },
             2 => FxKind::ParallelChain {

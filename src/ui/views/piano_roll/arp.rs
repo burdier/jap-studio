@@ -337,52 +337,53 @@ impl DawApp {
             );
         }
 
-        let left_sequence_box = div()
-            .flex_1()
-            .min_w_0()
-            .p(px(8.0))
-            .rounded(px(9.0))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgba((ds.warning << 8) | 0x80))
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.cyan))
-                            .child("Arp"),
-                    )
-                    .child(
-                        flat_control(ds, false, ds.accent)
-                            .id("arp-add-step")
-                            .h(px(19.0))
-                            .px(px(6.0))
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(9.5))
-                            .text_color(rgb(ds.text))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.piano_roll.arp.add_step();
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                            .child("+ Step"),
-                    ),
-            )
-            .child(sequence_rows)
-            .child(div().text_size(px(9.0)).text_color(rgb(ds.muted)).child(
-                "Drag to reorder · Wheel: octave · Shift+wheel: voice · Right-click: rest",
-            ));
+        let left_sequence_box =
+            div()
+                .flex_1()
+                .min_w_0()
+                .p(px(8.0))
+                .rounded(px(9.0))
+                .bg(rgb(ds.panel))
+                .border_1()
+                .border_color(rgba((ds.warning << 8) | 0x80))
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(ds.cyan))
+                                .child("Arp"),
+                        )
+                        .child(
+                            flat_control(ds, false, ds.accent)
+                                .id("arp-add-step")
+                                .h(px(19.0))
+                                .px(px(6.0))
+                                .rounded(px(ds.radius_sm))
+                                .text_size(px(9.5))
+                                .text_color(rgb(ds.text))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.piano_roll.arp.add_step();
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("+ Step"),
+                        ),
+                )
+                .child(sequence_rows)
+                .child(div().text_size(px(9.0)).text_color(rgb(ds.muted)).child(
+                    "Drag to reorder · Wheel: octave · Shift+wheel: voice · Right-click: rest",
+                ));
 
         // Right box: arpeggiator parameters.
         let rate_row =

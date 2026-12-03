@@ -13,10 +13,7 @@ impl DawApp {
             .map(|clip| clip.notes().iter().map(|note| note.id).collect())
             .unwrap_or_default();
         self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
-        self.piano_roll.hint = format!(
-            "{} notes selected",
-            self.piano_roll.selected_notes.len()
-        );
+        self.piano_roll.hint = format!("{} notes selected", self.piano_roll.selected_notes.len());
     }
 
     pub(super) fn clear_roll_selection(&mut self) {

@@ -41,12 +41,7 @@ const LOCAL_ACTIONS: &[(ToolbarAction, ToolbarScope, &str, &str)] = &[
         "Detach instrument window",
         "Detach inst.",
     ),
-    (
-        A::DockInstrument,
-        T,
-        "Dock instrument window",
-        "Dock inst.",
-    ),
+    (A::DockInstrument, T, "Dock instrument window", "Dock inst."),
     (A::ShowShortcuts, T, "Show keyboard shortcuts", "Shortcuts"),
     (
         A::TrackMute,
@@ -54,12 +49,7 @@ const LOCAL_ACTIONS: &[(ToolbarAction, ToolbarScope, &str, &str)] = &[
         "Toggle mute on selected track",
         "Mute track",
     ),
-    (
-        A::TrackSolo,
-        T,
-        "Toggle solo on selected track",
-        "Solo",
-    ),
+    (A::TrackSolo, T, "Toggle solo on selected track", "Solo"),
     (
         A::TrackRecord,
         T,
@@ -80,12 +70,7 @@ const LOCAL_ACTIONS: &[(ToolbarAction, ToolbarScope, &str, &str)] = &[
         "Arrangement: zoom out from cursor",
         "Zoom −",
     ),
-    (
-        A::PresetNext,
-        T,
-        "Instrument: next preset",
-        "Preset +",
-    ),
+    (A::PresetNext, T, "Instrument: next preset", "Preset +"),
     (
         A::PresetPrevious,
         T,
@@ -131,12 +116,7 @@ const LOCAL_ACTIONS: &[(ToolbarAction, ToolbarScope, &str, &str)] = &[
     (A::RollLength, R, "Piano Roll: resize note", "Length"),
     (A::RollGhostNotes, R, "Piano Roll: ghost notes", "Ghost"),
     (A::RollFollow, R, "Piano Roll: follow playhead", "Follow"),
-    (
-        A::RollVelocities,
-        R,
-        "Piano Roll: velocity lane",
-        "Vel",
-    ),
+    (A::RollVelocities, R, "Piano Roll: velocity lane", "Vel"),
     (
         A::RollHighlightScale,
         R,
@@ -149,12 +129,7 @@ const LOCAL_ACTIONS: &[(ToolbarAction, ToolbarScope, &str, &str)] = &[
         "Piano Roll: detach / dock window",
         "Window",
     ),
-    (
-        A::RollResetView,
-        R,
-        "Piano Roll: fit view (0)",
-        "Fit",
-    ),
+    (A::RollResetView, R, "Piano Roll: fit view (0)", "Fit"),
     (
         A::RollClose,
         R,

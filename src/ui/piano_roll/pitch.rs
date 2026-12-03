@@ -149,8 +149,7 @@ impl DawApp {
         }
         if let Ok(curve) = PitchCurve::new(points) {
             drag.preview = curve;
-            self.piano_roll.hint =
-                format!("{:+.2} st · Shift for cents", f32::from(cents) / 100.0);
+            self.piano_roll.hint = format!("{:+.2} st · Shift for cents", f32::from(cents) / 100.0);
         }
     }
 

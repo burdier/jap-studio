@@ -440,8 +440,7 @@ impl DawApp {
             && drums.as_ref().is_none_or(|input| input.score.is_none())
         {
             self.status_message =
-                "No clips to play (enable ♩ Click to practice or record with the metronome)"
-                    .into();
+                "No clips to play (enable ♩ Click to practice or record with the metronome)".into();
             return;
         }
         let (tx, rx) = mpsc::sync_channel(1);
@@ -490,9 +489,7 @@ impl DawApp {
         let result = match pending.result.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => {
-                Err("Mix preparation was interrupted".into())
-            }
+            Err(TryRecvError::Disconnected) => Err("Mix preparation was interrupted".into()),
         };
         let pending = self.file_playback.take().unwrap();
         if pending.revision != self.track_revision

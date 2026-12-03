@@ -485,15 +485,18 @@ impl DawApp {
             .min_w_0()
             .h_full()
             .overflow_hidden()
-            .when(area == TimelineArea::Lanes && self.timeline.automation_mode, |el| {
-                el.cursor(if self.timeline.automation_dragging() {
-                    gpui::CursorStyle::ClosedHand
-                } else if self.timeline.hovering_automation_point() {
-                    gpui::CursorStyle::OpenHand
-                } else {
-                    gpui::CursorStyle::Crosshair
-                })
-            })
+            .when(
+                area == TimelineArea::Lanes && self.timeline.automation_mode,
+                |el| {
+                    el.cursor(if self.timeline.automation_dragging() {
+                        gpui::CursorStyle::ClosedHand
+                    } else if self.timeline.hovering_automation_point() {
+                        gpui::CursorStyle::OpenHand
+                    } else {
+                        gpui::CursorStyle::Crosshair
+                    })
+                },
+            )
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
@@ -571,10 +574,13 @@ impl DawApp {
                         this.ds.track_header_height,
                         &this.ds,
                     );
-                    if event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform {
+                    if event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform
+                    {
                         if this.clone_clip_at_for_drag(event.position) {
-                            this.timeline
-                                .begin_cloned_clip_drag(event.position, this.ds.track_header_height);
+                            this.timeline.begin_cloned_clip_drag(
+                                event.position,
+                                this.ds.track_header_height,
+                            );
                             cx.stop_propagation();
                             cx.notify();
                             return;
@@ -603,7 +609,10 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    if event.modifiers.control && event.modifiers.shift && !event.modifiers.alt && !event.modifiers.platform
+                    if event.modifiers.control
+                        && event.modifiers.shift
+                        && !event.modifiers.alt
+                        && !event.modifiers.platform
                         && this.timeline.begin_wave_gain(event.position, &this.ds)
                     {
                         cx.stop_propagation();
@@ -659,12 +668,16 @@ impl DawApp {
                     }
                     this.timeline.overlap.clear_selection();
                     if event.modifiers.shift && !event.modifiers.alt && !event.modifiers.platform {
-                        if let Some(track) = this.timeline.begin_slip(event.position, this.ds.track_header_height) {
+                        if let Some(track) = this
+                            .timeline
+                            .begin_slip(event.position, this.ds.track_header_height)
+                        {
                             this.select_track(track, false, false);
                             this.status_message = if this.timeline.slip_has_room() {
                                 "Slip contents · edges and track fixed".into()
                             } else {
-                                "Clip shows the full source: trim an edge to slip hidden content".into()
+                                "Clip shows the full source: trim an edge to slip hidden content"
+                                    .into()
                             };
                             window.focus(&this.focus_handle, cx);
                             cx.stop_propagation();
@@ -674,7 +687,9 @@ impl DawApp {
                     }
                     // Keep the Arrangement width steady from the first click until the clip is released.
                     let sample_open = this.shown_sample().is_some();
-                    if !sample_open { this.timeline.sample_editor.id = None; }
+                    if !sample_open {
+                        this.timeline.sample_editor.id = None;
+                    }
                     // Defer the `[i|M|L|⟳]` capsule to mouse-up without drag so
                     // grabbing a clip by its header (including Z-tracks) never blocks dragging.
                     let pending_bar = this
@@ -707,22 +722,27 @@ impl DawApp {
                         }
                     }
                     if !midi_hit {
-                        let audio_hit = this.timeline.activate_audio_clip_at(
-                            event.position,
-                            this.ds.track_header_height,
-                        );
+                        let audio_hit = this
+                            .timeline
+                            .activate_audio_clip_at(event.position, this.ds.track_header_height);
                         if audio_hit {
-                            if sample_open && this.timeline.sample_editor.id != this.timeline.focused_audio {
+                            if sample_open
+                                && this.timeline.sample_editor.id != this.timeline.focused_audio
+                            {
                                 this.show_selected_editor(crate::ui::timeline::DragKind::Audio);
                             }
-                            let already_selected = this
-                                .timeline
-                                .active_audio()
-                                .is_some_and(|clip| this.timeline.selected_audio.contains(&clip.id));
+                            let already_selected =
+                                this.timeline.active_audio().is_some_and(|clip| {
+                                    this.timeline.selected_audio.contains(&clip.id)
+                                });
                             if !already_selected {
                                 this.timeline.selected_midi.clear();
-                                this.timeline.selected_audio =
-                                    this.timeline.active_audio().into_iter().map(|c| c.id).collect();
+                                this.timeline.selected_audio = this
+                                    .timeline
+                                    .active_audio()
+                                    .into_iter()
+                                    .map(|c| c.id)
+                                    .collect();
                             } else if this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len()
                                 > 1
@@ -730,7 +750,8 @@ impl DawApp {
                             {
                                 narrow_sel = Some((crate::ui::timeline::DragKind::Audio, id));
                             }
-                            this.timeline.sample_editor.pending=Some(crate::ui::timeline::DragKind::Audio);
+                            this.timeline.sample_editor.pending =
+                                Some(crate::ui::timeline::DragKind::Audio);
                         } else if event.click_count == 2 {
                             if let Some(track) = this.timeline.place_cursor(
                                 event.position,
@@ -755,7 +776,8 @@ impl DawApp {
                         }
                     }
                     if midi_hit {
-                        this.timeline.sample_editor.pending=Some(crate::ui::timeline::DragKind::Midi);
+                        this.timeline.sample_editor.pending =
+                            Some(crate::ui::timeline::DragKind::Midi);
                     }
                     if midi_hit && event.click_count == 2 && pending_bar.is_none() {
                         this.show_selected_editor(crate::ui::timeline::DragKind::Midi);
@@ -820,16 +842,26 @@ impl DawApp {
                     ))
                     .on_drag_move(cx.listener(
                         |this, event: &gpui::DragMoveEvent<ExplorerSampleDrag>, _, cx| {
-                            this.timeline.preview_import(std::slice::from_ref(&event.drag(cx).path));
+                            this.timeline
+                                .preview_import(std::slice::from_ref(&event.drag(cx).path));
                             cx.notify();
                         },
                     ))
-                    .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
-                        this.drop_arrangement_files(paths.paths(), None, window, cx);
-                    }))
-                    .on_drop(cx.listener(|this, sample: &ExplorerSampleDrag, window, cx| {
-                        this.drop_arrangement_files(std::slice::from_ref(&sample.path), None, window, cx);
-                    }))
+                    .on_drop(
+                        cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
+                            this.drop_arrangement_files(paths.paths(), None, window, cx);
+                        }),
+                    )
+                    .on_drop(
+                        cx.listener(|this, sample: &ExplorerSampleDrag, window, cx| {
+                            this.drop_arrangement_files(
+                                std::slice::from_ref(&sample.path),
+                                None,
+                                window,
+                                cx,
+                            );
+                        }),
+                    )
             })
             .on_pinch(cx.listener(move |this, event, _, cx| {
                 this.timeline.pinch(event, area);
@@ -845,30 +877,33 @@ impl DawApp {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .child(self.timeline.render(
-                area,
-                track_count,
-                (0..track_count).map(|i| self.track_selected(i)).collect(),
-                track_visual,
-                self.tracks
-                    .iter()
-                    .filter(|track| track.hilo.is_some())
-                    .map(|track| (track.id, track.name.to_string()))
-                    .collect(),
-                self.tracks
-                    .iter()
-                    .enumerate()
-                    .map(|(i, track)| {
-                        let vol = self.track_levels.get(i).copied().unwrap_or(75) as f32 / 100.0;
-                        let pan = self.track_pans.get(i).copied().unwrap_or(50) as f32 / 100.0;
-                        let active_param = self.timeline.active_automation_param(track.id);
-                        let active_label =
-                            self.automation_param_label_for_track(track.id, active_param);
-                        (track.id, vol, pan, active_param, active_label)
-                    })
-                    .collect(),
-                self.live_audio_record_preview(),
-                &self.ds,
-            ))
+            .child(
+                self.timeline.render(
+                    area,
+                    track_count,
+                    (0..track_count).map(|i| self.track_selected(i)).collect(),
+                    track_visual,
+                    self.tracks
+                        .iter()
+                        .filter(|track| track.hilo.is_some())
+                        .map(|track| (track.id, track.name.to_string()))
+                        .collect(),
+                    self.tracks
+                        .iter()
+                        .enumerate()
+                        .map(|(i, track)| {
+                            let vol =
+                                self.track_levels.get(i).copied().unwrap_or(75) as f32 / 100.0;
+                            let pan = self.track_pans.get(i).copied().unwrap_or(50) as f32 / 100.0;
+                            let active_param = self.timeline.active_automation_param(track.id);
+                            let active_label =
+                                self.automation_param_label_for_track(track.id, active_param);
+                            (track.id, vol, pan, active_param, active_label)
+                        })
+                        .collect(),
+                    self.live_audio_record_preview(),
+                    &self.ds,
+                ),
+            )
     }
 }

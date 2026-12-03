@@ -49,9 +49,7 @@ impl FxChain {
                 };
                 let node = next.find(id).ok_or("Nonexistent FX")?;
                 if target.is_some_and(|target| node.find(target).is_some()) {
-                    return Err(
-                        "Cannot move a container inside itself or its children".into(),
-                    );
+                    return Err("Cannot move a container inside itself or its children".into());
                 }
                 let node = take(&mut next.nodes, id).ok_or("Nonexistent FX")?;
                 insert(&mut next.nodes, node, place)?;

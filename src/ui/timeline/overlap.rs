@@ -88,7 +88,11 @@ impl Overlap {
         let Some(region) = &self.region else {
             return match self.selected.len() {
                 0 => None,
-                1 => Some(("Measure sum".into(), "Ctrl+click another clip".into(), false)),
+                1 => Some((
+                    "Measure sum".into(),
+                    "Ctrl+click another clip".into(),
+                    false,
+                )),
                 _ => Some(("No common span".into(), "Audio selection".into(), false)),
             };
         };
@@ -424,8 +428,7 @@ impl DawApp {
         };
         let Some((partner_id, linked)) = self.timeline.overlapping_audio_partner(active_id) else {
             self.status_message =
-                "Overlap two audio clips on the same track to create a crossfade"
-                    .into();
+                "Overlap two audio clips on the same track to create a crossfade".into();
             return;
         };
         self.timeline.overlap.selected = vec![active_id, partner_id];

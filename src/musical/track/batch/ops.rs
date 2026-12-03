@@ -17,10 +17,7 @@ pub fn apply_track_batch(
         return Err(error("limite", "Maximum 128 operations per batch"));
     }
     if batch.edits.is_empty() {
-        return Err(error(
-            "operacion_invalida",
-            "Batch contains no operations",
-        ));
+        return Err(error("operacion_invalida", "Batch contains no operations"));
     }
     let next_revision = current
         .revision

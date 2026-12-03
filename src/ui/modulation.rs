@@ -628,7 +628,8 @@ impl DawApp {
                 }
             },
             [] => {
-                self.status_message = "Usage: :lfo.depth [route_id] <-1.0..1.0 or -100..100>".into();
+                self.status_message =
+                    "Usage: :lfo.depth [route_id] <-1.0..1.0 or -100..100>".into();
                 return;
             }
         };
@@ -654,10 +655,7 @@ impl DawApp {
         };
         route.depth = depth;
         self.publish_all_modulation();
-        self.status_message = format!(
-            "〜 LFO route #{route_id} depth → {:+.0}%",
-            depth * 100.0
-        );
+        self.status_message = format!("〜 LFO route #{route_id} depth → {:+.0}%", depth * 100.0);
     }
 
     pub(in crate::ui) fn run_lfo_polarity(&mut self, args: &str) {

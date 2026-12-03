@@ -183,12 +183,7 @@ fn unsupported_instrument_and_corrupt_project_fail_before_publication() {
     let fixture = Fixture::new();
     let mut state = snapshot();
     state.tracks[0].instrument = Some(InstrumentId(2));
-    assert!(
-        state
-            .validate_support()
-            .unwrap_err()
-            .contains("instrument")
-    );
+    assert!(state.validate_support().unwrap_err().contains("instrument"));
     let path = fixture.0.join("bad.loro");
     std::fs::write(&path, b"not a project").unwrap();
     assert!(Snapshot::load(&path).is_err());

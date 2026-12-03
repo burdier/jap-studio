@@ -82,7 +82,15 @@ impl DawApp {
             self.choose_project_open(cx);
             return;
         }
-        let prompt = window.prompt(PromptLevel::Warning, "Unsaved changes", Some("Save first to keep them. Opening will discard changes once the project is ready."), &["Cancel", "Save…", "Open and discard"], cx);
+        let prompt = window.prompt(
+            PromptLevel::Warning,
+            "Unsaved changes",
+            Some(
+                "Save first to keep them. Opening will discard changes once the project is ready.",
+            ),
+            &["Cancel", "Save…", "Open and discard"],
+            cx,
+        );
         self.project.dialog = Some(cx.spawn(async move |this, cx| {
             let answer = prompt.await;
             let _ = this.update(cx, |this, cx| {

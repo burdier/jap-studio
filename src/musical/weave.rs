@@ -18,9 +18,9 @@ impl WeaveRule {
             .split(|c: char| c == ',' || c.is_ascii_whitespace())
             .filter(|part| !part.is_empty())
             .map(|part| {
-                let number = part.parse::<u8>().map_err(|_| {
-                    "Weave: enter branch numbers separated by commas".to_string()
-                })?;
+                let number = part
+                    .parse::<u8>()
+                    .map_err(|_| "Weave: enter branch numbers separated by commas".to_string())?;
                 number
                     .checked_sub(1)
                     .filter(|step| usize::from(*step) < MAX_BRANCHES)

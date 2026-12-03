@@ -30,10 +30,7 @@ pub(super) fn parse(mut input: &str) -> Result<Element, String> {
         stack.last_mut().unwrap().text.push_str(&entities(text)?);
         input = rest;
         if let Some(comment) = input.strip_prefix("!--") {
-            input = comment
-                .split_once("-->")
-                .ok_or("Incomplete XML comment")?
-                .1;
+            input = comment.split_once("-->").ok_or("Incomplete XML comment")?.1;
             continue;
         }
         if let Some(cdata) = input.strip_prefix("![CDATA[") {
@@ -123,8 +120,7 @@ fn entities(mut text: &str) -> Result<String, String> {
                 } else {
                     entity.strip_prefix('#').and_then(|n| n.parse().ok())
                 };
-                code.and_then(char::from_u32)
-                    .ok_or("Unknown XML entity")?
+                code.and_then(char::from_u32).ok_or("Unknown XML entity")?
             }
         };
         value.push(ch);

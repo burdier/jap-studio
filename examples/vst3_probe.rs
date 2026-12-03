@@ -11,7 +11,9 @@ fn main() -> Result<(), String> {
         .iter()
         .position(|a| a == "--effect")
         .and_then(|i| args.get(i + 1));
-    let path = std::env::args_os().nth(1).ok_or("Specify the .vst3 bundle")?;
+    let path = std::env::args_os()
+        .nth(1)
+        .ok_or("Specify the .vst3 bundle")?;
     let mut engine = if let Some(class) = effect {
         vst3_host::VstEngine::load_effect(std::path::Path::new(&path), 48000, class)?
     } else {

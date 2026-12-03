@@ -454,9 +454,12 @@ impl DawApp {
                     .child(self.tr("settings.appearance.autosave")),
             )
             .when_some(self.settings.appearance_save_error(), |panel, error| {
-                panel.child(div().text_xs().text_color(rgb(ds.danger)).child(format!(
-                    "{error}. Select an option again to retry."
-                )))
+                panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(ds.danger))
+                        .child(format!("{error}. Select an option again to retry.")),
+                )
             })
             .child(theme_card)
             .child(font_card)

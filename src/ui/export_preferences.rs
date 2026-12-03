@@ -71,10 +71,7 @@ impl ExportPreferences {
         match Self::from_profile(&content) {
             Ok(settings) => settings,
             Err(error) => Self {
-                message: Some((
-                    false,
-                    format!("Could not load preferences: {error}"),
-                )),
+                message: Some((false, format!("Could not load preferences: {error}"))),
                 ..Self::default()
             },
         }

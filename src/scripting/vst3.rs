@@ -69,7 +69,9 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
     }
     let op = string(&row, "op")?;
     let track = TrackId(positive(&row, "track")?);
-    let entry = snapshot.get(track).ok_or("Specified track does not exist")?;
+    let entry = snapshot
+        .get(track)
+        .ok_or("Specified track does not exist")?;
     let action = match op.as_str() {
         "instrument.load" => {
             keys(&row, &["op", "track", "path", "class"])?;

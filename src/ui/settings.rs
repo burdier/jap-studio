@@ -124,8 +124,10 @@ impl DawApp {
                 self.status_message = format!("Language: {} · saved", language.label());
             }
             Err(error) => {
-                self.status_message =
-                    format!("Language: {} · this session only ({error})", language.label());
+                self.status_message = format!(
+                    "Language: {} · this session only ({error})",
+                    language.label()
+                );
             }
         }
     }
@@ -137,8 +139,10 @@ impl DawApp {
                 self.status_message = format!("Shortcuts / Keymap: {} · saved", preset.label());
             }
             Err(error) => {
-                self.status_message =
-                    format!("Shortcuts: {} · this session only ({error})", preset.label());
+                self.status_message = format!(
+                    "Shortcuts: {} · this session only ({error})",
+                    preset.label()
+                );
             }
         }
     }

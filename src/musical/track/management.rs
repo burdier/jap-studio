@@ -174,9 +174,7 @@ pub fn edit_tracks(
             }
         }
         TrackEdit::Move { target, after } => {
-            let source = tracks
-                .get(cursor)
-                .ok_or("Track to move no longer exists")?;
+            let source = tracks.get(cursor).ok_or("Track to move no longer exists")?;
             let destination = tracks
                 .iter()
                 .find(|track| track.id == target)

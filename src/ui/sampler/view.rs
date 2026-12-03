@@ -166,16 +166,8 @@ impl DawApp {
                         .items_center()
                         .justify_center()
                         .gap_2()
-                        .child(
-                            div()
-                                .text_color(rgb(ds.accent))
-                                .child("Drop a sample here"),
-                        )
-                        .child(
-                            div()
-                                .text_color(rgb(ds.muted))
-                                .child("or use Load sample…"),
-                        ),
+                        .child(div().text_color(rgb(ds.accent)).child("Drop a sample here"))
+                        .child(div().text_color(rgb(ds.muted)).child("or use Load sample…")),
                 )
             });
         let playback = div()

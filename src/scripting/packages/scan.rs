@@ -28,10 +28,7 @@ pub(super) fn load(
         let source = read(&path)?;
         total += source.len();
         if total > MAX_TOTAL_BYTES {
-            return Err(PackageError::load(
-                &path,
-                "Total source size exceeds 8 MiB",
-            ));
+            return Err(PackageError::load(&path, "Total source size exceeds 8 MiB"));
         }
         let descriptor = descriptor::read(&source, &path, bundled)?;
         if let Some(previous) = packages.get(&descriptor.id) {
@@ -41,7 +38,10 @@ pub(super) fn load(
             }
             .error(
                 "id",
-                format!("Duplicate ID; already declared in {}", previous.path.display()),
+                format!(
+                    "Duplicate ID; already declared in {}",
+                    previous.path.display()
+                ),
             ));
         }
         packages.insert(

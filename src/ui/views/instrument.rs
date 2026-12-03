@@ -169,8 +169,15 @@ impl DawApp {
                     .text_color(rgb(ds.muted))
                     .child(elevate::musical::controller::HINT),
             );
-        div().id("hay-piano").flex_1().min_h_0().min_w_0().flex().flex_col()
-            .text_size(px(11.)).bg(rgb(ds.bg))
+        div()
+            .id("hay-piano")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .text_size(px(11.))
+            .bg(rgb(ds.bg))
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 if !this.instrument_detached() {
                     return;
@@ -179,28 +186,70 @@ impl DawApp {
                 cx.notify();
                 if let Some((id, origin, fraction)) = this.piano_ui.drag {
                     if event.dragging() {
-                        let delta = f32::from(origin - event.position.y) / if event.modifiers.shift { 1600. } else { 160. };
+                        let delta = f32::from(origin - event.position.y)
+                            / if event.modifiers.shift { 1600. } else { 160. };
                         let spec = crate::instruments::piano_params::spec_of(id);
                         this.set_piano_param(id, spec.from_fraction(fraction + delta));
-                    } else { this.piano_ui.drag = None; }
+                    } else {
+                        this.piano_ui.drag = None;
+                    }
                     cx.notify();
                 }
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                this.piano_ui.drag = None; this.release_mouse_note(); cx.notify();
-            }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                this.piano_ui.drag = None; this.release_mouse_note(); cx.notify();
-            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
             .child(header)
-            .child(div().id("piano-body").overflow_y_scroll().flex_1().min_h_0().flex().flex_col()
-                .child(source)
-                .child(self.render_instrument_params(cx))
-                .child(div().flex_shrink_0().px_3().py_2().text_color(rgb(ds.muted))
-                    .child("Drag knobs or scroll · Shift: fine · double-click: reset"))
-                .child(performance)
-                .child(div().h(px(135.)).flex_shrink_0().py_3().px(px(ds.padding_lg)).flex().child(keyboard)))
-            .child(div().flex_shrink_0().px_3().py_2().text_color(rgb(ds.muted)).child(self.status_message.clone()))
+            .child(
+                div()
+                    .id("piano-body")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(source)
+                    .child(self.render_instrument_params(cx))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .px_3()
+                            .py_2()
+                            .text_color(rgb(ds.muted))
+                            .child("Drag knobs or scroll · Shift: fine · double-click: reset"),
+                    )
+                    .child(performance)
+                    .child(
+                        div()
+                            .h(px(135.))
+                            .flex_shrink_0()
+                            .py_3()
+                            .px(px(ds.padding_lg))
+                            .flex()
+                            .child(keyboard),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px_3()
+                    .py_2()
+                    .text_color(rgb(ds.muted))
+                    .child(self.status_message.clone()),
+            )
             .into_any_element()
     }
 

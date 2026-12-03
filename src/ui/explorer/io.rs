@@ -25,9 +25,8 @@ impl Explorer {
                         this.invalidate_search(cx);
                     }
                     Err(error) => {
-                        this.status = Some(format!(
-                            "Could not load libraries: {error}. Click Refresh."
-                        ))
+                        this.status =
+                            Some(format!("Could not load libraries: {error}. Click Refresh."))
                     }
                 }
                 cx.notify();
@@ -187,9 +186,9 @@ impl Explorer {
             let result = write.await;
             let _ = this.update(cx, |this, cx| {
                 this.saving = false;
-                this.save_error = result.err().map(|error| {
-                    format!("Unsaved libraries: {error}. Click Refresh to retry.")
-                });
+                this.save_error = result
+                    .err()
+                    .map(|error| format!("Unsaved libraries: {error}. Click Refresh to retry."));
                 // Serializes writes: never publishes an older list after a newer one.
                 if this.revision != revision {
                     this.persist(cx);

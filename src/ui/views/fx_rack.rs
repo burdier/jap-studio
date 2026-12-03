@@ -357,8 +357,7 @@ impl DawApp {
                                 cx.listener(move |this, _, _, cx| {
                                     if this.tracks.is_empty() && !master {
                                         this.status_message =
-                                            "Create or select a track to add effects"
-                                                .into();
+                                            "Create or select a track to add effects".into();
                                     } else {
                                         this.open_fx_palette(insert_target);
                                     }
@@ -1196,48 +1195,38 @@ impl DawApp {
             })
             .when_some(prev_id.filter(|_| !locked_band), |bar, target_id| {
                 bar.child(
-                    card_icon_btn(
-                        ds,
-                        ("fx-left", id.0 as usize),
-                        "◀",
-                        "Move left",
-                        ds.text,
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this
-                                .edit_fx(track_id, FxEdit::Move(id, FxPlacement::Before(target_id)))
-                            {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
+                    card_icon_btn(ds, ("fx-left", id.0 as usize), "◀", "Move left", ds.text)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.edit_fx(
+                                    track_id,
+                                    FxEdit::Move(id, FxPlacement::Before(target_id)),
+                                ) {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
                 )
             })
             .when_some(next_id.filter(|_| !locked_band), |bar, target_id| {
                 bar.child(
-                    card_icon_btn(
-                        ds,
-                        ("fx-right", id.0 as usize),
-                        "▶",
-                        "Move right",
-                        ds.text,
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this
-                                .edit_fx(track_id, FxEdit::Move(id, FxPlacement::After(target_id)))
-                            {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
+                    card_icon_btn(ds, ("fx-right", id.0 as usize), "▶", "Move right", ds.text)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.edit_fx(
+                                    track_id,
+                                    FxEdit::Move(id, FxPlacement::After(target_id)),
+                                ) {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
                 )
             })
             .when(is_container, |bar| {
@@ -1279,21 +1268,15 @@ impl DawApp {
                 )
             })
             .child(
-                card_icon_btn(
-                    ds,
-                    ("fx-menu", id.0 as usize),
-                    "⋯",
-                    "Device menu",
-                    ds.muted,
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        this.open_fx_menu(target, event.position);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ),
+                card_icon_btn(ds, ("fx-menu", id.0 as usize), "⋯", "Device menu", ds.muted)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            this.open_fx_menu(target, event.position);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
             )
             .when(!locked_band, |bar| {
                 bar.child(
@@ -1961,8 +1944,7 @@ impl DawApp {
                                             cx.listener(move |this, _, _, cx| {
                                                 if !can_add {
                                                     this.status_message =
-                                                        "Create or select a track first"
-                                                            .into();
+                                                        "Create or select a track first".into();
                                                 } else if let Err(e) =
                                                     this.insert_fx(target, catalog_id)
                                                 {

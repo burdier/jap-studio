@@ -239,8 +239,7 @@ impl DawApp {
         {
             self.import_audio(path, track, request.beat, cx);
         } else {
-            self.status_message =
-                "Select an audio/MIDI track to insert the file".into();
+            self.status_message = "Select an audio/MIDI track to insert the file".into();
         }
     }
 }

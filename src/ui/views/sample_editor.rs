@@ -868,9 +868,11 @@ impl DawApp {
                                     .child(self.sample_button("Audition", play, cx, |s, c| {
                                         s.listen_sample(c)
                                     }))
-                                    .child(self.sample_button("Apply", true, cx, |s, c| {
-                                        s.apply_chords(c)
-                                    }))
+                                    .child(
+                                        self.sample_button("Apply", true, cx, |s, c| {
+                                            s.apply_chords(c)
+                                        }),
+                                    )
                                     .child(self.sample_button("Cancel", false, cx, |s, _| {
                                         s.timeline.sample_editor.silence();
                                         s.timeline.sample_editor.chords = None;
@@ -1056,8 +1058,7 @@ impl DawApp {
                                 );
                             } else {
                                 this.status_message =
-                                    "This clip has no source file on disk to chop"
-                                        .into();
+                                    "This clip has no source file on disk to chop".into();
                             }
                             cx.stop_propagation();
                             cx.notify();
@@ -1098,8 +1099,7 @@ impl DawApp {
                                 );
                             } else {
                                 this.status_message =
-                                    "This clip has no source file on disk to chop"
-                                        .into();
+                                    "This clip has no source file on disk to chop".into();
                             }
                             cx.stop_propagation();
                             cx.notify();

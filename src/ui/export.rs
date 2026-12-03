@@ -320,8 +320,7 @@ impl DawApp {
             .filter(|c| c.track == track && target_ids.contains(&c.id) && !c.props.muted)
             .collect();
         if clips.is_empty() {
-            self.status_message =
-                "The selected MIDI clip is muted or empty for Bounce".into();
+            self.status_message = "The selected MIDI clip is muted or empty for Bounce".into();
             return;
         }
         let start_beat = clips
@@ -721,8 +720,7 @@ impl DawApp {
                         }
                         match std::fs::write(&path, &bytes) {
                             Ok(()) => {
-                                this.status_message =
-                                    format!("MIDI exported → {}", path.display());
+                                this.status_message = format!("MIDI exported → {}", path.display());
                             }
                             Err(e) => {
                                 this.status_message = format!("Export MIDI: {e}");
@@ -730,10 +728,7 @@ impl DawApp {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => {
-                        this.status_message =
-                            "Could not open the MIDI export dialog".into()
-                    }
+                    _ => this.status_message = "Could not open the MIDI export dialog".into(),
                 }
                 cx.notify();
             });

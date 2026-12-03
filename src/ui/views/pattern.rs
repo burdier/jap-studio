@@ -1554,11 +1554,7 @@ impl DawApp {
                 PatternAction::InvertLane(lane),
                 cx,
             ))
-            .child(action_row(
-                "Clear lane",
-                PatternAction::ClearLane(lane),
-                cx,
-            ))
+            .child(action_row("Clear lane", PatternAction::ClearLane(lane), cx))
             .child(menu_separator(ds))
             .child(action_row(
                 "Duplicate full pattern",

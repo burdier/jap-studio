@@ -503,23 +503,19 @@ impl Explorer {
                     )),
             )
             .when(self.has_phrase, |row| {
-                row.child(
-                    button("Add to Thread")
-                        .id("add-sample-hilo")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.stop_preview();
-                                cx.emit(ExplorerEvent::AddToHilo(
-                                    hilo_path.clone(),
-                                    chosen.0,
-                                    chosen.1,
-                                ));
-                                cx.notify();
-                                cx.stop_propagation();
-                            }),
-                        ),
-                )
+                row.child(button("Add to Thread").id("add-sample-hilo").on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.stop_preview();
+                        cx.emit(ExplorerEvent::AddToHilo(
+                            hilo_path.clone(),
+                            chosen.0,
+                            chosen.1,
+                        ));
+                        cx.notify();
+                        cx.stop_propagation();
+                    }),
+                ))
             })
             .when(self.has_phrase || self.preview.phrase, |row| {
                 row.child(button(phrase_label).id("preview-phrase").on_mouse_down(

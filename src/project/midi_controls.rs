@@ -60,10 +60,8 @@ pub(super) fn read(
         points.push(ControlPoint {
             id: point_id,
             at: Tick(read_i64(&map, "at")?),
-            lane: ControlLane::parse(&read_string(&map, "lane")?)
-                .ok_or("Invalid control lane")?,
-            value: i16::try_from(read_i64(&map, "value")?)
-                .map_err(|_| "Invalid control value")?,
+            lane: ControlLane::parse(&read_string(&map, "lane")?).ok_or("Invalid control lane")?,
+            value: i16::try_from(read_i64(&map, "value")?).map_err(|_| "Invalid control value")?,
         });
     }
     pattern.restore_controls(points, next_id)

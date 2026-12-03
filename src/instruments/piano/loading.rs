@@ -171,9 +171,7 @@ impl Piano {
         let result = match receiver.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => {
-                Err("Piano preparation was interrupted".into())
-            }
+            Err(TryRecvError::Disconnected) => Err("Piano preparation was interrupted".into()),
         };
         let current = *generation == self.loading.generation;
         self.loading.job = None;

@@ -158,8 +158,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.vst_task = None;
                 if this.settings.audio.saved != expected {
-                    this.status_message =
-                        "Output changed while loading; add the VST3 again".into();
+                    this.status_message = "Output changed while loading; add the VST3 again".into();
                     cx.notify();
                     return;
                 }
@@ -171,8 +170,7 @@ impl DawApp {
                     return;
                 }
                 if index.map(|i| this.tracks[i].instrument) != previous_instrument {
-                    this.status_message =
-                        "Target instrument changed; VST3 load discarded".into();
+                    this.status_message = "Target instrument changed; VST3 load discarded".into();
                     cx.notify();
                     return;
                 }

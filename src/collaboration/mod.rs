@@ -177,11 +177,7 @@ async fn share(mut session: Session, route: Route, relay: Option<RelayUrl>) -> R
     println!("HAY_INVITE {}", invitation.encode()?);
     io::stdout().flush()?;
 
-    let connection = endpoint
-        .accept()
-        .await
-        .ok_or("Endpoint closed")?
-        .await?;
+    let connection = endpoint.accept().await.ok_or("Endpoint closed")?.await?;
     let (mut send, mut recv) = connection.accept_bi().await?;
     let mut supplied = [0; 32];
     recv.read_exact(&mut supplied).await?;
@@ -312,10 +308,7 @@ impl Session {
 
     fn save(&self) -> Result<()> {
         if fs::read(&self.path)? != self.original {
-            return Err(
-                "Local copy changed on disk during the exchange. Repeat the sync"
-                    .into(),
-            );
+            return Err("Local copy changed on disk during the exchange. Repeat the sync".into());
         }
         Ok(self.document.save(&self.path)?)
     }

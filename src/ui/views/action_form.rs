@@ -88,11 +88,7 @@ impl DawApp {
                                 buttons.child(
                                     Button::new("cancel-action-form")
                                         .small()
-                                        .label(if running {
-                                            "Cancel export"
-                                        } else {
-                                            "Cancel"
-                                        })
+                                        .label(if running { "Cancel export" } else { "Cancel" })
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             if running {
                                                 this.cancel_export();

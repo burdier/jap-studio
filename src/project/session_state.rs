@@ -25,9 +25,7 @@ impl ProjectDoc {
         let map = self.doc.get_map("arrangement_markers");
         let mut markers = std::collections::BTreeMap::new();
         for key in map.keys() {
-            let tick = key
-                .parse::<i64>()
-                .map_err(|_| "Invalid marker position")?;
+            let tick = key.parse::<i64>().map_err(|_| "Invalid marker position")?;
             let label = read_string(&map, &key)?;
             if tick < 0 || label.trim().is_empty() {
                 return Err("Invalid marker".into());
@@ -126,8 +124,9 @@ impl ProjectDoc {
         };
         let meter = if meta.get("meter").is_some() {
             let label = read_string(&meta, "meter")?;
-            let (numerator, denominator) =
-                label.split_once('/').ok_or("Invalid session time signature")?;
+            let (numerator, denominator) = label
+                .split_once('/')
+                .ok_or("Invalid session time signature")?;
             let numerator = numerator
                 .parse::<u8>()
                 .map_err(|_| "Invalid time signature numerator")?;

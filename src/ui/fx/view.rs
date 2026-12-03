@@ -26,11 +26,7 @@ impl Render for FxTree {
                 }),
             )
             .when(self.track.is_none(), |panel| {
-                panel.child(
-                    div()
-                        .p_4()
-                        .child("Select a track to manage its effects."),
-                )
+                panel.child(div().p_4().child("Select a track to manage its effects."))
             })
             .when(self.track.is_some(), |panel| {
                 panel

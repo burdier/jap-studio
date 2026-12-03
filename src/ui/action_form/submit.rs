@@ -63,10 +63,7 @@ impl DawApp {
                     .iter()
                     .any(|index| *index >= self.tracks.len())
                 {
-                    return Err(format!(
-                        "Available tracks are 1–{}",
-                        self.tracks.len()
-                    ));
+                    return Err(format!("Available tracks are 1–{}", self.tracks.len()));
                 }
                 options.to_command()
             } else if let Some(tool) =

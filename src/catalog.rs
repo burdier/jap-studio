@@ -285,11 +285,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         "midi.probability",
     ),
     piano_action("action.midi.cc", "MIDI: edit CC controller…", "midi.cc"),
-    piano_action(
-        "action.midi.pitch",
-        "MIDI: edit pitch bend…",
-        "midi.pitch",
-    ),
+    piano_action("action.midi.pitch", "MIDI: edit pitch bend…", "midi.pitch"),
     piano_action(
         "action.midi.pressure",
         "MIDI: edit aftertouch…",
@@ -330,13 +326,17 @@ pub const CATALOG: &[CatalogEntry] = &[
         "MIDI draw length…",
         "midi.draw.length",
     ),
+    piano_action("action.midi.grid", "MIDI grid resolution…", "midi.grid"),
     piano_action(
-        "action.midi.grid",
-        "MIDI grid resolution…",
-        "midi.grid",
+        "action.midi.scale.root",
+        "MIDI scale root…",
+        "midi.scale.root",
     ),
-    piano_action("action.midi.scale.root", "MIDI scale root…", "midi.scale.root"),
-    piano_action("action.midi.scale.mode", "MIDI scale mode…", "midi.scale.mode"),
+    piano_action(
+        "action.midi.scale.mode",
+        "MIDI scale mode…",
+        "midi.scale.mode",
+    ),
     piano_action(
         "action.midi.humanize.amount",
         "Humanization amount…",
@@ -350,11 +350,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     piano_action("action.midi.tool.draw", "MIDI: draw", "midi.tool.draw"),
     piano_action("action.midi.tool.erase", "MIDI: erase", "midi.tool.erase"),
     piano_action("action.midi.tool.paint", "MIDI: paint", "midi.tool.paint"),
-    piano_action(
-        "action.midi.tool.mute",
-        "MIDI: mute note",
-        "midi.tool.mute",
-    ),
+    piano_action("action.midi.tool.mute", "MIDI: mute note", "midi.tool.mute"),
     piano_action(
         "action.midi.tool.box",
         "MIDI: marquee selection",
@@ -429,26 +425,14 @@ pub const CATALOG: &[CatalogEntry] = &[
         "MIDI: previous clip",
         "midi.clip.previous",
     ),
-    piano_action(
-        "action.midi.clip.next",
-        "MIDI: next clip",
-        "midi.clip.next",
-    ),
+    piano_action("action.midi.clip.next", "MIDI: next clip", "midi.clip.next"),
     piano_action(
         "action.midi.clip.select",
         "MIDI: choose clip",
         "midi.clip.select",
     ),
-    piano_action(
-        "action.midi.clip.mute",
-        "MIDI: mute clip",
-        "midi.clip.mute",
-    ),
-    piano_action(
-        "action.midi.clip.loop",
-        "MIDI: loop clip",
-        "midi.clip.loop",
-    ),
+    piano_action("action.midi.clip.mute", "MIDI: mute clip", "midi.clip.mute"),
+    piano_action("action.midi.clip.loop", "MIDI: loop clip", "midi.clip.loop"),
     piano_action(
         "action.midi.clip.color",
         "MIDI: clip color",
@@ -958,13 +942,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         kind: EntryKind::Action,
         name: "Audio export settings",
         summary: "Choose default destination, formats, quality, tracks, and range",
-        keywords: &[
-            "export",
-            "bounce",
-            "audio",
-            "settings",
-            "preferences",
-        ],
+        keywords: &["export", "bounce", "audio", "settings", "preferences"],
         action: CatalogAction::Invoke("export.settings"),
     },
     CatalogEntry {
@@ -988,9 +966,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         kind: EntryKind::Primitive,
         name: "Volume",
         summary: "Gain and bypass · Elevate FunDSP primitive",
-        keywords: &[
-            "volume", "level", "gain", "bypass", "amplitude", "fundsp",
-        ],
+        keywords: &["volume", "level", "gain", "bypass", "amplitude", "fundsp"],
         action: CatalogAction::Unavailable(
             "The primitive exists; instantiating it from the picker will arrive with the plugin host",
         ),
@@ -1008,14 +984,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         kind: EntryKind::Component,
         name: "Hey Convolver",
         summary: "Modeled cabinets and stereo WAV impulses",
-        keywords: &[
-            "cabinet",
-            "cab",
-            "convolution",
-            "impulse",
-            "IR",
-            "effect",
-        ],
+        keywords: &["cabinet", "cab", "convolution", "impulse", "IR", "effect"],
         action: CatalogAction::Invoke("fx.convolver"),
     },
     CatalogEntry {

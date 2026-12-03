@@ -356,7 +356,11 @@ mod tests {
         // Without sidechain: steady signal at -6 dBFS (amp 0.5) compresses clearly.
         let mut audio = vec![[0.5, 0.5]; 2048];
         comp.process(&mut audio);
-        assert!(audio[2047][0] < 0.22, "expected compression: {}", audio[2047][0]);
+        assert!(
+            audio[2047][0] < 0.22,
+            "expected compression: {}",
+            audio[2047][0]
+        );
         assert!(comp.gain_reduction_db() > 8.0);
 
         // With external sidechain: quiet audio (-30 dB, amp 0.03) + strong kick in sidechain (0.9).

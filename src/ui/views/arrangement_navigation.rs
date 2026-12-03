@@ -744,9 +744,8 @@ impl DawApp {
                 }
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
-                self.status_message = format!(
-                    "⚡ Automation ready: {label} · click on the track to draw the curve"
-                );
+                self.status_message =
+                    format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
             MidiBindTarget::FxParam { track, fx, param } => {
                 if let Some(idx) = self.tracks.iter().position(|t| t.id == track) {
@@ -757,9 +756,8 @@ impl DawApp {
                     .set_track_automation_param(track, AutomationParam::FxParam { fx, param });
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
-                self.status_message = format!(
-                    "⚡ Automation ready: {label} · click on the track to draw the curve"
-                );
+                self.status_message =
+                    format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
             _ => {}
         }
@@ -850,8 +848,7 @@ impl DawApp {
     /// Ableton-style Ctrl+Shift+Delete: deletes time in the region and ripples everything after it.
     pub(in crate::ui) fn delete_arrangement_time(&mut self) {
         let Some(range_ticks) = self.timeline.active_region_ticks() else {
-            self.status_message =
-                "Select a region to delete time (Ctrl+Shift+Delete)".into();
+            self.status_message = "Select a region to delete time (Ctrl+Shift+Delete)".into();
             return;
         };
         let (start, end) = loop_beats(range_ticks);
@@ -1013,11 +1010,7 @@ impl DawApp {
             } else {
                 "New Locator"
             }))
-            .child(
-                Input::new(&edit.field)
-                    .w_full()
-                    .aria_label("Locator name"),
-            )
+            .child(Input::new(&edit.field).w_full().aria_label("Locator name"))
             .child(
                 div()
                     .flex()

@@ -307,8 +307,7 @@ impl Session {
             if flags & (1 | 2 | 16) != 0 {
                 self.message(
                     handle,
-                    "Plugin requested a DSP configuration change; reload it from [+]"
-                        .into(),
+                    "Plugin requested a DSP configuration change; reload it from [+]".into(),
                 );
             }
         }

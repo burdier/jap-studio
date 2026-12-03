@@ -149,10 +149,7 @@ impl<S: AsRef<str>, P: AsRef<[ActionParameter<S>]>> ActionSpec<S, P> {
             let checked = parameter.validate(value)?;
             if let Argument::Switch { on, off } = parameter.argument {
                 let ParameterValue::Bool(enabled) = checked else {
-                    return Err(format!(
-                        "{}: expected a boolean",
-                        parameter.label.as_ref()
-                    ));
+                    return Err(format!("{}: expected a boolean", parameter.label.as_ref()));
                 };
                 command.push(' ');
                 command.push_str(if enabled { on } else { off });

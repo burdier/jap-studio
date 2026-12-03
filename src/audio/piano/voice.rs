@@ -177,9 +177,7 @@ impl PreparedArrangementVoice {
             ),
             VoiceSource::Vst(shared) => {
                 if shared.rate != rate {
-                    return Err(
-                        "Output sample rate changed; reload the VST3 instrument".into(),
-                    );
+                    return Err("Output sample rate changed; reload the VST3 instrument".into());
                 }
                 (
                     SynthBackend::Vst(crate::audio::vst3::InstrumentVoice::arrangement(shared)),

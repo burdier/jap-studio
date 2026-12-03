@@ -162,7 +162,10 @@ fn prepare_inner(
             .min_by_key(|p| p.bridged)
         else {
             if tolerant {
-                warnings.push(format!("Missing VST3 effect {} (locally bypassed)", node.name));
+                warnings.push(format!(
+                    "Missing VST3 effect {} (locally bypassed)",
+                    node.name
+                ));
                 continue;
             }
             return Err(format!(
@@ -172,7 +175,10 @@ fn prepare_inner(
         };
         let Some(preset) = node.vst_preset.clone() else {
             if tolerant {
-                warnings.push(format!("{} without VST3 preset (locally bypassed)", node.name));
+                warnings.push(format!(
+                    "{} without VST3 preset (locally bypassed)",
+                    node.name
+                ));
                 continue;
             }
             return Err("Missing VST3 state".into());

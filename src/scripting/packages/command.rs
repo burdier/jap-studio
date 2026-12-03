@@ -38,11 +38,7 @@ impl PackageRegistry {
         }
         let id = parts.remove(1);
         let package = self.get(&id).ok_or_else(|| {
-            request_error(
-                Some(&id),
-                "id",
-                "Unregistered tool; use midi.tools.reload",
-            )
+            request_error(Some(&id), "id", "Unregistered tool; use midi.tools.reload")
         })?;
         if parts.len() == 1 && !package.descriptor.parameters.is_empty() {
             return Ok(ToolRequest::Form(

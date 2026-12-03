@@ -564,10 +564,7 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
         total_frames,
         "lookahead limiter must compensate its latency without losing frames"
     );
-    assert_eq!(
-        lim.overs, 0,
-        "True Peak limiter must prevent overs >0 dBFS"
-    );
+    assert_eq!(lim.overs, 0, "True Peak limiter must prevent overs >0 dBFS");
     let tp = lim.loudness.true_peak_dbtp.expect("measured True Peak");
     assert!(
         tp <= -0.95,

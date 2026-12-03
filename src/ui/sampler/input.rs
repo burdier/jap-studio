@@ -267,8 +267,7 @@ impl DawApp {
             }
             crate::ui::timeline::DragKind::Audio => {
                 let Some(clip) = self.timeline.active_audio().cloned() else {
-                    self.status_message =
-                        "Select an audio clip to send to the Sampler".into();
+                    self.status_message = "Select an audio clip to send to the Sampler".into();
                     return;
                 };
                 let untrimmed = clip.trim_start <= 0.0005

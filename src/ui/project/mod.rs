@@ -353,8 +353,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.project.task = None;
                 if this.session_signature() != before || this.project_busy() {
-                    this.status_message =
-                        "Open cancelled: session changed while loading".into();
+                    this.status_message = "Open cancelled: session changed while loading".into();
                 } else {
                     this.status_message = match result {
                         Ok((snapshot, audio, document, effects, components, samplers, vsts)) => {

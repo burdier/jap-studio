@@ -236,12 +236,7 @@ impl DawApp {
                             cx,
                         ))
                         .child(self.roll_button("Lane", false, RollAction::ChooseLane, cx))
-                        .child(self.roll_button(
-                            "Length",
-                            false,
-                            RollAction::ChooseDrawLength,
-                            cx,
-                        )),
+                        .child(self.roll_button("Length", false, RollAction::ChooseDrawLength, cx)),
                 )
             })
             .child(

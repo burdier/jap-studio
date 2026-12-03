@@ -43,8 +43,7 @@ pub fn parse_vital_json(
     raw: &str,
     fallback_name: &str,
 ) -> Result<(SynthParams, VitalImportSummary), String> {
-    let root: Value =
-        serde_json::from_str(raw).map_err(|e| format!("Invalid .vital file: {e}"))?;
+    let root: Value = serde_json::from_str(raw).map_err(|e| format!("Invalid .vital file: {e}"))?;
     let s = root
         .get("settings")
         .and_then(Value::as_object)

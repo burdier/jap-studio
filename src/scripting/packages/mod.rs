@@ -81,10 +81,7 @@ impl PackageRegistry {
     pub fn reload(&mut self, directories: &PackageDirectories) -> Result<(), PackageError> {
         let packages = scan::load(directories)?;
         let generation = self.generation.checked_add(1).ok_or_else(|| {
-            PackageError::load(
-                &directories.bundled,
-                "Registry generations exhausted",
-            )
+            PackageError::load(&directories.bundled, "Registry generations exhausted")
         })?;
         *self = Self {
             generation,

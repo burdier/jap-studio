@@ -97,11 +97,7 @@ fn main() {
             if !times.is_empty() {
                 println!(
                     "{notes} notes, {controls} CC, {selected_count} selected: {} p50={:.3} ms, max={:.3} ms (inline={})",
-                    if compact {
-                        "Compact Lua"
-                    } else {
-                        "Full Lua"
-                    },
+                    if compact { "Compact Lua" } else { "Full Lua" },
                     times[times.len() / 2],
                     times[times.len() - 1],
                     inline_subdivision(&pattern, &selected, MidiOptions::default())

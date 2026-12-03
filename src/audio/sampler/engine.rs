@@ -41,9 +41,7 @@ impl SfizzEngine {
         rate: u32,
     ) -> Result<Self, String> {
         let api = Api::open()?;
-        let first = layers
-            .first()
-            .ok_or("An instrument requires a sample")?;
+        let first = layers.first().ok_or("An instrument requires a sample")?;
         let path = CString::new(
             first
                 .0

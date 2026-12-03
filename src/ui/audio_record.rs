@@ -361,8 +361,7 @@ impl DawApp {
             && active.recorder.failed()
         {
             self.finish_audio_recording();
-            self.status_message =
-                "Audio input disconnected; take saved up to the dropout".into();
+            self.status_message = "Audio input disconnected; take saved up to the dropout".into();
         }
     }
 

@@ -678,8 +678,7 @@ impl DawApp {
             .filter(|s| !s.is_empty())
             .ok_or("Missing audio file path")?;
         let path = Path::new(path_str);
-        AudioFile::decode(path)
-            .map_err(|e| format!("Could not decode {}: {e}", path.display()))?;
+        AudioFile::decode(path).map_err(|e| format!("Could not decode {}: {e}", path.display()))?;
         let id = self
             .pattern_editor
             .session
@@ -783,7 +782,9 @@ impl DawApp {
 
         // Render to Arrangement, creating/reusing Drum lanes per kit piece.
         if self.pattern_editor.session.kit.pieces.is_empty() {
-            return Err("Drums kit is empty; add pieces first with add_drum_piece or load_drum_kit".into());
+            return Err(
+                "Drums kit is empty; add pieces first with add_drum_piece or load_drum_kit".into(),
+            );
         }
         let kit_id = self.pattern_editor.session.kit.id;
         let pieces = self.pattern_editor.session.kit.pieces.clone();

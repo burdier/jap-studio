@@ -247,8 +247,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.import_task = None;
                 let Some(track) = this.tracks.iter().position(|track| track.id == target_id) else {
-                    this.status_message =
-                        "Import discarded: target track was deleted".into();
+                    this.status_message = "Import discarded: target track was deleted".into();
                     cx.notify();
                     return;
                 };

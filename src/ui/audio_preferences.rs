@@ -192,9 +192,7 @@ impl DawApp {
                             ),
                             Err(error) => this.audio_message(
                                 false,
-                                format!(
-                                    "Applied for this session only; could not save: {error}"
-                                ),
+                                format!("Applied for this session only; could not save: {error}"),
                             ),
                         }
                     }

@@ -283,9 +283,9 @@ impl DawApp {
                                 ir.rate as f64 / 1000.0
                             ))
                         } else {
-                            div().text_color(rgb(ds.muted)).child(format!(
-                                "Drop a WAV capture · max {MAX_IR_SECONDS} s"
-                            ))
+                            div()
+                                .text_color(rgb(ds.muted))
+                                .child(format!("Drop a WAV capture · max {MAX_IR_SECONDS} s"))
                         })
                         .when(custom.is_some(), |row| {
                             row.child(

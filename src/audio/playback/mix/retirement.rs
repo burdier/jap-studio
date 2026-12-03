@@ -44,7 +44,10 @@ mod tests {
             assert!(state.begin(48));
             let mut output = [[1.0; 2]; 512];
             for window in output.chunks_mut(size) {
-                assert!(!state.begin(48), "does not restart an already requested tail");
+                assert!(
+                    !state.begin(48),
+                    "does not restart an already requested tail"
+                );
                 state.finish_block(window);
             }
             assert_eq!(state.remaining(), Some(0));

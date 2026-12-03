@@ -282,8 +282,7 @@ impl DawApp {
                                 "Drag the markers to adjust slice positions".into();
                         }
                         Ok(_) => {
-                            this.status_message =
-                                "Too many slices. Select a shorter range".into()
+                            this.status_message = "Too many slices. Select a shorter range".into()
                         }
                         Err(error) => this.status_message = error,
                     }
@@ -491,8 +490,7 @@ impl DawApp {
                     (_, Err(error)) => this.status_message = error,
                     _ => {
                         this.status_message =
-                            "Clip changed during preparation; apply the edit again"
-                                .into()
+                            "Clip changed during preparation; apply the edit again".into()
                     }
                 }
                 cx.notify();

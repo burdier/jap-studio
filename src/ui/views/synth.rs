@@ -1236,9 +1236,13 @@ impl DawApp {
                             .pb_1()
                             .child("Click a component to insert it into this track's FX chain:"),
                     )
-                    .children(components.into_iter().enumerate().map(|(i, (id, name, desc))| {
-                        let already = track_chain.is_some_and(|chain| {
-                            chain.nodes().iter().any(|n| match &n.kind {
+                    .children(
+                        components
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, (id, name, desc))| {
+                                let already = track_chain.is_some_and(|chain| {
+                                    chain.nodes().iter().any(|n| match &n.kind {
                                 elevate::musical::fx::FxKind::Effect {
                                     plugin_id:
                                         elevate::musical::track::TrackDevice::Hay { catalog_id },
@@ -1246,62 +1250,67 @@ impl DawApp {
                                 } => catalog_id == &id,
                                 _ => false,
                             })
-                        });
-                        let fx_id = id.clone();
-                        div()
-                            .id(("synth-menu-fx", i))
-                            .w_full()
-                            .px_2()
-                            .py(px(6.))
-                            .rounded(px(ds.radius_sm))
-                            .bg(rgb(ds.panel_dark))
-                            .border_1()
-                            .border_color(rgb(if already { ds.cyan } else { ds.border }))
-                            .cursor_pointer()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.add_synth_track_fx(&fx_id);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                            .child(
+                                });
+                                let fx_id = id.clone();
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
+                                    .id(("synth-menu-fx", i))
+                                    .w_full()
+                                    .px_2()
+                                    .py(px(6.))
+                                    .rounded(px(ds.radius_sm))
+                                    .bg(rgb(ds.panel_dark))
+                                    .border_1()
+                                    .border_color(rgb(if already { ds.cyan } else { ds.border }))
+                                    .cursor_pointer()
                                     .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(rgb(ds.text))
-                                            .child(name),
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.add_synth_track_fx(&fx_id);
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(9.))
-                                            .text_color(rgb(ds.muted))
-                                            .truncate()
-                                            .child(desc),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(rgb(ds.bg))
-                                    .text_size(px(9.5))
-                                    .text_color(rgb(if already { ds.cyan } else { ds.accent }))
-                                    .child(if already { "+ Another" } else { "+ Add" }),
-                            )
-                    }))
+                                            .flex_1()
+                                            .min_w_0()
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(rgb(ds.text))
+                                                    .child(name),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(9.))
+                                                    .text_color(rgb(ds.muted))
+                                                    .truncate()
+                                                    .child(desc),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .px(px(6.))
+                                            .py(px(2.))
+                                            .rounded(px(3.))
+                                            .bg(rgb(ds.bg))
+                                            .text_size(px(9.5))
+                                            .text_color(rgb(if already {
+                                                ds.cyan
+                                            } else {
+                                                ds.accent
+                                            }))
+                                            .child(if already { "+ Another" } else { "+ Add" }),
+                                    )
+                            }),
+                    )
                     .into_any_element()
             }
             PresetSource::HayNative | PresetSource::User => {

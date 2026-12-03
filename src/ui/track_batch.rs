@@ -39,9 +39,7 @@ impl DawApp {
                 .any(|track| track.id == old.id && track.hilo.is_none())
                 && self.timeline.audio_clips().any(|clip| clip.track == index)
             {
-                return Err(
-                    "Batch: remove audio clips from the Thread before disabling it".into(),
-                );
+                return Err("Batch: remove audio clips from the Thread before disabling it".into());
             }
         }
 

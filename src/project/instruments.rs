@@ -189,10 +189,7 @@ impl ProjectDoc {
                     }
                 };
                 if !(spec.min..=spec.max).contains(&value) {
-                    return Err(format!(
-                        "Hay Sampler parameter out of range: {}",
-                        spec.key
-                    ));
+                    return Err(format!("Hay Sampler parameter out of range: {}", spec.key));
                 }
                 params.set(i, value);
             }
@@ -271,8 +268,7 @@ impl ProjectDoc {
             else {
                 return Err("Invalid VST3 instrument ID".into());
             };
-            let id =
-                InstrumentId(u32::try_from(id).map_err(|_| "Invalid VST3 instrument ID")?);
+            let id = InstrumentId(u32::try_from(id).map_err(|_| "Invalid VST3 instrument ID")?);
             if result.iter().any(|v: &ProjectVstInstrument| v.id == id) {
                 return Err("Duplicate VST3 instrument".into());
             }

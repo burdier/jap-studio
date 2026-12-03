@@ -62,10 +62,7 @@ pub(super) fn evaluate(
         ));
     }
     if !bundled && id.starts_with("hay.") {
-        return Err(fields.error(
-            "id",
-            "The hay.* prefix is reserved for bundled packages",
-        ));
+        return Err(fields.error("id", "The hay.* prefix is reserved for bundled packages"));
     }
     let name = fields.text("name", 128, false)?;
     let description = fields.text("description", 512, false)?;

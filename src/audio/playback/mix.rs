@@ -327,9 +327,7 @@ impl MasterDelays {
     ) -> Result<Self, String> {
         let (longest, input, output) = compensation(latencies, parents);
         if input.iter().chain(&output).copied().sum::<u64>() > 16 * 1024 * 1024 {
-            return Err(
-                "Cross-track latency compensation exceeds available delay memory".into(),
-            );
+            return Err("Cross-track latency compensation exceeds available delay memory".into());
         }
         fn lines(latencies: Vec<u64>, previous: Option<&[DelayLine]>) -> Vec<DelayLine> {
             latencies
@@ -511,7 +509,9 @@ impl Mix {
             || inputs.len() > MAX_TRACKS
             || inputs.iter().map(|t| t.clips.len()).sum::<usize>() > 4096
         {
-            return Err("Mix requires at least one source, up to 256 tracks, and 4096 clips".into());
+            return Err(
+                "Mix requires at least one source, up to 256 tracks, and 4096 clips".into(),
+            );
         }
         let timing = TransportContext::new(0, rate, bpm, meter, None)?;
         let score = Arc::new(score::Score::prepare(&inputs, rate, bpm, None)?);
@@ -563,8 +563,7 @@ impl Mix {
                 .is_some_and(|rack| rack.rate != 0 && rack.rate != rate)
             {
                 return Err(
-                    "Output sample rate changed; reload the VST3 effects before playing"
-                        .into(),
+                    "Output sample rate changed; reload the VST3 effects before playing".into(),
                 );
             }
             let resolved_sends: Vec<(usize, f32)> = if input.is_return {

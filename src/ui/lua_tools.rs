@@ -73,7 +73,8 @@ impl DawApp {
                 match result {
                     Ok(registry) => {
                         let count = registry.packages().len();
-                        this.palette.replace_tools(elevate::catalog::tools::entries(&registry));
+                        this.palette
+                            .replace_tools(elevate::catalog::tools::entries(&registry));
                         this.lua_tools.registry = registry;
                         this.cmd_selected = None;
                         this.status_message = format!("Lua · {count} tools registered");
@@ -81,7 +82,8 @@ impl DawApp {
                     Err(error) => this.status_message = format!("{error} · Previous registry kept"),
                 }
                 if no_user_directory {
-                    this.status_message.push_str(" · No user config directory found; using bundled root only");
+                    this.status_message
+                        .push_str(" · No user config directory found; using bundled root only");
                 }
                 this.sync_windows(cx);
                 cx.notify();

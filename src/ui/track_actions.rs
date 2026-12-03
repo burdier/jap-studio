@@ -56,8 +56,7 @@ impl DawApp {
         self.midi_armed_tracks.insert(group);
         self.sync_midi_focus();
         self.status_message =
-            "🧵 Weave active: tracks linked in place · each note routes to the next branch"
-                .into();
+            "🧵 Weave active: tracks linked in place · each note routes to the next branch".into();
     }
 
     pub(in crate::ui) fn set_hilo_mode(&mut self, mode: Option<HiloMode>) {
@@ -95,8 +94,7 @@ impl DawApp {
             if mode == HiloMode::RoundRobin {
                 match self.rule_for_hilo(group.id) {
                     Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
-                        self.status_message =
-                            "Weave: rule references a nonexistent branch".into();
+                        self.status_message = "Weave: rule references a nonexistent branch".into();
                         return;
                     }
                     Err(error) => {

@@ -392,14 +392,11 @@ pub(crate) fn compile(
                     plugin_id: TrackDevice::Vst3 { .. },
                     ..
                 } => {
-                    let effect = effects.get(&n.id).ok_or_else(|| {
-                        format!("{}: reload this VST3 from [+]", n.name)
-                    })?;
+                    let effect = effects
+                        .get(&n.id)
+                        .ok_or_else(|| format!("{}: reload this VST3 from [+]", n.name))?;
                     if effect.rate != rate {
-                        return Err(
-                            "Audio sample rate changed; reload VST3 effects"
-                                .into(),
-                        );
+                        return Err("Audio sample rate changed; reload VST3 effects".into());
                     }
                     Plan::effect_with_sidechain(n.id, effect.clone(), n.sidechain)
                 }

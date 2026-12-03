@@ -179,8 +179,8 @@ mod tests {
                 [s, s]
             })
             .collect();
-        let report = transcribe_audio_to_midi(&frames, sr, 120.0)
-            .expect("A4 transcription should complete");
+        let report =
+            transcribe_audio_to_midi(&frames, sr, 120.0).expect("A4 transcription should complete");
         let pattern = report
             .into_pattern(InstrumentId(1))
             .expect("should build pattern");

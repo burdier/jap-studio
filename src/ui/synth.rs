@@ -568,8 +568,7 @@ impl DawApp {
                     self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.synth.note_off_shared(note);
-                    self.status_message =
-                        "Playback MIDI queue is full; play the note again".into();
+                    self.status_message = "Playback MIDI queue is full; play the note again".into();
                 }
             }
             return;
@@ -1011,10 +1010,7 @@ impl DawApp {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => {
-                        this.status_message =
-                            "Could not open the .vital file picker".into()
-                    }
+                    _ => this.status_message = "Could not open the .vital file picker".into(),
                 }
                 cx.notify();
             });
@@ -1046,7 +1042,8 @@ impl DawApp {
                     );
                 }
                 Ok(_) => {
-                    self.status_message = "The .vitalbank archive contained no .vital presets".into();
+                    self.status_message =
+                        "The .vitalbank archive contained no .vital presets".into();
                 }
                 Err(e) => self.status_message = format!("Import .vitalbank: {e}"),
             }

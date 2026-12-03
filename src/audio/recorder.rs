@@ -298,12 +298,8 @@ fn run_wav_writer(
     mut consumer: Consumer<[f32; 2]>,
     shared: &RecorderShared,
 ) -> Result<u64, String> {
-    let file = File::create(path).map_err(|e| {
-        format!(
-            "Could not create recording file {}: {e}",
-            path.display()
-        )
-    })?;
+    let file = File::create(path)
+        .map_err(|e| format!("Could not create recording file {}: {e}", path.display()))?;
     let mut writer = BufWriter::with_capacity(65_536, file);
     writer
         .write_all(&wav_header_f32_stereo(sample_rate, 0))

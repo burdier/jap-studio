@@ -139,9 +139,7 @@ impl Render for DawApp {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
                 if player.failed() {
-                    self.report_audio_output_error(
-                        "Audio output failed during playback".into(),
-                    );
+                    self.report_audio_output_error("Audio output failed during playback".into());
                 } else {
                     self.status_message = "End of audio mix".into();
                 }
@@ -204,15 +202,11 @@ impl Render for DawApp {
         self.follow_roll_playhead();
         if self.sampler.failed() {
             self.sampler.stop();
-            self.report_audio_output_error(
-                "Sampler output failed; reload the sample".into(),
-            );
+            self.report_audio_output_error("Sampler output failed; reload the sample".into());
         }
         if self.synth.failed() {
             self.synth.stop();
-            self.report_audio_output_error(
-                "Hay Synth output failed; play again to restart".into(),
-            );
+            self.report_audio_output_error("Hay Synth output failed; play again to restart".into());
         }
         if self.instrument.failed() {
             let name = self.instrument.active_name().to_string();

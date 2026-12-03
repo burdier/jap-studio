@@ -246,7 +246,10 @@ mod tests {
         let gain_at = |frame: u64| ramps.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
         assert!(gain_at(1000) < 0.01, "start should begin at 0");
         assert!((gain_at(1100) - 0.5).abs() < 0.02, "mid fade-in ~0.5");
-        assert!((gain_at(1500) - 1.0).abs() < 0.001, "body without attenuation");
+        assert!(
+            (gain_at(1500) - 1.0).abs() < 0.001,
+            "body without attenuation"
+        );
         assert!((gain_at(1900) - 0.5).abs() < 0.02, "mid fade-out ~0.5");
         assert!(gain_at(1999) < 0.01, "end should reach 0");
     }

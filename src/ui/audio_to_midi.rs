@@ -69,9 +69,8 @@ impl DawApp {
                     Ok(report) => {
                         let note_count = report.note_count();
                         if note_count == 0 {
-                            this.status_message = format!(
-                                "Audio → MIDI: no clear notes detected in \"{clip_name}\""
-                            );
+                            this.status_message =
+                                format!("Audio → MIDI: no clear notes detected in \"{clip_name}\"");
                             cx.notify();
                             return;
                         }

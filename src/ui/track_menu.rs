@@ -21,10 +21,7 @@ pub(super) const BLANK_ITEMS: &[(&str, &str)] = &[
     ("+ Add audio track", "action.track.insert_end"),
     ("+ Add Hay Sampler track", "action.track.insert_sampler"),
     ("+ Add Return bus (FX)", "action.track.insert_return"),
-    (
-        "Open instruments / VST catalog [+]",
-        "action.palette.open",
-    ),
+    ("Open instruments / VST catalog [+]", "action.palette.open"),
 ];
 
 pub(super) struct TrackMenu {
@@ -63,10 +60,7 @@ impl DawApp {
             .get(self.cursor_row)
             .is_some_and(|t| t.is_return());
         if !is_group {
-            items.insert(
-                7,
-                ("Weave selected tracks", "action.track.tejer.selection"),
-            );
+            items.insert(7, ("Weave selected tracks", "action.track.tejer.selection"));
         }
         let height_at = if is_group { 7 } else { 8 };
         items.splice(

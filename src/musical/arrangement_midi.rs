@@ -128,9 +128,7 @@ impl PreparedMidiArrangement {
                 if events.len() >= 65_536 {
                     return Err("MIDI plan exceeds 65536 events".into());
                 }
-                let frame = start
-                    .checked_add(local)
-                    .ok_or("MIDI event out of range")?;
+                let frame = start.checked_add(local).ok_or("MIDI event out of range")?;
                 event.clip = Some(clip.id);
                 event.pitch = (i16::from(event.pitch) + i16::from(clip.props.pitch_semitones))
                     .clamp(0, 127) as u8;

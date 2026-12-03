@@ -57,10 +57,7 @@ impl VoiceHandoff {
             kit
         };
         // Single writer and space was available before popping the incoming voice.
-        assert!(
-            self.retired.push(retired).is_ok(),
-            "drum retirement queue"
-        );
+        assert!(self.retired.push(retired).is_ok(), "drum retirement queue");
     }
 }
 
@@ -160,9 +157,7 @@ impl LiveDrums {
             let result = match pending.try_recv() {
                 Ok(result) => Some(result),
                 Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => {
-                    Some(Err("Drum preparation interrupted".into()))
-                }
+                Err(TryRecvError::Disconnected) => Some(Err("Drum preparation interrupted".into())),
             };
             if let Some(result) = result {
                 let revision = *revision;

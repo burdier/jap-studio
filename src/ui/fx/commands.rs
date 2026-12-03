@@ -100,7 +100,9 @@ impl DawApp {
                 return Ok(());
             }
             "fx.container" | "fx.serial" | "fx.parallel" => {
-                let chain = self.fx_chain(target.track).ok_or("Track no longer exists")?;
+                let chain = self
+                    .fx_chain(target.track)
+                    .ok_or("Track no longer exists")?;
                 if target.node.is_some_and(|id| chain.find(id).is_none()) {
                     return Err("Destination no longer exists".into());
                 }
@@ -131,17 +133,12 @@ impl DawApp {
                 };
                 FxEdit::SetParallel(id, next_parallel)
             }
-            "fx.rename" => {
-                FxEdit::Rename(selected()?, parts.get(1).ok_or("Missing name")?.clone())
-            }
+            "fx.rename" => FxEdit::Rename(selected()?, parts.get(1).ok_or("Missing name")?.clone()),
             "fx.parameters" => {
                 let node = self.fx_node(target).ok_or("Effect no longer exists")?;
                 if !matches!(&node.kind, FxKind::Effect { plugin_id: elevate::musical::track::TrackDevice::Hay { catalog_id }, .. } if catalog_id == "hay.utility")
                 {
-                    return Err(
-                        "Gain is a Hay Utility parameter; open this effect's editor"
-                            .into(),
-                    );
+                    return Err("Gain is a Hay Utility parameter; open this effect's editor".into());
                 }
                 let value: f32 = parts
                     .get(1)

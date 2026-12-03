@@ -66,9 +66,7 @@ pub fn materialize(clips: &[&MidiClip]) -> Result<MidiClip, String> {
             if pattern.controls().points().iter().any(|existing| {
                 existing.at == at && existing.lane == point.lane && existing.value != point.value
             }) {
-                return Err(
-                    "Clips have conflicting MIDI controls at the same instant".into(),
-                );
+                return Err("Clips have conflicting MIDI controls at the same instant".into());
             }
             pattern.set_control(point.lane, at, point.value)?;
         }

@@ -258,9 +258,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         Value::Nil => None,
         Value::String(s) if version == 2 => {
             let id = s.to_str().map_err(|e| e.to_string())?;
-            let index = *indices
-                .get(id.as_ref())
-                .ok_or("Unknown response_node")?;
+            let index = *indices.get(id.as_ref()).ok_or("Unknown response_node")?;
             if nodes[index].kind != NativeKind::Filter {
                 return Err("response_node requires a filter".into());
             }

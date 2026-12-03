@@ -619,8 +619,7 @@ impl DawApp {
                                 MouseButton::Right,
                                 cx.listener(|this, _, _, cx| {
                                     this.workspace_split_ratio = 0.38;
-                                    this.status_message =
-                                        "Arrangement / Editor split reset".into();
+                                    this.status_message = "Arrangement / Editor split reset".into();
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),

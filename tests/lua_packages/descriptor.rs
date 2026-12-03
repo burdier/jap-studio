@@ -159,7 +159,9 @@ fn number_ranges_steps_defaults_and_exact_types_are_validated() {
         "ok.lua",
         altered("p.parameters[1].whole=nil; p.parameters[1].default=0.3; p.parameters[1].step=0.5"),
     );
-    let registry = fixture.load().expect("step does not quantize the initial value");
+    let registry = fixture
+        .load()
+        .expect("step does not quantize the initial value");
     let param = &registry
         .get("user.midi.accent")
         .unwrap()
@@ -198,9 +200,7 @@ fn text_and_bool_defaults_are_strict_and_reject_fields_of_other_kinds() {
         "ok.lua",
         source(
             "user.valid",
-            &format!(
-                "{NUMBER}, {{key='t',label='Text',kind='text',default=string.rep('x',1024)}}"
-            ),
+            &format!("{NUMBER}, {{key='t',label='Text',kind='text',default=string.rep('x',1024)}}"),
         ),
     );
     let registry = fixture.load().unwrap();

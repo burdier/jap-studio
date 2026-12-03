@@ -302,8 +302,7 @@ impl Default for PianoRoll {
             viewport: RollViewport::default(),
             audition_note: None,
             keyboard_dragging: false,
-            hint: "Alt+1/2: grid · Alt+wheel / Shift+pinch: subdivide · Ctrl+wheel: zoom"
-                .into(),
+            hint: "Alt+1/2: grid · Alt+wheel / Shift+pinch: subdivide · Ctrl+wheel: zoom".into(),
             copied_notes: Vec::new(),
         }
     }

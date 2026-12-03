@@ -31,7 +31,9 @@ impl DawApp {
                             "Invalid contour: bars, linear, smooth, or wave".into();
                     }
                 }
-                _ => self.status_message = "Usage: midi.lane.shape [bars|linear|smooth|wave]".into(),
+                _ => {
+                    self.status_message = "Usage: midi.lane.shape [bars|linear|smooth|wave]".into()
+                }
             }
             cx.notify();
             return true;

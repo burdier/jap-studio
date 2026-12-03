@@ -100,8 +100,7 @@ impl DawApp {
                     self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.sampler.note_off_shared(note);
-                    self.status_message =
-                        "Play MIDI queue is full; play the note again".into();
+                    self.status_message = "Play MIDI queue is full; play the note again".into();
                 }
             }
             return;

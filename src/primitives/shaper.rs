@@ -570,9 +570,6 @@ mod tests {
             .zip(&chunked)
             .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
             .fold(0.0_f32, f32::max);
-        assert!(
-            diff < 1e-5,
-            "Shaper varied with block size: {diff:e}"
-        );
+        assert!(diff < 1e-5, "Shaper varied with block size: {diff:e}");
     }
 }

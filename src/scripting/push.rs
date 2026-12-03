@@ -64,9 +64,7 @@ impl NotePush {
                 HookTriggers::new().every_nth_instruction(1000),
                 move |_, _| {
                     if Instant::now() >= budget.get() {
-                        Err(mlua::Error::runtime(
-                            "Lua push exceeded the gesture budget",
-                        ))
+                        Err(mlua::Error::runtime("Lua push exceeded the gesture budget"))
                     } else {
                         Ok(VmState::Continue)
                     }

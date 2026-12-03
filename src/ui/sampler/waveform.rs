@@ -191,8 +191,7 @@ impl DawApp {
                             this.sampler.params.set(LOOP_START, s);
                             this.sampler.params.set(LOOP_END, e);
                             this.prepare_sampler(cx);
-                            this.status_message =
-                                format!("Loop set to range ({s:.1}%–{e:.1}%)");
+                            this.status_message = format!("Loop set to range ({s:.1}%–{e:.1}%)");
                         },
                     ))
                     .child(self.wave_tool_btn(

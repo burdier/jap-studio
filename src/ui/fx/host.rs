@@ -265,8 +265,7 @@ impl DawApp {
                 }),
         );
         self.show_fx();
-        self.status_message =
-            "Master FX · add EQ, Compressor, Limiter VST3 or Lua with [+]".into();
+        self.status_message = "Master FX · add EQ, Compressor, Limiter VST3 or Lua with [+]".into();
     }
     pub(in crate::ui) fn open_fx_palette(&mut self, target: FxTarget) {
         if target.track == elevate::musical::track::MASTER_TRACK_ID {
@@ -414,7 +413,10 @@ impl DawApp {
         self.fx.current = self.fx.view.read(cx).target();
     }
     pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
-        let mut chain = self.fx_chain(track).ok_or("Track no longer exists")?.clone();
+        let mut chain = self
+            .fx_chain(track)
+            .ok_or("Track no longer exists")?
+            .clone();
         let preserve = matches!(
             edit,
             FxEdit::Toggle(_)
@@ -512,13 +514,16 @@ impl DawApp {
         let (name, parameters) = if id == elevate::musical::fx::cabinet::ID {
             ("Hey Convolver", std::collections::BTreeMap::from([(0, 0.)]))
         } else {
-            let d = elevate::devices::find(id).ok_or("This plugin does not have a processor yet")?;
+            let d =
+                elevate::devices::find(id).ok_or("This plugin does not have a processor yet")?;
             (
                 d.name,
                 d.parameters.iter().map(|p| (p.id.0, p.default)).collect(),
             )
         };
-        let chain = self.fx_chain(target.track).ok_or("Track no longer exists")?;
+        let chain = self
+            .fx_chain(target.track)
+            .ok_or("Track no longer exists")?;
         if target.node.is_some_and(|id| chain.find(id).is_none()) {
             return Err("FX destination no longer exists".into());
         }

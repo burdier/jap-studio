@@ -64,9 +64,7 @@ impl PreparedMidiArrangement {
                 event.pitch = (i16::from(event.pitch) + i16::from(clip.props.pitch_semitones))
                     .clamp(0, 127) as u8;
                 source.push(SourceEvent {
-                    frame: start
-                        .checked_add(local)
-                        .ok_or("MIDI event out of range")?,
+                    frame: start.checked_add(local).ok_or("MIDI event out of range")?,
                     clip: clip.id.value(),
                     channel: clip.channel.saturating_sub(1).min(15),
                     event,

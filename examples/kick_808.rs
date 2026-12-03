@@ -13,12 +13,8 @@ use elevate::{
 use std::path::{Path, PathBuf};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = PathBuf::from(
-        std::env::args_os()
-            .nth(1)
-            .ok_or("Missing beat folder")?,
-    )
-    .canonicalize()?;
+    let dir =
+        PathBuf::from(std::env::args_os().nth(1).ok_or("Missing beat folder")?).canonicalize()?;
     let path = dir.join("Kick-808.loro");
     if path.exists() {
         return Err("Project already exists".into());

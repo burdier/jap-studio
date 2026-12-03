@@ -42,8 +42,8 @@ pub fn parse_serum_fxp_bytes(
     let chunk_end = (60 + chunk_size).min(bytes.len());
     let chunk = &bytes[60..chunk_end];
 
-    let (part0, consumed0) = inflate_zlib(chunk)
-        .map_err(|e| format!("Failed to decompress .fxp state block: {e}"))?;
+    let (part0, consumed0) =
+        inflate_zlib(chunk).map_err(|e| format!("Failed to decompress .fxp state block: {e}"))?;
 
     // Optional Zlib stream #2: contains embedded custom wavetables as f32[2048] LE.
     let part1 = if consumed0 + 6 < chunk.len() {

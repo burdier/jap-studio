@@ -11,28 +11,13 @@ const KNOWN: &[(&str, &str)] = &[
     ("add", "Open catalog browser"),
     ("arr", "Arrangement view"),
     ("arrangement", "Arrangement view"),
-    (
-        "audio.to_midi",
-        "Transcribe audio clip to polyphonic MIDI",
-    ),
-    (
-        "auto",
-        "Toggle Automation mode (Ctrl+Shift+A)",
-    ),
-    (
-        "auto.clear",
-        "Clear automation on selected track",
-    ),
-    (
-        "auto.next",
-        "Switch to next automation parameter on track",
-    ),
+    ("audio.to_midi", "Transcribe audio clip to polyphonic MIDI"),
+    ("auto", "Toggle Automation mode (Ctrl+Shift+A)"),
+    ("auto.clear", "Clear automation on selected track"),
+    ("auto.next", "Switch to next automation parameter on track"),
     ("auto.pan", "Automation: show Pan curve"),
     ("auto.vol", "Automation: show Volume curve"),
-    (
-        "auto.vst",
-        "Automate the last touched parameter on a VST3",
-    ),
+    ("auto.vst", "Automate the last touched parameter on a VST3"),
     ("lfo", "Open Hay LFO visual panel (Ableton-style)"),
     ("lfo.open", "Open Hay LFO visual panel in Track FX"),
     (
@@ -51,14 +36,8 @@ const KNOWN: &[(&str, &str)] = &[
         "lfo.depth",
         "Change LFO route depth (-100..100 or -1.0..1.0)",
     ),
-    (
-        "lfo.polarity",
-        "Change LFO polarity (bipolar / unipolar)",
-    ),
-    (
-        "lfo.remove",
-        "Remove LFO by ID or clear track routes",
-    ),
+    ("lfo.polarity", "Change LFO polarity (bipolar / unipolar)"),
+    ("lfo.remove", "Remove LFO by ID or clear track routes"),
     ("lfo.list", "Show active LFO routes in project"),
     ("keymap jap", "Shortcuts: Jap Studio preset (default)"),
     (
@@ -97,20 +76,14 @@ const KNOWN: &[(&str, &str)] = &[
     ("explorer.insert", "Insert explorer selection"),
     ("explorer.toggle", "Show/hide explorer"),
     ("file.import", "Import audio or MIDI file"),
-    (
-        "freeze",
-        "Freeze or unfreeze selected track (save CPU)",
-    ),
+    ("freeze", "Freeze or unfreeze selected track (save CPU)"),
     ("unfreeze", "Unfreeze selected track"),
     (
         "learn.vst",
         "MIDI Learn the last touched parameter on a VST3",
     ),
     ("fx.components.reload", "Reload Lua audio components"),
-    (
-        "fx.parameter",
-        "Change a control on the selected FX by ID",
-    ),
+    ("fx.parameter", "Change a control on the selected FX by ID"),
     ("hydrogen.import", "Import Hydrogen song or kit"),
     ("drum.swing", "Adjust Drums pattern swing (0–75%)"),
     ("kit.load", "Load a saved drum kit (.haykit)"),
@@ -168,7 +141,10 @@ const KNOWN: &[(&str, &str)] = &[
     ),
     ("theme cyberpunk", "Cyberpunk Studio theme (dark)"),
     ("theme daylight", "Daylight Studio theme (light)"),
-    ("theme cuaderno", "Cuaderno Light theme (paper and graphite)"),
+    (
+        "theme cuaderno",
+        "Cuaderno Light theme (paper and graphite)",
+    ),
     (
         "theme cuaderno-oscuro",
         "Cuaderno Dark theme (charcoal and chalk)",

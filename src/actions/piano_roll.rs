@@ -138,9 +138,7 @@ pub static SPECS: &[ActionSpec] = &[
     ActionSpec {
         command: "midi.clip.length",
         description: "Pattern length in project bars. Does not delete notes: rejects an end earlier than existing notes.",
-        parameters: &[number(
-            "bars", "Length", "bars", 0.0625, 4096.0, "4", false,
-        )],
+        parameters: &[number("bars", "Length", "bars", 0.0625, 4096.0, "4", false)],
     },
     ActionSpec {
         command: "midi.draw.length",

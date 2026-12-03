@@ -25,11 +25,7 @@ fn main() {
     match device::scan(&config) {
         Ok(inventory) => {
             let inventory: device::DeviceInventory = inventory;
-            println!(
-                "{} · {} devices",
-                inventory.host,
-                inventory.devices.len()
-            );
+            println!("{} · {} devices", inventory.host, inventory.devices.len());
             for d in inventory.devices.iter().filter(|d| {
                 d.name.to_lowercase().contains(&filter) || d.id.to_lowercase().contains(&filter)
             }) {

@@ -160,8 +160,7 @@ impl DawApp {
         };
         if let Some(locked) = next {
             self.status_message = if locked {
-                "🔒 Clip locked · cannot be moved or trimmed (press L to unlock)"
-                    .into()
+                "🔒 Clip locked · cannot be moved or trimmed (press L to unlock)".into()
             } else {
                 "🔓 Clip unlocked".into()
             };
@@ -758,8 +757,7 @@ impl DawApp {
                 self.piano_roll.opened_clip = Some(clip.clone());
             }
         }
-        self.status_message =
-            format!("MIDI output: {destination} · clip remains in its lane");
+        self.status_message = format!("MIDI output: {destination} · clip remains in its lane");
     }
 }
 

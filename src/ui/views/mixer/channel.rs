@@ -449,8 +449,7 @@ impl DawApp {
             .border_color(rgba((ds.cyan << 8) | if signed == 0 { 0x33 } else { 0x88 }))
             .cursor(CursorStyle::ResizeUpDown)
             .tooltip(|window, cx| {
-                Tooltip::new("Pan · drag or scroll · double-click to center")
-                    .build(window, cx)
+                Tooltip::new("Pan · drag or scroll · double-click to center").build(window, cx)
             })
             .child(
                 div()

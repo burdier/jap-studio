@@ -747,10 +747,7 @@ fn step_sequencer_swing_groove_and_substep_rolls() {
     let shift_1 = starts[1] - step_ticks;
     let shift_3 = starts[3] - 3 * step_ticks;
     assert!(shift_1 > 0, "60% swing should have shifted odd step 1");
-    assert_eq!(
-        shift_1, shift_3,
-        "Swing offset must be consistent"
-    );
+    assert_eq!(shift_1, shift_3, "Swing offset must be consistent");
 
     // No roll note may extend past the pattern length.
     let pat_len = session.active_pattern().notes.length().0;

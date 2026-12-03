@@ -219,8 +219,7 @@ impl DawApp {
         let captured = self.midi_capture.normalized_notes(now_ns, bpm);
         if captured.is_empty() {
             self.status_message =
-                "No captured MIDI chords · play the pads or enable MIDI keyboard mode first"
-                    .into();
+                "No captured MIDI chords · play the pads or enable MIDI keyboard mode first".into();
             self.piano_roll.hint = self.status_message.clone();
             cx.notify();
             return;

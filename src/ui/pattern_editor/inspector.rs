@@ -149,12 +149,18 @@ impl PatternEditor {
                 Ok("Layer removed")
             }
             LayerOffset { layer, value, .. } => {
-                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
+                let layer = piece
+                    .layers
+                    .get_mut(layer)
+                    .ok_or("Layer no longer exists")?;
                 layer.start_offset = value.min(DrumLayer::MAX_START_OFFSET);
                 Ok("Sample offset updated")
             }
             CycleLayerOffsetMode { layer, .. } => {
-                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
+                let layer = piece
+                    .layers
+                    .get_mut(layer)
+                    .ok_or("Layer no longer exists")?;
                 layer.offset_mode = layer.offset_mode.next();
                 Ok(match layer.offset_mode {
                     elevate::musical::drums::OffsetMode::Fixed => "Offset: Fixed",
@@ -181,7 +187,10 @@ impl PatternEditor {
                 delta,
                 ..
             } => {
-                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
+                let layer = piece
+                    .layers
+                    .get_mut(layer)
+                    .ok_or("Layer no longer exists")?;
                 if upper {
                     layer.velocity_max = (i16::from(layer.velocity_max) + delta)
                         .clamp(i16::from(layer.velocity_min), 127)
@@ -438,9 +447,7 @@ impl DawApp {
                 Ok(Some(path)) => {
                     background
                         .spawn(async move {
-                            let source = path
-                                .to_str()
-                                .ok_or("Sample path must be UTF-8")?;
+                            let source = path.to_str().ok_or("Sample path must be UTF-8")?;
                             AudioFile::decode(&path).map_err(|error| {
                                 format!("Could not load {} · {error}", path.display())
                             })?;

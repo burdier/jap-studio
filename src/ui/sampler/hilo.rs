@@ -47,7 +47,8 @@ impl DawApp {
                 })
             });
         if target.is_none() && (track.instrument.is_none() || track.parent.is_some()) {
-            self.status_message = "Use a clip from a Thread or a root track with an instrument".into();
+            self.status_message =
+                "Use a clip from a Thread or a root track with an instrument".into();
             return;
         }
         let clip_id = clip.id;

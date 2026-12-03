@@ -169,8 +169,7 @@ impl PreparedPlayback {
             .is_some_and(|rack| rack.rate != 0 && rack.rate != rate)
         {
             return Err(
-                "Output sample rate changed; reload the Master VST3 effects before playing"
-                    .into(),
+                "Output sample rate changed; reload the Master VST3 effects before playing".into(),
             );
         }
         let master_fx = super::fx_gain::FxGain::new(master_fx_gain);

@@ -24,12 +24,10 @@ pub(super) fn reference(
 ) -> Result<TrackId, TrackBatchError> {
     match reference {
         TrackRef::Id(id) => Ok(*id),
-        TrackRef::Handle(handle) => handles.get(handle).copied().ok_or_else(|| {
-            error(
-                "referencia_invalida",
-                format!("Unknown handle: {handle}"),
-            )
-        }),
+        TrackRef::Handle(handle) => handles
+            .get(handle)
+            .copied()
+            .ok_or_else(|| error("referencia_invalida", format!("Unknown handle: {handle}"))),
     }
 }
 
@@ -128,10 +126,7 @@ pub(super) fn validate_fx(
                         .iter()
                         .find(|spec| spec.id.0 == id)
                         .ok_or_else(|| {
-                            error(
-                                "operacion_invalida",
-                                format!("Unknown FX parameter: {id}"),
-                            )
+                            error("operacion_invalida", format!("Unknown FX parameter: {id}"))
                         })?;
                     spec.validate(value)
                         .map_err(|e| error("operacion_invalida", e.to_string()))?;

@@ -39,9 +39,7 @@ pub fn save(file: &Path, roots: &[PathBuf]) -> Result<(), String> {
     let mut text =
         String::from("# Hay libraries v1: hexadecimal UTF-8, one absolute path per line\n");
     for root in roots {
-        let path = root
-            .to_str()
-            .ok_or("Library path must be UTF-8")?;
+        let path = root.to_str().ok_or("Library path must be UTF-8")?;
         for byte in path.as_bytes() {
             text.push_str(&format!("{byte:02x}"));
         }

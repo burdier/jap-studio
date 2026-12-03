@@ -96,7 +96,9 @@ fn validate_cuts(
                     .iter()
                     .all(|b| matches!(b.kind, FxKind::SerialChain { .. }))
             {
-                return Err("Weave EQ requires two chains and a crossover frequency inside the band".into());
+                return Err(
+                    "Weave EQ requires two chains and a crossover frequency inside the band".into(),
+                );
             }
             validate_cuts(branches[0].children().unwrap_or_default(), low, hz, preview)?;
             validate_cuts(

@@ -142,8 +142,8 @@ pub(super) fn read(
                 .map_err(|_| "Invalid MIDI velocity")?,
         });
     }
-    let next_note_id = u64::try_from(read_i64(map, "next_note_id")?)
-        .map_err(|_| "Invalid next note ID")?;
+    let next_note_id =
+        u64::try_from(read_i64(map, "next_note_id")?).map_err(|_| "Invalid next note ID")?;
     let mut pattern =
         Pattern::restore_with_next_id(Tick(read_i64(map, "pattern_len")?), notes, next_note_id)
             .map_err(|error| error.to_string())?;

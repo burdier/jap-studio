@@ -25,8 +25,7 @@ impl DawApp {
             return;
         };
         if cut && (clip.props.locked || self.piano_roll.drag.is_some()) {
-            self.piano_roll.hint =
-                "Finish dragging and unlock the clip before cutting".into();
+            self.piano_roll.hint = "Finish dragging and unlock the clip before cutting".into();
             return;
         }
         let notes: Vec<_> = clip
@@ -64,10 +63,7 @@ impl DawApp {
             self.commit_history_now("Cut notes");
         }
         self.piano_roll.copied_notes = notes;
-        self.piano_roll.hint = format!(
-            "{count} notes {}",
-            if cut { "cut" } else { "copied" }
-        );
+        self.piano_roll.hint = format!("{count} notes {}", if cut { "cut" } else { "copied" });
     }
 
     pub(in crate::ui) fn roll_paste(&mut self) {

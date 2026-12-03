@@ -19,11 +19,7 @@ impl DawApp {
                 (Some(id), None) => format!("Unavailable · {id}"),
             }
         };
-        let mut drivers = vec![(
-            "Default".into(),
-            Change::Driver(None),
-            draft.host.is_none(),
-        )];
+        let mut drivers = vec![("Default".into(), Change::Driver(None), draft.host.is_none())];
         drivers.extend(inventory.hosts.iter().map(|name| {
             (
                 name.clone(),
@@ -40,11 +36,7 @@ impl DawApp {
                     Change::Output(id)
                 }
             };
-            let mut rows = vec![(
-                "System default".into(),
-                change(None),
-                selected.is_none(),
-            )];
+            let mut rows = vec![("System default".into(), change(None), selected.is_none())];
             rows.extend(
                 inventory
                     .devices

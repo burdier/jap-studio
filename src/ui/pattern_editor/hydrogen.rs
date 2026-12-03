@@ -235,7 +235,10 @@ fn patterns(
                     let instrument = *ids
                         .get(&old)
                         .ok_or_else(|| format!("Hydrogen: missing instrument {old}"))?;
-                    let start = ticks(node.value("position").ok_or("Hydrogen note missing position")?)?;
+                    let start = ticks(
+                        node.value("position")
+                            .ok_or("Hydrogen note missing position")?,
+                    )?;
                     let duration = node
                         .value("length")
                         .map(ticks)
@@ -399,9 +402,7 @@ impl DawApp {
             }
             Ok([_, path]) => self.import_hydrogen(path.into(), None, cx),
             Ok([_, path, folder]) => self.import_hydrogen(path.into(), Some(folder.into()), cx),
-            _ => {
-                self.status_message = "Usage: hydrogen.import path.h2song [samples folder]".into()
-            }
+            _ => self.status_message = "Usage: hydrogen.import path.h2song [samples folder]".into(),
         }
         true
     }

@@ -150,9 +150,7 @@ impl DawApp {
                             format!("{} Lua components registered", registry.len());
                         this.lua_components.registry = registry;
                     }
-                    Err(error) => {
-                        this.status_message = format!("{error} · Previous registry kept")
-                    }
+                    Err(error) => this.status_message = format!("{error} · Previous registry kept"),
                 }
                 cx.notify();
             });
