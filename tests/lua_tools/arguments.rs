@@ -11,12 +11,12 @@ const EXTRA: &str = ", {key='text',label='Texto',kind='text',default='Nota'}, {k
 
 #[test]
 fn form_and_command_share_typed_values_without_source_interpolation() {
-    let body = "assert(type(params.amount)=='number' and type(params.enabled)=='boolean'); assert(params.text == [[a'; error('inyectado') --]]); if params.enabled then for _,n in ipairs(context.notes) do if n.selected then n.velocity=n.velocity+params.amount end end end";
+    let body = "assert(type(params.amount)=='number' and type(params.enabled)=='boolean'); assert(params.text == [[a'; error('injected') --]]); if params.enabled then for _,n in ipairs(context.notes) do if n.selected then n.velocity=n.velocity+params.amount end end end";
     let (_fixture, registry) = registry(body, &format!("{NUMBER}{EXTRA}"));
     let mut values = defaults(&registry);
     values.insert(
         "text".into(),
-        ParameterValue::Text("a'; error('inyectado') --".into()),
+        ParameterValue::Text("a'; error('injected') --".into()),
     );
     let tool = registry.get("user.midi.accent").unwrap();
     let command = tool.action_spec().command_with(&values).unwrap();
@@ -65,9 +65,9 @@ fn both_paths_reject_out_of_range_and_overlong_text() {
         assert_eq!(error.id.as_deref(), Some("user.midi.accent"));
     }
     for args in [
-        "127 Nota true".to_string(),
-        "1.5 Nota true".into(),
-        "12 Nota 1".into(),
+        "127 Note true".to_string(),
+        "1.5 Note true".into(),
+        "12 Note 1".into(),
         format!("12 '{}' true", "é".repeat(513)),
     ] {
         assert!(
@@ -136,7 +136,7 @@ fn command_resolution_handles_reload_forms_exact_arity_and_unknown_ids() {
 fn owned_native_specs_keep_validation_quoting_flags_and_switches() {
     let native = actions::find("fx.rename").unwrap();
     let owned = native.to_owned();
-    let text = "Nombre con 'comillas' y \\";
+    let text = "Name with 'quotes' and \\";
     let values = ParameterValues::from([("name", ParameterValue::Text(text.into()))]);
     assert_eq!(
         owned.command_with(&values).unwrap(),

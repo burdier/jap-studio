@@ -22,7 +22,7 @@ use fixtures::Fixture;
 
 fn source(body: &str, parameters: &str) -> String {
     fixtures::source("user.midi.accent", parameters).replace(
-        "function() error('run no se ejecuta al registrar') end",
+        "function() error('run is not called during registration') end",
         &format!("function(context, params) {body} end"),
     )
 }
@@ -53,9 +53,9 @@ fn pattern() -> Pattern {
 }
 
 fn invoke(registry: &PackageRegistry, command: &str) -> ToolInvocation {
-    match registry.request(command).expect("comando Lua").unwrap() {
+    match registry.request(command).expect("Lua command").unwrap() {
         ToolRequest::Invoke(invocation) => invocation,
-        _ => panic!("se esperaba invocación"),
+        _ => panic!("expected invocation"),
     }
 }
 
@@ -81,10 +81,10 @@ fn catalog_uses_the_same_invocation_and_preserves_native_entries() {
     let entries = elevate::catalog::tools::entries(&registry);
     let entry = &entries[0].entry;
     assert_eq!(entry.kind, elevate::catalog::EntryKind::Action);
-    assert!(entry.matches("acentuar"));
+    assert!(entry.matches("accent"));
     assert!(entry.matches("Lua"));
     assert!(entry.matches("user.midi.accent"));
-    assert!(entry.matches("Edita notas"));
+    assert!(entry.matches("Edits notes"));
     let elevate::catalog::CatalogAction::Invoke(command) = &entry.action else {
         panic!()
     };
@@ -113,7 +113,7 @@ fn bundled_chord_utility_builds_voicings_inversions_bass_and_strum() {
         .add_note(InstrumentId(1), Tick(0), Tick(960), 60, 100)
         .unwrap();
 
-    // Maj7 en 1ª inversión con bajo (-1 octava) y rasgueo de 20 ticks por voz.
+    // Maj7 in 1st inversion with bass (-1 octave) and 20-tick strum per voice.
     let edit = invoke(
         &registry,
         "midi.tool hay.midi.chord_utility maj7 1 close true 20",
@@ -123,7 +123,7 @@ fn bundled_chord_utility_builds_voicings_inversions_bass_and_strum() {
 
     let mut pitches: Vec<u8> = edit.pattern.notes().iter().map(|n| n.pitch).collect();
     pitches.sort_unstable();
-    // C4 maj7 (60,64,67,71) -> 1ª inv (64,67,71,72) + bajo C3 (48).
+    // C4 maj7 (60,64,67,71) -> 1st inv (64,67,71,72) + C3 bass (48).
     assert_eq!(pitches, vec![48, 64, 67, 71, 72]);
 
     let mut starts: Vec<i64> = edit.pattern.notes().iter().map(|n| n.start.0).collect();

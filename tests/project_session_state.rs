@@ -8,7 +8,7 @@ use elevate::{
 
 #[test]
 fn hilo_mix_stays_with_track_ids_after_reorder_and_snapshot() {
-    let mut group = Track::new("Hilo", TrackKind::Group);
+    let mut group = Track::new("Thread", TrackKind::Group);
     group.hilo = Some(HiloMode::RoundRobin);
     let mut a = Track::new("A", TrackKind::Synth);
     a.parent = Some(group.id);
@@ -21,7 +21,7 @@ fn hilo_mix_stays_with_track_ids_after_reorder_and_snapshot() {
     let tempo = Tempo::new(127.5).unwrap();
     let meter = Meter::new(7, 8).unwrap();
     let project = ProjectDoc::from_session_state(
-        "Colaboración",
+        "Collaboration",
         &[group, a, b],
         &[],
         tempo,
@@ -47,7 +47,7 @@ fn hilo_mix_stays_with_track_ids_after_reorder_and_snapshot() {
 #[test]
 fn older_project_defaults_time_and_mix_and_rejects_bad_edit() {
     let track = Track::new("Audio", TrackKind::Audio);
-    let project = ProjectDoc::from_session("Anterior", &[track.clone()], &[]).unwrap();
+    let project = ProjectDoc::from_session("Legacy", &[track.clone()], &[]).unwrap();
     let imported = ProjectDoc::import(&project.snapshot().unwrap()).unwrap();
     assert_eq!(
         imported.timing().unwrap(),
@@ -77,7 +77,7 @@ fn older_project_defaults_time_and_mix_and_rejects_bad_edit() {
 #[test]
 fn independent_time_and_mix_edits_merge_without_overwriting_each_other() {
     let track = Track::new("Audio", TrackKind::Audio);
-    let base = ProjectDoc::from_session("Colaboración", &[track.clone()], &[])
+    let base = ProjectDoc::from_session("Collaboration", &[track.clone()], &[])
         .unwrap()
         .snapshot()
         .unwrap();
@@ -106,7 +106,7 @@ fn independent_time_and_mix_edits_merge_without_overwriting_each_other() {
 #[test]
 fn competing_meter_edits_resolve_to_one_complete_value() {
     let track = Track::new("Audio", TrackKind::Audio);
-    let base = ProjectDoc::from_session("Compás", &[track], &[])
+    let base = ProjectDoc::from_session("Time signature", &[track], &[])
         .unwrap()
         .snapshot()
         .unwrap();

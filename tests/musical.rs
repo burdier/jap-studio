@@ -1,4 +1,4 @@
-//! Contratos temporales del prototipo; no requieren GPUI ni dispositivo de audio.
+//! Prototype timing contracts; do not require GPUI or an audio device.
 use elevate::musical::{
     model::{InstrumentId, Pattern},
     scheduler::{EventKind, PreparedPattern},

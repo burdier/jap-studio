@@ -21,7 +21,7 @@ fn discovery_copies_owned_metadata_and_never_calls_run() {
     )
     .unwrap();
     let parameters = format!(
-        "{NUMBER}, {{key='name',label='Nombre',kind='text',default='Nota'}}, {{key='enabled',label='Activo',kind='bool',default=false}}"
+        "{NUMBER}, {{key='name',label='Name',kind='text',default='Note'}}, {{key='enabled',label='Active',kind='bool',default=false}}"
     );
     let source = source("user.midi.accent", &parameters);
     let path = fixture.write("tool.lua", &source);
@@ -39,15 +39,15 @@ fn discovery_copies_owned_metadata_and_never_calls_run() {
     assert_eq!(package.source(), source);
     let descriptor = package.descriptor();
     assert_eq!(descriptor.api_version, 1);
-    assert_eq!(descriptor.name, "Acentuar");
-    assert_eq!(descriptor.description, "Edita notas");
+    assert_eq!(descriptor.name, "Accent");
+    assert_eq!(descriptor.description, "Edits notes");
     assert_eq!(descriptor.parameters.len(), 3);
     assert!(
         matches!(&descriptor.parameters[0].kind, ParameterKind::Number { unit, .. } if unit == "velocity")
     );
     assert_eq!(descriptor.parameters[0].hint, "");
     assert!(matches!(
-        descriptor.parameters[1].parse("Otra nota"),
+        descriptor.parameters[1].parse("Another note"),
         Ok(ParameterValue::Text(_))
     ));
     assert!(matches!(
@@ -57,7 +57,7 @@ fn discovery_copies_owned_metadata_and_never_calls_run() {
     drop(registry);
     drop(fixture);
     assert_eq!(package.source(), source);
-    // Los snapshots pueden viajar al worker sin ningún handle Lua.
+    // Snapshots can be sent to the worker without any Lua handle.
     fn send_sync<T: Send + Sync>() {}
     send_sync::<PackageRegistry>();
 }
@@ -68,7 +68,7 @@ fn reload_is_transactional_and_retains_old_sources_for_pending_work() {
     let path = fixture.write("a.lua", source("user.midi.accent", NUMBER));
     let mut registry = fixture.load().unwrap();
     let snapshot = registry.get("user.midi.accent").unwrap().clone();
-    fs::write(&path, altered("p.name='Nuevo'")).unwrap();
+    fs::write(&path, altered("p.name='New'")).unwrap();
     let bad = fixture.write("z.lua", "return false");
     assert!(registry.reload(&fixture.directories).is_err());
     assert_eq!(registry.generation(), 1);
@@ -81,9 +81,9 @@ fn reload_is_transactional_and_retains_old_sources_for_pending_work() {
     assert_eq!(registry.generation(), 2);
     assert_eq!(
         registry.get("user.midi.accent").unwrap().descriptor().name,
-        "Nuevo"
+        "New"
     );
-    assert_eq!(snapshot.descriptor().name, "Acentuar");
+    assert_eq!(snapshot.descriptor().name, "Accent");
     fs::remove_file(path).unwrap();
     registry.reload(&fixture.directories).unwrap();
     assert_eq!(registry.generation(), 3);
@@ -118,7 +118,7 @@ fn duplicate_ids_report_both_sorted_paths_and_preserve_native_actions() {
             .reload(&fixture.directories)
             .unwrap_err()
             .message
-            .contains("ID duplicado")
+            .contains("Duplicate ID")
     );
 }
 

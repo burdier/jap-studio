@@ -9,7 +9,7 @@ pub const NUMBER: &str = "{key='amount', label='Acento', kind='number', default=
 
 pub fn source(id: &str, parameters: &str) -> String {
     format!(
-        "return {{api_version=1, id='{id}', name='Acentuar', description='Edita notas', parameters={{{parameters}}}, run=function() error('run no se ejecuta al registrar') end}}"
+        "return {{api_version=1, id='{id}', name='Accent', description='Edits notes', parameters={{{parameters}}}, run=function() error('run is not called during registration') end}}"
     )
 }
 

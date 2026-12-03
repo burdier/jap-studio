@@ -1,5 +1,5 @@
-//! Crea una sesión de referencia para comparar la salida de Play con máster y stems.
-//! Pasar una carpeta con Kick.wav, 808.wav y Hats.wav. El proyecto queda junto a las muestras.
+//! Creates a reference session to compare Play output with master and stems.
+//! Pass a folder containing Kick.wav, 808.wav, and Hats.wav. The project is saved alongside the samples.
 use elevate::{
     musical::{
         clip::{ClipId, MidiClip},
@@ -16,12 +16,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = PathBuf::from(
         std::env::args_os()
             .nth(1)
-            .ok_or("Falta la carpeta del beat")?,
+            .ok_or("Missing beat folder")?,
     )
     .canonicalize()?;
     let path = dir.join("Kick-808.loro");
     if path.exists() {
-        return Err("El proyecto ya existe".into());
+        return Err("Project already exists".into());
     }
     let mut kit = DrumSession::default();
     kit.source = DrumPlaybackSource::Arrangement;
@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ] {
         phrase.add_note(inst, Tick(step * PPQ / 4), Tick(PPQ / 3), key, 91)?;
     }
-    let mut clips = vec![MidiClip::new("Teclas", 0, 0., phrase)];
+    let mut clips = vec![MidiClip::new("Keys", 0, 0., phrase)];
     let mut rhythm = Pattern::new(Tick(PPQ * 8))?;
     for step in [0, 6, 10, 16, 23, 26, 30] {
         rhythm.add_note(

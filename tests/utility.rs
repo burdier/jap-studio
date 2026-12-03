@@ -1,4 +1,4 @@
-//! Dispositivo propio construido desde su descriptor; no necesita UI ni salida de audio.
+//! Built-in device constructed from its descriptor; requires no UI or audio output.
 use elevate::{
     Primitive, ProcessSpec,
     devices::{

@@ -11,7 +11,7 @@ use elevate::{
 
 #[test]
 fn hilo_mode_and_group_clip_survive_project_roundtrip() {
-    let mut group = Track::new("Hilo", TrackKind::Group);
+    let mut group = Track::new("Thread", TrackKind::Group);
     group.hilo = Some(HiloMode::RoundRobin);
     let mut first = Track::new("A", TrackKind::Synth);
     first.parent = Some(group.id);
@@ -23,8 +23,8 @@ fn hilo_mode_and_group_clip_survive_project_roundtrip() {
     pattern
         .add_note(InstrumentId(41), Tick(0), Tick(PPQ / 2), 60, 100)
         .unwrap();
-    let clip = MidiClip::new("Secuencia", 0, 0.0, pattern);
-    let snapshot = ProjectDoc::from_session("Hilo", &[group, first, second], &[clip])
+    let clip = MidiClip::new("Sequence", 0, 0.0, pattern);
+    let snapshot = ProjectDoc::from_session("Thread", &[group, first, second], &[clip])
         .unwrap()
         .snapshot()
         .unwrap();
@@ -39,31 +39,31 @@ fn hilo_mode_and_group_clip_survive_project_roundtrip() {
 
 #[test]
 fn midi_route_to_one_of_multiple_hilos_survives_project_roundtrip() {
-    let mut first_hilo = Track::new("Uno", TrackKind::Group);
+    let mut first_hilo = Track::new("One", TrackKind::Group);
     first_hilo.hilo = Some(HiloMode::RoundRobin);
-    let mut second_hilo = Track::new("Dos", TrackKind::Group);
+    let mut second_hilo = Track::new("Two", TrackKind::Group);
     second_hilo.hilo = Some(HiloMode::Layer);
-    let mut first_a = Track::new("Uno A", TrackKind::Synth);
+    let mut first_a = Track::new("One A", TrackKind::Synth);
     first_a.parent = Some(first_hilo.id);
     first_a.instrument = Some(InstrumentId(41));
-    let mut first_b = Track::new("Uno B", TrackKind::Synth);
+    let mut first_b = Track::new("One B", TrackKind::Synth);
     first_b.parent = Some(first_hilo.id);
     first_b.instrument = Some(InstrumentId(42));
-    let mut second_a = Track::new("Dos A", TrackKind::Synth);
+    let mut second_a = Track::new("Two A", TrackKind::Synth);
     second_a.parent = Some(second_hilo.id);
     second_a.instrument = Some(InstrumentId(43));
-    let mut second_b = Track::new("Dos B", TrackKind::Synth);
+    let mut second_b = Track::new("Two B", TrackKind::Synth);
     second_b.parent = Some(second_hilo.id);
     second_b.instrument = Some(InstrumentId(44));
-    let lane = Track::new("Secuencia", TrackKind::Synth);
+    let lane = Track::new("Sequence", TrackKind::Synth);
     let mut pattern = Pattern::new(Tick(PPQ)).unwrap();
     pattern
         .add_note(InstrumentId(41), Tick(0), Tick(PPQ / 2), 60, 100)
         .unwrap();
-    let mut clip = MidiClip::new("Se queda aquí", 6, 0.0, pattern);
+    let mut clip = MidiClip::new("Stays here", 6, 0.0, pattern);
     clip.hilo_target = Some(second_hilo.id);
     let snapshot = ProjectDoc::from_session(
-        "Rutas",
+        "Routes",
         &[
             first_hilo,
             first_a,
@@ -89,26 +89,26 @@ fn midi_route_to_one_of_multiple_hilos_survives_project_roundtrip() {
 
 #[test]
 fn independent_hilo_rules_survive_project_roundtrip() {
-    let mut first_hilo = Track::new("Uno", TrackKind::Group);
+    let mut first_hilo = Track::new("One", TrackKind::Group);
     first_hilo.hilo = Some(HiloMode::RoundRobin);
     first_hilo.weave_rule = WeaveRule::parse_steps("1,2,1").unwrap();
-    let mut first_a = Track::new("Uno A", TrackKind::Synth);
+    let mut first_a = Track::new("One A", TrackKind::Synth);
     first_a.parent = Some(first_hilo.id);
     first_a.instrument = Some(InstrumentId(51));
-    let mut first_b = Track::new("Uno B", TrackKind::Synth);
+    let mut first_b = Track::new("One B", TrackKind::Synth);
     first_b.parent = Some(first_hilo.id);
     first_b.instrument = Some(InstrumentId(52));
-    let mut second_hilo = Track::new("Dos", TrackKind::Group);
+    let mut second_hilo = Track::new("Two", TrackKind::Group);
     second_hilo.hilo = Some(HiloMode::RoundRobin);
     second_hilo.weave_rule = WeaveRule::parse_steps("2,1").unwrap();
-    let mut second_a = Track::new("Dos A", TrackKind::Synth);
+    let mut second_a = Track::new("Two A", TrackKind::Synth);
     second_a.parent = Some(second_hilo.id);
     second_a.instrument = Some(InstrumentId(53));
-    let mut second_b = Track::new("Dos B", TrackKind::Synth);
+    let mut second_b = Track::new("Two B", TrackKind::Synth);
     second_b.parent = Some(second_hilo.id);
     second_b.instrument = Some(InstrumentId(54));
     let snapshot = ProjectDoc::from_session(
-        "Reglas",
+        "Rules",
         &[
             first_hilo,
             first_a,
@@ -134,7 +134,7 @@ fn independent_hilo_rules_survive_project_roundtrip() {
 fn tejer_marks_non_contiguous_tracks_in_place_and_survives_roundtrip() {
     let mut piano = Track::new("Piano", TrackKind::Synth);
     piano.instrument = Some(InstrumentId(71));
-    let middle = Track::new("Audio intermedio", TrackKind::Audio);
+    let middle = Track::new("Middle audio", TrackKind::Audio);
     let mut synth = Track::new("Synth", TrackKind::Synth);
     synth.instrument = Some(InstrumentId(72));
     let ret = Track::new("Return A", TrackKind::Effect);
@@ -153,7 +153,7 @@ fn tejer_marks_non_contiguous_tracks_in_place_and_survives_roundtrip() {
     assert_eq!(after[1].parent, None);
     assert_eq!(after[2].parent, Some(hilo_id));
 
-    let snapshot = ProjectDoc::from_session("Tejer en sitio", &after, &[])
+    let snapshot = ProjectDoc::from_session("Weave in place", &after, &[])
         .unwrap()
         .snapshot()
         .unwrap();
@@ -171,24 +171,24 @@ fn tejer_marks_non_contiguous_tracks_in_place_and_survives_roundtrip() {
 
 #[test]
 fn insert_track_always_creates_root_track_outside_groups_and_hilos() {
-    let a = Track::new("Uno", TrackKind::Audio);
-    let b = Track::new("Dos", TrackKind::Audio);
+    let a = Track::new("One", TrackKind::Audio);
+    let b = Track::new("Two", TrackKind::Audio);
     let (grouped, _) =
         edit_tracks(&[a.clone(), b.clone()], &[a.id, b.id], TrackEdit::Group, 0).unwrap();
     let group_id = grouped[0].id;
 
-    // Cursor en la cabecera del grupo carpeta -> la pista nueva nace después del bloque, sin padre.
+    // Cursor on the folder group header -> the new track is created after the block, without a parent.
     let (after_group, _) = edit_tracks(&grouped, &[group_id], TrackEdit::Insert, 0).unwrap();
     assert_eq!(after_group.len(), 4);
     assert_eq!(after_group[3].parent, None);
-    assert_eq!(after_group[3].name, "Nueva pista");
+    assert_eq!(after_group[3].name, "New Track");
 
-    // Cursor en un hijo dentro del grupo carpeta -> tampoco entra al grupo.
+    // Cursor on a child inside the folder group -> also does not enter the group.
     let (after_child, _) = edit_tracks(&grouped, &[a.id], TrackEdit::Insert, 1).unwrap();
     assert_eq!(after_child.len(), 4);
     assert_eq!(after_child[3].parent, None);
 
-    // Cursor en miembro de un Hilo Tejer -> la pista nueva se inserta justo debajo como raíz independiente.
+    // Cursor on a Weave Thread member -> the new track is inserted right below as an independent root.
     let mut s1 = Track::new("Lead", TrackKind::Synth);
     s1.instrument = Some(InstrumentId(81));
     let mut s2 = Track::new("Pad", TrackKind::Synth);
@@ -203,6 +203,6 @@ fn insert_track_always_creates_root_track_outside_groups_and_hilos() {
     let (after_woven, _) = edit_tracks(&woven, &[s1.id], TrackEdit::Insert, 0).unwrap();
     assert_eq!(after_woven.len(), 4);
     assert_eq!(after_woven[1].parent, None);
-    assert_eq!(after_woven[1].name, "Nueva pista");
+    assert_eq!(after_woven[1].name, "New Track");
     assert_eq!(after_woven[2].id, s2.id);
 }

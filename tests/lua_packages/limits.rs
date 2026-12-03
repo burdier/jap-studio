@@ -24,7 +24,7 @@ fn files_are_utf8_text_and_at_most_256_kib() {
     let fixture = Fixture::new();
     fixture.write("bad.lua", [0xff]);
     assert_eq!(fixture.load().unwrap_err().phase, PackagePhase::Load);
-    // Bytecode real de Lua: el descriptor nunca puede activar el modo binario.
+    // Real Lua bytecode: the descriptor can never enable binary mode.
     let lua = mlua::Lua::new();
     let bytecode = lua
         .load(source("user.bytecode", ""))
@@ -95,7 +95,7 @@ fn package_count_limit_applies_across_both_roots() {
             .reload(&fixture.directories)
             .unwrap_err()
             .message
-            .contains("128 paquetes")
+            .contains("128 packages")
     );
     assert_eq!(registry.generation(), 1);
     assert_eq!(registry.packages().len(), 128);
@@ -116,7 +116,7 @@ fn entry_limit_counts_ignored_files_too() {
             .load()
             .unwrap_err()
             .message
-            .contains("1024 entradas")
+            .contains("1024 entries")
     );
 }
 

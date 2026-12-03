@@ -11,7 +11,7 @@ use elevate::{
 
 #[test]
 fn drum_session_round_trip_keeps_two_bars_variation_and_linked_occurrences() {
-    let original = ProjectDoc::new("Dos compases").unwrap();
+    let original = ProjectDoc::new("Two bars").unwrap();
     let doc = ProjectDoc::import(&original.snapshot().unwrap()).unwrap();
     assert!(doc.drum_session().unwrap().is_none());
 
@@ -97,7 +97,7 @@ fn linked_drum_clip_refreshes_but_its_local_copy_keeps_note_edits() {
         .unwrap();
 
     let ids = [linked.id, local.id];
-    let doc = ProjectDoc::from_session("Batería", &DEMO_TRACKS, &[linked, local]).unwrap();
+    let doc = ProjectDoc::from_session("Drums", &DEMO_TRACKS, &[linked, local]).unwrap();
     doc.set_drum_session(&drums).unwrap();
     let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
     let clips = reopened.midi_clips().unwrap();
@@ -119,13 +119,13 @@ fn linked_drum_clip_refreshes_but_its_local_copy_keeps_note_edits() {
 fn custom_drum_pattern_and_sample_survive_reopen() {
     let mut drums = DrumSession::default();
     assert!(drums.kit.pieces.is_empty());
-    let empty = ProjectDoc::new("Sin muestras").unwrap();
+    let empty = ProjectDoc::new("No samples").unwrap();
     empty.set_drum_session(&drums).unwrap();
     let reopened = ProjectDoc::import(&empty.snapshot().unwrap()).unwrap();
     assert_eq!(reopened.drum_session().unwrap().unwrap(), drums);
 
     let original = drums.active;
-    let piece = drums.kit.add_sample("Audio/Rim seco.wav".into()).unwrap();
+    let piece = drums.kit.add_sample("Audio/Dry rim.wav".into()).unwrap();
     let sampler = &drums.kit.pieces[0].sampler;
     assert_eq!(sampler.mode, PlayMode::OneShot);
     assert_eq!(sampler.get(SUSTAIN), 100.0);
@@ -155,7 +155,7 @@ fn custom_drum_pattern_and_sample_survive_reopen() {
     drums.active_pattern_mut().grid = NoteGrid::new(16).unwrap();
     assert_eq!(drums.active_pattern().step_count(), 12);
 
-    let doc = ProjectDoc::new("Rim en 6/8").unwrap();
+    let doc = ProjectDoc::new("Rim in 6/8").unwrap();
     doc.set_drum_session(&drums).unwrap();
     let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
     let restored = reopened.drum_session().unwrap().unwrap();
@@ -165,5 +165,5 @@ fn custom_drum_pattern_and_sample_survive_reopen() {
         restored.active_pattern().notes.notes()[0].start,
         Tick(2 * PPQ)
     );
-    assert_eq!(restored.kit.pieces.last().unwrap().name, "Rim seco");
+    assert_eq!(restored.kit.pieces.last().unwrap().name, "Dry rim");
 }
