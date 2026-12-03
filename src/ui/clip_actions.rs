@@ -715,7 +715,7 @@ impl DawApp {
             return;
         }
         let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
-        self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, true);
+        self.extract_clips_from_group(&audio_ids, &midi_ids);
     }
 
     pub(in crate::ui) fn route_active_midi_clip(

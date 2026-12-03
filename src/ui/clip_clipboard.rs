@@ -5,6 +5,12 @@ use elevate::musical::{
     track::{TrackEdit, TrackId, edit_tracks},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExtractScope {
+    GroupedOnly,
+    AnySource,
+}
+
 impl DawApp {
     fn selected_audio_ids(&self) -> Vec<ClipId> {
         if !self.timeline.selected_audio.is_empty() {
@@ -17,24 +23,83 @@ impl DawApp {
             .unwrap_or_default()
     }
 
-    /// Copia o corta toda la selección activa (MIDI, Audio o mixta).
-    pub(in crate::ui) fn copy_arrangement_selection(&mut self, cut: bool) {
-        let mut midi_ids = self.timeline.selected_midi.clone();
-        let mut audio_ids = self.selected_audio_ids();
-        if midi_ids.is_empty() && audio_ids.is_empty() {
+    /// Única fuente de verdad para los IDs seleccionados en Arrangement (Audio, MIDI).
+    fn arrangement_selection(&self) -> (Vec<ClipId>, Vec<ClipId>) {
+        (
+            self.selected_audio_ids(),
+            self.timeline.selected_midi.clone(),
+        )
+    }
+
+    /// Igual que [`arrangement_selection`], recurriendo al clip bajo el cursor si no hay selección.
+    fn arrangement_selection_or_cursor(&mut self) -> (Vec<ClipId>, Vec<ClipId>) {
+        let (mut audio_ids, mut midi_ids) = self.arrangement_selection();
+        if audio_ids.is_empty() && midi_ids.is_empty() {
             match self.clip_kind_at_cursor() {
-                Some(DragKind::Midi) => {
-                    if let Some(c) = &self.timeline.midi_clip {
-                        midi_ids.push(c.id);
-                    }
-                }
                 Some(DragKind::Audio) => {
                     if let Some(c) = self.timeline.active_audio() {
                         audio_ids.push(c.id);
                     }
                 }
-                None => return,
+                Some(DragKind::Midi) => {
+                    if let Some(c) = &self.timeline.midi_clip {
+                        midi_ids.push(c.id);
+                    }
+                }
+                None => {}
             }
+        }
+        (audio_ids, midi_ids)
+    }
+
+    fn selection_is_locked(&self, audio_ids: &[ClipId], midi_ids: &[ClipId]) -> bool {
+        selection_has_locked(
+            self.timeline
+                .midi_clips()
+                .filter(|c| midi_ids.contains(&c.id))
+                .map(|c| c.props.locked),
+            self.timeline
+                .audio_clips()
+                .filter(|c| audio_ids.contains(&c.id))
+                .map(|c| c.props.locked),
+        )
+    }
+
+    fn insert_clip_copies(
+        &mut self,
+        audio_copies: Vec<crate::audio::AudioClip>,
+        midi_copies: Vec<elevate::musical::clip::MidiClip>,
+        history_label: &str,
+    ) -> usize {
+        let total = audio_copies.len() + midi_copies.len();
+        if total == 0 {
+            return 0;
+        }
+        self.stop_audio();
+        let mut new_audio_ids = Vec::with_capacity(audio_copies.len());
+        for copy in audio_copies {
+            new_audio_ids.push(copy.id);
+            self.timeline.insert_audio_clip(copy);
+        }
+        if !midi_copies.is_empty() {
+            self.timeline.insert_midi_batch(midi_copies);
+            self.reconcile_arrangement_midi_focus();
+        } else {
+            self.timeline.selected_midi.clear();
+        }
+        self.timeline.selected_audio = new_audio_ids;
+        self.timeline.overlap.clear_selection();
+        self.timeline.mark_history_dirty();
+        self.publish_clip_edit();
+        self.commit_history_now(history_label);
+        total
+    }
+
+    /// Copia o corta toda la selección activa (MIDI, Audio o mixta).
+    pub(in crate::ui) fn copy_arrangement_selection(&mut self, cut: bool) {
+        let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
+        if audio_ids.is_empty() && midi_ids.is_empty() {
+            return;
         }
         let midi_board: Vec<_> = self
             .timeline
@@ -139,28 +204,10 @@ impl DawApp {
             self.status_message = self.tr("clip.paste_missing_track").into();
             return;
         };
-        let total = midi_copies.len() + audio_copies.len();
+        let total = self.insert_clip_copies(audio_copies, midi_copies, "Pegar clips");
         if total == 0 {
             return;
         }
-        self.stop_audio();
-        let mut new_audio_ids = Vec::with_capacity(audio_copies.len());
-        for copy in audio_copies {
-            new_audio_ids.push(copy.id);
-            self.timeline.insert_audio_clip(copy);
-        }
-        let pasted_midi = !midi_copies.is_empty();
-        if pasted_midi {
-            self.timeline.insert_midi_batch(midi_copies);
-            self.reconcile_arrangement_midi_focus();
-        } else {
-            self.timeline.selected_midi.clear();
-        }
-        self.timeline.selected_audio = new_audio_ids;
-        self.timeline.overlap.clear_selection();
-        self.timeline.mark_history_dirty();
-        self.publish_clip_edit();
-        self.commit_history_now("Pegar clips");
         let unit = if total == 1 { "clip" } else { "clips" };
         self.status_message = if used_fallback {
             let track_name = fallback_track
@@ -185,33 +232,11 @@ impl DawApp {
 
     /// Duplica toda la selección activa (MIDI, Audio o mixta) justo a continuación.
     pub(in crate::ui) fn duplicate_arrangement_selection(&mut self) {
-        let mut midi_ids = self.timeline.selected_midi.clone();
-        let mut audio_ids = self.selected_audio_ids();
-        if midi_ids.is_empty() && audio_ids.is_empty() {
-            match self.clip_kind_at_cursor() {
-                Some(DragKind::Midi) => {
-                    if let Some(c) = &self.timeline.midi_clip {
-                        midi_ids.push(c.id);
-                    }
-                }
-                Some(DragKind::Audio) => {
-                    if let Some(c) = self.timeline.active_audio() {
-                        audio_ids.push(c.id);
-                    }
-                }
-                None => return,
-            }
+        let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
+        if audio_ids.is_empty() && midi_ids.is_empty() {
+            return;
         }
-        if selection_has_locked(
-            self.timeline
-                .midi_clips()
-                .filter(|c| midi_ids.contains(&c.id))
-                .map(|c| c.props.locked),
-            self.timeline
-                .audio_clips()
-                .filter(|c| audio_ids.contains(&c.id))
-                .map(|c| c.props.locked),
-        ) {
+        if self.selection_is_locked(&audio_ids, &midi_ids) {
             self.status_message = self.tr("clip.locked_selection").into();
             return;
         }
@@ -219,35 +244,9 @@ impl DawApp {
             self.duplicate_arrangement_midi(&midi_ids);
             return;
         }
-        let bpm = self.timeline.tempo.bpm();
-        let first = self
-            .timeline
-            .midi_clips()
-            .filter(|c| midi_ids.contains(&c.id))
-            .map(|c| c.start_beat)
-            .chain(
-                self.timeline
-                    .audio_clips()
-                    .filter(|c| audio_ids.contains(&c.id))
-                    .map(|c| c.start_beat),
-            )
-            .reduce(f64::min);
-        let last = self
-            .timeline
-            .midi_clips()
-            .filter(|c| midi_ids.contains(&c.id))
-            .map(|c| c.end_beat())
-            .chain(
-                self.timeline
-                    .audio_clips()
-                    .filter(|c| audio_ids.contains(&c.id))
-                    .map(|c| c.end_beat(bpm)),
-            )
-            .reduce(f64::max);
-        let (Some(first), Some(last)) = (first, last) else {
+        let Some(span) = self.selection_span_beats(&audio_ids, &midi_ids) else {
             return;
         };
-        let span = (last - first).max(0.25);
         let audio_copies: Vec<_> = self
             .timeline
             .audio_clips()
@@ -268,51 +267,51 @@ impl DawApp {
                 copy
             })
             .collect();
-        let total = audio_copies.len() + midi_copies.len();
-        if total == 0 {
-            return;
+        let total = self.insert_clip_copies(audio_copies, midi_copies, "Duplicar clips");
+        if total > 0 {
+            self.status_message = format!(
+                "{total} {} duplicados",
+                if total == 1 { "clip" } else { "clips" }
+            );
         }
-        self.stop_audio();
-        let mut new_audio_ids = Vec::with_capacity(audio_copies.len());
-        for copy in audio_copies {
-            new_audio_ids.push(copy.id);
-            self.timeline.insert_audio_clip(copy);
-        }
-        if !midi_copies.is_empty() {
-            self.timeline.insert_midi_batch(midi_copies);
-            self.reconcile_arrangement_midi_focus();
-        } else {
-            self.timeline.selected_midi.clear();
-        }
-        self.timeline.selected_audio = new_audio_ids;
-        self.timeline.overlap.clear_selection();
-        self.timeline.mark_history_dirty();
-        self.publish_clip_edit();
-        self.commit_history_now("Duplicar clips");
-        self.status_message = format!(
-            "{total} {} duplicados",
-            if total == 1 { "clip" } else { "clips" }
-        );
+    }
+
+    fn selection_span_beats(&self, audio_ids: &[ClipId], midi_ids: &[ClipId]) -> Option<f64> {
+        let bpm = self.timeline.tempo.bpm();
+        let first = self
+            .timeline
+            .midi_clips()
+            .filter(|c| midi_ids.contains(&c.id))
+            .map(|c| c.start_beat)
+            .chain(
+                self.timeline
+                    .audio_clips()
+                    .filter(|c| audio_ids.contains(&c.id))
+                    .map(|c| c.start_beat),
+            )
+            .reduce(f64::min)?;
+        let last = self
+            .timeline
+            .midi_clips()
+            .filter(|c| midi_ids.contains(&c.id))
+            .map(|c| c.end_beat())
+            .chain(
+                self.timeline
+                    .audio_clips()
+                    .filter(|c| audio_ids.contains(&c.id))
+                    .map(|c| c.end_beat(bpm)),
+            )
+            .reduce(f64::max)?;
+        Some((last - first).max(0.25))
     }
 
     /// Elimina todos los clips seleccionados (MIDI, Audio o mixtos) respetando bloqueos.
     pub(in crate::ui) fn delete_arrangement_selection(&mut self) -> bool {
-        let midi_ids = self.timeline.selected_midi.clone();
-        let audio_ids = self.selected_audio_ids();
-        if midi_ids.is_empty() && audio_ids.is_empty() {
+        let (audio_ids, midi_ids) = self.arrangement_selection();
+        if audio_ids.is_empty() && midi_ids.is_empty() {
             return false;
         }
-        let any_locked = selection_has_locked(
-            self.timeline
-                .midi_clips()
-                .filter(|c| midi_ids.contains(&c.id))
-                .map(|c| c.props.locked),
-            self.timeline
-                .audio_clips()
-                .filter(|c| audio_ids.contains(&c.id))
-                .map(|c| c.props.locked),
-        );
-        if any_locked {
+        if self.selection_is_locked(&audio_ids, &midi_ids) {
             self.status_message = self.tr("clip.locked_selection").into();
             return true;
         }
@@ -352,119 +351,135 @@ impl DawApp {
         removed
     }
 
-    /// Mueve los clips indicados a una pista raíz nueva. Si `only_grouped` es `true`,
-    /// solo extrae clips que vivan dentro de un Grupo; si es `false`, también separa clips
-    /// de capas Z (`Z2`/`Z3`) o de la última pista hacia una pista nueva.
-    pub(in crate::ui) fn extract_clip_ids_to_new_track(
+    /// Saca clips que vivan dentro de un Grupo hacia pistas raíz nuevas.
+    pub(in crate::ui) fn extract_clips_from_group(
         &mut self,
         audio_ids: &[ClipId],
         midi_ids: &[ClipId],
-        only_grouped: bool,
     ) {
-        let mut source_track_ids: Vec<TrackId> = Vec::new();
-        for clip in self
+        self.extract_to_new_track(audio_ids, midi_ids, ExtractScope::GroupedOnly);
+    }
+
+    /// Separa los clips indicados (incluidos los de capas Z o última pista) a pistas raíz nuevas.
+    pub(in crate::ui) fn separate_clips_to_new_track(
+        &mut self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) {
+        self.extract_to_new_track(audio_ids, midi_ids, ExtractScope::AnySource);
+    }
+
+    fn extract_to_new_track(
+        &mut self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+        scope: ExtractScope,
+    ) {
+        let clip_tracks = self
             .timeline
             .audio_clips()
             .filter(|c| audio_ids.contains(&c.id) && !c.props.locked)
-        {
-            if let Some(track) = self.tracks.get(clip.track)
-                && (!only_grouped || track.parent.is_some())
-                && !source_track_ids.contains(&track.id)
+            .map(|c| c.track)
+            .chain(
+                self.timeline
+                    .midi_clips()
+                    .filter(|c| midi_ids.contains(&c.id) && !c.props.locked)
+                    .map(|c| c.track),
+            );
+        let sources = collect_extraction_sources(&self.tracks, clip_tracks, scope);
+        if sources.is_empty() {
+            return;
+        }
+        let mut new_track_ids = Vec::with_capacity(sources.len());
+        let mut extracted_count = 0usize;
+        for src_id in sources {
+            if let Some((new_id, moved)) =
+                self.move_clips_to_new_track_beside(src_id, audio_ids, midi_ids)
             {
-                source_track_ids.push(track.id);
+                new_track_ids.push(new_id);
+                extracted_count += moved;
             }
+        }
+        self.report_clip_extraction(new_track_ids, extracted_count, scope);
+    }
+
+    fn move_clips_to_new_track_beside(
+        &mut self,
+        src_id: TrackId,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) -> Option<(TrackId, usize)> {
+        let src_index = self.tracks.iter().position(|t| t.id == src_id)?;
+        let (tracks, sources) =
+            edit_tracks(&self.tracks, &[src_id], TrackEdit::Insert, src_index).ok()?;
+        let new_index = sources.iter().position(Option::is_none)?;
+        let new_id = tracks[new_index].id;
+        let levels = sources
+            .iter()
+            .map(|source| source.map_or(75, |i| self.track_levels[i]))
+            .collect();
+        let pans = sources
+            .iter()
+            .map(|source| source.map_or(50, |i| self.track_pans[i]))
+            .collect();
+        self.commit_track_plan(
+            tracks,
+            sources,
+            levels,
+            pans,
+            vec![src_id],
+            true,
+            false,
+            None,
+        );
+        let updated_src = self.tracks.iter().position(|t| t.id == src_id)?;
+        let updated_dest = self.tracks.iter().position(|t| t.id == new_id)?;
+        let mut moved = 0usize;
+        for clip in self
+            .timeline
+            .audio_clips_mut()
+            .filter(|c| audio_ids.contains(&c.id) && !c.props.locked && c.track == updated_src)
+        {
+            clip.track = updated_dest;
+            moved += 1;
         }
         for clip in self
             .timeline
-            .midi_clips()
-            .filter(|c| midi_ids.contains(&c.id) && !c.props.locked)
+            .midi_clips_mut()
+            .filter(|c| midi_ids.contains(&c.id) && !c.props.locked && c.track == updated_src)
         {
-            if let Some(track) = self.tracks.get(clip.track)
-                && (!only_grouped || track.parent.is_some())
-                && !source_track_ids.contains(&track.id)
-            {
-                source_track_ids.push(track.id);
-            }
+            clip.track = updated_dest;
+            moved += 1;
         }
-        if source_track_ids.is_empty() {
+        Some((new_id, moved))
+    }
+
+    fn report_clip_extraction(
+        &mut self,
+        new_track_ids: Vec<TrackId>,
+        extracted_count: usize,
+        scope: ExtractScope,
+    ) {
+        if extracted_count == 0 {
             return;
         }
-        let mut new_track_ids = Vec::new();
-        let mut extracted_count = 0usize;
-        for src_id in source_track_ids {
-            let Some(src_index) = self.tracks.iter().position(|t| t.id == src_id) else {
-                continue;
-            };
-            let Ok((tracks, sources)) =
-                edit_tracks(&self.tracks, &[src_id], TrackEdit::Insert, src_index)
-            else {
-                continue;
-            };
-            let Some(new_index) = sources.iter().position(Option::is_none) else {
-                continue;
-            };
-            let new_id = tracks[new_index].id;
-            let levels = sources
-                .iter()
-                .map(|source| source.map_or(75, |i| self.track_levels[i]))
-                .collect();
-            let pans = sources
-                .iter()
-                .map(|source| source.map_or(50, |i| self.track_pans[i]))
-                .collect();
-            self.commit_track_plan(
-                tracks,
-                sources,
-                levels,
-                pans,
-                vec![src_id],
-                true,
-                false,
-                None,
-            );
-            let Some(updated_src) = self.tracks.iter().position(|t| t.id == src_id) else {
-                continue;
-            };
-            let Some(updated_dest) = self.tracks.iter().position(|t| t.id == new_id) else {
-                continue;
-            };
-            for clip in self
-                .timeline
-                .audio_clips_mut()
-                .filter(|c| audio_ids.contains(&c.id) && !c.props.locked && c.track == updated_src)
-            {
-                clip.track = updated_dest;
-                extracted_count += 1;
-            }
-            for clip in self
-                .timeline
-                .midi_clips_mut()
-                .filter(|c| midi_ids.contains(&c.id) && !c.props.locked && c.track == updated_src)
-            {
-                clip.track = updated_dest;
-                extracted_count += 1;
-            }
-            new_track_ids.push(new_id);
+        if let Some(&last_id) = new_track_ids.last()
+            && let Some(idx) = self.tracks.iter().position(|t| t.id == last_id)
+        {
+            self.cursor_row = idx;
+            self.selected_tracks = new_track_ids;
+            self.track_anchor = Some(last_id);
+            self.sync_midi_focus();
         }
-        if extracted_count > 0 {
-            if let Some(&last_id) = new_track_ids.last()
-                && let Some(idx) = self.tracks.iter().position(|t| t.id == last_id)
-            {
-                self.cursor_row = idx;
-                self.selected_tracks = new_track_ids;
-                self.track_anchor = Some(last_id);
-                self.sync_midi_focus();
-            }
-            self.timeline.mark_history_dirty();
-            self.publish_clip_edit();
-            self.commit_history_now("Separar clips");
-            self.status_message = match (only_grouped, extracted_count) {
-                (true, 1) => "Clip sacado del grupo a una pista nueva".into(),
-                (true, n) => format!("{n} clips sacados del grupo"),
-                (false, 1) => "Clip separado a una pista nueva".into(),
-                (false, n) => format!("{n} clips separados a pistas nuevas"),
-            };
-        }
+        self.timeline.mark_history_dirty();
+        self.publish_clip_edit();
+        self.commit_history_now("Separar clips");
+        self.status_message = match (scope, extracted_count) {
+            (ExtractScope::GroupedOnly, 1) => "Clip sacado del grupo a una pista nueva".into(),
+            (ExtractScope::GroupedOnly, n) => format!("{n} clips sacados del grupo"),
+            (ExtractScope::AnySource, 1) => "Clip separado a una pista nueva".into(),
+            (ExtractScope::AnySource, n) => format!("{n} clips separados a pistas nuevas"),
+        };
     }
 
     pub(in crate::ui) fn separate_active_clips_to_new_track(&mut self, kind: DragKind) {
@@ -473,8 +488,28 @@ impl DawApp {
             return;
         }
         let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
-        self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, false);
+        self.separate_clips_to_new_track(&audio_ids, &midi_ids);
     }
+}
+
+fn collect_extraction_sources(
+    tracks: &[elevate::musical::track::Track],
+    clip_tracks: impl Iterator<Item = usize>,
+    scope: ExtractScope,
+) -> Vec<TrackId> {
+    let mut sources = Vec::new();
+    for track_idx in clip_tracks {
+        let Some(track) = tracks.get(track_idx) else {
+            continue;
+        };
+        if scope == ExtractScope::GroupedOnly && track.parent.is_none() {
+            continue;
+        }
+        if !sources.contains(&track.id) {
+            sources.push(track.id);
+        }
+    }
+    sources
 }
 
 fn selection_has_locked(
@@ -606,5 +641,27 @@ mod tests {
         assert!((midi.start_beat + span - 5.0).abs() < 1e-9);
         assert_eq!(audio.duplicate().start_beat, 1.0);
         assert_eq!(midi.duplicate().start_beat, 2.0);
+    }
+
+    #[test]
+    fn collect_extraction_sources_filters_grouped_and_deduplicates() {
+        let group = Track::new("Grupo", TrackKind::Group);
+        let mut child = Track::new("Hija", TrackKind::Audio);
+        child.parent = Some(group.id);
+        let root = Track::new("Suelta", TrackKind::Synth);
+        let tracks = vec![group, child.clone(), root.clone()];
+
+        assert_eq!(
+            collect_extraction_sources(
+                &tracks,
+                [1, 1, 2, 99].into_iter(),
+                ExtractScope::GroupedOnly,
+            ),
+            vec![child.id]
+        );
+        assert_eq!(
+            collect_extraction_sources(&tracks, [1, 1, 2, 99].into_iter(), ExtractScope::AnySource,),
+            vec![child.id, root.id]
+        );
     }
 }

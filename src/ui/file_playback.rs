@@ -353,8 +353,14 @@ impl DawApp {
         };
         let finished = self.timeline.end_clip_drag();
         if let Some((kind, (audio_ids, midi_ids))) = extract {
-            let only_grouped = matches!(kind, super::timeline::PendingClipExtract::FromGroup(_));
-            self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, only_grouped);
+            match kind {
+                super::timeline::PendingClipExtract::FromGroup(_) => {
+                    self.extract_clips_from_group(&audio_ids, &midi_ids);
+                }
+                super::timeline::PendingClipExtract::ToNewTrack => {
+                    self.separate_clips_to_new_track(&audio_ids, &midi_ids);
+                }
+            }
             return true;
         }
         if !moved && let Some(bar) = pending_bar {
