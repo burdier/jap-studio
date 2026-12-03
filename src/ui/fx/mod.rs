@@ -1,4 +1,4 @@
-//! Adaptador FX para el TreeView compartido; estado visual independiente por pista.
+//! FX adapter for the shared TreeView; independent visual state per track.
 pub(in crate::ui) mod analyzers;
 mod audio;
 mod commands;

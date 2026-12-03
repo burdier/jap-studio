@@ -1,4 +1,4 @@
-//! Waveform de alta resolución (Peak + RMS), zoom, regla de tiempo, envolvente y marcadores arrastrables.
+//! High-resolution waveform (Peak + RMS), zoom, time ruler, envelope, and draggable markers.
 use super::{WaveDrag, WaveHandle};
 use crate::{audio::PEAK_FRAMES, ui::DawApp};
 use elevate::devices::sampler::{
@@ -43,7 +43,7 @@ impl DawApp {
                 self.sampler.params.set(END, new_end);
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message =
-                    format!("Rango: {new_start:.1}% — {new_end:.1}% (suelta para aplicar)");
+                    format!("Range: {new_start:.1}% — {new_end:.1}% (release to apply)");
                 cx.notify();
             }
         }
@@ -154,8 +154,8 @@ impl DawApp {
                     .gap_1()
                     .child(self.wave_tool_btn(
                         "sampler-audition",
-                        "▶ Probar",
-                        "Disparar la nota raíz del sample",
+                        "▶ Audition",
+                        "Trigger the sample's root note",
                         ds.success,
                         cx,
                         |this, _| {
@@ -165,8 +165,8 @@ impl DawApp {
                     ))
                     .child(self.wave_tool_btn(
                         "sampler-zoom-range",
-                        "✂ Ver rango",
-                        "Acercar la vista al rango Inicio–Final",
+                        "✂ Zoom range",
+                        "Zoom view to the Start–End range",
                         ds.accent,
                         cx,
                         |this, _| {
@@ -179,8 +179,8 @@ impl DawApp {
                     ))
                     .child(self.wave_tool_btn(
                         "sampler-loop-range",
-                        "Loop = Rango",
-                        "Igualar los límites del Loop al rango Inicio–Final",
+                        "Loop = Range",
+                        "Match Loop bounds to the Start–End range",
                         ds.cyan,
                         cx,
                         |this, cx| {
@@ -191,14 +191,13 @@ impl DawApp {
                             this.sampler.params.set(LOOP_START, s);
                             this.sampler.params.set(LOOP_END, e);
                             this.prepare_sampler(cx);
-                            this.status_message =
-                                format!("Loop ajustado al rango ({s:.1}%–{e:.1}%)");
+                            this.status_message = format!("Loop set to range ({s:.1}%–{e:.1}%)");
                         },
                     ))
                     .child(self.wave_tool_btn(
                         "sampler-normalize",
-                        "Normalizar",
-                        "Ajustar ganancia del sampler al pico del sample (-0.5 dB)",
+                        "Normalize",
+                        "Set sampler gain to the sample peak (-0.5 dB)",
                         ds.warning,
                         cx,
                         |this, cx| {
@@ -206,14 +205,14 @@ impl DawApp {
                                 let peak = asset.file.max_peak.max(1e-5);
                                 let db = (-20.0 * peak.log10() - 0.5).clamp(-60.0, 6.0);
                                 this.set_sample_param(GAIN, db, cx);
-                                this.status_message = format!("Volumen normalizado: {db:+.1} dB");
+                                this.status_message = format!("Normalized volume: {db:+.1} dB");
                             }
                         },
                     ))
                     .child(self.wave_tool_btn(
                         "sampler-reset-range",
-                        "⟲ Rango",
-                        "Restablecer Inicio 0% y Final 100%",
+                        "⟲ Range",
+                        "Reset Start to 0% and End to 100%",
                         ds.muted,
                         cx,
                         |this, cx| {
@@ -250,7 +249,7 @@ impl DawApp {
                             .child(self.wave_tool_btn(
                                 "sampler-zoom-out",
                                 "−",
-                                "Alejar onda (o rueda del ratón)",
+                                "Zoom out waveform (or mouse wheel)",
                                 ds.muted,
                                 cx,
                                 |this, _| this.zoom_sampler_wave(1.6, None),
@@ -258,7 +257,7 @@ impl DawApp {
                             .child(self.wave_tool_btn(
                                 "sampler-zoom-in",
                                 "+",
-                                "Acercar onda (o rueda del ratón)",
+                                "Zoom in waveform (or mouse wheel)",
                                 ds.muted,
                                 cx,
                                 |this, _| this.zoom_sampler_wave(0.6, None),
@@ -267,7 +266,7 @@ impl DawApp {
                                 r.child(self.wave_tool_btn(
                                     "sampler-zoom-full",
                                     "100%",
-                                    "Ver toda la onda",
+                                    "Show full waveform",
                                     ds.accent,
                                     cx,
                                     |this, _| this.sampler_ui.wave_zoom = None,
@@ -325,7 +324,7 @@ impl DawApp {
                                 }
                             };
 
-                        // Rejilla vertical (6 divisiones) y líneas horizontales (±6 dB + cero)
+                        // Vertical grid (6 divisions) and horizontal lines (±6 dB + zero)
                         for i in 1..6 {
                             paint(
                                 window,
@@ -354,7 +353,7 @@ impl DawApp {
                         );
                         paint(window, 0.0, mid, width, 1.0, (ds.cyan << 8) | 0x44);
 
-                        // Banda de Loop resaltada
+                        // Highlighted Loop band
                         if params.looped {
                             let lx0 = x_px(params.get(LOOP_START)).clamp(0.0, width);
                             let lx1 = x_px(params.get(LOOP_END)).clamp(0.0, width);
@@ -363,7 +362,7 @@ impl DawApp {
                             }
                         }
 
-                        // Onda Peak + RMS a resolución de 1 px sobre [v0, v1]
+                        // Peak + RMS waveform at 1 px resolution over [v0, v1]
                         let total_frames = asset.file.frames.len();
                         if total_frames > 0 {
                             let f_start = ((f64::from(v0) / 100.0) * total_frames as f64) as usize;
@@ -439,7 +438,7 @@ impl DawApp {
                             }
                         }
 
-                        // Envolvente visual Attack / Decay / Sustain sobre el rango [START, END]
+                        // Visual Attack / Decay / Sustain envelope over the [START, END] range
                         let sx0 = x_px(params.get(START));
                         let sx1 = x_px(params.get(END));
                         if duration_sec > 0.001 && sx1 > sx0 + 2.0 {
@@ -448,7 +447,7 @@ impl DawApp {
                             let dec_x =
                                 (atk_x + (params.get(DECAY) / 1000.0) * px_per_sec).min(sx1);
                             let sus_y = height * (1.0 - (params.get(SUSTAIN) / 100.0) * 0.82) - 4.0;
-                            // Pequeños marcadores de envolvente en la parte superior
+                            // Small envelope markers at the top
                             if atk_x > sx0 + 2.0 && atk_x < width {
                                 paint(
                                     window,
@@ -471,7 +470,7 @@ impl DawApp {
                             }
                         }
 
-                        // Atenuar fuera de [START, END]
+                        // Dim outside [START, END]
                         let dim_l = sx0.clamp(0.0, width);
                         if dim_l > 0.0 {
                             paint(window, 0.0, 0.0, dim_l, height, 0x00000088);
@@ -481,7 +480,7 @@ impl DawApp {
                             paint(window, dim_r, 0.0, width - dim_r, height, 0x00000088);
                         }
 
-                        // Marcadores Start / End / Loop Start / Loop End
+                        // Start / End / Loop Start / Loop End markers
                         let markers: [(f32, u32, bool); 4] = [
                             (params.get(START), ds.text, true),
                             (params.get(END), ds.text, true),

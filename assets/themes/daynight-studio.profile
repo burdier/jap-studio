@@ -1,6 +1,6 @@
 # Hay DAW — Daynight Studio
-# Variante oscura de Daylight Studio: separación clara y acentos mates.
-# Paleta independiente de dimensiones y configuración de audio.
+# Dark variant of Daylight Studio: crisp separation and matte accents.
+# Palette independent of layout dimensions and audio settings.
 THEME=daynight
 BG=252930
 PANEL=383e48

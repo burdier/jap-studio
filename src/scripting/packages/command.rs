@@ -1,4 +1,4 @@
-//! El catálogo y el minibuffer resuelven la misma invocación sin consultar archivos.
+//! The catalog and minibuffer resolve the same invocation without reading files.
 use super::{PackageError, PackageForm, PackagePhase, PackageRegistry, ToolInvocation};
 
 #[derive(Debug)]
@@ -26,27 +26,23 @@ impl PackageRegistry {
             return if parts.len() == 1 {
                 Ok(ToolRequest::Reload)
             } else {
-                Err(request_error(None, "command", "Uso: midi.tools.reload"))
+                Err(request_error(None, "command", "Usage: midi.tools.reload"))
             };
         }
         if parts.len() < 2 {
             return Err(request_error(
                 None,
                 "id",
-                "Uso: midi.tool <id> [valores...]",
+                "Usage: midi.tool <id> [values...]",
             ));
         }
         let id = parts.remove(1);
         let package = self.get(&id).ok_or_else(|| {
-            request_error(
-                Some(&id),
-                "id",
-                "Herramienta no registrada; usa midi.tools.reload",
-            )
+            request_error(Some(&id), "id", "Unregistered tool; use midi.tools.reload")
         })?;
         if parts.len() == 1 && !package.descriptor.parameters.is_empty() {
             return Ok(ToolRequest::Form(
-                self.form(&id).expect("paquete registrado"),
+                self.form(&id).expect("registered package"),
             ));
         }
         package.invoke(&parts[1..]).map(ToolRequest::Invoke)
@@ -56,7 +52,7 @@ impl PackageRegistry {
 fn request_error(id: Option<&str>, field: &str, message: impl ToString) -> PackageError {
     PackageError {
         phase: PackagePhase::Arguments,
-        path: "<registro>".into(),
+        path: "<registry>".into(),
         id: id.map(str::to_owned),
         field: Some(field.into()),
         message: message.to_string(),

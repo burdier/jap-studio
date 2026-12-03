@@ -1,4 +1,4 @@
-//! Menú contextual de color de pista (clic derecho sobre la cabecera).
+//! Track color context menu (right-click on the header).
 use super::super::{
     DawApp,
     components::{
@@ -14,7 +14,7 @@ impl DawApp {
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let (position, track) = self.track_color_menu.expect("menú visible");
+        let (position, track) = self.track_color_menu.expect("visible menu");
         let ds = &self.ds;
         let close = Rc::new(cx.listener(|this, _, _, cx| {
             this.track_color_menu = None;
@@ -35,7 +35,7 @@ impl DawApp {
                 cx.listener(move |this, _, _, cx| {
                     this.ds.track_color_override[track] = color;
                     this.track_color_menu = None;
-                    this.status_message = format!("{}: color actualizado", this.tracks[track].name);
+                    this.status_message = format!("{}: color updated", this.tracks[track].name);
                     cx.stop_propagation();
                     cx.notify();
                 }),

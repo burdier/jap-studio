@@ -1,4 +1,4 @@
-//! Lectura local de afinación bajo el puntero, fuera del render y del motor de audio.
+//! Local pitch reading under the pointer, outside rendering and the audio engine.
 use super::{DesignSystem, Timeline, clip_frame};
 use crate::{
     audio::{AudioFile, fundamental},
@@ -57,7 +57,7 @@ impl Timeline {
             .clamp(1, 32768)
             .min(end - first);
         let offset = ((beat - clip.start_beat).max(0.) * 60. / self.tempo.bpm() * rate) as usize;
-        // Cada paso de 16 ms reutiliza su estimación al mover el puntero o durante Play.
+        // Each 16 ms step reuses its estimate when moving the pointer or during playback.
         let hop = ((rate * 0.016).round() as usize).max(1);
         let middle = first.saturating_add(offset / hop * hop);
         let start = middle.saturating_sub(len / 2).clamp(first, end - len);
@@ -112,7 +112,7 @@ impl DawApp {
                             let cents = ((midi - midi.round()) * 100.).round() as i32;
                             format!("Fund. ≈ {hz:.1} Hz · {note} {cents:+} ¢").into()
                         }
-                        None => "Sin tono estable".into(),
+                        None => "No stable pitch".into(),
                     });
                 }
                 cx.notify();

@@ -1,4 +1,4 @@
-//! Plan privado de edición: ninguna operación modifica la sesión antes de validar todo.
+//! Private edit plan: no operation modifies the session until everything validates.
 use super::{HiloMode, TrackId, TrackSnapshot};
 use crate::musical::fx::FxEdit;
 use std::{collections::BTreeMap, fmt};
@@ -86,7 +86,7 @@ pub struct TrackBatch {
 #[derive(Debug, Clone)]
 pub struct TrackBatchResult {
     pub snapshot: TrackSnapshot,
-    /// Por cada fila nueva, índice de su pista original; None para una pista creada.
+    /// For each new row, the index of its original track; None for a newly created track.
     pub sources: Vec<Option<usize>>,
     pub handles: BTreeMap<String, TrackId>,
 }
@@ -102,9 +102,9 @@ pub struct TrackBatchError {
 impl fmt::Display for TrackBatchError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let (Some(index), Some(action)) = (self.operation, self.action) {
-            write!(out, "Lote: operación {index} ({action}): {}", self.message)
+            write!(out, "Batch: operation {index} ({action}): {}", self.message)
         } else {
-            write!(out, "Lote: {}", self.message)
+            write!(out, "Batch: {}", self.message)
         }
     }
 }

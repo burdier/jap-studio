@@ -1,4 +1,4 @@
-//! Respuesta del filtro/EQ y espectro Pre/Post sobre el mismo eje logarítmico de frecuencias.
+//! Filter/EQ response and Pre/Post spectrum on the same logarithmic frequency axis.
 use crate::ui::{
     DesignSystem,
     components::curve_overlay::{
@@ -119,9 +119,9 @@ pub(super) fn plot(
         format!("{mode_label} · {hz_text} · Q {:.2}", values[1])
     };
     let header = if is_eq_band {
-        "Arrastra Hz / dB · Rueda: Q · Doble clic: reset"
+        "Drag Hz / dB · Wheel: Q · Double-click: reset"
     } else {
-        "Arrastra Hz / Q · Rueda: Q · Doble clic: reset"
+        "Drag Hz / Q · Wheel: Q · Double-click: reset"
     };
 
     let grid_x = [100_f32, 1000., 10000.]

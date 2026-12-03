@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prueba de cancelación del máster de Play frente a Exportar en Linux."""
+"""Master null test comparing Play against Export on Linux."""
 
 import argparse
 import array
@@ -107,7 +107,7 @@ context.objects = [
     with contextlib.ExitStack() as stack:
         pipewire = start(stack, directory / "pipewire.log", ["pipewire"], env=env)
         wait_for(lambda: (runtime / "pipewire-0").is_socket() and pipewire.poll() is None,
-                 "PipeWire privado no inició")
+                 "Private PipeWire failed to start")
         start(stack, directory / "wireplumber.log", ["wireplumber", "-p", "policy"], env=env)
 
         read_fd, write_fd = os.pipe()
@@ -117,10 +117,10 @@ context.objects = [
             os.close(write_fd)
             write_fd = None
             if not select.select([read_fd], [], [], 10)[0]:
-                raise RuntimeError("Xwayland no publicó un display")
+                raise RuntimeError("Xwayland did not publish a display")
             display = os.read(read_fd, 32).decode().strip()
             if not display.isdigit():
-                raise RuntimeError("Xwayland no inició")
+                raise RuntimeError("Xwayland failed to start")
         finally:
             os.close(read_fd)
             if write_fd is not None:
@@ -139,11 +139,11 @@ context.objects = [
 
         def find_window():
             if app.poll() is not None:
-                raise RuntimeError("Jap Studio cerró al iniciar")
+                raise RuntimeError("Jap Studio exited on startup")
             ids = xdo("search", "--onlyvisible", "--name", "^Jap Studio$").stdout.split()
             return ids[0] if ids else None
 
-        window = wait_for(find_window, "Jap Studio no abrió la ventana", timeout=20)
+        window = wait_for(find_window, "Jap Studio did not open its window", timeout=20)
         xdo("windowfocus", window).check_returncode()
         subprocess.run(["xmodmap", "-e", "keycode 200 = colon"], env=env, check=True, timeout=5)
 
@@ -160,7 +160,7 @@ context.objects = [
         command(f"file.import {directory / 'bass.wav'}")
         command(f"export -n export.wav -out {directory} -sr {RATE} -bits 32f -master")
         export = directory / "export.wav"
-        wait_for(export.is_file, "Jap Studio no generó export.wav", timeout=20)
+        wait_for(export.is_file, "Jap Studio did not generate export.wav", timeout=20)
 
         live = directory / "play.wav"
         recorder = start(stack, directory / "record.log",
@@ -174,7 +174,7 @@ context.objects = [
                                    check=True, timeout=4).stdout
             return all(f"jap-null-record:input_{channel}" in links for channel in ("FL", "FR"))
 
-        wait_for(monitor_linked, "La grabación no pudo conectarse al monitor")
+        wait_for(monitor_linked, "Recording could not connect to the monitor")
         xdo("key", "space").check_returncode()
         time.sleep(SECONDS + 0.3)
         recorder.send_signal(signal.SIGINT)
@@ -188,7 +188,7 @@ def wave_samples(path):
          "stream=sample_rate,channels", "-of", "json", str(path)], timeout=10,
     ))["streams"]
     if streams != [{"sample_rate": str(RATE), "channels": 2}]:
-        raise RuntimeError(f"{path.name} debe ser estéreo a {RATE} Hz")
+        raise RuntimeError(f"{path.name} must be stereo at {RATE} Hz")
     data = subprocess.check_output(
         ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-f", "f32le", "-"],
         timeout=15,
@@ -198,7 +198,7 @@ def wave_samples(path):
     if sys.byteorder != "little":
         pcm.byteswap()
     if not pcm or len(pcm) % 2 or any(not math.isfinite(sample) for sample in pcm):
-        raise RuntimeError(f"PCM estéreo inválido en {path.name}")
+        raise RuntimeError(f"Invalid stereo PCM in {path.name}")
     return pcm
 
 
@@ -207,16 +207,16 @@ def compare(reference, live):
         for index in range(0, len(pcm), 2):
             if max(abs(pcm[index]), abs(pcm[index + 1])) >= 1e-4:
                 return index // 2
-        raise RuntimeError("La referencia o la captura está en silencio")
+        raise RuntimeError("Reference or capture is silent")
 
     expected_onset, actual_onset = map(onset, (reference, live))
-    # La captura puede comenzar tras el primer bloque silencioso. Solo se
-    # corrige un desplazamiento entero para los dos canales, sin tocar la ganancia.
+    # Capture may start after the first silent block. Only an integer sample
+    # offset is corrected across both channels, without touching gain.
     lag = actual_onset - expected_onset
     if len(live) // 2 - lag < len(reference) // 2:
-        raise RuntimeError("La captura terminó antes que la referencia")
+        raise RuntimeError("Capture ended before the reference")
     if lag < 0 and any(reference[:-lag * 2]):
-        raise RuntimeError("Faltan muestras audibles al principio de la captura")
+        raise RuntimeError("Audible samples missing at the start of the capture")
 
     peak = squared = 0.0
     difference = array.array("f")
@@ -238,7 +238,7 @@ def validate_fixture(directory, reference):
     if len(reference) != len(kick) or len(reference) != len(bass) or any(
         abs(rendered - (a + b)) > 1e-6 for rendered, a, b in zip(reference, kick, bass)
     ):
-        raise RuntimeError("El máster exportado difiere de la suma esperada del kick y el bajo")
+        raise RuntimeError("Exported master differs from the expected sum of kick and bass")
 
 
 def save_residual(directory, pcm):
@@ -255,17 +255,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin", type=Path, default=REPO / ".local/bin/hay-daw")
     parser.add_argument("--limit-dbfs", type=float, default=-100.0)
-    parser.add_argument("--keep", action="store_true", help="Conservar WAV y registros en /tmp")
+    parser.add_argument("--keep", action="store_true", help="Keep WAV files and logs in /tmp")
     args = parser.parse_args()
     binary = args.bin.resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
-        parser.error(f"No encontré el release en {binary}")
+        parser.error(f"Could not find release binary at {binary}")
     if not math.isfinite(args.limit_dbfs) or args.limit_dbfs >= 0:
-        parser.error("El límite debe ser un número negativo en dBFS")
+        parser.error("Limit must be a negative number in dBFS")
     for name in ["Xwayland", "bwrap", "xdotool", "xmodmap", "pipewire", "wireplumber",
                  "pw-record", "pw-link", "ffmpeg", "ffprobe"]:
         if not shutil.which(name):
-            parser.error(f"Falta la herramienta {name}")
+            parser.error(f"Missing required tool: {name}")
 
     directory = Path("/tmp") / f"jap-null-{secrets.token_hex(8)}"
     directory.mkdir(mode=0o700)
@@ -279,14 +279,14 @@ def main():
         if args.keep or result:
             save_residual(directory, residual)
         validate_fixture(directory, reference)
-        print(f"{'FALLÓ' if result else 'OK'} · alineación {lag:+} muestras · "
-              f"pico {db(peak)} dBFS · RMS {db(rms)} dBFS · límite {args.limit_dbfs:g} dBFS")
+        print(f"{'FAILED' if result else 'OK'} · alignment {lag:+} samples · "
+              f"peak {db(peak)} dBFS · RMS {db(rms)} dBFS · limit {args.limit_dbfs:g} dBFS")
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-        print(f"Error en la prueba de cancelación: {error}", file=sys.stderr)
+        print(f"Null test error: {error}", file=sys.stderr)
         result = 2
     finally:
         if args.keep or result:
-            print(f"Archivos de la prueba: {directory}")
+            print(f"Test artifacts: {directory}")
         else:
             shutil.rmtree(directory)
     return result

@@ -1,4 +1,4 @@
-//! El foco viaja por la sesión; los créditos confirmados se guardan con la revisión Loro.
+//! Focus travels through the session; confirmed credits are saved with the Loro revision.
 use super::{DawApp, Packet, Presence, Snapshot};
 use crate::collaboration::live::display_text;
 use crate::ui::{
@@ -31,7 +31,7 @@ fn machine_alias() -> String {
         .filter_map(|key| std::env::var(key).ok())
         .map(|s| display_text(&s, 36))
         .find(|s| !s.is_empty())
-        .unwrap_or_else(|| "Músico".into())
+        .unwrap_or_else(|| "Musician".into())
 }
 
 impl DawApp {
@@ -121,7 +121,7 @@ impl DawApp {
             } else if self.center_view == CenterView::Arrangement
                 && let Some(c) = self.shown_sample()
             {
-                (Some(c.id.value()), format!("Editor de audio · {}", c.name))
+                (Some(c.id.value()), format!("Audio editor · {}", c.name))
             } else if self.track_control_drag.is_some() || self.track_reorder_drag.is_some() {
                 let track = self
                     .track_control_drag
@@ -135,8 +135,8 @@ impl DawApp {
                 (
                     None,
                     track.map_or_else(
-                        || "Pistas".into(),
-                        |t| format!("Editando pista · {}", t.name),
+                        || "Tracks".into(),
+                        |t| format!("Editing track · {}", t.name),
                     ),
                 )
             } else {
@@ -147,7 +147,7 @@ impl DawApp {
                         .map(|(id, name, verb)| (Some(id), format!("{verb} · {name}")))
                         .unwrap_or((None, String::new())),
                     CenterView::Mixer => (None, "Mixer".into()),
-                    CenterView::Session => (None, "Secuenciador".into()),
+                    CenterView::Session => (None, "Sequencer".into()),
                 }
             };
         let note = if self.piano_roll.open
@@ -157,7 +157,7 @@ impl DawApp {
         } else {
             None
         };
-        // La rueda y el clic son instantáneos. Conserva la marca un momento tras la última edición.
+        // Wheel and click are instantaneous. Keep the marker briefly after the last edit.
         let drum_step =
             if self.center_view == CenterView::Session && !self.pattern_editor.mixer_open {
                 self.pattern_editor.dragged_drum_step().or_else(|| {
@@ -184,8 +184,8 @@ impl DawApp {
                 hz,
             })
         });
-        // Envía el último valor aunque el mouse se suelte entre dos pulsos de presencia.
-        // La marca se limpia en el pulso siguiente a publicar el cambio duradero.
+        // Send the latest value even if the mouse is released between two presence ticks.
+        // The marker clears on the tick following publication of the durable change.
         let band_cut = band_cut.or_else(|| {
             use elevate::musical::fx::{FxId, FxKind};
             let shared = self.project.shared.as_ref()?;
@@ -204,7 +204,7 @@ impl DawApp {
             cut.hz = final_hz;
             Some(cut)
         });
-        let activity = band_cut.map_or(activity, |cut| format!("Tejer EQ · {} Hz", cut.hz));
+        let activity = band_cut.map_or(activity, |cut| format!("Weave EQ · {} Hz", cut.hz));
         let presence = Presence {
             band_cut,
             drum_step,
@@ -251,36 +251,36 @@ impl DawApp {
             &write,
         )?;
         if old.drums != new.drums {
-            doc.append_edit_credit(&format!("{alias} editó Drums Latex"))?;
+            doc.append_edit_credit(&format!("{alias} edited Drums Latex"))?;
         }
         if old.tempo != new.tempo || old.meter != new.meter {
-            doc.append_edit_credit(&format!("{alias} cambió el tempo o el compás"))?;
+            doc.append_edit_credit(&format!("{alias} changed tempo or time signature"))?;
         }
         if old.navigation != new.navigation {
-            doc.append_edit_credit(&format!("{alias} editó los marcadores o el loop"))?;
+            doc.append_edit_credit(&format!("{alias} edited markers or loop"))?;
         }
         if old.pianos != new.pianos {
-            doc.append_edit_credit(&format!("{alias} editó la instrumentación"))?;
+            doc.append_edit_credit(&format!("{alias} edited instrumentation"))?;
         }
         for (i, track) in new.tracks.iter().enumerate() {
             let before = old.tracks.iter().position(|t| t.id == track.id);
             let action = match before {
-                None => "añadió la pista",
+                None => "added track",
                 Some(j)
                     if old.tracks[j] != *track
                         || old.levels.get(j) != new.levels.get(i)
                         || old.pans.get(j) != new.pans.get(i) =>
                 {
-                    "editó la pista"
+                    "edited track"
                 }
-                Some(j) if j != i && old.tracks.len() == new.tracks.len() => "reordenó la pista",
+                Some(j) if j != i && old.tracks.len() == new.tracks.len() => "reordered track",
                 _ => continue,
             };
             write(action, track.name.as_ref(), u64::from(track.id.0))?;
         }
         for track in &old.tracks {
             if !new.tracks.iter().any(|t| t.id == track.id) {
-                write("borró la pista", track.name.as_ref(), u64::from(track.id.0))?;
+                write("deleted track", track.name.as_ref(), u64::from(track.id.0))?;
             }
         }
         Ok(())
@@ -327,18 +327,16 @@ impl DawApp {
             .gap_2()
             .bg(rgb(self.ds.panel_dark))
             .rounded(px(self.ds.radius_lg))
-            .child(div().text_lg().child("Nombre e historial de edición"))
-            .child("Tu nombre en esta sesión")
+            .child(div().text_lg().child("Name and edit history"))
+            .child("Your name in this session")
             .child(Input::new(&dialog.field).w_full())
             .child(
                 div()
                     .mt_2()
                     .text_color(rgb(self.ds.muted))
-                    .child("Ediciones recientes"),
+                    .child("Recent edits"),
             )
-            .when(history.is_empty(), |d| {
-                d.child("Aún no hay ediciones compartidas.")
-            })
+            .when(history.is_empty(), |d| d.child("No shared edits yet."))
             .children(history.into_iter().map(|s| div().text_sm().child(s)))
             .child(
                 div()
@@ -348,7 +346,7 @@ impl DawApp {
                     .child(
                         Button::new("identity-close")
                             .small()
-                            .label("Cerrar")
+                            .label("Close")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_shared_invite(window, cx)
                             })),
@@ -357,7 +355,7 @@ impl DawApp {
                         Button::new("identity-apply")
                             .small()
                             .primary()
-                            .label("Aplicar")
+                            .label("Apply")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 if let Some(dialog) = &this.project.identity_dialog {
                                     let name =
@@ -377,7 +375,7 @@ impl DawApp {
     }
 }
 
-// Snapshot mantiene los clips ordenados por ID estable, incluso tras moverlos de pista.
+// Snapshot keeps clips sorted by stable ID, even after moving them between tracks.
 fn clip_changes<T: PartialEq>(
     old: &[T],
     new: &[T],
@@ -388,16 +386,16 @@ fn clip_changes<T: PartialEq>(
 ) -> Result<(), String> {
     for c in new {
         let action = match old.binary_search_by_key(&id(c), &id) {
-            Err(_) => "añadió",
-            Ok(i) if moved(&old[i], c) => "movió",
-            Ok(i) if old[i] != *c => "editó",
+            Err(_) => "added",
+            Ok(i) if moved(&old[i], c) => "moved",
+            Ok(i) if old[i] != *c => "edited",
             _ => continue,
         };
         write(action, name(c), id(c))?;
     }
     for c in old {
         if new.binary_search_by_key(&id(c), &id).is_err() {
-            write("borró", name(c), id(c))?;
+            write("deleted", name(c), id(c))?;
         }
     }
     Ok(())

@@ -1,4 +1,4 @@
-//! Descriptor headless. El host conecta una captura al nodo; el dispositivo es transparente.
+//! Headless descriptor. The host attaches a capture tap to the node; the device is transparent.
 use super::{Device, DeviceDescriptor};
 use crate::{ComponentError, ParameterId, PrimitiveError, StereoFrame};
 

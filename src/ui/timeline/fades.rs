@@ -1,4 +1,4 @@
-//! Fundidos de instancia. Dibujo y gestos comparten las coordenadas de la onda.
+//! Instance fades. Drawing and gestures share the waveform coordinates.
 use super::{DesignSystem, Timeline, clip_frame, viewport::Viewport};
 use crate::{
     audio::AudioClip,
@@ -78,7 +78,7 @@ impl Geometry {
     }
 }
 
-/// Ganancia efectiva de Fade In/Out para un instante `source_us` de la fuente del clip.
+/// Effective Fade In/Out gain at a `source_us` instant in the clip source.
 pub(super) fn gain_at_us(clip: &AudioClip, source_us: f64) -> f32 {
     let mut gain = 1.0_f32;
     for (side, fade) in clip.processing.edit.fades.into_iter().enumerate() {
@@ -170,7 +170,7 @@ pub(super) fn paint(
     }
 }
 
-/// Dibuja las curvas X de los crossfades activos sobre el tramo solapado en la pista.
+/// Draws the X curves of active crossfades over the overlapping region on the track.
 pub(super) fn paint_crossfades<'a>(
     clips: impl Iterator<Item = &'a AudioClip> + Clone,
     bpm: f64,
@@ -351,9 +351,9 @@ impl DawApp {
                     "Fade Out"
                 };
                 self.status_message = if drag.bend {
-                    format!("{side} · curva restablecida")
+                    format!("{side} · curve reset")
                 } else {
-                    format!("{side} eliminado")
+                    format!("{side} removed")
                 };
                 self.publish_clip_edit();
                 self.refresh_project_dirty();
@@ -432,7 +432,7 @@ impl DawApp {
                 "Fade Out"
             };
             self.status_message = format!(
-                "{side} · {:.1} ms · curva {:+}",
+                "{side} · {:.1} ms · curve {:+}",
                 (f.end_us - f.start_us) as f64 / 1000.,
                 f.bend
             );

@@ -1,4 +1,4 @@
-//! El hilo de control publica notas y mezcla. Las voces nuevas se entregan a RT por cola.
+//! The control thread publishes notes and mix state. New voices are handed off to RT via a queue.
 use super::{
     controls::{DrumBlock, DrumPlan, same_voice_config},
     kit::PreparedKit,
@@ -56,11 +56,8 @@ impl VoiceHandoff {
         } else {
             kit
         };
-        // Un solo escritor y había espacio antes de sacar la voz entrante.
-        assert!(
-            self.retired.push(retired).is_ok(),
-            "cola de retiro de batería"
-        );
+        // Single writer and space was available before popping the incoming voice.
+        assert!(self.retired.push(retired).is_ok(), "drum retirement queue");
     }
 }
 
@@ -125,7 +122,7 @@ impl LiveDrums {
         }
     }
 
-    /// Recompila el patrón de batería al nuevo BPM en vivo sin cortar el transporte.
+    /// Recompiles the drum pattern to the new BPM live without interrupting transport.
     pub fn set_bpm(&mut self, bpm: f64) -> Result<(), String> {
         let next_time = TimeBase::new(self.rate, bpm).map_err(|error| error.to_string())?;
         self.time = next_time;
@@ -160,9 +157,7 @@ impl LiveDrums {
             let result = match pending.try_recv() {
                 Ok(result) => Some(result),
                 Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => {
-                    Some(Err("Preparación de batería interrumpida".into()))
-                }
+                Err(TryRecvError::Disconnected) => Some(Err("Drum preparation interrupted".into())),
             };
             if let Some(result) = result {
                 let revision = *revision;
@@ -181,7 +176,7 @@ impl LiveDrums {
             self.assets = kit.assets.clone();
             assert!(
                 self.incoming.push((revision, kit)).is_ok(),
-                "cola de voces de batería"
+                "drum voice queue"
             );
         }
         self.start_worker();
@@ -265,8 +260,8 @@ fn compile(
             let shifted = apply_piece_timing(&score.pattern, kit, score.repeat)?;
             let pattern =
                 PreparedPattern::compile(&shifted, time).map_err(|error| error.to_string())?;
-            // El Arrangement termina después de la última ventana visible o la cola
-            // acotada del último golpe. El loop conserva la longitud del patrón.
+            // The Arrangement ends after the last visible window or the bounded
+            // tail of the last hit. Loop mode preserves the pattern length.
             let mut end = pattern.length_frames().saturating_add(1);
             if !score.repeat
                 && let Some((last, _)) = pattern.all_events().last()

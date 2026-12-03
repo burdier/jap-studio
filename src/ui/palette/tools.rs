@@ -1,4 +1,4 @@
-//! Publicación del índice Lua ya validado; abrir el buscador nunca lee paquetes.
+//! Publishes the already-validated Lua index; opening the palette never reads packages.
 use super::Palette;
 use elevate::catalog::tools::ToolCatalogEntry;
 
@@ -37,14 +37,14 @@ mod tests {
             entry: OwnedCatalogEntry {
                 id: "lua.tool.user.accent".into(),
                 kind: EntryKind::Action,
-                name: "Acentuación propia".into(),
-                summary: "Herramienta del usuario".into(),
+                name: "Custom accentuation".into(),
+                summary: "User tool".into(),
                 keywords: vec!["lua".into()],
                 action: CatalogAction::Invoke("midi.tool user.accent".into()),
             },
             spec: ActionSpec {
                 command: "midi.tool user.accent".into(),
-                description: "Herramienta del usuario".into(),
+                description: "User tool".into(),
                 parameters: vec![],
             },
         }
@@ -60,7 +60,7 @@ mod tests {
             catalog::entries().len() + palette.components.len() + palette.tools.len()
         );
         palette.set_category(crate::ui::palette::PaletteCategory::Action);
-        for key in "acentuacion".chars() {
+        for key in "accentuation".chars() {
             palette.handle_key(&key.to_string(), true);
         }
         assert_eq!(palette.results().len(), 1);
@@ -102,7 +102,7 @@ mod tests {
         let results = completions("midi.tool user.accent", &tools);
         assert_eq!(
             results[0],
-            ("midi.tool user.accent".into(), "Acentuación propia".into())
+            ("midi.tool user.accent".into(), "Custom accentuation".into())
         );
         assert!(completions("midi.tool user.accent", &[]).is_empty());
         assert!(

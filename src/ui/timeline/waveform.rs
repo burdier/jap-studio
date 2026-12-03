@@ -1,4 +1,4 @@
-//! Dibujo de clips de audio y MIDI en el Arrangement.
+//! Rendering of audio and MIDI clips in the Arrangement.
 use super::{DesignSystem, clip_frame, viewport::Viewport};
 use crate::audio::{AudioClip, PEAK_FRAMES};
 use elevate::musical::{
@@ -10,7 +10,7 @@ use gpui::{
     rgb, rgba, size,
 };
 
-/// Controles compactos dentro del clip, junto al nombre.
+/// Compact controls inside the clip, next to the name.
 fn paint_clip_control_pill(
     clip_left: Pixels,
     clip_top: Pixels,
@@ -514,7 +514,7 @@ pub(super) fn paint_midi(
                 let name = hilo_names
                     .iter()
                     .find(|(id, _)| *id == target)
-                    .map_or("Hilo", |(_, name)| name.as_str());
+                    .map_or("Thread", |(_, name)| name.as_str());
                 title.push_str(&format!(" → {name}"));
             }
             if clip.props.gain_db.abs() >= 0.1 {

@@ -1,130 +1,130 @@
-# Guía para contribuir a Jap Studio (Hay / Elevate)
+# Contributing Guide for Jap Studio (Hay / Elevate)
 
-¡Gracias por interesarte en colaborar! Jap Studio es un DAW nativo y de código abierto en **Rust + GPUI** diseñado para que producir, diseñar sonido, mezclar y colaborar ocurra en un solo lugar y sin fricción.
+Thank you for your interest in contributing! Jap Studio is a native, open-source DAW written in **Rust + GPUI**, designed so producing, sound designing, mixing, and collaborating happen in one place without friction.
 
-Esta guía explica **cómo está organizado el proyecto**, **por dónde empezar según tu experiencia**, **cuánto código y complejidad se admite en cada capa** (no es lo mismo un script Lua que el motor de audio en tiempo real) y **cómo enviar cambios fáciles de revisar**.
-
----
-
-## 1. Filosofía en 60 segundos
-
-Antes de escribir código, ten presentes los 5 pilares del [`README.md`](README.md):
-
-1. **Plugins desde la base:** incluso `Volume` es un primitivo con el mismo contrato que una extensión.
-2. **Componer, no duplicar:** los **componentes** ensamblan **primitivos** con IDs estables y parámetros direccionables.
-3. **Mapeos reales:** MIDI Learn, automatización y LFOs afectan al DSP real aunque la interfaz esté cerrada.
-4. **Acciones compartidas:** teclado, ratón, barra `:`, scripts Lua y servidor MCP llaman al **mismo controlador**. Nunca escondas lógica de negocio dentro de un `on_click`.
-5. **Fronteras limpias:** el dominio musical es headless, el motor de audio no sabe qué es GPUI y el callback RT jamás reserva memoria ni hace E/S.
+This guide explains **how the project is organized**, **where to start based on your background**, **how much code and complexity is allowed in each layer** (a Lua script is very different from the real-time audio engine), and **how to submit changes that are easy to review**.
 
 ---
 
-## 2. ¿Por dónde empezar? (Rutas por nivel de entrada)
+## 1. Philosophy in 60 Seconds
 
-No hace falta dominar DSP ni GPUI para hacer una aportación valiosa:
+Before writing code, keep the 5 pillars from [`README.md`](README.md) in mind:
 
-| Nivel | Qué puedes aportar | Dónde vive | ¿Compila GPUI? |
+1. **Plugins from the ground up:** even `Volume` is a primitive using the exact same contract as an extension.
+2. **Compose, don't duplicate:** **components** assemble **primitives** with stable IDs and addressable parameters.
+3. **Real mappings:** MIDI Learn, automation, and LFOs drive the actual DSP even when the UI is closed.
+4. **Shared actions:** keyboard, mouse, the `:` command bar, Lua scripts, and the MCP server all call the **same controller**. Never bury business logic inside an `on_click`.
+5. **Clean boundaries:** the musical domain is headless, the audio engine knows nothing about GPUI, and the RT callback never allocates memory or performs I/O.
+
+---
+
+## 2. Where to Start (Paths by Entry Level)
+
+You don't need to master DSP or GPUI to make a valuable contribution:
+
+| Level | What you can contribute | Where it lives | Compiles GPUI? |
 | --- | --- | --- | --- |
-| **1 · Entrada rápida** | Herramientas MIDI en Lua, presets `Hay Acent`, plantillas de pistas, descriptores de componentes FX v2 | [`assets/scripts/`](assets/scripts/) | No (recarga en vivo) |
-| **1 · Visual e idiomas** | Nuevos temas `.profile`, mejoras de traducción (ES/EN/PT/FR/JA), documentación y manual | [`assets/themes/`](assets/themes/), [`assets/locales/`](assets/locales/), [`docs/`](docs/) | No (chequeo en < 1 s) |
-| **2 · Dominio y herramientas** | Lógica musical headless, acordes, escalas, persistencia `.loro`, host Lua, catálogo, explorador | [`src/musical/`](src/musical/), [`src/project/`](src/project/), [`src/scripting/`](src/scripting/), [`src/explorer/`](src/explorer/) | No (`--no-default-features`, compila en segundos) |
-| **3 · Interfaz GPUI** | Componentes reutilizables (`knob`, `button`, `tree`, `curve_overlay`), vistas, atajos, UX | [`src/ui/components/`](src/ui/components/), [`src/ui/views/`](src/ui/views/), [`src/ui/`](src/ui/) | Sí (`daw-gpui`) |
-| **4 · DSP y Motor RT** | Primitivos DSP (`[f32; 2]`), instrumentos, mezcla multipista, PDC, VST3, exportación offline | [`src/primitives/`](src/primitives/), [`src/devices/`](src/devices/), [`src/audio/`](src/audio/), [`src/instruments/`](src/instruments/) | Solo headless en `elevate` o completo con `daw-gpui` |
+| **1 · Quick entry** | Lua MIDI tools, `Hay Acent` presets, track templates, v2 FX component descriptors | [`assets/scripts/`](assets/scripts/) | No (live reload) |
+| **1 · Visuals & locales** | New `.profile` themes, translation improvements (ES/EN/PT/FR/JA), docs, and manual | [`assets/themes/`](assets/themes/), [`assets/locales/`](assets/locales/), [`docs/`](docs/) | No (checked in < 1 s) |
+| **2 · Domain & tools** | Headless musical logic, chords, scales, `.loro` persistence, Lua host, catalog, browser | [`src/musical/`](src/musical/), [`src/project/`](src/project/), [`src/scripting/`](src/scripting/), [`src/explorer/`](src/explorer/) | No (`--no-default-features`, compiles in seconds) |
+| **3 · GPUI interface** | Reusable components (`knob`, `button`, `tree`, `curve_overlay`), views, shortcuts, UX | [`src/ui/components/`](src/ui/components/), [`src/ui/views/`](src/ui/views/), [`src/ui/`](src/ui/) | Yes (`daw-gpui`) |
+| **4 · DSP & RT engine** | DSP primitives (`[f32; 2]`), instruments, multitrack mixing, PDC, VST3, offline export | [`src/primitives/`](src/primitives/), [`src/devices/`](src/devices/), [`src/audio/`](src/audio/), [`src/instruments/`](src/instruments/) | Headless only in `elevate`, or full with `daw-gpui` |
 
-Para localizar rápidamente qué archivo toca cada funcionalidad existente, consulta el mapa **tarea → archivo** en [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md).
+To quickly find which file owns an existing feature, see the **task → file** map in [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md).
 
 ---
 
-## 3. Presupuesto de código por capa (cuánto se admite por módulo)
+## 3. Code Budget per Layer (How Much Belongs in Each Module)
 
-**No todas las capas se miden con la misma regla.** Un script Lua declarativo debe ser diminuto y legible de un vistazo; una vista GPUI puede ser más larga por su árbol de layout; y el motor de audio RT exige módulos cortos y estrictamente acotados porque cada línea extra multiplica el riesgo de clics, glitches o bloqueos en tiempo real.
+**Not every layer is measured by the same yardstick.** A declarative Lua script should be tiny and readable at a glance; a GPUI view can naturally be longer because of its layout tree; and the RT audio engine demands short, strictly bounded modules because every extra line increases the risk of clicks, glitches, or real-time stalls.
 
-> **Importante sobre los tests:** el presupuesto se mide **solo sobre líneas de producción**. Todo lo que vive debajo de `#[cfg(test)]`, en archivos `*tests.rs` o en [`tests/`](tests/) **no cuenta contra el límite**. Escribir buenos tests nunca se penaliza.
+> **Important note on tests:** budgets are measured **on production lines only**. Everything under `#[cfg(test)]`, in `*tests.rs` files, or in [`tests/`](tests/) **does not count against the limit**. Writing thorough tests is never penalized.
 
-| Capa y rutas | Ideal (prod) | Tope para dividir | Por qué este presupuesto | Reglas clave de la capa |
+| Layer & paths | Ideal (prod) | Split threshold | Why this budget | Key layer rules |
 | --- | :---: | :---: | --- | --- |
-| **Scripts Lua declarativos** (`assets/scripts/{components,midi,tracks,hilos}/`) | `≤ 80` LOC | `150` LOC | Un script = una intención musical o un grafo declarativo. Ejemplos reales: [`filter.lua`](assets/scripts/components/audio/filter.lua) (27 LOC), [`accent.lua`](assets/scripts/tools/midi/accent.lua) (20 LOC). | Sin DSP en Lua, sin E/S externa, siempre sandboxed fuera de RT. |
-| **Herramientas Lua interactivas** (`assets/scripts/tools/`) | `≤ 200` LOC | `320` LOC | Aceptan parámetros con formulario y transforman selecciones MIDI más ricas (ej. `chord_utility.lua`). | Si supera ~300 LOC o necesita rendimiento pesado, extraer el núcleo a Rust headless. |
-| **Temas y locales** (`assets/themes/`, `assets/locales/`) | `20–80` LOC (temas) | Paridad 100% (locales) | Los temas `.profile` definen tokens puntuales; los JSON de idioma deben ser idénticos en estructura. | Mismas claves exactas en `es`, `en`, `pt`, `fr` y `ja`. |
-| **Host Lua, Explorer, Catálogo y Acciones** (`src/scripting/`, `src/explorer/`, `src/catalog/`, `src/actions/`) | `≤ 250` LOC | `350` LOC | Son pegamento validado entre contratos: deben ser breves, predecibles y fáciles de auditar. | 100% headless (0 GPUI, 0 CPAL), límites acotados, errores con `Result`. |
-| **Dominio musical, Proyecto `.loro` y P2P** (`src/musical/`, `src/project/`, `src/collaboration/`) | `≤ 350` LOC | `450` LOC | Concentran las invariantes del DAW (IDs estables, tiempo por ticks/frames, CRDT). | 0 GPUI, 0 CPAL, 0 `ui/` o `audio/`. Ediciones transaccionales y retrocompatibilidad `.loro`. |
-| **Primitivos y Dispositivos DSP** (`src/primitives/`, `src/devices/`) | `≤ 400` LOC | `550` LOC | Incluyen matemáticas de señal, suavizado y curvas de respuesta. Si crece (ej. un sinte), dividir en submódulos (`osc`, `filter`, `mod`, `import`). | Bloques `[f32; 2]`, **0 asignaciones en RT**, anti-denormals, cobertura en [`tests/engine_qa.rs`](tests/engine_qa.rs). |
-| **Motor de Audio RT e Instrumentos** (`src/audio/`, `src/instruments/`) | `≤ 300` LOC | `450` LOC | **La capa más estricta del repo.** Cada módulo debe poder revisarse entero en una pantalla mental para verificar seguridad RT. | **0 GPUI, 0 `malloc`, 0 locks, 0 E/S y 0 `panic!` en el callback RT.** Recursos preparados en worker y publicados vía `rtrb` + `Publication`. |
-| **Controladores y componentes UI** (`src/ui/*.rs`, `src/ui/components/`) | `≤ 400` LOC | `550` LOC | Orquestan acciones entre la interfaz, el proyecto y el motor sin mezclar layout masivo. | Misma operación para teclado, ratón, `:`, Lua y MCP. Nunca usar timers GPUI para secuenciar notas. |
-| **Vistas declarativas GPUI** (`src/ui/views/`) | `≤ 500` LOC | `700` LOC | El árbol declarativo de GPUI es naturalmente más verboso que el DSP. | Si pasa de ~700 LOC o mezcla estado + pintado, dividir en `<panel>/{header,body,controls}.rs`. |
+| **Declarative Lua scripts** (`assets/scripts/{components,midi,tracks,hilos}/`) | `≤ 80` LOC | `150` LOC | One script = one musical intent or declarative graph. Real examples: [`filter.lua`](assets/scripts/components/audio/filter.lua) (27 LOC), [`accent.lua`](assets/scripts/tools/midi/accent.lua) (20 LOC). | No DSP in Lua, no external I/O, always sandboxed off-RT. |
+| **Interactive Lua tools** (`assets/scripts/tools/`) | `≤ 200` LOC | `320` LOC | Accept form parameters and transform richer MIDI selections (e.g., `chord_utility.lua`). | If it exceeds ~300 LOC or needs heavy performance, extract the core to headless Rust. |
+| **Themes and locales** (`assets/themes/`, `assets/locales/`) | `20–80` LOC (themes) | 100% parity (locales) | `.profile` themes define targeted tokens; locale JSON files must share identical structure. | Exact same keys across `es`, `en`, `pt`, `fr`, and `ja`. |
+| **Lua host, Browser, Catalog & Actions** (`src/scripting/`, `src/explorer/`, `src/catalog/`, `src/actions/`) | `≤ 250` LOC | `350` LOC | Validated glue between contracts: must stay brief, predictable, and easy to audit. | 100% headless (0 GPUI, 0 CPAL), bounded limits, errors via `Result`. |
+| **Musical domain, `.loro` Project & P2P** (`src/musical/`, `src/project/`, `src/collaboration/`) | `≤ 350` LOC | `450` LOC | Hold the DAW's core invariants (stable IDs, tick/frame time, CRDT). | 0 GPUI, 0 CPAL, 0 `ui/` or `audio/`. Transactional edits and `.loro` backward compatibility. |
+| **DSP Primitives & Devices** (`src/primitives/`, `src/devices/`) | `≤ 400` LOC | `550` LOC | Contain signal math, smoothing, and response curves. When growing (e.g., a synth), split into submodules (`osc`, `filter`, `mod`, `import`). | `[f32; 2]` blocks, **0 RT allocations**, anti-denormals, covered in [`tests/engine_qa.rs`](tests/engine_qa.rs). |
+| **RT Audio Engine & Instruments** (`src/audio/`, `src/instruments/`) | `≤ 300` LOC | `450` LOC | **The strictest layer in the repo.** Each module must fit in one mental screen to verify RT safety. | **0 GPUI, 0 `malloc`, 0 locks, 0 I/O, and 0 `panic!` in the RT callback.** Resources prepared on worker threads and published via `rtrb` + `Publication`. |
+| **UI Controllers & Components** (`src/ui/*.rs`, `src/ui/components/`) | `≤ 400` LOC | `550` LOC | Orchestrate actions between interface, project, and engine without mixing in massive layouts. | Same operation for keyboard, mouse, `:`, Lua, and MCP. Never use GPUI timers to sequence notes. |
+| **Declarative GPUI Views** (`src/ui/views/`) | `≤ 500` LOC | `700` LOC | GPUI's declarative tree is naturally more verbose than DSP code. | If it exceeds ~700 LOC or mixes state + rendering, split into `<panel>/{header,body,controls}.rs`. |
 
-### ¿Qué pasa con los archivos grandes heredados? ("Regla del Boy Scout")
+### What About Large Legacy Files? ("Boy Scout Rule")
 
-Algunos archivos históricos del prototipo superan hoy estos topes (por ejemplo `src/ui/views/synth.rs`, `src/audio/synth.rs`, `src/ui/views/lua_component.rs`, `src/ui/views/fx_rack.rs` o `src/ui/history.rs`). **No hace falta refactorizarlos todos de golpe para contribuir:**
+Several historical prototype files currently exceed these limits (for example `src/ui/views/synth.rs`, `src/audio/synth.rs`, `src/ui/views/lua_component.rs`, `src/ui/views/fx_rack.rs`, or `src/ui/history.rs`). **You don't have to refactor them all at once to contribute:**
 
-- **Archivos nuevos:** deben nacer dentro del presupuesto de su capa.
-- **Archivos heredados:** si necesitas modificar uno, **no lo hagas crecer**. Extrae la nueva subvista, helper o subcontrolador a un módulo hermano limpio y deja el archivo original igual o más pequeño de lo que lo encontraste.
+- **New files:** must start within their layer's budget.
+- **Legacy files:** if you need to edit one, **don't let it grow**. Extract the new subview, helper, or subcontroller into a clean sibling module and leave the original file the same size or smaller than you found it.
 
-### Comprueba el presupuesto en menos de 1 segundo
+### Check the Budget in Under 1 Second
 
 ```bash
-# 1) Ver salud completa del repo (fronteras + tabla por capa + paridad i18n)
+# 1) Full repo health (boundaries + per-layer table + i18n parity)
 bash scripts/repo-health.sh
 
-# 2) Ver solo los archivos que estás tocando en tu rama/PR
+# 2) Only the files touched in your branch/PR
 bash scripts/repo-health.sh --changed
 
-# 3) Ver los archivos heredados prioritarios para dividir por capa
+# 3) Top legacy files prioritized for splitting per layer
 bash scripts/repo-health.sh --top
 
-# 4) Verificación estricta de fronteras e i18n (también corre dentro de scripts/check.sh)
+# 4) Strict boundary and i18n verification (also runs inside scripts/check.sh)
 bash scripts/repo-health.sh --boundaries
 ```
 
 ---
 
-## 4. Fronteras arquitectónicas innegociables
+## 4. Non-Negotiable Architectural Boundaries
 
-Estas fronteras se verifican automáticamente en [`scripts/repo-health.sh`](scripts/repo-health.sh) y [`scripts/check.sh`](scripts/check.sh):
+These boundaries are automatically enforced by [`scripts/repo-health.sh`](scripts/repo-health.sh) and [`scripts/check.sh`](scripts/check.sh):
 
-- `src/musical/`, `src/primitives/`, `src/devices/` → **nunca** importan `gpui`, `cpal`, `rustysynth`, `crate::ui` ni `crate::audio`.
-- `src/audio/` y `src/instruments/` → **nunca** importan `gpui` ni `crate::ui`.
-- `src/catalog/`, `src/explorer/` y `src/scripting/` → **nunca** importan `gpui`, `cpal` ni `crate::ui`.
-- `src/main.rs` → solo arranque; la app vive en `src/ui/`.
-- **Dependencias nuevas (`Cargo.toml`):** abrir primero una discusión/issue antes de añadir un crate; validamos API, licencia compatible, peso de compilación y seguridad RT.
+- `src/musical/`, `src/primitives/`, `src/devices/` → **never** import `gpui`, `cpal`, `rustysynth`, `crate::ui`, or `crate::audio`.
+- `src/audio/` and `src/instruments/` → **never** import `gpui` or `crate::ui`.
+- `src/catalog/`, `src/explorer/`, and `src/scripting/` → **never** import `gpui`, `cpal`, or `crate::ui`.
+- `src/main.rs` → bootstrap only; the application lives in `src/ui/`.
+- **New dependencies (`Cargo.toml`):** open a discussion/issue before adding a crate; we review API fit, compatible license, compile weight, and RT safety.
 
 ---
 
-## 5. Levantar el entorno y verificar cambios
+## 5. Setting Up the Environment and Verifying Changes
 
-### Requisitos rápidos
+### Quick Requirements
 
-- **Linux (Fedora / `gpui-dev` distrobox recomendado):** `pipewire-devel`, `clang-devel`, `alsa-lib-devel` y Rust stable (`edition = "2024"`).
-- **Ubuntu / Debian:** dependencias listadas en [`.github/workflows/release.yml`](.github/workflows/release.yml) (`libpipewire-0.3-dev`, `libasound2-dev`, `libxkbcommon-dev`, `libxcb1-dev`, `libwayland-dev`, `libvulkan-dev`, `libfontconfig1-dev`, `clang`, `cmake`).
-- **Windows:** Rust stable MSVC; o cross-compilación desde Linux con `bash scripts/build-windows.sh`.
+- **Linux (Fedora / `gpui-dev` distrobox recommended):** `pipewire-devel`, `clang-devel`, `alsa-lib-devel`, and Rust stable (`edition = "2024"`).
+- **Ubuntu / Debian:** dependencies listed in [`.github/workflows/release.yml`](.github/workflows/release.yml) (`libpipewire-0.3-dev`, `libasound2-dev`, `libxkbcommon-dev`, `libxcb1-dev`, `libwayland-dev`, `libvulkan-dev`, `libfontconfig1-dev`, `clang`, `cmake`).
+- **Windows:** Rust stable MSVC; or cross-compilation from Linux with `bash scripts/build-windows.sh`.
 
-### Comandos de verificación (del más rápido al más completo)
+### Verification Commands (Fastest to Most Complete)
 
-Elige primero el comando de tu capa para iterar en segundos, y ejecuta `scripts/check.sh` antes de abrir tu PR:
+Pick your layer's command first to iterate in seconds, and run `scripts/check.sh` before opening your PR:
 
 ```bash
-# 0) Instantáneo (< 1 s): fronteras, presupuestos de tus cambios y paridad de idiomas
+# 0) Instant (< 1 s): boundaries, budgets for your changes, and locale parity
 bash scripts/repo-health.sh --changed
 
-# 1) Rápido (solo biblioteca headless elevate: musical, primitives, devices, scripting, project)
-#    ¡No compila GPUI! Ideal si no tocas src/ui/
+# 1) Fast (headless elevate library only: musical, primitives, devices, scripting, project)
+#    Does not compile GPUI! Ideal when you aren't touching src/ui/
 distrobox enter gpui-dev -- cargo test --no-default-features --lib --tests --examples --locked
 
-# 2) Suite de QA DSP y RT (0-alloc, anti-denormals, 44.1–192 kHz, null tests)
+# 2) DSP and RT QA suite (0-alloc, anti-denormals, 44.1–192 kHz, null tests)
 distrobox enter gpui-dev -- cargo test --no-default-features --test engine_qa --locked
 
-# 3) Solo scripting y paquetes Lua
+# 3) Lua scripting and packages only
 distrobox enter gpui-dev -- cargo test --no-default-features --test lua_packages --test lua_tools --test scripting --test hay_acent --locked
 
-# 4) Tests focalizados de un módulo UI (ej. history, i18n, toolbar, project)
+# 4) Focused tests for a single UI module (e.g., history, i18n, toolbar, project)
 distrobox enter gpui-dev -- cargo test --bin daw-gpui ui::history --locked
 
-# 5) Verificación completa obligatoria antes de abrir PR
+# 5) Mandatory full verification before opening a PR
 distrobox enter gpui-dev -- bash -c 'cargo fmt --all && bash scripts/check.sh'
 ```
 
-*(Si trabajas directamente en tu host Linux o Windows sin `gpui-dev`, omite el prefijo `distrobox enter gpui-dev --`.)*
+*(If you work directly on your Linux or Windows host without `gpui-dev`, omit the `distrobox enter gpui-dev --` prefix.)*
 
-Para probar la aplicación en desarrollo:
+To run the app during development:
 
 ```bash
 bash scripts/run.sh
@@ -132,29 +132,29 @@ bash scripts/run.sh
 
 ---
 
-## 6. Cómo hacer un buen Pull Request
+## 6. How to Make a Great Pull Request
 
-1. **Un PR, un objetivo claro:** prioriza cambios comprensibles y revisables (idealmente 50–400 líneas lógicas por cambio; si el cambio es grande, sepáralo en commits atómicos: p. ej. *1. contrato headless*, *2. motor RT*, *3. vista UI*).
-2. **Conserva contratos existentes:** IDs estables de pistas/clips/notas/FX, orden determinista de eventos y apertura de proyectos `.loro` guardados con versiones anteriores.
-3. **Actualiza la documentación si cambia una frontera o capacidad:** añade o actualiza tu fila en [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) y, si aplica, [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md).
-4. **Tests con sentido:** prueba contratos, bordes y regresiones reales; no escribas tests que solo repitan línea por línea la implementación.
-5. **Idioma y tono:** la documentación y mensajes visibles de código están en español (con traducciones en `assets/locales/` para la UI). Crítica siempre al código, nunca a las personas; explica el *por qué* de cada sugerencia.
+1. **One PR, one clear goal:** favor understandable, reviewable changes (ideally 50–400 logical lines per change; if a change is larger, split it into atomic commits, e.g., *1. headless contract*, *2. RT engine*, *3. UI view*).
+2. **Preserve existing contracts:** stable track/clip/note/FX IDs, deterministic event ordering, and backward-compatible loading of `.loro` projects saved by older versions.
+3. **Update docs when a boundary or capability changes:** add or update your row in [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) and, if applicable, [`docs/PROTOTYPE.md`](docs/PROTOTYPE.md).
+4. **Meaningful tests:** test contracts, edge cases, and real regressions; avoid tests that simply mirror the implementation line by line.
+5. **Language and tone:** documentation, comments, and visible code messages are in English (with UI translations in `assets/locales/`). Always critique the code, never the person; explain the *why* behind every suggestion.
 
-### Formato sugerido de commits
+### Suggested Commit Format
 
-Commits cortos, imperativos y con ámbito opcional:
+Short, imperative commits with an optional scope:
 
-- `fx: alternar modo serie/paralelo directamente en el contenedor`
-- `undo: unificar Ctrl+Z global con temporizador de settle y sincronización DSP`
-- `lua: añadir herramienta de inversión de acordes en tools/midi`
-- `docs: añadir guía de contribución y presupuestos por capa`
+- `fx: toggle series/parallel mode directly on the container`
+- `undo: unify global Ctrl+Z with settle timer and DSP sync`
+- `lua: add chord inversion tool in tools/midi`
+- `docs: add contributing guide and per-layer budgets`
 
 ---
 
-## 7. Lecturas clave
+## 7. Key Reading
 
-- [`README.md`](README.md) — Filosofía fundamental y capacidades actuales.
-- [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) — Mapa rápido **tarea → archivo**.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Fronteras y contratos del sistema.
-- [`docs/LUA.md`](docs/LUA.md) · [`docs/LUA_AUDIO_COMPONENTS.md`](docs/LUA_AUDIO_COMPONENTS.md) · [`docs/LUA_TRACK_BATCHES.md`](docs/LUA_TRACK_BATCHES.md) — Contratos completos de scripting Lua.
-- [`AGENTS.md`](AGENTS.md) — Reglas operativas compartidas por humanos y agentes de código.
+- [`README.md`](README.md) — Core philosophy and current capabilities.
+- [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md) — Quick **task → file** map.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System boundaries and contracts.
+- [`docs/LUA.md`](docs/LUA.md) · [`docs/LUA_AUDIO_COMPONENTS.md`](docs/LUA_AUDIO_COMPONENTS.md) · [`docs/LUA_TRACK_BATCHES.md`](docs/LUA_TRACK_BATCHES.md) — Full Lua scripting contracts.
+- [`AGENTS.md`](AGENTS.md) — Operational rules shared by humans and coding agents.

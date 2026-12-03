@@ -1,4 +1,4 @@
-//! Controlador y estado del modo MPC (Pads 4×4, bancos A–D, 16 Levels, Note Repeat, Overdub y Chop).
+//! Controller and state for MPC mode (4×4 Pads, banks A–D, 16 Levels, Note Repeat, Overdub, and Chop).
 use super::{PatternAction, PatternEditor};
 use crate::{
     audio::{
@@ -18,12 +18,12 @@ use std::time::Instant;
 pub(in crate::ui) const MPC_PAD_COUNT: usize = 16;
 pub(in crate::ui) const MPC_BANK_COUNT: usize = 4;
 
-/// Orden clásico de MPC: Pad 1 abajo-izquierda (Z) → Pad 16 arriba-derecha (4).
+/// Classic MPC layout: Pad 1 bottom-left (Z) → Pad 16 top-right (4).
 pub(in crate::ui) const MPC_KEY_LABELS: [&str; MPC_PAD_COUNT] = [
     "Z", "X", "C", "V", "A", "S", "D", "F", "Q", "W", "E", "R", "1", "2", "3", "4",
 ];
 
-/// Orden visual de filas (fila superior = pads 12..16, fila inferior = pads 0..4).
+/// Visual row order (top row = pads 12..16, bottom row = pads 0..4).
 pub(in crate::ui) const MPC_VISUAL_ROWS: [[usize; 4]; 4] =
     [[12, 13, 14, 15], [8, 9, 10, 11], [4, 5, 6, 7], [0, 1, 2, 3]];
 
@@ -189,7 +189,7 @@ pub(in crate::ui) fn mpc_key_to_pad(key: &str) -> Option<(usize, &'static str)> 
 }
 
 impl PatternEditor {
-    /// Resuelve `(lane, piece_id, pitch, velocity)` para un pad `0..15` respetando 16 Levels y Full Level.
+    /// Resolves `(lane, piece_id, pitch, velocity)` for pad `0..15`, respecting 16 Levels and Full Level.
     pub(in crate::ui) fn resolve_mpc_pad(
         &self,
         pad: usize,
@@ -216,7 +216,7 @@ impl PatternEditor {
             SixteenLevelsMode::Pitch => {
                 let lane = self.mpc.lane_for_pad(self.mpc.selected_pad);
                 let piece = self.session.kit.pieces.get(lane)?;
-                let semi = pad as i16 - 7; // -7..=+8 semitonos alrededor de la nota raíz
+                let semi = pad as i16 - 7; // -7..=+8 semitones around the root note
                 let pitch = (i16::from(piece.base_note()) + semi).clamp(0, 127) as u8;
                 Some((lane, piece.id, pitch, base_vel))
             }
@@ -225,7 +225,7 @@ impl PatternEditor {
 }
 
 impl DawApp {
-    /// Asegura una salida de audio para los pads incluso cuando el transporte está detenido.
+    /// Ensures an audio output for pads even when the transport is stopped.
     pub(in crate::ui) fn trigger_drum_audition(
         &mut self,
         piece: InstrumentId,
@@ -399,9 +399,9 @@ impl DawApp {
         false
     }
 
-    /// Traduce una nota MIDI entrante al índice de pad `0..15` del banco activo del secuenciador.
-    /// Soporta tanto controladores de pads estándar (C1–D#2: 36..=51), coincidencia exacta con
-    /// `piece.base_note()` y teclados MIDI en octavas habituales (C3: 48..=63, C4: 60..=75, C5: 72..=87, C0: 24..=35).
+    /// Maps an incoming MIDI note to pad index `0..15` in the sequencer's active bank.
+    /// Supports standard pad controllers (C1–D#2: 36..=51), exact matches with
+    /// `piece.base_note()`, and MIDI keyboards in common octaves (C3: 48..=63, C4: 60..=75, C5: 72..=87, C0: 24..=35).
     pub(in crate::ui) fn map_midi_note_to_pad(&self, note: u8) -> Option<usize> {
         let piece_count = self.pattern_editor.session.kit.pieces.len();
         if piece_count == 0 {
@@ -419,14 +419,14 @@ impl DawApp {
             return None;
         }
 
-        // 1. Estándar MPC / pads GM (C1 = 36 .. D#2 = 51).
+        // 1. Standard MPC / GM pads (C1 = 36 .. D#2 = 51).
         if (36..=51).contains(&note) {
             let mpc_pad = usize::from(note - 36);
             if has_pad(mpc_pad) {
                 return Some(mpc_pad);
             }
-            // Si el kit tiene <= 12 piezas y el usuario toca C3 (48..=51) en un teclado,
-            // mapear desde Pad 0 (Kick) en lugar de quedar en silencio.
+            // If the kit has <= 12 pieces and the user plays C3 (48..=51) on a keyboard,
+            // map starting from Pad 0 (Kick) instead of staying silent.
             if note >= 48 {
                 let c3_pad = usize::from(note - 48);
                 if has_pad(c3_pad) {
@@ -435,7 +435,7 @@ impl DawApp {
             }
         }
 
-        // 2. Coincidencia exacta con la nota base declarada por una pieza del banco actual.
+        // 2. Exact match with the base note declared by a piece in the current bank.
         let bank_end = (bank_start + MPC_PAD_COUNT).min(piece_count);
         if let Some(rel) = self.pattern_editor.session.kit.pieces[bank_start..bank_end]
             .iter()
@@ -444,7 +444,7 @@ impl DawApp {
             return Some(rel);
         }
 
-        // 3. Teclados MIDI en octavas C3 (48), C4 (60), C5 (72) o C0 (24).
+        // 3. MIDI keyboards in octaves C3 (48), C4 (60), C5 (72), or C0 (24).
         for base in [48u8, 60, 72, 24] {
             if (base..base.saturating_add(MPC_PAD_COUNT as u8)).contains(&note) {
                 let pad = usize::from(note - base);
@@ -487,7 +487,7 @@ impl DawApp {
         true
     }
 
-    /// Graba un golpe en vivo al patrón activo (cuantizado a la rejilla del patrón) durante Play.
+    /// Records a live hit into the active pattern (quantized to the pattern grid) during Play.
     fn overdub_mpc_hit(&mut self, piece: InstrumentId, pitch: u8, velocity: u8) {
         let Some(beat) = self.drum_pattern_playhead() else {
             return;
@@ -499,7 +499,7 @@ impl DawApp {
         let start = quantized.rem_euclid(length);
         let duration = step_ticks.min(length - start).max(1);
 
-        // Evita apilar notas duplicadas exactamente en el mismo tick/pieza/tono.
+        // Avoid stacking duplicate notes at the exact same tick/piece/pitch.
         let exists = self
             .pattern_editor
             .pattern()
@@ -545,7 +545,7 @@ impl DawApp {
         }
     }
 
-    /// Trocea un archivo de audio (desde el Sample Editor o diálogo MPC) y lo envía a los Pads MPC.
+    /// Chops an audio file (from the Sample Editor or MPC dialog) and sends it to the MPC Pads.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::ui) fn chop_audio_to_mpc_pads(
         &mut self,
@@ -569,7 +569,7 @@ impl DawApp {
             by_transients,
         );
         if slices.is_empty() {
-            self.status_message = "No se pudieron calcular cortes en esta muestra".into();
+            self.status_message = "Could not compute slices for this sample".into();
             return;
         }
         let choke_group = choke.then_some(1u16);
@@ -646,12 +646,12 @@ impl DawApp {
                 self.sync_drum_audition_kit();
                 self.refresh_project_dirty();
                 let mode_lbl = if by_transients {
-                    "transientes"
+                    "transients"
                 } else {
-                    "rejilla igual"
+                    "equal grid"
                 };
                 self.status_message = format!(
-                    "MPC Chop: {} pads creados ({mode_lbl}) · toca con Z-X-C-V / A-S-D-F / Q-W-E-R / 1-2-3-4 o MIDI",
+                    "MPC Chop: {} pads created ({mode_lbl}) · play with Z-X-C-V / A-S-D-F / Q-W-E-R / 1-2-3-4 or MIDI",
                     created.len()
                 );
             }
@@ -663,7 +663,7 @@ impl DawApp {
 
     pub(in crate::ui) fn chop_sample_dialog(&mut self, cx: &mut Context<Self>) {
         if self.pattern_editor.sample_task.is_some() {
-            self.status_message = "Espera a que termine la carga de la muestra".into();
+            self.status_message = "Wait for the sample to finish loading".into();
             return;
         }
         let count = self.pattern_editor.mpc.chop_slices;
@@ -673,19 +673,19 @@ impl DawApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Trocear sample a Pads MPC".into()),
+            prompt: Some("Chop sample to MPC Pads".into()),
         });
         let background = cx.background_executor().clone();
         self.pattern_editor.sample_task = Some(cx.spawn(async move |this, cx| {
             let selection = match prompt.await {
                 Ok(Ok(paths)) => Ok(paths.and_then(|p| p.into_iter().next())),
-                _ => Err("No se pudo abrir el selector de muestras".into()),
+                _ => Err("Could not open the sample picker".into()),
             };
             let decoded = match selection {
                 Ok(Some(path)) => {
                     background
                         .spawn(async move {
-                            let source = path.to_str().ok_or("La ruta debe ser UTF-8")?.to_owned();
+                            let source = path.to_str().ok_or("Path must be UTF-8")?.to_owned();
                             let name = path
                                 .file_stem()
                                 .and_then(|s| s.to_str())
@@ -745,7 +745,7 @@ impl DawApp {
         }
     }
 
-    /// Reemplaza o añade muestra a un pad específico (drag & drop sobre pad MPC).
+    /// Replaces or adds a sample on a specific pad (drag & drop onto an MPC pad).
     pub(in crate::ui) fn drop_sample_on_mpc_pad(
         &mut self,
         pad: usize,
@@ -765,7 +765,7 @@ impl DawApp {
         self.drop_drum_sample(path, piece, window, cx);
     }
 
-    /// Borra la pieza asignada al pad MPC.
+    /// Removes the piece assigned to the MPC pad.
     pub(in crate::ui) fn clear_mpc_pad(&mut self, pad: usize) {
         let lane = self.pattern_editor.mpc.lane_for_pad(pad);
         if lane < self.pattern_editor.session.kit.pieces.len() {

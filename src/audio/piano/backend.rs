@@ -1,4 +1,4 @@
-//! Motor de síntesis compartido por audición y render offline. Sin dispositivo de salida.
+//! Synthesis engine shared by live audition and offline rendering. No output device.
 use super::{PianoSettings, fluidsynth::FluidEngine};
 use rustysynth::{SoundFont, Synthesizer, SynthesizerSettings};
 use std::{path::Path, sync::Arc};
@@ -70,7 +70,7 @@ impl SynthBackend {
         settings.maximum_polyphony = piano.maximum_polyphony;
         settings.enable_reverb_and_chorus = piano.reverb_and_chorus;
         let mut synthesizer = Synthesizer::new(sound_font, &settings)
-            .map_err(|error| format!("No se pudo crear el sintetizador: {error}"))?;
+            .map_err(|error| format!("Failed to create synthesizer: {error}"))?;
         synthesizer.set_master_volume(0.7);
         Ok(Self::Rusty(synthesizer))
     }
@@ -100,8 +100,8 @@ impl SynthBackend {
         } else if let Self::NativeSynth(synth) = self {
             synth.note_on(note, velocity, expression.pan as f32 / 100.0);
         } else {
-            // sfizz/RustySynth no exponen pan por voz en estos adaptadores.
-            // No convertirlo a CC10: afectaría a las demás notas del canal.
+            // sfizz/RustySynth do not expose per-voice pan in these adapters.
+            // Do not convert it to CC10: that would affect all other notes on the channel.
             self.note_on(i32::from(channel), note, velocity);
         }
     }

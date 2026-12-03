@@ -1,4 +1,4 @@
-//! Presentación de pistas por identidad. No modifica pistas, clips ni audio.
+//! Track presentation by identity. Does not modify tracks, clips, or audio.
 use elevate::musical::clip::ClipId;
 use elevate::musical::track::{Track, TrackId};
 use std::collections::HashMap;
@@ -24,7 +24,7 @@ pub(crate) struct TrackRow {
 }
 
 impl TrackRow {
-    /// Cantidad de carriles de clips (excluyendo las filas inferiores de bandas Tejer EQ).
+    /// Number of clip lanes (excluding lower Weave EQ band rows).
     pub(crate) fn clip_lanes(self) -> usize {
         self.lanes.saturating_sub(self.bands).max(1)
     }
@@ -128,7 +128,7 @@ impl TrackLayout {
             .min(clip_lanes - 1)
     }
 
-    /// Asigna el mismo subcarril Z al clon recién creado (para Alt+arrastre inmediato en Z2/Z3).
+    /// Assigns the same Z sub-lane to the newly created clone (for immediate Alt+drag on Z2/Z3).
     pub(crate) fn copy_clip_slot(&mut self, from: ClipId, to: ClipId) {
         if let Some(&slot) = self.slots.get(&from) {
             std::rc::Rc::make_mut(&mut self.slots).insert(to, slot);
@@ -166,12 +166,12 @@ mod tests {
     #[test]
     fn has_z_layers_ignores_tejer_eq_band_rows() {
         let mut layout = TrackLayout::uniform(1, 48.0);
-        // 1 carril de clips + 3 bandas Tejer EQ -> lanes = 4, pero sin capas Z reales.
+        // 1 clip lane + 3 Weave EQ bands -> lanes = 4, but no real Z layers.
         layout.rows[0].bands = 3;
         layout.rows[0].lanes = 4;
         assert!(!layout.has_z_layers(0));
 
-        // 2 carriles reales de clips + 3 bandas Tejer EQ -> sí hay capas Z.
+        // 2 real clip lanes + 3 Weave EQ bands -> real Z layers exist.
         layout.rows[0].lanes = 5;
         assert!(layout.has_z_layers(0));
     }

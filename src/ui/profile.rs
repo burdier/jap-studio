@@ -1,4 +1,4 @@
-//! Perfil visual: preservar claves ajenas y reemplazar el archivo solo tras escribirlo completo.
+//! Visual profile: preserve foreign keys and replace the file only after writing it completely.
 use super::DesignSystem;
 use std::{
     fs::{self, OpenOptions},
@@ -14,12 +14,7 @@ mod tests;
 fn path() -> io::Result<PathBuf> {
     dirs::home_dir()
         .map(|home| home.join(".jaybu.profile"))
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "No se encontró la carpeta personal",
-            )
-        })
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Home directory not found"))
 }
 
 pub(super) fn load() -> io::Result<String> {
@@ -51,9 +46,9 @@ const PALETTE_KEYS: &[&str] = &[
 ];
 
 fn save_appearance_at(path: &Path, design: &DesignSystem) -> io::Result<()> {
-    // Si el perfil usa un tema estándar sin sobrescrituras manuales de color,
-    // guardamos solo THEME y eliminamos las claves hex heredadas para que editar
-    // THEME=... en ~/.jaybu.profile cambie toda la paleta al instante.
+    // If the profile uses a standard theme without manual color overrides,
+    // save only THEME and remove legacy hex keys so editing
+    // THEME=... in ~/.jaybu.profile updates the entire palette immediately.
     let mut values = vec![
         ("THEME", design.theme.token().to_string()),
         ("CURSOR_FX", design.cursor_fx.token().to_string()),
@@ -119,7 +114,7 @@ pub(super) fn save_values(values: &[(&str, String)]) -> io::Result<()> {
 }
 
 fn update_at(path: &Path, values: &[(&str, String)], remove: &[&str]) -> io::Result<()> {
-    // Mantener enlaces simbólicos: reemplazar su destino, no el enlace del perfil.
+    // Preserve symlinks: replace their target, not the profile symlink.
     let target = match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => fs::canonicalize(path)?,
         Ok(_) => path.to_path_buf(),
@@ -138,7 +133,7 @@ fn update_at(path: &Path, values: &[(&str, String)], remove: &[&str]) -> io::Res
     let permissions = fs::metadata(&target).ok().map(|meta| meta.permissions());
     let parent = target
         .parent()
-        .ok_or_else(|| io::Error::other("Ruta de perfil inválida"))?;
+        .ok_or_else(|| io::Error::other("Invalid profile path"))?;
     static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
     let (temporary, mut file) = loop {
         let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);

@@ -1,772 +1,772 @@
-# Estado del prototipo y siguiente incremento
+# Prototype Status and Next Increment
 
-El botón FX de un grupo procesa la suma de las pistas de audio e instrumentos del Arrangement. Play y Exportar comparten la ruta y compensan la latencia antes del rack del grupo y antes del máster. El kit de Drums Latex conserva su propio bus.
+A group's FX button processes the sum of its audio and instrument tracks in the Arrangement. Play and Export share this path and compensate for latency before the group rack and before the master bus. The Drums Latex kit retains its own bus.
 
-En Linux, al mezclar dos ramas del mismo rack, Play y Exportar alinean las ramas según la latencia que declara cada efecto VST3. Esto permite mezclar un 808 limpio con su copia saturada aunque una rama use anticipación (*lookahead*). Cuando un VST3 cambia su latencia durante Play, el mezclador actualiza en bloque los retardos entre pistas del Arrangement y conserva el transporte. Exportar prepara la compensación con el ajuste del plugin que se captura al pedir el máster. La cápsula `Mon` del transporte muestra la latencia real de monitorización en vivo (buffer E/S + ring + PDC del rack FX en ms).
+On Linux, when mixing two branches of the same rack, Play and Export align the branches according to the latency reported by each VST3 effect. This allows blending a clean 808 with a saturated copy even when one branch uses lookahead. When a VST3 changes its latency during Play, the mixer updates the delays across Arrangement tracks as a batch while preserving transport playback. Export prepares compensation using the plugin setting captured when the master render is requested. The transport `Mon` badge shows the actual live monitoring latency (I/O buffer + ring + FX rack PDC in ms).
 
-Tejer EQ divide el bus de una pista WAV o instrumento desde **+ Banda**. El panel Tejer EQ permite seleccionar una banda desde el gráfico, su nombre o su fila Z. Arrastrar el separador derecho ajusta el ancho del módulo. Un doble clic restaura el ancho inicial. Cada fila admite FX y otro corte. El clip original controla el tiempo de todas las bandas. Los cruces comparten el rack de Play y Exportar y se guardan en Loro con los FX recuperables.
+Weave EQ splits the bus of a WAV or instrument track from **+ Band**. The Weave EQ panel lets you select a band from the graph, its name, or its Z-row. Dragging the right splitter adjusts the module width; double-clicking restores the initial width. Each row supports FX and another split. The original clip controls the timing of all bands. Crossovers share the Play and Export rack and are saved in Loro along with recoverable FX.
 
-Para cruzar dos clips de audio solapados en la misma pista, selecciónalos con Ctrl+clic y pulsa **Crear cruce**. El deslizador **Centro del cruce** desplaza la transición dentro del tramo común durante Play. **Quitar cruce** recupera la suma original. El proyecto guarda el cruce por identidad de clip.
+To crossfade two overlapping audio clips on the same track, select them with Ctrl+click and press **Create crossfade**. The **Crossfade center** slider shifts the transition within the overlapping range during Play. **Remove crossfade** restores the original sum. The project saves the crossfade by clip identity.
 
-Mantén Ctrl+Mayús y arrastra verticalmente sobre una onda para ajustar su ganancia durante Play. Al señalar un solapamiento de audio en una pista, la regla inferior muestra el pico sumado en dBFS antes de los FX y su instante. Una marca lo sitúa en las ondas. Ctrl+clic en los clips fija la medición a su tramo común.
+Hold Ctrl+Shift and drag vertically on a waveform to adjust its gain during Play. When pointing at an audio overlap on a track, the bottom ruler displays the summed peak in dBFS pre-FX and its timestamp, with a marker indicating its position on the waveforms. Ctrl+clicking the clips locks the measurement to their overlapping range.
 
-En el Arrangement, pasar el puntero sobre la onda de un clip muestra la fundamental estimada de ese tramo en Hz, la nota y su desviación en cents.
+In the Arrangement, hovering the pointer over a clip's waveform displays the estimated fundamental frequency of that segment in Hz, the note name, and its deviation in cents.
 
-En Arrangement, Espacio inicia en el marcador de edición y detiene la reproducción. Al detener el transporte se libera el MIDI, los clips de audio salen con un fundido corto y el motor deja decaer las colas de instrumentos y efectos. Mayús+Espacio retoma la última parada. Los clips coincidentes se distribuyen en filas Z dentro de su pista. El control Z de la cabecera pliega o expande las filas. Al soltar o borrar un clip, cada participante que está en Play recibe el arreglo editado en el siguiente bloque disponible de su propio transporte.
+In Arrangement, Space starts playback from the edit cursor and stops playback. Stopping the transport releases MIDI, applies a short fade-out to audio clips, and lets instrument and effect tails decay naturally. Shift+Space resumes from the last stop position. Overlapping clips are distributed into Z-rows within their track. The header's Z control collapses or expands the rows. When dropping or deleting a clip, every participant currently in Play receives the edited arrangement on the next available block of its own transport.
 
-Plan de visualizaciones por pista y rutas LFO: [VISUAL_MODULATION.md](VISUAL_MODULATION.md).
+Plan for per-track visualizations and LFO routing: [VISUAL_MODULATION.md](VISUAL_MODULATION.md).
 
-**PR-08 cerrado con alcance revisado:** el [perfil Lua musical live](LUA_LIVE_PROFILE.md)
-define ciclo de vida, liberación de notas y medición. `LiveProcessor` prepara una
-VM por instancia y el transpositor Lua cambia el tono. El host conserva `NoteId`
-y devuelve NoteOff al tono correcto, incluso con notas repetidas sin ID. En fallo
-libera destinos ya publicados y desactiva solo la instancia afectada. El worker
-de Play puede transformar snapshots MIDI cuando se indica `HAY_LUA_PREPLAY_SCRIPT`;
-los clips editables permanecen intactos. La [medición](LUA_LIVE_REPORT.md) y la
-auditoría de `mlua` impiden anunciar Lua en el callback. El primer incremento
-de PR-09 ya prepara [reglas Tejer](TEJER.md) en Lua y ejecuta solo una secuencia
-acotada de selección por NoteOn durante la reproducción.
+**PR-08 closed with revised scope:** the [live musical Lua profile](LUA_LIVE_PROFILE.md)
+defines lifecycle, note release, and measurement. `LiveProcessor` prepares one
+VM per instance, and the Lua transposer shifts pitch. The host preserves `NoteId`
+and returns NoteOff to the correct pitch, even with repeated notes lacking an ID. On failure,
+it releases already-published targets and disables only the affected instance. The Play
+worker can transform MIDI snapshots when `HAY_LUA_PREPLAY_SCRIPT` is specified;
+editable clips remain untouched. The [measurement](LUA_LIVE_REPORT.md) and the
+`mlua` audit prevent announcing Lua inside the audio callback. The first increment
+of PR-09 already prepares [Weave rules](TEJER.md) in Lua and executes only a bounded
+selection sequence per NoteOn during playback.
 
-## Disponible
+## Available
 
-- **Suite extendida de FX nativos Rust DSP + curvas interactivas (0 asignaciones RT, 44.1–192 kHz anti-denormals)**:
-  - **`Hay Transient`** (`hay.fx.transient`): modelador diferencial Attack/Sustain + Speed + Soft Clip + sidechain y curva envolvente interactiva.
-  - **`Hay Saturator`** (`hay.fx.saturator`): 5 modos (`Soft Sine`, `Warm Tape`, `Hard Clip`, `Wavefold`, `Bitcrush`), oversampling 2×, DC blocker y Mix suavizado.
-  - **`Hay OTT`** (`hay.fx.ott`): compresor multibanda de 3 bandas LR4 en fase (Upward + Downward) con Depth, Time y ganancia por banda.
-  - **`Hay Utility Pro`** (`hay.fx.utility_pro`): Gain, Width Mid/Side (`0–200%`), Bass Mono LR4, Balance suavizado, inversión de fase L/R y DC Filter.
-  - **`Hay Shaper`** (`hay.fx.shaper`): volume shaper / ducking rítmico sincronizado al compás (`set_transport_beat` en pistas y Bus Máster) con 5 curvas, fase y crossover LR4 solo graves.
-  - **`Hay Disperser`** (`hay.fx.disperser`), **`Hay Mod`** (`hay.fx.modulation`, Chorus/Flanger/Phaser con Tempo Sync) y **`Hay Erosion`** (`hay.fx.erosion`, Sine FM / Noise / Wide Noise).
-  - **`Hay Multiband Filter`** (`hay.fx.multiband_filter`): filtro multibanda de 3 bandas LR4 en fase con Cytomic ZDF SVF independiente por banda (`Thru/LP/HP/BP/Notch`), `Solo` (`All/Low/Mid/High`), `Mix` y curva analítica interactiva.
-- **Automatización curva, Selector de Parámetros y Hay LFO gráfico**: segmentos de automatización con tensión curva (`Alt+arrastrar` y tirador central, persistido de forma retrocompatible en Loro), selector 2 columnas Componente → Parámetro con búsqueda y caché asíncrona VST3, y panel gráfico Hay LFO con mapeo en 1 clic (`Map`).
-- **Hay Arp visual arrastrable, Reverse instantáneo (`R`), MIDI exclusivo para Pads y Vistas A/B/C**: arpegiador de barras horizontales drag-and-drop en Piano Roll con respaldo de acordes originales (`src/musical/arp.rs`), inversión instantánea de clips de audio con `R`, foco MIDI exclusivo `● MIDI → Pads` en Drums, y slots de layout `[A | B | C | Guardar]` + intercambio de lado (`⇄`) persistidos en `~/.jaybu.profile`.
-- **Suite de QA integral del motor (`tests/engine_qa.rs`)**: 20 pruebas headless sobre las 15 primitivas nativas con verificador real `#[global_allocator]` de 0 asignaciones RT, null test Play vs Export, matriz de frecuencias `44.1–192 kHz` anti-denormals y detector de *zipper noise* / bypass bit-exacto.
-- **Warp por clip de audio estilo Ableton (`Off | Re-Pitch | Beats | Complex`)**: estiramiento temporal no destructivo por instancia en el editor de audio (`Warp / Tono`) con estimación automática del BPM original del loop (`Auto`), botones rápidos `=DAW`, `:2`, `1×`, `×2`, seguimiento automático al cambiar el BPM del proyecto, compartido entre Play, preescucha y Exportar, y persistido en `.loro` (`src/audio/sample_warp.rs`).
-- **Dinámica y Espacio estilo Ableton (`Hay Comp`, `Hay Limiter`, `Hay Echo`, `Hay Reverb`), Sidechain real y Monitoreo de Entrada Pro**:
-  - **`Hay Comp`** (`elevate.dynamics.compressor` / `hay.fx.compressor`): modos `Peak` y `RMS`, Umbral, Ratio, Ataque, Release, Soft Knee, Makeup/Salida, Dry/Wet, ganancia y filtro pasa-altos de Sidechain, curva de transferencia interactiva y medidor de Gain Reduction (GR) en vivo.
-  - **`Hay Limiter`** (`elevate.dynamics.limiter` / `hay.fx.limiter`): Ganancia de entrada, Techo (`Ceiling`), Release, lookahead seleccionable (`1.5 / 3.0 / 6.0 ms`) y medidor GR en vivo.
-  - **`Hay Echo`** (`elevate.time.echo` / `hay.fx.echo`): delay estéreo con modos `Stereo`, `Ping Pong` y `Mid/Side`, modo **`Time | Sync`** sincronizado al BPM del DAW (`1/16` a `1/1` con puntillo y tresillos por canal L/R) o milisegundos libres (`1–2000 ms`), Feedback, filtros HP/LP en el lazo, saturación de cinta (`Drive`), modulación (`Wobble`), Dry/Wet y visualizador interactivo de repeticiones.
-  - **`Hay Reverb`** (`elevate.space.reverb` / `hay.fx.reverb`): reverb algorítmica estéreo FDN Hadamard de 8 canales con modo **`Time | Sync`** (Pre-Delay `Off / 1/64..1/8` y Decay `1/4..8c` sincronizados al BPM, o `ms`/`s` libres), Tamaño, Difusión, Low/High Cut, Damping, modo **`Freeze`** infinito, Dry/Wet y visualizador interactivo de envolvente.
-  - **Sidechain real (`Audio From: Off | Drums | Pista …`)**: enrutado sin reservas ni bloqueos en `Mix::render_block` (latencia 0 desde Drums o pistas fuente), persistido en `.loro`, compartido entre Play RT y Export offline, y disponible tanto para `Hay Comp` como para **plugins VST3 de terceros** mediante el bus auxiliar de entrada #2 (`activateBus` + `sidechain_input`).
-  - **Monitoreo de Entrada en Vivo (`MON: Off | IN | AUTO`)**: captura la interfaz de audio mediante ring buffer lock-free (`rtrb`) con control adaptativo de deriva, enruta la señal en vivo por toda la cadena FX de la pista monitoreada (nativos y VST3) más su volumen y paneo sin necesidad de grabar ni dar a Play (`MON`/`IN`/`AUTO` en cabecera de pista, cápsula `Mon` con vúmetro y lectura de latencia real en ms en transporte, y comandos `:mon`, `:mon.auto`, `:mon.off`).
-- **Modulación LFO lock-free (v0.9.0)**: `src/musical/modulation.rs` define fuentes LFO con identidad estable (`ModSourceId`), 6 formas de onda (`Sine`, `Triangle`, `SawUp`, `SawDown`, `Square`, `SampleAndHold` determinista), velocidad libre en `Hz` o sincronizada al BPM (`4bars..1/32`), polaridad `Bipolar`/`Unipolar` y rutas hacia Volumen, Pan, envíos Return, parámetros FX (con escalado logarítmico automático vía `AudioControl`) e instrumentos VST3. Se compila por pista fuera de RT, se evalúa de forma determinista y sin bloqueos en Play y Exportar, se guarda en `.loro`, muestra insignia `〜 LFO` en cabeceras de pista y se controla por comandos (`:lfo.add`, `:lfo.rate`, `:lfo.shape`, `:lfo.depth`, `:lfo.polarity`, `:lfo.remove`, `:lfo.list`).
-- **Buses auxiliares Send / Return (FX)**: las pistas pueden enviar señal post-fader (`0–100%`) a uno o varios buses Return (`:return` o menú de pista / Mixer). `Mix::render_block` procesa en 3 fases deterministas (hojas → grupos → returns) con actualización sin bloqueos (`Publication`) durante Play, soporte *Solo Safe* para buses Return, exportación offline y persistencia en Loro (limpiando envíos huérfanos al borrar un Return).
-- **Mapeo unificado de parámetros y Automatización (Fases 1 y 2)**: `MidiBindTarget` y `AutomationParam` direccionan por IDs estables (`TrackId`, `FxId`, `InstrumentId`) volumen, pan, envíos Return (`Send`), parámetros de FX Lua/Hay (`FxParam`) y parámetros VST3 (efectos e instrumentos, `InstrumentParam`). El motor VST3 expone `last_touched()` global, `list_parameters()` y `set_parameter()` bidireccional sin bloquear RT (`:learn.vst`, `:auto.vst`, botones *MIDI Learn* y *⚡ Automatizar último VST3*). **Configuración → MIDI Learn** (`:midi.map` / `:learn.list`) permite inspeccionar todos los enlaces con nombres reales, ajustar rango `min/max`, invertirlo y desvincular controles concretos. Las curvas y enlaces se guardan/restauran en `.loro`.
-- **Freeze / Unfreeze de pistas**: congelado pre-fader / post-FX en segundo plano a WAV 32-bit float (`:freeze`, `:unfreeze`, menú contextual de pista o insignia `❄` en cabecera). Durante Play la pista congelada libera la CPU de su instrumento y su rack FX conservando vivos volumen, pan, mute, solo, automatización, grupo y envíos Return.
-- **Export Pro (LUFS / True Peak)**: medición EBU R128 (`ebur128`) al exportar máster o stems con reporte final (`LUFS-I`, `dBTP`, `LRA`, ganancia y reducción del limitador) en el diálogo y la barra de estado; normalización de sonoridad objetivo en 2 pasadas con RAM acotada (`-lufs -14|off`), limitador True Peak 4× con lookahead compensado sin perder frames (`-tp -1|off`), presets rápidos en «Exportar audio» y persistencia en `EXPORT_DEFAULTS`.
-- **Flujo de creación profesional en Tracks, Arrangement, Fades/Crossfades y Piano Roll**:
-  - **Fades y Crossfades visibles y sincronizados**: las curvas activas de Fade In/Out permanecen siempre visibles sobre la onda y atenúan visualmente el dibujo de la waveform, los tiradores tienen zona amplia (11 px) y cursor propio sin chocar con el recorte, el recorte de bordes reancla los fades sin romperlos, `Ctrl+clic` unifica multiselección de audio + detección de cruce, las curvas **X** del crossfade se dibujan sobre el solapamiento y el menú contextual del clip ofrece **Crear / Quitar cruce (Crossfade)** y **Quitar Fade In / Out** en 1 clic.
-  - **Edición en vivo sin cortar Play**: insertar, mover, alargar, duplicar, borrar, mutear, cambiar velocity/CC/MPE o cambiar de clip en Piano Roll y en Arrangement publica al motor RT vía `publish_clip_edit()` sin detener el transporte.
-  - **Piano Roll ágil**: redimensionado simultáneo de múltiples notas seleccionadas (acordes), transposición con `↑/↓` (±1 st) y `Shift+↑/↓` (±1 octava), desplazamiento temporal con `Alt+←/→`, clonado rápido con `Alt+arrastrar` y borrado instantáneo con clic derecho sobre una nota.
-  - **Arrangement y Tracks sin fricción**: doble clic en espacio vacío del carril crea un clip MIDI de 4 compases y abre el Piano Roll; `Alt+arrastrar` sobre cualquier clip (audio o MIDI) lo clona in situ; arrastrar el borde inferior de una cabecera de pista cambia su altura en vivo (doble clic restablece); doble clic en el nombre renombra la pista; y pie rápido `+ Pista | + Synth | [+]`.
-- **Flujo de trabajo, Transporte, Drums y Piano Roll**:
-  - Navegación directa por pestañas (`Arrangement F1`, `Drums F2`, `Mixer F3`), breadcrumb vivo, dock inferior con pestañas y paleta de comandos (`:` / `Ctrl+P`) siempre accesible sin modo Vim.
-  - Doble clic sobre espacio vacío de la cabecera de pista abre su instrumento asociado (editor nativo VST3 o editor acoplado).
-  - Transporte con **Tap Tempo** (`TAP` junto al LCD y `:tap`), contador `Mic` de ancho fijo, y temas de alto contraste **Cyberpunk Studio** y **Daylight Studio** persistidos en `~/.jaybu.profile`.
-  - Vista **Drums** con estado inicial limpio hasta soltar/cargar la primera muestra o un preset `.haykit`, barra adaptable (`flex_wrap`) con paginador de compases (`1c | 2c`, páginas, `Seguir` y cero scroll horizontal), matriz `Canción` estilo Hydrogen (punto LED central sin borde), **Swing por patrón (`0–75%`)**, edición rápida en cada pad (**rueda**: velocity, **Shift+rueda**: probabilidad `5–100%` evaluada por vuelta en RT, **Alt+rueda**: pitch `±24 st`) y **Guardar/Cargar kit completo (`.haykit`)** (`:kit.save`, `:kit.load`, `:drum.swing`).
-  - **Piano Roll** con pestaña **Acordes (Hay Chord)** responsive (4 cuadros visibles lado a lado sin recorte) y encuadre automático `RollViewport::for_clip` (~4 compases y ~22 semitonos legibles al abrir o reiniciar vista).
+- **Extended suite of native Rust DSP FX + interactive curves (0 RT allocations, 44.1–192 kHz anti-denormals)**:
+  - **`Hay Transient`** (`hay.fx.transient`): differential Attack/Sustain shaper + Speed + Soft Clip + sidechain and interactive envelope curve.
+  - **`Hay Saturator`** (`hay.fx.saturator`): 5 modes (`Soft Sine`, `Warm Tape`, `Hard Clip`, `Wavefold`, `Bitcrush`), 2× oversampling, DC blocker, and smoothed Mix.
+  - **`Hay OTT`** (`hay.fx.ott`): phase-aligned 3-band LR4 multiband compressor (Upward + Downward) with Depth, Time, and per-band gain.
+  - **`Hay Utility Pro`** (`hay.fx.utility_pro`): Gain, Mid/Side Width (`0–200%`), LR4 Bass Mono, smoothed Balance, L/R phase inversion, and DC Filter.
+  - **`Hay Shaper`** (`hay.fx.shaper`): beat-synced volume shaper / rhythmic ducker (`set_transport_beat` on tracks and Master Bus) with 5 curves, phase, and low-end-only LR4 crossover.
+  - **`Hay Disperser`** (`hay.fx.disperser`), **`Hay Mod`** (`hay.fx.modulation`, Chorus/Flanger/Phaser with Tempo Sync), and **`Hay Erosion`** (`hay.fx.erosion`, Sine FM / Noise / Wide Noise).
+  - **`Hay Multiband Filter`** (`hay.fx.multiband_filter`): phase-aligned 3-band LR4 multiband filter with independent Cytomic ZDF SVF per band (`Thru/LP/HP/BP/Notch`), `Solo` (`All/Low/Mid/High`), `Mix`, and interactive analytical curve.
+- **Curved automation, Parameter Selector, and graphical Hay LFO**: automation segments with curve tension (`Alt+drag` and midpoint handle, persisted backward-compatibly in Loro), 2-column Component → Parameter selector with search and asynchronous VST3 caching, and graphical Hay LFO panel with 1-click mapping (`Map`).
+- **Draggable visual Hay Arp, instant Reverse (`R`), exclusive MIDI for Pads, and Views A/B/C**: horizontal-bar drag-and-drop arpeggiator in the Piano Roll with backup of original chords (`src/musical/arp.rs`), instant audio clip reversal with `R`, exclusive MIDI focus `● MIDI → Pads` in Drums, and layout slots `[A | B | C | Save]` + side swap (`⇄`) persisted in `~/.jaybu.profile`.
+- **Comprehensive engine QA suite (`tests/engine_qa.rs`)**: 20 headless tests covering all 15 native primitives with a real `#[global_allocator]` verifier for 0 RT allocations, Play vs Export null test, `44.1–192 kHz` anti-denormal sample-rate matrix, and zipper-noise / bit-exact bypass detector.
+- **Ableton-style per-clip audio Warp (`Off | Re-Pitch | Beats | Complex`)**: non-destructive per-instance time stretching in the audio editor (`Warp / Pitch`) with automatic estimation of the loop's original BPM (`Auto`), quick buttons `=DAW`, `:2`, `1×`, `×2`, automatic tracking when the project BPM changes, shared across Play, preview, and Export, and persisted in `.loro` (`src/audio/sample_warp.rs`).
+- **Ableton-style Dynamics & Space (`Hay Comp`, `Hay Limiter`, `Hay Echo`, `Hay Reverb`), real Sidechain, and Pro Input Monitoring**:
+  - **`Hay Comp`** (`elevate.dynamics.compressor` / `hay.fx.compressor`): `Peak` and `RMS` modes, Threshold, Ratio, Attack, Release, Soft Knee, Makeup/Output, Dry/Wet, Sidechain gain and high-pass filter, interactive transfer curve, and live Gain Reduction (GR) meter.
+  - **`Hay Limiter`** (`elevate.dynamics.limiter` / `hay.fx.limiter`): Input Gain, Ceiling, Release, selectable lookahead (`1.5 / 3.0 / 6.0 ms`), and live GR meter.
+  - **`Hay Echo`** (`elevate.time.echo` / `hay.fx.echo`): stereo delay with `Stereo`, `Ping Pong`, and `Mid/Side` modes, **`Time | Sync`** mode synced to the DAW BPM (`1/16` to `1/1` with dotted and triplet subdivisions per L/R channel) or free milliseconds (`1–2000 ms`), Feedback, HP/LP filters in the feedback loop, tape saturation (`Drive`), modulation (`Wobble`), Dry/Wet, and interactive echo tap visualizer.
+  - **`Hay Reverb`** (`elevate.space.reverb` / `hay.fx.reverb`): 8-channel Hadamard FDN algorithmic stereo reverb with **`Time | Sync`** mode (Pre-Delay `Off / 1/64..1/8` and Decay `1/4..8 bars` synced to BPM, or free `ms`/`s`), Size, Diffusion, Low/High Cut, Damping, infinite **`Freeze`** mode, Dry/Wet, and interactive envelope visualizer.
+  - **Real Sidechain (`Audio From: Off | Drums | Track …`)**: lock-free, allocation-free routing in `Mix::render_block` (zero latency from Drums or source tracks), persisted in `.loro`, shared between RT Play and offline Export, and available both for `Hay Comp` and for **third-party VST3 plugins** via auxiliary input bus #2 (`activateBus` + `sidechain_input`).
+  - **Live Input Monitoring (`MON: Off | IN | AUTO`)**: captures the audio interface through a lock-free ring buffer (`rtrb`) with adaptive drift control, routes the live signal through the entire FX chain of the monitored track (native and VST3) plus its volume and pan without needing to record or press Play (`MON`/`IN`/`AUTO` in the track header, `Mon` badge with VU meter and real latency readout in ms on the transport, and commands `:mon`, `:mon.auto`, `:mon.off`).
+- **Lock-free LFO modulation (v0.9.0)**: `src/musical/modulation.rs` defines LFO sources with stable identity (`ModSourceId`), 6 waveforms (`Sine`, `Triangle`, `SawUp`, `SawDown`, `Square`, deterministic `SampleAndHold`), free rate in `Hz` or BPM-synced (`4bars..1/32`), `Bipolar`/`Unipolar` polarity, and routes targeting Volume, Pan, Return sends, FX parameters (with automatic logarithmic scaling via `AudioControl`), and VST3 instruments. Compiled per track off-RT, evaluated deterministically and lock-free in Play and Export, saved in `.loro`, displays a `〜 LFO` badge on track headers, and controlled via commands (`:lfo.add`, `:lfo.rate`, `:lfo.shape`, `:lfo.depth`, `:lfo.polarity`, `:lfo.remove`, `:lfo.list`).
+- **Send / Return auxiliary buses (FX)**: tracks can send post-fader signal (`0–100%`) to one or more Return buses (`:return` or track menu / Mixer). `Mix::render_block` processes in 3 deterministic stages (leaves → groups → returns) with lock-free updates (`Publication`) during Play, *Solo Safe* support for Return buses, offline export, and persistence in Loro (cleaning up orphaned sends when deleting a Return).
+- **Unified parameter mapping and Automation (Phases 1 and 2)**: `MidiBindTarget` and `AutomationParam` address by stable IDs (`TrackId`, `FxId`, `InstrumentId`) volume, pan, Return sends (`Send`), Lua/Hay FX parameters (`FxParam`), and VST3 parameters (effects and instruments, `InstrumentParam`). The VST3 engine exposes global `last_touched()`, `list_parameters()`, and bidirectional `set_parameter()` without blocking RT (`:learn.vst`, `:auto.vst`, *MIDI Learn* and *⚡ Automate last VST3* buttons). **Settings → MIDI Learn** (`:midi.map` / `:learn.list`) lets you inspect all bindings with real names, adjust `min/max` range, invert it, and unbind individual controls. Curves and bindings are saved/restored in `.loro`.
+- **Track Freeze / Unfreeze**: pre-fader / post-FX background freezing to 32-bit float WAV (`:freeze`, `:unfreeze`, track context menu, or `❄` badge in the header). During Play, the frozen track frees the CPU of its instrument and FX rack while keeping volume, pan, mute, solo, automation, grouping, and Return sends live.
+- **Export Pro (LUFS / True Peak)**: EBU R128 (`ebur128`) metering when exporting master or stems with a final report (`LUFS-I`, `dBTP`, `LRA`, gain, and limiter reduction) in the dialog and status bar; 2-pass target loudness normalization with bounded RAM (`-lufs -14|off`), 4× oversampled True Peak limiter with compensated lookahead and no dropped frames (`-tp -1|off`), quick presets in "Export audio", and persistence in `EXPORT_DEFAULTS`.
+- **Pro creation workflow in Tracks, Arrangement, Fades/Crossfades, and Piano Roll**:
+  - **Visible, synchronized Fades and Crossfades**: active Fade In/Out curves remain always visible over the waveform and visually attenuate the waveform drawing, handles have a generous hit area (11 px) and dedicated cursor without clashing with trimming, edge trimming re-anchors fades without breaking them, `Ctrl+click` unifies audio multi-selection + crossfade detection, crossfade **X** curves are drawn over the overlap, and the clip context menu offers 1-click **Create / Remove crossfade** and **Remove Fade In / Out**.
+  - **Live editing without stopping Play**: inserting, moving, lengthening, duplicating, deleting, muting, changing velocity/CC/MPE, or switching clips in the Piano Roll and Arrangement publishes to the RT engine via `publish_clip_edit()` without stopping the transport.
+  - **Agile Piano Roll**: simultaneous resizing of multiple selected notes (chords), transposition with `↑/↓` (±1 st) and `Shift+↑/↓` (±1 octave), time nudging with `Alt+←/→`, quick cloning with `Alt+drag`, and instant deletion by right-clicking a note.
+  - **Frictionless Arrangement and Tracks**: double-clicking empty lane space creates a 4-bar MIDI clip and opens the Piano Roll; `Alt+drag` on any clip (audio or MIDI) clones it in place; dragging the bottom edge of a track header resizes its height live (double-click resets); double-clicking the name renames the track; and a quick footer `+ Track | + Synth | [+]`.
+- **Workflow, Transport, Drums, and Piano Roll**:
+  - Direct tab navigation (`Arrangement F1`, `Drums F2`, `Mixer F3`), live breadcrumb, tabbed bottom dock, and command palette (`:` / `Ctrl+P`) always accessible without Vim mode.
+  - Double-clicking empty space in the track header opens its associated instrument (native VST3 editor or docked editor).
+  - Transport with **Tap Tempo** (`TAP` next to the LCD and `:tap`), fixed-width `Mic` counter, and high-contrast **Cyberpunk Studio** and **Daylight Studio** themes persisted in `~/.jaybu.profile`.
+  - **Drums** view with a clean initial state until dropping/loading the first sample or a `.haykit` preset, adaptive toolbar (`flex_wrap`) with bar paginator (`1b | 2b`, pages, `Follow`, and zero horizontal scrolling), Hydrogen-style `Song` matrix (borderless center LED dot), **per-pattern Swing (`0–75%`)**, quick editing on each pad (**scroll wheel**: velocity, **Shift+wheel**: probability `5–100%` evaluated per loop pass in RT, **Alt+wheel**: pitch `±24 st`), and **Save/Load full kit (`.haykit`)** (`:kit.save`, `:kit.load`, `:drum.swing`).
+  - **Piano Roll** with responsive **Chords (Hay Chord)** tab (4 slots visible side by side without clipping) and automatic `RollViewport::for_clip` framing (~4 bars and ~22 legible semitones when opening or resetting the view).
 
-- Pulsar un WAV en el Arrangement abre su editor a la izquierda. El WAV conserva EQ de campana y operaciones de rango por instancia en Loro y en la sesión compartida. Al seleccionar un clip MIDI, el piano roll se abre debajo del Arrangement. La afinación por clip admite ±24 semitonos y ±100 cents, conserva la duración y se escucha también al exportar. La selección, el zoom y el transporte de preescucha (pausa, volver al inicio y bucle del rango) son locales.
+- Clicking a WAV in the Arrangement opens its editor on the left. The WAV retains per-instance bell EQ and range operations in Loro and in shared sessions. Selecting a MIDI clip opens the Piano Roll below the Arrangement. Per-clip pitch adjustment supports ±24 semitones and ±100 cents, preserves duration, and is also heard on export. Selection, zoom, and preview transport (pause, return to start, and range loop) are local.
 
-- Los instrumentos VST3 con editor X11 abren en una ventana separada, incluso en una sesión Wayland.
-  Las teclas musicales llegan al controlador de Hay mientras el plugin tiene el foco.
-- **Pitch MPE** edita curvas por nota en el piano roll. Se guardan en el proyecto
-  y se reproducen mediante pitch bend por canal en VST3 con mapeos independientes.
+- VST3 instruments with an X11 editor open in a separate window, even in a Wayland session.
+  Musical keys reach the Hay controller while the plugin has focus.
+- **MPE Pitch** edits per-note curves in the Piano Roll. They are saved in the project
+  and played back via per-channel pitch bend on VST3 with independent mappings.
 
-- **PR-09, Tejer:** **Tejer pistas seleccionadas** agrupa los
-  instrumentos elegidos y activa el reparto de notas desde la interfaz. Una
-  secuencia por Hilo, editada desde su menú y representada en el documento musical, cambia
-  el orden entre 2–16 ramas. Una regla Lua global cargada al abrir sigue siendo opcional. Se aplica tanto
-  al MIDI en vivo como a clips del grupo preparados para Play. El archivo de
-  ejemplo y los límites están en [Tejer](TEJER.md). La entrada
-  MIDI física conserva el canal para devolver NoteOff a la rama de cada pulsación,
-  incluso en capas con varios canales que tocan la misma nota.
-  El registro live tiene un límite de 4096 notas pendientes, libera sustain al
-  retirar una rama y reanuda tras Stop o AllNotesOff si se alcanza el límite.
-  Borrar una rama durante Play conserva su cola sin detener el resto. El
-  reparto de clips cambia al volver a pulsar Play.
-  Un clip puede elegir **Salida MIDI → Hilo** desde su menú; conserva su carril
-  y puede dirigirse a cualquiera de varios Hilos. El destino se guarda por
-  TrackId en el documento y se aplica en Play y exportación.
+- **PR-09, Weave:** **Weave selected tracks** groups the chosen
+  instruments and enables note distribution from the UI. A
+  per-Thread (Hilo) sequence, edited from its menu and represented in the musical document, changes
+  the order across 2–16 branches. A global Lua rule loaded on open remains optional. It applies both
+  to live MIDI and to group clips prepared for Play. The example
+  file and limits are in [Weave](TEJER.md). Physical MIDI
+  input preserves the channel to return NoteOff to the branch of each keypress,
+  even in layers with multiple channels playing the same note.
+  The live registry has a limit of 4096 pending notes, releases sustain when
+  removing a branch, and resumes after Stop or AllNotesOff if the limit is reached.
+  Deleting a branch during Play preserves its tail without stopping the rest. Clip
+  distribution updates the next time Play is pressed.
+  A clip can choose **MIDI Output → Thread** from its menu; it stays in its lane
+  and can target any of several Threads. The target is saved by
+  TrackId in the document and applied during Play and export.
 
-- **PR-07, recorrido fijo cerrado:** agrupa dos pistas con instrumento, abre el menú del
-  grupo y elige **Hilo · capas** o **Hilo · round robin**. Inserta un clip MIDI en
-  el grupo o activa su botón MIDI. Las pistas hijas conservan nivel, pan y FX;
-  round robin alterna NoteOn y devuelve cada NoteOff a su rama original. En Play
-  suenan mediante el transporte y la salida comunes. El modo se guarda en Loro y
-  también puede declararse con `hilo.mode` en un lote `track.script`. Quedan
-  disponibles en Track FX para seleccionar, silenciar y cambiar nivel. El plan
-  de puertos tipados rechaza rutas sin dos instrumentos distintos antes de
-  publicarlas. Quedan pendientes las topologías arbitrarias y la creación de
-  instrumentos mediante Lua.
+- **PR-07, fixed routing closed:** group two instrument tracks, open the group
+  menu, and choose **Thread · layers** or **Thread · round robin**. Insert a MIDI clip on
+  the group or enable its MIDI button. Child tracks retain level, pan, and FX;
+  round robin alternates NoteOn and returns each NoteOff to its original branch. During Play,
+  they sound through the shared transport and output. The mode is saved in Loro and
+  can also be declared with `hilo.mode` in a `track.script` batch. They remain
+  available in Track FX to select, mute, and adjust level. The typed
+  port plan rejects routes without two distinct instruments before
+  publishing them. Arbitrary topologies and creating
+  instruments from Lua remain pending.
 
-- **Hay Chord:** cuatro cuadros iniciales para construir una progresión antes de
-  insertarla; cada uno puede sonar mientras se pulsa y tiene inversión ▲/▼.
-  Compás/Tiempo decide la distancia entre cuadros según la firma actual. La
-  inserción aplica el plan completo sobre una copia del clip, desde la unidad que
-  contiene el cursor. `musical/chord` prepara notas en ticks y pares MIDI de audición
-  para reutilizarlos en un secuenciador posterior; no crea otro transporte.
+- **Hay Chord:** four initial slots for building a progression before
+  inserting it; each can be auditioned while held and has ▲/▼ inversion.
+  Bar/Beat sets the spacing between slots according to the current time signature.
+  Insertion applies the full plan onto a copy of the clip, starting at the unit that
+  contains the cursor. `musical/chord` prepares notes in ticks and audition MIDI pairs
+  for reuse in a later sequencer; it does not create another transport.
 
-- **Entrada MIDI por pista:** el botón **MIDI** de cada cabecera activa esa pista como
-  destino de teclado y controlador físico. Se pueden activar varias pistas a la vez;
-  desactivar una libera solo sus notas. Sin pistas activadas, la entrada sigue la pista
-  seleccionada, también con su editor de instrumento abierto. Los controles de ratón
-  ajustan parámetros sin cambiar el destino MIDI. Cada inserción de Hay Piano
-  conserva una instancia y un ID propios, incluso dentro de un Hilo. La
-  exportación de clips de Hilo ya mezcla instancias separadas de Hay Piano o Hay
-  Sampler por rama, también como stems. Varios pianos en pistas ordinarias y
-  las ramas con VST3 siguen rechazados explícitamente hasta ampliar el render offline.
+- **Per-track MIDI input:** each header's **MIDI** button activates that track as
+  a target for the computer keyboard and physical controller. Multiple tracks can be active at once;
+  deactivating one releases only its notes. With no tracks armed, input follows the selected
+  track, including when its instrument editor is open. Mouse controls
+  adjust parameters without changing the MIDI target. Each Hay Piano insertion
+  keeps its own instance and ID, even inside a Thread.
+  Exporting Thread clips already mixes separate Hay Piano or Hay
+  Sampler instances per branch, including as stems. Multiple pianos on ordinary tracks and
+  branches with VST3 remain explicitly rejected until offline rendering is expanded.
 
-- **MIDI en vivo durante Play:** el piano SoundFont y Hay Sampler se suman al WAV
-  en el motor compartido, incluso si su pista no tiene clip MIDI. Tocar una nota
-  no detiene Play; fuera de Play sigue la audición individual.
+- **Live MIDI during Play:** the SoundFont piano and Hay Sampler sum with WAV
+  in the shared engine, even if their track has no MIDI clip. Playing a note
+  does not stop Play; outside Play, individual auditioning continues to work.
 
-- **PR-06, tercer incremento:** los VST3 cargados en varias pistas participan en
-  Play con un solo transporte y salida, junto a WAV, MIDI interno y FX. Se usa el
-  mismo procesador editado en vivo: el stream de audición se silencia durante Play
-  y vuelve en Stop. MIDI en vivo entra por una cola acotada. Seek y loop liberan
-  notas, y la cola final se acota; PDC, exportación y estado persistido siguen pendientes.
+- **PR-06, third increment:** VST3s loaded on multiple tracks participate in
+  Play with a single transport and output, alongside WAV, internal MIDI, and FX. The same
+  live-edited processor is used: the audition stream is muted during Play
+  and returns on Stop. Live MIDI enters through a bounded queue. Seek and loop release
+  notes, and the final tail is bounded; PDC, export, and persisted state remain pending.
 
-- **PR-06, cuarto incremento:** `vst3.script` recibe una acción Lua tipada por
-  TrackId/FxId para cargar instrumento o efecto y configurar nivel, pan, nombre o
-  bypass del host. Revalida la revisión antes de delegar a los mismos controladores
-  de carga y FX. La prueba determinista cubre IDs, conexión y rechazo de campos
-  o destinos inválidos. [Uso y límites](VST3_LUA.md).
+- **PR-06, fourth increment:** `vst3.script` accepts a Lua action typed by
+  TrackId/FxId to load an instrument or effect and configure level, pan, name, or
+  host bypass. It revalidates the revision before delegating to the same loading
+  and FX controllers. The deterministic test covers IDs, wiring, and rejection of invalid
+  fields or targets. [Usage and limits](VST3_LUA.md).
 
-- **PR-06, primer incremento:** los FX VST3 en Play reciben posición absoluta,
-  BPM, compás y ciclo del transporte común. Seek y loop actualizan el contexto por
-  bloque.
+- **PR-06, first increment:** VST3 FX during Play receive absolute position,
+  BPM, time signature, and cycle from the shared transport. Seek and loop update the context per
+  block.
 
-- **PR-06, segundo incremento:** cada pista MIDI puede conservar su propio VST3,
-  editor y cadena FX. El foco MIDI y NoteOff usan su ID; al borrar una pista se
-  retira la instancia y un cambio de salida recarga las restantes en serie.
-  La audición todavía usa streams individuales.
+- **PR-06, second increment:** each MIDI track can keep its own VST3,
+  editor, and FX chain. MIDI focus and NoteOff use its ID; deleting a track
+  removes the instance, and an output change reloads remaining instances serially.
+  Auditioning still uses individual streams.
 
-- **PR-05 completo en Arrangement/Session:** Play mezcla clips WAV y MIDI en los
-  buses de pista antes de FX, nivel y pan; Session suma la percusión provisional
-  en la misma salida y transporte. `:sa` inserta samplers independientes con muestra
-  y parámetros propios. La prueba de mezcla usa dos muestras distintas y un WAV.
-  La audición live conserva su adaptador individual y el piano aún tiene una instancia.
+- **PR-05 complete in Arrangement/Session:** Play mixes WAV and MIDI clips on
+  track buses before FX, level, and pan; Session sums the provisional drums
+  into the same output and transport. `:sa` inserts independent samplers with their own
+  sample and parameters. The mix test uses two distinct samples and a WAV.
+  Live auditioning retains its individual adapter, and the piano still has a single instance.
 
-- **PR-05, cuarto incremento:** entrada de teclado y MIDI físico despachada por
-  el ID del destino, con NoteOff dirigido al instrumento original. Cambio de foco
-  y Stop descartan liberaciones tardías; el ratón libera la instancia que pulsó.
+- **PR-05, fourth increment:** computer keyboard and physical MIDI input dispatched by
+  target ID, with NoteOff routed to the original instrument. Focus change
+  and Stop discard late releases; the mouse releases the instance it pressed.
 
-- **PR-05, tercer incremento:** plan MIDI de varios clips/pistas con eventos absolutos,
-  offsets por bloque y destino por instancia. Las voces preparadas los renderizan
-  en el frame correspondiente, también con particiones distintas. Seek libera notas
-  activas sin reconstruir las sostenidas. Play de la UI ya prepara esas voces en
-  el worker y las conecta al mezclador WAV.
+- **PR-05, third increment:** multi-clip/multi-track MIDI plan with absolute events,
+  per-block offsets, and per-instance targets. Prepared voices render them
+  at the exact frame, even across differing block partitions. Seek releases active
+  notes without reconstructing sustained ones. UI Play already prepares these voices on
+  the worker and connects them to the WAV mixer.
 
-- **PR-05, segundo incremento:** conjunto de voces preparadas por `InstrumentId`,
-  con despacho de comandos y suma de audio en bloques; el adaptador de audición
-  usa ese conjunto con una voz. Prueba sin dispositivo de dos sintetizadores
-  independientes. La UI conserva una instancia de piano; los samplers ya son
-  independientes por pista.
+- **PR-05, second increment:** pool of prepared voices keyed by `InstrumentId`,
+  with command dispatch and block audio summing; the audition adapter
+  uses this pool with one voice. Deviceless test of two independent
+  synthesizers. The UI still keeps a single piano instance; samplers are already
+  independent per track.
 
-- **PR-05, primer incremento:** `audio/piano/voice.rs` separa el estado de síntesis,
-  canal y patrón del adaptador CPAL existente. El audio y el comportamiento de la
-  audición permanecen iguales. La conexión con el stream de PR-04 se completó
-  en el quinto incremento.
+- **PR-05, first increment:** `audio/piano/voice.rs` separates synthesis state,
+  channel, and pattern from the existing CPAL adapter. Audio and auditioning
+  behavior remain unchanged. Connection with the PR-04 stream was completed
+  in the fifth increment.
 
-- **PR-04, cuarto incremento:** reloj `musical::time::Transport` compartido por
-  todos los clips de audio. Durante Play, las reglas de compases y de tiempo permiten saltar
-  a otra posición. Seleccionar clips en los carriles mantiene la reproducción.
-  `transport.seek <negras>` también salta durante Play;
-  Home y ⏮ comparten la operación de volver a cero. `transport.loop <inicio> <fin>`
-  define el rango, `transport.loop off` lo desactiva y el botón **↻ Audio** alterna
-  el loop de todo el arreglo. Stop conserva el frame observado como cursor de edición.
-  Pedidos publicados fuera de RT; la UI espera su confirmación antes de dar por finalizado
-  un stream. Loop se divide en segmentos exactos, incluidos loops de un frame.
-  Los FX Lua se preparan por frecuencia real y una preparación cancelada no altera
-  la variante activa. VST3 con frecuencia incompatible rechaza el arranque de la mezcla.
-  Fuentes inmutables durante Play; cambios de clips requieren detener/reproducir.
-  Loop global de audio, sin mezclar aún MIDI/Session; no cambia el loop individual de clips.
+- **PR-04, fourth increment:** `musical::time::Transport` clock shared by
+  all audio clips. During Play, the bar and time rulers let you jump
+  to another position. Selecting clips in lanes keeps playback running.
+  `transport.seek <beats>` also jumps during Play;
+  Home and ⏮ share the return-to-zero operation. `transport.loop <start> <end>`
+  defines the range, `transport.loop off` disables it, and the **↻ Audio** button toggles
+  looping of the whole arrangement. Stop preserves the observed frame as the edit cursor.
+  Requests are published off-RT; the UI waits for confirmation before considering
+  a stream finished. Loops are split into exact segments, including single-frame loops.
+  Lua FX are prepared at the actual sample rate, and a canceled preparation does not alter
+  the active variant. A VST3 with an incompatible sample rate rejects mix startup.
+  Sources are immutable during Play; clip changes require stop/play.
+  Global audio loop without mixing MIDI/Session yet; does not change individual clip loops.
 
-- **PR-04, tercer incremento:** resolución común headless de mute/solo/nivel/pan.
-  Prueba de audio cubre mute, múltiples solos, mute sobre solo, nivel, balance y
-  reordenación sin cambiar los destinatarios por TrackId. La UI usa esa resolución.
+- **PR-04, third increment:** shared headless mute/solo/level/pan resolution.
+  Audio test covers mute, multiple solos, mute over solo, level, balance, and
+  reordering without changing TrackId targets. The UI uses this resolution.
 
-- **PR-04, segundo incremento:** Play en contexto de audio mezcla los clips de
-  Arrangement en un stream. Suma por pista antes de FX y protección única en master.
-  Recursos preparados en worker; Stop o cambios durante preparación cancelan el arranque.
-  Ganancia de clip antes de FX; nivel/pan/rack direccionados por TrackId.
-  Prueba manual: dos WAV en pistas distintas desde el mismo beat, seleccionar audio,
-  colocar cursor al inicio y Play. Deben oírse ambos; el filtro de una pista deja
-  intacta la otra. El usuario confirmó reproducción de dos WAV. MIDI/Session siguen
-  separados; loop/seek se añaden en el cuarto incremento.
+- **PR-04, second increment:** Play in audio context mixes Arrangement clips into
+  one stream. Per-track summing before FX and single master protection.
+  Resources prepared on a worker; Stop or changes during preparation cancel startup.
+  Clip gain applied pre-FX; level/pan/rack addressed by TrackId.
+  Manual test: two WAVs on separate tracks starting on the same beat, select audio,
+  place cursor at the start, and press Play. Both must be heard; filtering one track leaves
+  the other intact. User confirmed playback of two WAVs. MIDI/Session remain
+  separate; loop/seek are added in the fourth increment.
 
-- **PR-04, primer incremento:** fuente de clip extraída de CPAL y usada por el
-  reproductor actual. Render por frames absolutos, recortes y buffers ya remuestreados;
-  pruebas sin dispositivo. El segundo incremento conecta estas fuentes a una salida compartida.
+- **PR-04, first increment:** clip source extracted from CPAL and used by the
+  current player. Rendering by absolute frames, trims, and already-resampled buffers;
+  deviceless tests. The second increment connects these sources to a shared output.
 
-- **Hay Filter (PR-03B):** paquete Lua v2 con SVF FunDSP nativo LP/HP/BP, frecuencia
-  logarítmica, Q, selector y curva de respuesta en Track FX. Controles, bypass y
-  duplicación por instancia; sin LFO/Drive/Mix. Los clips MIDI aplican los FX
-  de su propia pista durante reproducción/carga; al volver a notas en vivo, el
-  piano compartido recupera la ruta de su pista asignada. Prueba interactiva pendiente.
-  PR-04 prepara el FX a la frecuencia real del stream, incluida Auto. [Contrato y uso](LUA_AUDIO_COMPONENTS.md#incremento-pr-03b-hay-filter-y-kit-v2).
+- **Hay Filter (PR-03B):** Lua v2 package with native FunDSP LP/HP/BP SVF, logarithmic
+  frequency, Q, mode selector, and response curve in Track FX. Controls, bypass, and
+  duplication per instance; no LFO/Drive/Mix. MIDI clips apply the FX
+  of their own track during playback/loading; when returning to live notes, the
+  shared piano recovers the path of its assigned track. Interactive test pending.
+  PR-04 prepares the FX at the stream's actual sample rate, including Auto. [Contract and usage](LUA_AUDIO_COMPONENTS.md#incremento-pr-03b-hay-filter-y-kit-v2).
 
-- **Componentes de audio Lua** (PR-03): `[+]` inserta Hay Double Volume en Track FX.
-  El grafo estéreo de primitivas Volume se valida fuera de audio y procesa en el
-  rack FX existente; macro, comando `fx.parameter`, bypass, duplicación y recarga
-  explícita conservan instancias independientes. Pruebas headless de sonido y
-  recarga; el usuario confirmó funcionamiento y estilo en la aplicación, sin
-  registrar pasos ni mediciones de audición. El rack prepara el suavizado a la
-  frecuencia real de salida desde PR-04. Export offline y
-  persistencia global de UI siguen pendientes. [Uso](LUA_AUDIO_COMPONENTS.md).
+- **Lua audio components** (PR-03): `[+]` inserts Hay Double Volume in Track FX.
+  The stereo graph of Volume primitives is validated outside the audio thread and runs in the
+  existing FX rack; macro, `fx.parameter` command, bypass, duplication, and explicit
+  reload preserve independent instances. Headless audio and reload tests;
+  the user confirmed behavior and styling in the app without
+  logging audition steps or measurements. The rack prepares smoothing at the
+  actual output sample rate since PR-04. Offline export and
+  global UI persistence remain pending. [Usage](LUA_AUDIO_COMPONENTS.md).
 
-- **Lotes Lua de pistas** (PR-02): `track.script 'archivo.lua'` y
-  `track.template.two` desde comandos o `[+]` crean/configuran pistas en una
-  confirmación local. Snapshot con revisión, handles, niveles, panorama y cadenas
-  Hay Utility; validación estructural compartida con `TrackEdit` y Loro. Un fallo
-  de referencia, FX o revisión descarta el lote; clips, foco y MIDI Learn se
-  remapean por identidad. `ProjectDoc` se valida como candidato, todavía sin
-  conexión persistente de UI, mezcla/audio en el esquema, red ni undo/redo global.
-  [Uso y límites](LUA_TRACK_BATCHES.md).
+- **Lua track batches** (PR-02): `track.script 'file.lua'` and
+  `track.template.two` from commands or `[+]` create/configure tracks in a single
+  local commit. Snapshot with revision, handles, levels, panning, and Hay Utility
+  chains; structural validation shared with `TrackEdit` and Loro. A reference,
+  FX, or revision error discards the batch; clips, focus, and MIDI Learn are
+  remapped by identity. `ProjectDoc` is validated as a candidate, still without
+  persistent UI connection, mix/audio in the schema, networking, or global undo/redo.
+  [Usage and limits](LUA_TRACK_BATCHES.md).
 
-- Las asignaciones de iconos y comandos personalizados del Transporte y Piano Roll se
-  guardan en `~/.jaybu.profile` y se restauran al abrir el DAW.
+- Custom icon and command assignments for Transport and Piano Roll are
+  saved in `~/.jaybu.profile` and restored when opening the DAW.
 
-- **Paquetes Lua v1 en catálogo y formulario** (PR-01, commit 4):
-  `midi.tools.reload` publica la carga completa desde un worker; `midi.tool <id>`
-  abre parámetros, y con todos los valores ejecuta la herramienta. `[+]` y las
-  sugerencias usan la misma invocación. Una recarga fallida conserva el registro;
-  una válida invalida formularios anteriores, mientras los trabajos enviados
-  conservan su fuente. Sandbox y validación MIDI compartidos; cambios concurrentes
-  del clip, bloqueo o arrastre descartan el resultado. Acentuar y Subdividir se
-  distribuyen como paquetes; los alias anteriores siguen disponibles antes de la
-  primera recarga correcta. Sin dependencias añadidas. [Uso](LUA.md#herramientas-registradas).
+- **Lua v1 packages in catalog and form** (PR-01, commit 4):
+  `midi.tools.reload` publishes the full load from a worker; `midi.tool <id>`
+  opens parameters, and with all values runs the tool. `[+]` and
+  suggestions use the same invocation. A failed reload preserves the registry;
+  a valid one invalidates previous forms, while dispatched jobs
+  retain their source. Shared sandbox and MIDI validation; concurrent clip
+  changes, locking, or dragging discard the result. Accent and Subdivide are
+  shipped as packages; earlier aliases remain available before the
+  first successful reload. No dependencies added. [Usage](LUA.md#registered-tools).
 
-- **Fundamentales MIDI a acordes**: paquete Lua que añade terceras y quintas diatónicas
-  a las raíces seleccionadas según la escala activa del piano roll. Conserva instrumento,
-  expresión, inicio y duración; el host valida las notas y asigna sus IDs. Requiere
-  `:midi.tools.reload` y una selección explícita. [Uso](LUA.md#herramientas-registradas).
+- **MIDI roots to chords**: Lua package that adds diatonic thirds and fifths
+  to selected root notes according to the active Piano Roll scale. Preserves instrument,
+  expression, start, and duration; the host validates notes and assigns their IDs. Requires
+  `:midi.tools.reload` and an explicit selection. [Usage](LUA.md#registered-tools).
 
-- **Hay Acent**: presets Lua Pulso, Alternado, Creciente y Clic 4/4, ejecutables
-  sobre el clip MIDI con `midi.script`/Lua… sin recompilar. El clic transforma cuatro
-  notas existentes en una guía a negras; usa el instrumento de la pista, sin
-  metrónomo global. [Uso y límites](LUA.md#hay-acent).
+- **Hay Acent**: Lua presets Pulse, Alternating, Crescendo, and 4/4 Click, runnable
+  on the MIDI clip via `midi.script`/Lua… without recompiling. Click transforms four
+  existing notes into a quarter-note guide; uses the track's instrument, with no
+  global metronome. [Usage and limits](LUA.md#hay-acent).
 
-- Acción **Nota general…** desde `[+]`, `:note` o `:note.edit`. Abre el mismo apunte
-  multilínea para editarlo y guardarlo en los datos del usuario (`hay-daw/general-note.md`);
-  no queda atado a una pista o proyecto. Ctrl+Enter guarda y Esc cierra.
+- **General note…** action from `[+]`, `:note`, or `:note.edit`. Opens the same multiline
+  note to edit and save in user data (`hay-daw/general-note.md`);
+  not tied to a track or project. Ctrl+Enter saves and Esc closes.
 
-- Subdivisión MIDI desde el paquete recargable `hay.midi.subdivide`; el alias y los
-  gestos del piano roll conservan selección explícita, IDs, mute y selección de
-  fragmentos. Si no hay un paquete registrado, queda disponible la implementación
-  integrada anterior, incluida su vía inmediata para selecciones pequeñas.
+- MIDI subdivision from the reloadable `hay.midi.subdivide` package; the alias and
+  Piano Roll gestures preserve explicit selection, IDs, mute, and fragment
+  selection. If no package is registered, the previous built-in implementation
+  remains available, including its immediate path for small selections.
 
-- `f` en Normal amplía el panel con foco (piano roll, Arrangement, instrumento,
-  Track FX o explorador) y otra pulsación restaura el layout sin cambiar anchos ni
-  divisiones. Esc restaura el panel acoplado; F11, botón Ampliar y acción
-  `view.maximize` también funcionan sin Vim. En ventanas GPUI separadas se alterna
-  la maximización nativa. Sin ventanas nuevas ni copias del editor.
-- Configuración → Atajos ofrece Navegación Vim, con acción `vim.toggle` en `[+]`
-  y `:vim.toggle` / `:vim toggle`. Se persiste `VIM_ENABLED` en el perfil existente.
-  Al desactivar Vim se cancelan `dd` y el modo/comando pendiente; flechas, Delete,
-  ratón, atajos de herramientas, controlador MIDI y transporte siguen disponibles.
-  El indicador cambia a VIM OFF; se reactiva desde la UI sin necesitar `:`.
+- `f` in Normal mode expands the focused panel (Piano Roll, Arrangement, instrument,
+  Track FX, or Explorer) and pressing it again restores the layout without changing widths or
+  splits. Esc restores the docked panel; F11, the Maximize button, and the
+  `view.maximize` action also work without Vim. In detached GPUI windows, it toggles
+  native maximization. No new windows or editor copies.
+- Settings → Shortcuts offers Vim Navigation, with the `vim.toggle` action in `[+]`
+  and `:vim.toggle` / `:vim toggle`. `VIM_ENABLED` is persisted in the existing profile.
+  Disabling Vim cancels `dd` and any pending mode/command; arrow keys, Delete,
+  mouse, tool shortcuts, MIDI controller, and transport remain available.
+  The indicator switches to VIM OFF; it can be re-enabled from the UI without needing `:`.
 
-- Hay Spectrum insertable desde `[+]` o `:fx.spectrum`, con identidad por nodo y
-  múltiples inspectores en Track FX. Comparación antes/después de VST3, reordenamiento,
-  serie/paralelo, duplicación y bypass mediante el árbol existente. El mismo componente
-  del piano ofrece espectro, onda estéreo, espectrogramas log/lineal y peak/RMS.
-  RealFFT existente, sin dependencias nuevas. Análisis fuera de RT; captura solo con
-  Track FX visible. Posición/nombre/bypass se guardan con el proyecto; modo e historial
-  pertenecen a la sesión. Pendientes buses de grupo, audición de patrón de percusión,
-  cabeceras/mixer y modulación LFO. Ver [VISUAL_MODULATION.md](VISUAL_MODULATION.md).
+- Hay Spectrum insertable from `[+]` or `:fx.spectrum`, with per-node identity and
+  multiple inspectors in Track FX. Pre/post VST3 comparison, reordering,
+  serial/parallel, duplication, and bypass through the existing tree. The same component
+  from the piano offers spectrum, stereo waveform, log/linear spectrograms, and peak/RMS.
+  Existing RealFFT, no new dependencies. Off-RT analysis; captures only while
+  Track FX is visible. Position/name/bypass are saved with the project; mode and history
+  belong to the session. Group buses, drum pattern audition,
+  headers/mixer, and LFO modulation remain pending. See [VISUAL_MODULATION.md](VISUAL_MODULATION.md).
 
-- VST3 genérico: catálogo por metadatos de fábrica en proceso separado, clases de
-  instrumentos y efectos, entrada/salida estéreo, editor original y efectos en el
-  árbol existente (serie/paralelo, bypass, orden y eliminación). Cathar Restore de
-  Windows instalado mediante yabridge y procesando audio de diagnóstico. Acciones
-  `fx.vst3.load/editor`. Sin nuevas dependencias. Compilación y diagnóstico manual,
-  sin suite de tests; límites de export/estado/duplicación/grupos en [VST3.md](VST3.md).
+- Generic VST3: factory-metadata catalog in a separate process, instrument and effect
+  classes, stereo input/output, native editor, and effects inside the
+  existing tree (serial/parallel, bypass, order, and removal). Windows Cathar Restore
+  installed via yabridge and processing diagnostic audio. `fx.vst3.load/editor`
+  actions. No new dependencies. Compilation and manual diagnostics,
+  no test suite; export/state/duplication/group limits in [VST3.md](VST3.md).
 
-- Arrangement y piano roll alternan un fondo tenue por compás, con divisiones y
-  números más claros. Componente compartido, adaptado al tema y la firma de compás;
-  mantiene la alternancia al desplazar y hacer zoom, sin cambiar notas ni snap.
-- Las reglas musicales del Arrangement y piano roll añaden números al acercar: compás (`2`), pulso
-  (`2.3`) y ticks dentro del pulso (`2.3.480`, media negra en 4/4). Las líneas tienen
-  jerarquía de contraste y longitud, separación mínima y las mismas posiciones en
-  regla/rejilla; el scroll conserva su numeración absoluta. Comparten cálculo, estilos y
-  etiquetas; en piano roll las subdivisiones respetan la rejilla elegida. No modifica el snap.
-  Funciona acoplado y en ventana separada. Verificación completa con `scripts/check.sh`
-  correcta; revisión visual/interactiva pendiente.
+- Arrangement and Piano Roll alternate a subtle background shade per bar, with clearer
+  divisions and numbers. Shared component adapted to the theme and time signature;
+  maintains alternation while scrolling and zooming, without changing notes or snap.
+- Musical rulers in Arrangement and Piano Roll add numbers as you zoom in: bar (`2`), beat
+  (`2.3`), and ticks within the beat (`2.3.480`, an eighth note in 4/4). Lines have
+  contrast and length hierarchy, minimum spacing, and identical positions across
+  ruler/grid; scrolling preserves absolute numbering. Calculation, styling, and
+  labels are shared; in the Piano Roll, subdivisions respect the chosen grid. Does not modify snap.
+  Works docked and in a detached window. Full verification with `scripts/check.sh`
+  passes; visual/interactive review pending.
 
-- Daynight Studio: variante oscura de Daylight Studio, con paneles diferenciados,
-  texto claro y acentos mates. Disponible en Apariencia y mediante `THEME=daynight`;
-  conserva dimensiones, controles y contraste de selección del usuario.
+- Daynight Studio: dark variant of Daylight Studio, with distinct panels,
+  light text, and matte accents. Available in Appearance and via `THEME=daynight`;
+  preserves dimensions, controls, and the user's selection contrast.
 
-- Los 16 temas integrados usan acentos desaturados y superficies más neutras.
-  Obsidiana adopta grises de estudio inspirados en REAPER; Cyberpunk Studio conserva
-  su familia violeta/rosa. Notas con halo discreto y clips con bordes del tema, sin
-  coral fijo. Selección, avisos y tiradores siguen diferenciados. Los perfiles con
-  colores personalizados conservan prioridad; volver a elegir el tema aplica la paleta.
+- All 16 built-in themes use desaturated accents and more neutral surfaces.
+  Obsidian adopts REAPER-inspired studio grays; Cyberpunk Studio keeps
+  its violet/pink family. Notes have a subtle halo and clips use theme borders rather than
+  fixed coral. Selection, warnings, and handles remain distinct. Profiles with
+  custom colors keep priority; re-selecting the theme applies its palette.
 
-- `[+]` → Instrumentos carga Pianoteq VST3 mediante yabridge en background. Una instancia
-  por pista MIDI, fila en Track FX, MIDI en vivo y clips con scheduler existente, mezcla de
-  pista y salida principal estéreo. Comandos `instrument.vst3.load/remove`. El acceso
-  del escritorio usa el Wine del host desde gpui-dev. Carga/síntesis real comprobadas;
-  editor original VST3 abierto desde Track FX. Bitstream Vera instalada para corregir
-  textos ausentes bajo Wine; falta revisar el dibujo tras recargar el plugin.
-  Estado/presets, automatización Lua de parámetros internos y exportación VST3
-  pendientes. [Alcance](VST3.md).
+- `[+]` → Instruments loads Pianoteq VST3 via yabridge in the background. One instance
+  per MIDI track, row in Track FX, live MIDI and clips with the existing scheduler, track
+  mixing, and stereo main output. `instrument.vst3.load/remove` commands. Desktop access
+  uses the host's Wine from gpui-dev. Real loading/synthesis verified;
+  native VST3 editor opened from Track FX. Bitstream Vera installed to fix
+  missing text under Wine; redraw after reloading the plugin still needs review.
+  State/presets, Lua automation of internal parameters, and VST3 export
+  pending. [Scope](VST3.md).
 
-- M activa/desactiva el controlador también desde OFF. El icono asignado a teclado MIDI
-  muestra ON/OFF y fondo activo desde el mismo estado que el instrumento.
-- Shift + arrastrar dentro del cuerpo de clips de audio o MIDI desplaza su contenido
-  sin mover pista, inicio ni duración; reutiliza `trim_start`/`trim_len`, sin modificar
-  la fuente. Desplazamiento continuo, acotado a la fuente y respetando bloqueo. Si el
-  clip muestra toda la fuente hay que recortar antes un borde; el estado lo indica.
-  Cabecera y Ctrl-selección conservan sus gestos. Validación: compilación sin tests.
+- M toggles the controller on/off even from OFF. The icon assigned to the MIDI keyboard
+  shows ON/OFF and active background from the same state as the instrument.
+- Shift + drag inside the body of audio or MIDI clips slips their content
+  without moving track, start, or duration; reuses `trim_start`/`trim_len` without modifying
+  the source. Continuous slip, bounded to the source and respecting lock. If the
+  clip displays the full source, an edge must be trimmed first; the status bar indicates this.
+  Header and Ctrl-selection retain their gestures. Validation: compilation without tests.
 
-- Instrumento/FX: MIDI del ordenador activo tiene prioridad sobre atajos de árbol y
-  explorador; Espacio comparte Play/Stop en editor y ventana separada. Cambiar el foco
-  a FX no libera notas si el destino MIDI sigue siendo el mismo. La ventana separada
-  también drena MIDI físico. Formularios/menús y campos de texto conservan sus teclas.
-- Playhead visual interpolado entre publicaciones del audio, extrapolación máxima de
-  80 ms y reinicio inmediato en Stop, saltos y vueltas del loop. Cursor de edición
-  con convergencia breve; Play sigue usando la posición exacta elegida. Dibujo compartido
-  entre regla, Arrangement y piano roll. Validación: compilación; pendiente revisión
-  visual/interactiva por el usuario.
+- Instrument/FX: active computer MIDI keyboard takes priority over tree and
+  explorer shortcuts; Space shares Play/Stop in the editor and detached window. Moving focus
+  to FX does not release notes if the MIDI target remains the same. The detached window
+  also drains physical MIDI. Forms/menus and text fields retain their keys.
+- Visual playhead interpolated between audio publications, 80 ms maximum
+  extrapolation, and immediate reset on Stop, seeks, and loop wraps. Edit cursor
+  with brief convergence; Play still uses the exact chosen position. Shared rendering
+  across ruler, Arrangement, and Piano Roll. Validation: compilation; visual/interactive
+  review by the user pending.
 
-- Configuración → Audio: driver disponible, entrada/salida por ID CPAL, pareja física de
-  salida, canal mono de entrada, frecuencia y buffer admitidos, estimación por bloque,
-  tono de prueba y medidor. `:list device` lista interfaces; `:use device 2` selecciona
-  y guarda una salida (`:use device input 2` selecciona entrada). `:use device` abre el
-  panel y enfoca el selector. Borrador/Aplicar/Revertir; valores `AUDIO_*` persistidos en el perfil.
-  Select compartido de Kit con búsqueda y menú flotante (sin desplazar el panel),
-  Tab/Shift-Tab y navegación de opciones. Interfaces ocupadas o con error de consulta
-  permanecen visibles. Backend PipeWire nativo habilitado para compartir la interfaz
-  con Linux. Salidas hermanas seleccionables por nombre real (SSL Line Outputs
-  1/L + 2/R y Line Outputs 3 + 4), con canales locales por endpoint. Los perfiles ALSA
-  existentes se conservan y ofrecen cambio explícito a PipeWire desde Audio.
-  Verificado en SSL: stream silencioso de ocho segundos en 3/4 (765952 muestras)
-  mientras 1/L + 2/R seguía RUNNING en Linux; ambas salidas RUNNING simultáneamente,
-  sin errores durante el stream. No equivale a una comprobación auditiva.
-  Piano, sampler, percusión y clips comparten esta selección. Los archivos se remuestrean
-  con SoXR fuera de UI/RT cuando corresponde. La entrada sirve al medidor; grabación a
-  pistas y monitorización todavía pendientes. Comprobado mediante compilación; falta
-  comprobación auditiva con la interfaz física del usuario.
+- Settings → Audio: available driver, input/output by CPAL ID, physical output
+  pair, mono input channel, supported sample rate and buffer size, per-block estimate,
+  test tone, and meter. `:list device` lists interfaces; `:use device 2` selects
+  and saves an output (`:use device input 2` selects input). `:use device` opens the
+  panel and focuses the selector. Draft/Apply/Revert; `AUDIO_*` values persisted in the profile.
+  Shared Kit Select with search and floating menu (without shifting the panel),
+  Tab/Shift-Tab, and option navigation. Busy interfaces or those with query errors
+  remain visible. Native PipeWire backend enabled to share the interface
+  with Linux. Sibling outputs selectable by real name (SSL Line Outputs
+  1/L + 2/R and Line Outputs 3 + 4), with per-endpoint local channels. Existing ALSA
+  profiles are preserved and offer an explicit switch to PipeWire from Audio settings.
+  Verified on SSL: eight-second silent stream on 3/4 (765952 samples)
+  while 1/L + 2/R remained RUNNING on Linux; both outputs RUNNING simultaneously,
+  with no errors during the stream. Does not equate to an auditory check.
+  Piano, sampler, drums, and clips share this selection. Files are resampled
+  with SoXR off-UI/RT when needed. Input feeds the meter; recording to
+  tracks and monitoring still pending. Verified by compilation; auditory
+  check with the user's physical interface still pending.
 
-- Modo `:` con sugerencias visibles del catálogo y alias. `↑/↓` eligen, Tab completa,
-  Enter ejecuta el texto o la selección explícita, Esc cancela y clic completa. Los
-  comandos que requieren parámetros abren el formulario existente. Funciona en la
-  ventana principal y en el piano roll separado. Validación: compilación.
+- `:` mode with visible catalog suggestions and aliases. `↑/↓` select, Tab completes,
+  Enter executes the text or explicit selection, Esc cancels, and click completes.
+  Commands requiring parameters open the existing form. Works in the
+  main window and in the detached Piano Roll. Validation: compilation.
 
-- Lua 5.4 mediante `mlua` para transformar notas del clip MIDI activo fuera de la UI y
-  del hilo de audio. El formulario `[+]` acepta un archivo Lua; `:midi.script` hace lo
-  mismo, y **Lua · acentuar notas** / `:midi.script.accent` / acción de catálogo **Lua · acentuar notas** prueban un
-  ejemplo integrado; el botón **Lua…** abre un archivo propio. El resultado se valida como patrón completo y se descarta si el
-  clip cambia. Solo edita notas existentes; no hay todavía API de displays ni undo de
-  proyecto. [Contrato y límites](LUA.md). Validación: compilación.
+- Lua 5.4 via `mlua` to transform notes in the active MIDI clip off the UI and
+  audio threads. The `[+]` form accepts a Lua file; `:midi.script` does the
+  same, and **Lua · accent notes** / `:midi.script.accent` / catalog action **Lua · accent notes** test a
+  built-in example; the **Lua…** button opens a custom file. The result is validated as a full pattern and discarded if the
+  clip changes. Only edits existing notes; no display API or project undo
+  yet. [Contract and limits](LUA.md). Validation: compilation.
 
-- Documento Loro headless para nombre, IDs, orden, grupos, instrumento, mute, solo, FX y MIDI de
-  pistas. Reconcilia cambios sin recrear el orden CRDT, exporta/importa snapshots y
-  actualizaciones, y guarda/carga archivos binarios con reemplazo atómico. Valida el
-  esquema y la jerarquía al importar. Las cadenas FX conservan nodos, parámetros,
-  bypass y contenedores anidados. Los clips MIDI guardan posición, recorte, propiedades
-  y notas con IDs originales; se reconstruyen con el índice de carril actual.
-  Tiempo y mezcla por pista se guardan como campos opcionales e independientes;
-  dos copias pueden fusionar cambios en controles distintos. La metadata de clips
-  WAV conserva ID, pista, ruta de origen y edición sin incluir muestras.
-  Abrir/Guardar local prepara audio en worker y restaura Hay Piano, mezcla, Utility
-  y la sesión Drums Latex.
-  Atajos Ctrl+O/Ctrl+S/Ctrl+Shift+S y acciones `project.open/save/save_as`.
-  Dirty y confirmación antes de abrir/cerrar; los estados aún no soportados se rechazan
-  al guardar (Sampler/VST3/FX de host, MIDI Learn/Utility de salida modificados).
-  Loro guarda los marcadores del Arrangement y los límites del loop. El zoom,
-  el cursor y la activación del loop pertenecen a cada ventana.
-  Pruebas: `ui::project::tests`.
+- Headless Loro document for track name, IDs, order, groups, instrument, mute, solo, FX, and
+  MIDI. Reconciles changes without recreating CRDT order, exports/imports snapshots and
+  updates, and saves/loads binary files with atomic replacement. Validates the
+  schema and hierarchy on import. FX chains preserve nodes, parameters,
+  bypass, and nested containers. MIDI clips store position, trim, properties,
+  and notes with original IDs; they are rebuilt using the current lane index.
+  Timing and per-track mix are stored as optional independent fields;
+  two copies can merge changes on different controls. WAV clip metadata
+  preserves ID, track, source path, and edits without embedding samples.
+  Local Open/Save prepares audio on a worker and restores Hay Piano, mix, Utility,
+  and the Drums Latex session.
+  Ctrl+O/Ctrl+S/Ctrl+Shift+S shortcuts and `project.open/save/save_as` actions.
+  Dirty flag and confirmation before opening/closing; unsupported states are rejected
+  on save (Sampler/VST3/host FX, modified MIDI Learn/output Utility).
+  Loro saves Arrangement markers and loop bounds. Zoom,
+  cursor, and loop toggle belong to each window.
+  Tests: `ui::project::tests`.
 
-- **Colectar audio:** `[+]` → **Colectar audio en carpeta…** o
-  `:audio.collect '/ruta/carpeta-nueva'` copia las fuentes utilizadas a `Audio/`
-  y escribe `session.loro` con rutas relativas. Una fuente compartida se copia
-  una vez; si falta un archivo, la carpeta de destino no aparece. Los originales
-  no se mueven. Aún no abre la sesión completa ni guarda estado de instrumentos.
+- **Collect audio:** `[+]` → **Collect audio into folder…** or
+  `:audio.collect '/path/new-folder'` copies used sources into `Audio/`
+  and writes `session.loro` with relative paths. A shared source is copied
+  once; if a file is missing, the destination folder is not created. Originals
+  are not moved. Does not yet open the full session or save instrument state.
 
-- Piano roll: controles de la barra registrados en catálogo y comandos, formularios de
-  parámetros musicales y transformaciones Lua (Q/H/Subdividir/Gate/Swing/Velocity/Random/Clamp).
-  Selector real de clip, longitud no destructiva, canal MIDI 1–16, escala/tónica, duración,
-  copy/cut/paste múltiple, Paint por arrastre, color picker, Follow y repetición por frames.
-  Pointer (V) selecciona/mueve con clic; doble clic en vacío crea con duración de rejilla,
-  y sobre una nota la elimina. Región selecciona, Delete/Backspace borra la selección,
-  y Borrar región elimina al soltar (Esc cancela). Ctrl+A selecciona todas;
-  Ctrl+Shift+A despeja. Acciones registradas y suavizado visual breve de mover/recortar
-  y del ajuste final al grid, sin cambiar el resultado musical. Validado por compilación;
-  pendiente valorar la sensación con ratón/touchpad en la app.
-  Notas con borde de 0,7 px y sombra tenue. Empuje Lua al mover una nota o alargar su
-  borde derecho: recorta vecinas del mismo tono, desde el lado del contacto; funciona
-  al mover a izquierda/derecha. Mantiene un tick mínimo y detiene el avance al alcanzarlo.
-  Retroceder restaura mientras dura el gesto; al soltar se confirma; Esc cancela todo.
-  VM reutilizada por gesto, sin pasar controles ni ejecutar Lua durante paint/audio.
-  Validación: compilación; interacción visual pendiente de probar en la app.
-  Botones, teclado e iconos comparten operaciones. Las preferencias sobreviven cambios de
-  clip durante la sesión; Edited compara con el estado al abrir. Velocity y los carriles CC/bend/presión editan datos reales; estos últimos tienen puntos
-  independientes, scheduler, importación SMF, Loro y API Lua. Release velocity, probabilidad
-  y pan por nota tienen carril, acción Lua y persistencia. Probabilidad se evalúa por vuelta;
-  sfizz recibe release velocity y FluidSynth aplica pan por voz. Los otros backends
-  conservan esas expresiones sin aplicar las que no soportan.
-  También siguen pendientes undo y guardado completo de sesión. Inventario y validación:
+- Piano Roll: toolbar controls registered in catalog and commands, musical parameter
+  forms, and Lua transformations (Q/H/Subdivide/Gate/Swing/Velocity/Random/Clamp).
+  Real clip selector, non-destructive length, MIDI channel 1–16, scale/root, duration,
+  multi-note copy/cut/paste, drag Paint, color picker, Follow, and frame-accurate repeat.
+  Pointer (V) selects/moves with click; double-clicking empty space creates a note with grid duration,
+  and on a note deletes it. Region selects, Delete/Backspace deletes selection,
+  and Erase region deletes on release (Esc cancels). Ctrl+A selects all;
+  Ctrl+Shift+A clears. Registered actions and brief visual smoothing for moving/trimming
+  and final grid snap without changing the musical result. Validated by compilation;
+  mouse/touchpad feel in the app still pending evaluation.
+  Notes with 0.7 px border and subtle shadow. Lua push when moving a note or extending its
+  right edge: trims neighboring notes of the same pitch from the contact side; works
+  when moving left or right. Keeps a minimum of one tick and stops advancing when reached.
+  Moving back restores during the gesture; releasing commits; Esc cancels everything.
+  VM reused per gesture without passing controls or running Lua during paint/audio.
+  Validation: compilation; visual interaction still pending testing in the app.
+  Buttons, keyboard, and icons share operations. Preferences survive clip changes
+  during the session; Edited compares against the state on open. Velocity and CC/bend/pressure lanes edit real data; the latter have independent
+  points, scheduler, SMF import, Loro, and Lua API. Release velocity, probability,
+  and per-note pan have lanes, Lua actions, and persistence. Probability is evaluated per loop pass;
+  sfizz receives release velocity and FluidSynth applies per-voice pan. Other backends
+  preserve those expressions without applying the ones they do not support.
+  Undo and full session saving also remain pending. Inventory and validation:
   [PIANO_ROLL_ACTIONS.md](PIANO_ROLL_ACTIONS.md).
 
-- Analizador RealFFT reutilizable para gráficas de efectos: el filtro del piano muestra
-  un panel `<` `>` que alterna espectro de salida y visualizador de forma de onda.
-  Espectro incluye guía de corte; la FFT corre en la UI con buffers
-  preparados; el callback solo entrega muestras mediante una cola acotada.
+- Reusable RealFFT analyzer for effect graphs: the piano filter displays
+  a `<` `>` panel switching between output spectrum and waveform visualizer.
+  Spectrum includes a cutoff guide; FFT runs on the UI thread with prepared
+  buffers; the callback only delivers samples through a bounded queue.
 
-- Piano reorganizado con la línea visual de Hay Sampler: cabecera/fuente compactas,
-  bloques de perillas, bancos y créditos desplegables y teclado de 135 px. Arrastre/rueda,
-  Shift para precisión, doble clic para reset y MIDI Learn conservado. Filtro estéreo real
-  LP/HP/BP con corte logarítmico 20 Hz–20 kHz y resonancia Q 0,5–10, también en exportación.
-  Descubrimiento de bancos y preparación del motor bajo demanda en un worker; sin cargar
-  SoundFonts al arrancar. Stop/NoteOff cancelan solicitudes pendientes y un cambio de banco
-  descarta preparaciones antiguas. Sin dependencias nuevas. Verificación completa con
-  `scripts/check.sh`: formato, 104 tests y compilación; incluye filtro en exportación.
-  Interacción visual/auditiva pendiente de sesión gráfica.
+- Piano redesigned along the visual lines of Hay Sampler: compact header/source,
+  knob blocks, collapsible banks and credits, and 135 px keyboard. Drag/scroll wheel,
+  Shift for precision, double-click to reset, and preserved MIDI Learn. Real stereo
+  LP/HP/BP filter with 20 Hz–20 kHz logarithmic cutoff and 0.5–10 Q resonance, also in export.
+  On-demand bank discovery and engine preparation on a worker; no loading
+  SoundFonts on startup. Stop/NoteOff cancel pending requests and a bank change
+  discards stale preparations. No new dependencies. Full verification with
+  `scripts/check.sh`: formatting, 104 tests, and build; includes filter in export.
+  Visual/auditory interaction pending graphical session.
 
-- Piano y Hay Sampler aparecen como fila de instrumento en Track FX. Insertarlos
-  conserva Arrangement y abre el editor inferior; la vista central Instrument ya
-  no forma parte de la navegación.
+- Piano and Hay Sampler appear as an instrument row in Track FX. Inserting them
+  keeps Arrangement visible and opens the bottom editor; the central Instrument view is
+  no longer part of navigation.
 
-- Acción **Insertar sampler** en `[+]`, menú de pistas y `:sa`: crea una pista con
-  una instancia nueva de Hay Sampler. Asignable a la barra.
+- **Insert sampler** action in `[+]`, track menu, and `:sa`: creates a track with
+  a new Hay Sampler instance. Assignable to the toolbar.
 
-- Hay Sampler basado en sfizz, accesible desde el [+] actual y `:sampler`. Panel compacto
-  inspirado en Simpler con waveform, región/loop, Classic/1-Shot, nota raíz/afinación,
-  polifonía, filtro LP12, ADSR y salida. Reutiliza botones, perillas y teclado de Hay.
-  Carga por selector, drop externo o archivo seleccionado en biblioteca; prepara en background.
-  Parámetros continuos por CC de alta resolución; cambios estructurales reemplazan el motor
-  al terminar y cortan notas. Piano roll, controlador MIDI y exportación usan sfizz en la
-  pista asignada. Scheduler y reproductor compartidos con el piano; no se añade otro reloj.
-  Varias instancias en Arrangement, sin Warp/Slice/LFO/MPE ni persistencia.
-  sfizz 1.2.3 compilado localmente; no se ejecutaron tests ni una sesión gráfica/auditiva.
-  [Uso, arquitectura y construcción](SAMPLER.md).
+- Hay Sampler powered by sfizz, accessible from the current `[+]` and `:sampler`. Compact panel
+  inspired by Simpler with waveform, region/loop, Classic/1-Shot, root note/tuning,
+  polyphony, LP12 filter, ADSR, and output. Reuses Hay buttons, knobs, and keyboard.
+  Loads via picker, external drop, or selected file in library; prepares in background.
+  Continuous parameters via high-resolution CC; structural changes replace the engine
+  when ready and cut notes. Piano Roll, MIDI controller, and export use sfizz on the
+  assigned track. Scheduler and player shared with the piano; no second clock added.
+  Multiple instances in Arrangement, without Warp/Slice/LFO/MPE or persistence.
+  sfizz 1.2.3 built locally; neither tests nor a graphical/auditory session were run.
+  [Usage, architecture, and build](SAMPLER.md).
 
-- Track FX Tree junto al Arrangement, con el mismo TreeView extraído del explorador de archivos.
-  [+] / A / :add conservan el catálogo general; FX añade un panel contextual, sin sustituir Add.
-  Hay Utility se inserta en la pista/contenedor indicado. Serie/paralelo admiten anidamiento;
-  selección, plegado y scroll por pista; bypass independiente, nombre, duplicar, quitar y drag/drop
-  con rechazo de ciclos. Enter/doble clic: parámetros; B: bypass; F2: nombre; Ctrl+D: duplicar;
-  Delete: quitar; A: Add; Espacio: transporte. Menú y formulario son los componentes existentes.
-  `fx.show/add/serial/parallel/rename/parameters/duplicate/bypass/remove` están en catálogo/comandos.
-  IDs estables; al duplicar nodos o pistas se generan identidades nuevas. Editar nombre/bypass
-  no reconstruye filas; el árbol está cacheado y virtualizado. Su panel se puede reducir a cero.
-  Utility procesa en audio/piano y exportación, mediante compilación lineal de serie/paralelo
-  fuera del callback y publicación atómica suavizada. Un grupo compone su ganancia con sus hijos.
-  Paralelo suma sin normalizar; vacío/bypass pasa la entrada. No añade EQ/Reverb ni efectos VST3,
-  buses generales, mezcla multipista live, FX de Session ni persistencia/undo del proyecto.
-  Validación: compilación; sin ejecutar tests ni validar interacción/audio en una sesión gráfica.
+- Track FX Tree next to Arrangement, using the same TreeView extracted from the file explorer.
+  `[+]` / A / `:add` keep the general catalog; FX adds a contextual panel without replacing Add.
+  Hay Utility is inserted into the indicated track/container. Serial/parallel support nesting;
+  per-track selection, folding, and scrolling; independent bypass, rename, duplicate, remove, and drag/drop
+  with cycle rejection. Enter/double-click: parameters; B: bypass; F2: rename; Ctrl+D: duplicate;
+  Delete: remove; A: Add; Space: transport. Menu and form are the existing components.
+  `fx.show/add/serial/parallel/rename/parameters/duplicate/bypass/remove` are in the catalog/commands.
+  Stable IDs; duplicating nodes or tracks generates new identities. Editing name/bypass
+  does not rebuild rows; the tree is cached and virtualized. Its panel can be collapsed to zero width.
+  Utility processes in audio/piano and export via linear serial/parallel compilation
+  outside the callback and smoothed atomic publication. A group composes its gain with its children.
+  Parallel sums without normalization; empty/bypass passes input through. Does not add EQ/Reverb or VST3 effects,
+  general buses, live multitrack mixing, Session FX, or project persistence/undo.
+  Validation: compilation; no tests run and no UI/audio validation in a graphical session.
 
-- Espacio inicia/detiene el transporte desde Arrangement, piano roll, explorador e instrumento,
-  también en ventanas separadas y en modo Insert. Reutiliza Play/Stop existentes; Session conserva
-  la audición del patrón. Mantener la tecla pulsada no alterna repetidamente. Campos de texto,
-  comandos y diálogos conservan sus controles. Esc libera notas en el instrumento.
-  Validación de este ajuste: compilación, sin ejecutar tests ni comprobación interactiva.
+- Space starts/stops the transport from Arrangement, Piano Roll, Explorer, and Instrument,
+  including detached windows and Insert mode. Reuses existing Play/Stop; Session preserves
+  pattern auditioning. Holding the key down does not repeatedly toggle. Text fields,
+  commands, and dialogs retain their controls. Esc releases notes in the instrument.
+  Validation for this change: compilation, without running tests or interactive checks.
 
-- GPUI Kit 0.9.0 integrado como biblioteca de UI, con runtime/plataformas 0.3.11 alineados.
-  Primer uso: formulario de parámetros de acciones (exportar, importar por ruta, nombre/altura
-  de pista y ganancia Utility). Campos de texto con selección, IME, copiar/cortar/pegar y
-  undo/redo del campo; cantidades con botones y ↑/↓ según unidad/incremento del contrato;
-  booleanos con casillas y botones OK/Cancelar de Kit. Tab/Shift+Tab recorren el diálogo,
-  Enter desde un editor o Ctrl+Enter confirman, Esc cancela y devuelve el foco. Los errores
-  conservan el borrador. El formulario aparece en la ventana que lo abrió, incluido el piano
-  roll separado. Colores y contraste proceden del perfil Hay; el motor de audio no cambia.
-  Este historial de texto no implementa undo/redo del proyecto. Validación: compilación,
-  sin ejecutar tests ni comprobación interactiva de la UI.
+- GPUI Kit 0.9.0 integrated as UI library, with aligned 0.3.11 runtime/platforms.
+  First use: action parameter form (export, import by path, track name/height,
+  and Utility gain). Text fields with selection, IME, copy/cut/paste, and
+  per-field undo/redo; quantities with buttons and ↑/↓ according to the contract's unit/step;
+  booleans with checkboxes and Kit OK/Cancel buttons. Tab/Shift+Tab traverse the dialog,
+  Enter from an editor or Ctrl+Enter confirms, Esc cancels and returns focus. Errors
+  keep the draft. The form appears in the window that opened it, including the detached
+  Piano Roll. Colors and contrast come from the Hay profile; the audio engine is unchanged.
+  This text history does not implement project undo/redo. Validation: compilation,
+  without running tests or interactive UI checks.
 
-- Explorador de bibliotecas en el borde izquierdo de Arrangement, Drums Latex y Mixer.
-  El separador permite ajustar el ancho hasta ocultarlo. `e` en modo Normal abre
-  y cierra el Explorador en la vista actual. Con el foco en el árbol, Esc también
-  lo cierra. En el piano roll, Borrar queda disponible con Shift+E. Árbol con sangría y guías, carpetas primero, iconos
-  audio/MIDI y selección con el contraste del perfil. Flechas/j/k/h/l navegan el árbol.
-  «Añadir biblioteca» permite elegir carpetas; sus accesos sobreviven al reinicio en
-  `~/.config/hay-daw/libraries` (o la carpeta de configuración del sistema). «Quitar» olvida
-  el acceso sin borrar archivos. Bibliotecas desconectadas se conservan y muestran error.
-  «Recargar» consulta cambios externos; todavía no hay vigilancia automática del disco.
-  El botón ▶ preescucha archivos de audio con volumen independiente. **Auto** preescucha
-  al seleccionar una muestra con las flechas o el ratón. Al cerrar el Explorador se detiene la audición.
-  Doble clic/Enter insertan audio o MIDI en la pista activa y el cursor del Arrangement.
-  `explorer.toggle`, `explorer.insert` y `file.import` están en catálogo e iconos; esta última
-  recoge una ruta con el formulario declarativo. La importación conserva TrackId al reordenar.
-  Modelo headless, entidad GPUI cacheada, lista virtual y E/S en background, incluido MIDI.
-  Sin nuevas dependencias. Validación de este incremento: compilación, sin ejecutar tests.
+- Library Explorer on the left edge of Arrangement, Drums Latex, and Mixer.
+  The splitter adjusts width down to hidden. `e` in Normal mode toggles
+  the Explorer in the current view. With focus in the tree, Esc also
+  closes it. In the Piano Roll, Erase remains available on Shift+E. Tree with indentation and guides, folders first, audio/MIDI
+  icons, and selection using profile contrast. Arrows/j/k/h/l navigate the tree.
+  "Add library" lets you pick folders; entries survive restart in
+  `~/.config/hay-daw/libraries` (or the system config directory). "Remove" forgets
+  the shortcut without deleting files. Disconnected libraries are retained and show an error.
+  "Reload" checks external changes; automatic filesystem watching is not yet implemented.
+  The ▶ button previews audio files with independent volume. **Auto** previews
+  when selecting a sample with arrows or mouse. Closing the Explorer stops auditioning.
+  Double-click/Enter inserts audio or MIDI onto the active track at the Arrangement cursor.
+  `explorer.toggle`, `explorer.insert`, and `file.import` are in catalog and icons; the latter
+  takes a path via the declarative form. Import preserves TrackId across reordering.
+  Headless model, cached GPUI entity, virtual list, and background I/O, including MIDI.
+  No new dependencies. Validation for this increment: compilation, without running tests.
 
-- Grupos plegables con ▸/▾ en su cabecera y «Plegar/Desplegar grupo» en el menú contextual.
-  Al plegar queda una única fila de grupo con su contador; sus hijos, clips y audio se conservan.
-  Al entrar en un grupo, las pistas pasan a altura compacta (40 px), también al insertar
-  una pista nueva dentro de él. Después se pueden ampliar manualmente; duplicar conserva
-  la altura elegida en el original.
-  Las cabeceras de los hijos tienen 12 px adicionales de sangría para marcar la jerarquía.
-  Flechas/j/k y Shift+clic recorren únicamente las filas visibles. El menú de pistas ofrece
-  altura Compacta (40 px), Predeterminada (perfil), Amplia (120 px) y Personalizada (32–240 px)
-  para toda la selección. La personalizada reutiliza el formulario de acciones. Las filas
-  compactas conservan nombre, mute, solo y + según la configuración de controles; las mayores
-  recuperan el resto. Cabeceras, waveforms, MIDI, recorte y drag/drop comparten geometría variable.
-  Comandos: `:track.fold`, `:track.height 40`, `:track.height.compact/default/tall`; también catálogo
-  e iconos. Estado visual de sesión, sin alterar audio ni exportaciones; no se guarda al reiniciar.
+- Collapsible groups with ▸/▾ in their header and "Fold/Unfold group" in the context menu.
+  When folded, a single group row remains with its counter; its children, clips, and audio are preserved.
+  When entering a group, tracks switch to compact height (40 px), including when inserting
+  a new track inside it. They can be manually expanded afterward; duplicating preserves
+  the height chosen on the original.
+  Child headers have 12 px of extra indentation to show hierarchy.
+  Arrows/j/k and Shift+click traverse only visible rows. The track menu offers
+  Compact (40 px), Default (profile), Tall (120 px), and Custom (32–240 px) height
+  for the whole selection. Custom reuses the action form. Compact
+  rows retain name, mute, solo, and + according to control settings; taller rows
+  restore the rest. Headers, waveforms, MIDI, trimming, and drag/drop share variable geometry.
+  Commands: `:track.fold`, `:track.height 40`, `:track.height.compact/default/tall`; also catalog
+  and icons. Visual session state without altering audio or exports; not saved across restarts.
 
-- Selección con mayor contraste, separada del hover: cabeceras y carriles de todas las
-  pistas seleccionadas, clips, filas de menús, buscador y selectores compartidos. En
-  Configuración → Apariencia, «Contraste de selección» ofrece Suave/Medio/Alto y una vista
-  comparativa. Se guarda automáticamente como `SELECTION_CONTRAST` en `~/.jaybu.profile`;
-  por defecto `0.18`, rango `0.0–0.4`. Los fondos se adaptan al texto del tema para funcionar
-  tanto en temas claros como oscuros; los temas existentes conservan la intensidad elegida,
-  mientras que Ableton Live Dark aplica `0.22` de su preset.
+- Higher-contrast selection, separated from hover: headers and lanes of all
+  selected tracks, clips, menu rows, finder, and shared selectors. In
+  Settings → Appearance, "Selection contrast" offers Soft/Medium/High and a
+  comparison preview. Saved automatically as `SELECTION_CONTRAST` in `~/.jaybu.profile`;
+  default `0.18`, range `0.0–0.4`. Backgrounds adapt to the theme's text color to work
+  on both light and dark themes; existing themes preserve the chosen intensity,
+  while Ableton Live Dark applies `0.22` from its preset.
 
-- Pistas dinámicas: insertar, eliminar con sus clips, duplicar selección/clips, renombrar,
-  color, mute/solo y grupos básicos de un nivel. Ctrl+clic selecciona varias cabeceras;
-  Shift+clic selecciona un rango. El menú derecho usa las mismas filas planas y selector de
-  color que los clips. En Arrangement, Delete o dos pulsaciones de `d` en modo Normal eliminan
-  las pistas seleccionadas (incluidos hijos/clips de grupos); Esc u otra tecla cancela `d`.
-  Arrastrar una cabecera separa visualmente la pista y sus clips del grid; flotan con el
-  puntero mientras las demás filas muestran el nuevo orden y el hueco de destino.
-  El orden musical se cambia al soltar. Las hijas se reordenan entre hermanas y los grupos
-  se mueven con sus hijos.
-  Mantener pulsada la tecla no dispara eliminaciones sucesivas. Los campos y overlays conservan
-  su entrada de texto. Las acciones también se encuentran en el catálogo.
-  Las acciones `track.insert/delete/duplicate/group/ungroup/rename/mute/solo`
-  están en catálogo, comandos y selector de iconos. Renombrar usa el formulario de parámetros.
-  Agrupar mueve las pistas juntas; desagrupar conserva los hijos. Eliminar un grupo elimina
-  también sus hijos/clips; duplicarlo copia la estructura con IDs nuevos. La única instancia
-  de piano conserva su asignación original: duplicar clips no crea un segundo instrumento.
-  Un Arrangement sin pistas muestra fondo oscuro y un + central que abre el mismo buscador
-  de `:add`/A. Desde allí se puede insertar una pista vacía o elegir el piano para crearla.
-- Grupos como pistas contenedoras de audio/MIDI, sin clips ni grabación propios. El título
-  muestra `[activas/total]` según mute. Mute/solo del grupo y nivel se heredan por los hijos;
-  el balance suma el desplazamiento del grupo al de cada hijo y limita a L/R. También se
-  aplica al snapshot de exportación; seleccionar un grupo exporta sus hijos (stems por hijo).
-  Son controles jerárquicos básicos, no un bus de mezcla en vivo. `Track.chain` usa ahora el árbol FX recursivo descrito arriba.
-  Los grupos de pistas siguen limitados a un nivel; no hay efectos VST3 de grupo ni bus DSP general. El proyecto sigue
-  sin guardado/undo. En este incremento se valida únicamente compilación, sin ejecutar tests.
+- Dynamic tracks: insert, delete with their clips, duplicate selection/clips, rename,
+  color, mute/solo, and basic single-level groups. Ctrl+click selects multiple headers;
+  Shift+click selects a range. The right-click menu uses the same flat rows and color
+  picker as clips. In Arrangement, Delete or pressing `d` twice in Normal mode deletes
+  selected tracks (including group children/clips); Esc or another key cancels `d`.
+  Dragging a header visually detaches the track and its clips from the grid; they float with the
+  pointer while the other rows show the new order and drop gap.
+  Musical order changes on drop. Children reorder among siblings and groups
+  move with their children.
+  Holding the key down does not trigger repeated deletions. Input fields and overlays retain
+  their text input. Actions are also available in the catalog.
+  `track.insert/delete/duplicate/group/ungroup/rename/mute/solo`
+  are in the catalog, commands, and icon picker. Rename uses the parameter form.
+  Grouping moves tracks together; ungrouping preserves children. Deleting a group also deletes
+  its children/clips; duplicating copies the structure with new IDs. The single piano
+  instance keeps its original assignment: duplicating clips does not create a second instrument.
+  An Arrangement with no tracks displays a dark background and a central + that opens the same
+  `:add`/A finder. From there you can insert an empty track or pick the piano to create one.
+- Groups as container tracks for audio/MIDI, with no clips or recording of their own. The title
+  shows `[active/total]` based on mute. Group mute/solo and level are inherited by children;
+  balance adds the group's offset to each child and clamps to L/R. Also
+  applied to the export snapshot; selecting a group exports its children (per-child stems).
+  These are basic hierarchical controls, not a live mixing bus. `Track.chain` now uses the recursive FX tree described above.
+  Track groups remain limited to one level; there are no group VST3 effects or general DSP bus. The project still
+  lacks save/undo. This increment was validated by compilation only, without running tests.
 
-- Acciones con parámetros declarativos: texto, booleanos y cantidades con unidad/límites.
-  «Exportar audio» desde catálogo o icono abre un formulario flotante con nombre/formato,
-  carpeta, pistas, inicio/duración en beats, cola en segundos, frecuencia en Hz, mono y
-  archivos individuales. Parte de los valores guardados; profundidad, calidad MP3 y Utility
-  mantienen las preferencias. «Utility · ajustar ganancia» reutiliza el formulario en ×.
-  Tab recorre los controles, ↑/↓ ajustan cantidades, Espacio alterna bool, Enter en un editor
-  o Ctrl+Enter/OK ejecutan y Esc cancela. Los errores conservan el borrador; confirmar no
-  modifica preferencias. Los comandos manuales mantienen su ejecución directa.
+- Actions with declarative parameters: text, booleans, and quantities with unit/bounds.
+  "Export audio" from catalog or icon opens a floating form with name/format,
+  folder, tracks, start/duration in beats, tail in seconds, sample rate in Hz, mono, and
+  individual files. Starts from saved defaults; bit depth, MP3 quality, and Utility
+  keep preferences. "Utility · adjust gain" reuses the form in ×.
+  Tab moves through controls, ↑/↓ adjust quantities, Space toggles bool, Enter in an editor
+  or Ctrl+Enter/OK executes, and Esc cancels. Errors keep the draft; confirming does not
+  modify preferences. Manual commands retain direct execution.
 
-- Configuración organizada por categorías laterales: Apariencia, Pistas, Exportación y Atajos.
-  Exportación permite guardar nombre/carpeta, varios formatos, master o archivos por pista,
-  frecuencia, profundidad PCM, MP3 CBR/VBR, canales, Utility, pistas y rango/cola.
-  El borrador se valida antes de guardar en `EXPORT_DEFAULTS` del perfil personal; reiniciar
-  o `:reload` recupera los valores. «Exportar audio» y `:export` los usan; los argumentos
-  explícitos del comando prevalecen. En el selector de iconos, ahora un botón SVG «+»,
-  «Exportar audio» y «Configurar exportación» aparecen al principio.
+- Settings organized by sidebar categories: Appearance, Tracks, Export, and Shortcuts.
+  Export lets you save name/folder, multiple formats, master or per-track files,
+  sample rate, PCM bit depth, MP3 CBR/VBR, channels, Utility, tracks, and range/tail.
+  The draft is validated before saving to `EXPORT_DEFAULTS` in the personal profile; restarting
+  or `:reload` restores values. "Export audio" and `:export` use them; explicit
+  command arguments take precedence. In the icon picker, now an SVG "+" button,
+  "Export audio" and "Configure export" appear at the top.
 
-- Regla de tiempo fija al pie del Arrangement, alineada con el grid: minutos/segundos,
-  subdivisiones adaptadas al zoom y fracciones de segundo al acercarse. Comparte cursor,
-  playhead, desplazamiento y zoom con la regla musical; clic coloca el cursor de edición.
-  La conversión usa el BPM actual del Arrangement, editable desde el transporte o `:tempo`.
-  El compás editable (`:meter`, por ejemplo `:meter 6/8`) gobierna las líneas y etiquetas
-  de compás, la vista de piano y el redondeo de clips MIDI importados o capturados.
-  Las posiciones internas siguen en negras a PPQ=960. Cambiar BPM detiene la audición
-  activa para preparar los reproductores con el nuevo tempo; no hay mapa de tempo.
-  El patrón de 16 pasos de Session conserva su duración independiente.
+- Fixed time ruler at the bottom of the Arrangement, aligned with the grid: minutes/seconds,
+  zoom-adaptive subdivisions, and fractions of a second when zoomed in. Shares cursor,
+  playhead, scroll, and zoom with the musical ruler; clicking places the edit cursor.
+  Conversion uses the Arrangement's current BPM, editable from the transport or `:tempo`.
+  The editable time signature (`:meter`, for example `:meter 6/8`) governs bar lines and labels,
+  the Piano Roll view, and rounding of imported or captured MIDI clips.
+  Internal positions remain in quarter notes at PPQ=960. Changing BPM stops active
+  auditioning to prepare players with the new tempo; there is no tempo map.
+  Session's 16-step pattern keeps its independent duration.
 
-- Al arrastrar un archivo MIDI o audio sobre Arrangement se muestra una sombra con su nombre
-  y una línea en el punto de inserción, usando el zoom y scroll actuales. Desaparece al salir,
-  cancelar o soltar. Su ancho es una guía de un compás; la duración real se obtiene al importar.
-  Mantiene la colocación libre existente y la importación de un archivo por gesto.
+- Dragging a MIDI or audio file over the Arrangement displays a ghost with its name
+  and a line at the insertion point, using the current zoom and scroll. It disappears on leave,
+  cancel, or drop. Its width is a one-bar guide; actual duration is obtained on import.
+  Retains existing free placement and single-file-per-gesture import.
 
-- **Exportación offline del Arrangement**: `:export -n 93.[mp3,wave] -master` o
-  `-individuals`, también desde catálogo. WAV/AIFF/FLAC con libsndfile, MP3 CBR/VBR con LAME,
-  conversión VHQ con libsoxr. Frecuencia, bits, mono, pistas, rango, cola, Utility y destino
-  configurables por comando; progreso y `:export.cancel`. Snapshot independiente de cambios
-  en UI, mezcla de clips superpuestos y stems alineados. Pruebas reales de codecs/MIDI sin
-  dispositivo. [Opciones, dependencias y límites](EXPORT.md). Esta mezcla es offline;
-  la audición en vivo aún usa reproductores excluyentes.
+- **Offline Arrangement export**: `:export -n 93.[mp3,wave] -master` or
+  `-individuals`, also from the catalog. WAV/AIFF/FLAC via libsndfile, MP3 CBR/VBR via LAME,
+  VHQ conversion via libsoxr. Sample rate, bit depth, mono, tracks, range, tail, Utility, and destination
+  configurable via command; progress and `:export.cancel`. Snapshot independent of UI
+  changes, mixing of overlapping clips, and aligned stems. Real deviceless codec/MIDI
+  tests. [Options, dependencies, and limits](EXPORT.md). This mix is offline;
+  live auditioning still uses mutually exclusive players.
 
-- **Hay Utility**: primer dispositivo interno de Elevate (`hay.utility`), construido por
-  descriptor/fábrica como `Component → Volume → FunDSP`. Ganancia 0–2x, bypass suavizado,
-  reset e inserción/retirada en un único slot de **salida de audición** mediante `:utility`.
-  Buscar «Hay Utility» en Add inserta ahora una instancia en el Track FX Tree. `:utility.gain 0.5`, `:utility.bypass`,
-  `:utility.reset` y `:utility.remove` comparten operaciones con el panel, transporte y MIDI.
-  Los atajos `[`/`]` y `b` actúan ahora sobre este dispositivo; insertan el slot si está vacío.
-  Audio, piano y percusión preparan su procesador antes de abrir el stream y reciben un snapshot
-  atómico coherente. Utility se aplica después del nivel de pista y el paneo: bypass nunca
-  cancela Mute/Solo. Retirar restablece sus valores y lleva suavemente a ganancia unitaria.
-  Abrir :utility de nuevo reutiliza ese mismo slot de salida, independiente del árbol FX.
-  La persistencia del proyecto sigue pendiente.
+- **Hay Utility**: first internal Elevate device (`hay.utility`), built via
+  descriptor/factory as `Component → Volume → FunDSP`. Gain 0–2×, smoothed bypass,
+  reset, and insertion/removal in a single **audition output** slot via `:utility`.
+  Searching "Hay Utility" in Add now inserts an instance in the Track FX Tree. `:utility.gain 0.5`, `:utility.bypass`,
+  `:utility.reset`, and `:utility.remove` share operations with the panel, transport, and MIDI.
+  The `[`/`]` and `b` shortcuts now act on this device; they insert the slot if empty.
+  Audio, piano, and drums prepare their processor before opening the stream and receive a consistent
+  atomic snapshot. Utility is applied after track level and panning: bypass never
+  overrides Mute/Solo. Removing resets its values and smoothly ramps to unity gain.
+  Opening `:utility` again reuses that same output slot, independent of the FX tree.
+  Project persistence remains pending.
 
-- **Materialize MIDI** (`:materialize`, `:clip.materialize`, menú contextual y buscador):
-  clic selecciona un MIDI; Ctrl+clic añade/quita clips y sus marcos indican la selección.
-  Con uno, consolida el recorte visible en un patrón nuevo; con varios de la misma pista,
-  crea un único clip desde el primer inicio al último final, conservando silencios y notas
-  solapadas. Sustituye solo los seleccionados después de preparar el resultado completo.
-  Requiere clips desbloqueados con igual ganancia, mute, pitch y loop, que se conservan;
-  nombre/color proceden del primero cronológico. El resultado queda sin recorte: es la nueva
-  fuente MIDI, no un render de audio ni un guardado del proyecto.
+- **Materialize MIDI** (`:materialize`, `:clip.materialize`, context menu, and finder):
+  click selects a MIDI clip; Ctrl+click adds/removes clips and their frames indicate selection.
+  With one clip, consolidates the visible trim into a new pattern; with several on the same track,
+  creates a single clip from the earliest start to the latest end, preserving rests and overlapping
+  notes. Replaces only the selected clips after preparing the full result.
+  Requires unlocked clips with matching gain, mute, pitch, and loop, which are preserved;
+  name/color come from the chronologically first clip. The result has no trim: it becomes the new
+  MIDI source, not an audio render or project save.
 
-- **Selección MIDI en Arrangement.** Ctrl+clic añade o quita clips. Arrastrar en
-  un carril vacío selecciona por rectángulo y Ctrl+arrastre suma a la selección.
-  Shift+clic en el cuerpo de un clip extiende la selección entre clips.
-  Shift+arrastre conserva el desplazamiento del contenido. Arrastrar un clip
-  seleccionado mueve el grupo con sus offsets y el snap del clip agarrado.
-  Delete, Ctrl+C/X/V y Ctrl+D actúan sobre la selección. Pegar conserva las pistas
-  y sitúa el primer clip en el cursor. Duplicar coloca el grupo tras su último borde.
-  El menú permite silenciar, bloquear y colorear la selección. Ctrl+Z y Ctrl+Shift+Z
-  deshacen o rehacen las operaciones MIDI registradas, incluido mover o recortar
-  desde el puntero. La edición de pistas inicia un historial de clips nuevo.
+- **MIDI selection in Arrangement.** Ctrl+click adds or removes clips. Dragging in
+  an empty lane marquee-selects, and Ctrl+drag adds to the selection.
+  Shift+click on a clip body extends selection across clips.
+  Shift+drag preserves content slipping. Dragging a selected
+  clip moves the group with its offsets and the grabbed clip's snap.
+  Delete, Ctrl+C/X/V, and Ctrl+D operate on the selection. Paste preserves tracks
+  and places the first clip at the cursor. Duplicate places the group right after its last edge.
+  The menu lets you mute, lock, and color the selection. Ctrl+Z and Ctrl+Shift+Z
+  undo or redo recorded MIDI operations, including moving or trimming
+  with the pointer. Track editing starts a new clip history.
 
-- Arrangement: clips de audio/MIDI conservados en sus carriles, arrastre, recorte no destructivo
-  desde ambos bordes, cursor, zoom y scroll. Los clips se pueden solapar sin borrarse; en pantalla
-  el activo queda encima y MIDI se dibuja sobre audio. La reproducción simultánea aún no está disponible.
-- La categoría **Acciones** del buscador incluye operaciones de clip: duplicar, dividir en cursor,
-  restaurar recorte, mute, bloqueo, ganancia, movimiento entre pistas y eliminación. Renombrar y
-  color abren sus opciones contextuales. El objetivo es el clip bajo el cursor de edición; en un
-  solapamiento audio/MIDI, MIDI tiene prioridad visual y de selección.
-  Las mismas opciones se invocan en modo Command (`:`) con `:clip.duplicate`, `:clip.split`,
+- Arrangement: audio/MIDI clips kept in their lanes, drag, non-destructive trimming
+  from both edges, cursor, zoom, and scroll. Clips can overlap without erasing each other; on screen
+  the active clip sits on top and MIDI draws above audio. Simultaneous playback is not yet available.
+- The **Actions** category in the finder includes clip operations: duplicate, split at cursor,
+  restore trim, mute, lock, gain, move between tracks, and delete. Rename and
+  color open their contextual options. The target is the clip under the edit cursor; on an
+  audio/MIDI overlap, MIDI has visual and selection priority.
+  The same options can be invoked in Command mode (`:`) with `:clip.duplicate`, `:clip.split`,
   `:clip.delete`, `:clip.mute`, `:clip.lock`, `:clip.restore_trim`, `:clip.gain.down`,
   `:clip.gain.reset`, `:clip.gain.up`, `:clip.track.previous`, `:clip.track.next`,
-  `:clip.rename`, `:clip.gain` y `:clip.color`; aparecen en la ayuda.
-- Reproducción de archivo y piano SoundFont, cada uno con Volume/bypass.
-- Touchpad en Arrangement y piano roll: pellizcar hace zoom horizontal anclado al
-  puntero; dos dedos desplazan ambos ejes, incluidos movimientos diagonales y deltas
-  fraccionales. En Arrangement desplaza tiempo/pistas; en el piano roll, tiempo/registro
-  MIDI (0–127). Ctrl+rueda hace zoom y Shift+rueda desplaza horizontalmente.
-  En el piano roll, Windows/Super + dos dedos hacia abajo aumenta la altura de las
-  filas; Alt + dos dedos hacia arriba aumenta el ancho. El gesto contrario reduce
-  cada dimensión. Ambas escalas son independientes, mantienen el punto musical bajo
-  el puntero y no editan tono, duración ni posición de notas. La escala vertical
-  permite desde mostrar las 128 notas MIDI hasta ampliar ocho veces la altura inicial.
-  El piano roll permite volver al encuadre inicial con «Ajustar vista» o `0`, también
-  en ventana separada. Los gestos solo cambian la vista, no clips, notas ni transporte.
-  Se utiliza `PinchEvent` de la revisión actual de GPUI: el backend y el sistema deben
-  entregar el gesto (Wayland con pointer-gestures, X11 con XInput 2.4). La dirección
-  natural y la inercia recibida proceden del sistema; no se añade un reloj de gestos.
-- Menú de clips MIDI/audio con el mismo estilo del menú de inserción: renombrar,
-  duplicar a continuación, dividir en el cursor, restaurar recorte, silenciar,
-  bloquear posición/tamaño, color, ganancia, mover de pista y eliminar. Solo MIDI
-  ofrece «Editar en Piano Roll». Las opciones son texto plano, sin cajas ni sombras,
-  con resaltado discreto al navegar. El color se elige en un selector visual al pie
-  del menú (siete muestras y «A» para heredar el de la pista), compartido con las pistas.
-  Izquierda/derecha recorren sus muestras y Enter aplica. Ganancia tiene página secundaria.
-  Flechas y Enter navegan/ejecutan; Escape vuelve o cierra. Al renombrar, escribir
-  sustituye el nombre seleccionado; Ctrl+A selecciona todo, Enter guarda y Escape cancela.
-  Clic derecho sobre un clip conserva el cursor de edición para dividir en él;
-  las dos partes deben medir al menos 0,25 beats. El bloqueo impide dividir,
-  restaurar, mover y redimensionar. Restaurar conserva la alineación temporal
-  sin extender antes del beat cero. WAV conserva su nombre de archivo original.
-  Loop y transposición no se ofrecen en el menú mientras su reproducción siga pendiente.
-- Efecto de partículas del playhead aislado en UI, con particula-rs y fastrand.
-- **Drums Latex** (`2` / `:pattern`) muestra Canción y el editor de batería junto a
-  Arrangement. La matriz organiza ocurrencias por compás. Clic en una pieza reemplaza
-  los pasos con el Piano Roll Light para editar tono, duración y velocidad.
-  **+ Patrón** crea un compás vacío con el compás y la subdivisión del patrón activo.
-  La rejilla distingue compases, pulsos y pasos. Clic derecho sobre un golpe lo divide
-  dentro de su celda. Repite para programar rolls de hasta ocho golpes y usa la rueda
-  sobre el pad para ajustar su velocidad. El secuenciador arranca sin piezas.
-  Suelta audio del Explorador en el espacio vacío para crear una fila. Suéltalo
-  sobre una fila para cambiar su primera capa y conservar sus notas y ajustes.
-  **+ Muestra** también crea una fila. **Ajustes** permite elegir qué capa cambiar.
-  El proyecto guarda el kit, los patrones y sus ajustes de rejilla.
-- **Audio de Drums Latex:** Patrón y Canción publican sus notas durante Play y usan el
-  transporte compartido. Una pieza con muestras usa sfizz y sus capas por velocidad.
-  Las muestras nuevas arrancan con **Cola completa** y **Cortar al repetir**.
-  En **Ajustes**, cada pieza tiene su envolvente de amplitud y puede dejar que sus
-  golpes se superpongan. La perilla **Offset** salta un porcentaje del inicio de cada
-  muestra. El ajuste se guarda por capa. En Arrangement el fin automático espera las
-  colas one-shot.
-  Los kits anteriores conservan sus voces sintetizadas. Los picos de pieza y bus
-  se miden después de sus faders.
-- **Mixers reales:** la mesa del proyecto y el panel Mixer de Drums Latex comparten
-  tiras con mute, solo, paneo y fader vertical con lectura en dB. Los medidores
-  leen picos publicados por el transporte común. Master usa la ganancia y el
-  bypass de Utility. El bus Drums y cada pieza conservan su mezcla en el proyecto.
-- Biblioteca musical sin GPUI/CPAL: patrón variable, notas simultáneas, tempo constante,
-  transporte en frames y plan NoteOn/NoteOff con offsets por buffer.
-- Buscador tipo rofi con `[+]`, `a` o `:add`: filtra instrumentos, primitivos, componentes
-  y acciones sin distinguir acentos. Navegación con ↑/↓, Enter y Escape.
-- Selector de iconos con todas las acciones ejecutables del catálogo (incluido Materialize,
-  edición de clips y vistas), más controles de transporte, pistas, instrumento y zoom.
-  El Piano Roll ofrece sus controles visuales, ajuste de vista y zoom por eje; las herramientas
-  de edición pendientes conservan la etiqueta «mock». Iconos y acciones tienen búsquedas
-  independientes (Tab alterna, Enter asigna) y listas desplazables. Las acciones nuevas del
-  catálogo aparecen automáticamente en Transporte; las asignaciones duran la sesión.
-- El `[+]` asigna el piano a su pista y la cabecera muestra `Upright Piano KW`; Track FX
-  muestra el instrumento de la pista activa. `a`/`:add` usan la pista seleccionada.
-- Piano desacoplado de la vista: `src/instruments/piano.rs` posee reproductor, notas
-  sostenidas y ratón; la vista pinta el descriptor de `elevate::catalog`.
-- Demo offline `sequencer` y contratos de fronteras, IDs, errores e invariancia por tamaño de buffer.
+  `:clip.rename`, `:clip.gain`, and `:clip.color`; they appear in help.
+- File playback and SoundFont piano, each with Volume/bypass.
+- Touchpad in Arrangement and Piano Roll: pinch performs horizontal zoom anchored to the
+  pointer; two fingers scroll both axes, including diagonal movement and fractional
+  deltas. In Arrangement it scrolls time/tracks; in Piano Roll, time/MIDI pitch range
+  (0–127). Ctrl+wheel zooms and Shift+wheel scrolls horizontally.
+  In the Piano Roll, Windows/Super + two fingers down increases row
+  height; Alt + two fingers up increases width. The opposite gesture reduces
+  each dimension. Both scales are independent, keep the musical point under
+  the pointer, and do not edit pitch, duration, or note position. Vertical scaling
+  ranges from showing all 128 MIDI notes to magnifying initial height eightfold.
+  The Piano Roll lets you return to the initial framing with "Fit view" or `0`, including
+  in a detached window. Gestures only change the view, not clips, notes, or transport.
+  Uses `PinchEvent` from the current GPUI revision: the backend and OS must
+  deliver the gesture (Wayland with pointer-gestures, X11 with XInput 2.4). Natural
+  direction and received inertia come from the system; no gesture clock is added.
+- MIDI/audio clip menu styled like the insert menu: rename,
+  duplicate after, split at cursor, restore trim, mute,
+  lock position/size, color, gain, move track, and delete. Only MIDI
+  offers "Edit in Piano Roll". Options are plain text without boxes or shadows,
+  with subtle highlight while navigating. Color is chosen in a visual picker at the bottom
+  of the menu (seven swatches and "A" to inherit track color), shared with tracks.
+  Left/right cycle through swatches and Enter applies. Gain has a sub-page.
+  Arrows and Enter navigate/execute; Escape goes back or closes. When renaming, typing
+  replaces the selected name; Ctrl+A selects all, Enter saves, and Escape cancels.
+  Right-clicking a clip keeps the edit cursor for splitting at it;
+  both halves must be at least 0.25 beats long. Locking prevents splitting,
+  restoring, moving, and resizing. Restoring preserves time alignment
+  without extending before beat zero. WAV preserves its original filename.
+  Loop and transpose are not offered in the menu while their playback remains pending.
+- Playhead particle effect isolated in UI, using particula-rs and fastrand.
+- **Drums Latex** (`2` / `:pattern`) displays Song and the drum editor alongside
+  Arrangement. The matrix organizes occurrences per bar. Clicking a drum piece replaces
+  the steps with the Piano Roll Light to edit pitch, duration, and velocity.
+  **+ Pattern** creates an empty bar with the time signature and subdivision of the active pattern.
+  The grid distinguishes bars, beats, and steps. Right-clicking a hit subdivides it
+  within its cell. Repeat to program rolls of up to eight hits and use the scroll wheel
+  over the pad to adjust its velocity. The sequencer starts with no pieces.
+  Drop audio from the Explorer into empty space to create a row. Drop it
+  onto an existing row to replace its first layer while keeping its notes and settings.
+  **+ Sample** also creates a row. **Settings** lets you choose which layer to replace.
+  The project saves the kit, patterns, and their grid settings.
+- **Drums Latex audio:** Pattern and Song publish their notes during Play and use the
+  shared transport. A sampled piece uses sfizz and its velocity layers.
+  New samples start with **Full tail** and **Cut on repeat**.
+  In **Settings**, each piece has its own amplitude envelope and can allow its
+  hits to overlap. The **Offset** knob skips a percentage of the start of each
+  sample. The setting is saved per layer. In Arrangement, auto-end waits for
+  one-shot tails.
+  Earlier kits retain their synthesized voices. Piece and bus peaks
+  are metered post-fader.
+- **Real mixers:** the project console and the Drums Latex Mixer panel share
+  channel strips with mute, solo, pan, and vertical fader with dB readout. Meters
+  read peaks published by the shared transport. Master uses Utility's gain and
+  bypass. The Drums bus and each piece preserve their mix in the project.
+- Musical library without GPUI/CPAL: variable pattern, simultaneous notes, constant tempo,
+  frame-based transport, and NoteOn/NoteOff plan with per-buffer offsets.
+- Rofi-style finder with `[+]`, `a`, or `:add`: filters instruments, primitives, components,
+  and actions accent-insensitively. Navigation with ↑/↓, Enter, and Escape.
+- Icon picker with all executable catalog actions (including Materialize,
+  clip editing, and views), plus transport, track, instrument, and zoom controls.
+  The Piano Roll offers its visual controls, fit view, and per-axis zoom; pending editing
+  tools keep the "mock" label. Icons and actions have independent
+  searches (Tab switches, Enter assigns) and scrollable lists. New catalog
+  actions appear automatically in Transport; assignments last for the session.
+- `[+]` assigns the piano to its track and the header displays `Upright Piano KW`; Track FX
+  shows the active track's instrument. `a`/`:add` target the selected track.
+- Piano decoupled from the view: `src/instruments/piano.rs` owns the player, held
+  notes, and mouse state; the view renders the descriptor from `elevate::catalog`.
+- Offline `sequencer` demo and contracts for boundaries, IDs, errors, and buffer-size invariance.
 
-- Piano separable en ventana propia del sistema (botón o `:detach` / `:dock`): sigue
-  sonando al cambiar de vista; teclado y ratón funcionan en esa ventana.
+- Detachable piano in its own OS window (button or `:detach` / `:dock`): continues
+  playing when switching views; keyboard and mouse work in that window.
 
-- Teclado del ordenador como controlador MIDI reutilizable (`M` / botón / `:midi`):
-  octava Z/X, velocity C/V, desactivado por defecto; indicador en la barra de estado.
+- Computer keyboard as reusable MIDI controller (`M` / button / `:midi`):
+  Z/X octave, C/V velocity, disabled by default; indicator in the status bar.
 
-- Parámetros del piano (RustySynth): Master, Volume/Expression/Pan/Modulación, sends de
-  Reverb y Chorus, Sustain, Pitch bend, rango de bend, afinación fina/gruesa (RPN) y, al
-  abrir el piano, Polifonía y Reverb+chorus. Click en la etiqueta restaura el valor por defecto.
-- Selector de bancos SoundFont (`.sf2`) y presets (Bank/Program MIDI) dentro del editor
-  de instrumento: descubre automáticamente `assets/soundfonts/` y `assets/soundfonts/freepats/`,
-  muestra el nombre oficial y los créditos/licencia del autor leídos de cada `.readme.txt`.
-- Componente `MidiClip` y grabación/recuperación MIDI (`MidiCapture`): mapea todo lo tocado
-  (por controlador o teclado gráfico) a `NoteEvent` en ticks (`Pattern`), permite **Recuperar MIDI**
-  retrospectivamente o **Grabar MIDI** (`●` / `:record` / `:capture`). **+MIDI** inserta la última
-  toma en la pista donde sonó el instrumento, aunque el cursor esté en otra pista.
-- Track Headers configurables estilo REAPER TCP (`TrackHeaderConfig` en `src/ui/views/tracks.rs`)
-  con perillas rotatorias en GPU (`src/ui/components/knob.rs`): Pan bipolar y Volumen unipolar en
-  forma de perilla (`knobs`, activo por defecto) o barras (`bars`), arrastre vertical o rueda para ajustar y
-  clic derecho para restaurar al centro/defecto; tamaño por defecto 28 px y arrastre vertical
-  continuo, además de presets (`standard`, `compact`, `mixer`,
-  `minimal`) y conmutadores de elementos en `◈ Hay` o `~/.jaybu.profile` (`TRACK_CONTROL_STYLE`,
-  `TRACK_HEADER_LAYOUT`, `TRACK_HEADER_HIDE`, `KNOB_SIZE`). La cabecera agrupa visualmente
-  identidad, mezcla, estado e instrumentos/FX; la configuración organiza los elementos con
-  las mismas asociaciones. El color de pista se concentra en la franja lateral y los controles
-  inactivos tienen menos contraste. Los bordes exteriores usan un valor neutro más firme y
-  los espacios entre paneles y filas usan una superficie más oscura derivada del tema.
-- Los controles M/S/R de los headers son operativos: M silencia, S deja audible solo la pista
-  seleccionada (combinable con M) y R inicia/detiene la captura MIDI dirigida a esa pista.
-  El contrato de audibilidad vive en `musical::track`; el stream existente recibe la ganancia
-  mediante su adaptador, sin procesamiento ni GPUI en el callback.
-- Pan y volumen de pista responden a rueda y click; el paneo se aplica en el adaptador estéreo
-  (`audio::stereo_pan`) después de Volume, leyendo un valor atómico por bloque y sin asignar.
-- Al abrir un clip MIDI, Arrangement queda arriba y el piano roll acoplado debajo. Separarlo
-  en una ventana muestra el Mixer del proyecto en el panel inferior; cerrar la ventana lo vuelve a acoplar.
-- Puntero inmersivo en GPU (`src/ui/cursor_fx.rs` con `particula-rs` + `fastrand`): cinco modos
-  seleccionables desde Configuración (`◈ Hay`), comandos (`:cursor fire|sparks|neon|stars|off`)
-  o `~/.jaybu.profile` (`CURSOR_FX=fire`), incluyendo el efecto **Fueguito** por defecto.
-- Tema y efecto del cursor se guardan automáticamente al seleccionarlos, también por comando.
-  Configuración concentra estos controles; ya no están en la barra superior ni en las acciones
-  asignables al Transporte. El perfil conserva dimensiones, claves ajenas y comentarios;
-  se actualizan también los colores para que una paleta explícita antigua no anule el tema
-  al reiniciar o recargar. Los errores de guardado se muestran en Configuración y en el estado.
+- Piano parameters (RustySynth): Master, Volume/Expression/Pan/Modulation, Reverb
+  and Chorus sends, Sustain, Pitch bend, bend range, fine/coarse tuning (RPN), and, when
+  opening the piano, Polyphony and Reverb+chorus. Clicking a label resets to default.
+- SoundFont (`.sf2`) bank and preset (MIDI Bank/Program) selector inside the instrument
+  editor: automatically discovers `assets/soundfonts/` and `assets/soundfonts/freepats/`,
+  displaying the official name and author credits/license read from each `.readme.txt`.
+- `MidiClip` component and MIDI recording/capture (`MidiCapture`): maps everything played
+  (via controller or graphical keyboard) to `NoteEvent` in ticks (`Pattern`), allows retrospective
+  **Recover MIDI** or **Record MIDI** (`●` / `:record` / `:capture`). **+MIDI** inserts the latest
+  take onto the track where the instrument sounded, even if the cursor is on another track.
+- REAPER-TCP-style configurable Track Headers (`TrackHeaderConfig` in `src/ui/views/tracks.rs`)
+  with GPU rotary knobs (`src/ui/components/knob.rs`): bipolar Pan and unipolar Volume as
+  knobs (`knobs`, active by default) or bars (`bars`), vertical drag or scroll wheel to adjust and
+  right-click to reset to center/default; default size 28 px and continuous vertical
+  drag, plus presets (`standard`, `compact`, `mixer`,
+  `minimal`) and element toggles in `◈ Hay` or `~/.jaybu.profile` (`TRACK_CONTROL_STYLE`,
+  `TRACK_HEADER_LAYOUT`, `TRACK_HEADER_HIDE`, `KNOB_SIZE`). The header visually groups
+  identity, mix, status, and instruments/FX; settings organize elements with
+  the same groupings. Track color is concentrated in the side stripe and inactive
+  controls have lower contrast. Outer borders use a firmer neutral value and
+  gaps between panels and rows use a darker surface derived from the theme.
+- Header M/S/R controls are operational: M mutes, S leaves only the selected track
+  audible (combinable with M), and R starts/stops MIDI capture targeted at that track.
+  The audibility contract lives in `musical::track`; the existing stream receives gain
+  through its adapter, with no processing or GPUI in the callback.
+- Track pan and volume respond to scroll wheel and click; panning is applied in the stereo adapter
+  (`audio::stereo_pan`) after Volume, reading one atomic value per block with zero allocations.
+- Opening a MIDI clip keeps Arrangement on top with the Piano Roll docked below. Detaching it
+  into a window reveals the project Mixer in the bottom panel; closing the window re-docks it.
+- Immersive GPU pointer (`src/ui/cursor_fx.rs` with `particula-rs` + `fastrand`): five modes
+  selectable from Settings (`◈ Hay`), commands (`:cursor fire|sparks|neon|stars|off`),
+  or `~/.jaybu.profile` (`CURSOR_FX=fire`), including the default **Fire** (`Fueguito`) effect.
+- Theme and cursor effect are saved automatically when selected, including via command.
+  Settings centralizes these controls; they are no longer in the top bar or in actions
+  assignable to Transport. The profile preserves dimensions, foreign keys, and comments;
+  colors are also updated so an older explicit palette does not override the theme
+  on restart or reload. Save errors are shown in Settings and the status bar.
 
-## Limitaciones actuales
+## Current Limitations
 
-- Polifonía, Reverb+chorus y el cambio de archivo `.sf2` solo los lee RustySynth al crearse:
-  cambiarlos con el piano abierto lo cierra (corta notas) y se reabre en el siguiente note-on.
-  Cambiar de preset dentro del mismo banco sí se aplica en vivo por MIDI Bank/Program.
-- La audición live individual fuera de Play todavía usa adaptadores separados por instrumento.
-- No hay tempo map (cambios de BPM/compás en el tiempo) ni chase de notas sostenidas al hacer seek en mitad de una nota.
-- El Freeze de pistas es de sesión (en memoria + WAV temporal): al cerrar y reabrir el `.loro` la pista vuelve descongelada.
-- Las ramas de Hilo con VST3 siguen rechazándose explícitamente en exportación offline hasta ampliar ese render.
+- Polyphony, Reverb+chorus, and `.sf2` file changes are only read by RustySynth on creation:
+  changing them while the piano is open closes it (cutting notes) and reopens it on the next note-on.
+  Switching presets within the same bank is applied live via MIDI Bank/Program.
+- Individual live auditioning outside Play still uses separate adapters per instrument.
+- There is no tempo map (BPM/time signature changes over time) or sustained-note chasing when seeking into the middle of a note.
+- Track Freeze is session-scoped (in memory + temporary WAV): closing and reopening `.loro` restores the track unfrozen.
+- Thread branches containing VST3 plugins remain explicitly rejected in offline export until that render path is expanded.
 
-## Todavía pendiente
+## Still Pending
 
-- **Freeze persistente en proyecto**: guardar la referencia del audio congelado (o re-congelar bajo demanda) dentro del proyecto `.loro`.
-- **Tempo map y chase de notas sostenidas** al saltar el playhead dentro de un acorde o nota larga.
-- **Exportación offline de ramas Hilo con VST3** y soporte CLAP.
-- **Docking libre** (paneles acoplables arbitrarios con memoria de posición) y **Flatpak actualizado** (`cargo-sources.json` sincronizado con `Cargo.lock`).
+- **Persistent project Freeze**: save the frozen audio reference (or re-freeze on demand) inside the `.loro` project.
+- **Tempo map and sustained-note chasing** when jumping the playhead into the middle of a chord or long note.
+- **Offline export of Thread branches with VST3** and CLAP support.
+- **Free docking** (arbitrary dockable panels with position memory) and **updated Flatpak** (`cargo-sources.json` synced with `Cargo.lock`).
 
-## Próximos incrementos recomendados
+## Recommended Next Increments
 
-1. **Freeze persistente en `.loro`**.
-2. **Tempo map y chase de notas sostenidas**.
-3. **Exportación offline de ramas Hilo con VST3** y actualización del manifiesto Flatpak.
+1. **Persistent Freeze in `.loro`**.
+2. **Tempo map and sustained-note chasing**.
+3. **Offline export of Thread branches with VST3** and Flatpak manifest update.
 
-La futura arquitectura completa se mantiene como dirección; estos puntos son tareas
-concretas, no módulos vacíos ya creados.
+The full future architecture remains the long-term direction; these items are concrete
+tasks, not empty placeholder modules.
 
-## Partículas: tokens opcionales
+## Particles: Optional Tokens
 
-Añadir a `~/.jaybu.profile` y recargar con `R` o `:reload`:
+Add to `~/.jaybu.profile` and reload with `R` or `:reload`:
 
 ```ini
 PLAYHEAD_PARTICLE_RATE=120
@@ -779,17 +779,17 @@ CURSOR_FX=fire
 TRACK_CONTROL_STYLE=knobs
 KNOB_SIZE=28
 TRACK_HEADER_LAYOUT=standard
-# Ejemplo TCP a medida por filas: TRACK_HEADER_LAYOUT=name,mute,solo,add|vol,pct,pan
-# Ejemplo ocultar elementos: TRACK_HEADER_HIDE=pan,pct
+# Example custom TCP layout by rows: TRACK_HEADER_LAYOUT=name,mute,solo,add|vol,pct,pan
+# Example hiding elements: TRACK_HEADER_HIDE=pan,pct
 ```
 
-Rate en partículas/segundo; vida en segundos; tamaño/velocidad/gravedad en píxeles,
-píxeles/segundo y píxeles/segundo². Rate 0 desactiva emisión. Pool máximo: 512.
-Solo emite al avanzar el playhead visible; al detenerse la estela se desvanece.
-Su reloj visual está separado del transporte musical.
+Rate in particles/second; life in seconds; size/speed/gravity in pixels,
+pixels/second, and pixels/second². Rate 0 disables emission. Max pool: 512.
+Emits only while the visible playhead advances; when stopped, the trail fades out.
+Its visual clock is separate from the musical transport.
 
-La acción **Afinar pista · StompTuner** (`track.tuner`) activa una lectura de nota, Hz y cents en la barra superior con la señal de la pista del cursor después de sus FX. El mismo botón cierra la lectura y retira el monitor. El monitor es local y temporal. Al cortar un WAV durante Play, el editor sigue al nuevo fragmento y las dos mitades contiguas conservan la curva de cruce original.
+The **Tune track · StompTuner** (`track.tuner`) action enables a note, Hz, and cents readout in the top bar from the post-FX signal of the track under the cursor. The same button closes the readout and removes the monitor. The monitor is local and temporary. When splitting a WAV during Play, the editor follows the new fragment and both adjacent halves retain the original crossfade curve.
 
-Track FX abre en Ruta. Se recorre cada cadena en serie o por ramas paralelas, con su entrada y salida. Cada rama paralela tiene nivel propio y Solo. Los solos activos se suman dentro de ese paralelo; Play y Exportar usan la misma mezcla. Doble clic en el fader restaura 0 dB. Árbol permite reordenar los nodos por arrastre.
+Track FX opens in Route view. Each chain is traversed serially or across parallel branches, with its input and output. Each parallel branch has its own level and Solo. Active solos sum within that parallel container; Play and Export use the same mix. Double-clicking the fader resets to 0 dB. Tree view lets you reorder nodes by dragging.
 
-**Hey Convolver** se inserta desde Track FX o con `:fx.convolver`. Los tres gabinetes de fábrica son modelos sintéticos. El panel usa una veta de madera teñida con la paleta activa. En el dibujo del altavoz puedes elegir el centro, el cono o el borde. El borde suaviza los agudos. Una captura importada conserva la posición de micrófono del WAV. La zona de carga acepta una IR WAV de hasta un segundo desde el Explorer y guarda su PCM estéreo dentro del proyecto. Cada rama y cada render offline preparan su propia historia de convolución.
+**Hey Convolver** is inserted from Track FX or with `:fx.convolver`. The three factory cabinets are synthetic models. The panel uses a wood grain tinted with the active palette. On the speaker diagram you can pick center, cone, or edge; the edge softens the highs. An imported capture preserves the WAV's microphone position. The drop zone accepts a WAV IR up to one second from the Explorer and saves its stereo PCM inside the project. Each branch and each offline render prepares its own convolution history.

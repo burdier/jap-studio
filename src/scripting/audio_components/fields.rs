@@ -1,4 +1,4 @@
-//! Lectura estricta de tablas y valores Lua.
+//! Strict reading of Lua tables and values.
 use mlua::{Table, Value};
 pub(super) fn identifier(s: &str) -> bool {
     let mut bytes = s.bytes();
@@ -8,7 +8,7 @@ pub(super) fn identifier(s: &str) -> bool {
 pub(super) fn as_table(value: Value, path: &str) -> Result<Table, String> {
     match value {
         Value::Table(t) if t.metatable().is_none() => Ok(t),
-        _ => Err(format!("{path}: se esperaba tabla sin metatabla")),
+        _ => Err(format!("{path}: expected table without metatable")),
     }
 }
 pub(super) fn table(parent: &Table, key: &str) -> Result<Table, String> {
@@ -17,20 +17,20 @@ pub(super) fn table(parent: &Table, key: &str) -> Result<Table, String> {
 pub(super) fn string(parent: &Table, key: &str) -> Result<String, String> {
     match parent.raw_get::<Value>(key).map_err(|e| e.to_string())? {
         Value::String(s) => s.to_str().map(|s| s.to_string()).map_err(|e| e.to_string()),
-        _ => Err(format!("{key}: se esperaba texto")),
+        _ => Err(format!("{key}: expected string")),
     }
 }
 pub(super) fn number(parent: &Table, key: &str) -> Result<f64, String> {
     match parent.raw_get::<Value>(key).map_err(|e| e.to_string())? {
         Value::Integer(n) => Ok(n as f64),
         Value::Number(n) if n.is_finite() => Ok(n),
-        _ => Err(format!("{key}: se esperaba número finito")),
+        _ => Err(format!("{key}: expected finite number")),
     }
 }
 pub(super) fn integer(parent: &Table, key: &str) -> Result<i64, String> {
     match parent.raw_get::<Value>(key).map_err(|e| e.to_string())? {
         Value::Integer(value) => Ok(value),
-        _ => Err(format!("{key}: se esperaba entero")),
+        _ => Err(format!("{key}: expected integer")),
     }
 }
 pub(super) fn label(parent: &Table, key: &str, max: usize) -> Result<String, String> {
@@ -40,7 +40,7 @@ pub(super) fn label(parent: &Table, key: &str, max: usize) -> Result<String, Str
         || value.contains(['\0', '\r', '\n'])
         || value.trim().is_empty()
     {
-        Err(format!("{key}: texto inválido"))
+        Err(format!("{key}: invalid string"))
     } else {
         Ok(value)
     }
@@ -49,11 +49,11 @@ pub(super) fn fields(table: &Table, allowed: &[&str], path: &str) -> Result<(), 
     for pair in table.clone().pairs::<Value, Value>() {
         let (key, _) = pair.map_err(|e| e.to_string())?;
         let Value::String(key) = key else {
-            return Err(format!("{path}: clave no textual"));
+            return Err(format!("{path}: non-string key"));
         };
         let key = key.to_str().map_err(|e| e.to_string())?;
         if !allowed.contains(&key.as_ref()) {
-            return Err(format!("{path}.{key}: campo desconocido"));
+            return Err(format!("{path}.{key}: unknown field"));
         }
     }
     Ok(())
@@ -66,7 +66,7 @@ pub(super) fn array(
 ) -> Result<Vec<Table>, String> {
     let len = table.raw_len();
     if len < min || len > max {
-        return Err(format!("{path}: tamaño fuera de {min}..{max}"));
+        return Err(format!("{path}: size out of range {min}..{max}"));
     }
     let mut rows = Vec::with_capacity(len);
     for i in 1..=len {
@@ -79,12 +79,12 @@ pub(super) fn array(
     for pair in table.clone().pairs::<Value, Value>() {
         let (key, _) = pair.map_err(|e| e.to_string())?;
         if !matches!(key, Value::Integer(i) if i >= 1 && i as usize <= len) {
-            return Err(format!("{path}: arreglo disperso o con claves adicionales"));
+            return Err(format!("{path}: sparse array or extra keys"));
         }
         count += 1;
     }
     if count != len {
-        return Err(format!("{path}: arreglo disperso"));
+        return Err(format!("{path}: sparse array"));
     }
     Ok(rows)
 }

@@ -1,4 +1,4 @@
-//! Consolida ventanas MIDI en un patrón independiente; nunca procesa audio.
+//! Consolidates MIDI windows into an independent pattern; never processes audio.
 use super::{
     clip::MidiClip,
     model::Pattern,
@@ -8,30 +8,30 @@ use super::{
 fn ticks(beat: f64) -> Result<i64, String> {
     let value = (beat * PPQ as f64).round();
     if !value.is_finite() || value < 0.0 || value >= i64::MAX as f64 {
-        return Err("Posición MIDI fuera de rango".into());
+        return Err("MIDI position out of range".into());
     }
     Ok(value as i64)
 }
 
-/// Un clip fija su recorte; varios conservan offsets, silencios y notas simultáneas.
-/// El resultado se prepara entero antes de retirar los originales del Arrangement.
+/// A single clip commits its trim; multiple clips preserve offsets, rests, and simultaneous notes.
+/// The entire result is prepared before removing the originals from the Arrangement.
 pub fn materialize(clips: &[&MidiClip]) -> Result<MidiClip, String> {
     let mut clips = clips.to_vec();
     clips.sort_by(|a, b| a.start_beat.total_cmp(&b.start_beat));
-    let first = *clips.first().ok_or("Selecciona al menos un clip MIDI")?;
+    let first = *clips.first().ok_or("Select at least one MIDI clip")?;
     let origin = ticks(first.start_beat)?;
     let mut end = origin;
     for clip in &clips {
         if clip.track != first.track {
-            return Err("Materialize requiere clips MIDI de la misma pista".into());
+            return Err("Materialize requires MIDI clips from the same track".into());
         }
         if clip.drum_target.map(|target| (target.kit, target.piece))
             != first.drum_target.map(|target| (target.kit, target.piece))
         {
-            return Err("Materialize requiere clips con el mismo destino de batería".into());
+            return Err("Materialize requires clips with the same drum target".into());
         }
         if clip.props.locked {
-            return Err("Desbloquea los clips antes de materializar".into());
+            return Err("Unlock clips before materializing".into());
         }
         let a = clip.props;
         let b = first.props;
@@ -42,7 +42,7 @@ pub fn materialize(clips: &[&MidiClip]) -> Result<MidiClip, String> {
             || a.looped != b.looped
         {
             return Err(
-                "Para conservar el sonido, iguala canal, ganancia, mute, pitch y loop antes de unir"
+                "To preserve sound, match channel, gain, mute, pitch, and loop before merging"
                     .into(),
             );
         }
@@ -56,7 +56,7 @@ pub fn materialize(clips: &[&MidiClip]) -> Result<MidiClip, String> {
         let length = ticks(clip.end_beat())? - ticks(clip.start_beat)?;
         let source_end = source_start
             .checked_add(length)
-            .ok_or("Duración fuera de rango")?;
+            .ok_or("Duration out of range")?;
         let controls = clip
             .pattern
             .controls()
@@ -66,9 +66,7 @@ pub fn materialize(clips: &[&MidiClip]) -> Result<MidiClip, String> {
             if pattern.controls().points().iter().any(|existing| {
                 existing.at == at && existing.lane == point.lane && existing.value != point.value
             }) {
-                return Err(
-                    "Los clips tienen controles MIDI incompatibles en el mismo instante".into(),
-                );
+                return Err("Clips have conflicting MIDI controls at the same instant".into());
             }
             pattern.set_control(point.lane, at, point.value)?;
         }

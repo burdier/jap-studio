@@ -1,4 +1,4 @@
-//! Kit, sampler y bus de percusión para el mezclador de clips.
+//! Drum kit, sampler, and percussion bus for the clip mixer.
 mod audition;
 mod controls;
 mod kit;

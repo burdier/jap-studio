@@ -1,4 +1,4 @@
-//! Adaptador de topología FX; Loro conserva cada nodo y su lista de hijos por ID.
+//! FX topology adapter; Loro preserves each node and its list of children by ID.
 use crate::musical::{
     fx::{BranchMix, FxChain, FxId, FxKind, FxNode, SidechainSource},
     track::{TrackDevice, TrackId},
@@ -25,7 +25,7 @@ fn write_children(
     }
     for node in nodes {
         if !(0..order.len()).any(|index| order_id(&order, index) == Some(node.id.0)) {
-            let id = i64::try_from(node.id.0).map_err(|_| "ID FX fuera de rango")?;
+            let id = i64::try_from(node.id.0).map_err(|_| "FX ID out of range")?;
             order
                 .insert(order.len(), id)
                 .map_err(|error| error.to_string())?;
@@ -34,7 +34,7 @@ fn write_children(
     for (target, node) in nodes.iter().enumerate() {
         let source = (target..order.len())
             .find(|&index| order_id(&order, index) == Some(node.id.0))
-            .ok_or("Orden FX incompleto")?;
+            .ok_or("Incomplete FX order")?;
         if source != target {
             order
                 .mov(source, target)
@@ -158,7 +158,7 @@ fn write_children(
                 }
                 for (&id, &value) in parameters {
                     if !value.is_finite() {
-                        return Err("Parámetro FX no finito".into());
+                        return Err("Non-finite FX parameter".into());
                     }
                     params
                         .insert(&id.to_string(), f64::from(value))
@@ -189,20 +189,20 @@ fn read_children(
     ids: &mut HashSet<u64>,
 ) -> Result<Vec<FxNode>, String> {
     if depth > 32 {
-        return Err("Máximo 32 niveles de FX".into());
+        return Err("Maximum 32 levels of FX nesting".into());
     }
     let order = doc.get_movable_list(order_key(track, parent));
     let mut nodes = Vec::with_capacity(order.len());
     for index in 0..order.len() {
-        let id = order_id(&order, index).ok_or("ID FX inválido")?;
+        let id = order_id(&order, index).ok_or("Invalid FX ID")?;
         if id == 0 || id > i64::MAX as u64 || !ids.insert(id) || ids.len() > 256 {
-            return Err("IDs FX repetidos o excesivos".into());
+            return Err("Duplicate or excessive FX IDs".into());
         }
         let map = doc.get_map(node_key(track, FxId(id)));
         let read_int = |key| {
             map.get(key)
                 .and_then(|value| value.get_deep_value().to_json_value().as_i64())
-                .ok_or_else(|| format!("Falta {key} en FX"))
+                .ok_or_else(|| format!("Missing {key} in FX"))
         };
         let read_text = |key| {
             map.get(key)
@@ -213,7 +213,7 @@ fn read_children(
                         .as_str()
                         .map(str::to_owned)
                 })
-                .ok_or_else(|| format!("Falta {key} en FX"))
+                .ok_or_else(|| format!("Missing {key} in FX"))
         };
         let kind = match read_int("kind")? {
             0 => {
@@ -224,7 +224,7 @@ fn read_children(
                     1 => TrackDevice::Vst3 {
                         class_id: read_text("plugin_id")?,
                     },
-                    _ => return Err("Tipo de plugin inválido".into()),
+                    _ => return Err("Invalid plugin type".into()),
                 };
                 let params = doc.get_map(params_key(track, FxId(id)));
                 let mut parameters = BTreeMap::new();
@@ -242,7 +242,7 @@ fn read_children(
                     if let Some((key, value)) = entry {
                         parameters.insert(key, value as f32);
                     } else {
-                        error = Some("Parámetro FX inválido".to_owned());
+                        error = Some("Invalid FX parameter".to_owned());
                     }
                 });
                 if let Some(error) = error {
@@ -257,18 +257,19 @@ fn read_children(
                 children: read_children(doc, track, Some(FxId(id)), depth + 1, ids)?,
             },
             3 => FxKind::Crossover {
-                hz: u16::try_from(read_int("hz")?).map_err(|_| "Cruce fuera de rango")?,
+                hz: u16::try_from(read_int("hz")?)
+                    .map_err(|_| "Crossover frequency out of range")?,
                 branches: read_children(doc, track, Some(FxId(id)), depth + 1, ids)?,
             },
             2 => FxKind::ParallelChain {
                 branches: read_children(doc, track, Some(FxId(id)), depth + 1, ids)?,
             },
-            _ => return Err("Tipo de nodo FX inválido".into()),
+            _ => return Err("Invalid FX node type".into()),
         };
         let enabled = map
             .get("enabled")
             .and_then(|value| value.get_deep_value().to_json_value().as_bool())
-            .ok_or("Falta enabled en FX")?;
+            .ok_or("Missing enabled in FX")?;
         nodes.push(FxNode {
             id: FxId(id),
             name: read_text("name")?,
@@ -277,14 +278,14 @@ fn read_children(
                 .get("ir_pcm")
                 .map(|v| {
                     let value = v.get_deep_value();
-                    let data = value.as_binary().ok_or("PCM de IR inválido")?;
+                    let data = value.as_binary().ok_or("Invalid IR PCM")?;
                     if data.len() > 768000 {
-                        return Err("IR demasiado larga".into());
+                        return Err("IR too long".into());
                     }
                     crate::musical::fx::cabinet::CabinetImpulse::new(
                         read_text("ir_name")?,
                         u32::try_from(read_int("ir_rate")?)
-                            .map_err(|_| "Frecuencia IR inválida")?,
+                            .map_err(|_| "Invalid IR sample rate")?,
                         data.to_vec(),
                     )
                 })
@@ -293,9 +294,9 @@ fn read_children(
                 .get("vst_state")
                 .map(|v| {
                     let v = v.get_deep_value();
-                    let bytes = v.as_binary().ok_or("Estado VST3 inválido")?;
+                    let bytes = v.as_binary().ok_or("Invalid VST3 state")?;
                     if bytes.len() > crate::musical::fx::VstPreset::LIMIT {
-                        return Err("Estado VST3 demasiado grande".into());
+                        return Err("VST3 state too large".into());
                     }
                     crate::musical::fx::VstPreset::new(bytes.to_vec())
                 })
@@ -308,7 +309,7 @@ fn read_children(
                             .to_json_value()
                             .as_i64()
                             .and_then(|n| i16::try_from(n).ok())
-                            .ok_or("Nivel de rama inválido")
+                            .ok_or("Invalid branch level")
                     })
                     .transpose()?
                     .unwrap_or(0),
@@ -318,7 +319,7 @@ fn read_children(
                         v.get_deep_value()
                             .to_json_value()
                             .as_bool()
-                            .ok_or("Solo de rama inválido")
+                            .ok_or("Invalid branch solo")
                     })
                     .transpose()?
                     .unwrap_or(false),

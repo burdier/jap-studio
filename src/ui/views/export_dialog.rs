@@ -1,4 +1,4 @@
-//! Flujo de exportación de audio encima del formulario y worker compartidos.
+//! Audio export flow built on top of the shared form and worker.
 use crate::ui::{DawApp, components::parameter_field::ParameterField};
 use elevate::export::Format;
 use gpui::{
@@ -209,9 +209,9 @@ impl DawApp {
                 .flex_col()
                 .gap_3()
                 .child(div().text_sm().child(if canceling {
-                    "Cancelando…".into()
+                    "Canceling…".into()
                 } else {
-                    format!("Exportando audio · {progress}%")
+                    format!("Exporting audio · {progress}%")
                 }))
                 .child(
                     div()
@@ -243,15 +243,15 @@ impl DawApp {
         let channels = if form.checked("mono") {
             "Mono"
         } else {
-            "Estéreo"
+            "Stereo"
         };
         let full_range = form.text("start", cx) == "0"
             && form.text("length", cx).trim().is_empty()
             && form.text("tracks", cx) == "all";
         let range = if full_range {
-            "Toda la canción"
+            "Entire song"
         } else {
-            "Rango o pistas personalizados"
+            "Custom range or tracks"
         };
         let lufs_text = form.text("lufs", cx);
         let tp_text = form.text("true_peak", cx);
@@ -265,11 +265,11 @@ impl DawApp {
             loudness_summary.push_str(&format!(" · {v:.1} dBTP"));
         }
         let loudness_presets: [(&str, &str, &str); 5] = [
-            ("Sin normalizar", "", ""),
+            ("No normalization", "", ""),
             ("Streaming (-14 / -1)", "-14", "-1"),
             ("Podcast (-16 / -1)", "-16", "-1"),
             ("Club (-9 / -0.3)", "-9", "-0.3"),
-            ("Solo True Peak (-1)", "", "-1"),
+            ("True Peak only (-1)", "", "-1"),
         ];
         let name_input = self.render_parameter_control(form.field_index("name"), cx);
         let directory_input = self.render_parameter_control(form.field_index("directory"), cx);
@@ -287,11 +287,11 @@ impl DawApp {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Qué exportar"),
+                            .child("What to export"),
                     )
                     .child(
                         div().flex().flex_wrap().gap_2().children(
-                            [(false, "Mezcla completa"), (true, "Pistas separadas")]
+                            [(false, "Full mix"), (true, "Separate tracks")]
                                 .into_iter()
                                 .map(|(value, label)| {
                                     let button = Button::new(("export-target", usize::from(value)))
@@ -324,9 +324,9 @@ impl DawApp {
                             .text_xs()
                             .text_color(rgb(ds.muted))
                             .child(if individuals {
-                                "Un archivo por pista con audio. Útil para enviar pistas a mezcla."
+                                "One file per track with audio. Useful for sending stems to mixing."
                             } else {
-                                "Un solo archivo con la mezcla, listo para escuchar."
+                                "A single mixed file, ready to listen to."
                             }),
                     ),
             )
@@ -339,7 +339,7 @@ impl DawApp {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Nombre del archivo"),
+                            .child("File name"),
                     )
                     .child(name_input),
             )
@@ -352,7 +352,7 @@ impl DawApp {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Formato"),
+                            .child("Format"),
                     )
                     .child(
                         div().flex().flex_wrap().gap_2().children(
@@ -392,9 +392,9 @@ impl DawApp {
                     )
                     .child(div().text_xs().text_color(rgb(ds.muted)).child(
                         if export.formats.contains(&Format::Mp3) && export.formats.len() == 1 {
-                            "MP3 ocupa menos espacio y es fácil de compartir."
+                            "MP3 takes less space and is easy to share."
                         } else {
-                            "WAV es una buena opción para conservar la calidad."
+                            "WAV is a good choice for preserving quality."
                         },
                     )),
             )
@@ -407,7 +407,7 @@ impl DawApp {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Guardar en"),
+                            .child("Save to"),
                     )
                     .child(
                         div()
@@ -421,9 +421,9 @@ impl DawApp {
                                     .small()
                                     .outline()
                                     .label(if export.choosing_folder {
-                                        "Abriendo…"
+                                        "Opening…"
                                     } else {
-                                        "Elegir carpeta…"
+                                        "Choose folder…"
                                     })
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.choose_export_folder(window, cx)
@@ -440,7 +440,7 @@ impl DawApp {
                         div()
                             .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Sonoridad y True Peak"),
+                            .child("Loudness & True Peak"),
                     )
                     .child(div().flex().flex_wrap().gap_2().children(
                         loudness_presets.into_iter().enumerate().map(|(index, (label, lufs, tp))| {
@@ -477,7 +477,7 @@ impl DawApp {
                         div()
                             .text_xs()
                             .text_color(rgb(ds.muted))
-                            .child("Ajusta LUFS integrado (EBU R128) y protege picos con limitador True Peak 4×."),
+                            .child("Adjusts integrated LUFS (EBU R128) and protects peaks with a 4× True Peak limiter."),
                     ),
             )
             .child(
@@ -499,9 +499,9 @@ impl DawApp {
                                     .small()
                                     .ghost()
                                     .label(if export.advanced {
-                                        "Ocultar opciones"
+                                        "Hide options"
                                     } else {
-                                        "Más opciones"
+                                        "More options"
                                     })
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         if let Some(form) = &mut this.action_form

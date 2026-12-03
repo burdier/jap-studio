@@ -1,5 +1,5 @@
-//! Plan musical de un Hilo. Las pistas hijas son ramas con IDs estables.
-//! Su ruta fija tiene entrada de eventos, instrumento, FX de la hija y salida de audio.
+//! Musical plan for a Thread. Child tracks are branches with stable IDs.
+//! Their fixed route has event input, instrument, child FX, and audio output.
 use super::{
     model::InstrumentId,
     track::{HiloMode, Track, TrackId, TrackKind},
@@ -34,26 +34,26 @@ pub struct HiloPlan {
 }
 
 impl HiloPlan {
-    /// Compila la ruta fuera del callback. El orden visible de las hijas determina
-    /// el round robin; el modelo de un nivel de grupos impide ciclos.
+    /// Compiles the route outside the callback. The visible order of child tracks
+    /// determines round-robin order; the single-level group model prevents cycles.
     pub fn compile(tracks: &[Track], group: TrackId, mode: HiloMode) -> Result<Self, String> {
         let parent = tracks
             .iter()
             .find(|track| track.id == group)
-            .ok_or("Grupo del Hilo inexistente")?;
+            .ok_or("Nonexistent Thread group")?;
         if parent.kind != TrackKind::Group || parent.parent.is_some() || parent.instrument.is_some()
         {
-            return Err("El contenedor del Hilo debe ser un grupo raíz sin instrumento".into());
+            return Err("Thread container must be a root group without an instrument".into());
         }
         let mut ids = HashSet::new();
         let mut branches = Vec::new();
         for child in tracks.iter().filter(|track| track.parent == Some(group)) {
             if child.kind == TrackKind::Group {
-                return Err("Rama de Hilo inválida o instrumento duplicado".into());
+                return Err("Invalid Thread branch or duplicate instrument".into());
             }
             let kind = if let Some(instrument) = child.instrument {
                 if !ids.insert(instrument) {
-                    return Err("Rama de Hilo inválida o instrumento duplicado".into());
+                    return Err("Invalid Thread branch or duplicate instrument".into());
                 }
                 HiloBranchKind::Instrument(instrument)
             } else {
@@ -71,7 +71,7 @@ impl HiloPlan {
             });
         }
         if ids.len() < 2 {
-            return Err("El Hilo necesita al menos dos pistas hijas con instrumento".into());
+            return Err("Thread requires at least two child tracks with instruments".into());
         }
         Ok(Self {
             group,
@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn fixed_route_has_typed_ports_and_rejects_invalid_branches() {
-        let group = Track::new("Hilo", TrackKind::Group);
+        let group = Track::new("Thread", TrackKind::Group);
         let mut first = Track::new("A", TrackKind::Synth);
         first.parent = Some(group.id);
         first.instrument = Some(InstrumentId(1));
@@ -127,13 +127,13 @@ mod tests {
 
     #[test]
     fn removing_a_branch_keeps_the_rule_targeting_the_other_instruments() {
-        let mut group = Track::new("Hilo", TrackKind::Group);
+        let mut group = Track::new("Thread", TrackKind::Group);
         group.hilo = Some(HiloMode::RoundRobin);
         group.weave_rule = crate::musical::weave::WeaveRule::parse_steps("1,3,2,3").unwrap();
         let group_id = group.id;
         let mut tracks = vec![group];
         for n in 1..=3 {
-            let mut child = Track::new(format!("Rama {n}"), TrackKind::Synth);
+            let mut child = Track::new(format!("Branch {n}"), TrackKind::Synth);
             child.parent = Some(group_id);
             child.instrument = Some(InstrumentId(n));
             tracks.push(child);
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn removing_a_required_branch_rejects_the_edit_and_preserves_the_route() {
-        let mut group = Track::new("Hilo", TrackKind::Group);
+        let mut group = Track::new("Thread", TrackKind::Group);
         group.hilo = Some(HiloMode::Layer);
         let mut first = Track::new("A", TrackKind::Synth);
         first.parent = Some(group.id);

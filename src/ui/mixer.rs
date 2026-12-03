@@ -1,4 +1,4 @@
-//! Adaptador de control de las tiras. Los gestos guardan el ID del canal, no su posición.
+//! Channel strip control adapter. Gestures track channel IDs, not list positions.
 use super::DawApp;
 use elevate::{
     devices::utility_slot::UtilityAction,
@@ -36,7 +36,7 @@ pub(super) struct MixerDrag {
     start_fraction: f32,
     fraction: f32,
     height: f32,
-    /// Pistas seleccionadas al iniciar el arrastre con su valor inicial, para moverlas en bloque.
+    /// Tracks selected when the drag started with their initial values, to move them together.
     peers: Vec<(TrackId, f32)>,
 }
 

@@ -1,4 +1,4 @@
-//! Captura en el hilo propietario del plugin. El worker abre una instancia independiente.
+//! Captures state on the plugin's owning thread. The worker opens an independent instance.
 use super::super::VstEngine;
 use super::{
     session::{Session, spawn},
@@ -35,7 +35,7 @@ impl PluginState {
         }
         for (id, value) in self.pending {
             if !(0.0..=1.).contains(&value) {
-                return Err("Parámetro VST3 fuera de rango".into());
+                return Err("VST3 parameter out of range".into());
             }
             bytes.extend_from_slice(&id.to_le_bytes());
             bytes.extend_from_slice(&value.to_le_bytes());
@@ -68,9 +68,9 @@ impl PluginState {
         let mut data = preset
             .bytes()
             .strip_prefix(b"JVS1")
-            .ok_or("Versión de estado VST3 desconocida")?;
+            .ok_or("Unknown VST3 state version")?;
         let mut chunk = || -> Result<Option<Vec<u8>>, String> {
-            let (size, rest) = data.split_at_checked(4).ok_or("Estado VST3 truncado")?;
+            let (size, rest) = data.split_at_checked(4).ok_or("Truncated VST3 state")?;
             let size = u32::from_le_bytes(size.try_into().unwrap());
             data = rest;
             if size == u32::MAX {
@@ -78,21 +78,21 @@ impl PluginState {
             }
             let (bytes, rest) = data
                 .split_at_checked(size as usize)
-                .ok_or("Bloque VST3 truncado")?;
+                .ok_or("Truncated VST3 chunk")?;
             data = rest;
             Ok(Some(bytes.to_vec()))
         };
         let component = chunk()?;
         let controller = chunk()?;
         if data.len() % 12 != 0 || data.len() / 12 > 4096 {
-            return Err("Lista de parámetros VST3 inválida".into());
+            return Err("Invalid VST3 parameter list".into());
         }
         let mut pending = Vec::new();
         for entry in data.chunks_exact(12) {
             let id = u32::from_le_bytes(entry[..4].try_into().unwrap());
             let value = f64::from_le_bytes(entry[4..].try_into().unwrap());
             if !(0.0..=1.).contains(&value) {
-                return Err("Parámetro VST3 fuera de rango".into());
+                return Err("VST3 parameter out of range".into());
             }
             pending.push((id, value));
         }
@@ -126,7 +126,7 @@ fn read_state(
     if result == kNotImplemented || (optional && result == kResultFalse) {
         return Ok(None);
     }
-    Err(format!("getState devolvió {result}"))
+    Err(format!("getState returned {result}"))
 }
 fn apply_state(
     bytes: Vec<u8>,
@@ -141,7 +141,7 @@ fn apply_state(
     if result == kResultOk || (optional && (result == kNotImplemented || result == kResultFalse)) {
         Ok(())
     } else {
-        Err(format!("{label} devolvió {result}"))
+        Err(format!("{label} returned {result}"))
     }
 }
 impl Session {
@@ -161,16 +161,16 @@ impl Session {
         if component.as_ref().is_none_or(Vec::is_empty)
             && let Some(c) = &self.controller
         {
-            // Algunos plugins sólo exponen parámetros normalizados y escriben un chunk vacío.
+            // Some plugins only expose normalized parameters and write an empty chunk.
             let mut parameters = Vec::new();
             let count = unsafe { c.getParameterCount() };
             if !(0..=4096).contains(&count) {
-                return Err("Cantidad de parámetros fuera de rango".into());
+                return Err("Parameter count out of range".into());
             }
             for index in 0..count {
                 let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
                 if unsafe { c.getParameterInfo(index, &mut info) } != kResultOk {
-                    return Err("No se pudo leer un parámetro VST3".into());
+                    return Err("Could not read a VST3 parameter".into());
                 }
                 if info.flags & ParameterInfo_::ParameterFlags_::kIsReadOnly as i32 == 0 {
                     parameters.push((info.id, unsafe { c.getParamNormalized(info.id) }));
@@ -195,7 +195,7 @@ impl Session {
         })
     }
     pub(crate) fn restore(&mut self, state: PluginState) -> Result<(), String> {
-        // Reiniciar el stream para cada lector. El controlador puede tener estado propio.
+        // Reset the stream for each reader. The controller may have its own state.
         let for_controller = if self.separate_controller {
             state.component.clone()
         } else {

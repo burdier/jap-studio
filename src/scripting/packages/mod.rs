@@ -1,4 +1,4 @@
-//! Registro v1 headless: carga explícita y publicación completa fuera de UI/audio.
+//! Headless v1 registry: explicit loading and atomic publication outside UI/audio.
 mod command;
 mod descriptor;
 mod error;
@@ -16,7 +16,7 @@ use crate::actions::ActionParameter;
 pub use error::{PackageError, PackagePhase};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
-/// Rutas proporcionadas por el host; este módulo no consulta configuración personal.
+/// Paths provided by the host; this module does not inspect user configuration.
 #[derive(Clone, Debug)]
 pub struct PackageDirectories {
     pub bundled: PathBuf,
@@ -29,11 +29,11 @@ pub struct PackageDescriptor {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// El mismo contrato/validador que las acciones nativas, con cadenas propias.
+    /// Same contract/validator as native actions, with owned strings.
     pub parameters: Vec<ActionParameter<String>>,
 }
 
-/// Snapshot inmutable: no conserva VM ni función Lua y no vuelve a consultar el disco.
+/// Immutable snapshot: retains no VM or Lua function and never re-reads from disk.
 #[derive(Debug)]
 pub struct Package {
     path: PathBuf,
@@ -55,8 +55,8 @@ impl Package {
     }
 }
 
-/// La exclusión de `&mut self` serializa recargas; el host debe llamarlas en un worker.
-/// Clonar conserva snapshots para trabajos ya enviados sin retener una VM.
+/// Exclusivity of `&mut self` serializes reloads; the host should run them on a worker.
+/// Cloning retains snapshots for in-flight jobs without holding a VM.
 #[derive(Clone, Debug, Default)]
 pub struct PackageRegistry {
     generation: u64,
@@ -76,15 +76,12 @@ impl PackageRegistry {
         self.packages.values()
     }
 
-    /// Un fallo no cambia fuentes, metadatos ni generación. Una recarga vacía
-    /// válida retira todos los paquetes. No registra acciones nativas ni comandos.
+    /// A failure leaves sources, metadata, and generation unchanged. A valid empty
+    /// reload removes all packages. Does not register native actions or commands.
     pub fn reload(&mut self, directories: &PackageDirectories) -> Result<(), PackageError> {
         let packages = scan::load(directories)?;
         let generation = self.generation.checked_add(1).ok_or_else(|| {
-            PackageError::load(
-                &directories.bundled,
-                "Se agotaron las generaciones del registro",
-            )
+            PackageError::load(&directories.bundled, "Registry generations exhausted")
         })?;
         *self = Self {
             generation,

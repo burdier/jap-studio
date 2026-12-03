@@ -1,4 +1,4 @@
-//! Contrato headless del filtro estéreo de instrumento, compartido por live y export.
+//! Headless contract for the stereo instrument filter, shared by live playback and export.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FilterMode {
     LowPass,

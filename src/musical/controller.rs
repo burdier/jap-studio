@@ -1,6 +1,6 @@
-//! Controlador «teclado del ordenador como MIDI» (estilo Ableton).
-//! Convierte teclas en `MidiMessage`; no conoce GPUI, audio ni a qué instrumento llega.
-//! Otro controlador (MIDI físico, pad XY) producirá los mismos mensajes.
+//! "Computer keyboard as MIDI" controller (Ableton style).
+//! Converts keys into `MidiMessage`; unaware of GPUI, audio, or which instrument receives them.
+//! Another controller (hardware MIDI, XY pad) will produce the same messages.
 use super::{midi::MidiMessage, pitch::note_name};
 use std::collections::HashMap;
 
@@ -15,7 +15,7 @@ const BEND_UP_KEY: &str = "=";
 const MOD_DOWN_KEY: &str = ",";
 const MOD_UP_KEY: &str = ".";
 const MACRO_CC_KEY: &str = "'";
-/// Teclas de una octava y media a partir de la nota base: a w s e d f t g y h u j k o l p ;
+/// Keys for an octave and a half starting from the base note: a w s e d f t g y h u j k o l p ;
 const NOTE_KEYS: [&str; 17] = [
     "a", "w", "s", "e", "d", "f", "t", "g", "y", "h", "u", "j", "k", "o", "l", "p", ";",
 ];
@@ -42,7 +42,7 @@ const MOD_STEP: u8 = 16;
 pub const DEFAULT_VELOCITY: u8 = 100;
 
 pub const HINT: &str =
-    "M: MIDI · a..; notas · Z/X oct · C/V vel · / sustain · -/= bend · ,/. mod · ' macro CC21";
+    "M: MIDI · a..; notes · Z/X oct · C/V vel · / sustain · -/= bend · ,/. mod · ' macro CC21";
 
 #[derive(Debug)]
 pub struct ComputerKeyboard {
@@ -52,7 +52,7 @@ pub struct ComputerKeyboard {
     sustain: bool,
     modulation: u8,
     macro_cc: u8,
-    /// Tecla física → nota que disparó, para soltar la correcta aunque cambie la octava.
+    /// Physical key → note it triggered, to release the right one even if the octave changes.
     held: HashMap<String, u8>,
 }
 
@@ -87,17 +87,17 @@ impl ComputerKeyboard {
         self.modulation
     }
 
-    /// Número de octava de la nota más grave (`4` para C4).
+    /// Octave number of the lowest note (`4` for C4).
     pub fn octave(&self) -> i16 {
         i16::from(self.note_for(0).unwrap_or(0)) / 12 - 1
     }
 
-    /// Nota más grave del teclado, p. ej. `C4`.
+    /// Lowest note on the keyboard, e.g. `C4`.
     pub fn base_label(&self) -> String {
         note_name(self.note_for(0).unwrap_or(0))
     }
 
-    /// Activa o desactiva el controlador. Al apagar devuelve los NoteOff pendientes.
+    /// Enables or disables the controller. Returns pending NoteOff events when disabled.
     pub fn set_enabled(&mut self, enabled: bool) -> Vec<MidiMessage> {
         self.enabled = enabled;
         if enabled {
@@ -114,8 +114,8 @@ impl ComputerKeyboard {
             .collect()
     }
 
-    /// `None`: la tecla no es del controlador y debe seguir su camino normal.
-    /// `Some(mensajes)`: la tecla se consumió (puede no producir mensajes).
+    /// `None`: the key does not belong to the controller and should follow its normal path.
+    /// `Some(messages)`: the key was consumed (may produce no messages).
     pub fn key_down(&mut self, key: &str, repeat: bool) -> Option<Vec<MidiMessage>> {
         if key == TOGGLE_KEY {
             return Some(if repeat {
@@ -185,7 +185,7 @@ impl ComputerKeyboard {
         Some(Vec::new())
     }
 
-    /// Suelta la nota de la tecla si estaba sonando (o centra el pitch bend).
+    /// Releases the key's note if it was sounding (or centers the pitch bend).
     pub fn key_up(&mut self, key: &str) -> Option<MidiMessage> {
         if self.enabled && (key == BEND_DOWN_KEY || key == BEND_UP_KEY) {
             return Some(MidiMessage::PitchBend { bend: 0 });

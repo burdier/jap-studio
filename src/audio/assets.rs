@@ -1,4 +1,4 @@
-//! Carga offline de archivos y picos para la waveform. Nunca llamar desde el callback.
+//! Offline file loading and waveform peak generation. Never call from the audio callback.
 use elevate::{
     StereoFrame,
     musical::clip::{ClipId, ClipProps},
@@ -19,7 +19,7 @@ pub(crate) const PEAK_FRAMES: usize = 64;
 
 pub(crate) struct AudioFile {
     pub name: String,
-    /// Ruta del recurso original; `None` solo para audio generado en memoria.
+    /// Path to the original resource; `None` only for audio generated in memory.
     pub source_path: Option<PathBuf>,
     pub sample_rate: u32,
     pub frames: Vec<StereoFrame>,
@@ -48,12 +48,12 @@ impl AudioFile {
             .map_err(|error| error.to_string())?;
         let track = format
             .default_track(TrackType::Audio)
-            .ok_or("El archivo no contiene audio")?;
+            .ok_or("File contains no audio")?;
         let parameters = track
             .codec_params
             .as_ref()
             .and_then(|parameters| parameters.audio())
-            .ok_or("Faltan los parámetros de audio")?;
+            .ok_or("Missing audio parameters")?;
         let track_id = track.id;
         let mut decoder = symphonia::default::get_codecs()
             .make_audio_decoder(parameters, &Default::default())
@@ -68,11 +68,11 @@ impl AudioFile {
             let decoded = decoder.decode(&packet).map_err(|error| error.to_string())?;
             let channels = decoded.spec().channels().count();
             if !(1..=2).contains(&channels) {
-                return Err("Este incremento admite archivos mono o estéreo".into());
+                return Err("Only mono or stereo files are supported".into());
             }
             let rate = decoded.spec().rate();
             if rate == 0 || (sample_rate != 0 && rate != sample_rate) {
-                return Err("La frecuencia de muestreo del archivo cambia o no es válida".into());
+                return Err("File sample rate changes or is invalid".into());
             }
             sample_rate = rate;
             samples.resize(decoded.samples_interleaved(), 0.0);
@@ -81,13 +81,13 @@ impl AudioFile {
                 let left = sample[0];
                 let right = if channels == 1 { left } else { sample[1] };
                 if !left.is_finite() || !right.is_finite() {
-                    return Err("El archivo contiene muestras no finitas".into());
+                    return Err("File contains non-finite samples".into());
                 }
                 frames.push([left, right]);
             }
         }
         if frames.is_empty() {
-            return Err("El archivo no contiene muestras".into());
+            return Err("File contains no samples".into());
         }
         Ok(Self::from_frames(
             path.file_name()
@@ -133,18 +133,18 @@ impl AudioFile {
 #[derive(Clone)]
 pub(crate) struct AudioClip {
     pub id: ClipId,
-    /// Nombre de la instancia, independiente del archivo compartido.
+    /// Instance name, independent of the shared audio file.
     pub name: String,
     pub file: Arc<AudioFile>,
     pub processing: super::sample_edit::Processing,
-    /// Ubicación elegida para este clip después de colectar recursos.
+    /// Location chosen for this clip after collecting assets.
     pub source_path_override: Option<PathBuf>,
     pub track: usize,
     pub start_beat: f64,
     pub props: ClipProps,
-    /// Recorte no destructivo: segundos del archivo omitidos al inicio.
+    /// Non-destructive trim: seconds skipped from the start of the file.
     pub trim_start: f64,
-    /// Recorte no destructivo: segundos visibles; `None` = hasta el final del archivo.
+    /// Non-destructive trim: visible seconds; `None` = until the end of the file.
     pub trim_len: Option<f64>,
 }
 
@@ -158,10 +158,10 @@ impl AudioClip {
             .source_path_override
             .as_ref()
             .or(self.file.source_path.as_ref())
-            .ok_or("El clip de audio no tiene archivo de origen")?;
+            .ok_or("Audio clip has no source file")?;
         let source = path
             .to_str()
-            .ok_or("La ruta de audio no es UTF-8")?
+            .ok_or("Audio path is not valid UTF-8")?
             .to_owned();
         Ok(ProjectAudioClip {
             id: self.id,
@@ -176,7 +176,7 @@ impl AudioClip {
         })
     }
 
-    /// Copia editable; el snapshot de render usa `Clone` y conserva la identidad.
+    /// Editable copy; the render snapshot uses `Clone` and preserves clip identity.
     pub fn duplicate(&self) -> Self {
         let mut copy = self.clone();
         copy.id = ClipId::fresh();

@@ -1,4 +1,4 @@
--- Variación determinista y acotada de tiempo/velocity basada en el ID de nota.
+-- Deterministic, bounded timing/velocity variation based on note ID.
 for _, note in ipairs(notes) do
     if note.selected then
         local seed = note.id * 0x9e3779b97f4a7c15

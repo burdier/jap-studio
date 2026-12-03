@@ -1,4 +1,4 @@
-//! Gestión local de proyectos: guardar, preparar candidato y publicar sin perder la sesión actual.
+//! Local project management: save, prepare candidate, and publish without losing the current session.
 pub(in crate::ui) mod autosave;
 mod dialogs;
 mod effects;
@@ -84,7 +84,7 @@ impl DawApp {
         let mut audio = self
             .timeline
             .audio_clips()
-            .map(|c| c.project_metadata(self.tracks.get(c.track).ok_or("Audio sin pista")?.id))
+            .map(|c| c.project_metadata(self.tracks.get(c.track).ok_or("Audio without track")?.id))
             .collect::<Result<Vec<_>, String>>()?;
         audio.sort_by_key(|c| c.id.value());
         let mut pianos = Vec::new();
@@ -115,7 +115,7 @@ impl DawApp {
                         .asset
                         .source
                         .to_str()
-                        .ok_or("Ruta de sample no UTF-8")?
+                        .ok_or("Non-UTF-8 sample path")?
                         .into(),
                     params: snapshot.params,
                 });
@@ -248,7 +248,7 @@ impl DawApp {
 
     fn save_project_to(&mut self, path: PathBuf, from_picker: bool, cx: &mut Context<Self>) {
         if self.project_busy() {
-            self.status_message = "Espera a que termine la operación en curso".into();
+            self.status_message = "Wait for the current operation to finish".into();
             return;
         }
         let result = (|| {
@@ -279,7 +279,7 @@ impl DawApp {
         let previous = shared
             .or_else(|| self.history_doc_bytes())
             .or_else(|| self.project.document.clone());
-        self.status_message = "Guardando proyecto…".into();
+        self.status_message = "Saving project…".into();
         let job = cx.background_spawn(async move {
             let mut snapshot = snapshot;
             let file = if from_picker {
@@ -289,10 +289,10 @@ impl DawApp {
             };
             snapshot.resolve_piano_sources()?;
             let name = file.file_stem().unwrap_or_default().to_string_lossy();
-            let root = file.parent().ok_or("Proyecto sin carpeta")?;
+            let root = file.parent().ok_or("Project without parent folder")?;
             snapshot.relativize_sources(root)?;
             let doc = snapshot.document_from(&name, previous.as_deref())?;
-            doc.commit_change("Proyecto guardado", crate::ui::history::unix_now_secs());
+            doc.commit_change("Project saved", crate::ui::history::unix_now_secs());
             let bytes = doc.snapshot()?;
             doc.save(&file)
                 .map_err(|error| format!("{}: {error}", file.display()))?;
@@ -304,17 +304,17 @@ impl DawApp {
                 this.project.task = None;
                 match result {
                     Ok((path, document)) => {
-                        this.status_message = format!("Proyecto guardado en {}", path.display());
+                        this.status_message = format!("Project saved to {}", path.display());
                         this.project.recent = recent::record(&path);
                         this.project.path = Some(path);
-                        this.sync_loro_history_bytes(&document, "Proyecto guardado");
+                        this.sync_loro_history_bytes(&document, "Project saved");
                         this.project.document = Some(document);
                         this.project.saved = Some(signature);
                         this.project.checked = None;
                         this.refresh_project_dirty();
                         autosave::clear_autosave_file();
                     }
-                    Err(e) => this.status_message = format!("No se pudo guardar: {e}"),
+                    Err(e) => this.status_message = format!("Could not save: {e}"),
                 }
                 cx.notify();
             });
@@ -323,12 +323,12 @@ impl DawApp {
 
     pub(in crate::ui) fn open_project_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if self.project_busy() {
-            self.status_message = "Espera a que termine la operación en curso".into();
+            self.status_message = "Wait for the current operation to finish".into();
             return;
         }
         let before = self.session_signature();
         let target = path.clone();
-        self.status_message = "Preparando proyecto…".into();
+        self.status_message = "Preparing project…".into();
         let config = self.settings.audio.saved.clone();
         let registry = self.lua_components.registry.clone();
         let rate = config.sample_rate.unwrap_or(48_000);
@@ -353,8 +353,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.project.task = None;
                 if this.session_signature() != before || this.project_busy() {
-                    this.status_message =
-                        "Apertura cancelada: la sesión cambió durante la carga".into();
+                    this.status_message = "Open cancelled: session changed while loading".into();
                 } else {
                     this.status_message = match result {
                         Ok((snapshot, audio, document, effects, components, samplers, vsts)) => {
@@ -362,11 +361,11 @@ impl DawApp {
                                 snapshot, audio, path, document, effects, components, samplers,
                                 vsts,
                             )
-                            .map(|()| "Proyecto abierto · Arrangement restaurado".into())
+                            .map(|()| "Project opened · Arrangement restored".into())
                             .unwrap_or_else(|e| e)
                         }
                         Err(e) => {
-                            format!("No se abrió el proyecto: {e}. La sesión actual se conserva")
+                            format!("Could not open project: {e}. Current session preserved")
                         }
                     };
                 }

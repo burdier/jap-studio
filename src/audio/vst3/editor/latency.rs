@@ -1,4 +1,4 @@
-//! Exclusión entre process y los cambios de estado exigidos por kLatencyChanged.
+//! Exclusion between process and state transitions required by kLatencyChanged.
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -28,7 +28,7 @@ impl ProcessorLatency {
     pub(super) fn take_change(&self) -> bool {
         self.changed.swap(false, Ordering::AcqRel)
     }
-    // Play nunca espera; el worker offline sí puede esperar y verificar su plan fijo.
+    // Playback never waits; the offline worker may wait and verify its fixed plan.
     pub(in super::super) fn enter(
         &self,
         export_latency: Option<u32>,
@@ -51,15 +51,15 @@ impl ProcessorLatency {
             }
         }
     }
-    // Solo el hilo propietario entra aquí. Impide que empiece otro bloque y espera
-    // fuera del callback a que termine el que ya estaba dentro del procesador.
+    // Only the owning thread enters here. Prevents a new block from starting and waits
+    // outside the callback for any in-flight processor block to finish.
     pub(super) fn restart(
         &self,
         activate: impl FnOnce() -> Result<u32, String>,
     ) -> Result<(), String> {
         if self.access.fetch_or(RESTARTING, Ordering::AcqRel) & FAILED != 0 {
             self.access.store(FAILED, Ordering::Release);
-            return Err("El VST3 no pudo reactivar su procesador".into());
+            return Err("VST3 could not reactivate its processor".into());
         }
         while self.access.load(Ordering::Acquire) & RENDERING != 0 {
             std::thread::sleep(Duration::from_micros(100));

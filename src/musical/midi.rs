@@ -1,10 +1,9 @@
-//! Mensajes y servidor de enrutamiento MIDI (arquitectura servidor/cliente).
-//! Los controladores (teclado del ordenador, futuro MIDI físico, pad XY) publican
-//! `MidiMessage` en `MidiServer` sin saber quién escucha. El servidor mantiene el
-//! cliente activo (`MidiTarget`) y el registro de notas activas por cliente:
-//! si el cliente activo cambia mientras hay notas pulsadas, el servidor emite
-//! automáticamente los `NoteOff` al cliente anterior para que ningún instrumento
-//! o secuenciador se quede colgado con el MIDI ni con notas fantasma.
+//! MIDI messages and routing server (server/client architecture).
+//! Controllers (computer keyboard, hardware MIDI, XY pad) publish `MidiMessage`
+//! to `MidiServer` without knowing who is listening. The server maintains the
+//! active client (`MidiTarget`) and tracks held notes per client: if the active
+//! client changes while notes are held, the server automatically emits `NoteOff`
+//! to the previous client so no instrument or sequencer is left with stuck or phantom notes.
 use super::{model::InstrumentId, track::HiloMode, weave::WeaveRule};
 use std::collections::{HashMap, HashSet};
 
@@ -23,7 +22,7 @@ pub enum MidiMessage {
         cc: u8,
         value: u8,
     },
-    /// Pitch bend de 14 bits centrado en 0 (`-8192..=8191`).
+    /// 14-bit pitch bend centered at 0 (`-8192..=8191`).
     PitchBend {
         bend: i16,
     },
@@ -34,8 +33,8 @@ pub enum MidiMessage {
 }
 
 impl MidiMessage {
-    /// Decodifica bytes MIDI 1.0 en vivo usando `wmidi`.
-    /// Trata `NoteOn` con velocity 0 como `NoteOff`, y CC 120/123 como `AllNotesOff`.
+    /// Decodes live MIDI 1.0 bytes using `wmidi`.
+    /// Treats `NoteOn` with velocity 0 as `NoteOff`, and CC 120/123 as `AllNotesOff`.
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
         let parsed = wmidi::MidiMessage::try_from(bytes).ok()?;
         match parsed {
@@ -74,7 +73,7 @@ impl MidiMessage {
         }
     }
 
-    /// Conserva el canal de origen para emparejar notas MIDI físicas repetidas.
+    /// Preserves the source channel to pair repeated hardware MIDI notes.
     pub fn input_from_bytes(bytes: &[u8]) -> Option<MidiInputEvent> {
         let message = Self::from_bytes(bytes)?;
         let channel = bytes
@@ -92,7 +91,7 @@ pub struct MidiInputEvent {
     pub message: MidiMessage,
 }
 
-/// Identidad de cualquier cliente capaz de recibir MIDI.
+/// Identity of any client capable of receiving MIDI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MidiTarget {
     Instrument(InstrumentId),
@@ -105,8 +104,8 @@ pub struct RoutedMidi {
     pub message: MidiMessage,
 }
 
-/// Servidor MIDI central: desacopla los emisores (controladores) de los clientes
-/// (instrumentos, secuenciador).
+/// Central MIDI server: decouples senders (controllers) from clients
+/// (instruments, sequencer).
 #[derive(Debug, Default)]
 pub struct MidiServer {
     active_targets: Vec<MidiTarget>,
@@ -145,14 +144,14 @@ impl MidiServer {
         &self.active_targets
     }
 
-    /// Publica una regla preparada fuera de audio; cambiarla libera notas
-    /// anteriores antes de volver al primer paso.
+    /// Publishes a rule prepared outside audio; changing it releases previous
+    /// notes before resetting to the first step.
     pub fn set_weave_rule(&mut self, rule: Option<WeaveRule>) -> Result<Vec<RoutedMidi>, String> {
         if rule
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(self.active_targets.len()))
         {
-            return Err("Tejer: la regla menciona una rama inexistente".into());
+            return Err("Weave: rule references a nonexistent branch".into());
         }
         if self.weave_rule == rule {
             return Ok(Vec::new());
@@ -163,14 +162,14 @@ impl MidiServer {
         Ok(released)
     }
 
-    /// Cambia el cliente suscrito a la entrada MIDI. Si el cliente anterior tenía
-    /// notas sostenidas, devuelve los `NoteOff` dirigidos a ese cliente anterior.
+    /// Switches the client subscribed to MIDI input. If the previous client had
+    /// held notes, returns `NoteOff` messages directed to that previous client.
     pub fn focus(&mut self, target: Option<MidiTarget>) -> Vec<RoutedMidi> {
         self.focus_targets_mode(target, HiloMode::Layer)
     }
 
-    /// Cambia el reparto de un Hilo. Una edición del modo libera las notas activas
-    /// antes de publicar la nueva ruta, evitando NoteOff en otra rama.
+    /// Changes a Thread's distribution mode. Changing modes releases active notes
+    /// before publishing the new route, avoiding NoteOff on a different branch.
     pub fn focus_targets_mode(
         &mut self,
         targets: impl IntoIterator<Item = MidiTarget>,
@@ -190,8 +189,8 @@ impl MidiServer {
         released
     }
 
-    /// Suscribe uno o varios clientes simultáneamente (ej. dos pistas armadas con MIDI).
-    /// Libera únicamente las notas sostenidas por clientes que dejan de estar activos.
+    /// Subscribes one or more clients simultaneously (e.g. two MIDI-armed tracks).
+    /// Releases only notes held by clients that are no longer active.
     pub fn focus_targets(
         &mut self,
         targets: impl IntoIterator<Item = MidiTarget>,
@@ -235,11 +234,11 @@ impl MidiServer {
         released
     }
 
-    /// Publica mensajes en el servidor.
-    /// - `NoteOn` va a todos los clientes activos y queda registrado a su nombre.
-    /// - `NoteOff` va a los clientes que iniciaron esa nota (aunque el foco haya cambiado),
-    ///   evitando que el instrumento anterior se quede con la nota pegada.
-    /// - `AllNotesOff` libera todos los clientes con notas activas.
+    /// Publishes messages to the server.
+    /// - `NoteOn` goes to all active clients and is recorded under their ownership.
+    /// - `NoteOff` goes to the clients that started that note (even if focus changed),
+    ///   preventing the previous instrument from getting stuck notes.
+    /// - `AllNotesOff` releases all clients with active notes.
     pub fn publish(&mut self, messages: impl IntoIterator<Item = MidiMessage>) -> Vec<RoutedMidi> {
         self.publish_inputs(messages.into_iter().map(|message| MidiInputEvent {
             channel: 0,
@@ -371,7 +370,7 @@ impl MidiServer {
         routed
     }
 
-    /// Libera todas las notas sostenidas de un cliente específico.
+    /// Releases all held notes for a specific client.
     pub fn release_target(&mut self, target: MidiTarget) -> Vec<RoutedMidi> {
         let mut released = Vec::new();
         if self.sustained_targets.remove(&target) {
@@ -401,7 +400,7 @@ impl MidiServer {
         released
     }
 
-    /// Libera todas las notas sostenidas de todos los clientes registrados.
+    /// Releases all held notes for all registered clients.
     pub fn release_all(&mut self) -> Vec<RoutedMidi> {
         self.next_branch = 0;
         self.note_owners.clear();
@@ -435,8 +434,8 @@ impl MidiServer {
         released
     }
 
-    /// Expone el estado de desbordamiento del registro de voces.
-    /// El servidor silencia y espera Stop/AllNotesOff antes de aceptar más notas.
+    /// Exposes the voice registry overflow state.
+    /// The server silences output and waits for Stop/AllNotesOff before accepting more notes.
     pub fn capacity_exceeded(&self) -> bool {
         self.capacity_exceeded
     }

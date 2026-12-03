@@ -1,4 +1,4 @@
-//! Geometría compartida por dibujo y picking, también al cambiar de panel o de ventana.
+//! Shared geometry for drawing and picking, including across panel or window switches.
 use super::navigation::RollViewport;
 use crate::ui::time_grid::TimeGrid;
 use elevate::musical::time::{PPQ, Tick};
@@ -62,7 +62,7 @@ impl Grid {
         }
     }
 
-    /// El mismo intervalo temporal sirve para dibujar, seleccionar y detectar el borde.
+    /// The same time interval is used for drawing, selecting, and edge detection.
     pub fn note_bounds(&self, start: Tick, duration: Tick, pitch: u8) -> Bounds<Pixels> {
         let (left, right) = self.axis().interval(
             start.0 as f64 / PPQ as f64,
@@ -81,7 +81,7 @@ impl Grid {
         self.notes.top() + px((self.top_pitch - f32::from(pitch)) * self.row_height)
     }
 
-    /// Devuelve la nota MIDI bajo `position` cuando el puntero está sobre el piano lateral.
+    /// Returns the MIDI note under `position` when the pointer is over the side keyboard.
     pub fn pick_keyboard_pitch(&self, position: Point<Pixels>) -> Option<u8> {
         if position.x < self.all.left()
             || position.x >= self.notes.left()

@@ -1,4 +1,4 @@
-//! Proyección de filas y memoria visual por pista; no publica cambios de audio.
+//! Row projection and per-track visual state; does not publish audio changes.
 use super::{FxTarget, FxTree, Row};
 use elevate::musical::{
     fx::{FxChain, FxId, FxKind, FxNode},
@@ -97,7 +97,7 @@ impl FxTree {
                     self.rows.get(index).and_then(|row| row.id);
             }
         } else {
-            // Renombrar, parámetros o bypass no reconstruyen las filas ni reinician el scroll.
+            // Renaming, parameters, or bypass do not rebuild rows or reset scroll.
             for row in &mut self.rows {
                 if let Some(node) = row.id.and_then(|id| chain.find(id)) {
                     row.name.clone_from(&node.name);

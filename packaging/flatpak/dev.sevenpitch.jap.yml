@@ -8,20 +8,20 @@ sdk-extensions:
 command: jap-studio
 
 finish-args:
-  # Gráficos y ventanas (GPUI / Wayland / X11 / Vulkan)
+  # Graphics and windowing (GPUI / Wayland / X11 / Vulkan)
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
 
-  # Colaboración P2P en vivo (Loro + Iroh QUIC)
+  # Live P2P collaboration (Loro + Iroh QUIC)
   - --share=network
 
-  # Audio de baja latencia (PipeWire / PulseAudio)
+  # Low-latency audio (PipeWire / PulseAudio)
   - --socket=pulseaudio
   - --filesystem=xdg-run/pipewire-0
 
-  # Bibliotecas de audio, proyectos y plugins VST3/CLAP del usuario
+  # User audio libraries, projects, and VST3/CLAP plugins
   - --filesystem=xdg-music
   - --filesystem=xdg-documents
   - --filesystem=~/.vst3:ro
@@ -35,7 +35,7 @@ build-options:
     RUST_BACKTRACE: '1'
 
 modules:
-  # Módulo 1: Motor C++ Sampler (sfizz 1.2.3)
+  # Module 1: C++ Sampler Engine (sfizz 1.2.3)
   - name: sfizz
     buildsystem: cmake-ninja
     cleanup:
@@ -58,7 +58,7 @@ modules:
         tag: 1.2.3
         commit: 4e70dc0bef53b41f2853ed46e26f5911114c92d0
 
-  # Módulo 2: Jap Studio (Rust + GPUI)
+  # Module 2: Jap Studio (Rust + GPUI)
   - name: jap-studio
     buildsystem: simple
     build-commands:

@@ -1,4 +1,4 @@
-//! Coordina proyección continua, política Lua y confirmación con el mismo snap del grid.
+//! Coordinates continuous projection, Lua policy, and commit using the same grid snap.
 use super::{RollDrag, geometry::Grid, motion::NoteMotion};
 use crate::ui::{
     DawApp,
@@ -30,7 +30,7 @@ impl PushGesture {
             RollDrag::Length {
                 original, notes, ..
             } => (original, notes.clone(), true),
-            _ => return Err("El gesto no mueve notas".into()),
+            _ => return Err("Gesture does not move notes".into()),
         };
         let ids_set: std::collections::HashSet<_> = ids.iter().copied().collect();
         let notes: Vec<_> = pattern
@@ -39,7 +39,7 @@ impl PushGesture {
             .filter(|note| ids_set.contains(&note.id))
             .collect();
         if notes.is_empty() {
-            return Err("No hay notas seleccionadas".into());
+            return Err("No notes selected".into());
         }
         Ok(Self {
             session: NotePush::new(pattern, &ids)?,
@@ -82,8 +82,8 @@ impl PushGesture {
         }
     }
 
-    /// Proyección continua con imán: cerca de una línea usa el mismo destino que el commit.
-    /// Devuelve el borde visible (inicio al mover, final al redimensionar) y el imán.
+    /// Continuous projection with magnet: near a grid line, uses the same target as commit.
+    /// Returns the visible edge (start on move, end on resize) and the magnet hit.
     fn preview(
         &mut self,
         pattern: &Pattern,

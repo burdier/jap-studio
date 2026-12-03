@@ -1,4 +1,4 @@
-//! Arranque, carga del perfil y cambios de vista. El render vive en render.rs.
+//! Startup, profile loading, and view switching. Rendering lives in render.rs.
 use super::{
     CenterView, DawApp, DesignSystem, cursor_fx::CursorFx, icons::ToolbarBindings,
     palette::Palette, pattern_editor::PatternEditor, piano_roll::PianoRoll, settings::SettingsUi,
@@ -40,7 +40,7 @@ pub(crate) fn run() {
                         appears_transparent: true,
                         ..Default::default()
                     }),
-                    // Sin borde del compositor: la barra propia dibuja los botones.
+                    // No compositor border: the custom title bar draws the window buttons.
                     window_decorations: Some(WindowDecorations::Client),
                     app_id: Some("hay-daw".to_string()),
                     ..Default::default()
@@ -60,7 +60,7 @@ pub(crate) fn run() {
                     })
                 },
             ) {
-                eprintln!("No se pudo abrir la ventana: {error}");
+                eprintln!("Could not open window: {error}");
                 cx.quit();
                 return;
             }
@@ -85,7 +85,7 @@ impl DawApp {
         let lua_components = super::lua_components::LuaComponents::new();
         let weave_rule = super::weave::load_from_env();
         let initial_status = match &weave_rule {
-            Ok(Some(_)) => "Tejer: regla Lua preparada".into(),
+            Ok(Some(_)) => "Weave: Lua rule ready".into(),
             Ok(None) => "Ready".into(),
             Err(error) => error.clone(),
         };

@@ -1,4 +1,4 @@
-//! Contexto mínimo de host VST3. No anuncia interfaces que no implementa.
+//! Minimal VST3 host context. Does not advertise unimplemented interfaces.
 #![allow(non_snake_case)]
 use vst3::{
     Class,

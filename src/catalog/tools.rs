@@ -1,4 +1,4 @@
-//! Índice dinámico de acciones Lua: solo metadatos y la misma invocación del comando.
+//! Dynamic index of Lua actions: metadata only, using the same command invocation.
 use super::{CatalogAction, EntryKind, OwnedCatalogEntry};
 use crate::{actions::OwnedActionSpec, scripting::packages::PackageRegistry};
 

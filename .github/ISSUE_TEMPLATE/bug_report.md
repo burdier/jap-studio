@@ -1,28 +1,28 @@
 ---
-name: Reportar un fallo (Bug)
-about: Algo no funciona, suena con clics o se comporta de forma inesperada en Jap Studio
+name: Bug Report
+about: Something isn't working, produces clicks, or behaves unexpectedly in Jap Studio
 title: "[Bug] "
 labels: bug
 ---
 
-## Qué ocurrió
+## What Happened
 
-<!-- Describe brevemente el problema. -->
+<!-- Briefly describe the issue. -->
 
-## Pasos para reproducirlo
+## Steps to Reproduce
 
-1. Abrir Jap Studio y ...
-2. Hacer clic / pulsar ...
-3. Resultado observado: ...
-4. Resultado esperado: ...
+1. Open Jap Studio and ...
+2. Click / press ...
+3. Observed result: ...
+4. Expected result: ...
 
-## Entorno
+## Environment
 
-- **Sistema operativo:** (ej. Fedora 41 / Ubuntu 24.04 / Windows 11)
-- **Instalación:** (Flatpak / ZIP Windows / compilado desde fuente)
-- **Backend de audio:** (PipeWire / ALSA / WASAPI)
-- **¿Ocurre solo con un VST3 o también con instrumentos/FX nativos?**
+- **Operating system:** (e.g., Fedora 41 / Ubuntu 24.04 / Windows 11)
+- **Installation:** (Flatpak / Windows ZIP / built from source)
+- **Audio backend:** (PipeWire / ALSA / WASAPI)
+- **Does this happen only with a VST3 plugin or also with native instruments/FX?**
 
-## Evidencia opcional
+## Optional Evidence
 
-<!-- Captura de pantalla, registro de consola o proyecto `.loro` mínimo que reproduzca el fallo. -->
+<!-- Screenshot, console log, or minimal `.loro` project that reproduces the bug. -->

@@ -1,4 +1,4 @@
-//! Estado portátil de un efecto. Se publica como un único valor binario Loro.
+//! Portable effect state. Published as a single Loro binary value.
 use std::{
     fmt,
     hash::{DefaultHasher, Hash, Hasher},
@@ -14,7 +14,7 @@ impl VstPreset {
     pub const LIMIT: usize = 16 * 1024 * 1024;
     pub fn new(bytes: Vec<u8>) -> Result<Self, String> {
         if bytes.len() > Self::LIMIT {
-            return Err("Estado VST3 demasiado grande".into());
+            return Err("VST3 state too large".into());
         }
         let mut hash = DefaultHasher::new();
         bytes.hash(&mut hash);

@@ -1,4 +1,4 @@
-//! Configuración de dispositivos fuera de RT; IDs CPAL estables, sin GPUI.
+//! Non-RT device configuration; stable CPAL IDs, no GPUI.
 #[path = "device/aliases.rs"]
 mod aliases;
 #[path = "device/inventory.rs"]
@@ -8,13 +8,13 @@ pub(crate) use inventory::{DeviceInventory, scan};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AudioConfig {
-    /// None sigue el backend del sistema. Los IDs incluyen el backend.
+    /// None follows the system backend. Device IDs include the backend prefix.
     pub host: Option<String>,
     pub output: Option<String>,
     pub input: Option<String>,
     pub sample_rate: Option<u32>,
     pub buffer_frames: Option<u32>,
-    /// Primer canal físico (base cero) de la pareja estéreo.
+    /// First physical channel (zero-based) of the stereo pair.
     pub output_pair: u16,
     pub input_channel: u16,
 }
@@ -23,7 +23,7 @@ impl AudioConfig {
     pub fn host(&self) -> Result<cpal::Host, String> {
         match &self.host {
             None => {
-                // Conserva perfiles antiguos que ya seleccionaron un dispositivo ALSA.
+                // Preserve legacy profiles that already selected an ALSA device.
                 if let Some(selected) = self.output.as_ref().or(self.input.as_ref()) {
                     let id: cpal::DeviceId =
                         selected.parse().map_err(|e: cpal::Error| e.to_string())?;
@@ -38,7 +38,7 @@ impl AudioConfig {
             Some(name) => cpal::available_hosts()
                 .into_iter()
                 .find(|id| id.name().eq_ignore_ascii_case(name))
-                .ok_or_else(|| format!("Backend de audio no disponible: {name}"))
+                .ok_or_else(|| format!("Audio backend unavailable: {name}"))
                 .and_then(|id| cpal::host_from_id(id).map_err(|e| e.to_string())),
         }
     }
@@ -48,16 +48,16 @@ impl AudioConfig {
         if let Some(selected) = selected {
             let id: cpal::DeviceId = selected.parse().map_err(|e: cpal::Error| e.to_string())?;
             if id.host() != host.id() {
-                return Err("La interfaz pertenece a otro backend".into());
+                return Err("Interface belongs to another backend".into());
             }
             host.device_by_id(&id)
-                .ok_or_else(|| format!("Interfaz desconectada o no disponible: {selected}"))
+                .ok_or_else(|| format!("Interface disconnected or unavailable: {selected}"))
         } else if input {
             host.default_input_device()
-                .ok_or("No hay entrada predeterminada".into())
+                .ok_or("No default input device".into())
         } else {
             host.default_output_device()
-                .ok_or("No hay salida predeterminada".into())
+                .ok_or("No default output device".into())
         }
     }
     pub fn validate(&self) -> Result<String, String> {
@@ -72,7 +72,7 @@ impl AudioConfig {
             .name()
             .to_string();
         Ok(format!(
-            "{name} · {} Hz · salida {}/{}",
+            "{name} · {} Hz · output {}/{}",
             output.config.sample_rate,
             self.output_pair + 1,
             self.output_pair + 2

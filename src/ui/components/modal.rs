@@ -1,10 +1,10 @@
-//! Overlay modal reutilizable con fondo translúcido y cierre al hacer clic fuera.
+//! Reusable modal overlay with translucent backdrop that closes on outside clicks.
 use gpui::{App, Div, IntoElement, MouseButton, Window, div, prelude::*, rgba};
 use std::rc::Rc;
 
 pub(in crate::ui) type ModalClose = Rc<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App)>;
 
-/// Envuelve un cuadro de diálogo centrado sobre un fondo translúcido que captura clics exteriores.
+/// Wraps a centered dialog box over a translucent backdrop that captures outside clicks.
 pub(in crate::ui) fn modal_backdrop(
     backdrop_rgba: u32,
     on_close: ModalClose,

@@ -1,28 +1,28 @@
-# Paquetes de herramientas Lua · contrato v1
+# Lua Tool Packages · v1 Contract
 
-Estado: **Acentuar y Subdividir migrados a paquetes distribuidos recargables en el
-commit 4 de PR-01**. [Uso en la aplicación](LUA.md#herramientas-registradas).
-Este documento fija el contrato completo.
-No habilita componentes DSP, pistas, plugins, ejecución live ni undo/redo global.
+Status: **Accent and Subdivide migrated to reloadable bundled packages in
+PR-01 commit 4**. See [In-app usage](LUA.md#registered-tools).
+This document specifies the complete contract.
+It does not enable DSP components, tracks, plugins, live execution, or global undo/redo.
 
-## Formato y ejemplo
+## Format and example
 
-Un paquete es un archivo UTF-8 `.lua` que devuelve una tabla con metadatos y una
-función `run(context, params)`. Se lee con `mlua`, ya presente en el proyecto;
-v1 no requiere un manifiesto TOML, Serde ni un gestor de dependencias Lua.
-El archivo se evalúa dentro del sandbox incluso cuando solo se leen metadatos.
+A package is a UTF-8 `.lua` file that returns a table containing metadata and a
+`run(context, params)` function. It is loaded via `mlua`, already present in the project;
+v1 requires no TOML manifest, Serde, or Lua package manager.
+The file is evaluated inside the sandbox even when only reading metadata.
 
-Ejemplo instalable en el directorio de herramientas del usuario:
+Installable example for the user tools directory:
 
 ```lua
 return {
     api_version = 1,
     id = "user.midi.accent",
-    name = "Lua · acentuar notas",
-    description = "Aumenta la velocity de las notas seleccionadas.",
+    name = "Lua · accent notes",
+    description = "Increases the velocity of selected notes.",
     parameters = {
         {
-            key = "amount", label = "Acento", kind = "number",
+            key = "amount", label = "Accent", kind = "number",
             default = 12, min = 0, max = 126, step = 1,
             whole = true, unit = "velocity",
         },
@@ -37,198 +37,191 @@ return {
 }
 ```
 
-| Campo | Regla v1 |
+| Field | v1 rule |
 |---|---|
-| `api_version` | Entero obligatorio, exactamente `1`; cualquier otro valor se rechaza |
-| `id` | Obligatorio, 3–64 bytes ASCII; segmentos separados por puntos, cada segmento cumple `[a-z][a-z0-9_]*`; al menos dos segmentos |
-| `name` | Texto obligatorio, 1–128 bytes UTF-8 |
-| `description` | Texto obligatorio, 1–512 bytes UTF-8 |
-| `parameters` | Arreglo denso obligatorio, ordenado, de 0–32 descriptores |
-| `run` | Función Lua obligatoria; no se ejecuta durante el registro |
+| `api_version` | Required integer, exactly `1`; any other value is rejected |
+| `id` | Required, 3–64 ASCII bytes; dot-separated segments matching `[a-z][a-z0-9_]*`; at least two segments |
+| `name` | Required text, 1–128 UTF-8 bytes |
+| `description` | Required text, 1–512 UTF-8 bytes |
+| `parameters` | Required dense, ordered array of 0–32 descriptors |
+| `run` | Required Lua function; not executed during registration |
 
-Los campos desconocidos, tipos incorrectos y metatablas en el descriptor o sus
-parámetros se rechazan. La lectura usa campos reales, sin resolver `__index`.
-Los textos descriptivos no admiten NUL ni saltos de línea; espacios solos no
-constituyen un nombre o descripción. Los límites de texto se miden en bytes UTF-8.
+Unknown fields, wrong types, and metatables on the descriptor or its parameters are
+rejected. Reading inspects raw fields without invoking `__index`.
+Descriptive strings forbid NUL and newlines; whitespace-only strings are not valid names
+or descriptions. Text length limits are measured in UTF-8 bytes.
 
-El ID identifica la herramienta, con independencia de su nombre visible o archivo.
-`hay.*` queda reservado a paquetes distribuidos con la aplicación; un paquete del
-usuario utiliza otro prefijo, por ejemplo `user.midi.accent`. La versión de API
-describe el protocolo; cada recarga válida obtiene además una generación interna
-del registro. Esa generación no la elige Lua ni sustituye al ID de la herramienta.
+The ID identifies the tool regardless of its display name or filename.
+`hay.*` is reserved for packages bundled with the application; user packages use another
+prefix, such as `user.midi.accent`. The API version describes the protocol; each valid
+reload also gets an internal registry generation. That generation is not chosen by Lua and
+does not replace the tool ID.
 
-## Parámetros y comandos
+## Parameters and commands
 
-Cada parámetro exige `key`, `label`, `kind` y `default`. `key` cumple
-`[a-z][a-z0-9_]*`, ocupa 1–64 bytes y es único en el paquete. `label` ocupa 1–128
-bytes; `hint` es opcional y ocupa hasta 256 bytes. Ambos usan las reglas de texto
-del descriptor; omitir `hint` equivale a una cadena vacía.
+Each parameter requires `key`, `label`, `kind`, and `default`. `key` matches
+`[a-z][a-z0-9_]*`, is 1–64 bytes, and is unique within the package. `label` is 1–128 bytes;
+`hint` is optional and up to 256 bytes. Both follow the descriptor string rules; omitting
+`hint` is equivalent to an empty string.
 
-| `kind` | Valor y campos adicionales |
+| `kind` | Value and additional fields |
 |---|---|
-| `number` | `default`, `min`, `max`, `step` numéricos y finitos, obligatorios; `min < max`, `step > 0`. `whole` y `min_exclusive` son booleanos opcionales, por defecto `false`. `unit` es texto opcional de hasta 32 bytes, por defecto vacío |
-| `text` | `default` es texto de 1–1024 bytes, sin NUL ni saltos de línea y no compuesto solo por espacios; los valores introducidos tienen los mismos límites |
-| `bool` | `default` es un booleano Lua, sin conversión desde números o cadenas |
+| `number` | Required finite numeric `default`, `min`, `max`, `step`; `min < max`, `step > 0`. Optional booleans `whole` and `min_exclusive`, defaulting to `false`. Optional `unit` string up to 32 bytes, defaulting to empty |
+| `text` | `default` is a 1–1024 byte string with no NUL or newlines and not whitespace-only; user-supplied values share the same limits |
+| `bool` | `default` is a Lua boolean, with no coercion from numbers or strings |
 
-Los valores numéricos deben satisfacer sus límites; si `whole` es verdadero,
-también `min`, `max`, `step` y `default` deben ser enteros. El mínimo exclusivo
-exige `valor > min`; el máximo es inclusivo. `step` regula el control visual y no
-cuantiza valores escritos. Un valor inicial inválido invalida todo el paquete.
-Campos de otro tipo de parámetro se rechazan; v1 no incorpora listas ni widgets
-personalizados. La validación de números, texto y booleanos reutiliza el contrato
-de acciones, con los límites adicionales del paquete comprobados por el host.
+Numeric values must satisfy their bounds; when `whole` is true, `min`, `max`, `step`, and
+`default` must also be integers. Exclusive minimum requires `value > min`; maximum is
+inclusive. `step` guides the UI control and does not quantize typed values. An invalid
+default invalidates the entire package.
+Fields belonging to another parameter kind are rejected; v1 includes no lists or custom
+widgets. Validation of numbers, text, and booleans reuses the action contract, with the
+package's additional bounds enforced by the host.
 
-El comando es `midi.tool <id> [valores...]`, con argumentos posicionales
-en el orden declarado. Con parámetros y sin valores abre el formulario con los
-valores iniciales. Si se proporcionan valores, deben estar todos; una cantidad
-incorrecta produce error. Una herramienta sin parámetros se ejecuta directamente.
-El catálogo usa la misma invocación que el comando. El tokenizer y las reglas de
-citas actuales se conservan; los comandos no se pasan a un shell.
+The command is `midi.tool <id> [values...]`, with positional arguments in declared order.
+With parameters and no values, it opens the form pre-filled with defaults. If values are
+supplied, all of them must be provided; a wrong argument count produces an error. A tool
+with no parameters executes directly. The catalog uses the same invocation as the command.
+Existing tokenizer and quoting rules are preserved; commands are never passed to a shell.
 
-El host entrega `params` como una tabla por clave, con valores tipados y validados.
-No interpola valores en fuente Lua. El paquete no puede registrar nombres de
-comandos arbitrarios. `midi.script.accent` conserva su alias y ejecuta
-`hay.midi.accent` con `amount = 12` cuando está registrado; `midi.subdivide`
-conserva su alias y ejecuta `hay.midi.subdivide` con la rejilla capturada al invocar.
-El botón y los gestos de subdivisión usan esa misma ruta. Antes de una recarga válida,
-o si el paquete no figura en el registro, ambos alias conservan la implementación
-integrada anterior. Una recarga fallida mantiene el último registro válido. Una
-invocación explícita `midi.tool` con un ID ausente siempre da error; no usa ese respaldo.
+The host passes `params` as a keyed table of typed, validated values. It never interpolates
+values into Lua source. Packages cannot register arbitrary command names.
+`midi.script.accent` keeps its alias and invokes `hay.midi.accent` with `amount = 12` when
+registered; `midi.subdivide` keeps its alias and invokes `hay.midi.subdivide` with the
+grid captured at invocation. The subdivide button and gestures share this path. Before a
+valid reload, or if the package is missing from the registry, both aliases keep the
+previous built-in implementation. A failed reload preserves the last valid registry. An
+explicit `midi.tool` invocation with a missing ID always errors; it never uses that fallback.
 
-## Ubicación y carga explícita
+## Location and explicit loading
 
-Los paquetes distribuidos se ubicarán en `assets/scripts/tools/midi/` bajo la raíz
-del proyecto que el host conoce por `CARGO_MANIFEST_DIR`, siguiendo la convención
-actual de recursos. Es la ubicación de desarrollo; distribuir una aplicación
-independiente del checkout queda fuera de PR-01. El directorio de usuario es
-`dirs::config_dir()/hay-daw/tools/midi/`; en Linux respeta `XDG_CONFIG_HOME`.
-El núcleo headless recibe las rutas del host y no importa `dirs` ni GPUI.
+Bundled packages live in `assets/scripts/tools/midi/` under the project root known to the
+host via `CARGO_MANIFEST_DIR`, following the existing asset convention. This is the
+development layout; distributing a standalone binary outside the checkout is out of scope
+for PR-01. The user directory is `dirs::config_dir()/hay-daw/tools/midi/`; on Linux it
+respects `XDG_CONFIG_HOME`. The headless core receives paths from the host and imports
+neither `dirs` nor GPUI.
 
-La acción `midi.tools.reload` lee y registra los paquetes de ambos
-directorios en un worker. El usuario copia un `.lua` y solicita esa acción para
-que aparezca en `[+]`. No se escanea al dibujar, abrir un formulario o ejecutar
-una herramienta; tampoco hay vigilancia automática de archivos en v1.
+The `midi.tools.reload` action reads and registers packages from both directories on a
+worker. The user drops in a `.lua` file and triggers that action for it to appear in `[+]`.
+No scanning happens during rendering, form opening, or tool execution, and there is no
+automatic file watching in v1.
 
-La carga recorre solo archivos regulares `.lua` del nivel inmediato, sin seguir
-enlaces simbólicos ni entrar en subdirectorios. Un directorio inexistente se
-trata como vacío; otros errores de lectura rechazan la recarga. Si no existe
-directorio de configuración para el usuario, se informa y solo se usa la raíz
-distribuida. Se ordenan las rutas para obtener diagnósticos reproducibles.
-Se inspeccionan como máximo 1024 entradas por directorio, se admiten 128 paquetes
-en total y 8 MiB acumulados de fuente; superar cualquier límite rechaza la carga.
+Loading traverses only top-level regular `.lua` files, without following symlinks or
+descending into subdirectories. A missing directory is treated as empty; other read errors
+reject the reload. If no user configuration directory exists, it is reported and only the
+bundled root is used. Paths are sorted for reproducible diagnostics.
+At most 1,024 entries per directory are inspected, with limits of 128 total packages and
+8 MiB of accumulated source; exceeding any limit rejects the load.
 
-La recarga construye un registro candidato completo. Un ID duplicado entre
-archivos, un prefijo reservado en la carpeta de usuario o un paquete inválido
-rechaza el candidato entero: se conserva el registro anterior y se muestra el
-error. En el primer intento fallido las acciones nativas siguen disponibles.
-No hay precedencia silenciosa por orden de lectura ni sobrescritura de nativas.
+Reload builds a complete candidate registry. A duplicate ID across files, a reserved prefix
+in the user directory, or an invalid package rejects the entire candidate: the previous
+registry is preserved and the error is shown. On a failed first attempt, native actions
+remain available. There is no silent precedence by read order and no shadowing of native
+actions.
 
-## Registro, recarga y vida útil
+## Registry, reload, and lifetime
 
-1. El worker lee fuentes con los límites indicados y evalúa cada descriptor en
-   una VM aislada, sin contexto MIDI. `run` solo se comprueba como función.
-2. Copia metadatos validados a valores propios de Rust y conserva los bytes de
-   fuente asociados. El catálogo indexa esos datos; no conserva una VM ni funciones
-   Lua. Una modificación del disco solo tiene efecto tras una recarga correcta.
-3. Publica el candidato completo como una nueva generación. Un archivo eliminado
-   deja de ofrecerse después de una recarga correcta. Una sola recarga puede estar
-   activa; otra solicitud recibe «recarga en curso», sin crear trabajos solapados.
-4. Un formulario abierto conserva ID y generación. Si la generación cambia antes
-   de confirmar, se rechaza su envío y se pide abrirlo de nuevo. No se reinterpretan
-   sus valores usando parámetros nuevos.
-5. Una edición ya enviada conserva su fuente y metadatos de origen hasta terminar.
-   Puede completar con esa versión tras una recarga, incluida la retirada del
-   paquete; siempre debe superar la validación del clip descrita abajo.
+1. The worker reads sources within the limits above and evaluates each descriptor in an
+   isolated VM with no MIDI context. `run` is only checked to be a function.
+2. It copies validated metadata into owned Rust values and retains the associated source
+   bytes. The catalog indexes that data; it retains neither a VM nor Lua functions. Disk
+   changes take effect only after a successful reload.
+3. It publishes the full candidate as a new generation. A removed file stops being offered
+   after a successful reload. Only one reload may be active at a time; concurrent requests
+   receive a "reload in progress" error without spawning overlapping jobs.
+4. An open form captures the ID and generation. If the generation changes before submission,
+   submission is rejected and the user is asked to reopen the form. Values are never
+   reinterpreted against new parameter definitions.
+5. An already-submitted edit keeps its original source and metadata until completion. It
+   may complete with that version across a reload, including package removal; it must still
+   pass the clip validation described below.
 
-`ActionParameter<String>`, `OwnedActionSpec` y `OwnedCatalogEntry` conservan cadenas
-y parámetros propios. Los tipos genéricos mantienen referencias estáticas por defecto
-para las acciones nativas. `ActionForm` usa la representación propia para ambas rutas;
-comparte controles Kit y validación de valores, sin fugas de memoria ni VM retenida.
-`PackageForm` captura paquete y generación; `ToolInvocation` conserva la fuente y
-los valores tipados ya validados. El catálogo contiene metadatos y comandos, no VMs.
+`ActionParameter<String>`, `OwnedActionSpec`, and `OwnedCatalogEntry` hold owned strings
+and parameters. Generic types default to static references for native actions. `ActionForm`
+uses the owned representation for both paths; it shares Kit controls and value validation
+with no memory leaks or retained VMs. `PackageForm` captures package and generation;
+`ToolInvocation` holds the source and pre-validated typed values. The catalog stores
+metadata and commands, not VMs.
 
-## Ejecución y conservación de la edición
+## Execution and edit preservation
 
-Cada invocación usa una VM nueva en un worker. Se evalúa la fuente capturada y se
-comprueba que sus metadatos coinciden con los registrados antes de llamar a `run`.
-El descriptor debe ser estable entre evaluaciones de una misma fuente; una
-discrepancia se rechaza. El estado de una VM no persiste entre invocaciones.
+Each invocation uses a fresh VM on a worker. The captured source is re-evaluated and its
+metadata verified against the registered metadata before calling `run`. The descriptor must
+be deterministic across evaluations of the same source; any mismatch is rejected. VM state
+never persists between invocations.
 
-`context` contiene `notes`, `controls`, `new_notes`, `length`, `ppq`, `grid_ticks`
-y `scale`, con las unidades y reglas de [la API MIDI actual](LUA.md#contrato-lua).
-`notes` y `controls` son copias; sin selección todas las notas tienen
-`selected = true`. Cada fila de nota incluye `instrument` como dato de lectura.
-`scale.root` y `scale.intervals` capturan la escala activa del piano roll. El host
-conserva las referencias a los tres arreglos; sustituirlos se rechaza. `length`,
-`ppq`, `grid_ticks` y `scale` son datos de entrada.
+`context` contains `notes`, `controls`, `new_notes`, `length`, `ppq`, `grid_ticks`, and
+`scale`, following the units and rules of [the current MIDI API](LUA.md#lua-contract).
+`notes` and `controls` are copies; without a selection, all notes have `selected = true`.
+Each note row includes `instrument` as a read-only field. `scale.root` and `scale.intervals`
+capture the piano roll's active scale. The host retains references to all three arrays;
+replacing them is rejected. `length`, `ppq`, `grid_ticks`, and `scale` are input data.
 
-Las filas existentes de `notes` mantienen su identidad y orden. Para añadir notas,
-un paquete puede agregar filas a `new_notes` con `source_id`, `start`, `duration` y
-`pitch`; `selected` es opcional y por defecto `false`. `source_id` debe señalar una
-nota existente y, cuando hay selección, pertenecer a ella. Rust copia su instrumento
-y expresión, valida posición,
-duración y pitch, asigna IDs y hereda el silencio. El límite de 16 384 notas se aplica
-al resultado completo. Esta salida no permite quitar ni reordenar notas existentes.
-`run` devuelve `nil`; otro resultado se rechaza.
+Existing rows in `notes` keep their identity and order. To add notes, a package may append
+rows to `new_notes` with `source_id`, `start`, `duration`, and `pitch`; `selected` is
+optional and defaults to `false`. `source_id` must point to an existing note and, when a
+selection exists, belong to it. Rust copies its instrument and expression, validates
+position, duration, and pitch, assigns IDs, and inherits mute state. The 16,384-note limit
+applies to the full output. This output cannot remove or reorder existing notes.
+`run` returns `nil`; any other return value is rejected.
 
-Se conserva el contrato de identidad: no quitar/reordenar notas existentes ni cambiar
-sus IDs; para subdividir se usa `note.cuts`, y para generar voces nuevas se usa
-`context.new_notes`. Los controles permiten las operaciones ya documentadas en
-[Controles MIDI](LUA.md#controles-midi). El host valida notas y controles completos,
-crea IDs y produce el mismo `MidiEdit` que la ruta existente. Un error en cualquiera
-de los arreglos rechaza la edición completa.
+The identity contract is preserved: do not remove/reorder existing notes or alter their IDs;
+use `note.cuts` to subdivide and `context.new_notes` to generate new voices. Controls
+support the operations documented in [MIDI controls](LUA.md#midi-controls). The host
+validates the complete notes and controls, assigns IDs, and produces the same `MidiEdit` as
+the existing path. An error in either array rejects the entire edit.
 
-La UI aplica ese resultado por el controlador común solo si coinciden el `ClipId`
-y el patrón capturados, el clip no está bloqueado y no hay un arrastre activo.
-Conserva las reglas actuales de selección, silencios y descendientes de notas.
-No se entrega a Lua el modelo mutable, una operación de confirmación ni recursos
-de audio. La recarga no altera el contenido del clip por sí misma.
+The UI applies the result through the shared controller only if the captured `ClipId` and
+pattern still match, the clip is not locked, and no drag is active. It preserves existing
+rules for selection, mutes, and note descendants. Lua is never given the mutable model, a
+commit handle, or audio resources. Reloading never alters clip contents on its own.
 
-## Límites y errores
+## Limits and errors
 
-Se mantiene el sandbox actual: bibliotecas base restringida, math, string y table;
-sin acceso a archivos, red, GPUI, audio, `require`, `dofile`, `loadfile`, `load`,
-`pcall` ni `xpcall`. Se admite únicamente fuente de texto, no bytecode precargado.
-Cada archivo tiene como máximo 256 KiB y cada VM 8 MiB de memoria Lua.
+The existing sandbox is maintained: restricted base library, math, string, and table; no
+access to files, network, GPUI, audio, `require`, `dofile`, `loadfile`, `load`, `pcall`, or
+`xpcall`. Only text source is accepted, never precompiled bytecode. Each file is capped at
+256 KiB and each VM at 8 MiB of Lua memory.
 
-El presupuesto por paquete es 250 ms mediante hook cada 1000 instrucciones: al
-registrar cubre la evaluación; al invocar cubre evaluación y `run` juntos, sin
-reiniciar el plazo entre ambos. No garantiza un corte estricto de funciones C ni
-incluye toda la E/S y validación del host. No es un contrato de tiempo real.
-Entrada y resultado mantienen los límites de 16 384 notas y 65 536 controles.
+The per-package budget is 250 ms via a hook every 1,000 instructions: during registration
+it covers evaluation; during invocation it covers evaluation and `run` combined, without
+resetting the budget between them. It does not guarantee a hard cutoff inside C functions
+and does not include host I/O or validation. It is not a real-time contract.
+Input and output keep the limits of 16,384 notes and 65,536 controls.
 
-Cada error identifica fase (`load`, `descriptor`, `arguments`, `execute`, `result`
-o `stale`), ruta, ID cuando se conoce, campo cuando corresponde y explicación.
-Ejemplo: `descriptor · /ruta/acento.lua · user.midi.accent · parameters[1].default:
-fuera de 0–126`. El host comunica el error fuera del audio. El formato interno del
-error queda a la implementación; estos datos observables son obligatorios.
+Every error identifies the phase (`load`, `descriptor`, `arguments`, `execute`, `result`,
+or `stale`), path, ID when known, field when applicable, and explanation.
+Example: `descriptor · /path/accent.lua · user.midi.accent · parameters[1].default: out of
+range 0–126`. The host reports the error outside audio. Internal error layout is up to the
+implementation; these observable fields are mandatory.
 
-## Estado de las entregas y comprobaciones
+## Delivery status and checks
 
-| Commit de PR-01 | Capacidad y comprobación |
+| PR-01 commit | Capability and verification |
 |---|---|
-| 2 · registro · implementado | Lectura headless, tipos/campos, límites, API desconocida, IDs duplicados, publicación completa, retirada y conservación de snapshots ante fallo |
-| 3 · ejecución · implementado | Catálogo/comando/formulario, validación compartida, VM nueva y metadatos estables, resultado intacto ante errores, edición concurrente rechazada y trabajo pendiente tras retirar el paquete |
-| 4 · Acentuar y Subdividir · implementado | Paquetes distribuidos recargables, alias y controles existentes conservados; fallo de recarga conserva el registro anterior |
+| 2 · registry · implemented | Headless loading, types/fields, limits, unknown API, duplicate IDs, atomic publication, removal, and snapshot preservation on failure |
+| 3 · execution · implemented | Catalog/command/form, shared validation, fresh VM and stable metadata, untouched result on error, concurrent edit rejection, and in-flight job after package removal |
+| 4 · Accent and Subdivide · implemented | Reloadable bundled packages, existing aliases and controls preserved; failed reload keeps previous registry |
 
-La API actual está en `elevate::scripting::packages`: `PackageDirectories` recibe
-las rutas del host y `PackageRegistry::reload` carga de forma síncrona fuera de
-UI/audio. `get` y `packages` exponen snapshots inmutables con fuente y descriptor;
-`generation` cambia solo al publicar una recarga válida. `PackageError` conserva
-fase, ruta, ID conocido, campo y explicación. Si el ID no se ha resuelto, la ruta se
-identifica como `<registro>`, pues todavía no hay archivo asociado. No se consulta
-el disco al leer un snapshot. Las raíces que son enlaces simbólicos se rechazan.
-`ui/lua_tools` resuelve las rutas de configuración, informa si no existe directorio
-de usuario y coordina un único worker de recarga. `PackageRegistry::request` resuelve
-los dos comandos; el formulario y los argumentos escritos preparan `ToolInvocation`
-con el mismo validador. `ToolInvocation::edit_midi` reevalúa fuente/metadatos y llama
-a `run` con un solo presupuesto de VM. `MidiScriptTarget` valida el destino antes
-del controlador común que aplica el `MidiEdit`.
+The current API lives in `elevate::scripting::packages`: `PackageDirectories` receives
+paths from the host and `PackageRegistry::reload` loads synchronously outside UI/audio.
+`get` and `packages` expose immutable snapshots containing source and descriptor;
+`generation` increments only when a valid reload is published. `PackageError` stores phase,
+path, known ID, field, and explanation. When the ID has not been resolved, the path is
+reported as `<registro>`, since no file is associated yet. Reading a snapshot never touches
+disk. Symlink root directories are rejected.
+`ui/lua_tools` resolves configuration paths, reports a missing user directory, and
+coordinates a single reload worker. `PackageRegistry::request` resolves both commands; the
+form and typed arguments build `ToolInvocation` with the same validator.
+`ToolInvocation::edit_midi` re-evaluates source/metadata and calls `run` under a single VM
+budget. `MidiScriptTarget` validates the target before the shared controller applies the
+`MidiEdit`.
 
-Las pruebas de `tests/lua_packages.rs` y `tests/lua_tools.rs` ejercitan archivos
-temporales reales, comandos y formularios, fuentes capturadas, evaluación acotada,
-errores de resultado y un trabajo en otro hilo tras retirar el paquete. Las pruebas
-de biblioteca y paleta cubren metadatos inestables, búsqueda, selección y sugerencias.
+Tests in `tests/lua_packages.rs` and `tests/lua_tools.rs` exercise real temporary files,
+commands and forms, captured sources, bounded evaluation, result errors, and an in-flight
+job on another thread after removing the package. Library and palette tests cover unstable
+metadata, search, selection, and suggestions.
 
 ```bash
 distrobox enter gpui-dev -- cargo test --no-default-features --lib --test lua_packages --test lua_tools --test scripting --test hay_acent --test catalog --locked

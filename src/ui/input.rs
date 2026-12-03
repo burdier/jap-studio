@@ -1,4 +1,4 @@
-//! Teclas y comandos de texto. Ratón y teclado comparten acciones de edición.
+//! Keyboard shortcuts and text commands. Mouse and keyboard share edit actions.
 use super::{
     CenterView, DawApp,
     cursor_fx::CursorFxMode,
@@ -36,7 +36,7 @@ impl DawApp {
             return;
         }
         if self.action_form.is_some() || self.automation_picker.is_some() {
-            // Los controles Kit consumen edición/IME; ninguna tecla del formulario toca el DAW.
+            // Kit controls consume text editing/IME; no form key reaches the DAW.
             return;
         }
         if self.settings.welcome_open {
@@ -157,7 +157,7 @@ impl DawApp {
             return;
         }
         if self.command_open {
-            // GPUI no genera KeyDown por cada carácter pegado: leer explícitamente el clipboard.
+            // GPUI does not emit KeyDown per pasted character: read the clipboard explicitly.
             if event.keystroke.modifiers.control && key.eq_ignore_ascii_case("v") {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     self.command_buffer
@@ -289,7 +289,7 @@ impl DawApp {
                 } else if self.timeline.midi_clip.is_some() {
                     self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
                 } else {
-                    self.status_message = "Selecciona un clip para dividir en el cursor".into();
+                    self.status_message = "Select a clip to split at the cursor".into();
                 }
             }
             ShortcutAction::Consolidate => self.consolidate_selection(cx),
@@ -319,7 +319,7 @@ impl DawApp {
                     return;
                 }
                 self.all_notes_off();
-                self.status_message = "Listo".into();
+                self.status_message = "Ready".into();
             }
             "f1" => self.set_center_view(CenterView::Arrangement),
             "f2" => self.set_center_view(CenterView::Session),
@@ -368,7 +368,7 @@ impl DawApp {
                     })
                     .unwrap_or_else(|| self.command_buffer.clone());
                 if cmd.trim().is_empty() {
-                    self.status_message = "Escribe un comando o elige una sugerencia".into();
+                    self.status_message = "Type a command or choose a suggestion".into();
                     return;
                 }
                 self.submit_command_line(&cmd, window, cx);
@@ -475,7 +475,7 @@ impl DawApp {
         }
         if matches!(cmd.trim().to_ascii_lowercase().as_str(), "reverse" | "rev") {
             if !self.reverse_focused_audio_clip(cx) {
-                self.status_message = "Selecciona un clip de audio para invertir".into();
+                self.status_message = "Select an audio clip to reverse".into();
             }
             return;
         }
@@ -488,7 +488,7 @@ impl DawApp {
                     cx,
                 );
             }
-            self.status_message = "⚡ Hay Arp abierto".into();
+            self.status_message = "⚡ Hay Arp opened".into();
             return;
         }
         if cmd
@@ -500,16 +500,16 @@ impl DawApp {
                 Ok(parts) if parts.len() == 2 && !parts[1].trim().is_empty() => {
                     self.start_audio_collect(parts[1].clone().into(), cx);
                 }
-                _ => self.status_message = "Uso: audio.collect '/ruta/carpeta-nueva'".into(),
+                _ => self.status_message = "Usage: audio.collect '/path/new-folder'".into(),
             }
             return;
         }
         if let Some(id) = cmd.trim().strip_prefix("fx.component ") {
             self.status_message = self
                 .selected_fx_target()
-                .ok_or_else(|| "Selecciona una pista".to_string())
+                .ok_or_else(|| "Select a track".to_string())
                 .and_then(|target| self.insert_lua_component(target, id.trim()))
-                .map(|()| format!("Componente {id} insertado"))
+                .map(|()| format!("Component {id} inserted"))
                 .unwrap_or_else(|error| error);
             return;
         }
@@ -525,11 +525,11 @@ impl DawApp {
         }
     }
     pub(super) fn execute_command(&mut self, cmd: &str) {
-        // El parser de export conserva mayúsculas y espacios entrecomillados en nombres/rutas.
+        // The export parser preserves uppercase letters and quoted spaces in names/paths.
         let cmd = cmd.trim();
         if matches!(cmd, "vim.toggle" | "vim toggle") {
             self.status_message =
-                "Modo Vim deshabilitado · usa Ctrl+P o : para comandos y F1–F3 para vistas".into();
+                "Vim mode disabled · use Ctrl+P or : for commands and F1–F3 for views".into();
             return;
         }
         if self.audio_transport_command(cmd) {
@@ -555,7 +555,7 @@ impl DawApp {
                         parts[1].clone().into(),
                     ));
                 }
-                _ => self.status_message = "Uso: file.import '/ruta/archivo.wav'".into(),
+                _ => self.status_message = "Usage: file.import '/path/file.wav'".into(),
             }
             return;
         }
@@ -575,7 +575,7 @@ impl DawApp {
                         self.track_revision = self.track_revision.wrapping_add(1);
                     }
                 }
-                _ => self.status_message = "Uso: track.rename 'Nombre de pista'".into(),
+                _ => self.status_message = "Usage: track.rename 'Track name'".into(),
             }
             return;
         }
@@ -586,7 +586,7 @@ impl DawApp {
         {
             match elevate::actions::tokenize(cmd) {
                 Ok(parts) if parts.len() == 2 => self.set_hilo_rule(&parts[1]),
-                _ => self.status_message = "Uso: hilo.rule '1,3,2' o hilo.rule auto".into(),
+                _ => self.status_message = "Usage: hilo.rule '1,3,2' or hilo.rule auto".into(),
             }
             return;
         }
@@ -600,7 +600,7 @@ impl DawApp {
             other if other.starts_with("track.height ") => {
                 match other[13..].trim().parse::<f32>() {
                     Ok(height) => self.set_selected_track_height(Some(height)),
-                    Err(_) => self.status_message = "Uso: track.height 40 (32–240 px)".into(),
+                    Err(_) => self.status_message = "Usage: track.height 40 (32–240 px)".into(),
                 }
             }
             "track.insert" => self.edit_track_structure(elevate::musical::track::TrackEdit::Insert),
@@ -618,7 +618,7 @@ impl DawApp {
             "track.solo" => self.toggle_track_solo(self.cursor_row),
             "export.settings" => self.open_export_settings(),
             "export.cancel" => self.cancel_export(),
-            "export.help" => self.status_message = "export -n Nombre.[wav,mp3,aiff,flac] -master|-individuals · -sr Hz -bits 16|24|32|32f -bitrate kbps|-vbr 0–9 -mono -lufs -14|off -tp -1|off -tracks 1,3 -start beats -length beats -tail segundos -master-fx on|off -out carpeta · docs/EXPORT.md".into(),
+            "export.help" => self.status_message = "export -n Name.[wav,mp3,aiff,flac] -master|-individuals · -sr Hz -bits 16|24|32|32f -bitrate kbps|-vbr 0–9 -mono -lufs -14|off -tp -1|off -tracks 1,3 -start beats -length beats -tail seconds -master-fx on|off -out folder · docs/EXPORT.md".into(),
             "utility" | "utility.open" => self.open_utility(),
             "master.fx" | "mfx" => self.show_master_fx(),
             "utility.remove" => {
@@ -637,7 +637,7 @@ impl DawApp {
                     Ok(value) => self.apply_utility_action(
                         elevate::devices::utility_slot::UtilityAction::SetGain(value),
                     ),
-                    Err(_) => self.status_message = "Uso: utility.gain 0.5 (0–2x)".into(),
+                    Err(_) => self.status_message = "Usage: utility.gain 0.5 (0–2x)".into(),
                 }
             }
             "sa" | "track.insert_sampler" => self.insert_sampler_track(),
@@ -692,7 +692,7 @@ impl DawApp {
                 if let Some(preset) = ShortcutPreset::parse(raw) {
                     self.set_shortcut_preset(preset);
                 } else {
-                    self.status_message = "Uso: :keymap <jap | ableton | fl>".into();
+                    self.status_message = "Usage: :keymap <jap | ableton | fl>".into();
                 }
             }
             cmd if cmd.starts_with("lang ") || cmd.starts_with("language ") => {
@@ -703,7 +703,7 @@ impl DawApp {
                 if let Some(lang) = Language::parse(raw) {
                     self.set_language(lang);
                 } else {
-                    self.status_message = "Uso: :lang <es | en | pt | fr | ja>".into();
+                    self.status_message = "Usage: :lang <es | en | pt | fr | ja>".into();
                 }
             }
             cmd if cmd.starts_with("drum.swing ") => {
@@ -714,20 +714,20 @@ impl DawApp {
                         target - current,
                     ));
                 } else {
-                    self.status_message = "Uso: :drum.swing <0..75>".into();
+                    self.status_message = "Usage: :drum.swing <0..75>".into();
                 }
             }
             "countin" | "count_in" => self.cycle_count_in(),
             other if other.starts_with("countin ") => {
                 match other.trim_start_matches("countin ").trim().parse::<u32>() {
                     Ok(bars) => self.set_count_in_bars(bars),
-                    Err(_) => self.status_message = "Uso: countin 0 | 1 | 2".into(),
+                    Err(_) => self.status_message = "Usage: countin 0 | 1 | 2".into(),
                 }
             }
             other if other.starts_with("metro.vol ") => {
                 match other.trim_start_matches("metro.vol ").trim().parse::<f32>() {
                     Ok(pct) => self.set_metronome_gain(pct / 100.0),
-                    Err(_) => self.status_message = "Uso: metro.vol 75 (0–150%)".into(),
+                    Err(_) => self.status_message = "Usage: metro.vol 75 (0–150%)".into(),
                 }
             }
             "record" | "rec" => self.toggle_midi_record(),
@@ -790,9 +790,9 @@ impl DawApp {
                 self.midi_hw.reconnect();
                 let ports = self.midi_hw.port_names();
                 self.status_message = if ports.is_empty() {
-                    "Sin controladores MIDI USB detectados".into()
+                    "No USB MIDI controllers detected".into()
                 } else {
-                    format!("MIDI Hardware conectado: {}", ports.join(", "))
+                    format!("MIDI hardware connected: {}", ports.join(", "))
                 };
             }
             "theme" => {

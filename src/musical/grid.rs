@@ -1,4 +1,4 @@
-//! Resolución musical independiente del zoom, compás y presentación.
+//! Musical grid resolution independent of zoom, meter, and presentation.
 use super::time::{PPQ, Tick};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +15,7 @@ impl NoteGrid {
         if denominator.is_power_of_two() && denominator <= 128 {
             Ok(Self(denominator))
         } else {
-            Err("Rejilla: usa 1, 2, 4, 8, 16, 32, 64 o 128".into())
+            Err("Grid: use 1, 2, 4, 8, 16, 32, 64, or 128".into())
         }
     }
 

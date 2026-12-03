@@ -1,4 +1,4 @@
-//! Estado vacío del Arrangement; abre el mismo buscador que :add y la tecla a.
+//! Empty Arrangement state; opens the same browser as :add and the a key.
 use crate::ui::{DawApp, explorer::ExplorerSampleDrag, icons::render_svg_icon};
 use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
 

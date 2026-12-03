@@ -1,4 +1,4 @@
-//! Exportación offline: snapshot → bloques mezclados → codecs C. No importa GPUI/CPAL.
+//! Offline export: snapshot → mixed blocks → C codecs. Does not import GPUI/CPAL.
 mod files;
 mod job;
 mod lame;
@@ -44,9 +44,9 @@ pub(crate) struct Snapshot {
 #[derive(Clone, Debug)]
 pub(crate) struct Report {
     pub paths: Vec<PathBuf>,
-    /// Muestras de salida por encima de ±1 antes de convertir; float conserva headroom.
+    /// Output samples exceeding ±1 before conversion; float preserves headroom.
     pub overs: u64,
-    /// Medición EBU R128 del resultado exportado (LUFS integrado, True Peak, LRA y ajustes).
+    /// EBU R128 loudness measurement of the exported output (integrated LUFS, True Peak, LRA, and adjustments).
     pub loudness: LoudnessSummary,
 }
 

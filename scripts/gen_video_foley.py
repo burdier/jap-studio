@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Genera one-shots Foley orgánicos (papel, lápiz, tachón, clic de tecla, pop) en assets/video-sfx/.
+"""Generates organic Foley one-shots (paper, pencil, strike-through, key click, pop) in assets/video-sfx/.
 
-Se cargan como clips de audio / Sampler dentro de Jap Studio para combinarlos
-con Hay Synth, Hay Piano, Drums y efectos nativos al producir el audio del video.
+Loaded as audio clips / Sampler inside Jap Studio to combine with
+Hay Synth, Hay Piano, Drums, and native effects when producing the video audio.
 """
 
 import math
@@ -44,7 +44,7 @@ def write_wav(name, samples_l, samples_r=None):
 
 
 def bandpass_step(x, f, q, state):
-    """Filtro biquad SVF simple para moldear ruido orgánico."""
+    """Simple SVF biquad filter for shaping organic noise."""
     g = math.tan(math.pi * min(f, SR * 0.42) / SR)
     k = 1.0 / max(q, 0.25)
     a1 = 1.0 / (1.0 + g * (g + k))
@@ -79,7 +79,7 @@ def gen_pencil_stroke(dur=0.65, seed=11, freq_lo=1600.0, freq_hi=3600.0):
 
 
 def gen_red_strike(dur=0.42, seed=23):
-    """Tachón enérgico de rotulador/lápiz grueso con cuerpo grave y roce agudo."""
+    """Energetic thick marker/pencil strike-through with low body and sharp scratch."""
     rng = random.Random(seed)
     n = int(SR * dur)
     st_hi = [0.0, 0.0]
@@ -102,7 +102,7 @@ def gen_red_strike(dur=0.42, seed=23):
 
 
 def gen_page_flip(dur=0.36, seed=37):
-    """Vuelta suave de hoja de cuaderno."""
+    """Soft notebook page flip."""
     rng = random.Random(seed)
     n = int(SR * dur)
     st1, st2 = [0.0, 0.0], [0.0, 0.0]
@@ -124,7 +124,7 @@ def gen_page_flip(dur=0.36, seed=37):
 
 
 def gen_bubble_pop(dur=0.16, base_hz=310.0, end_hz=760.0):
-    """Pop orgánico tipo burbuja/zanahoria para píldoras y diálogos."""
+    """Organic bubble/carrot pop for pills and speech bubbles."""
     n = int(SR * dur)
     out = []
     phase = 0.0
@@ -140,7 +140,7 @@ def gen_bubble_pop(dur=0.16, base_hz=310.0, end_hz=760.0):
 
 
 def gen_carrot_hop(dur=0.22):
-    """Saltito elástico y cálido para la zanahoria."""
+    """Bouncy, warm hop for the carrot."""
     n = int(SR * dur)
     out = []
     phase = 0.0
@@ -156,7 +156,7 @@ def gen_carrot_hop(dur=0.22):
 
 
 def gen_key_click(dur=0.055, seed=71):
-    """Clic táctil de tecla mecánica para la terminal del cierre."""
+    """Tactile mechanical key click for the closing terminal."""
     rng = random.Random(seed)
     n = int(SR * dur)
     st = [0.0, 0.0]
@@ -173,7 +173,7 @@ def gen_key_click(dur=0.055, seed=71):
 
 
 def gen_terminal_typing(dur=2.4, chars=22, seed=91):
-    """Ráfaga natural de tecleo mecánico sincronizada con el bloque de instalación."""
+    """Natural mechanical typing burst synced with the install block."""
     rng = random.Random(seed)
     n = int(SR * dur)
     out_l = [0.0] * n
@@ -206,7 +206,7 @@ def main():
     }
     for name, (l, r) in files.items():
         path = write_wav(name, l, r)
-        print(f"Generado: {os.path.relpath(path)} ({len(l) / SR:.2f}s)")
+        print(f"Generated: {os.path.relpath(path)} ({len(l) / SR:.2f}s)")
 
 
 if __name__ == "__main__":

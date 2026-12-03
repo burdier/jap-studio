@@ -1,5 +1,5 @@
-//! Gestos visuales compartidos por Arrangement y piano roll. GPUI entrega deltas
-//! con la dirección natural y la inercia del sistema; no añadimos otro temporizador.
+//! Visual gestures shared by Arrangement and piano roll. GPUI delivers deltas
+//! with natural direction and system inertia; we do not add another timer.
 use gpui::{PinchEvent, ScrollEvent, TouchPhase, px};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -23,13 +23,13 @@ pub(super) fn scroll_navigation(event: &ScrollEvent) -> Navigation {
         let amount = if y.abs() >= x.abs() { y } else { x };
         Navigation::Zoom((amount * 0.005).clamp(-2.0, 2.0).exp())
     } else if event.modifiers.shift {
-        // Algunos backends ya convierten Shift+rueda a un delta horizontal.
+        // Some backends already convert Shift+wheel into a horizontal delta.
         Navigation::Pan {
             x: if x.abs() > y.abs() { x } else { y },
             y: 0.0,
         }
     } else {
-        // No elegir un eje dominante: un touchpad puede desplazar ambos a la vez.
+        // Do not pick a dominant axis: a touchpad can scroll both at once.
         Navigation::Pan { x, y }
     }
 }

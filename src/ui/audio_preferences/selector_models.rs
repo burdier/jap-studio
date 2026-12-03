@@ -1,4 +1,4 @@
-//! Datos de presentación de audio, independientes de las entidades Kit.
+//! Audio presentation data, independent of Kit entities.
 use super::{AudioChange as Change, AudioField as Field};
 use crate::ui::DawApp;
 pub(super) type Choices = Vec<(String, Change, bool)>;
@@ -13,17 +13,13 @@ impl DawApp {
         let device_name = |input: bool| {
             let selected = if input { &draft.input } else { &draft.output };
             match (selected, inventory.selected(draft, input)) {
-                (None, Some(d)) => format!("Predeterminado · {}", d.name),
-                (None, None) => "Predeterminado del sistema".into(),
+                (None, Some(d)) => format!("Default · {}", d.name),
+                (None, None) => "System default".into(),
                 (Some(_), Some(d)) => d.name.clone(),
-                (Some(id), None) => format!("No disponible · {id}"),
+                (Some(id), None) => format!("Unavailable · {id}"),
             }
         };
-        let mut drivers = vec![(
-            "Predeterminado".into(),
-            Change::Driver(None),
-            draft.host.is_none(),
-        )];
+        let mut drivers = vec![("Default".into(), Change::Driver(None), draft.host.is_none())];
         drivers.extend(inventory.hosts.iter().map(|name| {
             (
                 name.clone(),
@@ -40,11 +36,7 @@ impl DawApp {
                     Change::Output(id)
                 }
             };
-            let mut rows = vec![(
-                "Predeterminado del sistema".into(),
-                change(None),
-                selected.is_none(),
-            )];
+            let mut rows = vec![("System default".into(), change(None), selected.is_none())];
             rows.extend(
                 inventory
                     .devices
@@ -58,7 +50,7 @@ impl DawApp {
                                 index + 1,
                                 d.name,
                                 if d.error(input).is_some() {
-                                    "Consultar estado".into()
+                                    "Check status".into()
                                 } else {
                                     d.status(input)
                                 }
@@ -71,7 +63,7 @@ impl DawApp {
             rows
         };
         let mut rates = vec![(
-            "Auto · frecuencia del dispositivo".into(),
+            "Auto · device sample rate".into(),
             Change::Rate(None),
             draft.sample_rate.is_none(),
         )];
@@ -85,7 +77,7 @@ impl DawApp {
             }));
         }
         let mut buffers = vec![(
-            "Auto · gestionado por el driver".into(),
+            "Auto · managed by driver".into(),
             Change::Buffer(None),
             draft.buffer_frames.is_none(),
         )];
@@ -144,7 +136,7 @@ impl DawApp {
         vec![
             (
                 Field::Driver,
-                "Tipo de driver",
+                "Driver type",
                 draft
                     .host
                     .clone()
@@ -153,28 +145,28 @@ impl DawApp {
             ),
             (
                 Field::Output,
-                "Dispositivo de salida",
+                "Output device",
                 device_name(false),
                 devices(false),
             ),
             (
                 Field::OutputPair,
-                "Salida estéreo",
+                "Stereo output",
                 output.map_or_else(
-                    || "Selecciona una salida disponible".into(),
+                    || "Select an available output".into(),
                     |d| d.output_label(draft.output_pair),
                 ),
                 outputs,
             ),
             (
                 Field::Input,
-                "Dispositivo de entrada",
+                "Input device",
                 device_name(true),
                 devices(true),
             ),
             (
                 Field::InputChannel,
-                "Canal de entrada",
+                "Input channel",
                 format!("{} · mono", draft.input_channel + 1),
                 inputs,
             ),

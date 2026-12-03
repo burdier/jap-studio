@@ -1,6 +1,6 @@
-//! Historial global persistente respaldado por Loro (`ProjectDoc` + `CommitOptions` + `Frontiers`).
-//! Cada edición asentada (en cualquier vista o ventana) se registra como un commit CRDT real
-//! que viaja dentro del archivo `.loro` y permite Ctrl+Z / Ctrl+Y y *time-travel* instantáneo.
+//! Persistent global history backed by Loro (`ProjectDoc` + `CommitOptions` + `Frontiers`).
+//! Each settled edit (in any view or window) is recorded as a real CRDT commit
+//! stored inside the `.loro` file, enabling Ctrl+Z / Ctrl+Y and instant time-travel.
 use super::DawApp;
 use crate::audio::{AudioClip, AudioFile, effects::ComponentEffect};
 use elevate::{
@@ -33,8 +33,8 @@ const CHECK_INTERVAL: Duration = Duration::from_millis(60);
 const SETTLE_DELAY: Duration = Duration::from_millis(220);
 const MIN_SPLIT_AGE: Duration = Duration::from_millis(120);
 
-/// Resumen ligero del estado actual usado solo para detectar cambios y redactar
-/// descripciones legibles del commit Loro sin duplicar la historia en RAM.
+/// Lightweight summary of current state used only to detect changes and generate
+/// human-readable Loro commit descriptions without duplicating history in RAM.
 #[derive(Clone)]
 struct HistorySummary {
     tracks: Vec<Track>,
@@ -59,23 +59,23 @@ struct HistorySummary {
 
 #[derive(Default)]
 pub(in crate::ui) struct ProjectHistory {
-    /// Documento CRDT Loro vivo que acumula los deltas y commits del proyecto.
+    /// Live Loro CRDT document accumulating project deltas and commits.
     pub doc: Option<ProjectDoc>,
-    /// Lista cronológica de commits leídos del `OpLog` de Loro.
+    /// Chronological list of commits read from Loro's `OpLog`.
     pub commits: Vec<ProjectCommit>,
-    /// Índice del commit activo en `commits`.
+    /// Index of the active commit in `commits`.
     pub cursor: usize,
     pub open: bool,
-    /// Firma del estado que corresponde al commit en `cursor`.
+    /// State signature corresponding to the commit at `cursor`.
     current_signature: u64,
     last_summary: Option<HistorySummary>,
     last_check: Option<Instant>,
     pending: Option<(u64, HistorySummary, Instant)>,
-    /// Temporizador real para asentar commits aunque GPUI esté en reposo sin eventos nuevos.
+    /// Real timer to settle commits even when GPUI is idle with no new events.
     settle_task: Option<Task<()>>,
-    /// Caché O(1) de archivos de audio decodificados (`Arc<AudioFile>`) para time-travel sin E/S.
+    /// O(1) cache of decoded audio files (`Arc<AudioFile>`) for zero-I/O time-travel.
     audio_files: HashMap<PathBuf, Arc<AudioFile>>,
-    /// Última versión conocida de cada clip de audio (para reutilizar `Processing` si el PCM no cambió).
+    /// Latest known version of each audio clip (to reuse `Processing` when PCM is unchanged).
     audio_clips: HashMap<ClipId, AudioClip>,
 }
 
@@ -119,7 +119,7 @@ pub(in crate::ui) fn unix_to_calendar(unix_secs: i64) -> (i32, u32, u32, u32, u3
     }
     #[cfg(not(unix))]
     {
-        // Conversión civil pura (Howard Hinnant, UTC) sin FFI dependiente de CRT.
+        // Pure civil calendar conversion (Howard Hinnant, UTC) without CRT-dependent FFI.
         let secs = unix_secs.max(0);
         let days = secs / 86_400;
         let rem = (secs % 86_400) as u32;
@@ -158,8 +158,8 @@ pub(in crate::ui) fn local_hhmm() -> String {
     format!("{h:02}:{min:02}")
 }
 
-/// Copia todo el estado persistido de un `ProjectDoc` histórico sobre `dest`
-/// (usado al ramificar desde un commit pasado sin perder ningún subsistema).
+/// Copies all persisted state from a historical `ProjectDoc` into `dest`
+/// (used when branching from a past commit without losing any subsystem).
 fn copy_project_doc_state(from: &ProjectDoc, dest: &ProjectDoc) -> Result<(), String> {
     let (tracks, midi) = from.materialize_midi_session()?;
     let (tempo, meter) = from.timing()?;
@@ -369,8 +369,8 @@ impl DawApp {
         hash
     }
 
-    /// Exporta los bytes `.loro` del historial vivo para que `Ctrl+S` y el autoguardado
-    /// conserven todos los commits y mensajes en el archivo guardado.
+    /// Exports the live history `.loro` bytes so `Ctrl+S` and autosave
+    /// preserve all commits and messages in the saved file.
     pub(in crate::ui) fn history_doc_bytes(&self) -> Option<Vec<u8>> {
         self.history.doc.as_ref()?.snapshot().ok()
     }
@@ -389,7 +389,7 @@ impl DawApp {
         }
     }
 
-    /// Sincroniza el estado vivo completo del DAW dentro de `doc`.
+    /// Synchronizes the complete live DAW state into `doc`.
     fn write_live_state_to_doc(&self, doc: &ProjectDoc) -> Result<(), String> {
         let mut tracks = self.tracks.clone();
         for track in &mut tracks {
@@ -458,7 +458,7 @@ impl DawApp {
         Ok(())
     }
 
-    /// Inicia un documento Loro limpio con un commit inicial.
+    /// Starts a clean Loro document with an initial commit.
     pub(in crate::ui) fn reset_history(&mut self, label: &str) {
         self.history.settle_task = None;
         self.history.audio_files.clear();
@@ -490,15 +490,15 @@ impl DawApp {
         self.history.last_check = Some(Instant::now());
     }
 
-    /// Carga el historial CRDT persistido dentro de un archivo `.loro` abierto o recuperado,
-    /// conservando todos los commits anteriores con sus mensajes y timestamps originales.
+    /// Loads persisted CRDT history from an opened or recovered `.loro` file,
+    /// preserving all prior commits with their original messages and timestamps.
     pub(in crate::ui) fn load_loro_history(&mut self, bytes: &[u8], fallback_label: &str) {
         self.history.audio_files.clear();
         self.history.audio_clips.clear();
         self.sync_loro_history_bytes(bytes, fallback_label);
     }
 
-    /// Actualiza el documento Loro vivo tras un `Ctrl+S` conservando la caché de audio en RAM.
+    /// Updates the live Loro document after `Ctrl+S` while preserving the in-RAM audio cache.
     pub(in crate::ui) fn sync_loro_history_bytes(&mut self, bytes: &[u8], fallback_label: &str) {
         self.history.settle_task = None;
         self.cache_current_audio();
@@ -530,9 +530,9 @@ impl DawApp {
             return;
         };
 
-        // Si el usuario deshizo y hace una edición nueva, bifurcamos el documento Loro
-        // en `anchor.frontiers` para podar la rama futura descartada y garantizar que Ctrl+Z
-        // retroceda exactamente 1 a 1 sin volver jamás a pasos ya deshechos.
+        // If the user undid and makes a new edit, fork the Loro document at `anchor.frontiers`
+        // to prune the discarded future branch and ensure Ctrl+Z always steps back 1-by-1
+        // without ever returning to already-undone steps.
         if self.history.cursor + 1 < self.history.commits.len()
             && let Some(anchor) = self.history.commits.get(self.history.cursor).cloned()
         {
@@ -545,7 +545,7 @@ impl DawApp {
                         && copy_project_doc_state(&past, doc).is_ok()
                     {
                         doc.commit_change(
-                            &format!("Volver a: {}", anchor.message),
+                            &format!("Revert to: {}", anchor.message),
                             unix_now_secs(),
                         );
                     }
@@ -570,14 +570,14 @@ impl DawApp {
         self.history.settle_task = None;
     }
 
-    /// Registra de forma síncrona un paso discreto en el historial (p. ej. al añadir o borrar una nota)
-    /// para que Ctrl+Z siempre deshaga exactamente una operación cada vez, sin importar cuán rápido se edite.
+    /// Synchronously records a discrete history step (e.g. adding or deleting a note)
+    /// so Ctrl+Z always undoes exactly one operation at a time, no matter how fast edits occur.
     pub(in crate::ui) fn commit_history_now(&mut self, label: impl Into<String>) {
         self.history.settle_task = None;
         self.history.pending = None;
         let _ = self.timeline.take_history_dirty();
         if self.history.doc.is_none() || self.history.commits.is_empty() {
-            self.reset_history("Inicio de sesión");
+            self.reset_history("Session start");
         }
         let (summary, hash) = self.capture_summary();
         if hash == self.history.current_signature {
@@ -589,7 +589,7 @@ impl DawApp {
                 .last_summary
                 .as_ref()
                 .map(|prev| describe_change(prev, &summary))
-                .unwrap_or_else(|| "Edición".into())
+                .unwrap_or_else(|| "Edit".into())
         } else {
             requested
         };
@@ -601,7 +601,7 @@ impl DawApp {
             cx.background_executor().timer(SETTLE_DELAY).await;
             let _ = this.update(cx, |this, cx| {
                 if this.is_gesture_active() || this.project_busy_for_history() {
-                    // Reintentar al soltar el gesto.
+                    // Retry once the gesture ends.
                     this.history.settle_task = None;
                     return;
                 }
@@ -630,13 +630,13 @@ impl DawApp {
             .last_summary
             .as_ref()
             .map(|prev| describe_change(prev, &summary))
-            .unwrap_or_else(|| "Edición".into());
+            .unwrap_or_else(|| "Edit".into());
         self.record_loro_commit(summary, hash, label);
     }
 
     pub(in crate::ui) fn tick_history(&mut self, cx: &mut Context<Self>) {
         if self.history.doc.is_none() || self.history.commits.is_empty() {
-            self.reset_history("Inicio de sesión");
+            self.reset_history("Session start");
             return;
         }
         if self.is_gesture_active() || self.project_busy_for_history() {
@@ -667,7 +667,7 @@ impl DawApp {
                         .last_summary
                         .as_ref()
                         .map(|prev| describe_change(prev, &summary))
-                        .unwrap_or_else(|| "Edición".into());
+                        .unwrap_or_else(|| "Edit".into());
                     self.record_loro_commit(summary, hash, label);
                 } else {
                     self.history.pending = Some((pending_hash, pending_summary, since));
@@ -680,14 +680,14 @@ impl DawApp {
                 if since.elapsed() >= MIN_SPLIT_AGE
                     && prev_hash != self.history.current_signature =>
             {
-                // Había una edición discreta anterior sin asentar antes de esta nueva acción:
-                // registrarla primero evita que dos ediciones distintas colapsen en un solo Ctrl+Z.
+                // There was a previous discrete edit not yet settled before this new action:
+                // committing it first prevents two distinct edits from collapsing into one Ctrl+Z.
                 let prev_label = self
                     .history
                     .last_summary
                     .as_ref()
                     .map(|prev| describe_change(prev, &prev_summary))
-                    .unwrap_or_else(|| "Edición".into());
+                    .unwrap_or_else(|| "Edit".into());
                 self.record_loro_commit(prev_summary, prev_hash, prev_label);
                 self.history.pending = Some((hash, summary, now));
                 self.schedule_history_settle(hash, cx);
@@ -701,7 +701,7 @@ impl DawApp {
 
     pub(in crate::ui) fn undo_project(&mut self) {
         self.history.settle_task = None;
-        // Si hay un cambio reciente sin asentarse, commitéalo primero en Loro para no perder Redo.
+        // If there is a recent unsettled change, commit it to Loro first so Redo is not lost.
         let (summary, hash) = self.capture_summary();
         if hash != self.history.current_signature {
             let label = self
@@ -709,30 +709,30 @@ impl DawApp {
                 .last_summary
                 .as_ref()
                 .map(|prev| describe_change(prev, &summary))
-                .unwrap_or_else(|| "Edición".into());
+                .unwrap_or_else(|| "Edit".into());
             self.record_loro_commit(summary, hash, label);
         }
         if !self.history.can_undo() {
-            self.status_message = "Nada para deshacer".into();
+            self.status_message = "Nothing to undo".into();
             return;
         }
         let target = self.history.cursor - 1;
         let label = self.history.commits[self.history.cursor].message.clone();
-        self.jump_history(target, Some(format!("↶ Deshecho: {label}")));
+        self.jump_history(target, Some(format!("↶ Undid: {label}")));
     }
 
     pub(in crate::ui) fn redo_project(&mut self) {
         self.history.settle_task = None;
         if !self.history.can_redo() {
-            self.status_message = "Nada para rehacer".into();
+            self.status_message = "Nothing to redo".into();
             return;
         }
         let target = self.history.cursor + 1;
         let label = self.history.commits[target].message.clone();
-        self.jump_history(target, Some(format!("↷ Rehecho: {label}")));
+        self.jump_history(target, Some(format!("↷ Redid: {label}")));
     }
 
-    /// Reconcilia instancias DSP de componentes nativos/Lua con las cadenas restauradas.
+    /// Reconciles native/Lua component DSP instances with the restored chains.
     fn sync_lua_component_instances(&mut self) {
         let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
         let mut keep = HashSet::new();
@@ -781,7 +781,7 @@ impl DawApp {
             .retain(|id, _| keep.contains(id));
     }
 
-    /// Time-travel Loro real: reconstruye el estado exacto desde `doc.checkout_commit(frontiers)`.
+    /// Real Loro time-travel: reconstructs exact state from `doc.checkout_commit(frontiers)`.
     pub(in crate::ui) fn jump_history(&mut self, index: usize, message: Option<String>) {
         self.history.settle_task = None;
         self.cache_current_audio();
@@ -794,7 +794,7 @@ impl DawApp {
         let historical = match doc.checkout_commit(&commit.frontiers) {
             Ok(d) => d,
             Err(error) => {
-                self.status_message = format!("Historial Loro: {error}");
+                self.status_message = format!("Loro history: {error}");
                 return;
             }
         };
@@ -802,14 +802,14 @@ impl DawApp {
         let (tracks, midi_clips) = match historical.materialize_midi_session() {
             Ok(pair) => pair,
             Err(error) => {
-                self.status_message = format!("Historial Loro: {error}");
+                self.status_message = format!("Loro history: {error}");
                 return;
             }
         };
         let (tempo, meter) = match historical.timing() {
             Ok(t) => t,
             Err(error) => {
-                self.status_message = format!("Historial Loro: {error}");
+                self.status_message = format!("Loro history: {error}");
                 return;
             }
         };
@@ -834,7 +834,7 @@ impl DawApp {
             pans.push(pan);
         }
 
-        // Resolver clips de audio usando caché en memoria O(1) y el BPM restaurado.
+        // Resolve audio clips using the O(1) in-memory cache and the restored BPM.
         let project_root = self
             .project
             .path
@@ -1239,7 +1239,7 @@ impl DawApp {
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(rgb(ds.text))
                                         .child(format!(
-                                            "Historial ({}/{total})",
+                                            "History ({}/{total})",
                                             if total == 0 { 0 } else { cursor + 1 }
                                         )),
                                 ),
@@ -1334,7 +1334,7 @@ impl DawApp {
                         .border_color(rgb(ds.frame_border()))
                         .text_size(px(9.5))
                         .text_color(rgb(ds.muted))
-                        .child("CRDT persistido en .loro · Ctrl+Z / Ctrl+Y · clic para viajar"),
+                        .child("CRDT persisted in .loro · Ctrl+Z / Ctrl+Y · click to jump"),
                 )
                 .into_any_element(),
         )
@@ -1347,71 +1347,71 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
         if added == 1
             && let Some(t) = next.tracks.last()
         {
-            return format!("Añadir pista «{}»", t.name);
+            return format!("Add track \"{}\"", t.name);
         }
-        return format!("Añadir {added} pistas");
+        return format!("Add {added} tracks");
     }
     if next.tracks.len() < prev.tracks.len() {
-        return "Eliminar pista".into();
+        return "Delete track".into();
     }
     if prev.tempo != next.tempo {
         return format!("Tempo → {:.1} BPM", next.tempo.bpm());
     }
     if prev.meter != next.meter {
         return format!(
-            "Compás → {}/{}",
+            "Time signature → {}/{}",
             next.meter.numerator(),
             next.meter.denominator()
         );
     }
     if prev.navigation != next.navigation {
         return if prev.navigation.markers != next.navigation.markers {
-            "Editar marcadores".into()
+            "Edit markers".into()
         } else {
-            "Ajustar región de loop".into()
+            "Adjust loop region".into()
         };
     }
     if prev.track_levels != next.track_levels || prev.track_pans != next.track_pans {
-        return "Mezcla (volumen / pan)".into();
+        return "Mix (volume / pan)".into();
     }
     if prev.master_utility != next.master_utility {
-        return "Editar salida Master".into();
+        return "Edit Master output".into();
     }
     if prev.automation != next.automation {
-        return "Editar automatización".into();
+        return "Edit automation".into();
     }
     if prev.modulation != next.modulation {
-        return "Editar modulación LFO".into();
+        return "Edit LFO modulation".into();
     }
     if prev.midi_bindings != next.midi_bindings {
-        return "Editar MIDI Learn".into();
+        return "Edit MIDI Learn".into();
     }
     if prev.master_chain.nodes() != next.master_chain.nodes() {
-        return "Editar Master FX".into();
+        return "Edit Master FX".into();
     }
     if next.audio_count > prev.audio_count {
-        return "Añadir / dividir clip de audio".into();
+        return "Add / split audio clip".into();
     }
     if next.audio_count < prev.audio_count {
-        return "Eliminar clip de audio".into();
+        return "Delete audio clip".into();
     }
     if next.midi_count > prev.midi_count {
-        return "Añadir / duplicar clip MIDI".into();
+        return "Add / duplicate MIDI clip".into();
     }
     if next.midi_count < prev.midi_count {
-        return "Eliminar clip MIDI".into();
+        return "Delete MIDI clip".into();
     }
     if prev.drums != next.drums {
-        return "Editar secuenciador de batería".into();
+        return "Edit drum sequencer".into();
     }
     if prev.pianos != next.pianos {
-        return "Editar Hay Piano".into();
+        return "Edit Hay Piano".into();
     }
     if prev.samplers != next.samplers {
-        return "Editar Hay Sampler".into();
+        return "Edit Hay Sampler".into();
     }
     if prev.synths != next.synths {
-        return "Editar Hay Synth".into();
+        return "Edit Hay Synth".into();
     }
     if prev.tracks != next.tracks {
         let fx_changed = prev
@@ -1420,9 +1420,9 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
             .zip(&next.tracks)
             .any(|(a, b)| a.chain.revision() != b.chain.revision());
         if fx_changed {
-            return "Editar cadena FX".into();
+            return "Edit FX chain".into();
         }
-        return "Editar pistas (mute / solo / envíos / orden)".into();
+        return "Edit tracks (mute / solo / sends / order)".into();
     }
     if prev.midi_clips != next.midi_clips {
         let prev_notes: usize = prev.midi_clips.iter().map(|c| c.notes().len()).sum();
@@ -1430,22 +1430,22 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
         if next_notes > prev_notes {
             let added = next_notes - prev_notes;
             return if added == 1 {
-                "Añadir nota".into()
+                "Add note".into()
             } else {
-                format!("Añadir {added} notas")
+                format!("Add {added} notes")
             };
         }
         if next_notes < prev_notes {
             let removed = prev_notes - next_notes;
             return if removed == 1 {
-                "Eliminar nota".into()
+                "Delete note".into()
             } else {
-                format!("Eliminar {removed} notas")
+                format!("Delete {removed} notes")
             };
         }
-        return "Editar notas / clips MIDI".into();
+        return "Edit notes / MIDI clips".into();
     }
-    "Editar clips de audio".into()
+    "Edit audio clips".into()
 }
 
 #[cfg(test)]
@@ -1463,7 +1463,7 @@ mod tests {
         let doc = ProjectDoc::new("undo-test").unwrap();
         let mut t1 = Track::new("Lead", TrackKind::Audio);
         let container = FxNode::new(
-            "Contenedor",
+            "Container",
             FxKind::SerialChain {
                 children: Vec::new(),
             },
@@ -1473,9 +1473,9 @@ mod tests {
             .apply(FxEdit::Insert(container, FxPlacement::Inside(None)))
             .unwrap();
         doc.reconcile_tracks(std::slice::from_ref(&t1)).unwrap();
-        doc.commit_change("Inicial", 100);
+        doc.commit_change("Initial", 100);
 
-        // Commit 2: activar modo Paralelo + LFO + MIDI Learn + Master Utility.
+        // Commit 2: enable Parallel mode + LFO + MIDI Learn + Master Utility.
         t1.chain
             .apply(FxEdit::SetParallel(container_id, true))
             .unwrap();
@@ -1495,12 +1495,12 @@ mod tests {
         doc.set_modulation(&modulation).unwrap();
         doc.set_midi_bindings(&bindings).unwrap();
         doc.set_master_utility(util).unwrap();
-        doc.commit_change("Editar FX + LFO + MIDI Learn", 200);
+        doc.commit_change("Edit FX + LFO + MIDI Learn", 200);
 
         let commits = doc.history_commits(16);
         assert_eq!(commits.len(), 2);
 
-        // Time-travel al commit 0 (estado inicial) y copia al documento destino (simula ramificar).
+        // Time-travel to commit 0 (initial state) and copy to target doc (simulates branching).
         let past = doc.checkout_commit(&commits[0].frontiers).unwrap();
         let (past_tracks, _) = past.materialize_midi_session().unwrap();
         assert!(matches!(
@@ -1509,7 +1509,7 @@ mod tests {
         ));
         assert!(past.modulation().unwrap().lfos.is_empty());
 
-        // Time-travel al commit 1 y verificar copia completa mediante `copy_project_doc_state`.
+        // Time-travel to commit 1 and verify full copy via `copy_project_doc_state`.
         let edited = doc.checkout_commit(&commits[1].frontiers).unwrap();
         let clone_doc = ProjectDoc::new("branch").unwrap();
         copy_project_doc_state(&edited, &clone_doc).unwrap();
@@ -1536,31 +1536,31 @@ mod tests {
         let mut clip = MidiClip::new("Piano", 0, 0.0, Pattern::new(Tick(1920)).unwrap());
         doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
             .unwrap();
-        doc.commit_change("Inicio", 10);
+        doc.commit_change("Start", 10);
 
         let instr = elevate::musical::model::InstrumentId(1);
         clip.edit_pattern(|p| p.add_note(instr, Tick(0), Tick(480), 60, 100))
             .unwrap();
         doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
             .unwrap();
-        doc.commit_change("Nota 1", 20);
+        doc.commit_change("Note 1", 20);
 
         clip.edit_pattern(|p| p.add_note(instr, Tick(480), Tick(480), 62, 100))
             .unwrap();
         doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
             .unwrap();
-        doc.commit_change("Nota 2", 30);
+        doc.commit_change("Note 2", 30);
 
         clip.edit_pattern(|p| p.add_note(instr, Tick(960), Tick(480), 64, 100))
             .unwrap();
         doc.reconcile_session_clips(std::slice::from_ref(&clip), &[])
             .unwrap();
-        doc.commit_change("Nota 3", 40);
+        doc.commit_change("Note 3", 40);
 
         let commits = doc.history_commits(32);
         assert_eq!(commits.len(), 4);
 
-        // Deshacer 2 pasos hasta "Nota 1" (cursor = 1) y bifurcar añadiendo una nueva nota.
+        // Undo 2 steps to "Note 1" (cursor = 1) and branch by adding a new note.
         doc = doc.checkout_commit(&commits[1].frontiers).unwrap();
         let (_, mut restored) = doc.materialize_midi_session().unwrap();
         assert_eq!(restored[0].notes().len(), 1);
@@ -1568,10 +1568,10 @@ mod tests {
             .edit_pattern(|p| p.add_note(instr, Tick(1440), Tick(480), 67, 100))
             .unwrap();
         doc.reconcile_session_clips(&restored, &[]).unwrap();
-        doc.commit_change("Nota 4", 50);
+        doc.commit_change("Note 4", 50);
 
         let linear = doc.history_commits(32);
         let labels: Vec<&str> = linear.iter().map(|c| c.message.as_str()).collect();
-        assert_eq!(labels, vec!["Inicio", "Nota 1", "Nota 4"]);
+        assert_eq!(labels, vec!["Start", "Note 1", "Note 4"]);
     }
 }

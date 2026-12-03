@@ -1,4 +1,4 @@
-//! Ganancia de instancia y pico estéreo de los clips en un tramo común, antes del mezclador.
+//! Instance gain and stereo peak of clips across a shared span, pre-mixer.
 use super::{DesignSystem, Timeline, clip_frame};
 use crate::{
     audio::{AudioClip, AudioFile, export::resample},
@@ -88,15 +88,19 @@ impl Overlap {
         let Some(region) = &self.region else {
             return match self.selected.len() {
                 0 => None,
-                1 => Some(("Medir suma".into(), "Ctrl+clic en otro clip".into(), false)),
-                _ => Some(("Sin tramo común".into(), "Selección de audio".into(), false)),
+                1 => Some((
+                    "Measure sum".into(),
+                    "Ctrl+click another clip".into(),
+                    false,
+                )),
+                _ => Some(("No common span".into(), "Audio selection".into(), false)),
             };
         };
         if let Some(error) = &self.error {
-            return Some(("Pico no disponible".into(), error.clone(), true));
+            return Some(("Peak unavailable".into(), error.clone(), true));
         }
         let Some((frame, peak)) = self.peak else {
-            return Some(("Midiendo suma…".into(), "Antes de FX".into(), false));
+            return Some(("Measuring sum…".into(), "Pre-FX".into(), false));
         };
         let db = if peak > 0. {
             format!("{:+.1}", 20. * peak.log10())
@@ -105,9 +109,9 @@ impl Overlap {
         };
         let ms = (frame as u64 * 1000 + u64::from(region.rate) / 2) / u64::from(region.rate);
         Some((
-            format!("Pico suma  {db} dBFS"),
+            format!("Sum peak  {db} dBFS"),
             format!(
-                "{}:{:02}.{:03} · antes de FX",
+                "{}:{:02}.{:03} · pre-FX",
                 ms / 60000,
                 ms / 1000 % 60,
                 ms % 1000
@@ -164,7 +168,7 @@ impl Timeline {
         self.overlap.drag.is_some()
     }
 
-    /// En empates exactos, el orden de la selección define quién entra.
+    /// On exact ties, selection order decides which clip enters.
     pub(in crate::ui) fn crossfade_pair(&self) -> Option<(&AudioClip, &AudioClip)> {
         let &[a, b] = self.overlap.selected.as_slice() else {
             return None;
@@ -203,8 +207,8 @@ impl Timeline {
         }
     }
 
-    /// Busca otro clip de audio solapado en la misma pista con el que se pueda cruzar `id`.
-    /// Devuelve `(otro_id, ya_cruzados)`.
+    /// Finds another overlapping audio clip on the same track that `id` can crossfade with.
+    /// Returns `(other_id, already_crossfaded)`.
     pub(in crate::ui) fn overlapping_audio_partner(&self, id: ClipId) -> Option<(ClipId, bool)> {
         let a = self.wave_clips().find(|c| c.id == id)?;
         if a.props.locked || a.props.muted {
@@ -417,15 +421,14 @@ impl DawApp {
         self.refresh_project_dirty();
     }
 
-    /// Crea o quita el crossfade entre el clip de audio activo y su vecino solapado en la misma pista.
+    /// Creates or removes the crossfade between the active audio clip and its overlapping neighbor on the same track.
     pub(in crate::ui) fn toggle_active_clip_crossfade(&mut self) {
         let Some(active_id) = self.timeline.clip.as_ref().map(|c| c.id) else {
             return;
         };
         let Some((partner_id, linked)) = self.timeline.overlapping_audio_partner(active_id) else {
             self.status_message =
-                "Superpón dos clips de audio en la misma pista para crear un cruce (Crossfade)"
-                    .into();
+                "Overlap two audio clips on the same track to create a crossfade".into();
             return;
         };
         self.timeline.overlap.selected = vec![active_id, partner_id];
@@ -433,9 +436,9 @@ impl DawApp {
             let (a, b) = (from.id, to.id);
             self.set_crossfade(a, b, (!linked).then_some(50));
             self.status_message = if linked {
-                "Cruce (Crossfade) eliminado".into()
+                "Crossfade removed".into()
             } else {
-                "Cruce (Crossfade) creado al 50% · ajusta el centro abajo".into()
+                "Crossfade created at 50% · adjust center below".into()
             };
         }
     }
@@ -443,7 +446,7 @@ impl DawApp {
     pub(in crate::ui) fn clear_active_clip_fades(&mut self) {
         if let Some(clip) = self.timeline.clip.as_mut().filter(|c| !c.props.locked) {
             clip.processing.edit.fades = Default::default();
-            self.status_message = format!("{} · Fade In / Out eliminados", clip.name);
+            self.status_message = format!("{} · Fade In / Out removed", clip.name);
             self.publish_clip_edit();
             self.refresh_project_dirty();
         }
@@ -465,7 +468,7 @@ impl DawApp {
             .find(|c| c.id == drag.id && !c.props.locked && c.props.gain_db != db)
         {
             clip.props.gain_db = db;
-            self.status_message = format!("{} · Ganancia {db:+.1} dB", clip.name);
+            self.status_message = format!("{} · Gain {db:+.1} dB", clip.name);
             self.publish_clip_edit();
         }
         true

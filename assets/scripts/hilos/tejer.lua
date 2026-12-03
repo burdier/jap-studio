@@ -1,3 +1,3 @@
--- La regla se prepara antes de Play; Lua no se ejecuta en el callback de audio.
--- Índices de las pistas hijas con instrumento, en su orden visible (base 1).
+-- The rule is prepared before Play; Lua never runs inside the audio callback.
+-- Indices of child tracks with an instrument, in their visible order (1-based).
 return { steps = { 1, 2, 3, 1, 2, 3 } }

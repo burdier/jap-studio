@@ -1,4 +1,4 @@
-//! Lector de los árboles XML de Hydrogen, sin expansión de DTD ni recursos externos.
+//! Parser for Hydrogen XML trees without DTD expansion or external resources.
 #[derive(Default)]
 pub(super) struct Element {
     pub tag: String,
@@ -30,24 +30,21 @@ pub(super) fn parse(mut input: &str) -> Result<Element, String> {
         stack.last_mut().unwrap().text.push_str(&entities(text)?);
         input = rest;
         if let Some(comment) = input.strip_prefix("!--") {
-            input = comment
-                .split_once("-->")
-                .ok_or("Comentario XML incompleto")?
-                .1;
+            input = comment.split_once("-->").ok_or("Incomplete XML comment")?.1;
             continue;
         }
         if let Some(cdata) = input.strip_prefix("![CDATA[") {
-            let (value, rest) = cdata.split_once("]]>").ok_or("CDATA incompleto")?;
+            let (value, rest) = cdata.split_once("]]>").ok_or("Incomplete CDATA section")?;
             stack.last_mut().unwrap().text.push_str(value);
             input = rest;
             continue;
         }
         if let Some(header) = input.strip_prefix('?') {
-            input = header.split_once("?>").ok_or("Cabecera XML incompleta")?.1;
+            input = header.split_once("?>").ok_or("Incomplete XML header")?.1;
             continue;
         }
         if input.starts_with('!') {
-            return Err("Las declaraciones DTD no son compatibles".into());
+            return Err("DTD declarations are not supported".into());
         }
         let mut quote = None;
         let end = input
@@ -64,12 +61,12 @@ pub(super) fn parse(mut input: &str) -> Result<Element, String> {
                 (None, '>') => Some(i),
                 _ => None,
             })
-            .ok_or("Etiqueta XML incompleta")?;
+            .ok_or("Incomplete XML tag")?;
         let token = input[..end].trim();
         input = &input[end + 1..];
         if let Some(closing) = token.strip_prefix('/') {
             if stack.len() < 2 || stack.last().unwrap().tag != local_name(closing.trim()) {
-                return Err("Etiquetas XML desparejadas".into());
+                return Err("Mismatched XML tags".into());
             }
             let node = stack.pop().unwrap();
             stack.last_mut().unwrap().children.push(node);
@@ -80,7 +77,7 @@ pub(super) fn parse(mut input: &str) -> Result<Element, String> {
                     .trim_end_matches('/')
                     .split_whitespace()
                     .next()
-                    .ok_or("Etiqueta XML vacía")?,
+                    .ok_or("Empty XML tag")?,
             );
             let node = Element {
                 tag: name.into(),
@@ -91,13 +88,13 @@ pub(super) fn parse(mut input: &str) -> Result<Element, String> {
             } else if stack.len() < 64 {
                 stack.push(node);
             } else {
-                return Err("El árbol XML supera 63 niveles".into());
+                return Err("XML tree exceeds 63 levels".into());
             }
         }
     }
     let doc = stack.pop().unwrap();
     if stack.len() != 0 || doc.children.len() != 1 {
-        return Err("Documento XML incompleto".into());
+        return Err("Incomplete XML document".into());
     }
     Ok(doc.children.into_iter().next().unwrap())
 }
@@ -110,7 +107,7 @@ fn entities(mut text: &str) -> Result<String, String> {
     let mut value = String::new();
     while let Some((literal, tail)) = text.split_once('&') {
         value.push_str(literal);
-        let (entity, rest) = tail.split_once(';').ok_or("Entidad XML incompleta")?;
+        let (entity, rest) = tail.split_once(';').ok_or("Incomplete XML entity")?;
         let ch = match entity {
             "amp" => '&',
             "lt" => '<',
@@ -123,8 +120,7 @@ fn entities(mut text: &str) -> Result<String, String> {
                 } else {
                     entity.strip_prefix('#').and_then(|n| n.parse().ok())
                 };
-                code.and_then(char::from_u32)
-                    .ok_or("Entidad XML desconocida")?
+                code.and_then(char::from_u32).ok_or("Unknown XML entity")?
             }
         };
         value.push(ch);

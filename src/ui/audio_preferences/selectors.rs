@@ -1,4 +1,4 @@
-//! Entidades Select por ventana; cambios de valor pasan por el controlador común.
+//! Per-window Select entities; value changes go through the shared controller.
 use super::{AudioChange, AudioField};
 use crate::ui::{
     DawApp,

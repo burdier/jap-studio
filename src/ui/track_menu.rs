@@ -1,30 +1,27 @@
-//! Menú de pistas; utiliza el catálogo y los mismos controladores que los comandos.
+//! Track menu; uses the catalog and the same controllers as commands.
 use super::DawApp;
 use elevate::musical::track::{HiloMode, TrackKind};
 use gpui::{Context, KeyDownEvent, Pixels, Point, Size, Window, point, px};
 
 pub(super) const ITEMS: &[(&str, &str)] = &[
     ("Track FX…", "action.fx.show"),
-    ("Insertar pista", "action.track.insert"),
-    ("Insertar sampler", "action.track.insert_sampler"),
-    ("Insertar bus Return (FX)", "action.track.insert_return"),
-    ("Renombrar…", "action.track.rename"),
-    ("Duplicar selección", "action.track.duplicate"),
-    ("Agrupar selección", "action.track.group"),
-    ("Desagrupar", "action.track.ungroup"),
-    ("Silenciar", "action.track.mute"),
+    ("Insert track", "action.track.insert"),
+    ("Insert sampler", "action.track.insert_sampler"),
+    ("Insert Return bus (FX)", "action.track.insert_return"),
+    ("Rename…", "action.track.rename"),
+    ("Duplicate selection", "action.track.duplicate"),
+    ("Group selection", "action.track.group"),
+    ("Ungroup", "action.track.ungroup"),
+    ("Mute", "action.track.mute"),
     ("Solo", "action.track.solo"),
-    ("Eliminar selección y sus clips", "action.track.delete"),
+    ("Delete selection and its clips", "action.track.delete"),
 ];
 
 pub(super) const BLANK_ITEMS: &[(&str, &str)] = &[
-    ("+ Agregar pista de audio", "action.track.insert_end"),
-    ("+ Agregar pista Hay Sampler", "action.track.insert_sampler"),
-    ("+ Agregar bus Return (FX)", "action.track.insert_return"),
-    (
-        "Abrir catálogo de instrumentos / VST [+]",
-        "action.palette.open",
-    ),
+    ("+ Add audio track", "action.track.insert_end"),
+    ("+ Add Hay Sampler track", "action.track.insert_sampler"),
+    ("+ Add Return bus (FX)", "action.track.insert_return"),
+    ("Open instruments / VST catalog [+]", "action.palette.open"),
 ];
 
 pub(super) struct TrackMenu {
@@ -63,19 +60,16 @@ impl DawApp {
             .get(self.cursor_row)
             .is_some_and(|t| t.is_return());
         if !is_group {
-            items.insert(
-                7,
-                ("Tejer pistas seleccionadas", "action.track.tejer.selection"),
-            );
+            items.insert(7, ("Weave selected tracks", "action.track.tejer.selection"));
         }
         let height_at = if is_group { 7 } else { 8 };
         items.splice(
             height_at..height_at,
             [
-                ("Altura · compacta", "action.track.height.compact"),
-                ("Altura · predeterminada", "action.track.height.default"),
-                ("Altura · amplia", "action.track.height.tall"),
-                ("Altura personalizada…", "action.track.height"),
+                ("Height · compact", "action.track.height.compact"),
+                ("Height · default", "action.track.height.default"),
+                ("Height · tall", "action.track.height.tall"),
+                ("Custom height…", "action.track.height"),
             ],
         );
         if !is_group && !is_return {
@@ -83,27 +77,27 @@ impl DawApp {
                 .tracks
                 .get(self.cursor_row)
                 .is_some_and(|t| self.is_track_frozen(t.id))
-                .then_some("❄ Descongelar pista (Unfreeze)")
-                .unwrap_or("❄ Congelar pista (Freeze)");
+                .then_some("❄ Unfreeze track")
+                .unwrap_or("❄ Freeze track");
             items.insert(1, (freeze_label, "action.track.freeze"));
         }
         if is_group {
             items.splice(
                 7..7,
                 [
-                    ("Hilo · capas", "action.track.hilo.layer"),
-                    ("Tejer · automático", "action.track.hilo.round_robin"),
-                    ("Tejer · secuencia de ramas…", "action.track.hilo.rule"),
-                    ("Hilo · desactivar", "action.track.hilo.off"),
+                    ("Thread · layers", "action.track.hilo.layer"),
+                    ("Weave · auto", "action.track.hilo.round_robin"),
+                    ("Weave · branch sequence…", "action.track.hilo.rule"),
+                    ("Thread · disable", "action.track.hilo.off"),
                 ],
             );
             items.insert(
                 10,
                 (
                     if self.track_collapsed(self.cursor_row) {
-                        "Desplegar grupo"
+                        "Unfold group"
                     } else {
-                        "Plegar grupo"
+                        "Fold group"
                     },
                     "action.track.fold",
                 ),

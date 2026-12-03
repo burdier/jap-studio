@@ -1,4 +1,4 @@
-//! Headers del Arrangement configurables estilo REAPER TCP (con perillas rotatorias o barras).
+//! Configurable REAPER-style TCP Arrangement track headers (with rotary knobs or bars).
 mod mix_controls;
 pub(in crate::ui) use mix_controls::TrackControlDrag;
 
@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, Context, IntoElement, MouseButton, MouseDownEvent, div, prelude::*, px, rgb,
 };
 
-/// Nivel de fader (0–100) que equivale a ganancia 1.0x.
+/// Fader level (0–100) corresponding to 1.0x unity gain.
 pub(in crate::ui) const TRACK_UNITY_LEVEL: i32 = elevate::musical::track::UNITY_LEVEL;
 const MAX_ROWS: usize = 3;
 const MAX_COLS: usize = 6;
@@ -35,8 +35,8 @@ impl TcpControlStyle {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Knobs => "◉ Perillas (Knobs)",
-            Self::Bars => "▬ Barras",
+            Self::Knobs => "◉ Knobs",
+            Self::Bars => "▬ Bars",
         }
     }
 
@@ -75,10 +75,10 @@ impl TcpGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Identity => "Identidad",
-            Self::Mix => "Mezcla",
-            Self::State => "Estado",
-            Self::Fx => "Instrumentos y FX",
+            Self::Identity => "Identity",
+            Self::Mix => "Mix",
+            Self::State => "State",
+            Self::Fx => "Instruments & FX",
         }
     }
 }
@@ -114,10 +114,10 @@ impl TcpWidget {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Name => "Nombre",
-            Self::Type => "Tipo",
+            Self::Name => "Name",
+            Self::Type => "Type",
             Self::Pan => "Pan",
-            Self::Vol => "Volumen",
+            Self::Vol => "Volume",
             Self::Pct => "%",
             Self::Mute => "M",
             Self::Solo => "S",
@@ -164,10 +164,10 @@ impl TcpLayoutPreset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Standard => "Estándar (3 filas)",
-            Self::Compact => "Compacto (M/S/R)",
-            Self::Mixer => "Mezcla (Pan/Vol)",
-            Self::Minimal => "Minimal (1 fila)",
+            Self::Standard => "Standard (3 rows)",
+            Self::Compact => "Compact (M/S/R)",
+            Self::Mixer => "Mixer (Pan/Vol)",
+            Self::Minimal => "Minimal (1 row)",
         }
     }
 
@@ -343,7 +343,7 @@ impl DawApp {
             .is_some_and(|drag| drag.moved && drag.source == self.tracks[i].id);
         let hovered = self.timeline.hover_track() == Some(i);
         let drag_glow = hovered && self.timeline.hover_dragging();
-        // Mismo lenguaje limpio del navegador de dispositivos: superficie mate y lavado tintado suave al seleccionar.
+        // Same clean visual language as the device browser: matte surface with a subtle tinted wash when selected.
         let dark = ds.is_dark();
         let header = ds.panel;
         let base = if selected {
@@ -464,8 +464,8 @@ impl DawApp {
                     cx.notify();
                 }),
             );
-        // La altura normal de 58 px admite las tres filas. Las pistas muy bajas
-        // priorizan identidad y estados sin recortar botones.
+        // The default 58 px height fits all three rows. Very short tracks
+        // prioritize identity and state without clipping buttons.
         let rows = if height < 54.0 && cfg.preset() == Some(TcpLayoutPreset::Standard) {
             TrackHeaderConfig::from_preset(TcpLayoutPreset::Compact).rows
         } else {
@@ -536,7 +536,7 @@ impl DawApp {
             data.height = graph_height;
             let short_mode = match mode {
                 crate::ui::components::spectrum::SpectrumMode::Spectrum => "SPEC",
-                crate::ui::components::spectrum::SpectrumMode::Visualizer => "ONDA",
+                crate::ui::components::spectrum::SpectrumMode::Visualizer => "WAVE",
                 crate::ui::components::spectrum::SpectrumMode::SpectrogramLog => "LOG",
                 crate::ui::components::spectrum::SpectrumMode::SpectrogramLinear => "LIN",
                 crate::ui::components::spectrum::SpectrumMode::Level => "LVL",
@@ -610,7 +610,7 @@ impl DawApp {
                         if event.click_count >= 2 {
                             this.track_presentation.entry(track_id).or_default().height = None;
                             this.refresh_track_layout();
-                            this.status_message = "Altura de pista restablecida".into();
+                            this.status_message = "Track height reset".into();
                         } else {
                             this.split_drag =
                                 Some(crate::ui::components::splitter::SplitDrag::TrackHeight {
@@ -725,8 +725,8 @@ impl DawApp {
                                 .is_some_and(|at| at.elapsed().as_millis() < 400)
                         });
                         let mode_name = match mode {
-                            elevate::musical::track::HiloMode::Layer => "Hilo",
-                            elevate::musical::track::HiloMode::RoundRobin => "Tejer",
+                            elevate::musical::track::HiloMode::Layer => "Thread",
+                            elevate::musical::track::HiloMode::RoundRobin => "Weave",
                         };
                         let pill_color = if active { ds.accent } else { ds.cyan };
                         el.child(
@@ -1141,7 +1141,7 @@ impl DawApp {
                             r.child(
                                 toggle_badge(
                                     ds,
-                                    if split { "Tejer" } else { "+ Banda" },
+                                    if split { "Weave" } else { "+ Band" },
                                     false,
                                     ds.cyan,
                                 )

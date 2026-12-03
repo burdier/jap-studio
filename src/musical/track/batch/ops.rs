@@ -1,4 +1,4 @@
-//! Simulación en copia, validación ordenada y resultado para publicación.
+//! Copy-based simulation, ordered validation, and result ready for publication.
 use super::{TrackBatch, TrackBatchError, TrackBatchResult, validation::error};
 use crate::musical::track::TrackSnapshot;
 use std::collections::BTreeMap;
@@ -11,21 +11,18 @@ pub fn apply_track_batch(
     batch: &TrackBatch,
 ) -> Result<TrackBatchResult, TrackBatchError> {
     if current.revision != batch.origin.revision || current.entries != batch.origin.entries {
-        return Err(error("lote_obsoleto", "La sesión cambió desde la captura"));
+        return Err(error("lote_obsoleto", "Session changed since capture"));
     }
     if batch.edits.len() > MAX_OPERATIONS {
-        return Err(error("limite", "Máximo 128 operaciones por lote"));
+        return Err(error("limite", "Maximum 128 operations per batch"));
     }
     if batch.edits.is_empty() {
-        return Err(error(
-            "operacion_invalida",
-            "El lote no contiene operaciones",
-        ));
+        return Err(error("operacion_invalida", "Batch contains no operations"));
     }
     let next_revision = current
         .revision
         .checked_add(1)
-        .ok_or_else(|| error("limite", "Se agotó la revisión de sesión"))?;
+        .ok_or_else(|| error("limite", "Session revision exhausted"))?;
     let mut candidate = current.clone();
     let mut handles = BTreeMap::new();
     let mut created = 0;

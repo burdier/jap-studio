@@ -1,4 +1,4 @@
-//! Comandos de scripts de archivo e integrados; las herramientas usan lua_tools.
+//! File and built-in script commands; tools use lua_tools.
 use super::{DawApp, ScriptSource};
 use elevate::scripting::actions::{MidiOptions, MidiTool};
 use gpui::Context;
@@ -56,7 +56,7 @@ impl DawApp {
                 ScriptSource::File(PathBuf::from(path))
             }
             [name, ..] if name.eq_ignore_ascii_case("midi.script") => {
-                self.status_message = "Uso: midi.script '/ruta/herramienta.lua'".into();
+                self.status_message = "Usage: midi.script '/path/tool.lua'".into();
                 return true;
             }
             _ => return false,

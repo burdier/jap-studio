@@ -1,8 +1,8 @@
-//! Metadatos estáticos o con propietario; sin instancias de plugin ni VM.
+//! Static or owned metadata; no plugin instances or VM.
 use super::{EntryKind, normalize};
 
-/// Acción provisional identificada por un comando estable. El host de acciones
-/// sustituirá estos strings cuando exista; el catálogo no importa la UI.
+/// Provisional action identified by a stable command. The action host
+/// will replace these strings once it exists; the catalog does not import the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogAction<S = &'static str> {
     Invoke(S),
@@ -10,7 +10,7 @@ pub enum CatalogAction<S = &'static str> {
 }
 
 impl<S: AsRef<str>> CatalogAction<S> {
-    /// Some declara que la invocación visual debe recoger argumentos antes de ejecutarse.
+    /// Some declares that visual invocation must collect arguments before running.
     pub fn parameters(&self) -> Option<&'static crate::actions::ActionSpec> {
         match self {
             Self::Invoke(command) => crate::actions::find(command.as_ref()),

@@ -1,4 +1,4 @@
-//! Borrador de progresión, audición y confirmación atómica en el clip.
+//! Progression draft, audition, and atomic commit into the clip.
 use super::chord::ChordPadState;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -84,7 +84,7 @@ impl DawApp {
             .unwrap_or(self.instrument.id());
         let (_, voices) =
             pad.preview_voices(self.piano_roll.scale_root, self.piano_roll.scale_minor);
-        // No tomar propiedad de una nota que ya sostiene un teclado MIDI físico.
+        // Do not take ownership of a note already held by a physical MIDI keyboard.
         let fresh: Vec<_> = voices
             .into_iter()
             .filter(|&note| {
@@ -117,11 +117,11 @@ impl DawApp {
 
     pub(super) fn insert_chord_sequence(&mut self, cx: &mut Context<Self>) {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            self.status_message = "Abre un clip MIDI para insertar la secuencia".into();
+            self.status_message = "Open a MIDI clip to insert the sequence".into();
             return;
         };
         if clip.props.locked {
-            self.status_message = "Clip MIDI bloqueado".into();
+            self.status_message = "MIDI clip locked".into();
             return;
         }
         let unit = match self.piano_roll.chord_sequence.unit {
@@ -146,7 +146,7 @@ impl DawApp {
         let notes = match plan_sequence(&slots, origin, Tick(unit), clip.pattern.length()) {
             Ok(notes) if !notes.is_empty() => notes,
             Ok(_) => {
-                self.status_message = "Añade al menos un acorde a la secuencia".into();
+                self.status_message = "Add at least one chord to the sequence".into();
                 return;
             }
             Err(error) => {
@@ -175,7 +175,7 @@ impl DawApp {
             clip.replace_pattern(pattern);
         }
         self.publish_clip_edit();
-        self.commit_history_now("Insertar secuencia de acordes");
+        self.commit_history_now("Insert chord sequence");
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
         let end = origin
@@ -184,15 +184,15 @@ impl DawApp {
         self.piano_roll.cursor =
             Tick(end.min(self.timeline.midi_clip.as_ref().unwrap().pattern.length().0 - 1));
         self.status_message = format!(
-            "Secuencia insertada: {} notas",
+            "Sequence inserted: {} notes",
             self.piano_roll.selected_notes.len()
         );
         self.piano_roll.hint = self.status_message.clone();
         cx.notify();
     }
 
-    /// Recupera en el clip MIDI abierto (o crea un clip nuevo en la pista) las notas y acordes
-    /// tocados recientemente en Hay Chord (con pads del ratón o con teclado MIDI).
+    /// Recovers recently played Hay Chord notes and chords (from mouse pads or MIDI keyboard)
+    /// into the open MIDI clip (or creates a new clip on the track).
     pub(super) fn recover_chord_midi_into_roll(&mut self, cx: &mut Context<Self>) {
         self.release_chord_audition();
         self.release_midi_chord_expander();
@@ -211,7 +211,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|c| c.props.locked)
         {
-            self.status_message = "Clip MIDI bloqueado".into();
+            self.status_message = "MIDI clip locked".into();
             self.piano_roll.hint = self.status_message.clone();
             cx.notify();
             return;
@@ -219,8 +219,7 @@ impl DawApp {
         let captured = self.midi_capture.normalized_notes(now_ns, bpm);
         if captured.is_empty() {
             self.status_message =
-                "No hay acordes MIDI capturados · toca los pads o activa el teclado MIDI primero"
-                    .into();
+                "No captured MIDI chords · play the pads or enable MIDI keyboard mode first".into();
             self.piano_roll.hint = self.status_message.clone();
             cx.notify();
             return;
@@ -270,7 +269,7 @@ impl DawApp {
             }
         }
         if selected.is_empty() {
-            self.status_message = "No se pudieron insertar las notas capturadas".into();
+            self.status_message = "Could not insert captured notes".into();
             self.piano_roll.hint = self.status_message.clone();
             cx.notify();
             return;
@@ -288,9 +287,9 @@ impl DawApp {
             .map_or(last_end, |c| c.pattern.length().0);
         self.piano_roll.cursor = Tick(last_end.min(clip_len.saturating_sub(1)));
         self.publish_clip_edit();
-        self.commit_history_now("Recuperar MIDI en clip");
+        self.commit_history_now("Recover MIDI into clip");
         self.status_message = format!(
-            "↶ MIDI recuperado en el clip: {} notas",
+            "↶ MIDI recovered into clip: {} notes",
             self.piano_roll.selected_notes.len()
         );
         self.piano_roll.hint = self.status_message.clone();

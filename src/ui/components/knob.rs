@@ -1,5 +1,5 @@
-//! Perilla rotatoria (knob) nativa en GPU para cabeceras TCP e instrumentos.
-//! Los arcos se tiñen con geometría vectorial continua: sin estelas de puntos.
+//! GPU-native rotary knob for TCP headers and instruments.
+//! Arcs are rendered with continuous vector geometry: no dotted trails.
 use crate::ui::DesignSystem;
 use gpui::{
     Bounds, ColorSpace, IntoElement, PathBuilder, Styled, canvas, fill, linear_color_stop,
@@ -36,7 +36,7 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
             let needle_angle = angle_deg(fraction);
             let (active_from, active_to) = active_range(fraction, spec.bipolar);
 
-            // 1. Riel exterior: trazo continuo suave.
+            // 1. Outer track: smooth continuous stroke.
             stroke_arc(
                 window,
                 cx,
@@ -48,7 +48,7 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
                 rgba((ds.border << 8) | 0x66),
             );
 
-            // 2. Arco activo con halo discreto; el remate marca el valor exacto.
+            // 2. Active arc with subtle glow; the cap dot marks the exact value.
             if active_to - active_from > f32::EPSILON {
                 stroke_arc(
                     window,
@@ -78,7 +78,7 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
                 rgba((spec.color << 8) | 0xf2),
             );
 
-            // 3. Cuerpo: sombra, bisel y tapa con menos contraste vertical.
+            // 3. Body: shadow, bezel, and cap with reduced vertical contrast.
             let bezel = linear_gradient(
                 180.0,
                 linear_color_stop(rgb(ds.panel_dark), 0.0),
@@ -100,7 +100,7 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
             dot(window, point(cx, cy), body_r, bezel);
             dot(window, point(cx, cy), cap_r, cap);
 
-            // 4. Marcador: aguja desde el eje hasta el borde, con remate centrado.
+            // 4. Indicator: needle from center hub to edge, with centered hub cap.
             let tip_radius = (cap_r - 0.7).max(hub_r + 1.0);
             let tip = point_at(cx, cy, tip_radius, needle_angle);
             let inner = point_at(cx, cy, hub_r * 0.45, needle_angle);
@@ -124,7 +124,7 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
     .h(px(diameter))
 }
 
-/// Grosor mínimo legible y proporcional al tamaño de la perilla.
+/// Minimum legible stroke width proportional to knob size.
 fn track_w(r: f32) -> f32 {
     (r * 0.2).clamp(2.1, 2.75)
 }
@@ -133,7 +133,7 @@ fn angle_deg(value: f32) -> f32 {
     START_ANGLE_DEG + value * (END_ANGLE_DEG - START_ANGLE_DEG)
 }
 
-/// Rango visible del arco: continuo en volumen y centrado en pan.
+/// Visible arc range: continuous for volume and center-zero for pan.
 fn active_range(value: f32, bipolar: bool) -> (f32, f32) {
     if bipolar {
         (value.min(0.5), value.max(0.5))
@@ -170,7 +170,7 @@ fn dot(
     );
 }
 
-/// Dibuja el arco como geometría vectorial continua, en tramos de a 90°.
+/// Draws the arc as continuous vector geometry in 90° segments.
 fn stroke_arc(
     window: &mut gpui::Window,
     cx: gpui::Pixels,

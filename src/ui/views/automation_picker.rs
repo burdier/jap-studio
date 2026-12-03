@@ -1,4 +1,4 @@
-//! Popover de dos columnas (Componente → Parámetro) estilo Ableton Live para automatización.
+//! Ableton Live-style two-column popover (Component → Parameter) for automation.
 use crate::ui::{
     DawApp,
     automation_picker::{AutomationComponentId, PickerParamStatus},
@@ -28,7 +28,7 @@ impl DawApp {
             .tracks
             .get(track_index)
             .map(|t| t.name.to_string())
-            .unwrap_or_else(|| "Pista".into());
+            .unwrap_or_else(|| "Track".into());
         let active_param = self.timeline.active_automation_param(track_id);
         let selected_comp = picker.selected_component.clone();
         let components = self.automation_components_for_track(track_index);
@@ -61,7 +61,7 @@ impl DawApp {
             match badge {
                 "VST3" | "VST3 FX" => 0xa78bfa,
                 "Hay FX" => ds.accent,
-                "Nativo" => ds.cyan,
+                "Native" => ds.cyan,
                 _ => ds.warning,
             }
         };
@@ -85,7 +85,7 @@ impl DawApp {
                     .text_size(px(9.0))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(ds.muted))
-                    .child("COMPONENTE"),
+                    .child("COMPONENT"),
             )
             .child(
                 div()
@@ -202,7 +202,7 @@ impl DawApp {
                             .child(
                                 Input::new(&picker.filter_input)
                                     .w_full()
-                                    .aria_label("Buscar parámetro de automatización"),
+                                    .aria_label("Search automation parameter"),
                             ),
                     )
                     .child(
@@ -231,7 +231,7 @@ impl DawApp {
                                 .py(px(10.0))
                                 .text_size(px(10.0))
                                 .text_color(rgb(ds.cyan))
-                                .child("Cargando parámetros del plugin VST3…"),
+                                .child("Loading VST3 plugin parameters…"),
                         )
                     })
                     .when(
@@ -243,7 +243,7 @@ impl DawApp {
                                     .py(px(10.0))
                                     .text_size(px(10.0))
                                     .text_color(rgb(ds.muted))
-                                    .child("Este plugin VST3 no expone lista de parámetros. Mueve una perilla en su ventana para automatizarla."),
+                                    .child("This VST3 plugin does not expose a parameter list. Move a knob in its window to automate it."),
                             )
                         },
                     )
@@ -257,9 +257,9 @@ impl DawApp {
                                     .text_size(px(10.0))
                                     .text_color(rgb(ds.muted))
                                     .child(if query.is_empty() {
-                                        "Sin parámetros automatizables en este componente"
+                                        "No automatable parameters in this component"
                                     } else {
-                                        "Ningún parámetro coincide con la búsqueda"
+                                        "No parameters match the search"
                                     }),
                             )
                         },
@@ -417,7 +417,7 @@ impl DawApp {
                                 .text_size(px(9.0))
                                 .text_color(rgb(ds.muted))
                                 .child(format!(
-                                    "Mostrando {MAX_RENDERED_PARAMS} de {total_matches} · escribe arriba para filtrar"
+                                    "Showing {MAX_RENDERED_PARAMS} of {total_matches} · type above to filter"
                                 )),
                         )
                     }),
@@ -461,7 +461,7 @@ impl DawApp {
                                     .text_size(px(11.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(ds.accent))
-                                    .child("⚡ Automatización"),
+                                    .child("⚡ Automation"),
                             )
                             .child(
                                 div()
@@ -513,11 +513,11 @@ impl DawApp {
                     .text_size(px(9.0))
                     .text_color(rgb(ds.muted))
                     .child(if is_vst_selected {
-                        "VST3 · También puedes mover una perilla en el plugin (★)"
+                        "VST3 · You can also move a knob in the plugin (★)"
                     } else {
-                        "Mezclador · VST3 · Hay FX · Instrumentos nativos"
+                        "Mixer · VST3 · Hay FX · Native instruments"
                     })
-                    .child("Esc cerrar"),
+                    .child("Esc close"),
             );
 
         Some(

@@ -1,9 +1,9 @@
-//! Publicación de un plan estructural ya validado; conserva estado por TrackId.
+//! Commits an already validated structural plan; preserves state by TrackId.
 use super::DawApp;
 use elevate::musical::track::{Track, TrackId};
 
-/// Solo retiros de hijas: los carriles y procesadores de las pistas que quedan
-/// siguen usando el mismo snapshot que arrancó el transporte.
+/// Child removals only: the lanes and processors of remaining tracks
+/// continue using the same snapshot that started transport.
 fn removed_hilo_branches(
     old: &[Track],
     new: &[Track],
@@ -44,8 +44,8 @@ impl DawApp {
         select_new: bool,
         revision: Option<u64>,
     ) {
-        // El mezclador conserva sus voces, racks y buses por TrackId. El orden
-        // visual únicamente cambia los índices que usa el próximo plan musical.
+        // The mixer keeps its voices, racks, and buses keyed by TrackId. Visual
+        // ordering only changes the indices used by the next musical plan.
         let reordered = tracks.len() == self.tracks.len()
             && tracks.len() == sources.len()
             && tracks.iter().zip(&sources).all(|(track, source)| {
@@ -131,7 +131,7 @@ impl DawApp {
             .filter_map(|(track, source)| {
                 let mut view =
                     source.and_then(|i| self.track_presentation.get(&self.tracks[i].id).copied());
-                // Compactar solo al entrar a un grupo carpeta; Tejer conserva la altura de cada pista.
+                // Compact only when entering a folder group; Weave preserves each track's height.
                 let enters_folder_group = track.parent.is_some_and(|parent| {
                     tracks
                         .iter()
@@ -185,8 +185,8 @@ impl DawApp {
                 track.id == *id && (track.instrument.is_some() || track.hilo.is_some())
             })
         });
-        // El mezclador conserva su voz preparada mientras procesa la cola;
-        // los recursos de audición de la pista salen de la UI aquí.
+        // The mixer keeps its prepared voice while processing the tail;
+        // the track's audition resources leave the UI here.
         let live_samplers: std::collections::HashSet<_> = self
             .tracks
             .iter()
@@ -242,7 +242,7 @@ impl DawApp {
             .and_then(|id| self.tracks.iter().position(|t| t.id == id))
             .unwrap_or(self.cursor_row.min(self.tracks.len().saturating_sub(1)));
         self.track_anchor = self.tracks.get(self.cursor_row).map(|t| t.id);
-        // Insertar o duplicar una pista hija debe hacer visible el resultado.
+        // Inserting or duplicating a child track should reveal the result.
         if let Some(parent) = self
             .tracks
             .get(self.cursor_row)
@@ -260,14 +260,14 @@ impl DawApp {
         self.status_message = if reordered
             && (self.player.is_some() || self.file_playback.is_some())
         {
-            "Pista reordenada · Play continúa".into()
+            "Track reordered · playback continues".into()
         } else if retired > 0 {
             format!(
-                "Ramas retiradas: {retired} · Play continúa · el reparto de clips se actualiza al volver a pulsar Play"
+                "Branches removed: {retired} · playback continues · clip routing updates on next Play"
             )
         } else {
             format!(
-                "{} pistas · Ctrl+clic: selección múltiple · Shift+clic: rango",
+                "{} tracks · Ctrl+click: multi-select · Shift+click: range",
                 self.tracks.len()
             )
         };

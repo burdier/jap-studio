@@ -1,4 +1,4 @@
-//! Tira común. El mismo gesto llega al controlador de pista, pieza o salida por ID.
+//! Shared channel strip. The same gesture reaches the track, piece, or output controller by ID.
 use crate::{
     audio::ChannelMeter,
     ui::{
@@ -101,7 +101,7 @@ impl DawApp {
             data.height = 38.0;
             let short_mode = match mode {
                 SpectrumMode::Spectrum => "SPEC",
-                SpectrumMode::Visualizer => "ONDA",
+                SpectrumMode::Visualizer => "WAVE",
                 SpectrumMode::SpectrogramLog => "LOG",
                 SpectrumMode::SpectrogramLinear => "LIN",
                 SpectrumMode::Level => "LVL",
@@ -216,7 +216,7 @@ impl DawApp {
                     div()
                         .text_size(px(8.0))
                         .text_color(rgb(ds.muted))
-                        .child("ENVÍOS"),
+                        .child("SENDS"),
                 )
                 .children(
                     channel
@@ -403,9 +403,9 @@ impl DawApp {
     ) -> Stateful<Div> {
         let ds = &self.ds;
         let (label, hint, color) = match switch {
-            MixSwitch::Mute => ("M", "Silenciar", ds.danger),
+            MixSwitch::Mute => ("M", "Mute", ds.danger),
             MixSwitch::Solo => ("S", "Solo", ds.cyan),
-            MixSwitch::Bypass => ("BYP", "Bypass de Utility", ds.warning),
+            MixSwitch::Bypass => ("BYP", "Utility bypass", ds.warning),
         };
         toggle_badge(ds, label, active, color)
             .id(label)
@@ -449,8 +449,7 @@ impl DawApp {
             .border_color(rgba((ds.cyan << 8) | if signed == 0 { 0x33 } else { 0x88 }))
             .cursor(CursorStyle::ResizeUpDown)
             .tooltip(|window, cx| {
-                Tooltip::new("Paneo · arrastrar o rueda · doble clic para centrar")
-                    .build(window, cx)
+                Tooltip::new("Pan · drag or scroll · double-click to center").build(window, cx)
             })
             .child(
                 div()
@@ -503,7 +502,7 @@ impl DawApp {
         let active = send.amount > 0;
         let fill_pct = (f32::from(send.amount) / 100.0).clamp(0.0, 1.0);
         let tip = format!(
-            "Envío → {} ({}%) · arrastrar o rueda · clic derecho/doble clic: 0%",
+            "Send → {} ({}%) · drag or scroll · right-click/double-click: 0%",
             send.full_name, send.amount
         );
         div()

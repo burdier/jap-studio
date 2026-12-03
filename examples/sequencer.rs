@@ -1,4 +1,4 @@
-//! Inspección offline de eventos. No abre audio ni ventana.
+//! Offline event inspection. Does not open audio or a window.
 use elevate::musical::{
     model::{InstrumentId, Pattern},
     scheduler::PreparedPattern,
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut transport = Transport::default();
     transport.play();
     while transport.frame() <= time.frame_at(pattern.length())? {
-        let window = transport.advance(256)?.expect("transporte en reproducción");
+        let window = transport.advance(256)?.expect("transport playing");
         for event in prepared.events_in(window) {
             println!(
                 "frame={} offset={} {:?}",

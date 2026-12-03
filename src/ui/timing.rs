@@ -1,4 +1,4 @@
-//! Edición del tempo y compás compartidos por transporte y rejillas.
+//! Tempo and time signature editing shared by transport and grids.
 use super::DawApp;
 use elevate::musical::time::{DEFAULT_BPM, Meter, Tempo};
 use gpui::{Context, MouseMoveEvent, Pixels, Window};
@@ -17,7 +17,7 @@ pub(crate) struct TempoDrag {
 impl DawApp {
     pub(super) fn set_tempo(&mut self, bpm: f64) {
         if self.midi_capture.is_recording() {
-            self.status_message = "Detén la grabación MIDI antes de cambiar el tempo".into();
+            self.status_message = "Stop MIDI recording before changing tempo".into();
             return;
         }
         match Tempo::new(bpm) {
@@ -68,15 +68,15 @@ impl DawApp {
         }
         if let Some(bpm) = tap_tempo_bpm(&self.tap_tempo) {
             self.set_tempo(bpm);
-            self.status_message = format!("TAP ({} pulsos): {bpm:.1} BPM", self.tap_tempo.len());
+            self.status_message = format!("TAP ({} taps): {bpm:.1} BPM", self.tap_tempo.len());
         } else {
-            self.status_message = "TAP · sigue pulsando al ritmo…".into();
+            self.status_message = "TAP · keep tapping in rhythm…".into();
         }
     }
 
     pub(super) fn reset_tap_tempo(&mut self) {
         self.tap_tempo.clear();
-        self.status_message = "Tap Tempo reiniciado".into();
+        self.status_message = "Tap Tempo reset".into();
     }
 
     pub(super) fn tap_tempo_active(&self) -> bool {
@@ -172,7 +172,7 @@ impl DawApp {
 
     pub(super) fn set_meter(&mut self, numerator: u8, denominator: u8) {
         if self.midi_capture.is_recording() {
-            self.status_message = "Detén la grabación MIDI antes de cambiar el compás".into();
+            self.status_message = "Stop MIDI recording before changing the time signature".into();
             return;
         }
         match Meter::new(numerator, denominator) {
@@ -181,7 +181,7 @@ impl DawApp {
                 for pattern in &mut self.pattern_editor.session.patterns {
                     pattern.meter = meter;
                 }
-                self.status_message = format!("Compás: {}", meter.label());
+                self.status_message = format!("Time signature: {}", meter.label());
             }
             Err(error) => self.status_message = error.to_string(),
         }
@@ -196,7 +196,7 @@ impl DawApp {
                     parts.next(),
                 ) {
                     (Some(bpm), None) => self.set_tempo(bpm),
-                    _ => self.status_message = "Uso: tempo 120".into(),
+                    _ => self.status_message = "Usage: tempo 120".into(),
                 }
                 true
             }
@@ -212,9 +212,9 @@ impl DawApp {
                 match (pair, parts.next()) {
                     (Some((n, d)), None) => match (n.parse(), d.parse()) {
                         (Ok(n), Ok(d)) => self.set_meter(n, d),
-                        _ => self.status_message = "Uso: meter 6/8".into(),
+                        _ => self.status_message = "Usage: meter 6/8".into(),
                     },
-                    _ => self.status_message = "Uso: meter 6/8".into(),
+                    _ => self.status_message = "Usage: meter 6/8".into(),
                 }
                 true
             }
@@ -248,7 +248,7 @@ mod tests {
     fn tap_tempo_averages_quarter_note_intervals_accurately() {
         let t0 = Instant::now();
         assert_eq!(tap_tempo_bpm(&[t0]), None);
-        // 500 ms entre golpes = 120.0 BPM exactos.
+        // 500 ms between taps = exactly 120.0 BPM.
         let taps = [
             t0,
             t0 + Duration::from_millis(500),

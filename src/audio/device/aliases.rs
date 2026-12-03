@@ -1,5 +1,5 @@
-//! Agrupa rutas ALSA del mismo endpoint físico; nunca agrupa por nombre solamente.
-//! /proc se consulta exclusivamente en el worker de inventario.
+//! Groups ALSA routes for the same physical endpoint; never groups by name alone.
+//! /proc is queried exclusively in the inventory worker.
 use super::inventory::DeviceInfo;
 use std::collections::HashMap;
 
@@ -63,7 +63,7 @@ fn card_ids() -> HashMap<String, String> {
 
 fn endpoint(id: &str, cards: &HashMap<String, String>) -> Option<(String, u32)> {
     let (route, parameters) = id.strip_prefix("alsa:")?.split_once(':')?;
-    // Conserva rutas personalizadas, servidores y dispositivos sin identidad verificable.
+    // Keep custom routes, sound servers, and devices without verifiable identity.
     if !matches!(
         route,
         "hw" | "plughw"

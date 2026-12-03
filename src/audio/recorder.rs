@@ -1,5 +1,5 @@
-//! Grabación de audio en tiempo real mediante CPAL + ring buffer lock-free (`rtrb`)
-//! + hilo escritor WAV IEEE 32-bit float en streaming. Sin GPUI ni I/O en el callback RT.
+//! Real-time audio recording via CPAL + lock-free ring buffer (`rtrb`)
+//! + streaming IEEE 32-bit float WAV writer thread. No GPUI or I/O in the RT callback.
 use super::{device::AudioConfig, output::choose_input_config};
 use cpal::{
     Sample, SampleFormat, SizedSample,
@@ -48,9 +48,9 @@ pub(crate) struct AudioRecorder {
 }
 
 impl AudioRecorder {
-    /// Abre el dispositivo de entrada configurado y arranca la captura RT + hilo escritor WAV.
-    /// Si `start_capturing` es `false` (ej. durante pre-cuenta), el medidor ya funciona en vivo
-    /// pero no escribe audio hasta llamar a `set_capturing(true)`.
+    /// Opens the configured input device and starts RT capture + WAV writer thread.
+    /// If `start_capturing` is `false` (e.g., during count-in), the live meter runs
+    /// immediately without writing audio until `set_capturing(true)` is called.
     pub fn start(
         config: &AudioConfig,
         output_path: PathBuf,
@@ -61,7 +61,7 @@ impl AudioRecorder {
         let device_name = device
             .description()
             .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Entrada predeterminada".into());
+            .unwrap_or_else(|_| "Default input".into());
         let setup = choose_input_config(&device, config)?;
         let sample_rate = setup.config.sample_rate;
         let channels = usize::from(setup.config.channels);
@@ -70,7 +70,7 @@ impl AudioRecorder {
 
         if let Some(parent) = output_path.parent() {
             std::fs::create_dir_all(parent)
-                .map_err(|e| format!("No se pudo crear {}: {e}", parent.display()))?;
+                .map_err(|e| format!("Could not create {}: {e}", parent.display()))?;
         }
 
         let (producer, consumer) = RingBuffer::<[f32; 2]>::new(RING_CAPACITY_FRAMES);
@@ -88,7 +88,7 @@ impl AudioRecorder {
         let writer = thread::Builder::new()
             .name("hay-wav-recorder".into())
             .spawn(move || run_wav_writer(&writer_path, sample_rate, consumer, &writer_shared))
-            .map_err(|e| format!("No se pudo iniciar hilo de grabación: {e}"))?;
+            .map_err(|e| format!("Could not start recording thread: {e}"))?;
 
         let stream = match setup.format {
             SampleFormat::F32 => build_input_stream::<f32>(
@@ -127,7 +127,7 @@ impl AudioRecorder {
                 producer,
                 shared.clone(),
             ),
-            _ => Err("Formato de entrada de audio no compatible".into()),
+            _ => Err("Unsupported audio input format".into()),
         };
 
         let stream = match stream {
@@ -145,7 +145,7 @@ impl AudioRecorder {
             shared.stop_writer.store(true, Ordering::Release);
             let _ = writer.join();
             let _ = std::fs::remove_file(&output_path);
-            return Err(format!("No se pudo iniciar la entrada de audio: {err}"));
+            return Err(format!("Could not start audio input: {err}"));
         }
 
         Ok(Self {
@@ -175,7 +175,7 @@ impl AudioRecorder {
         self.shared.failed.load(Ordering::Relaxed)
     }
 
-    /// Detiene el stream de entrada, vacía el ring buffer a disco y cierra la cabecera WAV.
+    /// Stops the input stream, flushes the ring buffer to disk, and finalizes the WAV header.
     pub fn finish(mut self) -> Result<RecordedTake, String> {
         self.shared.capturing.store(false, Ordering::Release);
         drop(self.stream.take());
@@ -183,7 +183,7 @@ impl AudioRecorder {
         let frames = match self.writer.take() {
             Some(handle) => handle
                 .join()
-                .map_err(|_| "El hilo escritor de grabación se interrumpió".to_string())??,
+                .map_err(|_| "Recording writer thread was interrupted".to_string())??,
             None => 0,
         };
         let dropped_frames = self.shared.dropped_frames.load(Ordering::Relaxed);
@@ -261,12 +261,12 @@ where
                 }
             },
             move |err| {
-                eprintln!("Error de entrada de audio: {err}");
+                eprintln!("Audio input error: {err}");
                 err_shared.failed.store(true, Ordering::Relaxed);
             },
             None,
         )
-        .map_err(|e| format!("No se pudo abrir la entrada de audio: {e}"))
+        .map_err(|e| format!("Could not open audio input: {e}"))
 }
 
 fn wav_header_f32_stereo(sample_rate: u32, data_bytes: u32) -> [u8; 44] {
@@ -298,16 +298,12 @@ fn run_wav_writer(
     mut consumer: Consumer<[f32; 2]>,
     shared: &RecorderShared,
 ) -> Result<u64, String> {
-    let file = File::create(path).map_err(|e| {
-        format!(
-            "No se pudo crear archivo de grabación {}: {e}",
-            path.display()
-        )
-    })?;
+    let file = File::create(path)
+        .map_err(|e| format!("Could not create recording file {}: {e}", path.display()))?;
     let mut writer = BufWriter::with_capacity(65_536, file);
     writer
         .write_all(&wav_header_f32_stereo(sample_rate, 0))
-        .map_err(|e| format!("Error escribiendo cabecera WAV: {e}"))?;
+        .map_err(|e| format!("Error writing WAV header: {e}"))?;
 
     let mut total_frames: u64 = 0;
     let mut bytes_buf = Vec::with_capacity(4096 * 8);
@@ -325,7 +321,7 @@ fn run_wav_writer(
         if drained > 0 {
             writer
                 .write_all(&bytes_buf)
-                .map_err(|e| format!("Error escribiendo audio grabado: {e}"))?;
+                .map_err(|e| format!("Error writing recorded audio: {e}"))?;
             total_frames += drained as u64;
             continue;
         }
@@ -337,18 +333,18 @@ fn run_wav_writer(
 
     writer
         .flush()
-        .map_err(|e| format!("Error vaciando buffer de grabación: {e}"))?;
+        .map_err(|e| format!("Error flushing recording buffer: {e}"))?;
     let mut file = writer
         .into_inner()
-        .map_err(|e| format!("Error finalizando archivo WAV: {e}"))?;
+        .map_err(|e| format!("Error finalizing WAV file: {e}"))?;
     let data_bytes = u32::try_from(total_frames.saturating_mul(8))
-        .map_err(|_| "La grabación superó el límite de 4 GB del formato WAV".to_string())?;
+        .map_err(|_| "Recording exceeded the 4 GB WAV format limit".to_string())?;
     file.seek(SeekFrom::Start(0))
-        .map_err(|e| format!("Error actualizando cabecera WAV: {e}"))?;
+        .map_err(|e| format!("Error updating WAV header: {e}"))?;
     file.write_all(&wav_header_f32_stereo(sample_rate, data_bytes))
-        .map_err(|e| format!("Error escribiendo cabecera WAV final: {e}"))?;
+        .map_err(|e| format!("Error writing final WAV header: {e}"))?;
     file.flush()
-        .map_err(|e| format!("Error sincronizando archivo WAV: {e}"))?;
+        .map_err(|e| format!("Error syncing WAV file: {e}"))?;
     Ok(total_frames)
 }
 

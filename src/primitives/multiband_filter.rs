@@ -1,6 +1,6 @@
-//! Filtro Multibanda de 3 bandas (Low / Mid / High) con crossover Linkwitz-Riley LR4 en fase
-//! y filtros Cytomic ZDF SVF independientes por banda (Thru, LP, HP, BP, Notch).
-//! Cero asignaciones en tiempo real, coeficientes en f64 y suavizado por muestra sin zipper noise.
+//! 3-band Multiband Filter (Low / Mid / High) with phase-aligned Linkwitz-Riley LR4 crossover
+//! and independent per-band Cytomic ZDF SVF filters (Thru, LP, HP, BP, Notch).
+//! Zero real-time allocations, f64 coefficients, and per-sample smoothing without zipper noise.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -59,7 +59,7 @@ const PARAMETERS: [ParameterSpec; 16] = [
         id: SOLO,
         key: "solo",
         name: "Solo",
-        unit: "banda",
+        unit: "band",
         min: 0.0,
         max: 3.0,
         default: 0.0,
@@ -67,8 +67,8 @@ const PARAMETERS: [ParameterSpec; 16] = [
     ParameterSpec {
         id: LOW_MODE,
         key: "low_mode",
-        name: "Low Tipo",
-        unit: "tipo",
+        name: "Low Type",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 0.0,
@@ -103,8 +103,8 @@ const PARAMETERS: [ParameterSpec; 16] = [
     ParameterSpec {
         id: MID_MODE,
         key: "mid_mode",
-        name: "Mid Tipo",
-        unit: "tipo",
+        name: "Mid Type",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 0.0,
@@ -139,8 +139,8 @@ const PARAMETERS: [ParameterSpec; 16] = [
     ParameterSpec {
         id: HIGH_MODE,
         key: "high_mode",
-        name: "High Tipo",
-        unit: "tipo",
+        name: "High Type",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 0.0,
@@ -242,7 +242,7 @@ impl BiquadCoeffs {
         }
     }
 
-    /// All-pass de 2º orden que alinea exactamente la fase de un cruce LR4 a `fc`.
+    /// 2nd-order all-pass that exactly phase-aligns an LR4 crossover at `fc`.
     fn allpass_lr4(fc: f64, sr: f64) -> Self {
         let w0 = TAU * (fc / sr).clamp(1e-4, 0.45);
         let c = w0.cos();
@@ -257,7 +257,7 @@ impl BiquadCoeffs {
         }
     }
 
-    /// Respuesta compleja `H(e^{j w})` para dibujar la curva exacta de magnitud y fase.
+    /// Complex frequency response `H(e^{j w})` for drawing exact magnitude and phase curves.
     fn eval(&self, w: f64) -> (f64, f64) {
         let c1 = w.cos();
         let s1 = -w.sin();
@@ -328,8 +328,8 @@ impl CrossoverChannel {
     }
 }
 
-/// Cytomic TPT / Zero-Delay Feedback SVF (Andrew Simper) en f64:
-/// estable ante barridos rápidos de cutoff y genera LP, HP, BP y Notch simultáneamente.
+/// Cytomic TPT / Zero-Delay Feedback SVF (Andrew Simper) in f64:
+/// stable under fast cutoff sweeps and simultaneously outputs LP, HP, BP, and Notch.
 #[derive(Clone, Copy, Default)]
 struct SvfState {
     ic1eq: f64,
@@ -398,7 +398,7 @@ pub struct MultibandFilter {
     svfs: [[SvfState; 3]; 2],
 }
 
-/// Curvas de respuesta estacionaria `(x_norm, db)` para dibujar Low, Mid, High y Total.
+/// Steady-state response curves `(x_norm, db)` for drawing Low, Mid, High, and Total.
 pub struct MultibandResponse {
     pub low: Vec<(f32, f32)>,
     pub mid: Vec<(f32, f32)>,
@@ -450,8 +450,8 @@ impl MultibandFilter {
         Ok(())
     }
 
-    /// Calcula las curvas analíticas exactas (Low, Mid, High y suma Total con fase real LR4)
-    /// en 128 puntos logarítmicos de `20 Hz` a `20 kHz`.
+    /// Computes exact analytical curves (Low, Mid, High, and phase-accurate LR4 Total sum)
+    /// across 128 logarithmic points from `20 Hz` to `20 kHz`.
     #[allow(clippy::too_many_arguments)]
     pub fn response_curves(
         sample_rate: f64,
@@ -586,7 +586,7 @@ impl Primitive for MultibandFilter {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0);
-        // Constante de suavizado ~7 ms: rápida y musical, sin zipper noise en barridos agresivos.
+        // ~7 ms smoothing constant: fast and musical, free of zipper noise on aggressive sweeps.
         self.slew = 1.0 - (-1.0 / (self.sample_rate * 0.007)).exp();
         self.reset();
     }
@@ -750,16 +750,16 @@ fn mag_to_db(mag: f64) -> f32 {
     }
 }
 
-/// Transferencia compleja exacta del filtro Cytomic SVF (TPT bilineal) en la frecuencia angular `w`.
+/// Exact complex transfer function of the Cytomic SVF (bilinear TPT) at angular frequency `w`.
 fn eval_svf_complex(w: f64, sr: f64, cutoff: f64, q: f64, mode: usize) -> (f64, f64) {
     if mode == MODE_THRU {
         return (1.0, 0.0);
     }
     let g = (PI * (cutoff / sr).clamp(1e-4, 0.45)).tan();
     let k = 1.0 / q.clamp(0.5, 12.0);
-    // En la transformada bilineal s = j * tan(w/2)
+    // In the bilinear transform s = j * tan(w/2)
     let omega = (w * 0.5).tan();
-    // Denominador: s^2 + k*g*s + g^2 = (g^2 - omega^2) + j*(k*g*omega)
+    // Denominator: s^2 + k*g*s + g^2 = (g^2 - omega^2) + j*(k*g*omega)
     let denom = (g * g - omega * omega, k * g * omega);
     let num = match mode {
         MODE_LP => (g * g, 0.0),
@@ -809,7 +809,7 @@ mod tests {
         let mut f = MultibandFilter::new(ProcessSpec::new(sr).unwrap());
         f.set_parameter(LOW_XOVER, 250.0).unwrap();
         f.set_parameter(HIGH_XOVER, 2_500.0).unwrap();
-        // Solo Low: 80 Hz pasa fuerte, 6 kHz se atenúa masivamente.
+        // Solo Low: 80 Hz passes strongly, 6 kHz is heavily attenuated.
         f.set_parameter(SOLO, SOLO_LOW as f32).unwrap();
         let rms_lo = sine_rms(&mut f, 80.0, sr);
         let rms_hi = sine_rms(&mut f, 6_000.0, sr);
@@ -819,7 +819,7 @@ mod tests {
             "6 kHz should be rejected in Solo Low: {rms_hi}"
         );
 
-        // Volver a All y poner High en LP a 2000 Hz: 80 Hz y 800 Hz intactos, 10 kHz atenuado.
+        // Return to All and set High to LP at 2000 Hz: 80 Hz and 800 Hz stay intact, 10 kHz attenuated.
         f.set_parameter(SOLO, SOLO_ALL as f32).unwrap();
         f.set_parameter(HIGH_MODE, MODE_LP as f32).unwrap();
         f.set_parameter(HIGH_CUTOFF, 2_000.0).unwrap();
@@ -873,7 +873,7 @@ mod tests {
     fn bundled_lua_descriptor_parses_and_builds_device() {
         let src = include_str!("../../assets/scripts/components/audio/multiband_filter.lua");
         let desc = crate::scripting::audio_components::parse(src)
-            .expect("multiband_filter.lua debe validar");
+            .expect("multiband_filter.lua must validate");
         assert_eq!(desc.id, "hay.fx.multiband_filter");
         assert_eq!(desc.controls.len(), 16);
         let spec = ProcessSpec::new(48_000.0).unwrap();
@@ -881,6 +881,6 @@ mod tests {
             std::sync::Arc::new(desc),
             spec,
         )
-        .expect("AudioComponentDevice debe instanciarse sin error");
+        .expect("AudioComponentDevice must instantiate without error");
     }
 }

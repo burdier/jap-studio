@@ -1,5 +1,5 @@
-//! Cargador dinámico multiplataforma (.so en Linux, .dylib en macOS, .dll en Windows).
-//! Sin dependencias externas: usa `dlopen/dlsym/dlclose` en Unix y `kernel32` en Windows.
+//! Cross-platform dynamic loader (.so on Linux, .dylib on macOS, .dll on Windows).
+//! No external dependencies: uses `dlopen/dlsym/dlclose` on Unix and `kernel32` on Windows.
 use std::ffi::{CStr, c_void};
 
 #[cfg(windows)]
@@ -13,7 +13,7 @@ unsafe extern "system" {
 
 pub(crate) struct DynLib(*mut c_void);
 
-// Los handles de biblioteca compartida se transfieren a workers de preparación o se cierran al soltar.
+// Shared library handles are transferred to preparation workers or closed on drop.
 unsafe impl Send for DynLib {}
 unsafe impl Sync for DynLib {}
 
@@ -25,14 +25,14 @@ impl DynLib {
             if handle.is_null() {
                 let error = unsafe { libc::dlerror() };
                 let detail = if error.is_null() {
-                    "dlopen falló".into()
+                    "dlopen failed".into()
                 } else {
                     unsafe { CStr::from_ptr(error) }
                         .to_string_lossy()
                         .into_owned()
                 };
                 Err(format!(
-                    "No se pudo cargar {}: {detail}",
+                    "Failed to load {}: {detail}",
                     name.to_string_lossy()
                 ))
             } else {
@@ -45,7 +45,7 @@ impl DynLib {
             if handle.is_null() {
                 let code = unsafe { GetLastError() };
                 Err(format!(
-                    "No se pudo cargar {} (Win32 error {code})",
+                    "Failed to load {} (Win32 error {code})",
                     name.to_string_lossy()
                 ))
             } else {
@@ -55,7 +55,7 @@ impl DynLib {
         #[cfg(not(any(unix, windows)))]
         {
             Err(format!(
-                "Carga dinámica no soportada en esta plataforma ({})",
+                "Dynamic loading is not supported on this platform ({})",
                 name.to_string_lossy()
             ))
         }
@@ -65,14 +65,14 @@ impl DynLib {
         self.0
     }
 
-    /// Devuelve el handle crudo transfiriendo la propiedad al llamador (no ejecutará `Drop`).
+    /// Returns the raw handle, transferring ownership to the caller (`Drop` will not run).
     pub fn into_raw(self) -> *mut c_void {
         let ptr = self.0;
         std::mem::forget(self);
         ptr
     }
 
-    /// El llamador debe usar la firma C exacta y no usar el símbolo después de cerrar la biblioteca.
+    /// The caller must use the exact C signature and must not use the symbol after closing the library.
     pub unsafe fn symbol<T: Copy>(&self, name: &CStr) -> Result<T, String> {
         unsafe { symbol_raw(self.0, name) }
     }
@@ -87,7 +87,7 @@ pub(crate) unsafe fn symbol_raw<T: Copy>(handle: *mut c_void, name: &CStr) -> Re
     let pointer: *mut c_void = std::ptr::null_mut();
 
     if pointer.is_null() {
-        return Err(format!("Símbolo C ausente: {}", name.to_string_lossy()));
+        return Err(format!("Missing C symbol: {}", name.to_string_lossy()));
     }
     assert_eq!(std::mem::size_of::<T>(), std::mem::size_of_val(&pointer));
     Ok(unsafe { std::mem::transmute_copy(&pointer) })

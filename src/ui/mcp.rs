@@ -1,4 +1,4 @@
-//! Adaptador de herramientas MCP hacia los controladores en vivo de `DawApp`.
+//! MCP tool adapter bridging live `DawApp` controllers.
 use super::{CenterView, DawApp, fx::FxTarget, pattern_editor::DrumViewMode};
 use crate::{
     audio::{
@@ -38,8 +38,8 @@ impl DawApp {
                             let Ok(call) = rx.recv() else {
                                 return None;
                             };
-                            // Las herramientas puramente de disco/DSP (Explorer + análisis)
-                            // corren 100% en segundo plano sin tocar ni frenar el hilo de UI.
+                            // Pure disk/DSP tools (Explorer + analysis) run 100% in the background
+                            // without touching or blocking the UI thread.
                             if let Some(resp) = handle_background_mcp_call(&call.request) {
                                 let _ = call.reply.send(resp);
                                 continue;
@@ -106,7 +106,7 @@ impl DawApp {
             "set_view" => self.mcp_set_view(args),
             "trigger_mpc_pad" => self.mcp_trigger_mpc_pad(args),
             "run_command" => self.mcp_run_command(args),
-            other => Err(format!("Herramienta MCP desconocida: {other}")),
+            other => Err(format!("Unknown MCP tool: {other}")),
         }
     }
 
@@ -352,7 +352,7 @@ impl DawApp {
                         self.play_context();
                     }
                 }
-                other => return Err(format!("Acción de transporte inválida: {other}")),
+                other => return Err(format!("Invalid transport action: {other}")),
             }
         }
         Ok(json!({
@@ -381,7 +381,7 @@ impl DawApp {
                 "sampler" => self.add_sampler(index),
                 "synth" => self.add_synth(index),
                 "none" | "" => {}
-                other => return Err(format!("Instrumento desconocido: {other}")),
+                other => return Err(format!("Unknown instrument: {other}")),
             }
         }
         self.refresh_project_dirty();
@@ -398,9 +398,9 @@ impl DawApp {
         let index = args
             .get("track_index")
             .and_then(Value::as_u64)
-            .ok_or("Falta track_index")? as usize;
+            .ok_or("Missing track_index")? as usize;
         if index >= self.tracks.len() {
-            return Err(format!("Pista {index} fuera de rango"));
+            return Err(format!("Track {index} out of range"));
         }
         if let Some(level) = args.get("level").and_then(Value::as_i64) {
             self.set_track_level(index, level.clamp(0, 100) as i32);
@@ -443,14 +443,14 @@ impl DawApp {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta fx_id")?;
+            .ok_or("Missing fx_id")?;
 
         let track_id = if let Some(idx) = args.get("track_index").and_then(Value::as_u64) {
             let i = idx as usize;
             self.tracks
                 .get(i)
                 .map(|t| t.id)
-                .ok_or_else(|| format!("Pista {i} fuera de rango"))?
+                .ok_or_else(|| format!("Track {i} out of range"))?
         } else {
             MASTER_TRACK_ID
         };
@@ -519,7 +519,7 @@ impl DawApp {
             .as_str()
             .map(|s| s.trim().trim_matches('"').trim())
             .filter(|s| !s.is_empty())
-            .ok_or("param debe ser un ID numérico o nombre/key de parámetro")?;
+            .ok_or("param must be a numeric ID or parameter name/key")?;
         if let Ok(parsed) = name.parse::<u32>() {
             return Ok(parsed);
         }
@@ -530,7 +530,7 @@ impl DawApp {
         } = &node.kind
         {
             if let Some(desc) = self.lua_components.registry.get(catalog_id) {
-                // Priorizar `key` exacta antes que `label` (ej. `decay` vs `decay_div` en Reverb).
+                // Prefer exact `key` match before `label` (e.g., `decay` vs `decay_div` in Reverb).
                 if let Some(ctrl) = desc
                     .controls
                     .iter()
@@ -590,21 +590,21 @@ impl DawApp {
                 }
             }
         }
-        Err(format!("Parámetro «{name}» no encontrado en {}", node.name))
+        Err(format!("Parameter \"{name}\" not found on {}", node.name))
     }
 
     fn mcp_set_fx_param(&mut self, args: &Value) -> Result<Value, String> {
         let fx_id = FxId(
             args.get("fx_id")
                 .and_then(Value::as_u64)
-                .ok_or("Falta fx_id")?,
+                .ok_or("Missing fx_id")?,
         );
         let track_id = if let Some(idx) = args.get("track_index").and_then(Value::as_u64) {
             let i = idx as usize;
             self.tracks
                 .get(i)
                 .map(|t| t.id)
-                .ok_or_else(|| format!("Pista {i} fuera de rango"))?
+                .ok_or_else(|| format!("Track {i} out of range"))?
         } else {
             MASTER_TRACK_ID
         };
@@ -612,7 +612,7 @@ impl DawApp {
             .fx_chain(track_id)
             .and_then(|chain| chain.find(fx_id))
             .cloned()
-            .ok_or("Nodo FX no encontrado en ese destino")?;
+            .ok_or("FX node not found on that target")?;
 
         let mut updates: Vec<(u32, f32)> = Vec::new();
         if let (Some(param_key), Some(val)) =
@@ -624,7 +624,7 @@ impl DawApp {
         if let Some(map) = args.get("params").and_then(Value::as_object) {
             for (k, v) in map {
                 let Some(val) = v.as_f64() else {
-                    return Err(format!("Valor inválido para parámetro «{k}»"));
+                    return Err(format!("Invalid value for parameter \"{k}\""));
                 };
                 let pid = self.resolve_fx_param_id(&node, &Value::String(k.clone()))?;
                 updates.push((pid, val as f32));
@@ -655,10 +655,10 @@ impl DawApp {
                     .tracks
                     .get(idx as usize)
                     .map(|t| t.id)
-                    .ok_or_else(|| format!("Pista de sidechain {idx} fuera de rango"))?;
+                    .ok_or_else(|| format!("Sidechain track {idx} out of range"))?;
                 Some(SidechainSource::Track(tid))
             } else {
-                return Err("sidechain debe ser 'none', 'drums' o un índice de pista".into());
+                return Err("sidechain must be 'none', 'drums', or a track index".into());
             };
             self.edit_fx(track_id, FxEdit::Sidechain(fx_id, source))?;
         }
@@ -676,10 +676,9 @@ impl DawApp {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta path del archivo de audio")?;
+            .ok_or("Missing audio file path")?;
         let path = Path::new(path_str);
-        AudioFile::decode(path)
-            .map_err(|e| format!("No se pudo decodificar {}: {e}", path.display()))?;
+        AudioFile::decode(path).map_err(|e| format!("Could not decode {}: {e}", path.display()))?;
         let id = self
             .pattern_editor
             .session
@@ -706,7 +705,7 @@ impl DawApp {
         self.sync_drum_audition_kit();
         self.refresh_project_dirty();
         let piece = &self.pattern_editor.session.kit.pieces[lane];
-        self.status_message = format!("MCP: pieza «{}» añadida (lane {lane})", piece.name);
+        self.status_message = format!("MCP: piece \"{}\" added (lane {lane})", piece.name);
         Ok(json!({
             "lane": lane,
             "id": id.0,
@@ -721,7 +720,7 @@ impl DawApp {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta path del kit (.haykit)")?;
+            .ok_or("Missing kit path (.haykit)")?;
         self.load_drum_kit_from_path(Path::new(path_str));
         self.sync_drum_audition_kit();
         Ok(json!({
@@ -757,7 +756,7 @@ impl DawApp {
             .session
             .pattern(pat_id)
             .cloned()
-            .ok_or_else(|| format!("Patrón {} inexistente", pat_id.0))?;
+            .ok_or_else(|| format!("Pattern {} does not exist", pat_id.0))?;
         let pat_ticks = source_pat.notes.length().0.max(1);
         let pat_beats = pat_ticks as f64 / PPQ as f64;
 
@@ -781,9 +780,11 @@ impl DawApp {
             }));
         }
 
-        // Volcar al Arrangement creando/reutilizando carriles Drum por pieza del kit.
+        // Render to Arrangement, creating/reusing Drum lanes per kit piece.
         if self.pattern_editor.session.kit.pieces.is_empty() {
-            return Err("El kit de Drums está vacío; añade piezas primero con add_drum_piece o load_drum_kit".into());
+            return Err(
+                "Drums kit is empty; add pieces first with add_drum_piece or load_drum_kit".into(),
+            );
         }
         let kit_id = self.pattern_editor.session.kit.id;
         let pieces = self.pattern_editor.session.kit.pieces.clone();
@@ -862,7 +863,7 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
-            "MCP: patrón «{}» colocado en beat {start_beat:.1} ({inserted} clips)",
+            "MCP: pattern \"{}\" placed at beat {start_beat:.1} ({inserted} clips)",
             source_pat.name
         );
         Ok(json!({
@@ -882,19 +883,19 @@ impl DawApp {
         let index = args
             .get("track_index")
             .and_then(Value::as_u64)
-            .ok_or("Falta track_index")? as usize;
+            .ok_or("Missing track_index")? as usize;
         if index >= self.tracks.len() {
-            return Err(format!("Pista {index} fuera de rango"));
+            return Err(format!("Track {index} out of range"));
         }
         let path_str = args
             .get("path")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta path del sample")?;
+            .ok_or("Missing sample path")?;
         let path = PathBuf::from(path_str);
         if !path.is_file() {
-            return Err(format!("Archivo no encontrado: {}", path.display()));
+            return Err(format!("File not found: {}", path.display()));
         }
         if let Some(id) = self.tracks[index].instrument
             && self.is_sampler_id(id)
@@ -916,16 +917,16 @@ impl DawApp {
         let index = args
             .get("track_index")
             .and_then(Value::as_u64)
-            .ok_or("Falta track_index")? as usize;
+            .ok_or("Missing track_index")? as usize;
         if index >= self.tracks.len() {
-            return Err(format!("Pista {index} fuera de rango"));
+            return Err(format!("Track {index} out of range"));
         }
         let path_str = args
             .get("path")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta path del archivo de audio")?;
+            .ok_or("Missing audio file path")?;
         let start_beat = args
             .get("start_beat")
             .and_then(Value::as_f64)
@@ -951,7 +952,7 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message =
-            format!("MCP: clip de audio «{name}» insertado en beat {start_beat:.1}");
+            format!("MCP: audio clip \"{name}\" inserted at beat {start_beat:.1}");
         Ok(json!({
             "clip_id": clip_id,
             "track_index": index,
@@ -965,9 +966,9 @@ impl DawApp {
         let index = args
             .get("track_index")
             .and_then(Value::as_u64)
-            .ok_or("Falta track_index")? as usize;
+            .ok_or("Missing track_index")? as usize;
         if index >= self.tracks.len() {
-            return Err(format!("Pista {index} fuera de rango"));
+            return Err(format!("Track {index} out of range"));
         }
         let removed_name = self.tracks[index].name.to_string();
         self.select_track(index, false, false);
@@ -984,7 +985,7 @@ impl DawApp {
         let clip_id = args
             .get("clip_id")
             .and_then(Value::as_u64)
-            .ok_or("Falta clip_id")?;
+            .ok_or("Missing clip_id")?;
         let mut removed = false;
         if self
             .timeline
@@ -1006,11 +1007,11 @@ impl DawApp {
             removed = true;
         }
         if !removed {
-            return Err(format!("Clip {clip_id} no encontrado"));
+            return Err(format!("Clip {clip_id} not found"));
         }
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.status_message = format!("MCP: clip {clip_id} eliminado");
+        self.status_message = format!("MCP: clip {clip_id} deleted");
         Ok(json!({ "deleted_clip_id": clip_id }))
     }
 
@@ -1020,7 +1021,7 @@ impl DawApp {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta filename (ej. 'lofi-beat.wav')")?;
+            .ok_or("Missing filename (e.g. 'lofi-beat.wav')")?;
         let mut cmd = format!("export -n \"{filename}\" -master");
         if let Some(sr) = args.get("sample_rate").and_then(Value::as_u64) {
             cmd.push_str(&format!(" -sr {sr}"));
@@ -1051,9 +1052,9 @@ impl DawApp {
         let track = args
             .get("track_index")
             .and_then(Value::as_u64)
-            .ok_or("Falta track_index")? as usize;
+            .ok_or("Missing track_index")? as usize;
         if track >= self.tracks.len() {
-            return Err(format!("Pista {track} fuera de rango"));
+            return Err(format!("Track {track} out of range"));
         }
         let clip_start = args
             .get("start_beat")
@@ -1063,7 +1064,7 @@ impl DawApp {
         let raw_notes = args
             .get("notes")
             .and_then(Value::as_array)
-            .ok_or("Falta el arreglo notes")?;
+            .ok_or("Missing notes array")?;
 
         let mut max_end_ticks = 4 * PPQ;
         let mut parsed = Vec::with_capacity(raw_notes.len());
@@ -1071,7 +1072,7 @@ impl DawApp {
             let pitch = item
                 .get("pitch")
                 .and_then(Value::as_u64)
-                .ok_or("Cada nota requiere pitch (0..127)")?
+                .ok_or("Each note requires pitch (0..127)")?
                 .min(127) as u8;
             let start_b = item
                 .get("start_beat")
@@ -1123,7 +1124,7 @@ impl DawApp {
         self.timeline.insert_midi_clip(clip);
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.status_message = format!("MCP: clip «{name}» insertado ({note_count} notas)");
+        self.status_message = format!("MCP: clip \"{name}\" inserted ({note_count} notes)");
 
         Ok(json!({
             "clip_id": clip_id,
@@ -1150,12 +1151,12 @@ impl DawApp {
                 self.pattern_editor.session.clear_active_pattern()?;
             }
             "merge" => {}
-            other => return Err(format!("Modo de patrón inválido: {other}")),
+            other => return Err(format!("Invalid pattern mode: {other}")),
         }
 
         if let Some(denom) = args.get("grid").and_then(Value::as_u64) {
             let grid = NoteGrid::new(denom as u16)
-                .map_err(|_| format!("Subdivisión no soportada: 1/{denom}"))?;
+                .map_err(|_| format!("Unsupported subdivision: 1/{denom}"))?;
             self.pattern_editor.session.active_pattern_mut().grid = grid;
             self.pattern_editor.roll.snap = grid;
         }
@@ -1185,14 +1186,14 @@ impl DawApp {
                 let lane = item
                     .get("lane")
                     .and_then(Value::as_u64)
-                    .ok_or("Cada paso requiere lane")? as usize;
+                    .ok_or("Each step requires lane")? as usize;
                 let step = item
                     .get("step")
                     .and_then(Value::as_u64)
-                    .ok_or("Cada paso requiere step")? as usize;
+                    .ok_or("Each step requires step")? as usize;
                 let Some(&(piece_id, base_pitch)) = pieces.get(lane) else {
                     return Err(format!(
-                        "Fila (lane) {lane} inexistente (el kit tiene {} piezas)",
+                        "Lane {lane} does not exist (kit has {} pieces)",
                         pieces.len()
                     ));
                 };
@@ -1246,7 +1247,7 @@ impl DawApp {
             .refresh_drum_links(&self.pattern_editor.session, active);
         self.publish_drum_edit();
         self.refresh_project_dirty();
-        self.status_message = format!("MCP: patrón actualizado (+{added} pasos)");
+        self.status_message = format!("MCP: pattern updated (+{added} steps)");
 
         Ok(json!({
             "active_pattern_id": active.0,
@@ -1260,7 +1261,7 @@ impl DawApp {
         let view = args
             .get("view")
             .and_then(Value::as_str)
-            .ok_or("Falta view")?;
+            .ok_or("Missing view")?;
         match view {
             "arrangement" => self.set_center_view(CenterView::Arrangement),
             "drums" => {
@@ -1275,7 +1276,7 @@ impl DawApp {
                 self.set_center_view(CenterView::Session);
             }
             "mixer" => self.set_center_view(CenterView::Mixer),
-            other => return Err(format!("Vista desconocida: {other}")),
+            other => return Err(format!("Unknown view: {other}")),
         }
         Ok(json!({ "view": view }))
     }
@@ -1284,9 +1285,9 @@ impl DawApp {
         let pad = args
             .get("pad")
             .and_then(Value::as_u64)
-            .ok_or("Falta pad (0..15)")? as usize;
+            .ok_or("Missing pad (0..15)")? as usize;
         if pad >= 16 {
-            return Err("pad debe estar entre 0 y 15".into());
+            return Err("pad must be between 0 and 15".into());
         }
         let velocity = args
             .get("velocity")
@@ -1304,7 +1305,7 @@ impl DawApp {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .ok_or("Falta command")?;
+            .ok_or("Missing command")?;
         self.execute_command(cmd);
         Ok(json!({
             "command": cmd,
@@ -1508,7 +1509,7 @@ fn mcp_browse_explorer_bg(args: &Value) -> Result<Value, String> {
 
     let dir = Path::new(dir_str);
     if !dir.is_dir() {
-        return Err(format!("La carpeta no existe: {dir_str}"));
+        return Err(format!("Folder does not exist: {dir_str}"));
     }
     let query = args
         .get("query")
@@ -1630,7 +1631,7 @@ fn mcp_analyze_sample_bg(args: &Value) -> Result<Value, String> {
         }
     }
     if paths.is_empty() {
-        return Err("Falta path o paths (hasta 24 archivos de audio)".into());
+        return Err("Missing path or paths (up to 24 audio files)".into());
     }
     paths.truncate(24);
 
@@ -1685,7 +1686,7 @@ fn discover_library_roots(extra: Option<&Path>) -> Vec<PathBuf> {
     }
     if let Some(cfg) = dirs::config_dir() {
         let libs = cfg.join("hay-daw/libraries");
-        // Cargar con el mismo formato hex UTF-8 del Explorer visual.
+        // Load using the same UTF-8 hex format as the visual Explorer.
         if let Ok(saved) = elevate::explorer::persistence::load(&libs) {
             for p in saved {
                 push_unique(p);

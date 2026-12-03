@@ -1,5 +1,5 @@
-//! Adaptadores de audio del prototipo. No importar GPUI desde este módulo.
-//! Arrangement y Session comparten mezcla y reloj; la audición live conserva adaptadores propios.
+//! Audio adapters for the prototype. Do not import GPUI from this module.
+//! Arrangement and Session share mixing and clock; live audition keeps its own adapters.
 
 pub(crate) mod analyzer;
 mod assets;

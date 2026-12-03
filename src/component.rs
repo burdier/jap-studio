@@ -36,8 +36,8 @@ pub enum ComponentError {
 impl fmt::Display for ComponentError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownNode(node) => write!(formatter, "Nodo desconocido: {}", node.0),
-            Self::NodeIdsExhausted => write!(formatter, "No quedan identificadores de nodo"),
+            Self::UnknownNode(node) => write!(formatter, "Unknown node: {}", node.0),
+            Self::NodeIdsExhausted => write!(formatter, "No node IDs remaining"),
             Self::Primitive(error) => error.fmt(formatter),
         }
     }

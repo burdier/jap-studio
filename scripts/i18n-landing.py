@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Traduce la landing (landing/index.html, en español) a /en/, /pt/, /fr/ y /ja/.
+"""Translate the landing page (landing/index.html, in English) to /es/, /pt/, /fr/ and /ja/.
 
-La página en español es la fuente. El script extrae sus textos visibles, los busca en
-la caché revisable i18n/landing/<lang>.json y genera páginas estáticas que Google puede
-indexar, enlazadas con hreflang, canonical propio y sitemap con alternativas.
+The English page is the source. This script extracts its visible strings, looks them up
+in the reviewable cache i18n/landing/<lang>.json, and generates static indexable pages
+linked with hreflang, self-referential canonicals, and an alternate-aware sitemap.
 
-  python3 scripts/i18n-landing.py build              # usa solo la caché
-  python3 scripts/i18n-landing.py build --translate  # traduce lo nuevo con Workers AI
-  python3 scripts/i18n-landing.py build --strict     # falla si falta alguna traducción
-  python3 scripts/i18n-landing.py validate en        # revisa una caché sin escribir
+  python3 scripts/i18n-landing.py build              # cache only
+  python3 scripts/i18n-landing.py build --translate  # translate new strings with Workers AI
+  python3 scripts/i18n-landing.py build --strict     # fail if any translation is missing
+  python3 scripts/i18n-landing.py validate es        # inspect a cache without writing
 
---translate necesita CLOUDFLARE_API_TOKEN (permiso Workers AI) y opcionalmente
-CLOUDFLARE_ACCOUNT_ID. Un texto sin traducción se publica en español y se avisa.
-Para corregir una traducción, edita el campo "t" de la caché y vuelve a ejecutar build.
+--translate requires CLOUDFLARE_API_TOKEN (Workers AI permission) and optionally
+CLOUDFLARE_ACCOUNT_ID. Missing translations are published in English with a warning.
+To fix a translation, edit the "t" field in the cache and re-run build.
 
-Textos que se traducen: nodos de texto del <body> (con su marcado en línea), atributos
-title/aria-label/alt/placeholder, <title>, metas de descripción/OG/Twitter, el JSON-LD
-y, en el script principal, los campos title/sub/tag/quip/html de COMPONENTS, los textos
-literales de T()/text()/scribble() y todo lo envuelto en L("...") o L(`...`).
+Translated content: text nodes in <body> (with inline markup), title/aria-label/alt/placeholder
+attributes, <title>, description/OG/Twitter meta tags, JSON-LD, and in the main script the
+title/sub/tag/quip/html fields of COMPONENTS, literal strings in T()/text()/scribble(), and
+anything wrapped in L("...") or L(`...`).
 """
 
 import argparse
@@ -39,16 +39,16 @@ LANDING = ROOT / "landing"
 SOURCE = LANDING / "index.html"
 CACHE_DIR = ROOT / "i18n" / "landing"
 SITE = "https://jap.sevenpitch.dev"
-BASE = "es"
-# código: (nombre nativo, og:locale, nombre para el traductor)
+BASE = "en"
+# code: (native name, og:locale, name for the translator)
 LANGS = {
-    "es": ("Español", "es_ES", "Spanish"),
     "en": ("English", "en_US", "English"),
+    "es": ("Español", "es_ES", "Spanish"),
     "pt": ("Português", "pt_BR", "Brazilian Portuguese"),
     "fr": ("Français", "fr_FR", "French"),
     "ja": ("日本語", "ja_JP", "Japanese"),
 }
-SWITCH_LABEL = {"es": "Idioma", "en": "Language", "pt": "Idioma", "fr": "Langue", "ja": "言語"}
+SWITCH_LABEL = {"en": "Language", "es": "Idioma", "pt": "Idioma", "fr": "Langue", "ja": "言語"}
 DEFAULT_ACCOUNT = "5cdf8bf2a8971c17014c8573798d4b7e"
 AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 
@@ -64,7 +64,7 @@ def page_url(lang):
     return f"{SITE}/" if lang == BASE else f"{SITE}/{lang}/"
 
 
-# ---------- árbol HTML con posiciones en el texto fuente ----------
+# ---------- HTML tree with source text offsets ----------
 
 class Node:
     def __init__(self, tag, attrs, start, inner_start, parent):
@@ -129,7 +129,7 @@ def walk(node):
             yield from walk(child)
 
 
-# ---------- segmentos: texto fuente -> forma enmascarada estable ----------
+# ---------- segments: source text -> stable masked form ----------
 
 TAG_RE = re.compile(r"<(/?)([a-zA-Z][\w-]*)([^>]*)>")
 TOKEN_RE = re.compile(r"</?[a-zA-Z][\w-]*?\d+>|\{\{\d+\}\}")
@@ -137,7 +137,7 @@ PLACEHOLDER_RE = re.compile(r"\{[a-z_]+\}")
 
 
 class Segment:
-    """Un texto traducible: rango [start, end) en la fuente y cómo reescribirlo."""
+    """A translatable string: [start, end) range in the source and how to rewrite it."""
 
     def __init__(self, start, end, masked, parts, escape):
         self.start, self.end, self.masked, self.parts, self.escape = start, end, masked, parts, escape
@@ -159,8 +159,8 @@ def worth_translating(text):
 
 
 def mask_html(raw):
-    """Sustituye etiquetas por <b0>…</b0> y <code>/<br> por {{n}} para que el
-    traductor solo vea texto. Devuelve (enmascarado, {token: original})."""
+    """Replace tags with <b0>…</b0> and <code>/<br> with {{n}} so the translator
+    only sees text. Returns (masked, {token: original})."""
     out, parts, stack, pos, k = [], {}, [], 0, 0
     for m in TAG_RE.finditer(raw):
         if m.start() < pos:
@@ -182,7 +182,7 @@ def mask_html(raw):
         else:
             idx = next((i for i in range(len(stack) - 1, -1, -1) if stack[i][0] == name), None)
             if idx is None:
-                raise ValueError(f"etiqueta sin abrir en segmento: {raw!r}")
+                raise ValueError(f"unopened closing tag in segment: {raw!r}")
             _, open_k = stack.pop(idx)
             token = f"</{name}{open_k}>"
             parts[token], pos = m.group(0), m.end()
@@ -217,7 +217,7 @@ def escape_attr(text):
 
 
 def escape_html_text(text):
-    return text  # el texto enmascarado ya conserva las entidades de la fuente
+    return text  # masked text already preserves source HTML entities
 
 
 def escape_js_double(text):
@@ -243,7 +243,7 @@ class Extractor:
         self.regions = [(m.start(), m.end()) for m in
                         re.finditer(r"<!-- i18n:(\w+) -->.*?<!-- /i18n:\1 -->", src, re.S)]
         self.segments = []
-        self.attr_nodes = []  # nodos cuyo start tag se reescribe entero
+        self.attr_nodes = []  # nodes whose entire start tag is rewritten
         self.inside_segment = set()
         self.jsonld = []  # (start, end, data)
 
@@ -325,14 +325,14 @@ class Extractor:
                     self.add_text(a, b, lambda s: s, escape_js_double)
                 else:
                     if "${" in m.group(1):
-                        raise ValueError(f"plantilla con ${{}} en texto traducible: {m.group(0)[:60]}")
+                        raise ValueError(f"template with ${{}} in translatable text: {m.group(0)[:60]}")
                     self.add_html(a, b, escape_js_template)
 
 
 # ---------- JSON-LD ----------
 
 def jsonld_strings(data, out, node_type=None):
-    """Lista (contenedor, clave) de los textos traducibles del JSON-LD."""
+    """List (container, key) pairs for translatable strings in JSON-LD."""
     if isinstance(data, dict):
         node_type = data.get("@type", node_type)
         for key, value in data.items():
@@ -349,7 +349,7 @@ def jsonld_strings(data, out, node_type=None):
     return out
 
 
-# ---------- caché y traducción ----------
+# ---------- cache and translation ----------
 
 def load_cache(lang):
     path = CACHE_DIR / f"{lang}.json"
@@ -365,13 +365,13 @@ def save_cache(lang, cache):
 
 
 SYSTEM_PROMPT = """You translate the website of Jap Studio, an open source DAW (digital audio workstation) \
-written in Rust + GPUI, from Spanish to {lang}. You receive a JSON object of id -> Spanish text and reply \
+written in Rust + GPUI, from English to {lang}. You receive a JSON object of id -> English text and reply \
 ONLY with a JSON object of the same ids -> translation.
 Rules:
 - Keep every token like <b3>, </b3>, <span1>, {{{{0}}}} and {{name}} exactly once and unchanged; move them \
 only if the word order requires it.
 - Do not translate product or feature names: Jap Studio, Hay, Elevate, Hay Synth, Hay Chord, Hay Comp, \
-Hay Piano, Hay Sampler, Tejer, Hilo, Loro, Iroh, MPC, MPE, VST3, MCP, Lua, GPUI, Warp, Spectrum, Explorer, \
+Hay Piano, Hay Sampler, Loro, Iroh, MPC, MPE, VST3, MCP, Lua, GPUI, Warp, Spectrum, Explorer, \
 Freeze, Slide Y, Pressure Z, Voice Lab, Mod Matrix, Note Repeat, Choke, Overdub, Gemini CLI, Claude.
 - Keep file extensions, commands (:fx.spectrum), units, numbers, arrows and emoji as they are.
 - Use the usual music-production vocabulary of {lang}; short, natural marketing tone; same length when possible."""
@@ -401,7 +401,7 @@ def translate_batch(lang, items, token, account):
 def fill_missing(lang, cache):
     token = os.environ.get("CLOUDFLARE_API_TOKEN")
     if not token:
-        print(f"[{lang}] --translate sin CLOUDFLARE_API_TOKEN: se usa solo la caché", file=sys.stderr)
+        print(f"[{lang}] --translate without CLOUDFLARE_API_TOKEN: using cache only", file=sys.stderr)
         return
     account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", DEFAULT_ACCOUNT)
     missing = [k for k, v in cache.items() if not v.get("t")]
@@ -414,17 +414,17 @@ def fill_missing(lang, cache):
         try:
             result = translate_batch(lang, {k: cache[k]["src"] for k in batch}, token, account)
         except (urllib.error.URLError, json.JSONDecodeError, TimeoutError) as err:
-            print(f"[{lang}] Workers AI falló: {err}", file=sys.stderr)
+            print(f"[{lang}] Workers AI failed: {err}", file=sys.stderr)
             return
         for k in batch:
             if valid_translation(cache[k]["src"], result.get(k)):
                 cache[k]["t"] = result[k].strip()
             else:
-                print(f"[{lang}] traducción descartada ({k}): {result.get(k)!r}", file=sys.stderr)
+                print(f"[{lang}] discarded translation ({k}): {result.get(k)!r}", file=sys.stderr)
         batch, size = [], 0
 
 
-# ---------- generación ----------
+# ---------- generation ----------
 
 def head_block(lang):
     lines = [f'<link rel="canonical" href="{page_url(lang)}">']
@@ -484,7 +484,7 @@ def build_page(src, ext, lang, lookup):
             if out:
                 container[key] = out
         text = json.dumps(data, ensure_ascii=False, indent=2)
-        text = text.replace('"inLanguage": "es"', f'"inLanguage": "{lang}"')
+        text = text.replace('"inLanguage": "en"', f'"inLanguage": "{lang}"')
         text = text.replace(f"{SITE}/#", f"{page_url(lang)}#")
         edits.append((start, end, "\n" + text + "\n"))
 
@@ -492,7 +492,7 @@ def build_page(src, ext, lang, lookup):
     out, pos = [], 0
     for start, end, text in edits:
         if start < pos:
-            raise ValueError(f"segmentos solapados en {start}")
+            raise ValueError(f"overlapping segments at {start}")
         out.append(src[pos:start])
         out.append(text)
         pos = end
@@ -500,7 +500,7 @@ def build_page(src, ext, lang, lookup):
     page = "".join(out)
     page = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}"', page, count=1)
     page = fill_regions(page, lang)
-    # Las páginas viven en /<lang>/: los recursos relativos pasan a ser absolutos.
+    # Pages live under /<lang>/: rewrite relative asset URLs to root-relative.
     page = re.sub(r'(\s(?:href|src|poster)=")(?!https?:|/|#|mailto:|data:)([^"]+")', r"\1/\2", page)
     return page
 
@@ -511,8 +511,8 @@ def sitemap(lastmod):
     video = """
     <video:video>
       <video:thumbnail_loc>{site}/og-image.png</video:thumbnail_loc>
-      <video:title>Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI sin cambiar de pantalla</video:title>
-      <video:description>Presentación interactiva de los 12 componentes de Jap Studio para Linux y Windows. Todos los efectos de sonido y el audio del video fueron creados y mezclados dentro del propio DAW.</video:description>
+      <video:title>Jap Studio v0.9.0 — An open source DAW in Rust + GPUI without switching screens</video:title>
+      <video:description>Interactive presentation of the 12 components of Jap Studio for Linux and Windows. All sound effects and audio in this video were created and mixed inside the DAW itself.</video:description>
       <video:content_loc>{site}/jap-studio-release.mp4</video:content_loc>
       <video:duration>67</video:duration>
       <video:family_friendly>yes</video:family_friendly>
@@ -551,7 +551,7 @@ def write(path, text):
         return
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
-    print(f"escrito {path.relative_to(ROOT)}")
+    print(f"wrote {path.relative_to(ROOT)}")
 
 
 def build(args):
@@ -564,7 +564,7 @@ def build(args):
         sources += attr_texts_from_tag(src[node.start:node.inner_start], meta)
     for start, end in ext.jsonld:
         sources += [re.sub(r"\s+", " ", c[k]).strip() for c, k in jsonld_strings(json.loads(src[start:end]), [])]
-    # Las etiquetas internas de los segmentos también llevan atributos traducibles.
+    # Inner tags inside segments can also carry translatable attributes.
     for seg in ext.segments:
         for token, original in seg.parts.items():
             if token.startswith("<") and not token.startswith("</"):
@@ -585,21 +585,21 @@ def build(args):
             fill_missing(lang, cache)
         bad = [k for k, v in cache.items() if v["t"] and not valid_translation(v["src"], v["t"])]
         for k in bad:
-            print(f"[{lang}] traducción inválida en caché ({k}), se ignora: {cache[k]['t']!r}", file=sys.stderr)
+            print(f"[{lang}] invalid cached translation ({k}), ignoring: {cache[k]['t']!r}", file=sys.stderr)
             cache[k]["t"] = None
         save_cache(lang, cache)
         table = {v["src"]: v["t"] for v in cache.values() if v["t"]}
         missing = [v["src"] for v in cache.values() if not v["t"]]
         missing_total += len(missing)
         if missing:
-            print(f"[{lang}] {len(missing)} textos sin traducir (se publican en español)", file=sys.stderr)
+            print(f"[{lang}] {len(missing)} untranslated strings (published in English)", file=sys.stderr)
         write(LANDING / lang / "index.html", build_page(src, ext, lang, table.get))
 
     lastmod = subprocess.run(["git", "log", "-1", "--format=%cs", "--", "landing/index.html", "i18n/landing"],
                              cwd=ROOT, capture_output=True, text=True).stdout.strip()
     write(LANDING / "sitemap.xml", sitemap(lastmod or datetime.date.today().isoformat()))
     if args.strict and missing_total:
-        sys.exit(f"faltan {missing_total} traducciones")
+        sys.exit(f"missing {missing_total} translations")
 
 
 def attr_texts_from_tag(tag_text, meta=False):
@@ -613,10 +613,10 @@ def attr_texts_from_tag(tag_text, meta=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="genera landing/<lang>/index.html y sitemap.xml")
-    b.add_argument("--translate", action="store_true", help="traduce lo que falte con Workers AI")
-    b.add_argument("--strict", action="store_true", help="error si falta alguna traducción")
-    v = sub.add_parser("validate", help="revisa la caché de un idioma sin escribir nada")
+    b = sub.add_parser("build", help="generate landing/<lang>/index.html and sitemap.xml")
+    b.add_argument("--translate", action="store_true", help="translate missing strings with Workers AI")
+    b.add_argument("--strict", action="store_true", help="exit with error if any translation is missing")
+    v = sub.add_parser("validate", help="inspect a language cache without writing anything")
     v.add_argument("lang", choices=[c for c in LANGS if c != BASE])
     args = parser.parse_args()
     if args.cmd == "validate":
@@ -630,8 +630,8 @@ def validate(lang):
     missing = [k for k, e in cache.items() if not e.get("t")]
     invalid = [k for k, e in cache.items() if e.get("t") and not valid_translation(e["src"], e["t"])]
     for k in invalid:
-        print(f"inválida {k}: tokens o placeholders no coinciden\n  src: {cache[k]['src']}\n  t:   {cache[k]['t']}")
-    print(f"[{lang}] {len(cache)} textos, {len(missing)} sin traducir, {len(invalid)} inválidos")
+        print(f"invalid {k}: tokens or placeholders do not match\n  src: {cache[k]['src']}\n  t:   {cache[k]['t']}")
+    print(f"[{lang}] {len(cache)} strings, {len(missing)} untranslated, {len(invalid)} invalid")
     if missing or invalid:
         sys.exit(1)
 

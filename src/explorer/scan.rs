@@ -1,8 +1,8 @@
-//! Lectura de un nivel de carpeta; el adaptador la ejecuta en su worker.
+//! Single-level directory read; the adapter runs it on its worker.
 use super::{Entry, EntryKind};
 use std::path::Path;
 
-/// Un solo nivel. No sigue carpetas enlazadas: evita ciclos y recorridos recursivos accidentales.
+/// Single level only. Does not follow symlinked directories: avoids cycles and accidental recursive walks.
 pub fn read_directory(path: &Path) -> Result<Vec<Entry>, String> {
     let mut entries = Vec::new();
     for item in std::fs::read_dir(path).map_err(|e| e.to_string())? {

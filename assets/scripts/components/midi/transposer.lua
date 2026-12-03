@@ -1,12 +1,12 @@
--- PR-08: ejemplo de transformación musical. Cambia este intervalo antes de cargar.
--- La identidad y el emparejamiento NoteOn/NoteOff pertenecen al host.
+-- PR-08: musical transformation example. Change this interval before loading.
+-- NoteOn/NoteOff identity and pairing belong to the host.
 local semitones = 7
 
 return function(kind, channel, data1, data2, offset)
     if kind == 1 or kind == 2 then
         data1 = data1 + semitones
         if data1 < 0 or data1 > 127 then
-            error("Transpositor: nota fuera del rango MIDI")
+            error("Transposer: note out of MIDI range")
         end
     end
     return kind, channel, data1, data2, offset

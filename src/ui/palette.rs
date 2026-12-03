@@ -1,5 +1,5 @@
-//! Estado del buscador de instrumentos, primitivos, componentes y acciones.
-//! La UI solo presenta resultados; el catálogo y las acciones viven fuera de GPUI.
+//! State for the instrument, primitive, component, and action browser.
+//! The UI only renders results; the catalog and actions live outside GPUI.
 use super::DawApp;
 use elevate::catalog::{self, CatalogAction, CatalogEntry, EntryKind};
 use gpui::{Context, Window};
@@ -85,77 +85,77 @@ impl Palette {
                 (
                     "hay.fx.multiband_filter".into(),
                     "Hay Multiband Filter".into(),
-                    "Filtro multibanda de 3 bandas (Low/Mid/High LR4 en fase) con SVF independiente por banda (Thru, LP, HP, BP, Notch), Solo y Mix.".into(),
+                    "3-band multiband filter (phase-aligned Low/Mid/High LR4) with independent per-band SVF (Thru, LP, HP, BP, Notch), Solo, and Mix.".into(),
                 ),
                 (
                     "hay.fx.shaper".into(),
                     "Hay Shaper".into(),
-                    "Volume Shaper / sidechain ducking sincronizado al compás (4x4 Pump, Tight Kick, Deep Duck, Gate, Swell) con Split solo graves.".into(),
+                    "Tempo-synced Volume Shaper / sidechain ducking (4x4 Pump, Tight Kick, Deep Duck, Gate, Swell) with low-end-only Split.".into(),
                 ),
                 (
                     "hay.fx.disperser".into(),
                     "Hay Disperser".into(),
-                    "Cascada all-pass (1-32 etapas) de rotación de fase para bajos elásticos, kicks láser y transientes modernos.".into(),
+                    "All-pass cascade (1–32 stages) phase rotator for elastic basses, laser kicks, and modern transients.".into(),
                 ),
                 (
                     "hay.fx.modulation".into(),
                     "Hay Mod".into(),
-                    "Modulación estéreo 3-en-1 (Chorus, Flanger y Phaser) con Tempo Sync, Feedback bipolar, Stereo y Calidez.".into(),
+                    "3-in-1 stereo modulation (Chorus, Flanger, and Phaser) with Tempo Sync, bipolar Feedback, Stereo, and Warmth.".into(),
                 ),
                 (
                     "hay.fx.erosion".into(),
                     "Hay Erosion".into(),
-                    "Textura y degradación de fase (Sine FM, Ruido y Ruido Estéreo) para crujido moderno en snares, hats y bajos.".into(),
+                    "Texture and phase degradation (Sine FM, Noise, and Stereo Noise) for modern grit on snares, hats, and basses.".into(),
                 ),
                 (
                     "hay.fx.saturator".into(),
                     "Hay Saturator".into(),
-                    "Saturador y clipper estéreo con 5 modos (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) y oversampling 2x.".into(),
+                    "Stereo saturator and clipper with 5 modes (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) and 2x oversampling.".into(),
                 ),
                 (
                     "hay.fx.ott".into(),
                     "Hay OTT".into(),
-                    "Dinámica multibanda OTT de 3 bandas (Low/Mid/High LR4) con compresión Upward + Downward, Depth y Time.".into(),
+                    "3-band OTT multiband dynamics (Low/Mid/High LR4) with Upward + Downward compression, Depth, and Time.".into(),
                 ),
                 (
                     "hay.fx.utility_pro".into(),
                     "Hay Utility Pro".into(),
-                    "Utilidad de mezcla y club: Gain en dB, Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.".into(),
+                    "Mixing and club utility: Gain in dB, Mid/Side Width (0–200%), LR4 Bass Mono, Balance, L/R Phase, and DC Filter.".into(),
                 ),
                 (
                     "hay.fx.transient".into(),
                     "Hay Transient".into(),
-                    "Transient Shaper estéreo independiente de umbral: controla Attack (pegada), Sustain (cola), Speed y Soft Clip.".into(),
+                    "Threshold-independent stereo Transient Shaper: controls Attack (punch), Sustain (tail), Speed, and Soft Clip.".into(),
                 ),
                 (
                     "hay.fx.compressor".into(),
                     "Hay Comp".into(),
-                    "Compresor estéreo estilo Ableton con Peak/RMS, Soft Knee, Dry/Wet y Sidechain.".into(),
+                    "Ableton-style stereo compressor with Peak/RMS, Soft Knee, Dry/Wet, and Sidechain.".into(),
                 ),
                 (
                     "hay.fx.limiter".into(),
                     "Hay Limiter".into(),
-                    "Limitador con Lookahead (1.5 / 3.0 / 6.0 ms), Ceiling y medidor GR.".into(),
+                    "Limiter with Lookahead (1.5 / 3.0 / 6.0 ms), Ceiling, and GR meter.".into(),
                 ),
                 (
                     "hay.fx.echo".into(),
                     "Hay Echo".into(),
-                    "Delay estéreo / Ping-Pong / Mid-Side estilo Ableton con Tempo Sync, filtro, Drive y Wobble.".into(),
+                    "Ableton-style Stereo / Ping-Pong / Mid-Side delay with Tempo Sync, filter, Drive, and Wobble.".into(),
                 ),
                 (
                     "hay.fx.reverb".into(),
                     "Hay Reverb".into(),
-                    "Reverb algorítmica estéreo FDN estilo Ableton con Tempo Sync, Pre-Delay, Damping y Freeze.".into(),
+                    "Ableton-style FDN algorithmic stereo reverb with Tempo Sync, Pre-Delay, Damping, and Freeze.".into(),
                 ),
                 (
                     "hay.fx.filter".into(),
                     "Hay Filter".into(),
-                    "Filtro estéreo LP/HP/BP y EQ con frecuencia y resonancia.".into(),
+                    "Stereo LP/HP/BP filter and EQ with frequency and resonance.".into(),
                 ),
                 (
                     "hay.fx.double_volume".into(),
                     "Hay Double Volume".into(),
-                    "Dos etapas Volume con una macro de ganancia.".into(),
+                    "Two Volume stages controlled by a single gain macro.".into(),
                 ),
             ],
             scan_needed: false,
@@ -226,7 +226,7 @@ impl Palette {
         self.selected = 0;
     }
 
-    /// Devuelve la entrada elegida al pulsar Enter. El llamador decide cómo actuar.
+    /// Returns the chosen entry when Enter is pressed. The caller decides how to act on it.
     pub fn handle_key(&mut self, key: &str, text: bool) -> Option<PaletteEntry> {
         match key {
             "tab" => self.cycle_category(),
@@ -303,7 +303,7 @@ impl DawApp {
         if self.tracks.is_empty() {
             self.palette.open_for_track(0);
             self.palette.target_track = None;
-            self.status_message = "Buscador · inserta una pista o elige un instrumento".into();
+            self.status_message = "Browser · insert a track or choose an instrument".into();
             return;
         }
         let track = track.min(self.tracks.len() - 1);
@@ -319,7 +319,7 @@ impl DawApp {
                     node: None,
                 }),
         );
-        self.status_message = format!("Buscador · añadir a la pista {}", self.tracks[track].name);
+        self.status_message = format!("Browser · add to track {}", self.tracks[track].name);
     }
 
     pub(super) fn handle_palette_key(
@@ -331,13 +331,13 @@ impl DawApp {
     ) {
         if key == "escape" {
             self.palette.close();
-            self.status_message = "Buscador cerrado".into();
+            self.status_message = "Browser closed".into();
             return;
         }
         if let Some(entry) = self.palette.handle_key(key, text) {
             self.activate_palette_entry(entry, window, cx);
         } else if key == "enter" {
-            self.status_message = "El buscador no tiene resultados".into();
+            self.status_message = "Browser has no matching results".into();
         }
     }
 
@@ -359,7 +359,7 @@ impl DawApp {
                 return;
             }
             self.palette.close();
-            self.status_message = "Añade una pista antes de insertar efectos".into();
+            self.status_message = "Add a track before inserting effects".into();
             return;
         }
         if entry.kind == EntryKind::Instrument && self.tracks.is_empty() {
@@ -403,7 +403,7 @@ impl DawApp {
                     self.execute_command_with_context(command, window, cx);
                 }
                 if entry.kind == EntryKind::Instrument {
-                    self.status_message = format!("Instrumento abierto · {}", entry.name);
+                    self.status_message = format!("Instrument opened · {}", entry.name);
                 }
             }
             CatalogAction::Unavailable(reason) => {
@@ -414,11 +414,11 @@ impl DawApp {
 
     fn assign_instrument_to_track(&mut self, track: usize, entry: &'static CatalogEntry) {
         if track >= self.tracks.len() {
-            self.status_message = "Pista inválida".into();
+            self.status_message = "Invalid track".into();
             return;
         }
         if self.tracks[track].kind == elevate::musical::track::TrackKind::Group {
-            self.status_message = "Añade instrumentos a las pistas hijas del Hilo".into();
+            self.status_message = "Add instruments to the Thread's child tracks".into();
             return;
         }
         if entry.id == "instrument.sampler" {
@@ -430,7 +430,7 @@ impl DawApp {
             return;
         }
         if entry.id != "instrument.piano" {
-            self.status_message = format!("{} · instrumento sin implementación", entry.name);
+            self.status_message = format!("{} · unimplemented instrument", entry.name);
             return;
         }
         self.add_piano(track);
@@ -447,11 +447,11 @@ mod tests {
         let mut palette = Palette::new();
         palette.open_for_track(0);
         assert!(palette.results().len() > 1);
-        for key in "reproduccion".chars() {
+        for key in "pláyback".chars() {
             palette.handle_key(&key.to_string(), true);
         }
         assert_eq!(palette.results().len(), 1);
-        assert_eq!(palette.results()[0].name, "Reproducción");
+        assert_eq!(palette.results()[0].name, "Play");
         assert_eq!(palette.selected(), 0);
     }
 
@@ -473,7 +473,7 @@ mod tests {
         );
         let entry = palette
             .handle_key("enter", true)
-            .expect("catálogo no vacío");
+            .expect("non-empty catalog");
         assert_eq!(entry.id, catalog::entries()[0].id);
     }
 
@@ -494,15 +494,15 @@ mod tests {
         let ids: Vec<&str> = palette.results().iter().map(|e| e.id.as_str()).collect();
         assert!(
             ids.contains(&"instrument.synth"),
-            "falta Hay Synth en categoría Hey: {ids:?}"
+            "missing Hay Synth in Hey category: {ids:?}"
         );
         assert!(
             ids.contains(&"instrument.piano"),
-            "falta Hay Piano en categoría Hey"
+            "missing Hay Piano in Hey category"
         );
         assert!(
             ids.contains(&"instrument.sampler"),
-            "falta Hay Sampler en categoría Hey"
+            "missing Hay Sampler in Hey category"
         );
     }
 }

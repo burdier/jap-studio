@@ -1,5 +1,5 @@
-//! Slider continuo a 60 fps para parámetros. Trabaja con fracciones 0..1; quien lo usa
-//! traduce a su rango. Click, arrastre continuo (Shift: precisión) o doble click para reset.
+//! Continuous 60 fps parameter slider. Works with 0..1 fractions; the caller
+//! maps to its range. Click, continuous drag (Shift: fine), or double-click to reset.
 use crate::ui::{DesignSystem, components::tree::TreeStyle};
 use gpui::{
     App, Bounds, DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton,
@@ -8,9 +8,9 @@ use gpui::{
 };
 use std::{cell::Cell, rc::Rc};
 
-/// Recibe la fracción 0..1 pedida.
+/// Receives the requested 0..1 fraction.
 pub(in crate::ui) type FractionSet = Rc<dyn Fn(&f32, &mut Window, &mut App)>;
-/// Se invoca al hacer click en la etiqueta o doble click en la barra (restaurar valor por defecto).
+/// Invoked when clicking the label or double-clicking the bar (reset to default value).
 pub(in crate::ui) type Reset = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
 const WIDTH: f32 = 220.0;

@@ -1,5 +1,5 @@
-//! Suite de QA integral del motor de audio, secuenciador, automatización y MIDI de Jap Studio.
-//! Todos los tests ejecutan el núcleo real `elevate` sin mocks vacíos ni dependencias nuevas.
+//! Comprehensive QA suite for Jap Studio's audio engine, sequencer, automation, and MIDI.
+//! All tests run the real `elevate` core without empty mocks or new dependencies.
 use elevate::{
     Primitive, ProcessSpec, StereoFrame,
     devices::{
@@ -55,7 +55,7 @@ use std::{
 };
 
 // ============================================================================
-// Allocator instrumentado por hilo para garantizar 0 reservas heap en RT.
+// Thread-local instrumented allocator to guarantee 0 heap allocations on RT.
 // ============================================================================
 struct RtCountingAllocator;
 
@@ -95,12 +95,12 @@ fn assert_zero_rt_allocs<F: FnOnce()>(label: &str, f: F) {
     let count = RT_ALLOC_COUNT.with(|c| c.get());
     assert_eq!(
         count, 0,
-        "Violación RT en '{label}': ocurrieron {count} asignaciones/liberaciones en heap"
+        "RT violation in '{label}': {count} heap allocations/deallocations occurred"
     );
 }
 
 fn all_native_primitives(rate: f64) -> Vec<(&'static str, Box<dyn Primitive>)> {
-    let spec = ProcessSpec::new(rate).expect("frecuencia válida");
+    let spec = ProcessSpec::new(rate).expect("valid sample rate");
     vec![
         ("Volume", Box::new(Volume::new(spec))),
         ("Filter", Box::new(Filter::new(spec))),
@@ -129,7 +129,7 @@ fn rms_stereo(frames: &[StereoFrame]) -> f32 {
 }
 
 // ============================================================================
-// MOTOR DSP, TIEMPO REAL Y PERSISTENCIA DE SESIÓN
+// DSP ENGINE, REAL-TIME, AND SESSION PERSISTENCE
 // ============================================================================
 
 #[test]
@@ -137,13 +137,13 @@ fn rt_dsp_and_modulation_zero_heap_allocations() {
     let spec = ProcessSpec::new(48_000.0).unwrap();
     let mut prims = all_native_primitives(48_000.0);
 
-    // Preparar dispositivo Lua completo fuera de RT.
+    // Prepare full Lua device outside RT.
     let ott_desc = Arc::new(
         parse_audio_component(include_str!("../assets/scripts/components/audio/ott.lua")).unwrap(),
     );
     let mut ott_dev = AudioComponentDevice::new(ott_desc, spec).unwrap();
 
-    // Preparar automatización + matriz LFO compilada fuera de RT.
+    // Prepare automation + compiled LFO matrix outside RT.
     let mut auto = TrackAutomation::default();
     auto.volume.upsert(0.0, 0.25);
     auto.volume.upsert(4.0, 0.95);
@@ -175,7 +175,7 @@ fn rt_dsp_and_modulation_zero_heap_allocations() {
     let mut inst_buf = [(0u32, 0.0_f64); 16];
 
     assert_zero_rt_allocs(
-        "primitivas DSP + AudioComponentDevice + Automation + LFO",
+        "DSP primitives + AudioComponentDevice + Automation + LFO",
         || {
             for (_, prim) in &mut prims {
                 prim.process(&mut block);
@@ -230,7 +230,7 @@ fn chunked_rt_vs_monolithic_offline_null_test() {
         ]
     };
 
-    // Señal compleja: sub 65 Hz + golpe percusivo + armónico estéreo 2.4 kHz.
+    // Complex signal: 65 Hz sub + percussive hit + 2.4 kHz stereo harmonic.
     let len = 8192usize;
     let source: Vec<StereoFrame> = (0..len)
         .map(|i| {
@@ -242,13 +242,13 @@ fn chunked_rt_vs_monolithic_offline_null_test() {
         })
         .collect();
 
-    // Render offline monolítico (1 bloque grande).
+    // Monolithic offline render (1 large block).
     let mut offline = source.clone();
     for mut fx in build_chain() {
         fx.process(&mut offline);
     }
 
-    // Render RT con tamaños de buffer erráticos (simulando PipeWire/ASIO reales).
+    // RT render with irregular buffer sizes (simulating real PipeWire/ASIO).
     let mut rt = source;
     let mut rt_chain = build_chain();
     let chunk_sizes = [1, 17, 64, 137, 255, 513, 37, 128, 73, 512];
@@ -264,7 +264,7 @@ fn chunked_rt_vs_monolithic_offline_null_test() {
         step += 1;
     }
 
-    // Null test: residuo (rt - offline) debe ser < -110 dBFS.
+    // Null test: residual (rt - offline) must be < -110 dBFS.
     let max_diff = offline
         .iter()
         .zip(&rt)
@@ -272,7 +272,7 @@ fn chunked_rt_vs_monolithic_offline_null_test() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_diff < 3.16e-6,
-        "Null test Play RT vs Export Offline falló: diferencia máxima = {max_diff:e}"
+        "Play RT vs Offline Export null test failed: max difference = {max_diff:e}"
     );
 }
 
@@ -281,23 +281,23 @@ fn sample_rate_matrix_and_denormal_guard() {
     let rates = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0];
     for &rate in &rates {
         for (name, mut prim) in all_native_primitives(rate) {
-            // Impulso fuerte seguido de cola de silencio larga para detectar inestabilidad o subnormales.
+            // Strong impulse followed by a long silence tail to detect instability or subnormals.
             let mut buf = vec![[0.0_f32, 0.0_f32]; 8192];
             for (i, frame) in buf.iter_mut().take(128).enumerate() {
                 let s = 0.8 * (std::f32::consts::TAU * 330.0 * i as f32 / rate as f32).sin();
                 *frame = [s, -s * 0.7];
             }
-            // Procesar en bloques impares.
+            // Process in odd-sized blocks.
             for chunk in buf.chunks_mut(113) {
                 prim.process(chunk);
             }
             for &sample in buf.iter().flatten() {
                 assert!(
                     sample.is_finite() && sample.abs() < 32.0,
-                    "{name} a {rate} Hz produjo muestra inválida/explosiva: {sample}"
+                    "{name} at {rate} Hz produced invalid/explosive sample: {sample}"
                 );
             }
-            // Drenar bloques de silencio puro y verificar ausencia de subnormales (denormals).
+            // Drain pure silence blocks and verify absence of subnormals (denormals).
             let mut silence = vec![[0.0_f32, 0.0_f32]; 4096];
             for _ in 0..8 {
                 silence.fill([0.0, 0.0]);
@@ -306,11 +306,11 @@ fn sample_rate_matrix_and_denormal_guard() {
             for &sample in silence.iter().flatten() {
                 assert!(
                     sample.is_finite(),
-                    "{name} a {rate} Hz produjo NaN/Inf en silencio"
+                    "{name} at {rate} Hz produced NaN/Inf in silence"
                 );
                 assert!(
                     !sample.is_subnormal(),
-                    "{name} a {rate} Hz filtró un float subnormal ({sample:e}) en silencio"
+                    "{name} at {rate} Hz leaked a subnormal float ({sample:e}) in silence"
                 );
             }
         }
@@ -322,7 +322,7 @@ fn fast_automation_and_bypass_click_detector() {
     let sr = 48_000.0;
     let spec = ProcessSpec::new(sr).unwrap();
 
-    // 1. Bypass exacto (bit-a-bit) en las 15 primitivas.
+    // 1. Exact (bit-for-bit) bypass across all 15 primitives.
     let probe: Vec<StereoFrame> = (0..512)
         .map(|i| {
             let s = 0.45 * (std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin();
@@ -333,10 +333,10 @@ fn fast_automation_and_bypass_click_detector() {
         prim.set_bypassed(true);
         let mut out = probe.clone();
         prim.process(&mut out);
-        assert_eq!(out, probe, "{name} en bypass alteró la señal dry");
+        assert_eq!(out, probe, "{name} altered the dry signal while bypassed");
     }
 
-    // 2. Barrido rápido de UtilityPro (Gain + Width + Balance) sobre senoidal 220 Hz sin zipper noise.
+    // 2. Fast sweep of UtilityPro (Gain + Width + Balance) over 220 Hz sine with no zipper noise.
     let mut util = UtilityPro::new(spec);
     let mut prev = [0.0_f32; 2];
     let mut max_linear_slew = 0.0_f32;
@@ -370,16 +370,16 @@ fn fast_automation_and_bypass_click_detector() {
             prev = *frame;
         }
     }
-    // Valor medido en barrido continuo: ~0.0126 (acorde al slew natural de 220 Hz a +6 dB).
-    // Umbral 0.03 deja margen >2x sin ocultar saltos reales por falta de suavizado.
+    // Measured value in continuous sweep: ~0.0126 (matching natural slew of 220 Hz at +6 dB).
+    // Threshold 0.03 leaves >2x margin without hiding real steps from missing smoothing.
     assert!(
         max_linear_slew < 0.03,
-        "Zipper noise / clic detectado en UtilityPro (Gain/Width/Balance): salto máximo = {max_linear_slew}"
+        "Zipper noise / click detected in UtilityPro (Gain/Width/Balance): max jump = {max_linear_slew}"
     );
 
-    // 3. Barrido rápido de Saturator (Drive + Mix): el salto máximo automatizado no debe exceder
-    // el slew natural del estado estacionario al Drive máximo (evita falsos positivos por armónicos
-    // pero detecta saltos reales de dry/wet o drive sin suavizar).
+    // 3. Fast sweep of Saturator (Drive + Mix): max automated jump must not exceed
+    // natural steady-state slew at max Drive (avoids false positives from harmonics
+    // while catching real unsmoothed dry/wet or drive jumps).
     let mut sat_static = Saturator::new(spec);
     sat_static
         .set_parameter(saturator::MODE, f32::from(saturator::MODE_SOFT_SINE))
@@ -431,7 +431,7 @@ fn fast_automation_and_bypass_click_detector() {
     }
     assert!(
         max_sat_slew <= stationary_slew + 0.03,
-        "Zipper noise detectado en Saturator Drive/Mix: automatizado={max_sat_slew}, estacionario={stationary_slew}"
+        "Zipper noise detected in Saturator Drive/Mix: automated={max_sat_slew}, steady_state={stationary_slew}"
     );
 }
 
@@ -439,7 +439,7 @@ fn fast_automation_and_bypass_click_detector() {
 fn limiter_ceiling_and_mid_side_phase_coherence() {
     let spec = ProcessSpec::new(48_000.0).unwrap();
 
-    // 1. Limiter con Lookahead debe contener transientes extremos bajo el ceiling sin sobresaltos.
+    // 1. Limiter with Lookahead must contain extreme transients below the ceiling without overshoots.
     let mut lim = Limiter::new(spec);
     lim.set_parameter(limiter::GAIN, 12.0).unwrap();
     lim.set_parameter(limiter::CEILING, -1.0).unwrap();
@@ -456,15 +456,15 @@ fn limiter_ceiling_and_mid_side_phase_coherence() {
         .flatten()
         .map(|v| v.abs())
         .fold(0.0_f32, f32::max);
-    // Pico medido con lookahead de 6 ms: 0.891251 (overshoot 0.0000 dB sobre -1.0 dBFS).
-    // Margen +0.005 (~0.05 dB) absorbe redondeo flotante y detecta fugas reales del limitador.
+    // Measured peak with 6 ms lookahead: 0.891251 (0.0000 dB overshoot above -1.0 dBFS).
+    // Margin +0.005 (~0.05 dB) absorbs float rounding while catching real limiter leaks.
     assert!(
         peak <= ceiling_lin + 0.005,
-        "Limiter superó ceiling ({ceiling_lin:.3}): pico = {peak:.3}"
+        "Limiter exceeded ceiling ({ceiling_lin:.3}): peak = {peak:.3}"
     );
     assert!(lim.gain_reduction_db() > 5.0);
 
-    // 2. UtilityPro Mid/Side a Width=100% (Bass Mono OFF) debe ser bit-cercano a identidad de fase.
+    // 2. UtilityPro Mid/Side at Width=100% (Bass Mono OFF) must be near-bit-identical in phase.
     let mut util = UtilityPro::new(spec);
     util.set_parameter(utility_pro::DC_FILTER, 0.0).unwrap();
     util.set_parameter(utility_pro::WIDTH, 100.0).unwrap();
@@ -486,7 +486,7 @@ fn loro_session_golden_roundtrip_automation_lfo_and_fx() {
     ret_track.name = "Return A".into();
     let group = Track::new("Drum Bus", TrackKind::Group);
 
-    // Insertar cadena FX con dispositivos nativos de dinámica, saturación y utilidad.
+    // Insert FX chain with native dynamics, saturation, and utility devices.
     for (name, id) in [
         ("Hay Saturator", "hay.fx.saturator"),
         ("Hay OTT", "hay.fx.ott"),
@@ -524,7 +524,7 @@ fn loro_session_golden_roundtrip_automation_lfo_and_fx() {
     )
     .unwrap();
 
-    // Guardar automatización multiparámetro (Vol con curvatura, Pan, Send, FxParam, InstrumentParam).
+    // Save multi-parameter automation (Vol with curve, Pan, Send, FxParam, InstrumentParam).
     let mut auto = ArrangementAutomation::default();
     auto.lane_mut(synth_id, AutomationParam::Volume)
         .upsert(0.0, 0.4);
@@ -546,7 +546,7 @@ fn loro_session_golden_roundtrip_automation_lfo_and_fx() {
         .upsert(1.0, 0.35);
     doc.set_track_automation(&auto).unwrap();
 
-    // Guardar matriz LFO (Sync + Hz) con varias rutas.
+    // Save LFO matrix (Sync + Hz) with multiple routes.
     let mut mods = ModulationMatrix::default();
     let lfo_sync = mods
         .add_lfo(
@@ -577,14 +577,14 @@ fn loro_session_golden_roundtrip_automation_lfo_and_fx() {
         .unwrap();
     doc.set_modulation(&mods).unwrap();
 
-    // Guardar locators y loop region.
+    // Save locators and loop region.
     let mut nav = ArrangementNavigation::default();
     nav.markers.insert(0, "Intro".into());
     nav.markers.insert(PPQ * 16, "Drop".into());
     nav.loop_region = Some((PPQ * 16, PPQ * 32));
     doc.set_arrangement_navigation(&nav).unwrap();
 
-    // Exportar snapshot binario Loro y reimportar como si se abriera en otra máquina.
+    // Export binary Loro snapshot and reimport as if opened on another machine.
     let bytes = doc.snapshot().unwrap();
     let restored = ProjectDoc::import(&bytes).unwrap();
     assert_eq!(restored.timing().unwrap(), (tempo, meter));
@@ -622,7 +622,7 @@ fn hot_transport_stress_and_zero_stuck_notes() {
         }
     }
 
-    // Tocar acorde mientras se cambia de instrumento en caliente (target 1 → target 2).
+    // Play chord while hot-switching instrument (target 1 → target 2).
     for &pitch in &[48u8, 52, 55, 60] {
         apply_events(
             &mut active_notes,
@@ -634,7 +634,7 @@ fn hot_transport_stress_and_zero_stuck_notes() {
     }
     assert_eq!(active_notes.len(), 4);
 
-    // Cambiar de foco con notas sostenidas: el servidor libera automáticamente las notas del cliente anterior.
+    // Switch focus while holding notes: the server automatically releases notes on the previous client.
     apply_events(
         &mut active_notes,
         server.focus(Some(MidiTarget::Instrument(InstrumentId(2)))),
@@ -654,10 +654,10 @@ fn hot_transport_stress_and_zero_stuck_notes() {
     }
     assert!(
         active_notes.is_empty(),
-        "Quedaron notas colgadas tras cambio de foco: {active_notes:?}"
+        "Stuck notes remained after focus change: {active_notes:?}"
     );
 
-    // Probar retiro de destino con notas activas (simula borrar pista durante Play).
+    // Test clearing target with active notes (simulates deleting a track during Play).
     apply_events(
         &mut active_notes,
         server.publish([MidiMessage::NoteOn {
@@ -668,10 +668,10 @@ fn hot_transport_stress_and_zero_stuck_notes() {
     apply_events(&mut active_notes, server.focus(None));
     assert!(
         active_notes.is_empty(),
-        "Quedaron notas colgadas al retirar destino activo"
+        "Stuck notes remained after clearing active target"
     );
 
-    // Estrés de cambios de BPM en PreparedPattern sin perder emparejamiento NoteOn/NoteOff.
+    // Stress BPM changes in PreparedPattern without losing NoteOn/NoteOff pairing.
     let mut pat = Pattern::new(Tick(PPQ * 4)).unwrap();
     pat.add_note(InstrumentId(1), Tick(0), Tick(PPQ), 60, 100)
         .unwrap();
@@ -697,20 +697,20 @@ fn hot_transport_stress_and_zero_stuck_notes() {
             }
             pos += u64::from(chunk);
         }
-        assert_eq!(ons, 2, "BPM {bpm}: NoteOn faltante");
-        assert_eq!(offs, 2, "BPM {bpm}: NoteOff faltante (stuck note)");
+        assert_eq!(ons, 2, "BPM {bpm}: missing NoteOn");
+        assert_eq!(offs, 2, "BPM {bpm}: missing NoteOff (stuck note)");
     }
 }
 
 // ============================================================================
-// SECUENCIADOR, PIANO ROLL, MEZCLA, AUTOMATIZACIÓN Y MIDI
+// SEQUENCER, PIANO ROLL, MIXING, AUTOMATION, AND MIDI
 // ============================================================================
 
 #[test]
 fn step_sequencer_swing_groove_and_substep_rolls() {
     let mut session = DrumSession::default();
     let hat = InstrumentId(3);
-    // 8 semicorcheas consecutivas (pasos 0..8) y un hi-hat roll de fusas (1/32) al final.
+    // 8 consecutive 16th notes (steps 0..8) and a 32nd-note (1/32) hi-hat roll at the end.
     let step_ticks = PPQ / 4; // 1/16 = 120 ticks
     {
         let pat = session.active_pattern_mut();
@@ -737,22 +737,19 @@ fn step_sequencer_swing_groove_and_substep_rolls() {
     let swung = session.active_pattern().swung_notes().unwrap();
     let starts: Vec<i64> = swung.notes().iter().map(|n| n.start.0).collect();
 
-    // Los pasos pares (0, 2, 4, 6) deben quedar exactamente en la rejilla.
+    // Even steps (0, 2, 4, 6) must stay exactly on the grid.
     assert_eq!(starts[0], 0);
     assert_eq!(starts[2], 2 * step_ticks);
     assert_eq!(starts[4], 4 * step_ticks);
     assert_eq!(starts[6], 6 * step_ticks);
 
-    // Los pasos impares (1, 3, 5, 7) deben desplazarse adelante por el Swing de forma uniforme.
+    // Odd steps (1, 3, 5, 7) must be shifted forward uniformly by Swing.
     let shift_1 = starts[1] - step_ticks;
     let shift_3 = starts[3] - 3 * step_ticks;
-    assert!(shift_1 > 0, "Swing 60% debió desplazar el paso impar 1");
-    assert_eq!(
-        shift_1, shift_3,
-        "El desplazamiento de swing debe ser consistente"
-    );
+    assert!(shift_1 > 0, "60% swing should have shifted odd step 1");
+    assert_eq!(shift_1, shift_3, "Swing offset must be consistent");
 
-    // Ninguna nota del roll debe salir de la longitud del patrón.
+    // No roll note may extend past the pattern length.
     let pat_len = session.active_pattern().notes.length().0;
     assert!(
         swung
@@ -765,7 +762,7 @@ fn step_sequencer_swing_groove_and_substep_rolls() {
 #[test]
 fn piano_roll_slide_notes_and_mpe_pitch_bend_curves() {
     let mut pat = Pattern::new(Tick(PPQ * 4)).unwrap();
-    // Nota 808 con slide +12 semitonos (1200 cents) y otra nota simultánea fija (sin slide).
+    // 808 note with +12 semitone slide (1200 cents) and another simultaneous fixed note (no slide).
     let slide_808 = pat
         .add_note(InstrumentId(1), Tick(0), Tick(PPQ * 2), 36, 118)
         .unwrap();
@@ -775,7 +772,7 @@ fn piano_roll_slide_notes_and_mpe_pitch_bend_curves() {
     pat.set_pitch_curve(slide_808, PitchCurve::glide(0, 1200))
         .unwrap();
 
-    // Generadores Scoop, Fall, Vibrato e Invert deben mantener invariantes exactos.
+    // Scoop, Fall, Vibrato, and Invert generators must preserve exact invariants.
     let vib = PitchCurve::vibrato(100, 3);
     assert!(vib.points().len() >= 4);
     let inv = PitchCurve::glide(0, 1200).invert();
@@ -796,7 +793,7 @@ fn piano_roll_slide_notes_and_mpe_pitch_bend_curves() {
             let abs_frame = pos + u64::from(ev.sample_offset);
             assert!(
                 abs_frame >= prev_abs,
-                "eventos MPE fuera de orden cronológico"
+                "MPE events out of chronological order"
             );
             prev_abs = abs_frame;
             if matches!(ev.kind, EventKind::PitchRamp { .. }) {
@@ -811,18 +808,18 @@ fn piano_roll_slide_notes_and_mpe_pitch_bend_curves() {
     }
     assert!(
         ramps_808 >= 1,
-        "La nota 808 slide debió emitir rampas de pitch"
+        "808 slide note should have emitted pitch ramps"
     );
     assert_eq!(
         ramps_static, 0,
-        "La nota estática simultánea no debe heredar el slide de la 808"
+        "Simultaneous static note must not inherit the 808 slide"
     );
 }
 
 #[test]
 fn split_note_preserves_pitch_curve_and_retrigger_order() {
     let mut pat = Pattern::new(Tick(PPQ * 4)).unwrap();
-    // Nota larga con glide de 0 → +1200 cents; la partimos por la mitad.
+    // Long note with 0 → +1200 cents glide; split it in half.
     let n1 = pat
         .add_note(InstrumentId(1), Tick(0), Tick(PPQ * 2), 60, 100)
         .unwrap();
@@ -835,16 +832,16 @@ fn split_note_preserves_pitch_curve_and_retrigger_order() {
     assert_eq!(pat.notes()[0].duration, Tick(PPQ));
     assert_eq!(pat.notes()[1].id, n2);
     assert_eq!(pat.notes()[1].start, Tick(PPQ));
-    // La curva de pitch debe haberse partido en la mitad (~600 cents en el corte).
+    // The pitch curve must have been split at the midpoint (~600 cents at the split).
     let end_first = pat.notes()[0].pitch_curve.cents_at(u16::MAX);
     let start_second = pat.notes()[1].pitch_curve.cents_at(0);
-    assert!((end_first - 600).abs() <= 5, "fin tramo 1 = {end_first}");
+    assert!((end_first - 600).abs() <= 5, "end of part 1 = {end_first}");
     assert!(
         (start_second - 600).abs() <= 5,
-        "inicio tramo 2 = {start_second}"
+        "start of part 2 = {start_second}"
     );
 
-    // Al compilar y reproducir, NoteOff de n1 ocurre antes del NoteOn de n2 en la frontera exacta.
+    // When compiled and played, n1's NoteOff occurs before n2's NoteOn at the exact boundary.
     let tb = TimeBase::new(48_000, 120.0).unwrap();
     let prepared = PreparedPattern::compile(&pat, tb).unwrap();
     let events: Vec<_> = prepared
@@ -853,14 +850,14 @@ fn split_note_preserves_pitch_curve_and_retrigger_order() {
     let n1_off = events
         .iter()
         .position(|e| e.note == n1 && matches!(e.kind, EventKind::NoteOff))
-        .expect("NoteOff de n1");
+        .expect("n1 NoteOff");
     let n2_on = events
         .iter()
         .position(|e| e.note == n2 && matches!(e.kind, EventKind::NoteOn { .. }))
-        .expect("NoteOn de n2");
+        .expect("n2 NoteOn");
     assert!(
         n1_off < n2_on,
-        "El NoteOff de la nota anterior debe emitirse antes del re-disparo del mismo tono"
+        "The previous note's NoteOff must be emitted before retriggering the same pitch"
     );
 }
 
@@ -879,7 +876,7 @@ fn pattern_loop_wrap_boundary_no_missed_or_double_beat_zero() {
     let mut kick_ons = 0usize;
     let mut kick_offs = 0usize;
     let mut pos = 0u64;
-    // Bloque primo 137 para golpear desalineado cada frontera de loop (wrapping manual exacto como el audio).
+    // Prime block size 137 to hit every loop boundary misaligned (exact manual wrapping like audio).
     while pos < total {
         let mut remaining = 137u64.min(total - pos);
         let mut cursor = pos;
@@ -903,7 +900,7 @@ fn pattern_loop_wrap_boundary_no_missed_or_double_beat_zero() {
     }
     assert_eq!(
         kick_ons, cycles as usize,
-        "En 16 ciclos de loop el bombo del tiempo 0 debió sonar exactamente 16 veces"
+        "Over 16 loop cycles the beat-0 kick should have triggered exactly 16 times"
     );
     assert_eq!(kick_offs, cycles as usize);
 }
@@ -911,7 +908,7 @@ fn pattern_loop_wrap_boundary_no_missed_or_double_beat_zero() {
 #[test]
 fn automation_lane_boundaries_clamping_and_time_shift() {
     let mut lane = AutomationLane::default();
-    // Insertar fuera de orden + valores fuera de rango y NaN: debe normalizar y ordenar sin panic.
+    // Insert out of order + out-of-range values and NaN: must normalize and sort without panicking.
     lane.upsert(8.0, 1.8);
     lane.upsert(2.0, -0.5);
     lane.upsert(5.0, f32::NAN);
@@ -921,17 +918,17 @@ fn automation_lane_boundaries_clamping_and_time_shift() {
     assert_eq!(lane.points()[2].beat, 8.0);
     assert_eq!(lane.points()[2].value, 1.0);
 
-    // Retención exacta antes del primer punto y después del último.
+    // Exact hold before the first point and after the last.
     assert_eq!(lane.evaluate(0.0), Some(0.0));
     assert_eq!(lane.evaluate(100.0), Some(1.0));
 
-    // Desplazar tiempo hacia adelante (+4 negras desde el beat 4.0) como al insertar un compás.
+    // Shift time forward (+4 beats from beat 4.0), as when inserting a bar.
     lane.shift_from(4.0, 4.0);
     assert_eq!(lane.points()[0].beat, 2.0);
     assert_eq!(lane.points()[1].beat, 9.0);
     assert_eq!(lane.points()[2].beat, 12.0);
 
-    // Tensión de curvatura: positiva (convexa > lineal), negativa (cóncava < lineal), 0 = lineal.
+    // Curve tension: positive (convex > linear), negative (concave < linear), 0 = linear.
     let mut curved = AutomationLane::default();
     curved.upsert(0.0, 0.0);
     curved.upsert(4.0, 1.0);
@@ -957,11 +954,11 @@ fn mixer_send_return_routing_and_orphan_pruning() {
     auto.lane_mut(AutomationParam::FxParam { fx: fx_1, param: 0 })
         .upsert(0.0, 0.5);
 
-    // Interpolación de envío a mitad de camino y mute estricto.
+    // Midpoint send interpolation and strict mute.
     assert!((auto.evaluate_send(ret_a, 2.0, 0.0) - 0.5).abs() < 1e-6);
     assert_eq!(auto.evaluate_gain(2.0, 1.0, false), 0.0);
 
-    // Al eliminar el bus Return B y el FX #50, prune_orphans limpia solo huérfanos y conserva Return A.
+    // When deleting Return B bus and FX #50, prune_orphans removes only orphans and keeps Return A.
     let valid_tracks = HashSet::from([TrackId(1), ret_a]);
     let valid_fx = HashSet::new();
     auto.prune_orphans(&valid_tracks, &valid_fx);
@@ -977,7 +974,7 @@ fn mixer_send_return_routing_and_orphan_pruning() {
 
 #[test]
 fn drum_choke_groups_and_one_shot_drum_preset() {
-    // 1. Preset Drum de SamplerParams: 1-Shot + Choke activo + Keytrack desactivado.
+    // 1. SamplerParams Drum preset: 1-Shot + Choke enabled + Keytrack disabled.
     let mut sp = SamplerParams::default();
     sp.apply_drum_preset();
     assert_eq!(sp.mode, PlayMode::OneShot);
@@ -985,7 +982,7 @@ fn drum_choke_groups_and_one_shot_drum_preset() {
     assert!(!sp.keytrack);
     assert!(!sp.looped);
 
-    // 2. DrumKit con grupos de corte mutuo (choke groups) entre slices.
+    // 2. DrumKit with choke groups across slices.
     let mut kit = DrumKit::default();
     let expected_slices = [(0.0_f32, 25.0_f32), (25.0, 50.0), (50.0, 100.0)];
     let sliced = kit
@@ -1013,7 +1010,7 @@ fn drum_choke_groups_and_one_shot_drum_preset() {
 fn bpm_tempo_sync_echo_reverb_and_lfo_phase_lock() {
     let spec = ProcessSpec::new(48_000.0).unwrap();
 
-    // 1. Echo y Reverb en modo Tempo Sync ajustan sus tiempos determinísticamente al cambiar BPM.
+    // 1. Echo and Reverb in Tempo Sync mode adjust their times deterministically on BPM changes.
     let mut echo_fx = Echo::new(spec);
     echo_fx.set_parameter(echo::SYNC, 1.0).unwrap();
     echo_fx.set_parameter(echo::DIV_L, 3.0).unwrap(); // 1/4
@@ -1035,8 +1032,8 @@ fn bpm_tempo_sync_echo_reverb_and_lfo_phase_lock() {
     rev_fx.process(&mut rev_buf);
     assert!(rms_stereo(&rev_buf) > 0.001);
 
-    // 2. LFO sincronizado al compás produce exactamente la misma fase sin importar el BPM,
-    //    mientras que LFO en Hz escala con el tiempo real en segundos.
+    // 2. Beat-synced LFO produces the exact same phase regardless of BPM,
+    //    while Hz LFO scales with real time in seconds.
     let mut matrix = ModulationMatrix::default();
     let sync_id = matrix
         .add_lfo(
@@ -1058,7 +1055,7 @@ fn bpm_tempo_sync_echo_reverb_and_lfo_phase_lock() {
 
 #[test]
 fn midi_learn_inverted_mapping_and_14bit_pitch_bend_controls() {
-    // 1. Mapeo MIDI Learn con rango invertido (max < min).
+    // 1. MIDI Learn mapping with inverted range (max < min).
     let mut mapper = MidiMapper::new();
     let target = MidiBindTarget::FxParam {
         track: TrackId(1),
@@ -1083,17 +1080,17 @@ fn midi_learn_inverted_mapping_and_14bit_pitch_bend_controls() {
         ) => {
             assert!(
                 (*v_lo - 0.8).abs() < 1e-3,
-                "CC 0 invertido debió ser 0.8, fue {v_lo}"
+                "Inverted CC 0 should be 0.8, got {v_lo}"
             );
             assert!(
                 (*v_hi - 0.2).abs() < 1e-3,
-                "CC 127 invertido debió ser 0.2, fue {v_hi}"
+                "Inverted CC 127 should be 0.2, got {v_hi}"
             );
         }
-        other => panic!("Efecto MIDI Learn inesperado: {other:?}"),
+        other => panic!("Unexpected MIDI Learn effect: {other:?}"),
     }
 
-    // 2. Carril de Pitch Bend (14 bits) y CC en Pattern producen eventos de control exactos.
+    // 2. Pitch Bend (14-bit) and CC lanes in Pattern produce exact control events.
     let mut pat = Pattern::new(Tick(PPQ * 2)).unwrap();
     pat.set_control(ControlLane::PitchBend, Tick(0), 8_191)
         .unwrap();
@@ -1121,7 +1118,7 @@ fn midi_learn_inverted_mapping_and_14bit_pitch_bend_controls() {
 
 #[test]
 fn smf_midi_roundtrip_and_native_instrument_automation_resilience() {
-    // 1. Exportar patrón polifónico a Standard MIDI File (.mid) y reimportar conservando notas.
+    // 1. Export polyphonic pattern to Standard MIDI File (.mid) and reimport preserving notes.
     let mut pat = Pattern::new(Tick(PPQ * 4)).unwrap();
     for (tick, pitch, vel) in [
         (0, 48u8, 110u8),
@@ -1140,7 +1137,7 @@ fn smf_midi_roundtrip_and_native_instrument_automation_resilience() {
     let pitches: Vec<u8> = reimported.pattern.notes().iter().map(|n| n.pitch).collect();
     assert_eq!(pitches, vec![48, 55, 60, 63, 67]);
 
-    // 2. Resiliencia de normalización RT para Hay Synth y Hay Sampler frente a valores extremos / NaN.
+    // 2. RT normalization resilience for Hay Synth and Hay Sampler against extreme values / NaN.
     let mut sp = SynthParams::default();
     for spec in synth::AUTOMATABLE_PARAMS {
         for &v in &[
@@ -1157,7 +1154,7 @@ fn smf_midi_roundtrip_and_native_instrument_automation_resilience() {
             let got = sp.get_param(spec.id);
             assert!(
                 got.is_finite(),
-                "Hay Synth param {} quedó no finito tras {v}",
+                "Hay Synth param {} became non-finite after {v}",
                 spec.label
             );
         }
@@ -1166,12 +1163,12 @@ fn smf_midi_roundtrip_and_native_instrument_automation_resilience() {
         assert_eq!(sampler::live_control_normalized(id, f32::NAN), None);
         for &v in &[-2.0_f32, 0.0, 0.5, 1.0, 3.0] {
             let (cc, cc_val) = sampler::live_control_normalized(id, v)
-                .expect("parámetro live del sampler debe resolver a CC");
+                .expect("sampler live parameter must resolve to CC");
             assert!(cc >= 80 && (0.0..=1.0).contains(&cc_val));
         }
     }
 
-    // 3. Verificar que Transport nunca avanza hacia atrás ni pierde determinismo.
+    // 3. Verify that Transport never moves backward or loses determinism.
     let mut transport = Transport::default();
     transport.play();
     let w1 = transport.advance(256).unwrap().unwrap();
@@ -1194,7 +1191,7 @@ fn shaper_beat_sync_phase_lock_and_low_band_ducking() {
     shaper.set_parameter(shaper::DEPTH, 100.0).unwrap();
     shaper.set_parameter(shaper::SMOOTH, 1.5).unwrap();
 
-    // Sincronía exacta de fase al saltar con el transporte (seek a beat 4.0 vs beat 0.0).
+    // Exact phase sync when seeking with transport (seek to beat 4.0 vs beat 0.0).
     let mut b0 = vec![[0.6_f32, 0.6_f32]; 1024];
     shaper.set_transport_beat(Some(0.0));
     shaper.process(&mut b0);
@@ -1209,11 +1206,11 @@ fn shaper_beat_sync_phase_lock_and_low_band_ducking() {
         .fold(0.0_f32, f32::max);
     assert!(
         phase_diff < 1e-6,
-        "Hay Shaper debe bloquear fase exacta por beat: diff={phase_diff:e}"
+        "Hay Shaper must lock exact phase per beat: diff={phase_diff:e}"
     );
     assert!(b0[512][0].abs() < 0.25);
 
-    // Ducking quirúrgico solo graves (Split 200 Hz): 55 Hz se atenúa, 3.5 kHz queda intacto.
+    // Surgical lows-only ducking (Split 200 Hz): 55 Hz is attenuated, 3.5 kHz stays intact.
     shaper.reset();
     shaper
         .set_parameter(shaper::SHAPE, f32::from(shaper::SHAPE_DEEP))
@@ -1239,10 +1236,10 @@ fn shaper_beat_sync_phase_lock_and_low_band_ducking() {
         .collect();
     shaper.process(&mut hi);
     let hi_rms = rms_stereo(&hi[1400..]);
-    assert!(sub_rms < 0.1, "Graves (55 Hz) no duckeados: RMS={sub_rms}");
+    assert!(sub_rms < 0.1, "Lows (55 Hz) not ducked: RMS={sub_rms}");
     assert!(
         hi_rms > 0.42,
-        "Agudos (3.5 kHz) afectados por Split 200 Hz: RMS={hi_rms}"
+        "Highs (3.5 kHz) affected by Split 200 Hz: RMS={hi_rms}"
     );
 }
 
@@ -1257,7 +1254,7 @@ fn hay_arp_drag_reorder_swing_and_scale_generation() {
     spec.set_gate(75);
     spec.set_swing(50);
 
-    // Arrastrar visualmente el paso 2 (voz 2) al principio: [2, 1, 3, 4].
+    // Visually drag step 2 (voice 2) to the start: [2, 1, 3, 4].
     assert!(spec.move_step(1, 0));
     assert_eq!(spec.mode, ArpMode::Custom);
     assert_eq!(
@@ -1274,14 +1271,14 @@ fn hay_arp_drag_reorder_swing_and_scale_generation() {
     let arp_pat = arpeggiate_pattern(&chord_pat, &spec).unwrap();
     let pitches: Vec<u8> = arp_pat.notes().iter().map(|n| n.pitch).collect();
     assert_eq!(pitches, vec![64, 60, 67, 71]);
-    // Swing > 0 debe desplazar el paso impar (índice 1) más allá de la semicorchea recta (PPQ/4).
+    // Swing > 0 must shift the odd step (index 1) past the straight 16th note (PPQ/4).
     assert!(arp_pat.notes()[1].start.0 > PPQ / 4);
     assert_eq!(arp_pat.notes()[0].start.0, 0);
     assert_eq!(arp_pat.notes()[2].start.0, PPQ / 2);
 
-    // Generación desde escala con paso silenciado y 2 octavas.
+    // Scale generation with a muted step and 2 octaves.
     spec.set_octaves(2);
-    spec.toggle_step(2); // silencio en posición 3
+    spec.toggle_step(2); // rest at position 3
     let scale_arp = generate_scale_arp(0, true, Tick(PPQ * 2), InstrumentId(1), &spec).unwrap();
     assert_eq!(scale_arp.notes().len(), 6);
 }
@@ -1337,6 +1334,6 @@ fn phase4_disperser_modulation_and_erosion_partition_invariance() {
         .fold(0.0_f32, f32::max);
     assert!(
         max_diff < 3.16e-6,
-        "Cadena Fase 4 (Disperser -> Mod -> Erosion) varió entre bloques: {max_diff:e}"
+        "Phase 4 chain (Disperser -> Mod -> Erosion) differed across block sizes: {max_diff:e}"
     );
 }

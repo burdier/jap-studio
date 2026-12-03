@@ -1,8 +1,8 @@
-//! Geometría de un teclado MIDI: qué teclas existen en un rango y dónde empieza cada octava.
-//! Reutilizable por cualquier instrumento; no conoce audio, widgets ni al piano.
+//! Geometry of a MIDI keyboard: which keys exist in a range and where each octave starts.
+//! Reusable by any instrument; unaware of audio, widgets, or the piano.
 use super::pitch::note_name;
 
-/// Una tecla blanca y, si existe, la negra pegada a su derecha.
+/// A white key and, if present, the black key immediately to its right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WhiteKey {
     pub note: u8,
@@ -10,7 +10,7 @@ pub struct WhiteKey {
 }
 
 impl WhiteKey {
-    /// Etiqueta de octava (`C4`) solo en las teclas C; el resto no la lleva.
+    /// Octave label (`C4`) on C keys only; all other keys have none.
     pub fn octave_label(&self) -> Option<String> {
         (self.note % 12 == 0).then(|| note_name(self.note))
     }
@@ -22,7 +22,7 @@ pub struct KeyboardLayout {
 }
 
 impl KeyboardLayout {
-    /// Teclas del rango `first..=last` (notas MIDI 0–127).
+    /// Keys in the range `first..=last` (MIDI notes 0–127).
     pub fn new(first: u8, last: u8) -> Self {
         let last = last.min(127);
         let keys = (first..=last)

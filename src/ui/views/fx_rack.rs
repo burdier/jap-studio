@@ -1,5 +1,5 @@
-//! Rack de efectos horizontal inferior estilo Ableton Live.
-//! Cada contenedor es su propio árbol editable y elige directamente su modo `Serie` o `Paralelo`.
+//! Bottom horizontal effects rack inspired by Ableton Live.
+//! Each container is its own editable tree and directly chooses `Series` or `Parallel` mode.
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
@@ -24,14 +24,14 @@ use std::rc::Rc;
 const MAP_AMBER: u32 = 0xf59e0b;
 
 const QUICK_FX: &[(&str, &str)] = &[
-    ("Filtro", "hay.fx.filter"),
+    ("Filter", "hay.fx.filter"),
     ("EQ 3-Band", "hay.fx.multiband_filter"),
-    ("Compresor", "hay.fx.compressor"),
-    ("Saturador", "hay.fx.saturator"),
+    ("Compressor", "hay.fx.compressor"),
+    ("Saturator", "hay.fx.saturator"),
     ("OTT", "hay.fx.ott"),
     ("Echo", "hay.fx.echo"),
     ("Reverb", "hay.fx.reverb"),
-    ("Limitador", "hay.fx.limiter"),
+    ("Limiter", "hay.fx.limiter"),
     ("Transient", "hay.fx.transient"),
     ("Mod", "hay.fx.modulation"),
 ];
@@ -118,11 +118,11 @@ impl DawApp {
             .then(|| self.tracks.get(self.cursor_row))
             .flatten();
         let owner_label = if master {
-            "Bus Master".to_string()
+            "Master Bus".to_string()
         } else if let Some(track) = active_track {
-            format!("Pista {} · {}", self.cursor_row + 1, track.name)
+            format!("Track {} · {}", self.cursor_row + 1, track.name)
         } else {
-            "Sin pista".to_string()
+            "No track".to_string()
         };
 
         let chain = if master {
@@ -145,8 +145,8 @@ impl DawApp {
             .or_else(|| chain.map(|c| c.nodes()))
             .unwrap_or(&[]);
 
-        // Apuntar al contenedor activo (o `None` en raíz) para insertar siempre al final del nivel actual
-        // sin meter por error el nuevo FX dentro del último contenedor hermano.
+        // Target the active container (or `None` at root) to always insert at the end of the current level
+        // without accidentally nesting the new FX inside the last sibling container.
         let insert_target = FxTarget {
             track: track_id,
             node: container_id,
@@ -224,8 +224,8 @@ impl DawApp {
                                 .when(!master, |el| el.child(led_dot(ds.accent, 4.5, true)))
                                 .child(
                                     active_track
-                                        .map(|t| format!("Pista: {}", t.name))
-                                        .unwrap_or_else(|| "Pista".into()),
+                                        .map(|t| format!("Track: {}", t.name))
+                                        .unwrap_or_else(|| "Track".into()),
                                 )
                                 .on_mouse_down(
                                     MouseButton::Left,
@@ -269,7 +269,7 @@ impl DawApp {
                                 .rounded(px(ds.radius_sm))
                                 .text_size(px(10.0))
                                 .text_color(rgb(ds.cyan))
-                                .child("↑ Subir")
+                                .child("↑ Up")
                                 .drag_over::<FxDrag>(move |s, _, _, _| {
                                     s.border_color(rgb(back_accent))
                                 })
@@ -302,7 +302,7 @@ impl DawApp {
                             div()
                                 .text_size(px(10.5))
                                 .text_color(rgb(ds.accent))
-                                .child(format!("Raíz › {trail}")),
+                                .child(format!("Root › {trail}")),
                         )
                     })
                     .when_some(container_mode_switch, |row, (cid, is_parallel, cut_hz)| {
@@ -315,7 +315,7 @@ impl DawApp {
                                     .bg(rgb(ds.panel_dark))
                                     .text_size(px(10.0))
                                     .text_color(rgb(ds.cyan))
-                                    .child(format!("Bandas · {hz} Hz")),
+                                    .child(format!("Bands · {hz} Hz")),
                             )
                         } else {
                             row.child(self.render_container_mode_switch(
@@ -351,14 +351,13 @@ impl DawApp {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ds.accent))
-                            .child("+ Añadir FX")
+                            .child("+ Add FX")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     if this.tracks.is_empty() && !master {
                                         this.status_message =
-                                            "Crea o selecciona una pista para añadir efectos"
-                                                .into();
+                                            "Create or select a track to add effects".into();
                                     } else {
                                         this.open_fx_palette(insert_target);
                                     }
@@ -380,11 +379,11 @@ impl DawApp {
                                     .text_color(rgb(ds.text))
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
-                                            "Añadir contenedor (árbol con modo Serie o Paralelo)",
+                                            "Add container (tree with Series or Parallel mode)",
                                         )
                                         .build(window, cx)
                                     })
-                                    .child("+ Contenedor")
+                                    .child("+ Container")
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _, _, cx| {
@@ -468,7 +467,7 @@ impl DawApp {
                             } else {
                                 ds.muted
                             }))
-                            .child("Árbol")
+                            .child("Tree")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {
@@ -622,10 +621,10 @@ impl DawApp {
                     })
                     .text_color(rgb(if !is_parallel { ds.accent } else { ds.muted }))
                     .tooltip(|window, cx| {
-                        Tooltip::new("Serie: la señal atraviesa los elementos uno tras otro")
+                        Tooltip::new("Series: signal passes through items one after another")
                             .build(window, cx)
                     })
-                    .child("→ Serie")
+                    .child("→ Series")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -661,11 +660,11 @@ impl DawApp {
                     .text_color(rgb(if is_parallel { ds.cyan } else { ds.muted }))
                     .tooltip(|window, cx| {
                         Tooltip::new(
-                            "Paralelo: cada elemento recibe la misma entrada y sus salidas se suman",
+                            "Parallel: each item receives the same input and their outputs are summed",
                         )
                         .build(window, cx)
                     })
-                    .child("∥ Paralelo")
+                    .child("∥ Parallel")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -777,7 +776,7 @@ impl DawApp {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(if mix.solo { ds.bg } else { ds.muted }))
-                    .tooltip(|window, cx| Tooltip::new("Solo en paralelo").build(window, cx))
+                    .tooltip(|window, cx| Tooltip::new("Solo in parallel").build(window, cx))
                     .child("S")
                     .on_mouse_down(
                         MouseButton::Left,
@@ -818,7 +817,7 @@ impl DawApp {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(ds.cyan))
-                    .child("🧵 HILO:"),
+                    .child("🧵 THREAD:"),
             )
             .children(branches.into_iter().map(|(index, branch)| {
                 let id = branch.id;
@@ -928,7 +927,7 @@ impl DawApp {
             .items_stretch()
             .gap(px(6.0));
 
-        // 1. Tarjeta resumen de Instrumento al inicio si estamos en la raíz de una pista con instrumento
+        // 1. Instrument summary card at the start if we are at the root of a track with an instrument
         if container_id.is_none()
             && let Some(track) = active_track
             && let Some(inst_id) = track.instrument
@@ -971,7 +970,7 @@ impl DawApp {
                                 .text_size(px(10.0))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(ds.accent))
-                                .child("INSTRUMENTO"),
+                                .child("INSTRUMENT"),
                         )
                         .child(led_dot(ds.accent, 5.0, true)),
                 )
@@ -999,7 +998,7 @@ impl DawApp {
                                 .text_size(px(10.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(ds.text))
-                                .child("Abrir editor →")
+                                .child("Open editor →")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _, _, cx| {
@@ -1016,16 +1015,16 @@ impl DawApp {
             strip = strip.child(inst_card).child(signal_separator(ds, false));
         }
 
-        // 2. Tarjetas horizontales de cada FX o contenedor-árbol
+        // 2. Horizontal cards for each FX or tree container
         for (index, node) in nodes.iter().enumerate() {
             if index > 0 {
                 strip = strip.child(signal_separator(ds, parallel_parent.is_some()));
             }
             let band_label = crossover_hz.map(|hz| {
                 if index == 0 {
-                    format!("Graves · < {hz} Hz")
+                    format!("Low · < {hz} Hz")
                 } else {
-                    format!("Agudos · > {hz} Hz")
+                    format!("High · > {hz} Hz")
                 }
             });
             strip = strip.child(self.render_fx_device_card(
@@ -1040,7 +1039,7 @@ impl DawApp {
             ));
         }
 
-        // 3. Tarjeta LFO en línea si está activa
+        // 3. Inline LFO card when open
         if self.lfo_ui.open {
             if !nodes.is_empty() {
                 strip = strip.child(signal_separator(ds, false));
@@ -1053,7 +1052,7 @@ impl DawApp {
             );
         }
 
-        // 4. Tarjeta final rápida «+ Añadir FX» (no aplicable en raíz fija de Crossover de 2 bandas)
+        // 4. Trailing quick "+ Add FX" card (not applicable at the fixed root of a 2-band Crossover)
         if crossover_hz.is_none() {
             if !nodes.is_empty() || self.lfo_ui.open {
                 strip = strip.child(signal_separator(ds, parallel_parent.is_some()));
@@ -1104,7 +1103,7 @@ impl DawApp {
         );
         let kind_badge = match &node.kind {
             FxKind::SerialChain { .. } | FxKind::ParallelChain { .. } if locked_band => {
-                "Banda".to_string()
+                "Band".to_string()
             }
             FxKind::Crossover { hz, .. } => format!("{hz} Hz"),
             FxKind::Effect {
@@ -1148,7 +1147,7 @@ impl DawApp {
                     } else {
                         0xffffff10
                     }))
-                    .tooltip(|window, cx| Tooltip::new("Activar / Bypass (B)").build(window, cx))
+                    .tooltip(|window, cx| Tooltip::new("Enable / Bypass (B)").build(window, cx))
                     .child(led_dot(
                         if node.enabled { ds.success } else { ds.muted },
                         6.0,
@@ -1196,48 +1195,38 @@ impl DawApp {
             })
             .when_some(prev_id.filter(|_| !locked_band), |bar, target_id| {
                 bar.child(
-                    card_icon_btn(
-                        ds,
-                        ("fx-left", id.0 as usize),
-                        "◀",
-                        "Mover a la izquierda",
-                        ds.text,
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this
-                                .edit_fx(track_id, FxEdit::Move(id, FxPlacement::Before(target_id)))
-                            {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
+                    card_icon_btn(ds, ("fx-left", id.0 as usize), "◀", "Move left", ds.text)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.edit_fx(
+                                    track_id,
+                                    FxEdit::Move(id, FxPlacement::Before(target_id)),
+                                ) {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
                 )
             })
             .when_some(next_id.filter(|_| !locked_band), |bar, target_id| {
                 bar.child(
-                    card_icon_btn(
-                        ds,
-                        ("fx-right", id.0 as usize),
-                        "▶",
-                        "Mover a la derecha",
-                        ds.text,
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this
-                                .edit_fx(track_id, FxEdit::Move(id, FxPlacement::After(target_id)))
-                            {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
+                    card_icon_btn(ds, ("fx-right", id.0 as usize), "▶", "Move right", ds.text)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.edit_fx(
+                                    track_id,
+                                    FxEdit::Move(id, FxPlacement::After(target_id)),
+                                ) {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
                 )
             })
             .when(is_container, |bar| {
@@ -1246,7 +1235,7 @@ impl DawApp {
                         ds,
                         ("fx-enter", id.0 as usize),
                         "›",
-                        "Expandir contenedor en el Rack",
+                        "Expand container in the Rack",
                         ds.cyan,
                     )
                     .on_mouse_down(
@@ -1265,7 +1254,7 @@ impl DawApp {
                         ds,
                         ("fx-gui", id.0 as usize),
                         "GUI",
-                        "Abrir ventana VST3",
+                        "Open VST3 window",
                         ds.cyan,
                     )
                     .on_mouse_down(
@@ -1279,25 +1268,19 @@ impl DawApp {
                 )
             })
             .child(
-                card_icon_btn(
-                    ds,
-                    ("fx-menu", id.0 as usize),
-                    "⋯",
-                    "Menú del dispositivo",
-                    ds.muted,
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        this.open_fx_menu(target, event.position);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                ),
+                card_icon_btn(ds, ("fx-menu", id.0 as usize), "⋯", "Device menu", ds.muted)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            this.open_fx_menu(target, event.position);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
             )
             .when(!locked_band, |bar| {
                 bar.child(
-                    card_icon_btn(ds, ("fx-del", id.0 as usize), "×", "Eliminar", ds.danger)
+                    card_icon_btn(ds, ("fx-del", id.0 as usize), "×", "Remove", ds.danger)
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _, _, cx| {
@@ -1350,7 +1333,7 @@ impl DawApp {
                     div()
                         .text_xs()
                         .text_color(rgb(ds.text))
-                        .child(format!("Parámetro principal: {:.2}×", gain)),
+                        .child(format!("Main parameter: {:.2}×", gain)),
                 )
                 .child(
                     flat_control(ds, false, ds.accent)
@@ -1361,7 +1344,7 @@ impl DawApp {
                         .rounded(px(ds.radius_sm))
                         .text_xs()
                         .text_color(rgb(ds.accent))
-                        .child("Editar parámetros…")
+                        .child("Edit parameters…")
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _, _, cx| {
@@ -1450,7 +1433,7 @@ impl DawApp {
             )
     }
 
-    /// El propio contenedor renderiza su árbol editable en línea (sin capa intermedia de "Rama").
+    /// The container itself renders its editable tree inline (without an intermediate "Branch" layer).
     fn render_container_tree_body(
         &self,
         track_id: TrackId,
@@ -1469,11 +1452,11 @@ impl DawApp {
         let children = container.children().unwrap_or(&[]);
 
         let hint = if let FxKind::Crossover { hz, .. } = &container.kind {
-            format!("Divide en graves (< {hz} Hz) y agudos (> {hz} Hz)")
+            format!("Splits into low (< {hz} Hz) and high (> {hz} Hz)")
         } else if is_parallel {
-            "Paralelo · cada elemento recibe la misma entrada y suma su salida".to_string()
+            "Parallel · each item receives the same input and sums its output".to_string()
         } else {
-            "Serie · la señal recorre los elementos de arriba abajo".to_string()
+            "Series · signal flows through items from top to bottom".to_string()
         };
 
         let mut tree_col = div().flex().flex_col().gap(px(3.0));
@@ -1488,7 +1471,7 @@ impl DawApp {
                     .border_color(rgb(ds.frame_border()))
                     .text_xs()
                     .text_color(rgb(ds.muted))
-                    .child("Contenedor vacío · añade efectos o arrastra FX aquí"),
+                    .child("Empty container · add effects or drag FX here"),
             );
         } else {
             self.append_container_tree_rows(
@@ -1551,7 +1534,7 @@ impl DawApp {
                                 .rounded(px(ds.radius_sm))
                                 .text_size(px(10.0))
                                 .text_color(rgb(ds.text))
-                                .child("+ Contenedor")
+                                .child("+ Container")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _, _, cx| {
@@ -1574,7 +1557,7 @@ impl DawApp {
                             .rounded(px(ds.radius_sm))
                             .text_size(px(10.0))
                             .text_color(rgb(ds.cyan))
-                            .child(format!("Expandir ({}) ›", children.len()))
+                            .child(format!("Expand ({}) ›", children.len()))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -1769,7 +1752,7 @@ impl DawApp {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if sub_parallel { ds.cyan } else { ds.accent }))
                             .tooltip(|window, cx| {
-                                Tooltip::new("Cambiar modo del subcontenedor (Serie / Paralelo)")
+                                Tooltip::new("Toggle subcontainer mode (Series / Parallel)")
                                     .build(window, cx)
                             })
                             .child(if sub_parallel { "∥ Par" } else { "→ Ser" })
@@ -1796,7 +1779,7 @@ impl DawApp {
                                 ds,
                                 ("fx-ct-subadd", child_id.0 as usize),
                                 "+",
-                                "Añadir FX dentro",
+                                "Add FX inside",
                                 ds.accent,
                             )
                             .on_mouse_down(
@@ -1816,7 +1799,7 @@ impl DawApp {
                             ds,
                             ("fx-ct-gui", child_id.0 as usize),
                             "GUI",
-                            "Abrir VST3",
+                            "Open VST3",
                             ds.cyan,
                         )
                         .on_mouse_down(
@@ -1835,9 +1818,9 @@ impl DawApp {
                         ("fx-ct-open", child_id.0 as usize),
                         "›",
                         if is_sub_container {
-                            "Expandir contenedor"
+                            "Expand container"
                         } else {
-                            "Ver tarjeta completa"
+                            "View full card"
                         },
                         ds.cyan,
                     )
@@ -1864,7 +1847,7 @@ impl DawApp {
                             ds,
                             ("fx-ct-del", child_id.0 as usize),
                             "×",
-                            "Eliminar",
+                            "Remove",
                             ds.danger,
                         )
                         .on_mouse_down(
@@ -1940,7 +1923,7 @@ impl DawApp {
                             .text_size(px(10.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(ds.muted))
-                            .child("+ AGREGAR EFECTO"),
+                            .child("+ ADD EFFECT"),
                     )
                     .child(
                         div().flex().flex_wrap().gap(px(4.0)).children(
@@ -1961,8 +1944,7 @@ impl DawApp {
                                             cx.listener(move |this, _, _, cx| {
                                                 if !can_add {
                                                     this.status_message =
-                                                        "Crea o selecciona una pista primero"
-                                                            .into();
+                                                        "Create or select a track first".into();
                                                 } else if let Err(e) =
                                                     this.insert_fx(target, catalog_id)
                                                 {
@@ -1991,13 +1973,13 @@ impl DawApp {
                             .text_size(px(10.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ds.cyan))
-                            .child("+ Contenedor (Serie / Paralelo)")
+                            .child("+ Container (Series / Parallel)")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     if !can_add {
                                         this.status_message =
-                                            "Crea o selecciona una pista primero".into();
+                                            "Create or select a track first".into();
                                     } else if let Err(e) =
                                         this.execute_fx_at(target, "fx.container")
                                     {
@@ -2018,13 +2000,13 @@ impl DawApp {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ds.text))
-                            .child("Buscador / VST3 [+]")
+                            .child("Browser / VST3 [+]")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     if !can_add {
                                         this.status_message =
-                                            "Crea o selecciona una pista primero".into();
+                                            "Create or select a track first".into();
                                     } else {
                                         this.open_fx_palette(target);
                                     }

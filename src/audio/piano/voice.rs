@@ -1,4 +1,4 @@
-//! Voz de instrumento preparada: estado MIDI y patrón sin poseer un stream CPAL.
+//! Prepared instrument voice: MIDI state and pattern without owning a CPAL stream.
 use super::{InstrumentState, NoteCommand, SynthBackend, plan::render_plan_block};
 use crate::audio::vst3::{SharedInstrument, TransportContext};
 use elevate::musical::model::InstrumentId;
@@ -122,8 +122,8 @@ impl InstrumentVoice {
     }
 }
 
-/// Voces preparadas fuera del callback, identificadas por instancia.
-/// No abre dispositivos; el motor común podrá renderizarlas en su propio bloque.
+/// Voices prepared outside the callback, identified by instance.
+/// Does not open devices; the common engine can render them in its own block.
 pub(super) struct PreparedVoices {
     voices: Vec<(InstrumentId, InstrumentVoice, Arc<InstrumentState>)>,
     last_end: Option<u64>,
@@ -137,7 +137,7 @@ pub(crate) enum VoiceSource {
     Vst(Arc<SharedInstrument>),
 }
 
-/// Una instancia por pista, preparada por el worker antes de publicar el Mix.
+/// One instance per track, prepared by the worker before publishing the Mix.
 pub(crate) struct PreparedArrangementVoice {
     id: InstrumentId,
     voices: PreparedVoices,
@@ -177,9 +177,7 @@ impl PreparedArrangementVoice {
             ),
             VoiceSource::Vst(shared) => {
                 if shared.rate != rate {
-                    return Err(
-                        "La salida cambió de frecuencia; recarga el instrumento VST3".into(),
-                    );
+                    return Err("Output sample rate changed; reload the VST3 instrument".into());
                 }
                 (
                     SynthBackend::Vst(crate::audio::vst3::InstrumentVoice::arrangement(shared)),
@@ -187,7 +185,7 @@ impl PreparedArrangementVoice {
                 )
             }
         };
-        // `libfluidsynth` comparte estado global C entre instancias; sus pistas corren en serie.
+        // `libfluidsynth` shares global C state across instances; its tracks run serially.
         let parallel_safe = !matches!(backend, SynthBackend::Fluid(_));
         let mut voices = PreparedVoices::new();
         voices
@@ -196,7 +194,7 @@ impl PreparedArrangementVoice {
                 backend,
                 Arc::new(InstrumentState::new(1.0, Default::default(), 0.0, 1.0)),
             )
-            .map_err(|_| "ID de instrumento duplicado")?;
+            .map_err(|_| "Duplicate instrument ID")?;
         Ok(Self {
             id,
             voices,
@@ -309,7 +307,7 @@ impl PreparedArrangementVoice {
         }
     }
 
-    /// Continúa las colas de exportación sin leer eventos posteriores al rango elegido.
+    /// Continues export tails without reading events past the chosen range.
     pub fn render_tail(&mut self, output: &mut [[f32; 2]]) {
         self.render_tail_timed(output, None);
     }
@@ -366,7 +364,7 @@ impl PreparedVoices {
         }
     }
 
-    /// Transferencia de un backend ya preparado. Rechaza IDs duplicados sin alterar el conjunto.
+    /// Transfers an already prepared backend. Rejects duplicate IDs without altering the set.
     pub fn insert(
         &mut self,
         id: InstrumentId,
@@ -388,7 +386,7 @@ impl PreparedVoices {
         true
     }
 
-    /// Suma en flotante; los scratch se crean en el stack, nunca por bloque en el heap.
+    /// Sums in floating point; scratch buffers live on the stack, never heap-allocated per block.
     pub fn render(&mut self, output: &mut [[f32; 2]]) {
         self.render_timed(output, None);
     }
@@ -424,8 +422,8 @@ impl PreparedVoices {
         }
     }
 
-    /// Renderiza eventos absolutos de todos los clips. Los segmentos entre eventos
-    /// comparten el frame del transporte; ningún evento se desplaza con el tamaño de bloque.
+    /// Renders absolute events from all clips. Segments between events share the
+    /// transport frame; no event shifts with the block size.
     #[cfg(test)]
     pub fn render_arrangement(
         &mut self,

@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de release (ej. v0.9.1 o vacío para latest)"
+        description: "Release tag (e.g. v0.9.1 or empty for latest)"
         required: false
         type: string
 
@@ -219,18 +219,18 @@ jobs:
                 --generate-notes
             fi
           else
-            # Rolling release 'latest' actualizado automáticamente en cada push a main
+            # Rolling release 'latest' automatically updated on every push to main
             git tag -f latest HEAD
             git push -f origin latest
             if gh release view latest >/dev/null 2>&1; then
               gh release upload latest release-assets/* --clobber
               gh release edit latest --target main --title "Jap Studio (latest · main)" \
-                --notes "Compilación automática desde \`main\` (\`${GITHUB_SHA::7}\`). Descargas directas en https://jap.sevenpitch.dev/"
+                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
             else
               gh release create latest release-assets/* \
                 --target main \
                 --title "Jap Studio (latest · main)" \
-                --notes "Compilación automática desde \`main\` (\`${GITHUB_SHA::7}\`). Descargas directas en https://jap.sevenpitch.dev/"
+                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
             fi
           fi
 
@@ -243,11 +243,11 @@ jobs:
           IS_VERSIONED: ${{ needs.meta.outputs.is_versioned }}
         run: |
           if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-            echo "::warning::Secret CLOUDFLARE_API_TOKEN no configurado en GitHub; se omitió la subida a R2 (dl.sevenpitch.dev). Añádelo con: gh secret set CLOUDFLARE_API_TOKEN"
+            echo "::warning::Secret CLOUDFLARE_API_TOKEN is not configured in GitHub; skipping upload to R2 (dl.sevenpitch.dev). Add it with: gh secret set CLOUDFLARE_API_TOKEN"
             exit 0
           fi
 
-          # Actualizar siempre /latest/ para que jap.sevenpitch.dev sirva la última compilación
+          # Always update /latest/ so jap.sevenpitch.dev serves the newest build
           npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/jap-studio-x86_64.flatpak" \
             --file "release-assets/jap-studio-x86_64.flatpak" \
             --content-type "application/vnd.flatpak" --remote
@@ -255,7 +255,7 @@ jobs:
             --file "release-assets/JapStudio-Windows-x64.zip" \
             --content-type "application/zip" --remote
 
-          # Si es un tag versionado vX.Y.Z, publicar también bajo /vX.Y.Z/
+          # If this is a versioned tag vX.Y.Z, also publish under /vX.Y.Z/
           if [[ "$IS_VERSIONED" == "true" ]]; then
             npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/jap-studio-${VER}-x86_64.flatpak" \
               --file "release-assets/jap-studio-${VER}-x86_64.flatpak" \

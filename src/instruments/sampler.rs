@@ -1,4 +1,4 @@
-//! Estado de ejecución del sampler; reutiliza el reproductor y scheduler de instrumentos.
+//! Sampler runtime state; reuses the shared instrument player and scheduler.
 pub(crate) use crate::audio::sampler::SampleAsset;
 use crate::audio::{
     piano::PianoPlayer,
@@ -75,7 +75,7 @@ impl Sampler {
     }
     pub fn snapshot(&self) -> Result<SamplerSnapshot, String> {
         Ok(SamplerSnapshot {
-            asset: self.asset.clone().ok_or("Carga un sample en Hay Sampler")?,
+            asset: self.asset.clone().ok_or("Load a sample in Hay Sampler")?,
             params: self.params.clone(),
         })
     }
@@ -103,7 +103,7 @@ impl Sampler {
         self.held.remove(&note)
     }
 
-    /// Silencia el stream autónomo conservando `held` para transferir notas vivas a Play sin cortarlas.
+    /// Silences the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
     pub fn handoff_held_notes(&mut self) -> Vec<u8> {
         if self.held.is_empty() {
             return Vec::new();
@@ -126,7 +126,7 @@ impl Sampler {
             let engine = self
                 .prepared
                 .take()
-                .ok_or("Sampler preparándose; espera a que termine la carga")?;
+                .ok_or("Sampler is preparing; wait for loading to finish")?;
             self.player = Some(PianoPlayer::start_sampler(
                 engine,
                 gain,
@@ -173,7 +173,7 @@ impl Sampler {
     }
     pub fn play_clip(&mut self, clip: &MidiClip, beat: f64, bpm: f64) -> Result<(), String> {
         self.all_off();
-        let player = self.player.as_ref().ok_or("Sampler no preparado")?;
+        let player = self.player.as_ref().ok_or("Sampler not prepared")?;
         player.set_channel(clip.channel.saturating_sub(1).min(15));
         player.play_pattern(
             &clip.playback_pattern(),
@@ -202,7 +202,7 @@ impl Sampler {
     pub fn failed(&self) -> bool {
         self.player.as_ref().is_some_and(PianoPlayer::failed)
     }
-    /// Stop musical conserva el motor preparado para el siguiente note-on.
+    /// Musical stop keeps the engine prepared for the next note-on.
     pub fn silence(&mut self) {
         self.stop_clip();
         self.all_off();

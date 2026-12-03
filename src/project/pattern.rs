@@ -1,4 +1,4 @@
-//! Notas y automatización de los patrones de Arrangement y de batería.
+//! Notes and automation for Arrangement and drum patterns.
 use super::{
     midi::{order_id, reconcile_order},
     track::{read_bool, read_i64},
@@ -22,7 +22,7 @@ pub(super) fn write(
     map.insert("pattern_len", pattern.length().0).map_err(err)?;
     map.insert(
         "next_note_id",
-        i64::try_from(pattern.next_id()).map_err(|_| "ID de nota fuera de rango")?,
+        i64::try_from(pattern.next_id()).map_err(|_| "Note ID out of range")?,
     )
     .map_err(err)?;
     super::midi_controls::write(doc, prefix, id, map, pattern)?;
@@ -90,9 +90,9 @@ pub(super) fn read(
     let mut note_ids = HashSet::new();
     let mut muted_notes = HashSet::new();
     for index in 0..note_order.len() {
-        let note_id = order_id(&note_order, index).ok_or("ID de nota inválido")?;
+        let note_id = order_id(&note_order, index).ok_or("Invalid note ID")?;
         if !note_ids.insert(note_id) {
-            return Err("ID de nota duplicado".into());
+            return Err("Duplicate note ID".into());
         }
         let note = doc.get_map(format!("{prefix}-note:{id}:{note_id}"));
         if read_bool(&note, "muted")? {
@@ -103,47 +103,47 @@ pub(super) fn read(
             pitch_curve: read_pitch_curve(&note)?,
             instrument: InstrumentId(
                 u32::try_from(read_i64(&note, "instrument")?)
-                    .map_err(|_| "Instrumento MIDI inválido")?,
+                    .map_err(|_| "Invalid MIDI instrument")?,
             ),
             start: Tick(read_i64(&note, "start")?),
             duration: Tick(read_i64(&note, "duration")?),
-            pitch: u8::try_from(read_i64(&note, "pitch")?).map_err(|_| "Pitch MIDI inválido")?,
+            pitch: u8::try_from(read_i64(&note, "pitch")?).map_err(|_| "Invalid MIDI pitch")?,
             expression: crate::musical::note_expression::NoteExpression {
                 pan: if note.get("pan").is_none() {
                     0
                 } else {
-                    i8::try_from(read_i64(&note, "pan")?).map_err(|_| "Pan de nota inválido")?
+                    i8::try_from(read_i64(&note, "pan")?).map_err(|_| "Invalid note pan")?
                 },
                 release_velocity: if note.get("release_velocity").is_none() {
                     64
                 } else {
                     u8::try_from(read_i64(&note, "release_velocity")?)
-                        .map_err(|_| "Release velocity inválida")?
+                        .map_err(|_| "Invalid release velocity")?
                 },
                 probability: if note.get("probability").is_none() {
                     100
                 } else {
                     u8::try_from(read_i64(&note, "probability")?)
-                        .map_err(|_| "Probabilidad inválida")?
+                        .map_err(|_| "Invalid probability")?
                 },
                 slide: if note.get("mpe_slide").is_none() {
                     64
                 } else {
-                    u8::try_from(read_i64(&note, "mpe_slide")?).map_err(|_| "MPE Slide inválido")?
+                    u8::try_from(read_i64(&note, "mpe_slide")?).map_err(|_| "Invalid MPE Slide")?
                 },
                 pressure: if note.get("mpe_pressure").is_none() {
                     0
                 } else {
                     u8::try_from(read_i64(&note, "mpe_pressure")?)
-                        .map_err(|_| "MPE Pressure inválido")?
+                        .map_err(|_| "Invalid MPE Pressure")?
                 },
             },
             velocity: u8::try_from(read_i64(&note, "velocity")?)
-                .map_err(|_| "Velocity MIDI inválida")?,
+                .map_err(|_| "Invalid MIDI velocity")?,
         });
     }
-    let next_note_id = u64::try_from(read_i64(map, "next_note_id")?)
-        .map_err(|_| "Siguiente ID de nota inválido")?;
+    let next_note_id =
+        u64::try_from(read_i64(map, "next_note_id")?).map_err(|_| "Invalid next note ID")?;
     let mut pattern =
         Pattern::restore_with_next_id(Tick(read_i64(map, "pattern_len")?), notes, next_note_id)
             .map_err(|error| error.to_string())?;
@@ -156,19 +156,19 @@ fn read_pitch_curve(map: &LoroMap) -> Result<PitchCurve, String> {
         return Ok(PitchCurve::default());
     };
     let ValueOrContainer::Value(LoroValue::List(values)) = value else {
-        return Err("Curva de pitch por nota inválida".into());
+        return Err("Invalid per-note pitch curve".into());
     };
     if values.len() > MAX_PITCH_POINTS * 2 || values.len() % 2 != 0 {
-        return Err("Cantidad de puntos de pitch inválida".into());
+        return Err("Invalid pitch point count".into());
     }
     let mut points = Vec::with_capacity(values.len() / 2);
     for pair in values.chunks_exact(2) {
         let [LoroValue::I64(at), LoroValue::I64(cents)] = pair else {
-            return Err("Punto de pitch inválido".into());
+            return Err("Invalid pitch point".into());
         };
         points.push(PitchPoint {
-            at: u16::try_from(*at).map_err(|_| "Posición de pitch fuera de rango")?,
-            cents: i16::try_from(*cents).map_err(|_| "Afinación fuera de rango")?,
+            at: u16::try_from(*at).map_err(|_| "Pitch position out of range")?,
+            cents: i16::try_from(*cents).map_err(|_| "Pitch offset out of range")?,
         });
     }
     PitchCurve::new(points).map_err(|error| error.to_string())

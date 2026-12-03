@@ -1,4 +1,4 @@
-//! Piano SoundFont: misma jerarquía compacta de dispositivo que Hay Sampler.
+//! SoundFont piano: same compact device hierarchy as Hay Sampler.
 use crate::ui::{
     DawApp,
     components::keyboard::{NotePress, midi_keyboard},
@@ -48,7 +48,7 @@ impl DawApp {
                     .gap_2()
                     .child(self.piano_action(
                         "piano-banks",
-                        "Bancos",
+                        "Banks",
                         self.piano_ui.banks_open,
                         ds.accent,
                         cx,
@@ -58,7 +58,7 @@ impl DawApp {
                     ))
                     .child(self.piano_action(
                         "piano-refresh",
-                        "Recargar bancos",
+                        "Reload banks",
                         false,
                         ds.muted,
                         cx,
@@ -72,8 +72,8 @@ impl DawApp {
             .tracks
             .iter()
             .find(|track| track.instrument == Some(self.instrument.id()))
-            .map(|track| format!("Pista · {}", track.name))
-            .unwrap_or_else(|| "Sin pista asignada · usa [+]".into());
+            .map(|track| format!("Track · {}", track.name))
+            .unwrap_or_else(|| "No track assigned · use [+]".into());
         let source = div()
             .flex_shrink_0()
             .flex()
@@ -87,7 +87,7 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_2()
-                    .child(div().text_color(rgb(ds.muted)).child("FUENTE / SOUNDFONT"))
+                    .child(div().text_color(rgb(ds.muted)).child("SOURCE / SOUNDFONT"))
                     .child(
                         div()
                             .text_color(rgb(if self.instrument.loading() {
@@ -111,7 +111,7 @@ impl DawApp {
                     .child(div().text_color(rgb(ds.cyan)).child(assigned))
                     .child(self.piano_action(
                         "piano-credits",
-                        "Créditos",
+                        "Credits",
                         self.piano_ui.credits_open,
                         ds.muted,
                         cx,
@@ -169,8 +169,15 @@ impl DawApp {
                     .text_color(rgb(ds.muted))
                     .child(elevate::musical::controller::HINT),
             );
-        div().id("hay-piano").flex_1().min_h_0().min_w_0().flex().flex_col()
-            .text_size(px(11.)).bg(rgb(ds.bg))
+        div()
+            .id("hay-piano")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .text_size(px(11.))
+            .bg(rgb(ds.bg))
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 if !this.instrument_detached() {
                     return;
@@ -179,28 +186,70 @@ impl DawApp {
                 cx.notify();
                 if let Some((id, origin, fraction)) = this.piano_ui.drag {
                     if event.dragging() {
-                        let delta = f32::from(origin - event.position.y) / if event.modifiers.shift { 1600. } else { 160. };
+                        let delta = f32::from(origin - event.position.y)
+                            / if event.modifiers.shift { 1600. } else { 160. };
                         let spec = crate::instruments::piano_params::spec_of(id);
                         this.set_piano_param(id, spec.from_fraction(fraction + delta));
-                    } else { this.piano_ui.drag = None; }
+                    } else {
+                        this.piano_ui.drag = None;
+                    }
                     cx.notify();
                 }
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                this.piano_ui.drag = None; this.release_mouse_note(); cx.notify();
-            }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                this.piano_ui.drag = None; this.release_mouse_note(); cx.notify();
-            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
             .child(header)
-            .child(div().id("piano-body").overflow_y_scroll().flex_1().min_h_0().flex().flex_col()
-                .child(source)
-                .child(self.render_instrument_params(cx))
-                .child(div().flex_shrink_0().px_3().py_2().text_color(rgb(ds.muted))
-                    .child("Arrastra perillas o usa la rueda · Shift: precisión · doble clic: restablecer"))
-                .child(performance)
-                .child(div().h(px(135.)).flex_shrink_0().py_3().px(px(ds.padding_lg)).flex().child(keyboard)))
-            .child(div().flex_shrink_0().px_3().py_2().text_color(rgb(ds.muted)).child(self.status_message.clone()))
+            .child(
+                div()
+                    .id("piano-body")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(source)
+                    .child(self.render_instrument_params(cx))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .px_3()
+                            .py_2()
+                            .text_color(rgb(ds.muted))
+                            .child("Drag knobs or scroll · Shift: fine · double-click: reset"),
+                    )
+                    .child(performance)
+                    .child(
+                        div()
+                            .h(px(135.))
+                            .flex_shrink_0()
+                            .py_3()
+                            .px(px(ds.padding_lg))
+                            .flex()
+                            .child(keyboard),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px_3()
+                    .py_2()
+                    .text_color(rgb(ds.muted))
+                    .child(self.status_message.clone()),
+            )
             .into_any_element()
     }
 
@@ -217,7 +266,7 @@ impl DawApp {
             .gap_3()
             .bg(rgb(self.ds.bg))
             .child(div().text_color(rgb(self.ds.muted)).child(format!(
-                "{} está en una ventana separada",
+                "{} is in a separate window",
                 self.active_instrument_name()
             )))
             .child(self.render_window_button(cx))

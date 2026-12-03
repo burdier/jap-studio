@@ -1,4 +1,4 @@
-//! Alias pedidos por el usuario y acciones del catálogo; misma operación que el panel.
+//! User-requested aliases and catalog actions; same operation as the panel.
 use super::{AudioChange, DawApp};
 use gpui::Context;
 impl DawApp {
@@ -28,12 +28,12 @@ impl DawApp {
                     Ok(n) if name == "audio.rate" && (n == 0 || (8000..=384000).contains(&n)) => { self.change_audio_setting(AudioChange::Rate(if n == 0 { None } else { Some(n) }), cx); self.apply_audio_settings(cx); Ok(()) }
                     Ok(n) if name == "audio.buffer" && n <= 8192 => { self.change_audio_setting(AudioChange::Buffer(if n == 0 { None } else { Some(n) }), cx); self.apply_audio_settings(cx); Ok(()) }
                     Ok(n) if name.ends_with(".channel") && (1..=255).contains(&n) => { self.change_audio_setting(if name == "audio.output.channel" { AudioChange::OutputPair(n as u16 - 1) } else { AudioChange::InputChannel(n as u16 - 1) }, cx); self.apply_audio_settings(cx); Ok(()) }
-                    _ => Err("Valor de audio fuera de rango; 0 = Auto para frecuencia/buffer; canales desde 1".into()),
+                    _ => Err("Audio value out of range; 0 = Auto for sample rate/buffer; channels start at 1".into()),
                 }
             }
             ("audio.test.output", []) => { self.open_settings(); self.settings.category = super::super::settings::SettingsCategory::Audio; self.toggle_audio_probe(false, cx); Ok(()) }
             ("audio.test.input", []) => { self.open_settings(); self.settings.category = super::super::settings::SettingsCategory::Audio; self.toggle_audio_probe(true, cx); Ok(()) }
-            _ if name.starts_with("audio.") || matches!(name.as_str(), "list" | "use") => Err("Uso: list device · use device 'nombre, ID o número' · use device input 'nombre'".into()),
+            _ if name.starts_with("audio.") || matches!(name.as_str(), "list" | "use") => Err("Usage: list device · use device 'name, ID, or number' · use device input 'name'".into()),
             _ => return false,
         };
         if let Err(error) = result {

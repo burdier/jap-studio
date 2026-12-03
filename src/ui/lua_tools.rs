@@ -1,4 +1,4 @@
-//! Registro de sesión y recarga explícita en un worker; sin escanear durante render.
+//! Session registry and explicit reload in a worker; never scans during render.
 use super::DawApp;
 use elevate::scripting::packages::{PackageDirectories, PackageRegistry, ToolRequest};
 use gpui::{AppContext, Context, Task, Window};
@@ -53,7 +53,7 @@ impl DawApp {
 
     fn reload_lua_tools(&mut self, cx: &mut Context<Self>) {
         if self.lua_tools.reload_task.is_some() {
-            self.status_message = "Lua: recarga en curso".into();
+            self.status_message = "Lua: reload already in progress".into();
             return;
         }
         let directories = PackageDirectories {
@@ -63,7 +63,7 @@ impl DawApp {
         };
         let no_user_directory = directories.user.is_none();
         let mut candidate = self.lua_tools.registry.clone();
-        self.status_message = "Recargando herramientas Lua…".into();
+        self.status_message = "Reloading Lua tools…".into();
         let work =
             cx.background_spawn(async move { candidate.reload(&directories).map(|()| candidate) });
         self.lua_tools.reload_task = Some(cx.spawn(async move |this, cx| {
@@ -73,15 +73,17 @@ impl DawApp {
                 match result {
                     Ok(registry) => {
                         let count = registry.packages().len();
-                        this.palette.replace_tools(elevate::catalog::tools::entries(&registry));
+                        this.palette
+                            .replace_tools(elevate::catalog::tools::entries(&registry));
                         this.lua_tools.registry = registry;
                         this.cmd_selected = None;
-                        this.status_message = format!("Lua · {count} herramientas registradas");
+                        this.status_message = format!("Lua · {count} tools registered");
                     }
-                    Err(error) => this.status_message = format!("{error} · Registro anterior conservado"),
+                    Err(error) => this.status_message = format!("{error} · Previous registry kept"),
                 }
                 if no_user_directory {
-                    this.status_message.push_str(" · No hay directorio de configuración de usuario; solo se usa la raíz distribuida");
+                    this.status_message
+                        .push_str(" · No user config directory found; using bundled root only");
                 }
                 this.sync_windows(cx);
                 cx.notify();

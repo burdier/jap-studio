@@ -1,4 +1,4 @@
-//! Registro de componentes Lua y sus instancias; el callback solo ve planes preparados.
+//! Lua component registry and instances; the audio callback only sees prepared plans.
 use super::{DawApp, fx::FxTarget};
 use crate::audio::effects::ComponentEffect;
 use elevate::{
@@ -40,7 +40,7 @@ impl LuaComponents {
         ]
         .into_iter()
         .map(|source| {
-            let descriptor = parse(source).expect("Componente Lua distribuido inválido");
+            let descriptor = parse(source).expect("Invalid bundled Lua component");
             (descriptor.id.clone(), Arc::new(descriptor))
         })
         .collect();
@@ -78,7 +78,7 @@ fn scan_roots(
             .is_symlink()
         {
             return Err(format!(
-                "{}: directorio enlazado no admitido",
+                "{}: symlinked directory not supported",
                 root.display()
             ));
         }
@@ -91,7 +91,7 @@ fn scan_roots(
             paths.push(item.path());
         }
         if paths.len() > 1024 {
-            return Err(format!("{}: demasiadas entradas", root.display()));
+            return Err(format!("{}: too many entries", root.display()));
         }
         paths.sort();
         for path in paths {
@@ -100,26 +100,26 @@ fn scan_roots(
             }
             let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
             if !metadata.file_type().is_file() {
-                return Err(format!("{}: solo archivos regulares", path.display()));
+                return Err(format!("{}: regular files only", path.display()));
             }
             if metadata.len() > 256 * 1024 {
-                return Err(format!("{}: supera 256 KiB", path.display()));
+                return Err(format!("{}: exceeds 256 KiB", path.display()));
             }
             let source = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
             total += source.len();
             if total > 8 * 1024 * 1024 || registry.len() >= 128 {
-                return Err("Demasiados componentes Lua".into());
+                return Err("Too many Lua components".into());
             }
             let component = parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
             if !bundled && component.id.starts_with("hay.") {
-                return Err(format!("{}: hay.* reservado", path.display()));
+                return Err(format!("{}: hay.* is reserved", path.display()));
             }
             let component = Arc::new(component);
             let spec = ProcessSpec::new(48_000.0).map_err(|e| e.to_string())?;
             AudioComponentDevice::new(component.clone(), spec)
-                .map_err(|e| format!("{}: preparación: {e}", path.display()))?;
+                .map_err(|e| format!("{}: prepare: {e}", path.display()))?;
             if registry.insert(component.id.clone(), component).is_some() {
-                return Err(format!("{}: ID duplicado", path.display()));
+                return Err(format!("{}: duplicate ID", path.display()));
             }
         }
     }
@@ -129,10 +129,10 @@ fn scan_roots(
 impl DawApp {
     pub(super) fn reload_lua_components(&mut self, cx: &mut Context<Self>) {
         if self.lua_components.task.is_some() {
-            self.status_message = "Recarga de componentes en curso".into();
+            self.status_message = "Component reload already in progress".into();
             return;
         }
-        self.status_message = "Recargando componentes Lua…".into();
+        self.status_message = "Reloading Lua components…".into();
         let work = cx.background_spawn(async { scan() });
         self.lua_components.task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
@@ -147,12 +147,10 @@ impl DawApp {
                                 .collect(),
                         );
                         this.status_message =
-                            format!("{} componentes Lua registrados", registry.len());
+                            format!("{} Lua components registered", registry.len());
                         this.lua_components.registry = registry;
                     }
-                    Err(error) => {
-                        this.status_message = format!("{error} · Registro anterior conservado")
-                    }
+                    Err(error) => this.status_message = format!("{error} · Previous registry kept"),
                 }
                 cx.notify();
             });
@@ -169,10 +167,10 @@ impl DawApp {
             .registry
             .get(id)
             .cloned()
-            .ok_or("Componente Lua no registrado")?;
-        let chain = self.fx_chain(target.track).ok_or("Pista inexistente")?;
+            .ok_or("Lua component not registered")?;
+        let chain = self.fx_chain(target.track).ok_or("Track does not exist")?;
         if target.node.is_some_and(|id| chain.find(id).is_none()) {
-            return Err("Destino FX inexistente".into());
+            return Err("FX target does not exist".into());
         }
         let placement = chain.insertion_after(target.node);
         let parameters = descriptor

@@ -1,4 +1,4 @@
-//! Configuración común a controles y comandos. Descubrimiento/validación en workers.
+//! Shared configuration for controls and commands. Device discovery and validation run on background workers.
 mod commands;
 mod probe;
 mod profile;
@@ -72,7 +72,7 @@ impl DawApp {
                         this.settings.audio.message = Some((
                             true,
                             format!(
-                                "{} interfaces encontradas · {}",
+                                "{} interfaces found · {}",
                                 inventory.devices.len(),
                                 inventory.host
                             ),
@@ -140,7 +140,7 @@ impl DawApp {
     }
     pub(in crate::ui) fn apply_audio_settings(&mut self, cx: &mut Context<Self>) {
         if self.settings.audio.busy || self.settings.audio.scanning {
-            self.audio_message(false, "Espera a que termine la consulta de audio".into());
+            self.audio_message(false, "Wait for the audio query to finish".into());
             return;
         }
         self.settings.audio.probe = None;
@@ -188,19 +188,17 @@ impl DawApp {
                         match profile::save(&config) {
                             Ok(()) => this.audio_message(
                                 true,
-                                format!("{description} · guardado. Pulsa Play para usarlo."),
+                                format!("{description} · saved. Press Play to use it."),
                             ),
                             Err(error) => this.audio_message(
                                 false,
-                                format!(
-                                    "Aplicado solo en esta sesión; no se pudo guardar: {error}"
-                                ),
+                                format!("Applied for this session only; could not save: {error}"),
                             ),
                         }
                     }
                     Ok(_) => this.audio_message(
                         false,
-                        "La configuración cambió durante la validación; aplica de nuevo".into(),
+                        "Configuration changed during validation; please apply again".into(),
                     ),
                     Err(error) => {
                         this.audio_feedback.set_error(error.clone());

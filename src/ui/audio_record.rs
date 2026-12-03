@@ -1,5 +1,5 @@
-//! Grabación de audio real en pistas del Arrangement: coordina `AudioRecorder`,
-//! pre-cuenta con el metrónomo, transporte e inserción del clip WAV resultante.
+//! Real-time audio recording on Arrangement tracks: coordinates `AudioRecorder`,
+//! metronome count-in, transport, and inserting the resulting WAV clip.
 use super::DawApp;
 use crate::audio::{
     AudioClip, AudioFile,
@@ -43,11 +43,11 @@ impl DawApp {
             mon.monitor.set_stereo(self.audio_record_stereo);
         }
         self.status_message = format!(
-            "Entrada de audio: modo {}",
+            "Audio input: {} mode",
             if self.audio_record_stereo {
-                "Estéreo (canales L+R)"
+                "Stereo (L+R channels)"
             } else {
-                "Mono centrado (canal de entrada)"
+                "Centered mono (input channel)"
             }
         );
     }
@@ -121,12 +121,12 @@ impl DawApp {
     ) {
         if mode == MonitorMode::Off {
             if self.input_monitor.take().is_some() {
-                self.status_message = "🎧 Monitoreo de entrada desactivado".into();
+                self.status_message = "🎧 Input monitoring disabled".into();
             }
             return;
         }
         let Some(target) = self.resolve_audio_record_track(track_index) else {
-            self.status_message = "Selecciona una pista de audio para monitorear".into();
+            self.status_message = "Select an audio track to monitor".into();
             return;
         };
         let track_id = self.tracks[target].id;
@@ -142,12 +142,12 @@ impl DawApp {
             let device_name = active.monitor.input_device_name.clone();
             self.sync_input_monitor();
             let mode_txt = match mode {
-                MonitorMode::In => "IN (siempre activo con FX)",
-                MonitorMode::Auto => "AUTO (activo en Stop / Grabación)",
+                MonitorMode::In => "IN (always active with FX)",
+                MonitorMode::Auto => "AUTO (active when Stopped / Recording)",
                 MonitorMode::Off => "OFF",
             };
             self.status_message =
-                format!("🎧 Monitoreo {mode_txt} en «{track_name}» · {device_name}");
+                format!("🎧 Monitoring {mode_txt} on \"{track_name}\" · {device_name}");
             return;
         }
 
@@ -162,7 +162,7 @@ impl DawApp {
             Ok(monitor) => {
                 let device_name = monitor.input_device_name.clone();
                 let ch_label = if self.audio_record_stereo {
-                    "Estéreo"
+                    "Stereo"
                 } else {
                     "Mono"
                 };
@@ -173,16 +173,16 @@ impl DawApp {
                 });
                 self.sync_input_monitor();
                 let mode_txt = match mode {
-                    MonitorMode::In => "IN (siempre activo con FX)",
-                    MonitorMode::Auto => "AUTO (activo en Stop / Grabación)",
+                    MonitorMode::In => "IN (always active with FX)",
+                    MonitorMode::Auto => "AUTO (active when Stopped / Recording)",
                     MonitorMode::Off => "OFF",
                 };
                 self.status_message = format!(
-                    "🎧 Monitoreo {mode_txt} en «{track_name}» · {device_name} ({ch_label})"
+                    "🎧 Monitoring {mode_txt} on \"{track_name}\" · {device_name} ({ch_label})"
                 );
             }
             Err(error) => {
-                self.status_message = format!("Monitoreo de entrada: {error}");
+                self.status_message = format!("Input monitoring: {error}");
             }
         }
     }
@@ -193,7 +193,7 @@ impl DawApp {
         };
         if active.monitor.failed() {
             self.input_monitor = None;
-            self.status_message = "La entrada de audio del monitoreo se desconectó".into();
+            self.status_message = "Monitoring audio input disconnected".into();
             return;
         }
         let Some(index) = self.tracks.iter().position(|t| t.id == active.track_id) else {
@@ -270,7 +270,7 @@ impl DawApp {
             self.toggle_midi_record();
         }
         let Some(target) = self.resolve_audio_record_track(track_index) else {
-            self.status_message = "Selecciona una pista de audio para grabar".into();
+            self.status_message = "Select an audio track to record".into();
             return;
         };
         self.cursor_row = target;
@@ -306,11 +306,11 @@ impl DawApp {
         ) {
             Ok(rec) => rec,
             Err(error) => {
-                self.status_message = format!("Micrófono / entrada: {error}");
+                self.status_message = format!("Microphone / input: {error}");
                 return;
             }
         };
-        let mode_label = if recorder.stereo { "Estéreo" } else { "Mono" };
+        let mode_label = if recorder.stereo { "Stereo" } else { "Mono" };
         let device_name = recorder.device_name.clone();
         self.audio_recorder = Some(ActiveAudioRecording {
             recorder,
@@ -328,10 +328,10 @@ impl DawApp {
             self.request_file_playback_with_count_in(start_beat, bars);
         }
         self.status_message = if bars > 0 {
-            format!("🎙 Pre-cuenta ({bars} comp.) en «{track_name}» · {device_name} ({mode_label})…")
+            format!("🎙 Count-in ({bars} bars) on \"{track_name}\" · {device_name} ({mode_label})…")
         } else {
             format!(
-                "🎙 Grabando audio en «{track_name}» · {device_name} ({mode_label}) · pulsa 🎙 o ■ para guardar"
+                "🎙 Recording audio on \"{track_name}\" · {device_name} ({mode_label}) · press 🎙 or ■ to save"
             )
         };
     }
@@ -344,12 +344,12 @@ impl DawApp {
             active.start_beat = beat;
             active.recorder.set_capturing(true);
             let mode_label = if active.recorder.stereo {
-                "Estéreo"
+                "Stereo"
             } else {
                 "Mono"
             };
             self.status_message = format!(
-                "🎙 Grabando audio en «{}» ({mode_label}) · pulsa 🎙 o ■ para guardar",
+                "🎙 Recording audio on \"{}\" ({mode_label}) · press 🎙 or ■ to save",
                 active.track_name
             );
         }
@@ -361,8 +361,7 @@ impl DawApp {
             && active.recorder.failed()
         {
             self.finish_audio_recording();
-            self.status_message =
-                "La entrada de audio se desconectó; toma guardada hasta el corte".into();
+            self.status_message = "Audio input disconnected; take saved up to the dropout".into();
         }
     }
 
@@ -376,18 +375,18 @@ impl DawApp {
         let take = match active.recorder.finish() {
             Ok(take) => take,
             Err(error) => {
-                self.status_message = format!("Error al guardar grabación: {error}");
+                self.status_message = format!("Error saving recording: {error}");
                 return;
             }
         };
         if take.frames == 0 {
-            self.status_message = "Grabación de audio detenida (sin audio capturado)".into();
+            self.status_message = "Audio recording stopped (no audio captured)".into();
             return;
         }
         let decoded = match AudioFile::decode(&take.path) {
             Ok(file) => Arc::new(file),
             Err(error) => {
-                self.status_message = format!("WAV guardado pero no se pudo decodificar: {error}");
+                self.status_message = format!("WAV saved, but could not decode it: {error}");
                 return;
             }
         };
@@ -400,7 +399,7 @@ impl DawApp {
             .path
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or("Grabación")
+            .unwrap_or("Recording")
             .to_string();
         let id = elevate::musical::clip::ClipId::fresh();
         let clip = AudioClip {
@@ -422,14 +421,14 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         let secs = take.frames as f64 / f64::from(take.sample_rate);
-        let mode = if take.stereo { "Estéreo" } else { "Mono" };
+        let mode = if take.stereo { "Stereo" } else { "Mono" };
         let drop_note = if take.dropped_frames > 0 {
-            format!(" · {} frames perdidos", take.dropped_frames)
+            format!(" · {} dropped frames", take.dropped_frames)
         } else {
             String::new()
         };
         self.status_message = format!(
-            "🎙 Clip grabado en «{}»: {name} ({secs:.1}s · {} Hz · {mode}{drop_note})",
+            "🎙 Clip recorded on \"{}\": {name} ({secs:.1}s · {} Hz · {mode}{drop_note})",
             active.track_name, take.sample_rate
         );
     }

@@ -1,11 +1,11 @@
-//! Atajo compartido de transporte; reutiliza los controladores de Play y Stop existentes.
+//! Shared transport shortcut; reuses the existing Play and Stop controllers.
 mod audio;
 use super::DawApp;
 use gpui::KeyDownEvent;
 
 impl DawApp {
-    /// Prioridad de interpretación en superficies musicales; los campos de texto
-    /// conservan sus eventos porque sus focos no llaman esta operación.
+    /// Performance priority on musical surfaces; text fields
+    /// keep their events because their focus handlers do not call this operation.
     pub(super) fn handle_performance_key(&mut self, event: &KeyDownEvent) -> bool {
         if self.handle_transport_key(event) {
             return true;
@@ -36,7 +36,7 @@ impl DawApp {
         self.controller_key_down(key, event.is_held)
     }
 
-    /// Devuelve true si Espacio pertenece al transporte, incluidas las repeticiones ignoradas.
+    /// Returns true if Space belongs to transport, including ignored key repeats.
     pub(super) fn handle_transport_key(&mut self, event: &KeyDownEvent) -> bool {
         let key = &event.keystroke;
         if !matches!(key.key.as_str(), " " | "space") && key.key_char.as_deref() != Some(" ") {
@@ -46,7 +46,7 @@ impl DawApp {
         if modifiers.control || modifiers.alt || modifiers.platform {
             return false;
         }
-        // Estos contextos usan Espacio para editar texto o activar sus propios controles.
+        // These contexts use Space for text editing or activating their own controls.
         if self.command_open
             || self.action_form.is_some()
             || self.palette.is_open()

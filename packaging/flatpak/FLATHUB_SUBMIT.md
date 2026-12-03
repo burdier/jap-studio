@@ -1,24 +1,24 @@
-# Publicar Jap Studio en Flathub (y Bazzite Store)
+# Publishing Jap Studio on Flathub (and Bazzite Store)
 
-Una vez aceptado en **Flathub**, `dev.sevenpitch.jap` aparece automáticamente en **Bazzite Store (Bazaar)**, **Discover (KDE)**, **GNOME Software** y **flathub.org**.
+Once accepted on **Flathub**, `dev.sevenpitch.jap` automatically appears in **Bazzite Store (Bazaar)**, **Discover (KDE)**, **GNOME Software**, and **flathub.org**.
 
-## 1. Requisitos previos (una sola vez)
+## 1. Prerequisites (one-time)
 
-1. **Hacer público el repositorio `burdier/jap-studio`** (en GitHub → Settings → Danger Zone → Change visibility → Public) y añadir el archivo `LICENSE` (GPL-3.0-or-later) en la raíz del repo para que coincida con `<project_license>` en `dev.sevenpitch.jap.metainfo.xml`.
-2. **Asegurar el tag `v0.8.0`** apuntando al commit final y actualizar `commit:` dentro de `packaging/flatpak/dev.sevenpitch.jap.yml`.
-3. **Regenerar `cargo-sources.json`** desde el último `Cargo.lock`:
+1. **Make the `burdier/jap-studio` repository public** (on GitHub → Settings → Danger Zone → Change visibility → Public) and add the `LICENSE` file (GPL-3.0-or-later) at the repository root so it matches `<project_license>` in `dev.sevenpitch.jap.metainfo.xml`.
+2. **Ensure the `v0.8.0` tag** points to the final commit and update `commit:` in `packaging/flatpak/dev.sevenpitch.jap.yml`.
+3. **Regenerate `cargo-sources.json`** from the latest `Cargo.lock`:
    ```bash
    bash packaging/flatpak/generate-cargo-sources.sh
    ```
 
-## 2. Validar metadatos localmente antes del PR
+## 2. Validate metadata locally before opening the PR
 
 ```bash
 desktop-file-validate packaging/flatpak/dev.sevenpitch.jap.desktop
 appstreamcli validate --strict packaging/flatpak/dev.sevenpitch.jap.metainfo.xml
 ```
 
-Para probar la compilación completa en sandbox Flatpak (opcional pero recomendado):
+To test the full build inside the Flatpak sandbox (optional, but recommended):
 
 ```bash
 flatpak install -y flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.freedesktop.Sdk.Extension.rust-stable//25.08
@@ -26,23 +26,23 @@ flatpak run org.flatpak.Builder --force-clean --sandbox --user --install --insta
 flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest packaging/flatpak/dev.sevenpitch.jap.yml
 ```
 
-## 3. Enviar el Pull Request a Flathub
+## 3. Submit the Pull Request to Flathub
 
-1. Haz fork de https://github.com/flathub/flathub (marca **desactivar** "Copy the master branch only" para incluir la rama `new-pr`).
-2. Crea una rama nueva desde `new-pr` (por ejemplo `dev.sevenpitch.jap`).
-3. Copia en la raíz del fork estos archivos:
+1. Fork https://github.com/flathub/flathub (**uncheck** "Copy the master branch only" so the `new-pr` branch is included).
+2. Create a new branch from `new-pr` (for example, `dev.sevenpitch.jap`).
+3. Copy these files into the root of your fork:
    - `packaging/flatpak/dev.sevenpitch.jap.yml` → `dev.sevenpitch.jap.yml`
    - `packaging/flatpak/cargo-sources.json` → `cargo-sources.json`
    - `packaging/flatpak/flathub.json` → `flathub.json`
-4. Abre el PR contra la rama **`new-pr`** de `flathub/flathub` con título `Add dev.sevenpitch.jap`.
-   - En la descripción del PR, incluye la justificación de permisos (los revisores de Flathub la piden siempre):
-     - `--filesystem=xdg-music` y `--filesystem=xdg-documents`: leer bibliotecas de samples y guardar/exportar proyectos de audio del DAW.
-     - `--filesystem=~/.vst3:ro` y `--filesystem=~/.clap:ro`: cargar los plugins de audio VST3/CLAP instalados por el usuario en modo solo lectura.
-     - `--share=network`: colaboración en vivo P2P sobre Iroh QUIC / Loro CRDT.
-5. El bot `@flathubbot` compilará automáticamente el paquete y revisará `flatpak-builder-lint`.
+4. Open a PR against the **`new-pr`** branch of `flathub/flathub` titled `Add dev.sevenpitch.jap`.
+   - In the PR description, include the permission justifications (Flathub reviewers always ask for these):
+     - `--filesystem=xdg-music` and `--filesystem=xdg-documents`: read sample libraries and save/export DAW audio projects.
+     - `--filesystem=~/.vst3:ro` and `--filesystem=~/.clap:ro`: load user-installed VST3/CLAP audio plugins in read-only mode.
+     - `--share=network`: live P2P collaboration over Iroh QUIC / Loro CRDT.
+5. The `@flathubbot` bot will automatically build the package and run `flatpak-builder-lint`.
 
-## 4. Verificar tu dominio (`jap.sevenpitch.dev`) para la insignia Verificado
+## 4. Verify your domain (`jap.sevenpitch.dev`) for the Verified badge
 
-Al aprobarse el PR, entra en https://flathub.org/developer-portal, solicita la verificación de **`dev.sevenpitch.jap`** y publica el token que te entrega Flathub en:
+Once the PR is approved, go to https://flathub.org/developer-portal, request verification for **`dev.sevenpitch.jap`**, and publish the token Flathub provides at:
 
-- `https://jap.sevenpitch.dev/.well-known/org.flathub.VerifiedApps.txt` (solo agregándolo a `landing/.well-known/org.flathub.VerifiedApps.txt` y desplegando a Cloudflare).
+- `https://jap.sevenpitch.dev/.well-known/org.flathub.VerifiedApps.txt` (simply add it to `landing/.well-known/org.flathub.VerifiedApps.txt` and deploy to Cloudflare).

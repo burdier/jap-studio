@@ -1,4 +1,4 @@
-//! Adaptador entre pistas musicales y el esquema CRDT.
+//! Adapter between musical tracks and the CRDT schema.
 use super::ProjectTrack;
 use crate::musical::track::{TrackId, TrackKind, validate_track_layout_with_hilos};
 use loro::ToJson;
@@ -11,24 +11,24 @@ pub(super) fn read_string(map: &loro::LoroMap, key: &str) -> Result<String, Stri
                 .as_str()
                 .map(str::to_owned)
         })
-        .ok_or_else(|| format!("Falta {key} en el proyecto"))
+        .ok_or_else(|| format!("Missing {key} in project"))
 }
 pub(super) fn read_i64(map: &loro::LoroMap, key: &str) -> Result<i64, String> {
     map.get(key)
         .and_then(|v| v.get_deep_value().to_json_value().as_i64())
-        .ok_or_else(|| format!("Falta {key} en el proyecto"))
+        .ok_or_else(|| format!("Missing {key} in project"))
 }
 pub(super) fn read_bool(map: &loro::LoroMap, key: &str) -> Result<bool, String> {
     map.get(key)
         .and_then(|v| v.get_deep_value().to_json_value().as_bool())
-        .ok_or_else(|| format!("Falta {key} en el proyecto"))
+        .ok_or_else(|| format!("Missing {key} in project"))
 }
 pub(super) fn read_optional_id(map: &loro::LoroMap, key: &str) -> Result<Option<u32>, String> {
     match read_i64(map, key)? {
         -1 => Ok(None),
         value => u32::try_from(value)
             .map(Some)
-            .map_err(|_| format!("{key} fuera de rango")),
+            .map_err(|_| format!("{key} out of range")),
     }
 }
 pub(super) fn order_id(order: &loro::LoroMovableList, index: usize) -> Option<TrackId> {
@@ -43,13 +43,13 @@ pub(super) fn validate_tracks(tracks: &[ProjectTrack]) -> Result<(), String> {
         .iter()
         .any(|track| track.hilo.is_some() && track.kind != TrackKind::Group)
     {
-        return Err("Solo un grupo puede ser Hilo".into());
+        return Err("Only a group can be a Thread".into());
     }
     if tracks
         .iter()
         .any(|track| track.kind == TrackKind::Group && track.instrument.is_some())
     {
-        return Err("Los instrumentos del Hilo pertenecen a sus pistas hijas".into());
+        return Err("Thread instruments belong to its child tracks".into());
     }
     for group in tracks.iter().filter(|track| track.hilo.is_some()) {
         let instruments: Vec<_> = tracks
@@ -64,21 +64,21 @@ pub(super) fn validate_tracks(tracks: &[ProjectTrack]) -> Result<(), String> {
                 .len()
                 != instruments.len()
         {
-            return Err("El Hilo necesita dos instrumentos distintos".into());
+            return Err("A Thread requires two distinct instruments".into());
         }
         if group
             .weave_rule
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(instruments.len()))
         {
-            return Err("Tejer: la regla menciona una rama inexistente".into());
+            return Err("Weave: rule references a nonexistent branch".into());
         }
     }
     if tracks
         .iter()
         .any(|track| track.weave_rule.is_some() && track.hilo.is_none())
     {
-        return Err("Una regla Tejer requiere un Hilo activo".into());
+        return Err("A Weave rule requires an active Thread".into());
     }
     validate_track_layout_with_hilos(
         tracks
@@ -102,6 +102,6 @@ pub(super) fn kind_from_code(code: i64) -> Result<TrackKind, String> {
         2 => Ok(TrackKind::Effect),
         3 => Ok(TrackKind::Audio),
         4 => Ok(TrackKind::Group),
-        _ => Err("Tipo de pista inválido".into()),
+        _ => Err("Invalid track type".into()),
     }
 }

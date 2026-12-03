@@ -1,5 +1,5 @@
-//! Exportación headless a Standard MIDI File (`.mid`, Formato 1) usando `midly`.
-//! Sin dependencias de GPUI ni CPAL.
+//! Headless export to Standard MIDI File (`.mid`, Format 1) using `midly`.
+//! No GPUI or CPAL dependencies.
 use super::{
     clip::MidiClip,
     time::{Meter, PPQ},
@@ -12,7 +12,7 @@ use midly::{
 
 struct RawMidiEvent {
     tick: u64,
-    priority: u8, // 0 = NoteOff, 1 = NoteOn (evitar colisiones cuando dos notas se tocan)
+    priority: u8, // 0 = NoteOff, 1 = NoteOn (avoid collisions when two notes touch)
     channel: u8,
     note: u8,
     velocity: u8,
@@ -46,7 +46,7 @@ fn build_smf(
         Timing::Metrical(u15::new(PPQ as u16)),
     ));
 
-    // Pista 0: mapa de tempo y compás
+    // Track 0: tempo and meter map
     let meta_track = vec![
         TrackEvent {
             delta: u28::new(0),
@@ -132,17 +132,17 @@ fn collect_clip_events(clip: &MidiClip, base_tick: u64, out: &mut Vec<RawMidiEve
     }
 }
 
-/// Exporta un único `MidiClip` a bytes SMF `.mid` (comenzando en el tick 0).
+/// Exports a single `MidiClip` to SMF `.mid` bytes (starting at tick 0).
 pub fn export_clip_to_smf(clip: &MidiClip, bpm: f64, meter: Meter) -> Result<Vec<u8>, String> {
     let mut events = Vec::new();
     collect_clip_events(clip, 0, &mut events);
     if events.is_empty() {
-        return Err("El clip MIDI no tiene notas para exportar".into());
+        return Err("MIDI clip has no notes to export".into());
     }
     build_smf(vec![(clip.name.clone(), events)], bpm, meter)
 }
 
-/// Exporta todos los clips MIDI activos del Arrangement en pistas SMF separadas.
+/// Exports all active MIDI clips in the Arrangement into separate SMF tracks.
 pub fn export_arrangement_to_smf(
     tracks: &[Track],
     clips: &[MidiClip],
@@ -171,7 +171,7 @@ pub fn export_arrangement_to_smf(
         })
         .collect();
     if named.is_empty() {
-        return Err("No hay notas MIDI activas en el Arrangement para exportar".into());
+        return Err("No active MIDI notes in the Arrangement to export".into());
     }
     build_smf(named, bpm, meter)
 }
@@ -196,10 +196,10 @@ mod tests {
         pattern
             .add_note(InstrumentId(1), Tick(PPQ), Tick(PPQ / 2), 67, 110)
             .unwrap();
-        let clip = MidiClip::new("Acorde", 0, 0.0, pattern);
+        let clip = MidiClip::new("Chord", 0, 0.0, pattern);
         let bytes = export_clip_to_smf(&clip, 128.0, Meter::default()).unwrap();
 
-        let parsed = Smf::parse(&bytes).expect("el archivo SMF debe ser válido");
+        let parsed = Smf::parse(&bytes).expect("SMF file should be valid");
         assert_eq!(parsed.tracks.len(), 2);
         let mut notes_on = Vec::new();
         for ev in &parsed.tracks[1] {

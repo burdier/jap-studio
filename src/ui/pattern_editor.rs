@@ -1,4 +1,4 @@
-//! Adaptador entre celdas visuales y notas. El patrón conserva ticks, no columnas.
+//! Adapter between visual cells and notes. The pattern stores ticks, not columns.
 mod action;
 mod hydrogen;
 mod hydrogen_xml;
@@ -60,7 +60,7 @@ pub(super) struct PatternEditor {
     pub mpc: MpcState,
     pub roll: roll::DrumRoll,
     sample_task: Option<Task<()>>,
-    /// Picos normalizados por muestra de percusión; `None` mientras decodifica o si falló.
+    /// Normalized peaks per drum sample; `None` while decoding or if decoding failed.
     pub waveforms: std::rc::Rc<
         std::cell::RefCell<
             std::collections::HashMap<String, Option<std::sync::Arc<Vec<[f32; 2]>>>>,
@@ -125,7 +125,7 @@ impl PatternEditor {
             .max(1)
     }
 
-    /// Devuelve `(página_visible, tick_inicio, tick_fin)` para la rejilla paginada sin scroll horizontal.
+    /// Returns `(visible_page, start_tick, end_tick)` for the paginated grid without horizontal scroll.
     pub fn visible_step_window(&self, meter: Meter, play_tick: Option<i64>) -> (usize, i64, i64) {
         let bar = meter.ticks_per_bar().max(1);
         let span = self.pattern().length().0.max(bar);
@@ -313,7 +313,7 @@ impl DawApp {
                     editor.roll.snap = editor.session.active_pattern().grid;
                 }
                 self.status_message =
-                    format!("{message} · {} notas", editor.pattern().notes().len());
+                    format!("{message} · {} notes", editor.pattern().notes().len());
                 if updates_notes
                     && let Err(error) = self
                         .timeline
@@ -388,7 +388,7 @@ impl DawApp {
         true
     }
 
-    /// Posición del patrón activo leída del motor. Canción usa su ocurrencia vigente.
+    /// Active pattern position read from the engine. Song mode uses its active occurrence.
     pub(in crate::ui) fn drum_pattern_playhead(&self) -> Option<f64> {
         let length = self
             .pattern_loop_beats
@@ -428,7 +428,7 @@ impl DawApp {
     pub(in crate::ui) fn save_drum_kit_dialog(&mut self, cx: &mut gpui::Context<Self>) {
         let kit = self.pattern_editor.session.kit.clone();
         if kit.pieces.is_empty() {
-            self.status_message = "Añade al menos una muestra antes de guardar un kit".into();
+            self.status_message = "Add at least one sample before saving a kit".into();
             return;
         }
         let dir = Self::drum_kits_dir();
@@ -437,7 +437,7 @@ impl DawApp {
             kit.pieces
                 .first()
                 .map(|p| p.name.as_str())
-                .unwrap_or("mi-kit")
+                .unwrap_or("my-kit")
                 .chars()
                 .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
                     c
@@ -463,19 +463,19 @@ impl DawApp {
                                     .map(|s| s.to_string_lossy().into_owned())
                                     .unwrap_or_else(|| path.display().to_string());
                                 this.status_message = format!(
-                                    "Kit «{name}» guardado ({} piezas) → {}",
+                                    "Kit \"{name}\" saved ({} pieces) → {}",
                                     kit.pieces.len(),
                                     path.display()
                                 );
                             }
                             Err(e) => {
-                                this.status_message = format!("Guardar kit: {e}");
+                                this.status_message = format!("Save kit: {e}");
                             }
                         }
                     }
                     Ok(Ok(None)) => {}
                     _ => {
-                        this.status_message = "No se pudo abrir el diálogo para guardar kit".into();
+                        this.status_message = "Could not open the save kit dialog".into();
                     }
                 }
                 cx.notify();
@@ -489,7 +489,7 @@ impl DawApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Cargar kit (.haykit)".into()),
+            prompt: Some("Load kit (.haykit)".into()),
         });
         cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -502,7 +502,7 @@ impl DawApp {
                     }
                     Ok(Ok(None)) => {}
                     _ => {
-                        this.status_message = "No se pudo abrir el selector de kits".into();
+                        this.status_message = "Could not open the kit picker".into();
                     }
                 }
                 cx.notify();
@@ -514,7 +514,7 @@ impl DawApp {
     pub(in crate::ui) fn load_drum_kit_from_path(&mut self, path: &std::path::Path) {
         match elevate::project::load_kit_preset(path) {
             Ok(mut loaded) => {
-                // Conserva la identidad del kit de la sesión para no romper clips vinculados.
+                // Preserves the session kit's identity so linked clips don't break.
                 loaded.id = self.pattern_editor.session.kit.id;
                 let valid_ids: std::collections::HashSet<_> =
                     loaded.pieces.iter().map(|p| p.id).collect();
@@ -551,10 +551,10 @@ impl DawApp {
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.display().to_string());
-                self.status_message = format!("Kit «{name}» cargado ({piece_count} piezas)");
+                self.status_message = format!("Kit \"{name}\" loaded ({piece_count} pieces)");
             }
             Err(error) => {
-                self.status_message = format!("Cargar kit: {error}");
+                self.status_message = format!("Load kit: {error}");
             }
         }
     }

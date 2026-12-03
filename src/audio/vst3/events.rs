@@ -1,4 +1,4 @@
-//! Lista COM de eventos, preasignada y usada exclusivamente por process().
+//! Pre-allocated COM event list, used exclusively by process().
 #![allow(non_snake_case)]
 use std::cell::UnsafeCell;
 use vst3::{
@@ -17,8 +17,8 @@ impl Events {
         }
     }
     pub fn retain_note_offs(&self) {
-        // Panic puede repetirse antes de process: conservar los Off ya en cola
-        // evita perder la liberación al borrar un On posterior.
+        // Panic may be called repeatedly before process: keeping queued NoteOffs
+        // prevents losing note releases when clearing a later NoteOn.
         unsafe {
             (&mut *self.0.get()).retain(|event| event.r#type == 1);
         }

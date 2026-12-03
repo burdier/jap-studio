@@ -1,4 +1,4 @@
-//! Cuadros de la progresión: edición y audición por clic, sin programar notas desde GPUI.
+//! Progression slots: editing and click-to-audition without scheduling notes from GPUI.
 use crate::ui::{
     DawApp,
     piano_roll::{RollAction, chord::ChordPadState, chord_sequence::ChordUnit},
@@ -12,8 +12,8 @@ impl DawApp {
         let scale_root = self.piano_roll.scale_root;
         let minor = self.piano_roll.scale_minor;
         let unit_label = match sequence.unit {
-            ChordUnit::Bar => "compás",
-            ChordUnit::Beat => "tiempo",
+            ChordUnit::Bar => "bar",
+            ChordUnit::Beat => "beat",
         };
         div()
             .w_full()
@@ -41,7 +41,7 @@ impl DawApp {
                             .min_w_0()
                             .text_size(px(10.))
                             .text_color(rgb(ds.accent))
-                            .child(format!("Secuencia · 1/{unit_label}")),
+                            .child(format!("Sequence · 1/{unit_label}")),
                     )
                     .child(
                         div()
@@ -49,13 +49,13 @@ impl DawApp {
                             .flex()
                             .gap_1()
                             .child(self.roll_button(
-                                "Compás",
+                                "Bar",
                                 sequence.unit == ChordUnit::Bar,
                                 RollAction::ChordSequenceUnit(ChordUnit::Bar),
                                 cx,
                             ))
                             .child(self.roll_button(
-                                "Tiempo",
+                                "Beat",
                                 sequence.unit == ChordUnit::Beat,
                                 RollAction::ChordSequenceUnit(ChordUnit::Beat),
                                 cx,
@@ -109,14 +109,14 @@ impl DawApp {
                                 cx,
                             ))
                             .child(self.roll_button(
-                                "+ Cuadro",
+                                "+ Slot",
                                 false,
                                 RollAction::ChordSequenceResize(1),
                                 cx,
                             )),
                     )
                     .child(self.roll_button(
-                        "Insertar secuencia",
+                        "Insert sequence",
                         true,
                         RollAction::ChordSequenceInsert,
                         cx,
@@ -127,7 +127,7 @@ impl DawApp {
                     .w_full()
                     .text_size(px(8.5))
                     .text_color(rgb(ds.muted))
-                    .child("Pulsa para escuchar · ▲/▼ invierten · ↺ reemplaza · × silencio"),
+                    .child("Click to audition · ▲/▼ invert · ↺ replace · × rest"),
             )
     }
 
@@ -142,7 +142,7 @@ impl DawApp {
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let name = slot.map_or_else(
-            || "+ Acorde".to_string(),
+            || "+ Chord".to_string(),
             |pad| ChordPadState::degree_chord_name(scale_root, minor, pad.degree, pad.color),
         );
         let inv = slot.map_or(String::new(), |pad| format!("Inv {:+}", pad.inversion));

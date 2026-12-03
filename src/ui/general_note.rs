@@ -1,4 +1,4 @@
-//! Apunte general único, editable desde la acción `note.edit`.
+//! Single general note, editable via the `note.edit` action.
 use gpui::{
     AppContext, Context, Entity, FocusHandle, Focusable, Window, WindowId,
     component::input::TextareaState,
@@ -19,7 +19,7 @@ fn path() -> io::Result<PathBuf> {
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                "No se encontró la carpeta de datos del usuario",
+                "Could not find the user data directory",
             )
         })
 }
@@ -36,7 +36,7 @@ fn save(note: &str) -> io::Result<()> {
     let path = path()?;
     let parent = path
         .parent()
-        .ok_or_else(|| io::Error::other("Ruta del apunte inválida"))?;
+        .ok_or_else(|| io::Error::other("Invalid note path"))?;
     fs::create_dir_all(parent)?;
     fs::write(path, note)
 }
@@ -46,7 +46,7 @@ impl super::DawApp {
         let initial = match read() {
             Ok(note) => note,
             Err(error) => {
-                self.status_message = format!("No se pudo abrir el apunte: {error}");
+                self.status_message = format!("Could not open note: {error}");
                 return;
             }
         };
@@ -87,11 +87,11 @@ impl super::DawApp {
         match save(&content) {
             Ok(()) => {
                 self.close_general_note(window, cx);
-                self.status_message = "Apunte guardado".into();
+                self.status_message = "Note saved".into();
             }
             Err(error) => {
                 if let Some(note) = self.general_note.as_mut() {
-                    note.error = Some(format!("No se pudo guardar el apunte: {error}"));
+                    note.error = Some(format!("Could not save note: {error}"));
                 }
             }
         }

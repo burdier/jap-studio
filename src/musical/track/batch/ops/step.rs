@@ -1,4 +1,4 @@
-//! Una edición sobre un candidato privado; estructura y recursos se validan por paso.
+//! Single edit on a private candidate; structure and resources are validated per step.
 use super::super::{
     TrackBatchEdit, TrackBatchError,
     validation::{error, index, name, new_handle, reference, validate_fx, validate_instruments},
@@ -28,7 +28,7 @@ pub(super) fn apply_edit(
             name(label)?;
             *created += 1;
             if *created > MAX_NEW_TRACKS {
-                return Err(error("limite", "Máximo 64 pistas nuevas por lote"));
+                return Err(error("limite", "Maximum 64 new tracks per batch"));
             }
             let parent = parent
                 .as_ref()
@@ -37,7 +37,7 @@ pub(super) fn apply_edit(
             if let Some(id) = parent {
                 let row = index(&candidate.entries, id)?;
                 if candidate.entries[row].track.kind != TrackKind::Group {
-                    return Err(error("estructura_invalida", "El padre no es un grupo"));
+                    return Err(error("estructura_invalida", "Parent is not a group"));
                 }
             }
             let position = if let Some(after) = after {
@@ -46,7 +46,7 @@ pub(super) fn apply_edit(
                 if candidate.entries[row].track.parent != parent {
                     return Err(error(
                         "estructura_invalida",
-                        "La posición y el grupo no coinciden",
+                        "Position and group do not match",
                     ));
                 }
                 let mut position = row + 1;
@@ -90,7 +90,7 @@ pub(super) fn apply_edit(
             name(label)?;
             *created += 1;
             if *created > MAX_NEW_TRACKS {
-                return Err(error("limite", "Máximo 64 pistas nuevas por lote"));
+                return Err(error("limite", "Maximum 64 new tracks per batch"));
             }
             let selected = members
                 .iter()
@@ -105,7 +105,7 @@ pub(super) fn apply_edit(
             {
                 return Err(error(
                     "operacion_invalida",
-                    "El grupo necesita dos miembros distintos",
+                    "Group requires two distinct members",
                 ));
             }
             for id in &selected {
@@ -116,7 +116,7 @@ pub(super) fn apply_edit(
                 {
                     return Err(error(
                         "estructura_invalida",
-                        "Solo se agrupan pistas raíz que aceptan clips",
+                        "Only root tracks that accept clips can be grouped",
                     ));
                 }
             }
@@ -136,7 +136,7 @@ pub(super) fn apply_edit(
                 .iter()
                 .find(|track| track.kind == TrackKind::Group && !before.contains_key(&track.id))
                 .map(|track| track.id)
-                .ok_or_else(|| error("estructura_invalida", "No se creó el grupo"))?;
+                .ok_or_else(|| error("estructura_invalida", "Group was not created"))?;
             tracks.iter_mut().find(|track| track.id == id).unwrap().name = label.clone().into();
             candidate.entries = tracks
                 .into_iter()
@@ -156,7 +156,7 @@ pub(super) fn apply_edit(
             if candidate.entries[row].track.kind != TrackKind::Group {
                 return Err(error(
                     "estructura_invalida",
-                    "Hilo requiere una pista grupo",
+                    "Thread requires a group track",
                 ));
             }
             if let Some(mode) = mode {
@@ -186,7 +186,7 @@ pub(super) fn apply_edit(
             {
                 return Err(error(
                     "estructura_invalida",
-                    "Mueve pistas distintas dentro del mismo grupo o nivel",
+                    "Move distinct tracks within the same group or level",
                 ));
             }
             let before: BTreeMap<_, _> = candidate
@@ -230,7 +230,7 @@ pub(super) fn apply_edit(
             if !(0..=100).contains(value) {
                 return Err(error(
                     "operacion_invalida",
-                    "Nivel y panorama deben estar entre 0 y 100",
+                    "Level and pan must be between 0 and 100",
                 ));
             }
             let id = reference(track, &handles)?;

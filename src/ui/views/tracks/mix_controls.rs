@@ -1,4 +1,4 @@
-//! Controles compactos de mezcla, conectados al fader y paneo de la pista.
+//! Compact mix controls, bound to the track fader and pan.
 use super::{DawApp, TRACK_UNITY_LEVEL, TcpControlStyle};
 use crate::ui::{
     DesignSystem,
@@ -71,7 +71,7 @@ impl DawApp {
         let Some(drag) = self.track_control_drag.take() else {
             return false;
         };
-        // El toque sin arrastre conserva el incremento de las perillas del perfil.
+        // A click without dragging preserves the profile's knob step increment.
         if drag.span.is_none() && !drag.moved {
             let step = if drag.pan { 5 } else { 4 };
             self.set_track_mix_value(drag.track, drag.pan, drag.original + step);

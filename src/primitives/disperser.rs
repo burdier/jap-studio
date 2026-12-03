@@ -1,6 +1,6 @@
-//! Hay Disperser: cascada de hasta 32 filtros all-pass de 2º orden para rotación de fase,
-//! bajos elásticos, kicks láser y transientes modernos. Cero asignaciones RT, sin subnormales,
-//! invariante a partición de bloque.
+//! Hay Disperser: cascade of up to 32 2nd-order all-pass filters for phase rotation,
+//! elastic basses, laser kicks, and modern transients. Zero RT allocations, denormal-free,
+//! block-size invariant.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -18,7 +18,7 @@ const PARAMETERS: [ParameterSpec; 5] = [
     ParameterSpec {
         id: FREQ,
         key: "freq",
-        name: "Frecuencia",
+        name: "Frequency",
         unit: "Hz",
         min: 20.0,
         max: 12_000.0,
@@ -27,7 +27,7 @@ const PARAMETERS: [ParameterSpec; 5] = [
     ParameterSpec {
         id: AMOUNT,
         key: "amount",
-        name: "Etapas",
+        name: "Stages",
         unit: "x",
         min: 1.0,
         max: MAX_STAGES as f32,
@@ -107,7 +107,7 @@ fn allpass2_coeffs(freq_hz: f32, q: f32, sr: f32) -> (f64, f64, f64, f64, f64) {
     (b0, b1, b2, a1, a2)
 }
 
-/// Curva visual normalizada de retardo de grupo (0..1) a frecuencia `hz` para UI.
+/// Normalized visual group-delay curve (0..1) at frequency `hz` for UI display.
 pub fn group_delay_profile(hz: f32, center_hz: f32, amount: f32, pinch_pct: f32) -> f32 {
     let q = 0.5 + (pinch_pct / 100.0).clamp(0.0, 1.0) * 5.0;
     let ratio = (hz / center_hz.max(20.0)).max(1e-3);
@@ -126,7 +126,7 @@ pub struct Disperser {
     mix_pct: f32,
     bypassed: bool,
 
-    // Estado DSP (cero asignaciones RT)
+    // DSP state (zero RT allocations)
     smooth_freq: f32,
     smooth_pinch: f32,
     smooth_wet: f32,
@@ -268,7 +268,7 @@ mod tests {
         d.set_parameter(PINCH, 70.0).unwrap();
         d.reset();
 
-        // 1. All-pass preserva energía de una senoidal estacionaria tras superar el retardo de grupo (~240 ms).
+        // 1. All-pass preserves steady-state sine energy after exceeding group delay (~240 ms).
         let mut sine: Vec<StereoFrame> = (0..24_000)
             .map(|i| {
                 let s = 0.5 * (std::f32::consts::TAU * 250.0 * i as f32 / 48_000.0).sin();
@@ -280,10 +280,10 @@ mod tests {
         let expected_rms = 0.5 / std::f32::consts::SQRT_2;
         assert!(
             (rms - expected_rms).abs() < 0.015,
-            "All-pass debe preservar magnitud: rms={rms}, expected={expected_rms}"
+            "All-pass must preserve magnitude: rms={rms}, expected={expected_rms}"
         );
 
-        // 2. Un impulso unitario se dispersa en cola temporal (pico < 1.0, energía conservada).
+        // 2. A unit impulse smears into a time tail (peak < 1.0, energy conserved).
         d.reset();
         let mut imp = vec![[0.0_f32; 2]; 24_000];
         imp[0] = [1.0, 1.0];
@@ -291,14 +291,14 @@ mod tests {
         let peak = imp.iter().map(|f| f[0].abs()).fold(0.0_f32, f32::max);
         let tail_energy: f32 = imp[1..].iter().map(|f| f[0] * f[0]).sum();
         let energy: f32 = imp.iter().map(|f| f[0] * f[0]).sum();
-        assert!(peak < 0.90, "El impulso debió dispersarse: peak={peak}");
+        assert!(peak < 0.90, "Impulse should disperse: peak={peak}");
         assert!(
             tail_energy > 0.25,
-            "La energía alrededor de fc debió dispersarse en la cola: tail_energy={tail_energy}"
+            "Energy around fc should disperse into the tail: tail_energy={tail_energy}"
         );
         assert!(
             (energy - 1.0).abs() < 0.03,
-            "Energía all-pass debe conservarse: energy={energy}"
+            "All-pass energy must be conserved: energy={energy}"
         );
     }
 }

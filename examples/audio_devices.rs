@@ -1,4 +1,4 @@
-//! Inventario real del DAW. --connect-silent abre brevemente una salida sin señal.
+//! Real DAW device inventory. --connect-silent briefly opens a silent output.
 #[cfg(feature = "ui")]
 #[allow(dead_code)]
 #[path = "../src/audio/device.rs"]
@@ -25,11 +25,7 @@ fn main() {
     match device::scan(&config) {
         Ok(inventory) => {
             let inventory: device::DeviceInventory = inventory;
-            println!(
-                "{} · {} dispositivos",
-                inventory.host,
-                inventory.devices.len()
-            );
+            println!("{} · {} devices", inventory.host, inventory.devices.len());
             for d in inventory.devices.iter().filter(|d| {
                 d.name.to_lowercase().contains(&filter) || d.id.to_lowercase().contains(&filter)
             }) {
@@ -42,7 +38,7 @@ fn main() {
                     d.rates(false)
                 );
                 for n in d.output_pairs() {
-                    println!("  {} · canal local {}", d.output_label(n), n + 1);
+                    println!("  {} · local channel {}", d.output_label(n), n + 1);
                 }
             }
         }
@@ -54,7 +50,7 @@ fn main() {
 }
 #[cfg(not(feature = "ui"))]
 fn main() {
-    eprintln!("Requiere la feature ui (CPAL)");
+    eprintln!("Requires the ui feature (CPAL)");
 }
 
 #[cfg(feature = "ui")]
@@ -71,13 +67,13 @@ fn connect_silent(mut config: device::AudioConfig, filter: &str) -> Result<(), S
         .filter(|d| d.supports(false) && d.name.to_lowercase().contains(filter))
         .collect();
     let [selected] = matches.as_slice() else {
-        return Err("Indica un nombre de salida único".into());
+        return Err("Specify a unique output name".into());
     };
     config.output = Some(selected.id.clone());
     let device = config.device(false)?;
     let setup = output::choose_output_config(&device, &config)?;
     if setup.format != cpal::SampleFormat::F32 {
-        return Err("La conexión silenciosa requiere F32".into());
+        return Err("Silent connection requires F32".into());
     }
     let samples = Arc::new(AtomicU64::new(0));
     let failed = Arc::new(AtomicBool::new(false));
@@ -99,20 +95,20 @@ fn connect_silent(mut config: device::AudioConfig, filter: &str) -> Result<(), S
         )
         .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
-    println!("Conexión sin señal: {}", selected.name);
+    println!("Silent connection: {}", selected.name);
     std::thread::sleep(std::time::Duration::from_secs(8));
-    // Capturar el resultado mientras el stream sigue vivo: el backend puede emitir
-    // DeviceDisconnected al desmontar su propio core durante Drop.
+    // Capture the result while the stream is still alive: the backend may emit
+    // DeviceDisconnected when tearing down its own core during Drop.
     let count = samples.load(Ordering::Relaxed);
     let runtime_error = error_rx.try_recv().ok();
     let runtime_failed = failed.load(Ordering::Relaxed);
     drop(stream);
     if let Some(error) = runtime_error {
-        return Err(format!("Stream: {error} · {count} muestras"));
+        return Err(format!("Stream: {error} · {count} samples"));
     }
     if runtime_failed || count == 0 {
-        return Err("El stream no procesó bloques o informó un error".into());
+        return Err("Stream did not process any blocks or reported an error".into());
     }
-    println!("Conexión cerrada · {count} muestras de silencio procesadas · sin errores");
+    println!("Connection closed · {count} silent samples processed · no errors");
     Ok(())
 }

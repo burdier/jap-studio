@@ -1,4 +1,4 @@
-//! Vista ampliada: presenta la misma entidad/editor y conserva el layout subyacente.
+//! Expanded view: presents the same entity/editor while preserving the underlying layout.
 use crate::ui::{
     CenterView, DawApp,
     components::{
@@ -26,7 +26,7 @@ impl DawApp {
                 self.ds.muted
             }))
             .child(if expanded {
-                "⤡ Restaurar (F11 / Esc)"
+                "⤡ Restore (F11 / Esc)"
             } else {
                 "⤢ F11"
             })
@@ -91,7 +91,7 @@ impl DawApp {
                                     div()
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(self.ds.text))
-                                        .child(format!("PANEL AMPLIADO · {panel_name}")),
+                                        .child(format!("EXPANDED PANEL · {panel_name}")),
                                 ),
                         )
                         .child(
@@ -105,7 +105,7 @@ impl DawApp {
                                         &self.ds,
                                         "expanded-restore-close",
                                         "×",
-                                        "Restaurar distribución (Esc)",
+                                        "Restore layout (Esc)",
                                         false,
                                         self.ds.danger,
                                     )

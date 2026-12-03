@@ -80,7 +80,7 @@ fn subdivide_preserves_coverage_off_grid_tails_mute_and_selection() {
         (8.0, 0.5, Some(2.0))
     );
 
-    // Más eventos del mismo gesto no producen cortes ni IDs adicionales.
+    // Additional events from the same gesture produce no extra cuts or IDs.
     let repeated = edit_midi(
         MidiTool::Subdivide.source(),
         &clip.pattern,
@@ -195,7 +195,7 @@ fn lua_budget_errors_and_missing_fields_cannot_bypass_validation() {
         .is_err()
     );
     assert!(edit_midi(&" ".repeat(256 * 1024 + 1), &pattern, &[], options(16)).is_err());
-    // Los resultados se leen en crudo: un __index no puede fabricar una nota válida.
+    // Results are read raw: an __index cannot fabricate a valid note.
     assert!(
         edit_midi(
             "notes[1].pitch=nil; setmetatable(notes[1], {__index=function() return 60 end})",

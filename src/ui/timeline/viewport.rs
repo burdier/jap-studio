@@ -1,4 +1,4 @@
-//! Transformación exclusivamente visual beat ↔ píxel. No gobierna el transporte.
+//! Purely visual beat ↔ pixel transform. Does not drive the transport.
 use crate::ui::time_grid::TimeGrid;
 
 pub(super) const MAX_SCALE: f64 = 32_768.0;

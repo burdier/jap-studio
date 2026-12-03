@@ -1,4 +1,4 @@
-//! Pointer conserva selección/arrastre; el doble clic crea o borra una sola nota.
+//! Pointer keeps selection/dragging; double-click creates or deletes a single note.
 use super::RollTool;
 use crate::ui::DawApp;
 use elevate::musical::time::Tick;
@@ -39,7 +39,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let step = self.piano_roll.resolution.ticks().0;
@@ -59,13 +59,13 @@ impl DawApp {
                 self.piano_roll.cursor = Tick(start);
                 self.piano_roll.selected = Some(id);
                 self.piano_roll.selected_notes = vec![id];
-                self.piano_roll.hint = "Nota insertada".into();
+                self.piano_roll.hint = "Note inserted".into();
             }
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
         if self.piano_roll.paint_stroke.is_none() {
-            self.commit_history_now("Añadir nota");
+            self.commit_history_now("Add note");
         }
         if self.player.is_none() {
             self.audition_roll_pitch(pitch);

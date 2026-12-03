@@ -1,4 +1,4 @@
-//! Puente pequeño entre el explorador autónomo y las acciones del Arrangement.
+//! Thin bridge between the standalone explorer and Arrangement actions.
 use super::{
     CenterView, DawApp, DesignSystem,
     components::tree::TreeStyle as ExplorerStyle,
@@ -64,7 +64,7 @@ impl ExplorerDock {
                         this.load_sample_with_root(path.clone(), Some((*root, *cents)), cx);
                     } else {
                         this.status_message =
-                            "Selecciona una pista con Hay Sampler para cargar la raíz".into();
+                            "Select a track with Hay Sampler to load the root".into();
                     }
                 }
                 ExplorerEvent::AddToHilo(path, root, cents) => {
@@ -196,7 +196,7 @@ impl DawApp {
         }
     }
 
-    /// Operación compartida: doble clic, :file.import y acciones asignables a iconos.
+    /// Shared operation: double-click, :file.import, and toolbar icon actions.
     pub(super) fn request_file_import(&mut self, source: ImportSource) {
         let track = self
             .tracks
@@ -219,7 +219,7 @@ impl DawApp {
             ImportSource::ExplorerSelection => self.explorer.view.read(cx).selected_file(),
         };
         let Some(path) = path else {
-            self.status_message = "Selecciona un archivo MIDI o audio en el explorador".into();
+            self.status_message = "Select a MIDI or audio file in the explorer".into();
             return;
         };
         let kind = EntryKind::for_file(&path);
@@ -229,7 +229,7 @@ impl DawApp {
         }
         if !kind.importable() {
             self.status_message =
-                "Formato no compatible: usa MIDI, WAV, FLAC, MP3, Ogg, AAC o M4A".into();
+                "Unsupported format: use MIDI, WAV, FLAC, MP3, Ogg, AAC, or M4A".into();
             return;
         }
         if let Some(track) = self
@@ -239,8 +239,7 @@ impl DawApp {
         {
             self.import_audio(path, track, request.beat, cx);
         } else {
-            self.status_message =
-                "Selecciona una pista de audio/MIDI para insertar el archivo".into();
+            self.status_message = "Select an audio/MIDI track to insert the file".into();
         }
     }
 }

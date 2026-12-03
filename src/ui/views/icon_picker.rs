@@ -1,5 +1,5 @@
-//! Selector visual de Iconos SVG (`assets/icons/toolbar/`) y acciones vinculables
-//! estilo REAPER para las áreas libres del Transporte y del Piano Roll.
+//! Visual SVG icon picker (`assets/icons/toolbar/`) and REAPER-style bindable actions
+//! for the free toolbar areas in the Transport and Piano Roll.
 use crate::ui::{
     DawApp,
     components::{
@@ -55,7 +55,7 @@ impl DawApp {
                                 .font_weight(gpui::FontWeight::BOLD)
                                 .text_color(rgb(ds.accent))
                                 .child(format!(
-                                    "BIBLIOTECA DE ICONOS SVG ({total_icons} ICONOS) · VINCULAR A ACCIÓN"
+                                    "SVG ICON LIBRARY ({total_icons} ICONS) · BIND TO ACTION"
                                 )),
                         )
                         .child(
@@ -64,14 +64,14 @@ impl DawApp {
                                 .items_center()
                                 .gap_2()
                                 .child(
-                                    chip_option(ds, "↻ Recargar SVGs", false, ds.cyan)
+                                    chip_option(ds, "↻ Reload SVGs", false, ds.cyan)
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _, _, cx| {
                                                 let count =
                                                     this.toolbar_icons.reload_custom_icons();
                                                 this.status_message = format!(
-                                                    "Catálogo de iconos recargado ({} iconos en total)",
+                                                    "Icon catalog reloaded ({} icons total)",
                                                     count + 8
                                                 );
                                                 cx.stop_propagation();
@@ -80,7 +80,7 @@ impl DawApp {
                                         ),
                                 )
                                 .child(
-                                    chip_option(ds, "Cerrar · Esc", false, ds.muted).on_mouse_down(
+                                    chip_option(ds, "Close · Esc", false, ds.muted).on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
                                             this.toolbar_icons.picker_open = false;
@@ -104,7 +104,7 @@ impl DawApp {
                                 .child(
                                     chip_option(
                                         ds,
-                                        "Barra de Transporte (Acciones Globales)",
+                                        "Transport Bar (Global Actions)",
                                         scope == ToolbarScope::Transport,
                                         ds.orange,
                                     )
@@ -120,7 +120,7 @@ impl DawApp {
                                 .child(
                                     chip_option(
                                         ds,
-                                        "Barra del Piano Roll (Acciones Piano Roll)",
+                                        "Piano Roll Bar (Piano Roll Actions)",
                                         scope == ToolbarScope::PianoRoll,
                                         ds.cyan,
                                     )
@@ -147,7 +147,7 @@ impl DawApp {
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(format!("2. Acción · {} resultados", actions.len()))
+                        .child(format!("2. Action · {} results", actions.len()))
                         .child(self.render_icon_search(true, cx)),
                 )
                 .child(
@@ -158,7 +158,7 @@ impl DawApp {
                         .overflow_y_scroll()
                         .when(actions.is_empty(), |el| el.child(
                             div().text_xs().text_color(rgb(ds.muted))
-                                .child("No hay acciones con ese filtro.")
+                                .child("No actions match that filter.")
                         ))
                         .child(div().flex().flex_wrap().gap_1()
                             .children(actions.into_iter().map(|act| {
@@ -186,15 +186,15 @@ impl DawApp {
                                 .child(div().truncate().text_color(rgb(ds.text)).child(format!(
                                     "{} → {}",
                                     self.toolbar_icons.icons.get(self.toolbar_icons.selected_icon)
-                                        .map_or("Elige un icono", |icon| icon.label.as_str()),
+                                        .map_or("Choose an icon", |icon| icon.label.as_str()),
                                     selected_action.label()
                                 )))
-                                .child("Tab cambia de búsqueda · Enter asigna · Clic derecho quita el icono"),
+                                .child("Tab switches search · Enter assigns · Right-click removes icon"),
                         )
                         .child(
                             pill_button(
                                 ds,
-                                "＋ Asignar Icono a la Barra",
+                                "＋ Assign Icon to Bar",
                                 true,
                                 ds.success,
                             )

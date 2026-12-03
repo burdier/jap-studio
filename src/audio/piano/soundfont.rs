@@ -1,5 +1,5 @@
-//! Descubrimiento, lectura de créditos y caché de bancos SoundFont (.sf2).
-//! Sin dispositivos ni widgets: `audio/piano` lo usa para abrir el sintetizador.
+//! Discovery, credit reading, and caching for SoundFont (.sf2) banks.
+//! No devices or widgets: `audio/piano` uses it to open the synthesizer.
 use rustysynth::SoundFont;
 use std::{
     fs::{self, File},
@@ -8,7 +8,7 @@ use std::{
 };
 
 const DEFAULT_SOUNDFONT: &str = "UprightPianoKW-20220221.sf2";
-// Una entrada débil: los bancos visitados no quedan retenidos en memoria.
+// Single weak entry: visited banks are not retained in memory.
 static CACHE: OnceLock<Mutex<Option<(PathBuf, Weak<SoundFont>)>>> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,10 +35,10 @@ pub(crate) fn load_path(path: &Path) -> Result<Arc<SoundFont>, String> {
         return Ok(sound_font);
     }
     let mut file = File::open(path)
-        .map_err(|error| format!("No se pudo abrir el SoundFont {}: {error}", path.display()))?;
+        .map_err(|error| format!("Could not open SoundFont {}: {error}", path.display()))?;
     let sound_font = Arc::new(
         SoundFont::new(&mut file)
-            .map_err(|error| format!("SoundFont inválido ({}): {error}", path.display()))?,
+            .map_err(|error| format!("Invalid SoundFont ({}): {error}", path.display()))?,
     );
     if let Ok(mut guard) = cache.lock() {
         *guard = Some((path.to_path_buf(), Arc::downgrade(&sound_font)));
@@ -64,8 +64,8 @@ pub(crate) fn presets_of(sound_font: &SoundFont) -> Vec<PresetEntry> {
     presets
 }
 
-/// Descubre todos los bancos `.sf2` en `assets/soundfonts` y `assets/soundfonts/freepats`,
-/// colocando el piano vertical por defecto en primer lugar.
+/// Discovers all `.sf2` banks in `assets/soundfonts` and `assets/soundfonts/freepats`,
+/// placing the default upright piano first.
 pub(crate) fn discover() -> Vec<SoundFontBank> {
     let mut files = Vec::new();
     if let Some(custom) = std::env::var_os("HAY_SOUNDFONT") {
@@ -104,9 +104,9 @@ pub(crate) fn discover() -> Vec<SoundFontBank> {
     banks
 }
 
-/// Resuelve una ruta de SoundFont guardada en un proyecto o recibida por P2P.
-/// Si la ruta original proviene de otra máquina (o entre binario local y Flatpak),
-/// busca el mismo archivo por nombre entre los bancos descubiertos localmente.
+/// Resolves a SoundFont path saved in a project or received over P2P.
+/// If the original path comes from another machine (or between a local binary and Flatpak),
+/// looks up the same file by name among locally discovered banks.
 pub(crate) fn resolve_path(raw: &str) -> Option<PathBuf> {
     if raw.is_empty() {
         return discover().into_iter().next().map(|b| b.path);
@@ -174,9 +174,9 @@ fn read_bank_metadata(path: PathBuf) -> SoundFontBank {
             .unwrap_or_default(),
     ];
     let engine_label = if super::fluidsynth::is_available() {
-        "motor FluidSynth (C)"
+        "FluidSynth engine (C)"
     } else {
-        "motor RustySynth"
+        "RustySynth engine"
     };
     for readme in readme_candidates {
         if let Ok(text) = fs::read_to_string(&readme)
@@ -192,7 +192,7 @@ fn read_bank_metadata(path: PathBuf) -> SoundFontBank {
     SoundFontBank {
         path,
         name: stem,
-        credits: format!("Banco SoundFont (FreePats) · {engine_label}"),
+        credits: format!("SoundFont bank (FreePats) · {engine_label}"),
     }
 }
 
@@ -226,7 +226,7 @@ fn parse_readme(text: &str, engine_label: &str) -> Option<(String, String)> {
     let license = if text.contains("CC0") {
         "CC0"
     } else if text.contains("General Public License") {
-        "GPLv3+ con excepción FreePats"
+        "GPLv3+ with FreePats exception"
     } else if text.contains("Attribution") {
         "CC-BY"
     } else {

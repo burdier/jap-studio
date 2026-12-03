@@ -1,14 +1,14 @@
-//! Teclado MIDI clicable con barra de octavas (C3, C4…). Emite la nota pulsada;
-//! quien lo usa decide qué hacer con ella (piano, sampler, entrada de pasos…).
+//! Clickable MIDI keyboard with an octave bar (C3, C4…). Emits the pressed note;
+//! callers decide how to handle it (piano, sampler, step input…).
 use crate::ui::DesignSystem;
 use elevate::musical::{keyboard::KeyboardLayout, pitch::note_name};
 use gpui::{App, IntoElement, MouseButton, Window, div, prelude::*, px, relative, rgb};
 use std::rc::Rc;
 
-/// Callback de pulsación: recibe la nota MIDI.
+/// Press callback: receives the MIDI note.
 pub(in crate::ui) type NotePress = Rc<dyn Fn(&u8, &mut Window, &mut App)>;
 
-/// Dibuja el teclado y, debajo, la barra de octavas. `held` solo se consulta al construir.
+/// Draws the keyboard and the octave bar beneath it. `held` is queried only during construction.
 pub(in crate::ui) fn midi_keyboard(
     layout: &KeyboardLayout,
     ds: &DesignSystem,

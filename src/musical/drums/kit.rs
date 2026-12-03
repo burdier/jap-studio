@@ -1,13 +1,13 @@
-//! Piezas y capas del kit. Las rutas aún no representan muestras decodificadas.
+//! Kit pieces and layers. Paths do not yet represent decoded samples.
 use crate::{
     devices::sampler::{ATTACK, END, ROOT, START, SamplerParams},
     musical::{model::InstrumentId, track::TrackMix},
 };
 use std::{collections::HashSet, path::Path};
 
-// El motor reserva un conjunto acotado de voces y controles por kit.
+// The engine reserves a bounded set of voices and controls per kit.
 pub const MAX_DRUM_PIECES: usize = 64;
-// Los proyectos anteriores usaban 1–4 para las voces sintetizadas.
+// Older projects used 1–4 for synthesized voices.
 pub const LAST_LEGACY_DRUM_ID: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -28,9 +28,9 @@ pub struct DrumPiece {
     pub sampler: SamplerParams,
     pub choke_group: Option<u16>,
     pub mix: DrumMix,
-    /// Desfase de tiempo relativo a la rejilla en ticks (`-120..=120`, ±1 semicorchea).
+    /// Timing offset relative to the grid in ticks (`-120..=120`, ±1 sixteenth note).
     pub timing_offset: i16,
-    /// Modo de desfase temporal: fijo, alterno en cada nota (groove/swing) o aleatorio.
+    /// Timing offset mode: fixed, alternating per note (groove/swing), or random.
     pub timing_mode: OffsetMode,
 }
 
@@ -41,8 +41,8 @@ impl DrumPiece {
         self.sampler.get(ROOT) as u8
     }
 
-    /// Calcula el desplazamiento temporal efectivo en ticks de un golpe según el modo
-    /// de timing de la pieza. Compartido entre el motor de audio y el feedback visual.
+    /// Computes the effective timing shift in ticks for a hit according to the piece's
+    /// timing mode. Shared between the audio engine and visual feedback.
     pub fn timing_delta_for(
         piece_id: InstrumentId,
         timing_offset: i16,
@@ -109,16 +109,16 @@ impl OffsetMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Fixed => "Fijo",
-            Self::EachNote => "Cada nota",
+            Self::Fixed => "Fixed",
+            Self::EachNote => "Each note",
             Self::Random => "Random",
         }
     }
 
     pub fn short_label(self) -> &'static str {
         match self {
-            Self::Fixed => "Fij",
-            Self::EachNote => "Nota",
+            Self::Fixed => "Fix",
+            Self::EachNote => "Note",
             Self::Random => "Rnd",
         }
     }
@@ -143,12 +143,12 @@ impl OffsetMode {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrumLayer {
     pub source: String,
-    /// Ambos extremos se incluyen; la velocidad MIDI cero se reserva a NoteOff.
+    /// Both endpoints are inclusive; MIDI velocity zero is reserved for NoteOff.
     pub velocity_min: u8,
     pub velocity_max: u8,
-    /// Parte del tramo reproducible que se salta al atacar, en milésimas.
+    /// Fraction of the playable region skipped on attack, in thousandths.
     pub start_offset: u16,
-    /// Comportamiento del offset por golpe: fijo, progresivo en cada nota o aleatorio.
+    /// Per-hit offset behavior: fixed, progressive on each note, or random.
     pub offset_mode: OffsetMode,
 }
 
@@ -192,10 +192,10 @@ impl Default for DrumKit {
 impl DrumKit {
     pub fn add_sample(&mut self, source: String) -> Result<InstrumentId, String> {
         if self.pieces.len() >= MAX_DRUM_PIECES {
-            return Err(format!("El kit admite hasta {MAX_DRUM_PIECES} piezas"));
+            return Err(format!("Kit supports up to {MAX_DRUM_PIECES} pieces"));
         }
         if source.trim().is_empty() || source.contains('\0') {
-            return Err("Ruta de muestra inválida".into());
+            return Err("Invalid sample path".into());
         }
         let next = self
             .pieces
@@ -204,19 +204,19 @@ impl DrumKit {
             .fold(LAST_LEGACY_DRUM_ID, u32::max)
             .checked_add(1)
             .filter(|&id| id < u32::MAX)
-            .ok_or("IDs de pieza agotados")?;
+            .ok_or("Piece IDs exhausted")?;
         let name = Path::new(&source)
             .file_stem()
             .and_then(|name| name.to_str())
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .unwrap_or("Muestra")
+            .unwrap_or("Sample")
             .to_owned();
         let id = InstrumentId(next);
         let mut sampler = SamplerParams::default();
         sampler.apply_drum_preset();
         sampler.play_full_sample();
-        // Transparente por defecto (igual que la preescucha del Explorer): sin recorte de agudos ni ataque suavizado.
+        // Transparent by default (matching Explorer preview): no high-frequency rolloff or softened attack.
         sampler.filter = false;
         sampler.set(ATTACK, 0.0);
         sampler.keytrack = true;
@@ -240,8 +240,8 @@ impl DrumKit {
         Ok(id)
     }
 
-    /// Trocea un mismo archivo de audio en múltiples piezas consecutivas estilo MPC Chop.
-    /// Cada slice recibe su rango `START`/`END` en porcentaje y un grupo de corte mutuo opcional.
+    /// Chops a single audio file into multiple consecutive MPC Chop-style pieces.
+    /// Each slice receives its `START`/`END` range in percent and an optional choke group.
     pub fn add_sliced_sample(
         &mut self,
         source: String,
@@ -251,10 +251,10 @@ impl DrumKit {
         replace_existing: bool,
     ) -> Result<Vec<InstrumentId>, String> {
         if source.trim().is_empty() || source.contains('\0') {
-            return Err("Ruta de muestra inválida".into());
+            return Err("Invalid sample path".into());
         }
         if slices.is_empty() {
-            return Err("No hay cortes válidos para enviar a los pads".into());
+            return Err("No valid slices to send to pads".into());
         }
         let base_count = if replace_existing {
             0
@@ -263,7 +263,7 @@ impl DrumKit {
         };
         let available = MAX_DRUM_PIECES.saturating_sub(base_count);
         if available == 0 {
-            return Err(format!("El kit admite hasta {MAX_DRUM_PIECES} piezas"));
+            return Err(format!("Kit supports up to {MAX_DRUM_PIECES} pieces"));
         }
         let take = slices.len().min(available);
         if replace_existing {
@@ -292,7 +292,7 @@ impl DrumKit {
             next_id = next_id
                 .checked_add(1)
                 .filter(|&id| id < u32::MAX)
-                .ok_or("IDs de pieza agotados")?;
+                .ok_or("Piece IDs exhausted")?;
             let id = InstrumentId(next_id);
             let mut sampler = SamplerParams::default();
             sampler.apply_drum_preset();
@@ -326,16 +326,16 @@ impl DrumKit {
         Ok(created)
     }
 
-    /// Duplica una pieza del kit justo debajo de la original.
-    /// Con `keep_layers = false` crea una pista sin muestra (lista para soltar otro audio).
+    /// Duplicates a kit piece right below the original.
+    /// With `keep_layers = false`, creates a lane with no sample (ready to drop another audio file).
     pub fn clone_piece(&mut self, lane: usize, keep_layers: bool) -> Result<InstrumentId, String> {
         if self.pieces.len() >= MAX_DRUM_PIECES {
-            return Err(format!("El kit admite hasta {MAX_DRUM_PIECES} piezas"));
+            return Err(format!("Kit supports up to {MAX_DRUM_PIECES} pieces"));
         }
         let source = self
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?
+            .ok_or("Piece no longer exists")?
             .clone();
         let next = self
             .pieces
@@ -344,12 +344,12 @@ impl DrumKit {
             .fold(LAST_LEGACY_DRUM_ID, u32::max)
             .checked_add(1)
             .filter(|&id| id < u32::MAX)
-            .ok_or("IDs de pieza agotados")?;
+            .ok_or("Piece IDs exhausted")?;
         let id = InstrumentId(next);
         let mut cloned = source;
         cloned.id = id;
         cloned.name = if keep_layers {
-            format!("{} (copia)", cloned.name)
+            format!("{} (copy)", cloned.name)
         } else {
             format!("{} (MIDI)", cloned.name)
         };
@@ -362,14 +362,14 @@ impl DrumKit {
 
     pub fn remove_piece(&mut self, lane: usize) -> Result<InstrumentId, String> {
         if lane >= self.pieces.len() {
-            return Err("La pieza ya no existe".into());
+            return Err("Piece no longer exists".into());
         }
         Ok(self.pieces.remove(lane).id)
     }
 
     pub fn validate(&self) -> Result<HashSet<InstrumentId>, String> {
         if self.id.0 == 0 || !self.bus.validate() {
-            return Err("Kit o bus de batería inválido".into());
+            return Err("Invalid drum kit or bus".into());
         }
         let mut ids = HashSet::new();
         for piece in &self.pieces {
@@ -380,7 +380,7 @@ impl DrumKit {
                 || !piece.mix.validate()
                 || piece.choke_group == Some(0)
             {
-                return Err("Pieza o mezcla de batería inválida".into());
+                return Err("Invalid drum piece or mix".into());
             }
             for layer in &piece.layers {
                 if layer.source.trim().is_empty()
@@ -390,7 +390,7 @@ impl DrumKit {
                     || layer.velocity_max > 127
                     || layer.start_offset > DrumLayer::MAX_START_OFFSET
                 {
-                    return Err("Capa de batería inválida".into());
+                    return Err("Invalid drum layer".into());
                 }
             }
         }

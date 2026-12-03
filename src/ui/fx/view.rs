@@ -26,11 +26,7 @@ impl Render for FxTree {
                 }),
             )
             .when(self.track.is_none(), |panel| {
-                panel.child(
-                    div()
-                        .p_4()
-                        .child("Selecciona una pista para administrar sus efectos."),
-                )
+                panel.child(div().p_4().child("Select a track to manage its effects."))
             })
             .when(self.track.is_some(), |panel| {
                 panel
@@ -44,9 +40,9 @@ impl Render for FxTree {
                     ))
                     .child(
                         tree::footer(style)
-                            .child("Doble clic / Enter: parámetros · A: Añadir FX")
-                            .child("B: bypass · Delete: quitar · F2: nombre")
-                            .child("Arrastra: borde para ordenar, centro para entrar"),
+                            .child("Double-click / Enter: parameters · A: Add FX")
+                            .child("B: bypass · Delete: remove · F2: rename")
+                            .child("Drag: edge to reorder, center to nest"),
                     )
             })
     }
@@ -97,7 +93,7 @@ impl FxTree {
                 color,
                 icon_color,
                 status: if row.instrument {
-                    Some("Instrumento")
+                    Some("Instrument")
                 } else if row.container && id.is_some() {
                     None
                 } else if row.container {
@@ -186,9 +182,9 @@ impl FxTree {
                             .text_size(px(10.0))
                             .text_color(rgb(if parallel { style.accent } else { style.muted }))
                             .child(if parallel {
-                                "∥ Paralelo"
+                                "∥ Parallel"
                             } else {
-                                "→ Serie"
+                                "→ Serial"
                             })
                             .on_mouse_down(
                                 MouseButton::Left,

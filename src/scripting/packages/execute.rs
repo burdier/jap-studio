@@ -1,4 +1,4 @@
-//! Cada invocación usa su fuente capturada y una VM nueva, siempre fuera del audio.
+//! Each invocation uses its captured source and a fresh VM, always outside the audio thread.
 use super::{PackageError, PackagePhase, ToolInvocation, descriptor};
 use crate::{
     actions::ParameterValue,
@@ -24,7 +24,7 @@ impl ToolInvocation {
             return Err(error(
                 PackagePhase::Arguments,
                 "context",
-                "Demasiadas notas o controles".into(),
+                "Too many notes or controls".into(),
             ));
         }
         let execution_error = |e: mlua::Error| error(PackagePhase::Execute, "run", e.to_string());
@@ -45,7 +45,7 @@ impl ToolInvocation {
             return Err(error(
                 PackagePhase::Descriptor,
                 "descriptor",
-                "Los metadatos cambiaron al evaluar la fuente capturada".into(),
+                "Metadata changed when evaluating the captured source".into(),
             ));
         }
         let context = lua.create_table().map_err(execution_error)?;
@@ -84,7 +84,7 @@ impl ToolInvocation {
                 ParameterValue::Text(value) => params.raw_set(key.as_str(), value.as_str()),
                 ParameterValue::Number(value) => params.raw_set(key.as_str(), *value),
                 ParameterValue::Bool(value) => params.raw_set(key.as_str(), *value),
-                ParameterValue::Empty => unreachable!("los paquetes exigen valores"),
+                ParameterValue::Empty => unreachable!("packages require values"),
             }
             .map_err(execution_error)?;
         }
@@ -95,7 +95,7 @@ impl ToolInvocation {
             return Err(error(
                 PackagePhase::Result,
                 "return",
-                "run debe devolver nil".into(),
+                "run must return nil".into(),
             ));
         }
         for (key, original) in [
@@ -109,7 +109,7 @@ impl ToolInvocation {
                 return Err(error(
                     PackagePhase::Result,
                     key,
-                    "No se puede sustituir el arreglo del contexto".into(),
+                    "Cannot replace the context array".into(),
                 ));
             }
         }

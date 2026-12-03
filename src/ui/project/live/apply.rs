@@ -1,4 +1,4 @@
-//! Publicación de la revisión recibida en la sesión abierta.
+//! Publishes the received revision into the open session.
 use super::{DawApp, Snapshot};
 use crate::{audio::AudioClip, instruments::Piano};
 
@@ -58,7 +58,7 @@ impl DawApp {
             );
         } else {
             if tracks_changed {
-                // Un cambio de bandas se publica en el rack que ya está sonando.
+                // A band change is published to the rack that is already playing.
                 self.tracks = next.tracks;
                 self.refresh_track_layout();
             }

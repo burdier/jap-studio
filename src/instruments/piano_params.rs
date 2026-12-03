@@ -1,5 +1,5 @@
-//! Parámetros del piano que expone RustySynth y su traducción a mensajes MIDI/RPN.
-//! Sin GPUI ni CPAL: la UI lista `SPECS`, el instrumento aplica `controls`.
+//! Piano parameters exposed by RustySynth and their translation to MIDI/RPN messages.
+//! No GPUI or CPAL: the UI lists `SPECS`, the instrument applies `controls`.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ParamId {
@@ -23,11 +23,11 @@ pub(crate) enum ParamId {
     Resonance,
 }
 
-/// Cuándo surte efecto un cambio.
+/// When a change takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Applies {
     Live,
-    /// El sintetizador lo lee al crearse: el piano se reabre en el siguiente note-on.
+    /// Read by the synthesizer on creation: the piano reopens on the next note-on.
     Restart,
 }
 
@@ -48,7 +48,7 @@ impl ParamSpec {
         self.min == 0.0 && self.max == 1.0 && self.step == 1.0
     }
 
-    /// Fracción 0..1 → valor, ajustado al paso.
+    /// Fraction 0..1 → value, snapped to step.
     pub fn from_fraction(&self, fraction: f32) -> f32 {
         let fraction = fraction.clamp(0.0, 1.0);
         let raw = if self.id == ParamId::Cutoff {
@@ -117,10 +117,10 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
         "",
         Live,
     ),
-    spec(ParamId::Volume, "Volumen", 0.0, 127.0, 100.0, 1.0, "", Live),
+    spec(ParamId::Volume, "Volume", 0.0, 127.0, 100.0, 1.0, "", Live),
     spec(
         ParamId::Expression,
-        "Expresión",
+        "Expression",
         0.0,
         127.0,
         127.0,
@@ -131,7 +131,7 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     spec(ParamId::Pan, "Pan", 0.0, 127.0, 64.0, 1.0, "", Live),
     spec(
         ParamId::Modulation,
-        "Modulación",
+        "Modulation",
         0.0,
         127.0,
         0.0,
@@ -172,7 +172,7 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     ),
     spec(
         ParamId::BendRange,
-        "Rango bend",
+        "Bend range",
         0.0,
         24.0,
         2.0,
@@ -182,7 +182,7 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     ),
     spec(
         ParamId::FineTune,
-        "Afinación fina",
+        "Fine tune",
         -100.0,
         100.0,
         0.0,
@@ -192,7 +192,7 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     ),
     spec(
         ParamId::CoarseTune,
-        "Transponer",
+        "Transpose",
         -12.0,
         12.0,
         0.0,
@@ -202,12 +202,12 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     ),
     spec(
         ParamId::Polyphony,
-        "Polifonía",
+        "Polyphony",
         8.0,
         128.0,
         64.0,
         8.0,
-        " voces",
+        " voices",
         Restart,
     ),
     spec(
@@ -220,11 +220,11 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
         "",
         Restart,
     ),
-    spec(ParamId::FilterEnabled, "Filtro", 0., 1., 0., 1., "", Live),
-    spec(ParamId::FilterMode, "Tipo", 0., 2., 0., 1., "", Live),
+    spec(ParamId::FilterEnabled, "Filter", 0., 1., 0., 1., "", Live),
+    spec(ParamId::FilterMode, "Type", 0., 2., 0., 1., "", Live),
     spec(
         ParamId::Cutoff,
-        "Frecuencia",
+        "Frequency",
         20.,
         20_000.,
         12_000.,
@@ -234,7 +234,7 @@ pub(crate) const SPECS: [ParamSpec; 18] = [
     ),
     spec(
         ParamId::Resonance,
-        "Resonancia",
+        "Resonance",
         0.5,
         10.,
         0.7,
@@ -248,10 +248,10 @@ pub(crate) fn spec_of(id: ParamId) -> &'static ParamSpec {
     SPECS
         .iter()
         .find(|spec| spec.id == id)
-        .expect("todo id tiene spec")
+        .expect("every id has a spec")
 }
 
-/// Orden al sintetizador. `Midi` = (estado, dato1, dato2) sobre el canal del piano.
+/// Command sent to the synthesizer. `Midi` = (status, data1, data2) on the piano channel.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Control {
     Midi(u8, u8, u8),
@@ -260,12 +260,12 @@ pub(crate) enum Control {
 
 const CC: u8 = 0xB0;
 
-/// Mensajes que aplican `value` al sintetizador. Vacío para los parámetros `Restart`.
+/// Messages that apply `value` to the synthesizer. Empty for `Restart` parameters.
 pub(crate) fn controls(id: ParamId, value: f32) -> Vec<Control> {
     let cc = |controller: u8, data: f32| {
         Control::Midi(CC, controller, data.round().clamp(0.0, 127.0) as u8)
     };
-    // RPN: selecciona, escribe, y deselecciona (null RPN) para no alterar con otro data entry.
+    // RPN: select, write, and deselect (null RPN) so subsequent data entry messages do not alter it.
     let rpn = |lsb: u8, coarse: u8, fine: Option<u8>| {
         let mut messages = vec![
             cc(101, 0.0),
@@ -306,7 +306,7 @@ pub(crate) fn controls(id: ParamId, value: f32) -> Vec<Control> {
     }
 }
 
-/// Valores actuales del piano, indexados por `SPECS`.
+/// Current piano parameter values, indexed by `SPECS`.
 #[derive(Debug, Clone)]
 pub(crate) struct PianoParams {
     values: [f32; SPECS.len()],
@@ -323,7 +323,7 @@ impl PianoParams {
         SPECS
             .iter()
             .position(|spec| spec.id == id)
-            .expect("todo id tiene spec")
+            .expect("every id has a spec")
     }
 
     pub fn get(&self, id: ParamId) -> f32 {
@@ -344,7 +344,7 @@ impl PianoParams {
         }
     }
 
-    /// Guarda el valor ajustado a su rango y paso; devuelve el valor efectivo.
+    /// Stores the value clamped to its range and snapped to its step; returns the effective value.
     pub fn set(&mut self, id: ParamId, value: f32) -> f32 {
         let spec = spec_of(id);
         let fixed = spec.from_fraction(spec.fraction(value));

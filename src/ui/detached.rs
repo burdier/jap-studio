@@ -1,5 +1,5 @@
-//! Ventanas separadas para componentes con salida de audio (estilo editor de plugin).
-//! La ventana solo presenta y reenvía entrada; el estado y el audio siguen en `DawApp`.
+//! Detached windows for components with audio output (plugin-editor style).
+//! The window only presents UI and forwards input; state and audio stay in `DawApp`.
 use super::DawApp;
 use gpui::{
     App, Bounds, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
@@ -7,7 +7,7 @@ use gpui::{
     prelude::*, px, rgb, size,
 };
 
-/// Vista raíz de una ventana de instrumento desacoplada.
+/// Root view of a detached instrument window.
 pub(super) struct DetachedPanel {
     app: Entity<DawApp>,
     focus_handle: FocusHandle,
@@ -18,7 +18,7 @@ impl DetachedPanel {
     fn new(app: Entity<DawApp>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
         window.focus(&focus_handle, cx);
-        // Al cerrar la ventana por cualquier vía, el componente vuelve a acoplarse.
+        // When closing the window by any means, the component re-docks.
         let weak = app.downgrade();
         cx.on_release(move |_, cx| {
             weak.update(cx, |app, cx| {
@@ -143,7 +143,7 @@ impl DawApp {
         self.instrument_window.is_some()
     }
 
-    /// Atajos globales de deshacer/rehacer compartidos en ventanas separadas.
+    /// Global undo/redo shortcuts shared across detached windows.
     pub(super) fn handle_global_undo_key(&mut self, event: &KeyDownEvent) -> bool {
         if event.is_held {
             return false;
@@ -169,7 +169,7 @@ impl DawApp {
         }
     }
 
-    /// La ventana separada comparte transporte y Undo/Redo; Esc conserva la liberación de notas.
+    /// Detached window shares transport and Undo/Redo; Esc keeps note release.
     pub(super) fn handle_detached_key(&mut self, event: &KeyDownEvent) {
         if self.handle_global_undo_key(event) {
             return;
@@ -187,7 +187,7 @@ impl DawApp {
         }
     }
 
-    /// Atiende las peticiones de ventana que nacen en el teclado (`:detach`, `:dock`).
+    /// Handles window requests triggered from keyboard commands (`:detach`, `:dock`).
     pub(super) fn sync_windows(&mut self, cx: &mut Context<Self>) {
         match self.window_request.take() {
             Some(true) if !self.instrument_detached() => self.toggle_instrument_window(cx),
@@ -198,9 +198,9 @@ impl DawApp {
 
     pub(super) fn toggle_instrument_window(&mut self, cx: &mut Context<Self>) {
         if let Some(handle) = self.instrument_window.take() {
-            // Cerrar fuera del evento en curso; on_release ya no encontrará handle.
+            // Close outside the active event; on_release will no longer find the handle.
             cx.defer(move |cx| close(handle, cx));
-            self.status_message = "Instrumento acoplado".into();
+            self.status_message = "Instrument docked".into();
             return;
         }
         if self.vst_selected() {
@@ -209,8 +209,8 @@ impl DawApp {
             }
             return;
         }
-        // `open_window` dibuja la ventana nueva al instante y esta lee `DawApp`:
-        // debe llamarse fuera de cualquier `update` de `DawApp`.
+        // `open_window` renders the new window immediately and it reads `DawApp`:
+        // it must be called outside any `DawApp` `update`.
         let app = cx.entity();
         cx.defer(move |cx| open_instrument_window(app, cx));
     }
@@ -242,9 +242,9 @@ fn open_instrument_window(app: Entity<DawApp>, cx: &mut App) {
         match opened {
             Ok(handle) => {
                 this.instrument_window = Some(handle);
-                this.status_message = format!("{name} en ventana separada");
+                this.status_message = format!("{name} in detached window");
             }
-            Err(error) => this.status_message = format!("No se pudo abrir la ventana: {error}"),
+            Err(error) => this.status_message = format!("Could not open window: {error}"),
         }
         cx.notify();
     });
@@ -267,7 +267,7 @@ pub(in crate::ui) enum DetachedModuleKind {
 impl DetachedModuleKind {
     pub(in crate::ui) fn label(self) -> &'static str {
         match self {
-            Self::Explorer => "Explorador",
+            Self::Explorer => "Explorer",
             Self::Fx => "FX Rack",
             Self::Mixer => "Mixer",
             Self::Drums => "Drums",
@@ -284,7 +284,7 @@ impl DetachedModuleKind {
     }
 }
 
-/// Ventana independiente reutilizable para Explorador, FX Rack, Mixer o Drums.
+/// Reusable standalone window for Explorer, FX Rack, Mixer, or Drums.
 pub(super) struct DetachedModule {
     app: Entity<DawApp>,
     kind: DetachedModuleKind,
@@ -305,7 +305,7 @@ impl DetachedModule {
         cx.on_release(move |_, cx| {
             weak.update(cx, |app, cx| {
                 app.detached_windows.remove(&kind);
-                app.status_message = format!("{} acoplado", kind.label());
+                app.status_message = format!("{} docked", kind.label());
                 cx.notify();
             })
             .ok();
@@ -440,7 +440,7 @@ impl DawApp {
     ) {
         if let Some(handle) = self.detached_windows.remove(&kind) {
             cx.defer(move |cx| close(handle, cx));
-            self.status_message = format!("{} acoplado", kind.label());
+            self.status_message = format!("{} docked", kind.label());
             return;
         }
         let app = cx.entity();
@@ -475,10 +475,10 @@ fn open_module_window(app: Entity<DawApp>, kind: DetachedModuleKind, cx: &mut Ap
         match opened {
             Ok(handle) => {
                 this.detached_windows.insert(kind, handle);
-                this.status_message = format!("{} en ventana separada", kind.label());
+                this.status_message = format!("{} in detached window", kind.label());
             }
             Err(error) => {
-                this.status_message = format!("No se pudo separar {}: {error}", kind.label());
+                this.status_message = format!("Could not detach {}: {error}", kind.label());
             }
         }
         cx.notify();

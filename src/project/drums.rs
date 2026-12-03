@@ -1,4 +1,4 @@
-//! Persistencia opcional de Drums Latex en el documento de proyecto.
+//! Optional persistence for Drums Latex in the project document.
 mod kit;
 use super::{
     ProjectDoc,
@@ -78,18 +78,18 @@ impl ProjectDoc {
             return Ok(None);
         }
         if read_i64(&meta, "version")? != DRUMS_SCHEMA {
-            return Err("Versión de Drums Latex no compatible".into());
+            return Err("Unsupported Drums Latex version".into());
         }
         let kit = kit::read(&self.doc, DrumKitId(parse_id(&meta, "kit_id")?))?;
         let order = self.doc.get_movable_list("drums-patterns");
         let mut patterns = Vec::new();
         let (_, session_meter) = self.timing()?;
         for index in 0..order.len() {
-            let id = order_id(&order, index).ok_or("ID de patrón inválido")?;
+            let id = order_id(&order, index).ok_or("Invalid pattern ID")?;
             let map = self.doc.get_map(format!("{PATTERN_PREFIX}:{id}"));
             let (notes, _) = super::pattern::read(&self.doc, PATTERN_PREFIX, id, &map)?;
             patterns.push(DrumPattern {
-                id: DrumPatternId(u32::try_from(id).map_err(|_| "ID de patrón inválido")?),
+                id: DrumPatternId(u32::try_from(id).map_err(|_| "Invalid pattern ID")?),
                 name: read_string(&map, "name")?,
                 notes,
                 meter: if map.get("meter_numerator").is_some() {
@@ -132,7 +132,7 @@ impl ProjectDoc {
                 "pattern" => DrumPlaybackSource::Pattern,
                 "song" => DrumPlaybackSource::Song,
                 "arrangement" => DrumPlaybackSource::Arrangement,
-                _ => return Err("Fuente de Drums Latex inválida".into()),
+                _ => return Err("Invalid Drums Latex source".into()),
             },
         };
         session.validate()?;
@@ -141,7 +141,7 @@ impl ProjectDoc {
 }
 
 fn parse_id<T: TryFrom<i64>>(map: &LoroMap, key: &str) -> Result<T, String> {
-    T::try_from(read_i64(map, key)?).map_err(|_| format!("Campo de batería inválido ({key})"))
+    T::try_from(read_i64(map, key)?).map_err(|_| format!("Invalid drum field ({key})"))
 }
 
 fn err(error: loro::LoroError) -> String {
@@ -150,7 +150,7 @@ fn err(error: loro::LoroError) -> String {
 
 const HAYKIT_SCHEMA: i64 = 1;
 
-/// Guarda un preset completo de kit de batería (`.haykit`) usando el mismo esquema validado de Loro.
+/// Saves a complete drum kit preset (`.haykit`) using the same validated Loro schema.
 pub fn save_kit_preset(
     kit: &crate::musical::drums::DrumKit,
     path: &std::path::Path,
@@ -177,15 +177,15 @@ pub fn save_kit_preset(
     })
 }
 
-/// Carga y valida un preset completo de kit de batería (`.haykit`).
+/// Loads and validates a complete drum kit preset (`.haykit`).
 pub fn load_kit_preset(path: &std::path::Path) -> Result<crate::musical::drums::DrumKit, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("No se pudo leer el kit: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("Could not read kit: {e}"))?;
     let doc = loro::LoroDoc::new();
     doc.import(&bytes)
-        .map_err(|e| format!("Archivo de kit inválido: {e}"))?;
+        .map_err(|e| format!("Invalid kit file: {e}"))?;
     let meta = doc.get_map("haykit");
     if meta.get("version").is_none() || read_i64(&meta, "version")? != HAYKIT_SCHEMA {
-        return Err("Formato de preset .haykit no compatible".into());
+        return Err("Unsupported .haykit preset format".into());
     }
     let kit_id = DrumKitId(parse_id(&meta, "kit_id")?);
     let kit = kit::read(&doc, kit_id)?;
@@ -220,7 +220,7 @@ mod tests {
         session.kit.pieces[1].timing_mode = OffsetMode::Random;
         session.kit.bus.fader.level = 82;
 
-        // Dos pasos seguidos en semicorcheas (step 0 = par en 0, step 1 = impar en 240).
+        // Two consecutive 16th-note steps (step 0 = even at 0, step 1 = odd at 240).
         let step_ticks = session.active_pattern().grid.ticks().0;
         assert_eq!(step_ticks, PPQ / 4);
         let pat = session.active_pattern_mut();
@@ -232,12 +232,12 @@ mod tests {
             .unwrap();
         pat.swing = 50;
 
-        // 1. Swing retrasa exactamente el paso impar (+50% de 240 = +120 ticks) y deja intacto el par.
+        // 1. Swing delays the odd step by exactly +50% of 240 (+120 ticks) and leaves the even step untouched.
         let playback = session.playback_pattern().unwrap().unwrap();
         assert_eq!(playback.notes()[0].start, Tick(0));
         assert_eq!(playback.notes()[1].start, Tick(step_ticks + step_ticks / 2));
 
-        // 2. En modo Canción también aplica el swing del patrón.
+        // 2. Song mode also applies pattern swing.
         let pat_id = session.active;
         session
             .set_song_cell(
@@ -253,14 +253,14 @@ mod tests {
         assert_eq!(song.notes()[0].start, Tick(0));
         assert_eq!(song.notes()[1].start, Tick(step_ticks + step_ticks / 2));
 
-        // 3. Round-trip de DrumSession (incluido swing) en ProjectDoc Loro.
+        // 3. Round-trip DrumSession (including swing) through Loro ProjectDoc.
         let doc = ProjectDoc::new("DrumsTest").unwrap();
         doc.set_drum_session(&session).unwrap();
         let loaded = doc.drum_session().unwrap().unwrap();
         assert_eq!(loaded.patterns[0].swing, 50);
         assert_eq!(loaded, session);
 
-        // 4. Round-trip completo de preset .haykit en disco.
+        // 4. Full round-trip of .haykit preset on disk.
         let kit_path = dir.join("boom_bap.haykit");
         save_kit_preset(&session.kit, &kit_path).unwrap();
         let restored_kit: DrumKit = load_kit_preset(&kit_path).unwrap();

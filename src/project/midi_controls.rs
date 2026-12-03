@@ -1,4 +1,4 @@
-//! Puntos de control por identidad, sin reemplazar notas al cambiar una curva.
+//! Control points by identity, without replacing notes when editing a curve.
 use super::{
     midi::{order_id, reconcile_order},
     track::{read_i64, read_string},
@@ -43,27 +43,25 @@ pub(super) fn read(
     map: &LoroMap,
     pattern: &mut Pattern,
 ) -> Result<(), String> {
-    // Proyectos anteriores al soporte CC no contienen esta clave.
+    // Projects created before CC support do not contain this key.
     if map.get("control_next_id").is_none() {
         return Ok(());
     }
     let next_id =
-        u64::try_from(read_i64(map, "control_next_id")?).map_err(|_| "ID de control inválido")?;
+        u64::try_from(read_i64(map, "control_next_id")?).map_err(|_| "Invalid control ID")?;
     let order = doc.get_movable_list(format!("{prefix}-controls:{id}"));
     if order.len() > 65_536 {
-        return Err("Demasiados puntos de control".into());
+        return Err("Too many control points".into());
     }
     let mut points = Vec::with_capacity(order.len());
     for index in 0..order.len() {
-        let point_id = order_id(&order, index).ok_or("ID de control inválido")?;
+        let point_id = order_id(&order, index).ok_or("Invalid control ID")?;
         let map = doc.get_map(format!("{prefix}-control:{id}:{point_id}"));
         points.push(ControlPoint {
             id: point_id,
             at: Tick(read_i64(&map, "at")?),
-            lane: ControlLane::parse(&read_string(&map, "lane")?)
-                .ok_or("Carril de control inválido")?,
-            value: i16::try_from(read_i64(&map, "value")?)
-                .map_err(|_| "Valor de control inválido")?,
+            lane: ControlLane::parse(&read_string(&map, "lane")?).ok_or("Invalid control lane")?,
+            value: i16::try_from(read_i64(&map, "value")?).map_err(|_| "Invalid control value")?,
         });
     }
     pattern.restore_controls(points, next_id)

@@ -13,7 +13,7 @@ pub enum PackagePhase {
     Stale,
 }
 
-/// Datos conservados para que cualquier host pueda presentar el mismo diagnóstico.
+/// Data retained so any host can present the same diagnostic.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PackageError {
     pub phase: PackagePhase,

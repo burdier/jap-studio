@@ -1,4 +1,4 @@
-//! Carga diferida y serializada. Los resultados antiguos nunca cambian el banco elegido.
+//! Lazy, serialized loading. Stale results never change the chosen bank.
 use super::Piano;
 use crate::{
     audio::piano::{PianoSettings, PreparedPiano, PresetEntry, SoundFontBank, discover_soundfonts},
@@ -39,7 +39,7 @@ mod tests {
         });
         assert!(piano.note_off(60));
         assert!(piano.loading.pending.is_none());
-        let clip = MidiClip::new("Pendiente", 0, 0., Pattern::new(Tick(960)).unwrap());
+        let clip = MidiClip::new("Pending", 0, 0., Pattern::new(Tick(960)).unwrap());
         piano.loading.pending = Some(PendingPlayback::Clip {
             clip,
             beat: 0.,
@@ -60,13 +60,13 @@ mod tests {
         piano.mouse = Some(60);
         let bank = SoundFontBank {
             path: "missing.sf2".into(),
-            name: "Ausente".into(),
+            name: "Missing".into(),
             credits: String::new(),
         };
         let (tx, rx) = mpsc::sync_channel(1);
         piano.loading.job = Some((0, rx));
         assert!(
-            tx.send(Ok((vec![bank], 0, Err("No se pudo cargar".into()))))
+            tx.send(Ok((vec![bank], 0, Err("Failed to load".into()))))
                 .is_ok()
         );
         assert!(piano.poll_resources().unwrap().is_err());
@@ -76,7 +76,7 @@ mod tests {
         piano.request_resources();
         assert!(
             !piano.loading(),
-            "un error no debe iniciar reintentos por frame"
+            "an error must not trigger retries every frame"
         );
     }
 }
@@ -109,13 +109,13 @@ impl Piano {
 
     pub fn resource_status(&self) -> &str {
         if self.loading() {
-            "Preparando SoundFont…"
+            "Preparing SoundFont…"
         } else if let Some(error) = &self.loading.error {
             error
         } else if self.player.is_some() || self.loading.prepared.is_some() {
-            "Listo · SoundFont"
+            "Ready · SoundFont"
         } else {
-            "Carga bajo demanda"
+            "Loads on demand"
         }
     }
 
@@ -158,7 +158,7 @@ impl Piano {
                     .unwrap_or(0);
                 let prepared = banks
                     .get(index)
-                    .ok_or_else(|| "No hay bancos SoundFont disponibles".to_string())
+                    .ok_or_else(|| "No SoundFont banks available".to_string())
                     .and_then(|bank| PreparedPiano::load(&bank.path, settings, &audio));
                 Ok((banks, index, prepared))
             })();
@@ -171,9 +171,7 @@ impl Piano {
         let result = match receiver.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => {
-                Err("La preparación del piano se interrumpió".into())
-            }
+            Err(TryRecvError::Disconnected) => Err("Piano preparation was interrupted".into()),
         };
         let current = *generation == self.loading.generation;
         self.loading.job = None;

@@ -1,4 +1,4 @@
-//! Regla inferior en tiempo absoluto, con el mismo viewport y cursor del Arrangement.
+//! Bottom ruler in absolute time, sharing the Arrangement viewport and cursor.
 use super::{DesignSystem, Timeline};
 use gpui::{
     Bounds, ContentMask, IntoElement, Styled, TextAlign, TextRun, canvas, fill, point, px, rgb,

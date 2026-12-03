@@ -1,4 +1,4 @@
-//! Entrada de los campos de preferencias; no llega a los atajos musicales.
+//! Input for preferences fields; does not reach musical shortcuts.
 use super::ExportField;
 use crate::ui::{DawApp, settings::SettingsCategory};
 use gpui::{Context, KeyDownEvent};

@@ -1,5 +1,5 @@
-//! Medición EBU R128, normalización de sonoridad LUFS y limitador True Peak 4× offline.
-//! No importa GPUI ni CPAL; trabaja por bloques con memoria acotada.
+//! Offline EBU R128 metering, LUFS loudness normalization, and 4× True Peak limiter.
+//! Does not import GPUI or CPAL; processes in blocks with bounded memory.
 use ebur128::{EbuR128, Mode};
 use std::{
     collections::VecDeque,
@@ -10,23 +10,23 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-/// Resumen de medición y procesamiento de sonoridad del archivo exportado.
+/// Summary of loudness metering and processing for the exported file.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LoudnessSummary {
-    /// Sonoridad integrada final (LUFS-I) según ITU-R BS.1770-4 / EBU R128.
+    /// Final integrated loudness (LUFS-I) per ITU-R BS.1770-4 / EBU R128.
     pub integrated_lufs: Option<f64>,
-    /// Máximo pico verdadero final en dBTP (4× oversampling).
+    /// Final maximum true peak in dBTP (4× oversampling).
     pub true_peak_dbtp: Option<f64>,
-    /// Rango de sonoridad (LRA) en LU, cuando la duración es suficiente.
+    /// Loudness range (LRA) in LU when duration is sufficient.
     pub lra_lu: Option<f64>,
-    /// Ganancia lineal aplicada por normalización LUFS (en dB).
+    /// Linear gain applied by LUFS normalization (in dB).
     pub applied_gain_db: f64,
-    /// Máxima reducción de ganancia del limitador True Peak (en dB positivos, ej. `2.4`).
+    /// Maximum gain reduction from the True Peak limiter (in positive dB, e.g. `2.4`).
     pub max_gain_reduction_db: f64,
 }
 
 impl LoudnessSummary {
-    /// Combina el resumen de varios stems conservando el peor True Peak y la máxima reducción.
+    /// Merges summaries from multiple stems, keeping the highest True Peak and peak gain reduction.
     pub(crate) fn merge_stem(&mut self, other: &Self) {
         if let Some(tp) = other.true_peak_dbtp {
             self.true_peak_dbtp = Some(self.true_peak_dbtp.map_or(tp, |cur| cur.max(tp)));
@@ -44,7 +44,7 @@ impl LoudnessSummary {
     }
 }
 
-/// Medidor EBU R128 offline para 1 o 2 canales intercalados (`f32`).
+/// Offline EBU R128 meter for 1 or 2 interleaved channels (`f32`).
 pub(super) struct ExportMeter {
     ebu: EbuR128,
     channels: usize,
@@ -55,7 +55,7 @@ impl ExportMeter {
         let ch = channels.clamp(1, 2);
         let mode = Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::SAMPLE_PEAK;
         let ebu = EbuR128::new(ch as u32, sample_rate.max(8_000), mode)
-            .map_err(|e| format!("Medidor EBU R128: {e:?}"))?;
+            .map_err(|e| format!("EBU R128 meter: {e:?}"))?;
         Ok(Self { ebu, channels: ch })
     }
 
@@ -104,8 +104,8 @@ impl ExportMeter {
     }
 }
 
-/// Calcula la ganancia en dB necesaria para llevar `measured_lufs` al objetivo `target_lufs`,
-/// evitando amplificar silencio o ruido térmico por debajo de -70 LUFS.
+/// Computes the gain in dB required to bring `measured_lufs` to `target_lufs`,
+/// avoiding amplification of silence or noise floor below -70 LUFS.
 pub(super) fn normalization_gain_db(measured_lufs: Option<f64>, target_lufs: f64) -> f64 {
     let Some(measured) = measured_lufs else {
         return 0.0;
@@ -119,21 +119,21 @@ pub(super) fn normalization_gain_db(measured_lufs: Option<f64>, target_lufs: f64
 const FIR_TAPS: usize = 12;
 const FIR_CENTER: usize = 5;
 
-/// Limitador True Peak 4× con lookahead y compensación exacta de latencia (0 frames perdidos).
+/// 4× True Peak lookahead limiter with exact latency compensation (0 dropped frames).
 pub(super) struct TruePeakLimiter {
     channels: usize,
     ceiling_lin: f32,
     lookahead: usize,
     total_delay: usize,
-    /// Coeficientes polifásicos FIR windowed-sinc para las fases 0.25, 0.50 y 0.75.
+    /// Polyphase windowed-sinc FIR coefficients for phases 0.25, 0.50, and 0.75.
     phases: [[f32; FIR_TAPS]; 3],
-    /// Historial de entrada para el filtro FIR 4× por canal (índice 0 = más antiguo).
+    /// Input history for the 4× FIR filter per channel (index 0 = oldest).
     fir_hist: [[f32; FIR_TAPS]; 2],
-    /// Línea de retardo de audio alineada al lookahead (`total_delay` frames).
+    /// Audio delay line aligned to the lookahead (`total_delay` frames).
     delay_line: VecDeque<[f32; 2]>,
-    /// Pico 4× asociado a cada frame dentro de la ventana de lookahead.
+    /// 4× peak associated with each frame in the lookahead window.
     peak_queue: VecDeque<f32>,
-    /// Cola monotónica `(frame_index, peak)` para O(1) amortizado del máximo en ventana.
+    /// Monotonic queue `(frame_index, peak)` for amortized O(1) sliding window maximum.
     mono_max: VecDeque<(u64, f32)>,
     fed_frames: u64,
     gain: f32,
@@ -148,14 +148,14 @@ impl TruePeakLimiter {
         let sr = sample_rate.max(8_000) as f32;
         let lookahead = ((sr * 0.005).round() as usize).clamp(16, 1024);
         let total_delay = FIR_CENTER + lookahead;
-        // Margen de 0.08 dB para cubrir la tolerancia entre el FIR 12-tap y el filtro BS.1770-4 de ebur128.
+        // 0.08 dB margin to cover the tolerance between the 12-tap FIR and ebur128's BS.1770-4 filter.
         let ceiling_lin = 10.0_f32.powf(((ceiling_dbtp - 0.08) as f32) / 20.0);
         let phases = [
             sinc_phase_coeffs(0.25),
             sinc_phase_coeffs(0.50),
             sinc_phase_coeffs(0.75),
         ];
-        // Ataque sobre ~1/4 del lookahead: al llegar el pico la reducción ya convergió >98%.
+        // Attack over ~1/4 of lookahead: by the time the peak arrives, reduction has converged >98%.
         let attack_coeff = (-1.0 / (lookahead as f32 * 0.22).max(1.0)).exp();
         let release_coeff = (-1.0 / (sr * 0.060).max(1.0)).exp();
         Self {
@@ -176,8 +176,8 @@ impl TruePeakLimiter {
         }
     }
 
-    /// Procesa muestras intercaladas (`1` o `2` canales), aplicando `pre_gain` y limitación True Peak.
-    /// Emite los frames listos (descontando la latencia inicial) en `out`.
+    /// Processes interleaved samples (`1` or `2` channels), applying `pre_gain` and True Peak limiting.
+    /// Emits ready frames (accounting for initial latency) into `out`.
     pub fn process_interleaved(&mut self, input: &[f32], pre_gain: f32, out: &mut Vec<f32>) {
         out.clear();
         if self.channels == 1 {
@@ -196,7 +196,7 @@ impl TruePeakLimiter {
         }
     }
 
-    /// Vacía exactamente los `total_delay` frames restantes conservando la duración exacta al frame.
+    /// Flushes the exact `total_delay` remaining frames, preserving frame-exact duration.
     pub fn flush(&mut self, out: &mut Vec<f32>) {
         out.clear();
         let remaining = self.total_delay.min(self.fed_frames as usize);
@@ -219,7 +219,7 @@ impl TruePeakLimiter {
     }
 
     fn push_frame(&mut self, frame: [f32; 2]) -> Option<[f32; 2]> {
-        // 1. Actualizar historial FIR y calcular True Peak 4× alineado en FIR_CENTER.
+        // 1. Update FIR history and compute 4× True Peak aligned at FIR_CENTER.
         let mut tp = 0.0_f32;
         for ch in 0..self.channels {
             let h = &mut self.fir_hist[ch];
@@ -235,7 +235,7 @@ impl TruePeakLimiter {
             }
         }
 
-        // 2. Registrar en ventana deslizante de lookahead.
+        // 2. Push into the sliding lookahead window.
         let idx = self.fed_frames;
         self.fed_frames += 1;
         self.delay_line.push_back(frame);
@@ -261,7 +261,7 @@ impl TruePeakLimiter {
             return None;
         }
 
-        // 3. Extraer frame alineado y aplicar envolvente suave + tope estricto de seguridad.
+        // 3. Pop aligned frame and apply smooth envelope + strict safety ceiling.
         let delayed = self.delay_line.pop_front()?;
         let window_peak = self.mono_max.front().map_or(0.0, |&(_, p)| p);
         let out_peak = self.peak_queue.front().copied().unwrap_or(0.0);
@@ -285,7 +285,7 @@ impl TruePeakLimiter {
         self.gain = applied;
         self.min_gain_applied = self.min_gain_applied.min(applied);
 
-        // Recorte duro final de seguridad en `ceiling_lin` ante transitorios extremos de un frame.
+        // Final hard safety clamp at `ceiling_lin` for extreme single-frame transients.
         let l = (delayed[0] * applied).clamp(-self.ceiling_lin, self.ceiling_lin);
         let r = if self.channels == 2 {
             (delayed[1] * applied).clamp(-self.ceiling_lin, self.ceiling_lin)
@@ -320,7 +320,7 @@ fn sinc_phase_coeffs(frac: f32) -> [f32; FIR_TAPS] {
     coeffs
 }
 
-/// Archivo temporal raw `f32` para exportación en 2 pasadas (normalización LUFS) con RAM acotada.
+/// Temporary raw `f32` staging file for 2-pass export (LUFS normalization) with bounded RAM.
 pub(super) struct StageFile {
     path: PathBuf,
     writer: Option<BufWriter<File>>,
@@ -340,7 +340,7 @@ impl StageFile {
             .read(true)
             .create_new(true)
             .open(&path)
-            .map_err(|e| format!("Temporal de normalización: {e}"))?;
+            .map_err(|e| format!("Normalization staging file: {e}"))?;
         Ok(Self {
             path,
             writer: Some(BufWriter::with_capacity(64 * 1024, file)),
@@ -349,7 +349,7 @@ impl StageFile {
     }
 
     pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
-        let writer = self.writer.as_mut().ok_or("StageFile cerrado")?;
+        let writer = self.writer.as_mut().ok_or("StageFile closed")?;
         let mut bytes = [0u8; 4096];
         let mut offset = 0;
         while offset < samples.len() {
@@ -359,7 +359,7 @@ impl StageFile {
             }
             writer
                 .write_all(&bytes[..count * 4])
-                .map_err(|e| format!("Error escribiendo temporal: {e}"))?;
+                .map_err(|e| format!("Error writing staging file: {e}"))?;
             offset += count;
         }
         self.total_samples += samples.len() as u64;
@@ -371,15 +371,15 @@ impl StageFile {
     }
 
     pub fn rewind_reader(&mut self) -> Result<BufReader<File>, String> {
-        let mut writer = self.writer.take().ok_or("StageFile ya consumido")?;
+        let mut writer = self.writer.take().ok_or("StageFile already consumed")?;
         writer
             .flush()
-            .map_err(|e| format!("Error vaciando temporal: {e}"))?;
+            .map_err(|e| format!("Error flushing staging file: {e}"))?;
         let mut file = writer
             .into_inner()
-            .map_err(|e| format!("Error liberando temporal: {e}"))?;
+            .map_err(|e| format!("Error releasing staging file: {e}"))?;
         file.seek(SeekFrom::Start(0))
-            .map_err(|e| format!("Error rebobinando temporal: {e}"))?;
+            .map_err(|e| format!("Error rewinding staging file: {e}"))?;
         Ok(BufReader::with_capacity(64 * 1024, file))
     }
 }
@@ -391,7 +391,7 @@ impl Drop for StageFile {
     }
 }
 
-/// Lee bloques de `f32` desde `reader` hacia `out` (devuelve la cantidad de muestras leídas).
+/// Reads blocks of `f32` from `reader` into `out` (returns the number of samples read).
 pub(super) fn read_f32_chunk(
     reader: &mut BufReader<File>,
     byte_buf: &mut [u8],
@@ -405,7 +405,7 @@ pub(super) fn read_f32_chunk(
             Ok(0) => break,
             Ok(n) => filled += n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(format!("Error leyendo temporal: {e}")),
+            Err(e) => return Err(format!("Error reading staging file: {e}")),
         }
     }
     let valid_bytes = filled - (filled % 4);

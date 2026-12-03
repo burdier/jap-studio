@@ -21,7 +21,7 @@ fn two_new_tracks_publish_together_with_stable_ids_and_loro_projection() {
         edits: vec![
             TrackBatchEdit::InsertAudio {
                 handle: "left".into(),
-                name: "Izquierda".into(),
+                name: "Left".into(),
                 after: None,
                 parent: None,
             },
@@ -31,7 +31,7 @@ fn two_new_tracks_publish_together_with_stable_ids_and_loro_projection() {
             },
             TrackBatchEdit::InsertAudio {
                 handle: "right".into(),
-                name: "Derecha".into(),
+                name: "Right".into(),
                 after: Some(TrackRef::Handle("left".into())),
                 parent: None,
             },
@@ -69,16 +69,16 @@ fn two_new_tracks_publish_together_with_stable_ids_and_loro_projection() {
         .iter()
         .map(|entry| entry.track.clone())
         .collect();
-    let project = ProjectDoc::from_tracks("Lote", &tracks).unwrap();
+    let project = ProjectDoc::from_tracks("Batch", &tracks).unwrap();
     assert_eq!(project.tracks().unwrap().len(), 4);
     let bytes = project.snapshot().unwrap();
     let restored = ProjectDoc::import(&bytes).unwrap();
     let restored_tracks = restored.tracks().unwrap();
     assert_eq!(restored_tracks.len(), 4);
     assert_eq!(restored_tracks[2].id, result.handles["left"]);
-    assert_eq!(restored_tracks[2].name, "Izquierda");
+    assert_eq!(restored_tracks[2].name, "Left");
     assert_eq!(restored_tracks[3].id, result.handles["right"]);
-    assert_eq!(restored_tracks[3].name, "Derecha");
+    assert_eq!(restored_tracks[3].name, "Right");
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn obsolete_origin_and_missing_destination_reject_the_entire_plan() {
         edits: vec![
             TrackBatchEdit::InsertAudio {
                 handle: "new".into(),
-                name: "Nueva".into(),
+                name: "New".into(),
                 after: None,
                 parent: None,
             },
@@ -114,8 +114,8 @@ fn obsolete_origin_and_missing_destination_reject_the_entire_plan() {
 #[test]
 fn fx_cycle_rejects_the_batch_without_changing_the_source() {
     let mut before = origin();
-    let parent = FxNode::new("Serie", FxKind::SerialChain { children: vec![] });
-    let child = FxNode::new("Paralelo", FxKind::ParallelChain { branches: vec![] });
+    let parent = FxNode::new("Serial", FxKind::SerialChain { children: vec![] });
+    let child = FxNode::new("Parallel", FxKind::ParallelChain { branches: vec![] });
     let parent_id = parent.id;
     let child_id = child.id;
     before.entries[0]
@@ -156,6 +156,6 @@ fn bundled_lua_template_builds_two_configured_tracks() {
     assert_eq!((doble.mix.level, doble.mix.pan), (65, 70));
     assert_eq!(principal.track.chain.nodes().len(), 1);
     assert_eq!(doble.track.chain.nodes().len(), 1);
-    assert_eq!(principal.track.name, "Voz principal");
-    assert_eq!(doble.track.name, "Voz doble");
+    assert_eq!(principal.track.name, "Lead vocal");
+    assert_eq!(doble.track.name, "Double vocal");
 }

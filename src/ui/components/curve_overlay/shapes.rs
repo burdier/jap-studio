@@ -1,16 +1,16 @@
-//! Formas matemáticas puras para contornos y moldeo 2D (0..1); sin GPUI ni estado.
+//! Pure mathematical shapes for 2D contours and shaping (0..1); no GPUI or state.
 
-/// Modos de perfilado entre dos puntos `(x0, y0)` y `(x1, y1)` o sobre una secuencia.
+/// Contouring modes between two points `(x0, y0)` and `(x1, y1)` or across a sequence.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ContourShape {
-    /// Solo palitos individuales (sin línea conectora).
+    /// Individual stems only (no connecting line).
     #[default]
     StemsOnly,
-    /// Polilínea recta que une las cabezas de los puntos o traza una rampa lineal.
+    /// Straight polyline joining point heads or tracing a linear ramp.
     Linear,
-    /// Curva suave (Catmull-Rom / potencia con tensión) que une las cabezas o arquea una rampa.
+    /// Smooth curve (Catmull-Rom / power curve with tension) joining heads or bending a ramp.
     Smooth,
-    /// Onda senoidal superpuesta a la rampa base entre el inicio y el fin.
+    /// Sine wave superimposed on the base ramp between start and end.
     SineWave,
 }
 
@@ -26,10 +26,10 @@ impl ContourShape {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::StemsOnly => "Barras",
-            Self::Linear => "Rampa",
-            Self::Smooth => "Curva",
-            Self::SineWave => "Onda",
+            Self::StemsOnly => "Bars",
+            Self::Linear => "Ramp",
+            Self::Smooth => "Curve",
+            Self::SineWave => "Wave",
         }
     }
 
@@ -43,8 +43,8 @@ impl ContourShape {
         }
     }
 
-    /// Evalúa la altura `y` (0..1) en una posición `t` (0..1 entre `x0` y `x1`).
-    /// `tension` en `-1.0..=1.0` curva la rampa en `Smooth` o ajusta ciclos/amplitud en `SineWave`.
+    /// Evaluates height `y` (0..1) at position `t` (0..1 between `x0` and `x1`).
+    /// `tension` in `-1.0..=1.0` bends the ramp in `Smooth` or adjusts cycles/amplitude in `SineWave`.
     pub fn eval_span(self, y0: f32, y1: f32, t: f32, tension: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         match self {
@@ -66,7 +66,7 @@ impl ContourShape {
     }
 }
 
-/// Patrones listos para moldear un carril de propiedades de nota como una sola onda.
+/// Ready-made patterns for shaping a note-property lane as a single waveform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LanePreset {
     Flat,
@@ -101,23 +101,23 @@ impl LanePreset {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Flat => "Plano",
-            Self::RampUp => "Rampa ↗ (crescendo)",
-            Self::RampDown => "Rampa ↘ (decrescendo)",
-            Self::EaseIn => "Curva lenta → rápida",
-            Self::EaseOut => "Curva rápida → lenta",
-            Self::Triangle => "Triángulo",
-            Self::Sine => "Onda senoidal",
-            Self::SawUp => "Diente de sierra ↗",
-            Self::SawDown => "Diente de sierra ↘",
-            Self::Square => "Cuadrada",
-            Self::Random => "Aleatorio",
-            Self::Invert => "Invertir valores",
+            Self::Flat => "Flat",
+            Self::RampUp => "Ramp ↗ (crescendo)",
+            Self::RampDown => "Ramp ↘ (decrescendo)",
+            Self::EaseIn => "Ease in (slow → fast)",
+            Self::EaseOut => "Ease out (fast → slow)",
+            Self::Triangle => "Triangle",
+            Self::Sine => "Sine wave",
+            Self::SawUp => "Sawtooth ↗",
+            Self::SawDown => "Sawtooth ↘",
+            Self::Square => "Square",
+            Self::Random => "Random",
+            Self::Invert => "Invert values",
         }
     }
 
-    /// Altura `0..1` en la posición `t` (`0..1`) con `cycles` repeticiones; `index` solo alimenta `Random`.
-    /// `Invert` devuelve `1 - current`.
+    /// Height `0..1` at position `t` (`0..1`) with `cycles` repetitions; `index` only feeds `Random`.
+    /// `Invert` returns `1 - current`.
     pub fn eval(self, t: f32, cycles: f32, index: usize, current: f32) -> f32 {
         let t = t.clamp(0.0, 1.0);
         let phase = (t * cycles).fract();
@@ -148,7 +148,7 @@ impl LanePreset {
     }
 }
 
-/// Genera una polilínea `(x, y)` que conecta los `anchors` ordenados por `x` según `shape`.
+/// Generates a polyline `(x, y)` connecting `x`-sorted `anchors` according to `shape`.
 pub fn connect_anchors(
     anchors: &[(f32, f32)],
     shape: ContourShape,
@@ -196,7 +196,7 @@ pub fn connect_anchors(
     out
 }
 
-/// Genera los puntos `(x, y)` de previsualización de un trazo entre `from` y `to`.
+/// Generates preview `(x, y)` points for a stroke between `from` and `to`.
 pub fn span_preview(
     from: (f32, f32),
     to: (f32, f32),

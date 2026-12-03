@@ -1,5 +1,5 @@
-//! Saturador / Clipper estéreo con oversampling 2x, 5 modos, Bias asimétrico, Tone y DC Blocker.
-//! Cero asignaciones en RT; determinista en Play y Export offline.
+//! Stereo Saturator / Clipper with 2x oversampling, 5 modes, asymmetric Bias, Tone, and DC Blocker.
+//! Zero RT allocations; deterministic in live Play and offline Export.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -68,8 +68,8 @@ const PARAMETERS: [ParameterSpec; 7] = [
     ParameterSpec {
         id: MODE,
         key: "mode",
-        name: "Modo",
-        unit: "tipo",
+        name: "Mode",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 0.0,
@@ -78,7 +78,7 @@ const PARAMETERS: [ParameterSpec; 7] = [
         id: OVERSAMPLE,
         key: "oversample",
         name: "Oversampling",
-        unit: "modo",
+        unit: "mode",
         min: 0.0,
         max: 1.0,
         default: 1.0,
@@ -92,13 +92,13 @@ static INFO: PrimitiveInfo = PrimitiveInfo {
     parameters: &PARAMETERS,
 };
 
-/// Evaluador puro de transferencia (compartido por el motor DSP y la curva visual en GPUI).
+/// Pure transfer evaluator (shared by the DSP engine and the visual curve in GPUI).
 #[inline]
 pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
     let biased = x + bias * 0.45;
     match mode {
         MODE_SOFT_SINE => {
-            // Saturación senoidal suave con transición continua hacia techo ±1.0.
+            // Smooth sinusoidal saturation with continuous transition toward the ±1.0 ceiling.
             let ax = biased.abs();
             if ax < 1.5 {
                 (biased * (std::f32::consts::FRAC_PI_2 / 1.5)).sin()
@@ -107,7 +107,7 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
             }
         }
         MODE_WARM_TAPE => {
-            // Curva asimétrica estilo cinta/válvula (más compresión en semiciclo positivo).
+            // Asymmetric tape/tube-style curve (more compression on the positive half-cycle).
             let asym = if biased >= 0.0 {
                 (biased * 1.15).tanh()
             } else {
@@ -116,7 +116,7 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
             asym.clamp(-1.05, 1.05)
         }
         MODE_HARD_CLIP => {
-            // Hard clip musical con micro-rodilla en 0.92..1.0 para pegada de club sin chasquidos.
+            // Musical hard clip with a micro-knee in 0.92..1.0 for club punch without clicks.
             const KNEE: f32 = 0.92;
             let ax = biased.abs();
             if ax <= KNEE {
@@ -127,12 +127,12 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
             }
         }
         MODE_WAVEFOLD => {
-            // Wavefolder tipo Buchla/Serum: pliega la onda suavemente en armónicos metálicos.
+            // Buchla/Serum-style wavefolder: smoothly folds the waveform into metallic harmonics.
             let folded = (biased * std::f32::consts::FRAC_PI_2).sin();
             (folded * 0.82 + (biased * 0.4).tanh() * 0.25).clamp(-1.05, 1.05)
         }
         MODE_BITCRUSH => {
-            // Cuantización de amplitud suave (el drive controla la agresividad del escalonado).
+            // Smooth amplitude quantization (drive controls step aggressiveness).
             let levels = (16.0 - (bias.abs() * 10.0)).clamp(3.0, 24.0);
             let clipped = biased.clamp(-1.0, 1.0);
             (clipped * levels).round() / levels
@@ -141,7 +141,7 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
     }
 }
 
-/// Curva de transferencia estática Input [-1..1] → Output [-1..1] para visualización.
+/// Static transfer curve Input [-1..1] → Output [-1..1] for visualization.
 pub fn transfer_curve(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
     let drive_lin = 10.0_f32.powf(drive_db.clamp(0.0, 36.0) / 20.0);
     let bias = (bias_pct / 100.0).clamp(-1.0, 1.0);
@@ -171,9 +171,9 @@ impl BiquadState {
     }
 }
 
-/// Coeficientes Butterworth LPF 2º orden para filtro anti-aliasing a Nyquist/2 (fc = 0.42 * sr_base).
+/// 2nd-order Butterworth LPF coefficients for anti-aliasing at Nyquist/2 (fc = 0.42 * sr_base).
 fn butterworth_lpf_2x() -> (f32, f32, f32, f32, f32) {
-    // Frecuencia normalizada en tasa 2x: fc / (2 * sr) = 0.42 / 2 = 0.21
+    // Normalized frequency at 2x rate: fc / (2 * sr) = 0.42 / 2 = 0.21
     let w0 = std::f32::consts::TAU * 0.21;
     let cos_w0 = w0.cos();
     let alpha = w0.sin() / std::f32::consts::SQRT_2;
@@ -196,7 +196,7 @@ pub struct Saturator {
     mode: u8,
     oversample: bool,
     bypassed: bool,
-    // Estado DSP (cero asignaciones RT)
+    // DSP state (zero RT allocations)
     smooth_drive: f32,
     smooth_out: f32,
     smooth_bias: f32,
@@ -258,13 +258,13 @@ impl Saturator {
         let tone = (self.tone_pct / 100.0).clamp(-1.0, 1.0);
         let smooth = (-1.0 / (0.004 * sr)).exp();
 
-        // Filtro DC blocker a ~10 Hz (elimina cualquier componente continua de la distorsión asimétrica).
+        // DC blocker filter at ~10 Hz (removes any DC offset from asymmetric distortion).
         let dc_r = 1.0 - (std::f32::consts::TAU * 10.0 / sr).min(0.15);
-        // Filtro tilt 1-polo a 1.6 kHz para el control Tone (-100% cálido/oscuro, +100% brillante).
+        // 1-pole tilt filter at 1.6 kHz for the Tone control (-100% warm/dark, +100% bright).
         let tone_a = (-std::f32::consts::TAU * 1_600.0 / sr).exp();
         let (b0, b1, b2, a1, a2) = butterworth_lpf_2x();
         let use_os = self.oversample && self.mode != MODE_BITCRUSH;
-        // En Bitcrush, el drive también reduce la tasa de muestreo efectiva (de 1x hasta ~16x).
+        // In Bitcrush mode, drive also lowers the effective sample rate (from 1x down to ~16x).
         let crush_step = if self.mode == MODE_BITCRUSH {
             1.0 / (1.0 + (self.drive_db / 36.0).powi(2) * 14.0)
         } else {
@@ -296,7 +296,7 @@ impl Saturator {
                     frame[ch]
                 };
                 let shaped = if use_os {
-                    // Interpolación 2x + filtrado anti-aliasing + no-linealidad + LPF 4º orden + diezmado 2x.
+                    // 2x interpolation + anti-aliasing filter + nonlinearity + 4th-order LPF + 2x decimation.
                     let mid = 0.5 * (self.prev_in[ch] + raw);
                     self.prev_in[ch] = raw;
                     let u0 = self.aa_up[ch].process(mid, b0, b1, b2, a1, a2);
@@ -312,7 +312,7 @@ impl Saturator {
                     shape_sample(raw * self.smooth_drive, self.mode, self.smooth_bias)
                 };
 
-                // Medir cuánto comprimió/saturó la no-linealidad para el medidor de actividad.
+                // Measure how much the nonlinearity compressed/saturated for the activity meter.
                 let driven_mag = (raw * self.smooth_drive).abs();
                 let shaped_mag = shaped.abs();
                 if driven_mag > 0.05 && shaped_mag > 1e-4 {
@@ -328,7 +328,7 @@ impl Saturator {
                 self.dc_x1[ch] = shaped;
                 self.dc_y1[ch] = if dc_out.abs() < 1e-24 { 0.0 } else { dc_out };
 
-                // Tone tilt EQ (LP vs HP alrededor de 1.6 kHz)
+                // Tone tilt EQ (LP vs HP around 1.6 kHz)
                 let lp = (1.0 - tone_a) * dc_out + tone_a * self.tone_lp[ch];
                 self.tone_lp[ch] = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 let hp = dc_out - lp;
@@ -450,12 +450,12 @@ mod tests {
                 .collect();
             sat.process(&mut buf);
             assert!(buf.iter().flatten().all(|v| v.is_finite() && v.abs() < 2.0));
-            // En el último tramo el DC blocker debe haber centrado la media cerca de 0.
+            // In the final section the DC blocker should have centered the mean near 0.
             let tail = &buf[12_000..];
             let mean: f32 = tail.iter().map(|f| f[0]).sum::<f32>() / tail.len() as f32;
             assert!(
                 mean.abs() < 0.03,
-                "modo {mode}: DC residual demasiado alto ({mean})"
+                "mode {mode}: residual DC too high ({mean})"
             );
         }
     }

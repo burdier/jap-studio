@@ -1,84 +1,84 @@
-# Tejer: reparto de notas entre pistas
+# Weave (Tejer): Distributing Notes Across Tracks
 
-## Uso normal
+## Normal Usage
 
-Selecciona dos o más pistas con instrumentos diferentes usando Ctrl+clic o
-Shift+clic y pulsa **Tejer pistas seleccionadas** en el menú de pista o en `[+]`.
-Hay crea el Hilo, activa su entrada **MIDI** y distribuye cada NoteOn a la
-siguiente rama. Para reproducir un clip desde cualquier carril, haz clic derecho
-en él, abre **Salida MIDI** y elige el Hilo por nombre. Si hay varios Hilos,
-el menú los enumera. El clip conserva su carril y su posición; su título muestra
-**→ nombre del Hilo**. **Salida del carril** restaura la ruta automática: en
-el carril de un Hilo se reparte entre sus ramas, y en una pista hija suena solo
-esa pista. Play y la exportación usan la misma salida elegida. No hace falta una
-variable de entorno ni un archivo Lua para este flujo.
+Select two or more tracks with different instruments using Ctrl+click or
+Shift+click and choose **Weave selected tracks** in the track menu or in `[+]`.
+Hay creates the Thread (Hilo), enables its **MIDI** input, and distributes each
+NoteOn to the next branch. To play a clip from any lane, right-click it, open
+**MIDI Output**, and choose the Thread by name. If there are multiple Threads,
+the menu lists them. The clip keeps its lane and position; its title displays
+**→ Thread name**. **Lane output** restores automatic routing: on a Thread's
+lane it distributes across its branches, and on a child track only that track
+plays. Both Play and export use the same selected output. Neither an environment
+variable nor a Lua file is required for this workflow.
 
-Si ya tienes un grupo, elige **Tejer · automático** en su menú; también activa
-su entrada MIDI. Sin una regla
-personalizada, el orden es A-B-C-A-B-C para tres instrumentos.
-En el menú del grupo, **Tejer · secuencia de ramas…** acepta `1,3,2` para
-repetir A-C-B. El proyecto guarda la secuencia por Hilo. Si borras una rama,
-sus pasos se eliminan y los demás siguen apuntando al mismo instrumento. `auto`
-borra la secuencia del grupo y vuelve al orden automático, salvo que se haya
-cargado una regla Lua global al iniciar. También sirve `:hilo.rule '1,3,2'`.
+If you already have a group, choose **Weave · automatic** in its menu; this also
+enables its MIDI input. Without a custom rule, the order is A-B-C-A-B-C for
+three instruments. In the group menu, **Weave · branch sequence…** accepts
+`1,3,2` to repeat A-C-B. The project stores the sequence per Thread. If you
+delete a branch, its steps are removed and the remaining steps continue pointing
+to the same instruments. `auto` clears the group's sequence and returns to
+automatic order, unless a global Lua rule was loaded at startup.
+`:hilo.rule '1,3,2'` also works.
 
-## Regla Lua opcional
+## Optional Lua Rule
 
-Para personalizar el orden de ramas, el archivo Lua devuelve una tabla con
-`steps`: una lista de posiciones de las pistas hijas que tienen instrumento,
-numeradas desde 1 en su orden visible. La lista se repite por cada NoteOn aceptado.
+To customize branch order, the Lua file returns a table with `steps`: a list of
+positions of child tracks that have an instrument, 1-indexed in their visible
+order. The list repeats for each accepted NoteOn.
 
 ```lua
 return { steps = { 1, 3, 2, 1, 3, 2 } }
 ```
 
-El ejemplo reparte seis notas A-C-B-A-C-B. Hay un ejemplo A-B-C en
-`assets/scripts/hilos/tejer.lua`. Para usarlo desde la raíz del proyecto:
+This example distributes six notes as A-C-B-A-C-B. An A-B-C example is provided
+in `assets/scripts/hilos/tejer.lua`. To use it from the project root:
 
 ```bash
 HAY_WEAVE_RULE_SCRIPT=assets/scripts/hilos/tejer.lua bash scripts/run.sh
 ```
 
-Este comando es para quien edita scripts. La interfaz no solicita esa variable.
-El archivo de ejemplo requiere tres ramas con instrumento.
+This command is for script authors. The UI does not ask for this variable. The
+example file requires three instrument branches.
 
-La VM Lua se ejecuta una sola vez al abrir la aplicación. El resultado se valida
-y se convierte en una secuencia de 1–64 pasos dirigida a 2–16 ramas. La selección
-de rama por nota consulta esa secuencia; no ejecuta Lua, no asigna memoria y no
-depende del tamaño del bloque de audio. Los clips se preparan fuera del callback;
-el MIDI en vivo usa el servidor MIDI de la interfaz. Ambos usan el mismo orden
-de pasos y conservan el destino del NoteOff. El plan de clips desempata por frame,
-tipo de evento, clip e ID de nota. Stop, cambio de foco o modo y seek reinician
-el turno y liberan notas activas.
-El registro live admite hasta 4096 pulsaciones pendientes. Si se supera,
-libera las voces y suspende nuevas notas hasta Stop o AllNotesOff; la barra de
-estado lo indica. Sustain se libera antes de retirar una rama y se restaura a
-una rama nueva si el pedal sigue pulsado.
+The Lua VM runs once when the application opens. The result is validated and
+converted into a sequence of 1–64 steps targeting 2–16 branches. Per-note branch
+selection looks up that sequence; it runs no Lua, allocates no memory, and does
+not depend on the audio block size. Clips are prepared outside the callback;
+live MIDI uses the UI MIDI server. Both use the same step order and preserve the
+NoteOff destination. The clip plan breaks ties by frame, event type, clip, and
+note ID. Stop, focus or mode change, and seek reset the turn counter and release
+active notes. The live registry holds up to 4096 pending keypresses. If
+exceeded, it releases voices and suspends new notes until Stop or AllNotesOff;
+the status bar indicates this. Sustain is released before removing a branch and
+restored on a new branch if the pedal is still held.
 
-Si la regla es inválida o nombra una rama que no existe, Play se rechaza y el
-enrutamiento MIDI en vivo queda sin destinos, con el error en la barra de estado.
-El archivo tiene un límite de 16 KiB y usa el sandbox Lua existente. Hay que
-reiniciar la aplicación para cargar cambios del archivo.
+If the rule is invalid or references a branch that does not exist, Play is
+rejected and live MIDI routing has no destinations, with the error shown in the
+status bar. The file has a 16 KiB limit and uses the existing Lua sandbox. The
+application must be restarted to load changes to the file.
 
-**Alcance actual:** la regla de cada Hilo tiene prioridad sobre la regla Lua
-global opcional. El proyecto guarda la secuencia preparada, no el script Lua;
-no se ejecuta Lua en el callback.
-El MIDI físico sin ID empareja notas por canal y tono tanto en capas como en
-round robin. Las repeticiones de la misma pareja se liberan en orden inverso.
-NoteOff conserva la rama elegida aunque cambie el turno o se retire otra rama.
-Los clips conservan la identidad y expresión de las notas en su ruta preparada.
+**Current scope:** each Thread's rule takes priority over the optional global
+Lua rule. The project stores the prepared sequence, not the Lua script; no Lua
+runs in the callback. ID-less physical MIDI matches notes by channel and pitch
+in both layer and round-robin modes. Repeated notes with the same pair are
+released in reverse order. NoteOff preserves the chosen branch even if the turn
+changes or another branch is removed. Clips preserve note identity and
+expression in their prepared route.
 
-Puedes borrar durante Play una pista hija si el Hilo conserva al menos dos
-instrumentos. En el bloque de audio siguiente, esa pista deja de leer clips,
-libera las notas y el pedal, y conserva el instrumento y sus efectos para
-procesar la cola. La cola tiene un límite de diez segundos con un desvanecimiento
-al final. Stop cierra la reproducción y libera los recursos; las demás ediciones
-estructurales requieren detener el transporte.
+You can delete a child track during Play as long as the Thread retains at least
+two instruments. On the next audio block, that track stops reading clips,
+releases notes and the sustain pedal, and keeps its instrument and effects alive
+to process the tail. The tail has a ten-second limit with a fade-out at the end.
+Stop ends playback and frees resources; all other structural edits require
+stopping the transport.
 
-El MIDI en vivo se dirige a las ramas restantes enseguida. Los clips que ya estaban
-reproduciéndose conservan el reparto preparado: los turnos de una rama borrada
-quedan en silencio. Pulsa Stop y Play para aplicar el nuevo reparto a los clips.
+Live MIDI immediately routes to the remaining branches. Clips already playing
+keep their prepared distribution: turns belonging to a deleted branch play
+silent. Press Stop and Play to apply the new distribution to clips.
 
-**Exportación:** «Exportar audio» renderiza los clips MIDI del Hilo con Hay Piano
-y Hay Sampler en sus ramas. Master suma las ramas y «archivos por pista» produce
-un stem por rama. Los instrumentos y efectos VST3 aún no tienen render offline.
+**Export:** "Export audio" renders the Thread's MIDI clips using Hay Piano and
+Hay Sampler on its branches. Master sums the branches, and "files per track"
+produces one stem per branch. VST3 instruments and effects do not yet have
+offline rendering.

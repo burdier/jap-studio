@@ -1,4 +1,4 @@
-//! Vista estilo Hay Filter para Hay Chord (Smart Pad) sincronizada con la escala del DAW.
+//! Hay Filter-style view for Hay Chord (Smart Pad) synced to the DAW scale.
 use crate::ui::{
     DawApp,
     components::slider::{FractionSet, Reset, param_slider},
@@ -12,9 +12,14 @@ use std::rc::Rc;
 const ROOT_LABELS: [&str; 12] = [
     "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B",
 ];
-const COLOR_CHOICES: [(&str, u8); 5] =
-    [("Básico", 0), ("7ª", 1), ("9ª", 2), ("Sus4", 3), ("5ª", 4)];
-const VOICING_CHOICES: [(&str, u8); 3] = [("Cerrado", 0), ("Abierto", 1), ("Drop 2", 2)];
+const COLOR_CHOICES: [(&str, u8); 5] = [
+    ("Basic", 0),
+    ("7th", 1),
+    ("9th", 2),
+    ("Sus4", 3),
+    ("5th", 4),
+];
+const VOICING_CHOICES: [(&str, u8); 3] = [("Close", 0), ("Open", 1), ("Drop 2", 2)];
 
 impl DawApp {
     pub(super) fn render_roll_chord_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -27,11 +32,11 @@ impl DawApp {
 
         let inv_fraction = (f32::from(pad.inversion + 2) / 5.0).clamp(0.0, 1.0);
         let inv_label = match pad.inversion {
-            0 => "0 · Fundamental".to_string(),
-            1 => "+1 · 1ª inv".to_string(),
-            2 => "+2 · 2ª inv".to_string(),
-            3 => "+3 · 3ª inv".to_string(),
-            v => format!("{v} · Grave"),
+            0 => "0 · Root".to_string(),
+            1 => "+1 · 1st inv".to_string(),
+            2 => "+2 · 2nd inv".to_string(),
+            3 => "+3 · 3rd inv".to_string(),
+            v => format!("{v} · Low"),
         };
         let inv_set: FractionSet = Rc::new(cx.listener(|this, fraction: &f32, window, cx| {
             let inv = (fraction * 5.0).round() as i8 - 2;
@@ -98,7 +103,7 @@ impl DawApp {
                                 div()
                                     .text_size(px(9.0))
                                     .text_color(rgb(ds.muted))
-                                    .child("Progresiones y voicing en escala"),
+                                    .child("Scale progressions and voicing"),
                             ),
                     )
                     .child(
@@ -144,7 +149,7 @@ impl DawApp {
                     })
                     .collect();
                 color_pills.push(self.chord_choice_pill(
-                    "=Todos",
+                    "=All",
                     false,
                     RollAction::ChordColorAll,
                     cx,
@@ -164,16 +169,16 @@ impl DawApp {
                     })
                     .collect();
                 voicing_pills.push(self.chord_choice_pill(
-                    "+Bajo",
+                    "+Bass",
                     pad.bass_octave,
                     RollAction::ChordToggleBass,
                     cx,
                 ));
-                self.render_chord_choice_row("Voces", voicing_pills)
+                self.render_chord_choice_row("Voices", voicing_pills)
             })
             .child(param_slider(
                 ds,
-                "Inversión".into(),
+                "Inversion".into(),
                 inv_label,
                 inv_fraction,
                 inv_set,
@@ -181,7 +186,7 @@ impl DawApp {
             ))
             .child(param_slider(
                 ds,
-                "Rasgueo (Strum)".into(),
+                "Strum".into(),
                 format!("{} ticks", pad.strum_ticks),
                 strum_fraction,
                 strum_set,
@@ -233,16 +238,16 @@ impl DawApp {
                                         ds.text
                                     }))
                                     .child(if pad.midi_chord_mode {
-                                        "☑ Acordes con teclado MIDI"
+                                        "☑ MIDI keyboard chords"
                                     } else {
-                                        "☐ Acordes con teclado MIDI"
+                                        "☐ MIDI keyboard chords"
                                     }),
                             )
                             .child(
                                 div()
                                     .text_size(px(8.5))
                                     .text_color(rgb(ds.muted))
-                                    .child("Toca notas MIDI en la escala para probar sus acordes"),
+                                    .child("Play MIDI notes in the scale to audition their chords"),
                             ),
                     )
                     .child(
@@ -522,13 +527,13 @@ impl DawApp {
                     .flex_wrap()
                     .gap_1()
                     .child(
-                        self.roll_button("Aplicar", false, RollAction::ChordApplySelection, cx)
+                        self.roll_button("Apply", false, RollAction::ChordApplySelection, cx)
                             .flex_1()
                             .min_w(px(80.0))
                             .justify_center(),
                     )
                     .child(
-                        self.roll_button("+ Insertar", true, RollAction::ChordInsertAtCursor, cx)
+                        self.roll_button("+ Insert", true, RollAction::ChordInsertAtCursor, cx)
                             .flex_1()
                             .min_w(px(90.0))
                             .justify_center(),
@@ -538,9 +543,9 @@ impl DawApp {
                 let captured_count = self.midi_capture.note_count();
                 let has_captured = captured_count > 0;
                 let recover_label = if has_captured {
-                    format!("↶ Recuperar MIDI ({captured_count})")
+                    format!("↶ Recover MIDI ({captured_count})")
                 } else {
-                    "↶ Recuperar MIDI".into()
+                    "↶ Recover MIDI".into()
                 };
                 let tip = self.tr("transport.midi_capture_tooltip");
                 self.roll_button(

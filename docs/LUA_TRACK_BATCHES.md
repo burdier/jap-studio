@@ -1,149 +1,144 @@
-# Lotes de pistas desde Lua · contrato de PR-02
+# Track Batches from Lua · PR-02 Contract
 
-Estado: **implementado en PR-02**. `track.script` ejecuta un archivo Lua;
-`track.template.two` y `track.template.hilo` ejecutan plantillas incluidas. Confirman el lote
-mediante el mismo ejecutor headless. [Plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-02--automatizar-pistas-desde-lua).
+Status: **implemented in PR-02**. `track.script` executes a Lua file;
+`track.template.two` and `track.template.hilo` execute bundled templates. They commit the
+batch through the same headless executor.
+See [Plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-02--automate-tracks-from-lua).
 
-## Uso
+## Usage
 
-Desde `[+]` elige **Lua · plantilla de dos pistas** o escribe
-`:track.template.two`. Se crean «Voz principal» y «Voz doble» con nivel, panorama
-y un Hay Utility cada una. La fuente editable está en
+From `[+]`, select **Lua · two-track template** or run `:track.template.two`.
+It creates `"Voz principal"` and `"Voz doble"` with level, pan, and a Hay Utility on each.
+The editable source lives in
 [`assets/scripts/tracks/two_tracks.lua`](../assets/scripts/tracks/two_tracks.lua).
-Para ejecutar una copia propia, usa `[+]` → **Ejecutar script de pistas…** o
-`:track.script '/ruta/script.lua'`.
+To run your own copy, use `[+]` → **Run track script…** or
+`:track.script '/path/to/script.lua'`.
 
-El script recibe `tracks` (arreglo ordenado de pistas con `id`, `name`, `kind`,
-`parent`, `instrument`, `muted`, `solo`, `level`, `pan` y árbol `fx`) y
-`track_revision`. Devuelve un arreglo denso de operaciones; editar la tabla
-`tracks` no cambia la sesión. Los IDs existentes son enteros; las pistas nuevas
-se referencian por el texto de su handle:
+The script receives `tracks` (an ordered array of tracks with `id`, `name`, `kind`,
+`parent`, `instrument`, `muted`, `solo`, `level`, `pan`, and `fx` tree) and
+`track_revision`. It returns a dense array of operations; mutating the `tracks` table
+does not alter the session. Existing IDs are integers; newly created tracks are referenced
+by their string handle:
 
 ```lua
 return {
-    { op = "insert_audio", handle = "voz", name = "Voz" },
-    { op = "level", track = "voz", value = 75 },
-    { op = "pan", track = "voz", value = 60 },
-    { op = "fx.insert_utility", track = "voz", gain = 0.9 },
+    { op = "insert_audio", handle = "vocal", name = "Vocal" },
+    { op = "level", track = "vocal", value = 75 },
+    { op = "pan", track = "vocal", value = 60 },
+    { op = "fx.insert_utility", track = "vocal", gain = 0.9 },
 }
 ```
 
-También hay `group` (`handle`, `name`, `members`), `hilo.mode` (`track`, `mode`
-igual a `layer`, `round_robin` u `off`), `rename` (`track`, `name`),
-`move` (`track`, `after`), `mute` y `solo` (`track`, `value` booleano). Las
-operaciones FX admitidas son `fx.insert_utility`, `fx.insert_serial`,
-`fx.insert_parallel`, `fx.rename`, `fx.toggle`, `fx.remove`, `fx.duplicate`,
-`fx.parameter` y `fx.move`. Un FX existente se referencia por `fx` (ID entero);
-las posiciones usan **uno** de `inside`, `before` o `after` (IDs FX), y sin
-posición se inserta al final de la raíz. Los contenedores nuevos se insertan
-vacíos. Los handles de pistas creadas se muestran como `handle=TrackId` al
-confirmar; la confirmación fallida no devuelve IDs.
+Additional operations include `group` (`handle`, `name`, `members`), `hilo.mode` (`track`,
+`mode` set to `layer`, `round_robin`, or `off`), `rename` (`track`, `name`),
+`move` (`track`, `after`), `mute`, and `solo` (`track`, boolean `value`). Supported FX
+operations are `fx.insert_utility`, `fx.insert_serial`, `fx.insert_parallel`, `fx.rename`,
+`fx.toggle`, `fx.remove`, `fx.duplicate`, `fx.parameter`, and `fx.move`. An existing FX is
+referenced by `fx` (integer ID); positioning uses **one** of `inside`, `before`, or `after`
+(FX IDs), and omitting position appends to the end of the root. New containers are inserted
+empty. Handles of created tracks are reported as `handle=TrackId` on commit; a failed
+commit returns no IDs.
 
-## Fuente y snapshot
+## Source and snapshot
 
-El controlador captura en el hilo de la sesión una copia inmutable y coherente de:
+On the session thread, the controller captures an immutable, consistent copy of:
 
-- `TrackId`, orden, nombre, `TrackKind`, padre, instrumento, `hilo_mode`, mute y solo de cada pista;
-- nivel de fader y panorama de la misma fila (`track_levels` y `track_pans`, enteros
-  de 0 a 100; 75 es unidad de fader y 50 es panorama central);
-- árbol FX por pista, con `FxId`, tipo, posición, nombre, bypass, identidad de
-  dispositivo y parámetros. Se copian datos musicales, nunca instancias DSP;
-- una revisión de origen de la sesión para pistas, mezcla y FX. Avanza con las
-  ediciones conectadas de teclado, ratón, MIDI Learn y Lua; una futura importación
-  Loro conectada a la UI tendrá que avanzar la misma revisión.
+- `TrackId`, order, name, `TrackKind`, parent, instrument, `hilo_mode`, mute, and solo for
+  each track;
+- fader level and pan for the same row (`track_levels` and `track_pans`, integers from 0 to
+  100; 75 is unity fader and 50 is center pan);
+- FX tree per track, with `FxId`, type, position, name, bypass, device identity, and
+  parameters. Musical data is copied, never DSP instances;
+- a session source revision covering tracks, mixer, and FX. It advances on wired keyboard,
+  mouse, MIDI Learn, and Lua edits; a future Loro import connected to the UI must advance
+  the same revision.
 
-Las referencias públicas usan `TrackId`/`FxId`, no índices de fila. El índice solo
-sirve para mostrar el orden y para reconciliar los vectores actuales de mezcla.
-El snapshot no incluye clips ni estado visual como campos editables del script.
-La UI captura el modelo musical y sus vectores de mezcla. Antes de confirmar
-construye y valida una proyección candidata en `ProjectDoc` (Loro) con pistas, FX
-y clips MIDI. El esquema 4 todavía no guarda niveles, panorama, audio ni colores;
-la UI aún no mantiene un documento Loro conectado en vivo.
+Public references use `TrackId`/`FxId`, not row indices. Indices are only used for display
+order and reconciling the current mixer vectors. The snapshot excludes clips and UI state
+as editable script fields. The UI captures the musical model and its mixer vectors. Before
+committing, it builds and validates a candidate projection in `ProjectDoc` (Loro) with
+tracks, FX, and MIDI clips. Schema 4 does not yet store levels, pan, audio, or colors; the
+UI does not yet maintain a live-connected Loro document.
 
-## Operaciones tipadas de la primera versión
+## Typed operations in the first version
 
-Un lote ordenado puede pedir:
+An ordered batch may request:
 
-| Operación | Restricción |
+| Operation | Constraint |
 |---|---|
-| Crear pista Audio | Nombre y handle temporal obligatorios; `after` y `parent` son opcionales. Sin posición se añade al final del nivel elegido |
-| Renombrar pista | Nombre no vacío, de una línea, hasta 128 bytes UTF-8 |
-| Mover pista | Destino existente, dentro del mismo grupo o nivel; respeta el orden de hijos contiguos |
-| Fijar mute, solo, nivel o panorama | Valores absolutos; nivel y panorama enteros de 0 a 100 |
-| Editar FX de una pista | Variantes soportadas por `FxEdit` sobre cadenas de Hay Utility y contenedores serie/paralelo; valores de parámetros validados por el descriptor |
-| Configurar Hilo | `hilo.mode` solo en un grupo; las pistas hijas con instrumento son sus ramas. El lote no instancia instrumentos nuevos |
+| Create Audio track | Required name and temporary handle; `after` and `parent` are optional. Omitting position appends to the end of the chosen level |
+| Rename track | Non-empty, single-line name, up to 128 UTF-8 bytes |
+| Move track | Existing target within the same group or level; respects contiguous child ordering |
+| Set mute, solo, level, or pan | Absolute values; level and pan are integers from 0 to 100 |
+| Edit a track's FX | Variants supported by `FxEdit` over Hay Utility chains and serial/parallel containers; parameter values validated by the descriptor |
+| Configure Thread (Hilo) | `hilo.mode` only on a group; child tracks with instruments act as its branches. The batch does not instantiate new instruments |
 
-`group` usa un handle y al menos dos miembros raíz existentes o creados antes
-en el lote. Comparte `TrackEdit::Group` y la validación de un nivel de grupos;
-no expone una escritura arbitraria de `parent`.
+`group` takes a handle and at least two existing root members or members created earlier in
+the batch. It shares `TrackEdit::Group` and single-level group validation; it does not
+expose arbitrary writes to `parent`.
 
-Para un grupo creado dentro del mismo lote:
+For a group created within the same batch:
 
 ```lua
-{ op = "group", handle = "hilo", name = "Hilo", members = { "a", "b" } },
-{ op = "hilo.mode", track = "hilo", mode = "round_robin" },
+{ op = "group", handle = "thread", name = "Thread", members = { "a", "b" } },
+{ op = "hilo.mode", track = "thread", mode = "round_robin" },
 ```
 
-`:track.template.hilo` agrupa las dos primeras pistas raíz con instrumentos
-distintos, configura round robin e inserta Hay Utility en cada rama. Los
-instrumentos deben estar cargados antes de ejecutar la plantilla.
+`:track.template.hilo` groups the first two root tracks with distinct instruments, sets
+round-robin mode, and inserts Hay Utility on each branch. The instruments must already be
+loaded before running the template.
 
-No se aceptan índices Lua como IDs, nombres como referencias, mutación libre de
-tablas `Track`/`FxNode`, borrado o duplicación de pistas, grabación, buses, estado
-de plugins, audio ni funciones DSP nuevas. Una cadena con VST3 o Spectrum no se
-edita por lote porque requiere preparar instancias o tomas en el host; sí se
-conserva intacta al editar otros campos. La API MIDI de paquetes v1 sigue
-separada: los lotes usan `track.script`, no `midi.tool`.
+Lua indices as IDs, names as references, free mutation of `Track`/`FxNode` tables, track
+deletion or duplication, recording, buses, plugin state, audio, and new DSP functions are
+not accepted. A chain containing VST3 or Spectrum cannot be batch-edited because it
+requires preparing host instances or taps, though it is preserved intact when editing other
+fields. The v1 MIDI package API remains separate: batches use `track.script`, not
+`midi.tool`.
 
-## Handles, revisión y confirmación
+## Handles, revision, and commit
 
-Cada creación declara un handle local único. Una operación posterior puede
-referirse a él; las referencias hacia delante, los duplicados y los handles de
-otro lote se rechazan. El ejecutor reserva IDs definitivos al confirmar y devuelve
-un mapa `handle → TrackId` solo si todo el lote se publicó. Los IDs no se reutilizan;
-un rechazo puede consumir números internos, pero no crea pistas visibles.
+Each creation declares a unique local handle. Subsequent operations may reference it;
+forward references, duplicates, and handles from another batch are rejected. The executor
+reserves permanent IDs at commit time and returns a `handle → TrackId` map only if the
+entire batch publishes. IDs are never reused; a rejection may consume internal numbers, but
+it never creates visible tracks.
 
-El ejecutor aplica las operaciones **en orden** sobre un candidato privado y
-valida después cada paso y el estado completo: IDs únicos, destinos presentes,
-tipo de padre, un nivel de grupos, hijos contiguos, asignación exclusiva de
-instrumentos, FX sin ciclos ni destinos obsoletos, parámetros finitos y límites
-de `FxChain` (32 niveles y 256 nodos por pista). El lote acepta como máximo 128
-operaciones y 64 pistas nuevas. La fuente ocupa hasta 256 KiB y usa el sandbox
-Lua de 8 MiB y 250 ms. Se rechaza entero si excede un límite. Las
-acciones UI y Lua deben compartir la validación estructural, no duplicarla.
+The executor applies operations **in order** onto a private candidate and validates each
+step and the resulting full state: unique IDs, present targets, parent kind, single-level
+groups, contiguous children, exclusive instrument assignment, acyclic FX without stale
+targets, finite parameters, and `FxChain` limits (32 nesting levels and 256 nodes per
+track). A batch allows at most 128 operations and 64 new tracks. Source size is capped at
+256 KiB and runs in the 8 MiB / 250 ms Lua sandbox. Exceeding any limit rejects the entire
+batch. UI and Lua actions must share structural validation rather than duplicating it.
 
-Antes de publicar se compara la revisión capturada con la vigente. Si cambió,
-se rechaza el lote completo como obsoleto; no se intenta rebasarlo automáticamente.
-La publicación de pistas, niveles, panorama, FX y mapas de filas ocurre como una
-sola transición de sesión con un único avance de revisión. Clips y mapeos MIDI
-conservan su destino mediante el mapa de índices anterior/nuevo por `TrackId`.
-Selección, cursor, color y presentación se reconcilian con ese mismo mapa. Si
-falla la preparación o validación, ninguna de
-esas estructuras se sustituye. Los recursos de audio se preparan fuera del
-callback; el callback solo recibe los planes ya preparados.
+Before publishing, the captured revision is compared against the current revision. If it
+has changed, the entire batch is rejected as stale; no automatic rebase is attempted.
+Publishing tracks, levels, pan, FX, and row maps happens as a single session transition
+with a single revision increment. Clips and MIDI mappings preserve their targets via the
+old-to-new index map keyed by `TrackId`. Selection, cursor, color, and presentation
+reconcile using that same map. If preparation or validation fails, none of those structures
+are replaced. Audio resources are prepared outside the callback; the callback only receives
+already-prepared plans.
 
-Los errores distinguen `lote_obsoleto`, `limite`, `referencia_invalida`,
-`operacion_invalida`, `estructura_invalida` y `recurso_no_disponible`. Indican el
-índice de operación desde 1, su tipo y la causa; un error anterior al recorrido
-(por ejemplo, revisión obsoleta) indica el lote completo. Lua recibe el error y
-no obtiene un mapa de handles parcial. La atomicidad es de **aplicación local del
-lote**, no undo/redo global.
+Errors distinguish `lote_obsoleto`, `limite`, `referencia_invalida`, `operacion_invalida`,
+`estructura_invalida`, and `recurso_no_disponible`. They report the 1-based operation
+index, its type, and the cause; an error prior to stepping (for example, a stale revision)
+refers to the entire batch. Lua receives the error and never gets a partial handle map.
+Atomicity covers **local batch application**, not global undo/redo.
 
-## Loro y colaboración futura
+## Loro and future collaboration
 
-`ProjectDoc` ya conserva IDs, campos de pistas y FX en mapas/listas movibles,
-reconcilia sin recrear el orden y valida un `merge` sobre copia antes de publicarlo.
-El lote valida una proyección candidata antes de sustituir la sesión. La
-conexión persistente de `ProjectDoc` a la UI queda pendiente: cuando exista,
-deberá reconciliar pistas/FX por ID y publicar el documento junto con la edición
-local. No se reconstruirá el orden CRDT completo para una simple renominación.
-Mientras mezcla, audio y colores no estén en el esquema, se conservan por
-separado; un snapshot Loro por sí solo no restaura todo el lote.
+`ProjectDoc` already stores IDs, track fields, and FX in movable maps/lists, reconciles
+without recreating order, and validates a `merge` on a copy before publishing. The batch
+validates a candidate projection before replacing the session. Persistent `ProjectDoc`
+wiring to the UI remains pending: once in place, it must reconcile tracks/FX by ID and
+publish the document alongside the local edit. Full CRDT ordering will not be rebuilt for
+a simple rename. While mixer, audio, and colors are not in the schema, they are kept
+separately; a Loro snapshot alone does not restore the entire batch.
 
-Una futura colaboración puede transportar las actualizaciones Loro existentes.
-Para ello el snapshot deberá guardar también la frontera causal del documento,
-además de la revisión local; una importación remota compatible avanzará la
-revisión y forzará a rehacer el lote capturado. Antes de aceptar cambios remotos,
-se materializa y valida un candidato y se reconcilia la sesión por `TrackId`.
-La fusión CRDT no equivale a una transacción distribuida: este PR no añade red,
-resolución automática de conflictos, sincronización de mezcla ni undo compartido.
+Future collaboration can transport the existing Loro updates. To support that, the snapshot
+will also need to capture the document's causal frontier alongside the local revision; a
+compatible remote import will advance the revision and require re-running the captured
+batch. Before accepting remote changes, a candidate is materialized and validated, and the
+session is reconciled by `TrackId`. CRDT merging is not a distributed transaction: this PR
+adds no networking, automatic conflict resolution, mixer synchronization, or shared undo.

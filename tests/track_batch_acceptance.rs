@@ -24,7 +24,7 @@ fn insertion_keeps_clip_identity_and_midi_mapping_on_the_original_track() {
         origin: before.clone(),
         edits: vec![TrackBatchEdit::InsertAudio {
             handle: "inserted".into(),
-            name: "Nueva".into(),
+            name: "New".into(),
             after: Some(TrackRef::Id(before.entries[0].track.id)),
             parent: None,
         }],
@@ -69,7 +69,7 @@ fn insertion_keeps_clip_identity_and_midi_mapping_on_the_original_track() {
         Some(MidiBindTarget::TrackPan(old_track))
     );
 
-    let mut clip = MidiClip::new("Melodía", 1, 4.0, Pattern::new(Tick(960)).unwrap());
+    let mut clip = MidiClip::new("Melody", 1, 4.0, Pattern::new(Tick(960)).unwrap());
     let clip_id = clip.id;
     clip.track = original[clip.track].unwrap();
     let tracks: Vec<_> = result
@@ -78,7 +78,7 @@ fn insertion_keeps_clip_identity_and_midi_mapping_on_the_original_track() {
         .iter()
         .map(|entry| entry.track.clone())
         .collect();
-    let project = ProjectDoc::from_session("Lote", &tracks, &[clip]).unwrap();
+    let project = ProjectDoc::from_session("Batch", &tracks, &[clip]).unwrap();
     let (_, clips) = ProjectDoc::import(&project.snapshot().unwrap())
         .unwrap()
         .materialize_midi_session()
@@ -120,7 +120,7 @@ fn lua_rejects_unknown_fields_and_loro_rejects_a_bad_merge_without_changing_stat
         &before,
     )
     .unwrap_err();
-    assert!(error.contains("Operación 1"));
+    assert!(error.contains("Operation 1"));
     assert!(error.contains("hidden"));
 
     let tracks: Vec<_> = before
@@ -144,7 +144,7 @@ fn batch_rejects_a_session_with_duplicate_instrument_assignments() {
         origin: before.clone(),
         edits: vec![TrackBatchEdit::Rename {
             track: TrackRef::Id(before.entries[0].track.id),
-            name: "Nueva".into(),
+            name: "New".into(),
         }],
     };
     let error = apply_track_batch(&before, &batch).unwrap_err();

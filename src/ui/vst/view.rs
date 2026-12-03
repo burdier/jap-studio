@@ -1,4 +1,4 @@
-//! Resumen del instrumento externo; sus controles los dibuja el plugin en IPlugView.
+//! External instrument summary; its controls are drawn by the plugin in IPlugView.
 use crate::ui::{DawApp, components::button::pill_button};
 use gpui::{Context, IntoElement, MouseButton, div, prelude::*, rgb};
 impl DawApp {
@@ -8,11 +8,11 @@ impl DawApp {
         let learn_label = last_touched
             .as_ref()
             .map(|(_, label)| format!("MIDI Learn · {label}"))
-            .unwrap_or_else(|| "MIDI Learn último VST3".into());
+            .unwrap_or_else(|| "MIDI Learn last VST3".into());
         let auto_label = last_touched
             .as_ref()
-            .map(|(_, label)| format!("⚡ Automatizar · {label}"))
-            .unwrap_or_else(|| "⚡ Automatizar último VST3".into());
+            .map(|(_, label)| format!("⚡ Automate · {label}"))
+            .unwrap_or_else(|| "⚡ Automate last VST3".into());
         div()
             .flex_1()
             .flex()
@@ -28,14 +28,14 @@ impl DawApp {
                     .map_or("VST3", |id| self.vst_name(id))
                     .to_string(),
             )
-            .child("Usa la ventana original del plugin para editar su sonido. Mueve cualquier perilla y pulsa MIDI Learn para mapearla a un controlador.")
+            .child("Use the plugin's native window to edit its sound. Move any knob and click MIDI Learn to map it to a controller.")
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        pill_button(ds, "Abrir editor original", false, ds.accent).on_mouse_down(
+                        pill_button(ds, "Open native editor", false, ds.accent).on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
                                 this.execute_vst_command("instrument.vst3.editor", cx);
@@ -67,7 +67,7 @@ impl DawApp {
                             }),
                         ),
                     )
-                    .child(pill_button(ds, "Quitar", false, ds.danger).on_mouse_down(
+                    .child(pill_button(ds, "Remove", false, ds.danger).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
                             this.execute_vst_command("instrument.vst3.remove", cx);

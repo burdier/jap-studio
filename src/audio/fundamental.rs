@@ -1,9 +1,9 @@
-//! Fundamental local por autocorrelación normalizada del PCM del clip.
+//! Local fundamental frequency estimation via normalized autocorrelation of clip PCM.
 use elevate::StereoFrame;
 use realfft::RealFftPlanner;
 
-/// La ventana ya está limitada al tramo visible del clip. Un pico periódico
-/// necesita al menos tres ciclos y suficiente energía sobre el silencio.
+/// The window is already bounded to the visible span of the clip. A periodic peak
+/// needs at least three cycles and sufficient energy above silence.
 pub(crate) fn estimate(frames: &[StereoFrame], rate: u32) -> Option<f32> {
     if frames.len() < 24 || rate == 0 {
         return None;
@@ -40,8 +40,8 @@ pub(crate) fn estimate(frames: &[StereoFrame], rate: u32) -> Option<f32> {
         2. * signal[lag] / (size as f32 * denom.max(1e-12))
     };
     let limit = (n / 3).min((rate as usize).div_ceil(24));
-    // Buscar el primer pico casi tan claro como el mejor evita confundir
-    // múltiplos del período con la fundamental.
+    // Picking the first peak nearly as strong as the best avoids confusing
+    // period multiples with the fundamental.
     let peaks: Vec<_> = (2..=limit)
         .filter_map(|lag| {
             let (a, b, c) = (score(lag - 1), score(lag), score(lag + 1));
@@ -55,7 +55,7 @@ pub(crate) fn estimate(frames: &[StereoFrame], rate: u32) -> Option<f32> {
     (24.0..=2000.0).contains(&hz).then_some(hz)
 }
 
-/// Sugiere una raíz cuando varios tramos con señal coinciden en altura.
+/// Suggests a root note when multiple active windows agree on pitch.
 pub(crate) fn stable_root(frames: &[StereoFrame], rate: u32) -> Option<(u8, i32)> {
     let width = ((rate as usize * 18) / 100).min(frames.len());
     if width < 24 {
@@ -86,7 +86,7 @@ pub(crate) fn stable_root(frames: &[StereoFrame], rate: u32) -> Option<(u8, i32)
         }
         audible += 1;
         if let Some(hz) = estimate(window, rate) {
-            // Un acorde puede repetir a un subarmónico ausente de la señal.
+            // A chord can repeat at a subharmonic absent from the signal itself.
             let phase = std::f32::consts::TAU * hz / rate as f32;
             let mut bins = [[0.0f32; 2]; 2];
             for (i, frame) in window.iter().enumerate() {

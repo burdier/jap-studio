@@ -1,8 +1,8 @@
 return {
     api_version = 1,
     id = "hay.midi.subdivide",
-    name = "Subdividir notas",
-    description = "Corta las notas seleccionadas en los límites de la rejilla actual.",
+    name = "Subdivide notes",
+    description = "Splits selected notes along the current grid boundaries.",
     parameters = {},
     run = function(context, _params)
         local step = context.grid_ticks

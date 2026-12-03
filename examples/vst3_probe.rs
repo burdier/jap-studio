@@ -1,4 +1,4 @@
-//! Diagnóstico manual sin salida física: carga un VST3 y calcula el pico de una nota.
+//! Manual diagnostic without physical output: loads a VST3 and computes the peak of a note.
 #[path = "../src/audio/vst3/mod.rs"]
 mod vst3_host;
 fn main() -> Result<(), String> {
@@ -11,16 +11,18 @@ fn main() -> Result<(), String> {
         .iter()
         .position(|a| a == "--effect")
         .and_then(|i| args.get(i + 1));
-    let path = std::env::args_os().nth(1).ok_or("Indica el bundle .vst3")?;
+    let path = std::env::args_os()
+        .nth(1)
+        .ok_or("Specify the .vst3 bundle")?;
     let mut engine = if let Some(class) = effect {
         vst3_host::VstEngine::load_effect(std::path::Path::new(&path), 48000, class)?
     } else {
         vst3_host::VstEngine::load(std::path::Path::new(&path), 48000)?
     };
-    println!("Cargado: {}", engine.name);
+    println!("Loaded: {}", engine.name);
     if args.iter().any(|arg| arg == "--shared") {
         if effect.is_some() {
-            return Err("--shared requiere un instrumento VST3".into());
+            return Err("--shared requires a VST3 instrument".into());
         }
         let editor = engine.editor.clone();
         let shared = vst3_host::SharedInstrument::new(engine, 48_000);
@@ -36,18 +38,18 @@ fn main() -> Result<(), String> {
                 arrangement.midi(0x90, 64, 100);
                 preview.render(&mut left, &mut right, None);
                 if left.iter().chain(&right).any(|sample| *sample != 0.) {
-                    return Err("La audición procesó el VST3 durante Play".into());
+                    return Err("Audition processed the VST3 during Play".into());
                 }
             } else if block == 96 {
                 if !shared.queue_live_midi(0x90, 72, 100) {
-                    return Err("Cola MIDI en vivo saturada".into());
+                    return Err("Live MIDI queue full".into());
                 }
             } else if block == 128 {
                 arrangement.midi(0x80, 64, 64);
                 shared.leave_arrangement();
                 arrangement.render(&mut left, &mut right, None);
                 if left.iter().chain(&right).any(|sample| *sample != 0.) {
-                    return Err("Play procesó el VST3 después de Stop".into());
+                    return Err("Play processed the VST3 after Stop".into());
                 }
                 preview.midi(0x90, 67, 100);
             }
@@ -60,14 +62,14 @@ fn main() -> Result<(), String> {
             }
             for value in left.iter().chain(&right) {
                 if !value.is_finite() {
-                    return Err("Salida no finita".into());
+                    return Err("Non-finite output".into());
                 }
                 peaks[block as usize / 64] = peaks[block as usize / 64].max(value.abs());
             }
         }
-        println!("Picos audición/Play/audición: {peaks:?}");
+        println!("Peaks audition/Play/audition: {peaks:?}");
         if shared.failed() || peaks.iter().any(|peak| *peak == 0.) {
-            return Err("El cambio de ruta VST3 no produjo audio en sus tres etapas".into());
+            return Err("VST3 route switch did not produce audio in all three stages".into());
         }
         drop(preview);
         drop(arrangement);
@@ -99,14 +101,14 @@ fn main() -> Result<(), String> {
         }
         for value in left.iter().chain(&right) {
             if !value.is_finite() {
-                return Err("Salida no finita".into());
+                return Err("Non-finite output".into());
             }
             peak = peak.max(value.abs());
         }
     }
-    println!("Pico: {peak:.6} · error: {}", engine.failed);
+    println!("Peak: {peak:.6} · error: {}", engine.failed);
     if engine.failed || peak == 0. {
-        return Err("El instrumento no produjo audio".into());
+        return Err("Instrument produced no audio".into());
     }
     if std::env::args().any(|arg| arg == "--editor") {
         engine.editor.open();

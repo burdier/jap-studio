@@ -1,4 +1,4 @@
-//! Diagnóstico en memoria del recorrido Lua; no equivale al callback CPAL completo.
+//! In-memory diagnostic of the Lua path; not equivalent to the full CPAL callback.
 use elevate::{
     musical::midi::MidiMessage,
     scripting::{live::LiveEvent, live_notes::LiveNoteProcessor},
@@ -70,7 +70,7 @@ fn measure(
                     return Err(error.into());
                 }
                 if result.events.len() != input.len() {
-                    return Err("Lua: salida incompleta".into());
+                    return Err("Lua: incomplete output".into());
                 }
                 black_box(result.events);
             }
@@ -83,7 +83,7 @@ fn measure(
                             let index = active
                                 .iter()
                                 .rposition(|&key| key == (event.channel, note))
-                                .ok_or("Base: NoteOff sin NoteOn")?;
+                                .ok_or("Baseline: NoteOff without NoteOn")?;
                             active.remove(index);
                         }
                         _ => {}

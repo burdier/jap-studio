@@ -1,4 +1,4 @@
-//! Diagnóstico de latencia sin UI ni dispositivo; no es una suite de tests.
+//! Latency diagnostic without UI or audio device; not a test suite.
 use elevate::{
     musical::{
         automation::{ControlLane, ControlPoint},
@@ -83,12 +83,12 @@ fn main() {
                     Ok(edit) => {
                         times.push(start.elapsed().as_secs_f64() * 1000.);
                         if edit.pattern != baseline.pattern {
-                            panic!("El diagnóstico detectó un cambio de resultado");
+                            panic!("Diagnostic detected a result mismatch");
                         }
                         black_box(edit);
                     }
                     Err(error) => {
-                        eprintln!("{notes} notas / {controls} CC: {error}");
+                        eprintln!("{notes} notes / {controls} CC: {error}");
                         break;
                     }
                 }
@@ -96,12 +96,8 @@ fn main() {
             times.sort_by(f64::total_cmp);
             if !times.is_empty() {
                 println!(
-                    "{notes} notas, {controls} CC, {selected_count} seleccionadas: {} p50={:.3} ms, max={:.3} ms (inmediato={})",
-                    if compact {
-                        "Lua compacto"
-                    } else {
-                        "Lua completo"
-                    },
+                    "{notes} notes, {controls} CC, {selected_count} selected: {} p50={:.3} ms, max={:.3} ms (inline={})",
+                    if compact { "Compact Lua" } else { "Full Lua" },
                     times[times.len() / 2],
                     times[times.len() - 1],
                     inline_subdivision(&pattern, &selected, MidiOptions::default())

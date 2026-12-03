@@ -10,11 +10,11 @@ pub(crate) struct SfizzEngine {
     api: Arc<Api>,
     synth: *mut Synth,
     held: [bool; 128],
-    // Mantiene el WAV temporal hasta después de liberar el motor y sus lectores.
+    // Keeps the temporary WAV alive until after freeing the engine and its readers.
     _assets: Vec<Arc<SampleAsset>>,
     params: SamplerParams,
 }
-// Se transfiere a un único hilo; nunca comparte el synth ni permite llamadas simultáneas.
+// Transferred to a single thread; never shares the synth or allows concurrent calls.
 unsafe impl Send for SfizzEngine {}
 impl SfizzEngine {
     pub fn prepare(snapshot: SamplerSnapshot, rate: u32) -> Result<Self, String> {
@@ -41,9 +41,7 @@ impl SfizzEngine {
         rate: u32,
     ) -> Result<Self, String> {
         let api = Api::open()?;
-        let first = layers
-            .first()
-            .ok_or("Un instrumento necesita una muestra")?;
+        let first = layers.first().ok_or("An instrument requires a sample")?;
         let path = CString::new(
             first
                 .0
@@ -63,7 +61,7 @@ impl SfizzEngine {
         let text = CString::new(text).map_err(|e| e.to_string())?;
         let synth = unsafe { (api.create)() };
         if synth.is_null() {
-            return Err("sfizz no pudo crear el sampler".into());
+            return Err("sfizz could not create the sampler".into());
         }
         let mut result = Self {
             api,
@@ -77,10 +75,10 @@ impl SfizzEngine {
             (result.api.rate)(synth, rate as f32);
             (result.api.voices)(synth, result.params.get(VOICES) as i32);
             if !(result.api.load)(synth, path.as_ptr(), text.as_ptr()) {
-                return Err("sfizz no pudo cargar el sample".into());
+                return Err("sfizz could not load the sample".into());
             }
-            // El sampler y el mixer del DAW controlan la ganancia. Sfizz arranca
-            // con un recorte global y el volumen MIDI (CC7) por debajo de unidad.
+            // The DAW sampler and mixer control gain. Sfizz starts with a global
+            // trim and MIDI volume (CC7) below unity.
             (result.api.volume)(synth, 0.0);
             (result.api.cc)(synth, 0, 7, 127);
         }
@@ -88,7 +86,7 @@ impl SfizzEngine {
         result.parameters(&params);
         Ok(result)
     }
-    /// Configuración fuera de RT, antes de transferir el motor al stream.
+    /// Non-RT setup, called before transferring the engine to the audio stream.
     pub fn set_sample_rate(&mut self, rate: u32) {
         unsafe {
             (self.api.rate)(self.synth, rate as f32);

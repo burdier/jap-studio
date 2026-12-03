@@ -25,7 +25,7 @@ impl DawApp {
         } else {
             self.sampler_instances
                 .get(&id)
-                .ok_or("Sampler sin instancia")?
+                .ok_or("Sampler has no instance")?
                 .snapshot()
         }
     }
@@ -100,8 +100,7 @@ impl DawApp {
                     self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.sampler.note_off_shared(note);
-                    self.status_message =
-                        "La cola MIDI de Play está llena; vuelve a tocar la nota".into();
+                    self.status_message = "Play MIDI queue is full; play the note again".into();
                 }
             }
             return;
@@ -110,7 +109,7 @@ impl DawApp {
             return;
         }
         if !self.sampler.ready() {
-            self.status_message = "Carga un sample antes de tocar · MIDI capturado".into();
+            self.status_message = "Load a sample before playing · MIDI captured".into();
             self.audio_feedback.insert_silent_note(id, note);
             self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             return;

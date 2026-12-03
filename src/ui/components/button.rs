@@ -1,12 +1,12 @@
-//! Controles táctiles estilo estudio mate (misma línea visual limpia del navegador de dispositivos):
-//! superficies planas de perfil bajo, bordes capilares sutiles y lavado tintado suave + LED en estado activo.
+//! Matte studio-style tactile controls (matching the clean visual language of the device browser):
+//! low-profile flat surfaces, subtle hairline borders, and soft tinted wash + LED in active state.
 use crate::ui::{DesignSystem, design::blend_color};
 use gpui::{BoxShadow, Div, FontWeight, SharedString, Svg, div, prelude::*, px, rgb, rgba, svg};
 
 pub(in crate::ui) const MAMEY_LOGO_COLOR: u32 = 0xff6b35;
 const HAY_LOGO_SVG: &[u8] = include_bytes!("../../../assets/icons/hay-logo.svg");
 
-/// Logo vectorial oficial de Hay en color Mamey (`#ff6b35`).
+/// Official Hay vector logo in Mamey (`#ff6b35`).
 pub(in crate::ui) fn brand_logo(size_px: f32) -> Svg {
     svg()
         .data(HAY_LOGO_SVG)
@@ -14,7 +14,7 @@ pub(in crate::ui) fn brand_logo(size_px: f32) -> Svg {
         .text_color(rgb(MAMEY_LOGO_COLOR))
 }
 
-/// Sombra discreta y limpia para cápsulas y paneles asentados sobre el chasis.
+/// Subtle, clean shadow for capsules and panels seated on the chassis.
 pub(in crate::ui) fn panel_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
     if ds.is_dark() {
         vec![BoxShadow::new(px(0.0), px(1.5), rgba(0x04030a88).into()).blur_radius(px(4.0))]
@@ -23,7 +23,7 @@ pub(in crate::ui) fn panel_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
     }
 }
 
-/// Micro-elevación muy contenida para el estado activo/seleccionado (estilo fila activa del navegador).
+/// Subtle micro-elevation for the active/selected state (matching the active row in the browser).
 pub(in crate::ui) fn extruded_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
     if ds.is_dark() {
         vec![BoxShadow::new(px(0.0), px(1.0), rgba(0x04030a90).into()).blur_radius(px(3.0))]
@@ -32,7 +32,7 @@ pub(in crate::ui) fn extruded_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
     }
 }
 
-/// Punto LED quirúrgico (estilo hardware OP-1 Field / Braun) para estados activos.
+/// Crisp LED dot (OP-1 Field / Braun hardware style) for active states.
 pub(in crate::ui) fn led_dot(color: u32, size_px: f32, glow: bool) -> Div {
     div()
         .w(px(size_px))
@@ -48,7 +48,7 @@ pub(in crate::ui) fn led_dot(color: u32, size_px: f32, glow: bool) -> Div {
         })
 }
 
-/// Superficie hundida suave (para barra de búsqueda, barra de estado y ranuras).
+/// Soft recessed surface (for search bars, status bars, and slots).
 pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
     div()
         .bg(rgb(ds.panel_dark))
@@ -57,7 +57,7 @@ pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
         .border_color(rgba(if ds.is_dark() { 0xffffff0c } else { 0x0f172a16 }))
 }
 
-/// Pantalla OLED/LCD oscura de cristal mate (estilo OP-1 Field) con contraste máximo en ambos temas.
+/// Matte-glass dark OLED/LCD screen (OP-1 Field style) with maximum contrast in both themes.
 pub(in crate::ui) fn hardware_lcd(ds: &DesignSystem) -> Div {
     let screen_bg = if ds.is_dark() { 0x0b0a12 } else { 0x151821 };
     div()
@@ -67,7 +67,7 @@ pub(in crate::ui) fn hardware_lcd(ds: &DesignSystem) -> Div {
         .border_color(rgba(if ds.is_dark() { 0xffffff12 } else { 0x0f172a28 }))
 }
 
-/// Botón tipo píldora mate de perfil bajo (estilo navegador de dispositivos).
+/// Low-profile matte pill button (device browser style).
 pub(in crate::ui) fn pill_button(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -108,7 +108,7 @@ pub(in crate::ui) fn pill_button(
         .child(label.into())
 }
 
-/// Chip selector mate para paneles de configuración y categorías.
+/// Matte selector chip for settings panels and categories.
 pub(in crate::ui) fn chip_option(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -126,7 +126,7 @@ pub(in crate::ui) fn chip_option(
         .child(label.into())
 }
 
-/// Etiqueta compacta mate (misma línea que las etiquetas `VST3 FX` del navegador).
+/// Compact matte badge (matching the browser's `VST3 FX` tags).
 pub(in crate::ui) fn badge_tag(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -142,9 +142,9 @@ pub(in crate::ui) fn badge_tag(
         .child(label.into())
 }
 
-/// Control táctil de perfil bajo (mismo diseño mate que el navegador de dispositivos):
-/// - En reposo: pastilla mate pegada a la base con borde capilar muy fino y hover suave.
-/// - Activo: lavado tintado limpio del color de acento + borde capilar tintado + micro-elevación discreta.
+/// Low-profile tactile control (same matte design as the device browser):
+/// - Idle: matte pill flush with the surface with a hairline border and soft hover.
+/// - Active: clean tinted wash of the accent color + tinted hairline border + subtle micro-elevation.
 pub(in crate::ui) fn flat_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
     let dark = ds.is_dark();
     if active {

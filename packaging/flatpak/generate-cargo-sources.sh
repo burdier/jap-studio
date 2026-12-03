@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Genera el archivo cargo-sources.json a partir de Cargo.lock
-# Necesario para que Flatpak descargue todas las dependencias de Rust antes del sandbox offline.
+# Generate cargo-sources.json from Cargo.lock
+# Required so Flatpak can download all Rust dependencies before entering the offline sandbox.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-echo "==> Verificando dependencias para Flatpak Cargo Generator..."
+echo "==> Checking dependencies for Flatpak Cargo Generator..."
 
 if [ ! -f "$PROJECT_ROOT/Cargo.lock" ]; then
-    echo "Error: No se encontró Cargo.lock en $PROJECT_ROOT" >&2
+    echo "Error: Cargo.lock not found in $PROJECT_ROOT" >&2
     exit 1
 fi
 
 VENV_DIR="$SCRIPT_DIR/.generator-venv"
 
 if ! python3 -c "import aiohttp" 2>/dev/null; then
-    echo "==> Creando entorno virtual aislado para herramientas de empaquetado..."
+    echo "==> Creating isolated virtual environment for packaging tools..."
     python3 -m venv "$VENV_DIR"
     "$VENV_DIR/bin/pip" install --quiet --upgrade pip
     "$VENV_DIR/bin/pip" install --quiet aiohttp tomlkit
@@ -25,9 +25,9 @@ else
     PYTHON_EXEC="python3"
 fi
 
-echo "==> Generando $SCRIPT_DIR/cargo-sources.json a partir de Cargo.lock..."
+echo "==> Generating $SCRIPT_DIR/cargo-sources.json from Cargo.lock..."
 "$PYTHON_EXEC" "$SCRIPT_DIR/flatpak-cargo-generator.py" \
     "$PROJECT_ROOT/Cargo.lock" \
     -o "$SCRIPT_DIR/cargo-sources.json"
 
-echo "==> ¡Listo! cargo-sources.json generado exitosamente."
+echo "==> Done! cargo-sources.json generated successfully."

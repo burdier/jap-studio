@@ -1,4 +1,4 @@
-//! Barras de título y estado. No abrir dispositivos ni ejecutar DSP aquí.
+//! Title and status bars. Do not open devices or run DSP here.
 use super::super::{
     CenterView, DawApp,
     components::button::{MAMEY_LOGO_COLOR, brand_logo, flat_control, recessed_well},
@@ -309,10 +309,10 @@ impl DawApp {
                     })
                     .child(if let Some(error) = self.audio_feedback.output_error.clone() {
                         let tip: gpui::SharedString = format!(
-                            "Salida de audio no disponible: {error}\nHaz clic para configurar la interfaz en Ajustes → Audio"
+                            "Audio output unavailable: {error}\nClick to configure the interface in Settings → Audio"
                         )
                         .into();
-                        let label = if compact { "⚠ Audio" } else { "⚠ Sin salida" };
+                        let label = if compact { "⚠ Audio" } else { "⚠ No output" };
                         flat_control(ds, false, ds.warning)
                             .id("title-audio-settings")
                             .px_2()
@@ -331,7 +331,7 @@ impl DawApp {
                             )
                             .into_any_element()
                     } else if !compact {
-                        let tip: gpui::SharedString = "Configurar interfaz de audio".into();
+                        let tip: gpui::SharedString = "Configure audio interface".into();
                         div()
                             .id("title-audio-settings")
                             .text_xs()
@@ -413,7 +413,7 @@ impl DawApp {
             .on_click(cx.listener(move |this, _, window, cx| action(this, window, cx)))
     }
 
-    /// Bordes y esquinas invisibles para redimensionar con decoraciones propias.
+    /// Invisible edges and corners for resizing with custom client-side decorations.
     pub(in crate::ui) fn window_resize_edges() -> Vec<Stateful<gpui::Div>> {
         const EDGE: f32 = 4.0;
         const CORNER: f32 = 10.0;
@@ -522,7 +522,7 @@ impl DawApp {
                                     )
                                 } else if self.controller.enabled() {
                                     format!(
-                                        "MIDI ON → {} · octava {} ({}) · vel {}{pitch_tag} · z/x:octava · m:off",
+                                        "MIDI ON → {} · octave {} ({}) · vel {}{pitch_tag} · z/x:octave · m:off",
                                         self.midi_target_label(),
                                         self.controller.octave(),
                                         self.controller.base_label(),

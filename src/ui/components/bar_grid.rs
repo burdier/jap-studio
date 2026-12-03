@@ -1,4 +1,4 @@
-//! Franjas, estilos y etiquetas compartidos por Arrangement y piano roll.
+//! Bands, styles, and labels shared by the Arrangement and piano roll.
 use crate::ui::{
     DesignSystem,
     time_grid::{
@@ -60,7 +60,7 @@ pub(in crate::ui) fn ruler_labels(
     labels
 }
 
-/// Solo el fondo; cada vista dibuja sus marcas sin duplicar fronteras de compás.
+/// Background only; each view draws its own marks without duplicating bar boundaries.
 pub(in crate::ui) fn paint_bands(
     bounds: Bounds<Pixels>,
     axis: TimeGrid,

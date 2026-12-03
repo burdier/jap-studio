@@ -1,4 +1,4 @@
-//! Reparto de eventos de un clip del Hilo entre pistas hijas, preparado fuera del audio.
+//! Distribution of Thread clip events across child tracks, prepared outside audio.
 use super::{ArrangementEvent, AtFrame, PreparedMidiArrangement, beat_frame};
 use crate::musical::{
     clip::MidiClip,
@@ -18,8 +18,8 @@ struct SourceEvent {
 }
 
 impl PreparedMidiArrangement {
-    /// Compila la rama indicada del Hilo. El orden de NoteOn se decide globalmente
-    /// por frame, clip y NoteId; NoteOff conserva siempre el instrumento elegido.
+    /// Compiles the specified Thread branch. NoteOn ordering is decided globally by
+    /// frame, clip, and NoteId; NoteOff always retains the chosen instrument.
     pub fn compile_hilo_branch(
         clips: &[MidiClip],
         group_index: usize,
@@ -35,12 +35,12 @@ impl PreparedMidiArrangement {
             || branch_index >= instruments.len()
             || branch.instrument != Some(instruments[branch_index])
         {
-            return Err("Rama de Hilo inválida".into());
+            return Err("Invalid Thread branch".into());
         }
         if weave.is_some_and(|rule| !rule.valid_for(instruments.len())) {
-            return Err("Tejer: la regla menciona una rama inexistente".into());
+            return Err("Weave: rule references a nonexistent branch".into());
         }
-        let group = branch.parent.ok_or("Rama de Hilo sin grupo")?;
+        let group = branch.parent.ok_or("Thread branch has no group")?;
         let base = TimeBase::new(rate, bpm).map_err(|error| error.to_string())?;
         let mut source = Vec::new();
         let mut end_frame = 0;
@@ -58,15 +58,13 @@ impl PreparedMidiArrangement {
             );
             for (local, mut event) in pattern.all_events() {
                 if source.len() >= 65_536 {
-                    return Err("Plan MIDI excede 65536 eventos".into());
+                    return Err("MIDI plan exceeds 65536 events".into());
                 }
                 event.clip = Some(clip.id);
                 event.pitch = (i16::from(event.pitch) + i16::from(clip.props.pitch_semitones))
                     .clamp(0, 127) as u8;
                 source.push(SourceEvent {
-                    frame: start
-                        .checked_add(local)
-                        .ok_or("Evento MIDI fuera de rango")?,
+                    frame: start.checked_add(local).ok_or("MIDI event out of range")?,
                     clip: clip.id.value(),
                     channel: clip.channel.saturating_sub(1).min(15),
                     event,
@@ -89,10 +87,10 @@ impl PreparedMidiArrangement {
                 }
                 EventKind::NoteOff => owners
                     .remove(&(item.clip, item.event.note))
-                    .ok_or("NoteOff de Hilo sin NoteOn")?,
+                    .ok_or("Thread NoteOff without NoteOn")?,
                 EventKind::PitchRamp { .. } => *owners
                     .get(&(item.clip, item.event.note))
-                    .ok_or("Curva de pitch de Hilo sin NoteOn")?,
+                    .ok_or("Thread pitch curve without NoteOn")?,
                 EventKind::Control { .. } => branch_index,
             };
             if mode == HiloMode::Layer || selected == branch_index {
@@ -143,7 +141,7 @@ mod tests {
                 .add_note(instruments[0], Tick(i * 120), Tick(60), 60 + i as u8, 100)
                 .unwrap();
         }
-        let clips = [MidiClip::new("Tejer", 0, 0.0, pattern)];
+        let clips = [MidiClip::new("Weave", 0, 0.0, pattern)];
         let rule = WeaveRule::new(vec![0, 2, 1]).unwrap();
         let notes: Vec<Vec<u8>> = branches
             .iter()
@@ -191,7 +189,7 @@ mod tests {
         pattern
             .add_note(instruments[0], Tick(PPQ * 2), Tick(PPQ), 64, 100)
             .unwrap();
-        let clips = [MidiClip::new("Hilo", 0, 0.0, pattern)];
+        let clips = [MidiClip::new("Thread", 0, 0.0, pattern)];
         let branch_a = PreparedMidiArrangement::compile_hilo_branch(
             &clips,
             0,
@@ -244,7 +242,7 @@ mod tests {
         pattern
             .add_note(InstrumentId(41), Tick(0), Tick(PPQ / 2), 60, 100)
             .unwrap();
-        let mut clip = MidiClip::new("Enviado", 5, 0.0, pattern);
+        let mut clip = MidiClip::new("Routed", 5, 0.0, pattern);
         clip.hilo_target = Some(TrackId(901));
         let clips = [clip];
         let a = PreparedMidiArrangement::compile_hilo_branch(
@@ -309,7 +307,7 @@ mod tests {
         pattern
             .set_control(ControlLane::PitchBend, Tick(PPQ), 2000)
             .unwrap();
-        let clips = [MidiClip::new("Acorde", 0, 0.0, pattern)];
+        let clips = [MidiClip::new("Chord", 0, 0.0, pattern)];
         let plans: Vec<_> = branches
             .iter()
             .enumerate()

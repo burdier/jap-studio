@@ -1,4 +1,4 @@
-//! Acciones de la superficie de batería. Pasos, Canción y roll editan la sesión compartida.
+//! Drum surface actions. Steps, Song, and roll edit the shared session.
 use super::PatternEditor;
 use elevate::musical::{
     drums::{DrumPatternId, DrumPlaybackSource, DrumSongCell},
@@ -187,14 +187,14 @@ impl PatternEditor {
         let step_span = step_ticks.min(pattern.length().0 - start.0);
         if step_notes.is_empty() {
             pattern.add_note(id, start, Tick(step_span), pitch, 100)?;
-            Ok("Nota añadida · velocity 100")
+            Ok("Note added · velocity 100")
         } else if step_notes.len() == 1 {
             for note in step_notes {
                 pattern.remove_note(note.id)?;
             }
-            Ok("Paso borrado")
+            Ok("Step cleared")
         } else {
-            // Retrocede la subdivisión del roll (8 → 4 → 2 → 1) antes de borrar.
+            // Step back roll subdivision (8 → 4 → 2 → 1) before erasing.
             let velocity = step_notes[0].velocity;
             let note_pitch = step_notes[0].pitch;
             let next_count = (step_notes.len() / 2).max(1);
@@ -207,7 +207,7 @@ impl PatternEditor {
                 let dur = Tick(slice.min(pattern.length().0 - at.0).max(1));
                 pattern.add_note(id, at, dur, note_pitch, velocity)?;
             }
-            Ok("Subdivisión reducida")
+            Ok("Subdivision reduced")
         }
     }
 
@@ -217,7 +217,7 @@ impl PatternEditor {
         let mut pending = notes.as_slice();
         let end_of_step = (step.min(self.step_count()) as i64 + 1) * self.ticks_per_step();
         let mut cuts = Vec::new();
-        // Todas las notas simultáneas comparten la misma frontera del siguiente golpe.
+        // All simultaneous notes share the same boundary of the next hit.
         let mut hits = 0;
         let mut added_hits = 0;
         while let Some(first) = pending.first() {
@@ -238,10 +238,10 @@ impl PatternEditor {
             pending = rest;
         }
         if hits + added_hits > MAX_HITS {
-            return Err("Este paso admite un roll de hasta 8 golpes".into());
+            return Err("This step supports a roll of up to 8 hits".into());
         }
         if cuts.is_empty() {
-            return Err("No hay un golpe divisible en este paso".into());
+            return Err("No divisible hit on this step".into());
         }
         let pattern = &mut self.session.active_pattern_mut().notes;
         let mut updated = pattern.clone();
@@ -251,19 +251,19 @@ impl PatternEditor {
                 .map_err(|error| error.to_string())?;
         }
         *pattern = updated;
-        Ok("Golpe subdividido")
+        Ok("Hit subdivided")
     }
 
     fn clear_step(&mut self, lane: usize, step: usize) -> Result<&'static str, String> {
         let ids: Vec<_> = self.step_notes(lane, step).map(|note| note.id).collect();
         if ids.is_empty() {
-            return Ok("Paso vacío");
+            return Ok("Empty step");
         }
         let pattern = &mut self.session.active_pattern_mut().notes;
         for id in ids {
             pattern.remove_note(id).map_err(|error| error.to_string())?;
         }
-        Ok("Paso borrado")
+        Ok("Step cleared")
     }
 
     pub(in crate::ui) fn apply(
@@ -292,7 +292,7 @@ impl PatternEditor {
                         .set_velocity(id, velocity)
                         .map_err(|error| error.to_string())?;
                 }
-                Ok("Velocity actualizada")
+                Ok("Velocity updated")
             }
             PatternAction::StepProbability { lane, step, delta } => {
                 let ids: Vec<_> = self.step_notes(lane, step).map(|note| note.id).collect();
@@ -311,7 +311,7 @@ impl PatternEditor {
                 *pattern = pattern
                     .with_notes(notes, pattern.next_id())
                     .map_err(|error| error.to_string())?;
-                Ok("Probabilidad actualizada")
+                Ok("Probability updated")
             }
             PatternAction::StepPitch { lane, step, delta } => {
                 let root = self
@@ -339,7 +339,7 @@ impl PatternEditor {
                 *pattern = pattern
                     .with_notes(notes, pattern.next_id())
                     .map_err(|error| error.to_string())?;
-                Ok("Afinación de paso actualizada")
+                Ok("Step pitch updated")
             }
             PatternAction::Swing(delta) => {
                 let pattern = self.session.active_pattern_mut();
@@ -351,49 +351,49 @@ impl PatternEditor {
                         i32::from(elevate::musical::drums::DrumPattern::MAX_SWING),
                     ) as u8
                 };
-                Ok("Swing del patrón actualizado")
+                Ok("Pattern swing updated")
             }
             PatternAction::Select(id) => {
                 self.session.select(id)?;
-                Ok("Patrón seleccionado")
+                Ok("Pattern selected")
             }
             PatternAction::NewPattern => {
                 self.session.set_active_meter(meter);
                 self.session.new_pattern()?;
                 self.cursor_step = 0;
-                Ok("Patrón vacío creado")
+                Ok("Empty pattern created")
             }
             PatternAction::DeletePattern(id) => {
                 self.session.delete_pattern(id)?;
                 self.cursor_step = self.cursor_step.min(self.step_count().saturating_sub(1));
-                Ok("Patrón eliminado")
+                Ok("Pattern deleted")
             }
             PatternAction::ClearPattern => {
                 self.session.clear_active_pattern()?;
                 self.roll.reset_selection();
-                Ok("Patrón vaciado")
+                Ok("Pattern cleared")
             }
             PatternAction::Grid(grid) => {
                 let cursor = self.cursor_step as i64 * self.ticks_per_step();
                 self.session.active_pattern_mut().grid = grid;
                 self.cursor_step = (cursor / grid.ticks().0) as usize;
                 self.roll.snap = grid;
-                Ok("Subdivisión actualizada")
+                Ok("Subdivision updated")
             }
             PatternAction::Bars(delta) => {
                 self.session.set_active_meter(meter);
                 let pattern = self.session.active_pattern();
                 let length = pattern.notes.length().0 + delta * meter.ticks_per_bar();
                 if length <= 0 {
-                    return Err("La duración del patrón debe ser mayor que cero".into());
+                    return Err("Pattern length must be greater than zero".into());
                 }
                 self.session.resize_active(Tick(length))?;
-                Ok("Duración del patrón actualizada")
+                Ok("Pattern length updated")
             }
             PatternAction::Duplicate => {
                 self.session.set_active_meter(meter);
                 self.session.duplicate_active()?;
-                Ok("Patrón duplicado")
+                Ok("Pattern duplicated")
             }
             PatternAction::SongCell(cell) => {
                 let present = !self.session.song.contains(&cell);
@@ -402,9 +402,9 @@ impl PatternEditor {
                     self.session.select(cell.pattern)?;
                 }
                 Ok(if present {
-                    "Patrón añadido a Canción"
+                    "Pattern added to Song"
                 } else {
-                    "Patrón retirado de Canción"
+                    "Pattern removed from Song"
                 })
             }
             PatternAction::InsertNote {
@@ -418,7 +418,7 @@ impl PatternEditor {
                     .add_note(piece, at, duration, pitch, 100)
                     .map_err(|error| error.to_string())?;
                 self.roll.selected = Some(id);
-                Ok("Nota insertada")
+                Ok("Note inserted")
             }
             PatternAction::MoveNote(note) => {
                 let pattern = &mut self.session.active_pattern_mut().notes;
@@ -426,12 +426,12 @@ impl PatternEditor {
                 let current = notes
                     .iter_mut()
                     .find(|current| current.id == note.id)
-                    .ok_or("La nota ya no existe")?;
+                    .ok_or("Note no longer exists")?;
                 *current = note;
                 *pattern = pattern
                     .with_notes(notes, pattern.next_id())
                     .map_err(|error| error.to_string())?;
-                Ok("Nota editada")
+                Ok("Note edited")
             }
             PatternAction::DeleteNote(id) => {
                 self.session
@@ -440,7 +440,7 @@ impl PatternEditor {
                     .remove_note(id)
                     .map_err(|error| error.to_string())?;
                 self.roll.selected = None;
-                Ok("Nota eliminada")
+                Ok("Note deleted")
             }
             PatternAction::NoteVelocity { id, value } => {
                 self.session
@@ -448,11 +448,11 @@ impl PatternEditor {
                     .notes
                     .set_velocity(id, value)
                     .map_err(|error| error.to_string())?;
-                Ok("Velocity actualizada")
+                Ok("Velocity updated")
             }
             PatternAction::UseSource(source) => {
                 self.session.source = source;
-                Ok("Fuente de batería seleccionada")
+                Ok("Drum source selected")
             }
             PatternAction::AddPiece(path) => {
                 self.session.kit.add_sample(path)?;
@@ -461,7 +461,7 @@ impl PatternEditor {
                 self.roll.reset_selection();
                 self.mixer_open = false;
                 self.steps_scroll.scroll_to_item(self.cursor_lane);
-                Ok("Muestra añadida al kit")
+                Ok("Sample added to kit")
             }
             PatternAction::RemovePiece(lane) => {
                 let removed = self.session.remove_piece(lane)?;
@@ -485,7 +485,7 @@ impl PatternEditor {
                         .cursor_lane
                         .min(self.session.kit.pieces.len().saturating_sub(1));
                 }
-                Ok("Pieza eliminada del kit")
+                Ok("Piece removed from kit")
             }
             PatternAction::FillLane { lane, every } => self.fill_lane(lane, every),
             PatternAction::ClearLane(lane) => self.clear_lane(lane),
@@ -509,7 +509,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?;
+            .ok_or("Piece no longer exists")?;
         let id = piece.id;
         let pitch = piece.base_note();
         let steps = self.step_count();
@@ -544,7 +544,7 @@ impl PatternEditor {
         *pattern = pattern
             .with_notes(notes, next_id)
             .map_err(|error| error.to_string())?;
-        Ok("Fila rellenada")
+        Ok("Row filled")
     }
 
     fn clear_lane(&mut self, lane: usize) -> Result<&'static str, String> {
@@ -553,7 +553,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?
+            .ok_or("Piece no longer exists")?
             .id;
         let pattern = &mut self.session.active_pattern_mut().notes;
         let notes: Vec<_> = pattern
@@ -565,7 +565,7 @@ impl PatternEditor {
         *pattern = pattern
             .with_notes(notes, pattern.next_id())
             .map_err(|error| error.to_string())?;
-        Ok("Fila vaciada")
+        Ok("Row cleared")
     }
 
     fn invert_lane(&mut self, lane: usize) -> Result<&'static str, String> {
@@ -574,7 +574,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?;
+            .ok_or("Piece no longer exists")?;
         let id = piece.id;
         let pitch = piece.base_note();
         let steps = self.step_count();
@@ -615,7 +615,7 @@ impl PatternEditor {
         *pattern = pattern
             .with_notes(notes, next_id)
             .map_err(|error| error.to_string())?;
-        Ok("Pasos invertidos")
+        Ok("Steps inverted")
     }
 
     fn shift_lane(&mut self, lane: usize, steps: i64) -> Result<&'static str, String> {
@@ -624,7 +624,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?
+            .ok_or("Piece no longer exists")?
             .id;
         let offset = steps * self.ticks_per_step();
         let pattern = &mut self.session.active_pattern_mut().notes;
@@ -640,7 +640,7 @@ impl PatternEditor {
         *pattern = pattern
             .with_notes(notes, pattern.next_id())
             .map_err(|error| error.to_string())?;
-        Ok("Fila desplazada")
+        Ok("Row shifted")
     }
 
     fn copy_lane_midi(&mut self, lane: usize) -> Result<&'static str, String> {
@@ -649,7 +649,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?;
+            .ok_or("Piece no longer exists")?;
         let id = piece.id;
         let base_note = piece.base_note();
         let notes: Vec<_> = self
@@ -660,20 +660,17 @@ impl PatternEditor {
             .cloned()
             .collect();
         self.copied_lane = Some(super::CopiedLane { base_note, notes });
-        Ok("MIDI de la fila copiado")
+        Ok("Row MIDI copied")
     }
 
     fn paste_lane_midi(&mut self, lane: usize) -> Result<&'static str, String> {
-        let copied = self
-            .copied_lane
-            .as_ref()
-            .ok_or("Primero copia el MIDI de una fila")?;
+        let copied = self.copied_lane.as_ref().ok_or("Copy a row's MIDI first")?;
         let piece = self
             .session
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?;
+            .ok_or("Piece no longer exists")?;
         let target_id = piece.id;
         let pitch_shift = i16::from(piece.base_note()) - i16::from(copied.base_note);
         let source_notes = copied.notes.clone();
@@ -700,7 +697,7 @@ impl PatternEditor {
         *pattern = pattern
             .with_notes(notes, next_id)
             .map_err(|error| error.to_string())?;
-        Ok("MIDI pegado en la fila")
+        Ok("MIDI pasted into row")
     }
 
     fn clone_lane(
@@ -714,7 +711,7 @@ impl PatternEditor {
             .kit
             .pieces
             .get(lane)
-            .ok_or("La pieza ya no existe")?
+            .ok_or("Piece no longer exists")?
             .id;
         let new_id = self.session.kit.clone_piece(lane, keep_layers)?;
         if copy_midi {
@@ -739,9 +736,9 @@ impl PatternEditor {
         self.cursor_lane = lane + 1;
         self.steps_scroll.scroll_to_item(self.cursor_lane);
         Ok(match (keep_layers, copy_midi) {
-            (false, true) => "Shadow clone creado (solo MIDI)",
-            (true, true) => "Pieza y patrón clonados",
-            _ => "Instrumento clonado",
+            (false, true) => "Shadow clone created (MIDI only)",
+            (true, true) => "Piece and pattern cloned",
+            _ => "Instrument cloned",
         })
     }
 }

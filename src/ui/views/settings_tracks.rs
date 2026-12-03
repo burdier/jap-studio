@@ -27,13 +27,13 @@ impl DawApp {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(ds.cyan))
-                                    .child("Cabeceras de pista"),
+                                    .child("Track headers"),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(rgb(ds.muted))
-                                    .child("Distribución y controles"),
+                                    .child("Layout & controls"),
                             ),
                     )
                     .child(
@@ -46,7 +46,7 @@ impl DawApp {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(ds.muted))
-                                    .child("Controles Pan/Vol:"),
+                                    .child("Pan/Vol controls:"),
                             )
                             .children(TcpControlStyle::ALL.into_iter().map(|style| {
                                 chip_option(
@@ -84,7 +84,7 @@ impl DawApp {
                             .mt_2()
                             .text_xs()
                             .text_color(rgb(ds.muted))
-                            .child("Elementos visibles por función"),
+                            .child("Visible elements by category"),
                     )
                     .children(TcpGroup::ALL.into_iter().map(|group| {
                         div()

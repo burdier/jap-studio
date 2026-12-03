@@ -1,4 +1,4 @@
-//! Valores iniciales de acciones nativas; no modifica el contrato del formulario.
+//! Default values for native actions; does not modify the form contract.
 use crate::ui::{DawApp, fx::FxTarget};
 use std::collections::BTreeMap;
 

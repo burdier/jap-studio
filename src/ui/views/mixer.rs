@@ -1,4 +1,4 @@
-//! Mesa del proyecto y de Drums Latex. Ambas presentan los canales del audio activo.
+//! Project and Drums Latex mixer boards. Both display channels of the active audio.
 mod channel;
 mod fader;
 

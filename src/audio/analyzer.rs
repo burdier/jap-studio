@@ -1,4 +1,4 @@
-//! Análisis fuera de RT. El callback solo entrega muestras a una cola acotada.
+//! Offline (non-RT) analysis. The callback only pushes samples into a bounded queue.
 pub(crate) mod loudness;
 pub(crate) mod tap;
 use realfft::{RealFftPlanner, RealToComplex, num_complex::Complex32};
@@ -136,7 +136,7 @@ impl SpectrumAnalyzer {
             {
                 return;
             }
-            // Energía estéreo: una señal en contrafase no desaparece como en una suma mono.
+            // Stereo energy: an out-of-phase signal does not cancel out as it would in a mono sum.
             for (power, value) in self.power.iter_mut().zip(&self.output) {
                 *power += value.norm_sqr() * 0.5;
             }

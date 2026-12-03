@@ -1,4 +1,4 @@
-//! Vista autónoma: modelo headless, lecturas asíncronas y lista virtualizada.
+//! Standalone view: headless model, async reads, and virtualized list.
 mod input;
 mod io;
 mod preview;

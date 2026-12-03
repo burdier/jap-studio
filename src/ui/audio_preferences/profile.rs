@@ -1,4 +1,4 @@
-//! Persistencia en el perfil existente, sin tocar las claves de apariencia/exportación.
+//! Persistence in the existing profile without touching appearance/export keys.
 use super::{AudioConfig, AudioPreferences};
 use crate::ui::profile;
 impl AudioPreferences {
@@ -19,7 +19,7 @@ impl AudioPreferences {
                     value
                         .parse::<u32>()
                         .map(|v| if v == 0 { None } else { Some(v) })
-                        .map_err(|_| format!("Valor inválido para {key}"))
+                        .map_err(|_| format!("Invalid value for {key}"))
                 };
                 match key.trim() {
                     "AUDIO_HOST" => config.host = optional(),
@@ -32,7 +32,7 @@ impl AudioPreferences {
                             .parse::<u16>()
                             .ok()
                             .filter(|v| *v > 0 && *v < 256)
-                            .ok_or("Canal de salida inválido")?
+                            .ok_or("Invalid output channel")?
                             - 1
                     }
                     "AUDIO_INPUT_CHANNEL" => {
@@ -40,7 +40,7 @@ impl AudioPreferences {
                             .parse::<u16>()
                             .ok()
                             .filter(|v| *v > 0 && *v <= 256)
-                            .ok_or("Canal de entrada inválido")?
+                            .ok_or("Invalid input channel")?
                             - 1
                     }
                     _ => {}
@@ -78,7 +78,7 @@ pub(super) fn save(config: &AudioConfig) -> Result<(), String> {
         ),
     ];
     if values.iter().any(|(_, value)| value.contains(['\n', '\r'])) {
-        return Err("Identificador de dispositivo inválido".into());
+        return Err("Invalid device identifier".into());
     }
     profile::save_values(&values).map_err(|e| e.to_string())
 }

@@ -1,4 +1,4 @@
-//! Puente del catálogo al controlador existente: ninguna operación se duplica en la vista.
+//! Bridge from the catalog to the existing controller: no operation is duplicated in the view.
 use super::{RollAction as A, RollTool as T};
 use crate::ui::DawApp;
 use gpui::{Context, Window};
@@ -28,10 +28,12 @@ impl DawApp {
                         self.apply_roll_action(A::SetLaneContour(shape), window, cx);
                     } else {
                         self.status_message =
-                            "Contorno inválido: bars, linear, smooth o wave".into();
+                            "Invalid contour: bars, linear, smooth, or wave".into();
                     }
                 }
-                _ => self.status_message = "Uso: midi.lane.shape [bars|linear|smooth|wave]".into(),
+                _ => {
+                    self.status_message = "Usage: midi.lane.shape [bars|linear|smooth|wave]".into()
+                }
             }
             cx.notify();
             return true;
@@ -44,7 +46,7 @@ impl DawApp {
                     return true;
                 }
             }
-            self.status_message = "Carril inválido: velocity, release_velocity, pan, probability, pitch, pressure o un CC del selector".into();
+            self.status_message = "Invalid lane: velocity, release_velocity, pan, probability, pitch, pressure, or a CC from the selector".into();
             cx.notify();
             return true;
         }
@@ -85,7 +87,7 @@ impl DawApp {
                 if let Some(id) = target {
                     self.select_roll_clip(id);
                 } else {
-                    self.status_message = "Clip MIDI no encontrado".into();
+                    self.status_message = "MIDI clip not found".into();
                 }
                 cx.notify();
                 return true;
@@ -107,9 +109,9 @@ impl DawApp {
                         clip.props.color_index = value
                     }
                     (_, Some(clip)) if clip.props.locked => {
-                        self.status_message = "Clip bloqueado".into()
+                        self.status_message = "Clip locked".into()
                     }
-                    _ => self.status_message = "Uso: midi.clip.color auto o 0–6".into(),
+                    _ => self.status_message = "Usage: midi.clip.color auto or 0–6".into(),
                 }
                 cx.notify();
                 return true;
@@ -137,7 +139,7 @@ impl DawApp {
             | "midi.humanize.amount" => {
                 let result = self.apply_roll_parameter(name, &parts[1..]);
                 match result {
-                    Ok(()) => self.status_message = "Parámetro MIDI actualizado".into(),
+                    Ok(()) => self.status_message = "MIDI parameter updated".into(),
                     Err(error) => self.status_message = error,
                 }
                 self.piano_roll.hint = self.status_message.clone();
@@ -147,7 +149,7 @@ impl DawApp {
             _ => return false,
         };
         if parts.len() != 1 {
-            self.status_message = format!("{name} no acepta argumentos");
+            self.status_message = format!("{name} does not take arguments");
         } else {
             self.apply_roll_action(action, window, cx);
         }

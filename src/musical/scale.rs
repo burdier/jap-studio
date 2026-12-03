@@ -1,4 +1,4 @@
-//! Pertenencia de un tono MIDI a una escala, sin depender de la interfaz.
+//! Membership of a MIDI pitch in a scale, independent of the UI.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PitchScale {

@@ -1,4 +1,4 @@
-//! Ampliación visual reversible. No cambia tamaños guardados, editores ni transporte.
+//! Reversible visual zoom/expansion. Does not change saved sizes, editors, or transport.
 use super::{CenterView, DawApp};
 use gpui::{Context, KeyDownEvent, Window};
 
@@ -27,9 +27,9 @@ impl Panel {
         match self {
             Self::Arrangement => "Arrangement",
             Self::PianoRoll => "Piano Roll",
-            Self::Instrument => "Instrumento",
+            Self::Instrument => "Instrument",
             Self::Fx => "FX Rack",
-            Self::Explorer => "Explorador",
+            Self::Explorer => "Explorer",
             Self::Center => match center {
                 CenterView::Arrangement => "Arrangement",
                 CenterView::Session => "Drums",
@@ -102,7 +102,7 @@ impl DawApp {
             && self.workspace_focus.expanded.is_some()
         {
             self.workspace_focus.expanded = None;
-            self.status_message = "Distribución restaurada".into();
+            self.status_message = "Layout restored".into();
             return true;
         }
         false
@@ -114,7 +114,7 @@ impl DawApp {
             return;
         }
         if self.workspace_focus.expanded.take().is_some() {
-            self.status_message = "Distribución restaurada".into();
+            self.status_message = "Layout restored".into();
             cx.notify();
             return;
         }
@@ -140,7 +140,7 @@ impl DawApp {
             };
             window.focus(&focus, cx);
             self.status_message = format!(
-                "Panel ampliado: {} · F11 / Esc para restaurar",
+                "Expanded panel: {} · F11 / Esc to restore",
                 panel.label(self.center_view)
             );
         }

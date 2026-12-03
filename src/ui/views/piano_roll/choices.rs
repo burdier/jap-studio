@@ -1,4 +1,4 @@
-//! Menú plano compartido con clips y explorador, alimentado por comandos MIDI.
+//! Flat menu shared with clips and explorer, driven by MIDI commands.
 use crate::ui::{
     DawApp,
     components::context_menu::{context_menu, menu_panel, menu_row},

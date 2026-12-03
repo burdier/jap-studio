@@ -1,10 +1,10 @@
-//! Confirmación por la ruta nativa o por una invocación Lua de la generación capturada.
+//! Submission via the native path or a Lua invocation of the captured generation.
 use crate::ui::DawApp;
 use elevate::{export::ExportOptions, scripting::packages::PackagePhase};
 use gpui::{Context, Window};
 
 impl DawApp {
-    /// OK y Enter reciben los valores reales de Kit y pasan por el dispatcher compartido.
+    /// OK and Enter receive the actual Kit values and go through the shared dispatcher.
     pub(in crate::ui) fn submit_action_form(
         &mut self,
         window: &mut Window,
@@ -63,10 +63,7 @@ impl DawApp {
                     .iter()
                     .any(|index| *index >= self.tracks.len())
                 {
-                    return Err(format!(
-                        "Las pistas disponibles son 1–{}",
-                        self.tracks.len()
-                    ));
+                    return Err(format!("Available tracks are 1–{}", self.tracks.len()));
                 }
                 options.to_command()
             } else if let Some(tool) =
@@ -84,25 +81,25 @@ impl DawApp {
                     .next()
                     .unwrap_or_default()
                     .parse()
-                    .map_err(|_| "Numerador inválido")?;
+                    .map_err(|_| "Invalid numerator")?;
                 let denominator = parts
                     .next()
                     .unwrap_or_default()
                     .parse()
-                    .map_err(|_| "Denominador inválido")?;
+                    .map_err(|_| "Invalid denominator")?;
                 elevate::musical::time::Meter::new(numerator, denominator)
                     .map_err(|error| error.to_string())?;
                 Ok(command)
             } else if form.spec.command == "hilo.rule" {
                 let parts = elevate::actions::tokenize(&command)?;
-                let steps = parts.get(1).ok_or("Escribe ramas como 1,3,2 o auto")?;
+                let steps = parts.get(1).ok_or("Enter branches such as 1,3,2 or auto")?;
                 let rule = elevate::musical::weave::WeaveRule::parse_steps(steps)?;
                 let group = self
                     .tracks
                     .get(self.cursor_row)
-                    .ok_or("Selecciona un grupo Hilo")?;
+                    .ok_or("Select a Thread group")?;
                 if group.hilo != Some(elevate::musical::track::HiloMode::RoundRobin) {
-                    return Err("Selecciona un grupo Hilo en modo Tejer".into());
+                    return Err("Select a Thread group in Weave mode".into());
                 }
                 let plan = elevate::musical::hilo::HiloPlan::compile(
                     &self.tracks,
@@ -113,7 +110,7 @@ impl DawApp {
                     .as_ref()
                     .is_some_and(|rule| !rule.valid_for(plan.instruments().count()))
                 {
-                    return Err("Tejer: la regla menciona una rama inexistente".into());
+                    return Err("Weave: rule references a nonexistent branch".into());
                 }
                 Ok(command)
             } else {

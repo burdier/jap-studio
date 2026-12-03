@@ -8,23 +8,23 @@ use std::collections::HashSet;
 
 pub(super) fn read(parent: &Fields<'_>) -> Result<Vec<ActionParameter<String>>, PackageError> {
     let Value::Table(table) = parent.get("parameters")? else {
-        return Err(parent.error("parameters", "Se esperaba un arreglo denso"));
+        return Err(parent.error("parameters", "Expected a dense array"));
     };
     if table.metatable().is_some() {
-        return Err(parent.error("parameters", "No se admiten metatablas"));
+        return Err(parent.error("parameters", "Metatables are not allowed"));
     }
     let mut count = 0;
     let mut last = 0;
     for pair in table.pairs::<Value, Value>() {
         let (key, _) = pair.map_err(|e| parent.error("parameters", e))?;
         let Value::Integer(index @ 1..=32) = key else {
-            return Err(parent.error("parameters", "Usa índices consecutivos 1–32"));
+            return Err(parent.error("parameters", "Use consecutive indices 1–32"));
         };
         last = last.max(index);
         count += 1;
     }
     if last != count {
-        return Err(parent.error("parameters", "El arreglo contiene huecos"));
+        return Err(parent.error("parameters", "Array contains gaps"));
     }
     let mut parameters = Vec::with_capacity(count as usize);
     let mut keys = HashSet::new();
@@ -34,7 +34,7 @@ pub(super) fn read(parent: &Fields<'_>) -> Result<Vec<ActionParameter<String>>, 
             .raw_get::<Value>(index)
             .map_err(|e| parent.error(&prefix, e))?;
         let Value::Table(table) = value else {
-            return Err(parent.error(&prefix, "Se esperaba un descriptor de parámetro"));
+            return Err(parent.error(&prefix, "Expected a parameter descriptor"));
         };
         let fields = Fields {
             table,
@@ -43,7 +43,7 @@ pub(super) fn read(parent: &Fields<'_>) -> Result<Vec<ActionParameter<String>>, 
         };
         let parameter = read_parameter(&fields)?;
         if !keys.insert(parameter.key.clone()) {
-            return Err(fields.error("key", "Clave duplicada"));
+            return Err(fields.error("key", "Duplicate key"));
         }
         parameters.push(parameter);
     }
@@ -51,7 +51,7 @@ pub(super) fn read(parent: &Fields<'_>) -> Result<Vec<ActionParameter<String>>, 
 }
 
 fn read_parameter(fields: &Fields<'_>) -> Result<ActionParameter<String>, PackageError> {
-    // Rechazar metatablas antes de interpretar ningún campo del parámetro.
+    // Reject metatables before interpreting any parameter field.
     fields.check(&[
         "key",
         "label",
@@ -67,7 +67,7 @@ fn read_parameter(fields: &Fields<'_>) -> Result<ActionParameter<String>, Packag
     ])?;
     let key = fields.text("key", 64, false)?;
     if !identifier(&key) {
-        return Err(fields.error("key", "Usa [a-z][a-z0-9_]*"));
+        return Err(fields.error("key", "Use [a-z][a-z0-9_]*"));
     }
     let label = fields.text("label", 128, false)?;
     let hint = fields.text("hint", 256, true)?;
@@ -84,7 +84,7 @@ fn read_parameter(fields: &Fields<'_>) -> Result<ActionParameter<String>, Packag
                 )
             }
         }
-        _ => return Err(fields.error("kind", "Tipo desconocido; usa number, text o bool")),
+        _ => return Err(fields.error("kind", "Unknown kind; use number, text, or bool")),
     };
     let parameter = ActionParameter {
         key,
@@ -95,7 +95,7 @@ fn read_parameter(fields: &Fields<'_>) -> Result<ActionParameter<String>, Packag
         empty_value: None,
         argument: Argument::Positional,
     };
-    // Límites y tipos de valores comparten el validador de las acciones nativas.
+    // Value bounds and types share the native actions validator.
     parameter
         .parse(&parameter.default)
         .map_err(|e| fields.error("default", e))?;
@@ -111,10 +111,10 @@ fn number(fields: &Fields<'_>) -> Result<(ParameterKind<String>, String), Packag
     let min_exclusive = fields.boolean("min_exclusive", true)?;
     let unit = fields.text("unit", 32, true)?;
     if min >= max {
-        return Err(fields.error("max", "Debe ser mayor que min"));
+        return Err(fields.error("max", "Must be greater than min"));
     }
     if step <= 0.0 {
-        return Err(fields.error("step", "Debe ser mayor que cero"));
+        return Err(fields.error("step", "Must be greater than zero"));
     }
     if whole {
         for (key, value) in [
@@ -124,7 +124,7 @@ fn number(fields: &Fields<'_>) -> Result<(ParameterKind<String>, String), Packag
             ("default", default),
         ] {
             if value.fract() != 0.0 {
-                return Err(fields.error(key, "Debe ser entero cuando whole es true"));
+                return Err(fields.error(key, "Must be an integer when whole is true"));
             }
         }
     }

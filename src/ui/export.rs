@@ -1,4 +1,4 @@
-//! Acción de exportación y Bounce MIDI→WAV: captura estado propio y observa el worker.
+//! Export and MIDI→WAV Bounce actions: captures owned state and polls the worker.
 use super::DawApp;
 use crate::audio::{
     AudioClip, AudioFile,
@@ -20,8 +20,8 @@ pub(super) struct BounceTarget {
     pub name: String,
     pub start_beat: f64,
     pub source_midi_ids: Vec<ClipId>,
-    /// Si es `Some((track_id, instrument_id))`, carga el WAV resultante en ese Hay Sampler
-    /// en vez de crear una pista de audio nueva.
+    /// If `Some((track_id, instrument_id))`, loads the resulting WAV into that Hay Sampler
+    /// instead of creating a new audio track.
     pub load_into_sampler: Option<(
         elevate::musical::track::TrackId,
         elevate::musical::model::InstrumentId,
@@ -66,25 +66,25 @@ impl DawApp {
             .iter()
             .find(|t| t.id == track_id)
             .map(|t| t.name.to_string())
-            .unwrap_or_else(|| "Pista".into());
+            .unwrap_or_else(|| "Track".into());
         self.publish_clip_edit();
-        self.status_message = format!("Pista «{name}» descongelada · instrumento y FX restaurados");
+        self.status_message = format!("Track \"{name}\" unfrozen · instrument and FX restored");
     }
 
     pub(in crate::ui) fn freeze_track(&mut self, index: usize) {
         if self.export_job.is_some() {
-            self.status_message = "Ya hay un render o exportación en curso".into();
+            self.status_message = "A render or export is already in progress".into();
             return;
         }
         let Some(track) = self.tracks.get(index).cloned() else {
             return;
         };
         if track.is_return() {
-            self.status_message = "No se puede congelar un bus Return (FX)".into();
+            self.status_message = "Cannot freeze a Return (FX) bus".into();
             return;
         }
         if track.kind == TrackKind::Group {
-            self.status_message = "Congela las pistas individuales dentro del grupo".into();
+            self.status_message = "Freeze individual tracks inside the group".into();
             return;
         }
         if self.is_track_frozen(track.id) {
@@ -106,7 +106,7 @@ impl DawApp {
             }
         }
         if !start_beat.is_finite() || end_beat <= start_beat {
-            self.status_message = format!("«{}» no tiene clips activos para congelar", track.name);
+            self.status_message = format!("\"{}\" has no active clips to freeze", track.name);
             return;
         }
         let safe_name: String = track
@@ -155,7 +155,7 @@ impl DawApp {
                 });
                 self.export_job = Some(job);
                 self.status_message =
-                    format!("❄ Congelando «{}» (pre-fader, post-FX)…", track.name);
+                    format!("❄ Freezing \"{}\" (pre-fader, post-FX)…", track.name);
             }
             Err(error) => self.status_message = format!("Freeze: {error}"),
         }
@@ -170,7 +170,7 @@ impl DawApp {
         mut options: ExportOptions,
         freeze_track_id: Option<elevate::musical::track::TrackId>,
     ) -> Result<export::ExportJob, String> {
-        // Elegir una cabecera de grupo incluye también sus pistas hijas.
+        // Selecting a group header also includes its child tracks.
         if !options.tracks.is_empty() {
             let selected = options.tracks.clone();
             for index in selected {
@@ -187,7 +187,7 @@ impl DawApp {
         }
         if let Ok(rest) = options.directory.strip_prefix("~") {
             options.directory = dirs::home_dir()
-                .ok_or("No se encontró la carpeta personal")?
+                .ok_or("Home directory not found")?
                 .join(rest);
         }
         if options.directory.is_relative() {
@@ -198,8 +198,8 @@ impl DawApp {
         let audio = self.audio_snapshot();
         let mut inputs = self.arrangement_inputs(&audio, &self.midi_snapshot(), Some(&options))?;
         if let Some(freeze_id) = freeze_track_id {
-            // Freeze pre-fader, post-FX: ganancia unitaria, pan centrado y sin envíos/automatización
-            // para conservar el control vivo de fader, pan, mute, solo y envíos tras congelar.
+            // Pre-fader, post-FX freeze: unity gain, center pan, and no sends/automation
+            // to preserve live control over fader, pan, mute, solo, and sends after freezing.
             inputs.retain(|input| input.id == freeze_id);
             for input in &mut inputs {
                 input.parent = None;
@@ -256,7 +256,7 @@ impl DawApp {
     pub(super) fn start_export(&mut self, command: &str) {
         if self.export_job.is_some() {
             self.status_message =
-                "Ya hay una exportación activa · :export.cancel para cancelarla".into();
+                "An export is already in progress · :export.cancel to cancel it".into();
             return;
         }
         let result = ExportOptions::parse_with_defaults(command, &self.settings.export.saved)
@@ -266,19 +266,19 @@ impl DawApp {
                 self.bounce_pending = None;
                 self.freeze_pending = None;
                 self.export_job = Some(job);
-                self.status_message = "Preparando exportación del Arrangement…".into();
+                self.status_message = "Preparing Arrangement export…".into();
             }
             Err(error) => self.status_message = format!("Export: {error}"),
         }
     }
 
-    /// Renderiza el clip MIDI activo (o la selección MIDI de su pista) a WAV 32-bit float
-    /// e inserta el resultado como clip de audio en una nueva pista del Arrangement.
+    /// Renders the active MIDI clip (or MIDI selection on its track) to 32-bit float WAV
+    /// and inserts the result as an audio clip on a new Arrangement track.
     pub(in crate::ui) fn bounce_midi_to_audio(&mut self) {
         self.start_midi_bounce(None);
     }
 
-    /// Renderiza el clip MIDI activo (o selección) a WAV y lo carga directamente en Hay Sampler.
+    /// Renders the active MIDI clip (or selection) to WAV and loads it directly into Hay Sampler.
     pub(in crate::ui) fn bounce_midi_to_sampler(
         &mut self,
         target_track: elevate::musical::track::TrackId,
@@ -295,7 +295,7 @@ impl DawApp {
         )>,
     ) {
         if self.export_job.is_some() {
-            self.status_message = "Ya hay un render o exportación en curso".into();
+            self.status_message = "A render or export is already in progress".into();
             return;
         }
         let target_ids = self.timeline.midi_edit_targets();
@@ -311,7 +311,7 @@ impl DawApp {
                     .map(|c| c.track)
             });
         let Some(track) = anchor_track else {
-            self.status_message = "Selecciona un clip MIDI para hacer Bounce a Audio".into();
+            self.status_message = "Select a MIDI clip to Bounce to Audio".into();
             return;
         };
         let clips: Vec<_> = self
@@ -320,8 +320,7 @@ impl DawApp {
             .filter(|c| c.track == track && target_ids.contains(&c.id) && !c.props.muted)
             .collect();
         if clips.is_empty() {
-            self.status_message =
-                "El clip MIDI seleccionado está silenciado o vacío para hacer Bounce".into();
+            self.status_message = "The selected MIDI clip is muted or empty for Bounce".into();
             return;
         }
         let start_beat = clips
@@ -330,7 +329,7 @@ impl DawApp {
             .fold(f64::INFINITY, f64::min);
         let end_beat = clips.iter().map(|c| c.end_beat()).fold(0.0_f64, f64::max);
         if !start_beat.is_finite() || end_beat <= start_beat {
-            self.status_message = "Rango MIDI inválido para Bounce".into();
+            self.status_message = "Invalid MIDI range for Bounce".into();
             return;
         }
         let base_name = self
@@ -390,9 +389,9 @@ impl DawApp {
                 });
                 self.export_job = Some(job);
                 self.status_message = if for_sampler {
-                    format!("⚡ Haciendo Bounce de «{base_name}» para Hay Sampler…")
+                    format!("⚡ Bouncing \"{base_name}\" for Hay Sampler…")
                 } else {
-                    format!("Renderizando Bounce de «{base_name}» a WAV…")
+                    format!("Rendering Bounce of \"{base_name}\" to WAV…")
                 };
             }
             Err(error) => self.status_message = format!("Bounce: {error}"),
@@ -404,9 +403,9 @@ impl DawApp {
             job.cancel.store(true, Ordering::Relaxed);
             self.bounce_pending = None;
             self.freeze_pending = None;
-            self.status_message = "Cancelando render…".into();
+            self.status_message = "Canceling render…".into();
         } else {
-            self.status_message = "No hay exportación activa".into();
+            self.status_message = "No active export".into();
         }
     }
 
@@ -460,12 +459,12 @@ impl DawApp {
                             String::new()
                         } else {
                             format!(
-                                " · {} muestras >0 dBFS (PCM entero/MP3 saturan; float conserva)",
+                                " · {} samples >0 dBFS (integer PCM/MP3 clip; float preserves headroom)",
                                 report.overs
                             )
                         };
                         format!(
-                            "Exportados {} archivos → {folder}{metrics_text}{peak}",
+                            "Exported {} files → {folder}{metrics_text}{peak}",
                             report.paths.len()
                         )
                     }
@@ -475,11 +474,11 @@ impl DawApp {
             Err(TryRecvError::Empty) => {
                 if !job.cancel.load(Ordering::Relaxed) {
                     let prefix = if let Some(freeze) = &self.freeze_pending {
-                        format!("❄ Congelando «{}»", freeze.name)
+                        format!("❄ Freezing \"{}\"", freeze.name)
                     } else if self.bounce_pending.is_some() {
-                        "Bounce a WAV".to_string()
+                        "Bounce to WAV".to_string()
                     } else {
-                        "Exportando Arrangement".to_string()
+                        "Exporting Arrangement".to_string()
                     };
                     self.status_message = format!(
                         "{prefix} · {}% · :export.cancel",
@@ -492,14 +491,14 @@ impl DawApp {
                 let was_freeze = self.freeze_pending.take().is_some();
                 let was_bounce = self.bounce_pending.take().is_some();
                 if !was_bounce && !was_freeze {
-                    self.finish_export_form(Err("La exportación terminó sin generar archivos"));
+                    self.finish_export_form(Err("Export finished without producing any files"));
                 }
                 self.status_message = if was_freeze {
-                    "Freeze: el worker terminó sin resultado".into()
+                    "Freeze: worker exited without a result".into()
                 } else if was_bounce {
-                    "Bounce: el worker terminó sin resultado".into()
+                    "Bounce: worker exited without a result".into()
                 } else {
-                    "Export: el worker terminó sin resultado".into()
+                    "Export: worker exited without a result".into()
                 };
             }
         }
@@ -513,12 +512,12 @@ impl DawApp {
         let paths = match result {
             Ok(p) => p,
             Err(error) => {
-                self.status_message = format!("Freeze fallido: {error}");
+                self.status_message = format!("Freeze failed: {error}");
                 return;
             }
         };
         let Some(path) = paths.first().cloned() else {
-            self.status_message = "Freeze no generó archivo WAV".into();
+            self.status_message = "Freeze did not produce a WAV file".into();
             return;
         };
         let Some(track_index) = self.tracks.iter().position(|t| t.id == freeze.track_id) else {
@@ -528,7 +527,7 @@ impl DawApp {
         let file = match AudioFile::decode(&path) {
             Ok(file) => file,
             Err(error) => {
-                self.status_message = format!("Freeze: no se pudo leer el WAV ({error})");
+                self.status_message = format!("Freeze: could not read WAV ({error})");
                 return;
             }
         };
@@ -548,7 +547,7 @@ impl DawApp {
             .insert(freeze.track_id, FrozenTrack { clip, path });
         self.publish_clip_edit();
         self.status_message = format!(
-            "❄ «{}» congelada · instrumento y FX en reposo (fader, pan y envíos activos)",
+            "❄ \"{}\" frozen · instrument and FX bypassed (fader, pan, and sends active)",
             freeze.name
         );
     }
@@ -562,24 +561,24 @@ impl DawApp {
         let paths = match result {
             Ok(p) => p,
             Err(error) => {
-                self.status_message = format!("Bounce fallido: {error}");
+                self.status_message = format!("Bounce failed: {error}");
                 return;
             }
         };
         let Some(path) = paths.first() else {
-            self.status_message = "Bounce no generó archivo WAV".into();
+            self.status_message = "Bounce did not produce a WAV file".into();
             return;
         };
         if let Some((target_track, target_sampler)) = bounce.load_into_sampler {
             self.load_sample_into(target_track, target_sampler, path.clone(), None, cx);
             self.status_message =
-                format!("⚡ Bounce de «{}» cargando en Hay Sampler…", bounce.name);
+                format!("⚡ Loading bounce of \"{}\" into Hay Sampler…", bounce.name);
             return;
         }
         let file = match AudioFile::decode(path) {
             Ok(file) => file,
             Err(error) => {
-                self.status_message = format!("Bounce: no se pudo leer el WAV ({error})");
+                self.status_message = format!("Bounce: could not read WAV ({error})");
                 return;
             }
         };
@@ -635,15 +634,15 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
-            "Bounce listo: «{}» → pista Audio (WAV 32-bit float · MIDI original silenciado)",
+            "Bounce ready: \"{}\" → Audio track (32-bit float WAV · original MIDI muted)",
             bounce.name
         );
     }
 
-    /// Exporta el clip MIDI activo a un archivo Standard MIDI File (`.mid`).
+    /// Exports the active MIDI clip to a Standard MIDI File (`.mid`).
     pub(in crate::ui) fn export_midi_clip_dialog(&mut self, cx: &mut gpui::Context<Self>) {
         let Some(clip) = self.timeline.midi_clip.clone() else {
-            self.status_message = "Selecciona un clip MIDI para exportar a .mid".into();
+            self.status_message = "Select a MIDI clip to export to .mid".into();
             return;
         };
         let bytes = match elevate::musical::midi_export::export_clip_to_smf(
@@ -653,14 +652,14 @@ impl DawApp {
         ) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.status_message = format!("Exportar MIDI: {error}");
+                self.status_message = format!("Export MIDI: {error}");
                 return;
             }
         };
         self.save_smf_with_dialog(bytes, format!("{}.mid", sanitize_filename(&clip.name)), cx);
     }
 
-    /// Exporta todos los clips MIDI activos del Arrangement a un archivo `.mid` multipista.
+    /// Exports all active MIDI clips in the Arrangement to a multi-track `.mid` file.
     pub(in crate::ui) fn export_arrangement_midi_dialog(&mut self, cx: &mut gpui::Context<Self>) {
         let clips = self.midi_snapshot();
         let bytes = match elevate::musical::midi_export::export_arrangement_to_smf(
@@ -671,7 +670,7 @@ impl DawApp {
         ) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.status_message = format!("Exportar MIDI: {error}");
+                self.status_message = format!("Export MIDI: {error}");
                 return;
             }
         };
@@ -721,19 +720,15 @@ impl DawApp {
                         }
                         match std::fs::write(&path, &bytes) {
                             Ok(()) => {
-                                this.status_message =
-                                    format!("MIDI exportado → {}", path.display());
+                                this.status_message = format!("MIDI exported → {}", path.display());
                             }
                             Err(e) => {
-                                this.status_message = format!("Exportar MIDI: {e}");
+                                this.status_message = format!("Export MIDI: {e}");
                             }
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => {
-                        this.status_message =
-                            "No se pudo abrir el diálogo de exportación MIDI".into()
-                    }
+                    _ => this.status_message = "Could not open the MIDI export dialog".into(),
                 }
                 cx.notify();
             });

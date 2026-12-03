@@ -1,4 +1,4 @@
-//! Preferencias editables: el borrador se valida y se guarda antes de aplicarse al exportador.
+//! Editable preferences: the draft is validated and saved before being applied to the exporter.
 mod input;
 use super::{DawApp, profile};
 use elevate::export::ExportOptions;
@@ -22,11 +22,11 @@ impl ExportField {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Name => "Nombre base",
-            Self::Directory => "Carpeta de destino",
-            Self::Start => "Inicio (beats)",
-            Self::Length => "Duración (beats; vacío = hasta el final)",
-            Self::Tail => "Cola final (segundos)",
+            Self::Name => "Base name",
+            Self::Directory => "Destination folder",
+            Self::Start => "Start (beats)",
+            Self::Length => "Length (beats; empty = to end)",
+            Self::Tail => "Tail (seconds)",
         }
     }
 }
@@ -71,10 +71,7 @@ impl ExportPreferences {
         match Self::from_profile(&content) {
             Ok(settings) => settings,
             Err(error) => Self {
-                message: Some((
-                    false,
-                    format!("No se pudieron cargar las preferencias: {error}"),
-                )),
+                message: Some((false, format!("Could not load preferences: {error}"))),
                 ..Self::default()
             },
         }
@@ -122,7 +119,7 @@ impl ExportPreferences {
             self.text(field)
                 .trim()
                 .parse::<f64>()
-                .map_err(|_| format!("Número inválido: {}", field.label()))
+                .map_err(|_| format!("Invalid number: {}", field.label()))
         };
         options.start_beat = number(ExportField::Start)?;
         options.length_beats = if self.text(ExportField::Length).trim().is_empty() {
@@ -164,7 +161,7 @@ impl DawApp {
                 self.settings.export.editing = None;
                 self.settings.export.message = Some((
                     true,
-                    "Guardado. «Exportar audio» usará estos valores.".into(),
+                    "Saved. \"Export audio\" will use these values.".into(),
                 ));
             }
             Err(error) => self.settings.export.message = Some((false, error)),
@@ -180,7 +177,7 @@ mod tests {
         let mut preferences = ExportPreferences::default();
         preferences.editing = Some(ExportField::Name);
         preferences.select_all = true;
-        preferences.edit("Mi canción");
+        preferences.edit("My song");
         preferences.draft.sample_rate = 44_100;
         let options = preferences.options().unwrap();
         let profile = format!(
@@ -188,7 +185,7 @@ mod tests {
             options.to_command().unwrap()
         );
         let loaded = ExportPreferences::from_profile(&profile).unwrap();
-        assert_eq!(loaded.saved.name, "Mi canción");
+        assert_eq!(loaded.saved.name, "My song");
         assert_eq!(loaded.saved.sample_rate, 44_100);
         assert_eq!(preferences.saved.sample_rate, 48_000);
         preferences.editing = Some(ExportField::Start);

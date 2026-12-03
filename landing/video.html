@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, follow">
 <link rel="canonical" href="https://jap.sevenpitch.dev/">
-<title>Jap Studio — video de release</title>
+<title>Jap Studio — release video</title>
 <!--
-  Video de release (1920×1080) hecho con los elementos de index.html.
-  Estilos, logo, zanahoria y dibujos se leen de index.html al cargar, así que el
-  video sigue al landing. Todo se anima con render(t): el mismo t da el mismo
-  fotograma. Vista previa: abre esta página servida por HTTP. Render a MP4:
-  python3 scripts/render_video.py   (?t=12.5 congela un instante, ?theme=dark)
+  Release video (1920×1080) built from the elements of index.html.
+  Styles, logo, carrot and drawings are read from index.html on load, so the
+  video stays in sync with the landing page. Everything is animated via render(t):
+  the same t produces the same frame. Preview: open this page served over HTTP.
+  Render to MP4: python3 scripts/render_video.py (?t=12.5 freezes a frame, ?theme=dark)
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;700&display=block" rel="stylesheet">
@@ -26,7 +26,7 @@
   .logo{height:auto}
   .logo path{fill:var(--graphite)}
 
-  /* 1 · portada */
+  /* 1 · cover */
   #s1 .logo{left:150px;top:110px;width:360px;transform-origin:30% 60%}
   #s1 .kicker{position:absolute;left:540px;top:250px;font-size:44px}
   #s1 h1{position:absolute;left:150px;top:380px;width:1320px;font-size:132px;margin:0;line-height:1.02}
@@ -40,14 +40,14 @@
   #s1 .carrot{left:1440px;top:300px;width:380px;transform-origin:50% 90%}
   #s1 .carrot svg{width:100%;height:auto;overflow:visible}
 
-  /* 2 · boceto completo */
+  /* 2 · full sketch */
   .side h2.sec{font-size:84px;line-height:1;margin:0 0 .3em}
   .side p{font-family:var(--hand);color:var(--blue);font-size:44px;line-height:1.1;margin:0}
   #s2 .side{left:150px;top:300px;width:430px}
   #s2 svg{position:absolute;left:610px;top:40px;width:1240px;height:1002px;overflow:visible}
   #s2 .vtag{font-family:var(--hand);font-size:24px;fill:var(--red)}
 
-  /* 3 · los 12 componentes */
+  /* 3 · the 12 components */
   #s3 .head{left:150px;top:60px}
   #s3 .head h2.sec{font-size:72px;margin:0}
   .canvas{left:150px;top:200px;width:1000px;height:680px;background:var(--surface-canvas);border:2px dashed var(--dash)}
@@ -68,7 +68,7 @@
   .dot.seen{border-color:var(--red);color:var(--red)}
   .dot.on{background:var(--fill-o);border-color:var(--carrot);color:var(--graphite);transform:scale(1.18) rotate(-4deg)}
 
-  /* 4 · un solo flujo */
+  /* 4 · one workflow */
   #s4 .head{left:150px;top:70px}
   #s4 .head h2.sec{font-size:80px;margin:0}
   .cmpcol{top:250px;width:790px;height:740px;padding:36px 44px;border:2px dashed var(--graphite)}
@@ -84,7 +84,7 @@
     -webkit-box-decoration-break:clone;box-decoration-break:clone}
   .cmpcol code,.term code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--code-bg);padding:.05em .35em;border-radius:3px}
 
-  /* 5 · detrás del sonido (grabación real de Jap Studio) */
+  /* 5 · behind the sound (real Jap Studio recording) */
   #sDaw .head{left:150px;top:46px;right:150px;display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
   #sDaw .head h2.sec{font-size:70px;margin:0;line-height:1}
   #sDaw .head .sub{font-family:var(--hand);color:var(--blue);font-size:38px;margin:6px 0 0;line-height:1.05}
@@ -142,7 +142,7 @@
   #sDaw .daw-caption{left:220px;top:1004px;width:1480px;display:flex;justify-content:space-between;align-items:center;
     font-family:var(--hand);font-size:32px;color:var(--muted)}
 
-  /* 6 · pruébalo */
+  /* 6 · try it */
   #s5 .logo{left:810px;top:80px;width:300px}
   #s5 .name{left:0;top:320px;width:100%;text-align:center;font-family:var(--hand);font-size:160px;line-height:1}
   #s5 .ver{left:0;top:495px;width:100%;text-align:center;font-family:var(--hand);color:var(--red);font-size:48px}
@@ -160,7 +160,7 @@ const W = 1920, H = 1080;
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = params.get("theme") === "dark" ? "dark" : "light";
 
-/* ---------- tiempo ---------- */
+/* ---------- timing ---------- */
 const clamp = x => Math.max(0, Math.min(1, x));
 const win = (t, a, b) => clamp((t - a) / (b - a));
 const easeOut = x => 1 - Math.pow(1 - x, 3);
@@ -189,7 +189,7 @@ function node(tag, cls, parent, content) {
 }
 const fadeUp = (e, k, dy = 30) => { e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * dy}px)`; };
 
-/* Trazo progresivo de un dibujo hecho con los helpers del landing. */
+/* Progressive stroke drawing for artwork created with the landing helpers. */
 function prepDraw(root) {
   const paths = [...root.querySelectorAll("path")];
   const isFill = p => p.classList.contains("f") || p.classList.contains("fill");
@@ -215,15 +215,15 @@ function showScene(el, t, [a, b], f = .45) {
 }
 const wiggle = t => -4 + 9 * (.5 - .5 * Math.cos(2 * Math.PI * t / 3));
 
-/* ---------- construcción a partir de index.html ---------- */
+/* ---------- build from index.html ---------- */
 async function build() {
   const src = await (await fetch("index.html")).text();
   const doc = new DOMParser().parseFromString(src, "text/html");
   document.getElementById("landing-css").textContent = doc.querySelector("style").textContent;
 
   const code = [...doc.scripts].map(s => s.textContent).find(s => s.includes("const COMPONENTS"));
-  const from = code?.indexOf("/* ---------- utilidades"), to = code?.indexOf("const scene = document");
-  if (!code || from < 0 || to < 0) throw new Error("index.html cambió: no encuentro utilidades/COMPONENTS");
+  const from = code?.indexOf('/* ---------- "pencil" stroke utilities'), to = code?.indexOf("const scene = document");
+  if (!code || from < 0 || to < 0) throw new Error("index.html changed: cannot find utilities/COMPONENTS");
   const { COMPONENTS, el } = new Function(code.slice(from, to) + "\nreturn { COMPONENTS, el };")();
 
   const pick = sel => doc.querySelector(sel);
@@ -234,7 +234,7 @@ async function build() {
   const version = (install.match(/\d+\.\d+\.\d+/) || [""])[0];
   const parts = [];
 
-  /* 1 · portada */
+  /* 1 · cover */
   {
     const s = node("section", "scene", stage); s.id = "s1";
     const logo = clone(".brand .logo"); logo.classList.add("abs"); s.appendChild(logo);
@@ -242,7 +242,7 @@ async function build() {
     const h1 = node("h1", "", s);
     const words = pick("h1").childNodes[0].textContent.trim().split(/\s+/).map(w => node("span", "w", h1, w));
     const strike = node("span", "strike", h1, pick("h1 .strike").textContent);
-    const lede = node("p", "abs lede1", s, "Arrangement · Piano roll · <b>Hay Synth</b> · Pads MPC · FX · P2P · IA (MCP) — <b>en un solo lienzo</b>.");
+    const lede = node("p", "abs lede1", s, "Arrangement · Piano roll · <b>Hay Synth</b> · MPC Pads · FX · P2P · AI (MCP) — <b>on a single canvas</b>.");
     const pl = pillRow(s);
     const carrot = node("div", "abs carrot", s); carrot.appendChild(clone(".hero-carrot"));
     parts.push(t => {
@@ -261,10 +261,10 @@ async function build() {
     });
   }
 
-  /* 2 · boceto completo del DAW */
+  /* 2 · full DAW sketch */
   {
     const s = node("section", "scene", stage); s.id = "s2";
-    const side = node("div", "abs side", s, `<h2 class="sec">Todo en un solo lienzo</h2><p>12 componentes, una sola pantalla. Sin saltar de ventana.</p>`);
+    const side = node("div", "abs side", s, `<h2 class="sec">Everything on one canvas</h2><p>12 components, one screen. Never switch windows.</p>`);
     const svg = el("svg", { viewBox: "0 -50 1200 970" }, s);
     svg.innerHTML = pick("#daw defs").outerHTML;
     const sceneG = el("g", { filter: "url(#pencil)" }, svg);
@@ -296,10 +296,10 @@ async function build() {
     });
   }
 
-  /* 3 · los 12 componentes, de uno en uno */
+  /* 3 · the 12 components, one by one */
   {
     const s = node("section", "scene", stage); s.id = "s3";
-    node("div", "abs head", s, `<h2 class="sec">Los 12 componentes</h2>`);
+    node("div", "abs head", s, `<h2 class="sec">The 12 components</h2>`);
     const canvas = node("div", "abs canvas", s);
     const draws = COMPONENTS.map(c => {
       const svg = el("svg", { viewBox: "0 -6 420 270", class: "big drawn" }, canvas);
@@ -341,7 +341,7 @@ async function build() {
     });
   }
 
-  /* 4 · la idea: un solo flujo */
+  /* 4 · the idea: one workflow */
   {
     const s = node("section", "scene", stage); s.id = "s4";
     const head = node("div", "abs head", s, `<h2 class="sec">${pick(".compare").previousElementSibling.textContent}</h2>`);
@@ -366,12 +366,12 @@ async function build() {
     });
   }
 
-  /* 5 · detrás del sonido (grabación real de Jap Studio) */
+  /* 5 · behind the sound (real Jap Studio recording) */
   {
     const s = node("section", "scene", stage); s.id = "sDaw";
     const head = node("div", "abs head", s,
-      `<div><h2 class="sec">¿Escuchaste los efectos de este video?</h2><p class="sub">Todos se diseñaron, editaron y mezclaron dentro de Jap Studio.</p></div>`
-      + `<span class="rec-pill">● Sesión real de SFX · 120 BPM</span>`);
+      `<div><h2 class="sec">Heard the sound effects in this video?</h2><p class="sub">Every one was designed, edited and mixed inside Jap Studio.</p></div>`
+      + `<span class="rec-pill">● Real SFX session · 120 BPM</span>`);
     const frame = node("div", "abs daw-frame", s);
     node("div", "tape l", frame);
     node("div", "tape r", frame);
@@ -387,15 +387,15 @@ async function build() {
       dawVid.preload = "auto";
       screen.appendChild(dawVid);
     } else if (!dawOverlay) {
-      /* Réplica viva y sincronizada de la sesión real armada en Jap Studio (beats 100..118 · Cuaderno Oscuro) */
+      /* Live synchronized replica of the real session built in Jap Studio (beats 100..118 · Dark Notebook) */
       const ui = node("div", "daw-ui", screen);
       const top = node("div", "daw-top", ui,
-        `<div class="daw-brand"><span class="daw-dot"></span><span>Jap Studio</span><span class="daw-badge">video-sfx · Tema Cuaderno Oscuro</span></div>`
+        `<div class="daw-brand"><span class="daw-dot"></span><span>Jap Studio</span><span class="daw-badge">video-sfx · Dark Notebook Theme</span></div>`
         + `<div class="daw-lcd"><span class="play-on">▶ PLAY</span><span class="pos" id="dawPos">26.1.00</span><span class="bpm">120.0 BPM · 4/4</span><span>-14.0 LUFS</span></div>`
-        + `<div class="daw-badge">48 kHz · 24-bit · Exportación directa</div>`);
+        + `<div class="daw-badge">48 kHz · 24-bit · Direct export</div>`);
       const body = node("div", "daw-body", ui);
       const headers = node("div", "daw-headers", body);
-      node("div", "daw-ruler-pad", headers, "Arrangement · 4 pistas");
+      node("div", "daw-ruler-pad", headers, "Arrangement · 4 tracks");
       const timeline = node("div", "daw-timeline", body);
       const ruler = node("div", "daw-ruler", timeline);
       const lanes = node("div", "daw-lanes", timeline);
@@ -421,12 +421,12 @@ async function build() {
         [0,3.6,[53,60,64,69]],[4,3.6,[55,59,64,67]],[8,3.6,[52,59,62,67]],[12,3.0,[57,60,64]],[15,2.5,[55,59,64]]
       ];
       const tracks = [
-        { name: "01 · Lápiz y Papel", tag: "FOLEY WAV", col: "#e8a454", cbg: "#e8a45428",
+        { name: "01 · Pencil & Paper", tag: "FOLEY WAV", col: "#e8a454", cbg: "#e8a45428",
           clips: [[0,.72,"page-flip.wav"],[2,1.5,"pencil-stroke.wav"],[6,.84,"red-strike.wav"],[10,.72,"page-flip.wav"],[13.5,1.5,"pencil-stroke.wav"]] },
-        { name: "02 · Pops y Zanahoria", tag: "FOLEY WAV", col: "#ff8243", cbg: "#ff824328",
+        { name: "02 · Pops & Carrot", tag: "FOLEY WAV", col: "#ff8243", cbg: "#ff824328",
           clips: [[4,.44,"carrot-hop.wav"],[8,.32,"bubble-pop.wav"],[12,.44,"carrot-hop.wav"]] },
-        { name: "03 · Hay Synth", tag: "HAY SYNTH", col: "#7ca7db", cbg: "#7ca7db26", midi: synthNotes, lbl: "Demo DAW en vivo (Synth)" },
-        { name: "04 · Hay Piano", tag: "HAY PIANO", col: "#6fbe82", cbg: "#6fbe8226", chords: pianoChords, lbl: "Demo DAW (Piano)" },
+        { name: "03 · Hay Synth", tag: "HAY SYNTH", col: "#7ca7db", cbg: "#7ca7db26", midi: synthNotes, lbl: "Live DAW demo (Synth)" },
+        { name: "04 · Hay Piano", tag: "HAY PIANO", col: "#6fbe82", cbg: "#6fbe8226", chords: pianoChords, lbl: "DAW demo (Piano)" },
       ];
 
       const meterFills = [], clipRefs = [], noteRefs = [];
@@ -514,7 +514,7 @@ async function build() {
       };
     }
     const cap = node("div", "abs daw-caption", s,
-      `<span>Pistas Foley + Hay Synth + Hay Piano + FX nativos (Reverb · Echo · Comp · Limiter · Spectrum)</span><span>Tema: Cuaderno Oscuro</span>`);
+      `<span>Foley tracks + Hay Synth + Hay Piano + native FX (Reverb · Echo · Comp · Limiter · Spectrum)</span><span>Theme: Dark Notebook</span>`);
     parts.push(t => {
       const u = showScene(s, t, SCENES.daw, .45);
       fadeUp(head, easeOut(win(u, .08, .55)), 24);
@@ -530,7 +530,7 @@ async function build() {
     });
   }
 
-  /* 6 · pruébalo */
+  /* 6 · try it */
   {
     const s = node("section", "scene", stage); s.id = "s5";
     const logo = clone(".brand .logo"); logo.classList.add("abs"); s.appendChild(logo);
@@ -539,7 +539,7 @@ async function build() {
     const term = node("div", "abs term", s);
     const lines = install.split("\n").map(l => "$ " + l.trim()).join("\n");
     const pl = pillRow(s);
-    const foot = node("div", "abs foot", s, "Hecho con grafito, DSP sin bloqueos y zanahorias. ✎");
+    const foot = node("div", "abs foot", s, "Made with graphite, lock-free DSP and carrots. ✎");
     parts.push(t => {
       const u = showScene(s, t, SCENES.cta, .6);
       const lk = win(u, .15, .9);

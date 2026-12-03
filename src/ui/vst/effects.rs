@@ -1,4 +1,4 @@
-//! Adaptador de efectos externos: catálogo/acciones → mismo árbol FX y rutas de audio.
+//! External effects adapter: catalog/actions → same FX tree and audio routes.
 use crate::{
     audio::effects::{self, Effect, Rack},
     ui::{DawApp, fx::FxTarget},
@@ -30,7 +30,7 @@ impl TrackTuner {
         let pitch = 69. + 12. * (hz / 440.).log2();
         let key = pitch.round();
         if !key.is_finite() || !(0.0..=127.0).contains(&key) {
-            return "Sin tono".into();
+            return "No pitch".into();
         }
         let cents = ((pitch - key) * 100.).round() as i32;
         format!(
@@ -86,7 +86,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.vst_effects.task.is_some() {
-            self.status_message = "Espera a que termine de cargar el efecto".into();
+            self.status_message = "Wait for the effect to finish loading".into();
             return;
         }
         let work = cx.background_spawn(async move {
@@ -100,7 +100,7 @@ impl DawApp {
             crate::audio::vst3::scan::inspect(&candidate)?
                 .into_iter()
                 .find(|p| !p.instrument)
-                .ok_or("El bundle no contiene un efecto VST3".into())
+                .ok_or("Bundle does not contain a VST3 effect".into())
         });
         self.vst_effects.task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
@@ -121,19 +121,19 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.vst_effects.task.is_some() {
-            self.status_message = "Espera a que termine de cargar el efecto".into();
+            self.status_message = "Wait for the effect to finish loading".into();
             return;
         }
         if self.fx_chain(target.track).is_none() {
-            self.status_message = "La pista de destino ya no existe".into();
+            self.status_message = "Target track no longer exists".into();
             return;
         }
         let config = self.settings.audio.saved.clone();
         let expected = config.clone();
-        self.status_message = format!("Cargando efecto {}…", plugin.name);
+        self.status_message = format!("Loading effect {}…", plugin.name);
         let work = cx.background_spawn(async move {
             Effect::prepare(&plugin.bundle, &plugin.class_id, &config).map(|effect| {
-                // Un efecto que no soporta captura aún puede usarse localmente.
+                // An effect that does not support state capture can still be used locally.
                 let _ = effect.editor.watch_state(None);
                 (effect, plugin.class_id)
             })
@@ -143,14 +143,16 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.vst_effects.task = None;
                 if this.settings.audio.saved != expected {
-                    this.status_message = "Salida cambiada; vuelve a cargar el efecto".into();
+                    this.status_message = "Output changed; reload the effect".into();
                     cx.notify();
                     return;
                 }
                 let result = result.and_then(|(effect, class_id)| {
-                    let chain = this.fx_chain(target.track).ok_or("La pista ya no existe")?;
+                    let chain = this
+                        .fx_chain(target.track)
+                        .ok_or("Track no longer exists")?;
                     if target.node.is_some_and(|id| chain.find(id).is_none()) {
-                        return Err("Destino FX eliminado".into());
+                        return Err("FX destination removed".into());
                     }
                     let placement = chain.insertion_after(target.node);
                     let node = FxNode::new(
@@ -174,7 +176,7 @@ impl DawApp {
                         "Track FX"
                     };
                     this.status_message = format!(
-                        "{} añadido a {dest_name} · doble clic: editor original",
+                        "{} added to {dest_name} · double-click: native editor",
                         effect.name
                     );
                     Ok(())
@@ -193,7 +195,7 @@ impl DawApp {
         const CLASS: &str = "2046504473616C636E75545300000000";
         if self.tuner_enabled() {
             self.set_track_tuner(None);
-            self.status_message = "Afinador cerrado".into();
+            self.status_message = "Tuner closed".into();
             cx.notify();
             return;
         }
@@ -202,18 +204,18 @@ impl DawApp {
             .get(self.cursor_row)
             .filter(|t| t.accepts_clips())
         else {
-            self.status_message = "Selecciona una pista de audio o MIDI".into();
+            self.status_message = "Select an audio or MIDI track".into();
             return;
         };
         let target = track.id;
         let config = self.settings.audio.saved.clone();
         let expected = config.clone();
-        self.status_message = format!("Abriendo StompTuner · {}", track.name);
+        self.status_message = format!("Opening StompTuner · {}", track.name);
         let work = cx.background_spawn(async move {
             let plugin = elevate::catalog::plugins::discover_instruments()
                 .into_iter()
                 .find(|p| !p.bridged && p.name.eq_ignore_ascii_case("StompTuner"))
-                .ok_or("Instala StompTuner.vst3 en una carpeta VST3 de Linux")?;
+                .ok_or("Install StompTuner.vst3 in a Linux VST3 folder")?;
             let effect = Effect::prepare(&plugin.bundle, CLASS, &config)?;
             let hz = effect.editor.watch_parameter("Frequency")?;
             Ok::<_, String>(TrackTuner {
@@ -231,9 +233,9 @@ impl DawApp {
                             && this.tracks.iter().any(|t| t.id == target) =>
                     {
                         this.set_track_tuner(Some(tuner));
-                        this.status_message = "Afinador activo".into();
+                        this.status_message = "Tuner active".into();
                     }
-                    Ok(_) => this.status_message = "Cambió el destino del afinador".into(),
+                    Ok(_) => this.status_message = "Tuner target changed".into(),
                     Err(e) => this.status_message = format!("StompTuner · {e}"),
                 }
                 cx.notify();
@@ -273,8 +275,8 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn sync_vst_effects(&mut self) {
-        // Un cambio de lookahead pertenece al DSP local. Conserva el transporte y
-        // recompila solo la ruta que contiene el procesador.
+        // A lookahead change belongs to local DSP. Preserve the transport and
+        // recompile only the route containing the processor.
         for (id, effect) in &self.vst_effects.instances {
             if effect.editor.take_latency_change() {
                 if self.master_chain.find(*id).is_some()
@@ -418,7 +420,7 @@ impl DawApp {
                 }
             }
         }
-        // Compilar y publicar también la cadena FX del Bus Master.
+        // Also compile and publish the Master Bus FX chain.
         let master_id = elevate::musical::track::MASTER_TRACK_ID;
         if !effects::needs_rack(&self.master_chain) {
             self.vst_effects.racks.remove(&master_id);
@@ -545,7 +547,7 @@ impl DawApp {
                 vst.set_fx_rack(rack);
             }
         }
-        // Las rutas publicadas mantienen las instancias vivas hasta terminar el bloque activo.
+        // Published routes keep instances alive until the active block finishes.
         self.vst_effects.instances.retain(|id, _| {
             self.master_chain.find(*id).is_some()
                 || self.tracks.iter().any(|t| t.chain.find(*id).is_some())
@@ -559,7 +561,7 @@ impl DawApp {
                 self.status_message = message;
             }
             if effect.failed.load(std::sync::atomic::Ordering::Relaxed) {
-                self.status_message = format!("{}: fallo de procesamiento VST3", effect.name);
+                self.status_message = format!("{}: VST3 processing failure", effect.name);
             }
         }
     }

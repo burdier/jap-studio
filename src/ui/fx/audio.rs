@@ -1,9 +1,9 @@
-//! Proyección de la topología validada al mecanismo atómico ya usado por los streams.
+//! Projects the validated topology onto the atomic mechanism already used by streams.
 use crate::ui::DawApp;
 use elevate::musical::{model::InstrumentId, track::Track};
 
-// Durante un clip (incluida su carga pendiente), la fuente manda sobre la
-// asignación del instrumento compartido. En vivo se usa la pista asignada.
+// During a clip (including pending loads), the source overrides the shared
+// instrument assignment. For live playing, the assigned track is used.
 fn piano_source_track(
     tracks: &[Track],
     instrument: InstrumentId,
@@ -133,8 +133,8 @@ mod tests {
     fn midi_clip_uses_its_filter_and_live_notes_return_to_assigned_track() {
         let instrument = InstrumentId(42);
         let mut tracks = vec![
-            Track::new("Piano en vivo", TrackKind::Synth),
-            Track::new("Clip MIDI", TrackKind::Synth),
+            Track::new("Live Piano", TrackKind::Synth),
+            Track::new("MIDI Clip", TrackKind::Synth),
         ];
         tracks[0].instrument = Some(instrument);
         let descriptor = Arc::new(
@@ -145,7 +145,7 @@ mod tests {
         );
         let effect = ComponentEffect::prepare(descriptor.clone(), 48000).unwrap();
         let node = FxNode::new(
-            "Filtro del clip",
+            "Clip Filter",
             FxKind::Effect {
                 plugin_id: TrackDevice::Hay {
                     catalog_id: descriptor.id.clone(),
@@ -189,7 +189,7 @@ mod tests {
         routing.process(&mut high);
         assert!(
             energy(&high) > energy(&low) * 100.,
-            "El filtro del clip debe cambiar el audio del rack activo"
+            "The clip filter must modify audio from the active rack"
         );
         let live = piano_source_track(&tracks, instrument, false, Some(1)).unwrap();
         let plan = effects::compile(

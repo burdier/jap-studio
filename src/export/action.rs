@@ -1,16 +1,16 @@
-//! Parámetros de la acción visual Exportar y valores iniciales derivados de preferencias.
+//! Parameters for the visual Export action and initial values derived from preferences.
 use super::{ExportOptions, Target};
 use crate::actions::{ActionParameter, ActionSpec, Argument, ParameterKind};
 use std::collections::BTreeMap;
 
 pub static SPEC: ActionSpec = ActionSpec {
     command: "export",
-    description: "Valores para esta exportación. Profundidad, calidad MP3 y efectos se toman de Configuración → Exportación.",
+    description: "Values for this export. Bit depth, MP3 quality, and effects come from Settings → Export.",
     parameters: &[
         ActionParameter {
             key: "name",
-            label: "Nombre y formato",
-            hint: "Ejemplo: mezcla.wav o mezcla.[wav,mp3]",
+            label: "Name and format",
+            hint: "Example: mix.wav or mix.[wav,mp3]",
             kind: ParameterKind::Text,
             default: "export.wav",
             empty_value: None,
@@ -18,8 +18,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "directory",
-            label: "Carpeta de destino",
-            hint: "Ruta absoluta o relativa al proyecto",
+            label: "Destination folder",
+            hint: "Absolute path or relative to the project",
             kind: ParameterKind::Text,
             default: "exports",
             empty_value: None,
@@ -27,8 +27,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "tracks",
-            label: "Pistas",
-            hint: "all para todas, o números separados por coma: 1,3",
+            label: "Tracks",
+            hint: "all for all tracks, or comma-separated numbers: 1,3",
             kind: ParameterKind::Text,
             default: "all",
             empty_value: None,
@@ -36,8 +36,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "start",
-            label: "Inicio",
-            hint: "Posición desde el comienzo del Arrangement (0)",
+            label: "Start",
+            hint: "Position from the beginning of the Arrangement (0)",
             kind: ParameterKind::Number {
                 unit: "beats",
                 min: 0.0,
@@ -52,8 +52,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "length",
-            label: "Duración",
-            hint: "Vacío: hasta el final · admite fracciones de beat",
+            label: "Length",
+            hint: "Empty: until the end · supports fractional beats",
             kind: ParameterKind::Number {
                 unit: "beats",
                 min: 0.0,
@@ -68,8 +68,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "tail",
-            label: "Cola de audio",
-            hint: "Tiempo adicional después del rango musical",
+            label: "Audio tail",
+            hint: "Extra time after the musical range",
             kind: ParameterKind::Number {
                 unit: "s",
                 min: 0.0,
@@ -84,8 +84,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "sample_rate",
-            label: "Frecuencia de muestreo",
-            hint: "8000–384000 Hz · MP3 hasta 48000 Hz",
+            label: "Sample rate",
+            hint: "8000–384000 Hz · MP3 up to 48000 Hz",
             kind: ParameterKind::Number {
                 unit: "Hz",
                 min: 8000.0,
@@ -100,8 +100,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "mono",
-            label: "Exportar en mono",
-            hint: "No: estéreo",
+            label: "Export as mono",
+            hint: "No: stereo",
             kind: ParameterKind::Bool,
             default: "false",
             empty_value: None,
@@ -112,8 +112,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "individuals",
-            label: "Un archivo por pista",
-            hint: "No: mezcla master · Sí: pistas separadas",
+            label: "One file per track",
+            hint: "No: master mix · Yes: separate tracks",
             kind: ParameterKind::Bool,
             default: "false",
             empty_value: None,
@@ -124,8 +124,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "lufs",
-            label: "Normalizar sonoridad",
-            hint: "Vacío: desactivado · Streaming -14 · Podcast -16 · Club -9",
+            label: "Normalize loudness",
+            hint: "Empty: off · Streaming -14 · Podcast -16 · Club -9",
             kind: ParameterKind::Number {
                 unit: "LUFS",
                 min: -40.0,
@@ -140,8 +140,8 @@ pub static SPEC: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "true_peak",
-            label: "Limitador True Peak",
-            hint: "Vacío: desactivado · Streaming -1.0 · Mastering -0.3",
+            label: "True Peak limiter",
+            hint: "Empty: off · Streaming -1.0 · Mastering -0.3",
             kind: ParameterKind::Number {
                 unit: "dBTP",
                 min: -12.0,

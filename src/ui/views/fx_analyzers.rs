@@ -1,4 +1,4 @@
-//! Inspectores en Track FX: varias instancias visibles para comparar puntos de la cadena.
+//! Track FX inspectors: multiple visible instances to compare points in the chain.
 use crate::ui::{
     DawApp,
     components::spectrum::spectrum_panel,
@@ -33,7 +33,7 @@ impl DawApp {
                         .text_size(px(10.))
                         .text_color(rgb(self.ds.muted))
                         .child(if enabled {
-                            "Spectrum · Salida"
+                            "Spectrum · Output"
                         } else {
                             "Spectrum · Bypass"
                         })
@@ -67,7 +67,7 @@ impl DawApp {
                         .child(if enabled {
                             view.signal_status()
                         } else {
-                            "Captura en bypass · audio intacto"
+                            "Capture bypassed · audio untouched"
                         }),
                 ),
         )
@@ -143,7 +143,7 @@ impl DawApp {
                             .child(if enabled {
                                 view.signal_status()
                             } else {
-                                "Captura en bypass · audio intacto"
+                                "Capture bypassed · audio untouched"
                             }),
                     ),
             );

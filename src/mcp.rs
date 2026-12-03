@@ -1,5 +1,5 @@
-//! Servidor MCP (Model Context Protocol, JSON-RPC 2.0 sobre stdio) y puente IPC Unix local.
-//! Sin puertos de red ni dependencias externas: comunica clientes IA con la instancia abierta del DAW.
+//! MCP server (Model Context Protocol, JSON-RPC 2.0 over stdio) and local Unix IPC bridge.
+//! No network ports or external dependencies: connects AI clients to the running DAW instance.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 #[cfg(not(unix))]
@@ -39,8 +39,8 @@ pub(crate) struct IncomingMcpCall {
     pub reply: mpsc::SyncSender<IpcResponse>,
 }
 
-/// Puente IPC del lado del DAW abierto: escucha en un socket Unix local y reenvía
-/// cada llamada al hilo de la aplicación sin bloquear la UI.
+/// IPC bridge on the running DAW side: listens on a local Unix socket and forwards
+/// each call to the application thread without blocking the UI.
 pub(crate) struct McpHost {
     socket_path: PathBuf,
 }
@@ -78,17 +78,17 @@ impl McpHost {
         #[cfg(unix)]
         let listener = {
             let listener = UnixListener::bind(&path)
-                .map_err(|e| format!("No se pudo abrir el socket MCP {}: {e}", path.display()))?;
+                .map_err(|e| format!("Could not open MCP socket {}: {e}", path.display()))?;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
             listener
         };
         #[cfg(not(unix))]
         let listener = {
             let listener = TcpListener::bind("127.0.0.1:0")
-                .map_err(|e| format!("No se pudo abrir el puerto local MCP: {e}"))?;
+                .map_err(|e| format!("Could not open local MCP port: {e}"))?;
             let addr = listener.local_addr().map_err(|e| e.to_string())?;
             std::fs::write(&path, addr.to_string())
-                .map_err(|e| format!("No se pudo escribir {}: {e}", path.display()))?;
+                .map_err(|e| format!("Could not write {}: {e}", path.display()))?;
             listener
         };
         let (tx, rx) = mpsc::channel::<IncomingMcpCall>();
@@ -103,7 +103,7 @@ impl McpHost {
                     thread::spawn(move || handle_ipc_client(stream, tx));
                 }
             })
-            .map_err(|e| format!("Hilo MCP IPC: {e}"))?;
+            .map_err(|e| format!("MCP IPC thread: {e}"))?;
         Ok((Self { socket_path: path }, rx))
     }
 }
@@ -137,20 +137,20 @@ fn handle_ipc_client(mut stream: IpcStream, tx: mpsc::Sender<IncomingMcpCall>) {
                 {
                     IpcResponse {
                         ok: false,
-                        result: json!("Jap Studio se cerró"),
+                        result: json!("Jap Studio closed"),
                     }
                 } else {
                     reply_rx
                         .recv_timeout(Duration::from_secs(8))
                         .unwrap_or_else(|_| IpcResponse {
                             ok: false,
-                            result: json!("Tiempo de espera agotado esperando al DAW"),
+                            result: json!("Timed out waiting for the DAW"),
                         })
                 }
             }
             Err(error) => IpcResponse {
                 ok: false,
-                result: json!(format!("Petición IPC inválida: {error}")),
+                result: json!(format!("Invalid IPC request: {error}")),
             },
         };
         if let Ok(encoded) = serde_json::to_string(&response) {
@@ -166,7 +166,7 @@ fn call_daw(path: &Path, request: &IpcRequest) -> Result<IpcResponse, String> {
     #[cfg(unix)]
     let mut stream = UnixStream::connect(path).map_err(|_| {
         format!(
-            "Jap Studio no está abierto (no se encontró el socket {}). Inicia hay-daw primero.",
+            "Jap Studio is not running (socket {} not found). Launch hay-daw first.",
             path.display()
         )
     })?;
@@ -174,12 +174,12 @@ fn call_daw(path: &Path, request: &IpcRequest) -> Result<IpcResponse, String> {
     let mut stream = {
         let addr = std::fs::read_to_string(path).map_err(|_| {
             format!(
-                "Jap Studio no está abierto (no se encontró {}). Inicia jap-studio.exe primero.",
+                "Jap Studio is not running ({} not found). Launch jap-studio.exe first.",
                 path.display()
             )
         })?;
         TcpStream::connect(addr.trim())
-            .map_err(|e| format!("No se pudo conectar con Jap Studio ({}): {e}", addr.trim()))?
+            .map_err(|e| format!("Could not connect to Jap Studio ({}): {e}", addr.trim()))?
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
@@ -190,13 +190,13 @@ fn call_daw(path: &Path, request: &IpcRequest) -> Result<IpcResponse, String> {
     let mut line = String::new();
     let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
     if n == 0 {
-        return Err("Jap Studio cerró la conexión sin responder".into());
+        return Err("Jap Studio closed the connection without replying".into());
     }
     serde_json::from_str::<IpcResponse>(line.trim())
-        .map_err(|e| format!("Respuesta inválida de Jap Studio: {e}"))
+        .map_err(|e| format!("Invalid response from Jap Studio: {e}"))
 }
 
-/// Ejecuta el servidor MCP estándar sobre stdin/stdout (invocado con `hay-daw --mcp`).
+/// Runs the standard MCP server over stdin/stdout (invoked with `hay-daw --mcp`).
 pub(crate) fn run_stdio_server() -> Result<(), String> {
     let sock = socket_path();
     let stdin = io::stdin();
@@ -232,7 +232,7 @@ pub(crate) fn handle_jsonrpc_message(raw: &str, sock: &Path) -> Option<Value> {
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
-    // Las notificaciones JSON-RPC (sin `id`) no llevan respuesta.
+    // JSON-RPC notifications (without `id`) do not receive a response.
     if id.is_none() || method.starts_with("notifications/") {
         return None;
     }
@@ -317,7 +317,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "get_project_state",
-            "description": "Devuelve el estado completo del proyecto abierto en Jap Studio: tempo, compás, reproducción, pistas (nivel, pan, mute, solo, instrumento, FX), FX del Master y el secuenciador de Drums/MPC.",
+            "description": "Returns the full state of the open project in Jap Studio: tempo, time signature, playback, tracks (level, pan, mute, solo, instrument, FX), Master FX, and the Drums/MPC sequencer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {}
@@ -325,7 +325,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "set_transport",
-            "description": "Controla el transporte del DAW: reproducir, detener, cambiar el BPM en vivo o activar/desactivar el metrónomo.",
+            "description": "Controls DAW transport: play, stop, change BPM live, or enable/disable the metronome.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -337,7 +337,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "add_track",
-            "description": "Crea una pista nueva en el Arrangement y opcionalmente le asigna un instrumento nativo (piano, sampler o synth).",
+            "description": "Creates a new track in the Arrangement and optionally assigns a native instrument (piano, sampler, or synth).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -348,7 +348,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "set_track_mix",
-            "description": "Ajusta volumen (0–100, 75 = 0 dB), panorama (0–100, 50 = centro), mute, solo o nombre de una pista por índice.",
+            "description": "Adjusts volume (0–100, 75 = 0 dB), pan (0–100, 50 = center), mute, solo, or name of a track by index.",
             "inputSchema": {
                 "type": "object",
                 "required": ["track_index"],
@@ -364,7 +364,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "add_fx",
-            "description": "Inserta un efecto nativo Hey en una pista (track_index) o en el bus Master (si se omite track_index). Acepta alias cortos: eq, compressor, limiter, echo, reverb, filter, volume, convolver, o un ID exacto hay.fx.*",
+            "description": "Inserts a native Hey effect on a track (track_index) or on the Master bus (if track_index is omitted). Accepts short aliases: eq, compressor, limiter, echo, reverb, filter, volume, convolver, or an exact hay.fx.* ID",
             "inputSchema": {
                 "type": "object",
                 "required": ["fx_id"],
@@ -376,7 +376,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "write_midi_clip",
-            "description": "Crea e inserta un clip MIDI con acordes o melodía en una pista del Arrangement.",
+            "description": "Creates and inserts a MIDI clip with chords or melody onto a track in the Arrangement.",
             "inputSchema": {
                 "type": "object",
                 "required": ["track_index", "notes"],
@@ -403,7 +403,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "write_drum_pattern",
-            "description": "Programa pasos en el secuenciador de Drums (modo replace, merge, clear o new), opcionalmente ajustando swing (0–75) y subdivisión (8, 16 o 32).",
+            "description": "Programs steps in the Drums sequencer (replace, merge, clear, or new mode), optionally setting swing (0–75) and grid subdivision (8, 16, or 32).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -429,7 +429,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "set_view",
-            "description": "Cambia la vista activa de Jap Studio (arrangement, drums, mpc, mixer).",
+            "description": "Switches the active view in Jap Studio (arrangement, drums, mpc, mixer).",
             "inputSchema": {
                 "type": "object",
                 "required": ["view"],
@@ -440,7 +440,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "trigger_mpc_pad",
-            "description": "Dispara un pad MPC (0–15 del banco actual) en vivo para audicionar sonidos.",
+            "description": "Triggers an MPC pad (0–15 in the current bank) live to audition sounds.",
             "inputSchema": {
                 "type": "object",
                 "required": ["pad"],
@@ -452,7 +452,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "run_command",
-            "description": "Ejecuta cualquier comando de la barra de comandos (:comando) de Jap Studio (ej. 'play', 'stop', 'metro', 'mon.auto', 'track.insert').",
+            "description": "Runs any Jap Studio command-bar command (:command) (e.g. 'play', 'stop', 'metro', 'mon.auto', 'track.insert').",
             "inputSchema": {
                 "type": "object",
                 "required": ["command"],
@@ -463,18 +463,18 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "list_samples",
-            "description": "Descubre archivos de audio (.wav, .flac, .mp3, .ogg, .aiff) y kits guardados (.haykit) en tus bibliotecas reales del Explorer, ~/.config/hay-daw/kits o una carpeta específica. Si pasas analyze=true o character, analiza el audio (transiente, brillo, bandas, decay, tono) para elegir con criterio musical.",
+            "description": "Discovers audio files (.wav, .flac, .mp3, .ogg, .aiff) and saved kits (.haykit) in your real Explorer libraries, ~/.config/hay-daw/kits, or a specific folder. If analyze=true or character is set, analyzes audio (transient, brightness, bands, decay, pitch) for musical selection.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Filtro opcional por nombre/ruta (ej. 'kick', 'snare', 'hat', 'vinyl', 'lofi')." },
+                    "query": { "type": "string", "description": "Optional name/path filter (e.g. 'kick', 'snare', 'hat', 'vinyl', 'lofi')." },
                     "kind": { "type": "string", "enum": ["all", "audio", "kit"], "default": "all" },
-                    "directory": { "type": "string", "description": "Carpeta opcional adicional donde buscar." },
-                    "analyze": { "type": "boolean", "default": false, "description": "Si es true, añade la ficha acústica (transiente, brillo, bandas, decay, tono) a los resultados de audio (máx. 16)." },
+                    "directory": { "type": "string", "description": "Optional additional folder to search." },
+                    "analyze": { "type": "boolean", "default": false, "description": "If true, attaches the acoustic profile (transient, brightness, bands, decay, pitch) to audio results (max 16)." },
                     "character": {
                         "type": "string",
                         "enum": ["soft", "punchy", "dark", "bright", "tonal", "oneshot", "loop"],
-                        "description": "Filtra archivos de audio por carácter acústico real (implica análisis)."
+                        "description": "Filters audio files by actual acoustic character (implies analysis)."
                     },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 60 }
                 }
@@ -482,35 +482,35 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "browse_explorer",
-            "description": "Navega el Explorador de bibliotecas exactamente como un humano: sin directory lista tus carpetas raíz configuradas en Jap Studio; con directory lista subcarpetas, samples de audio, MIDI y kits .haykit en ese nivel (opcionalmente con ficha acústica analyze=true).",
+            "description": "Browses the library Explorer just like a human: without directory, lists root folders configured in Jap Studio; with directory, lists subfolders, audio samples, MIDI, and .haykit kits at that level (optionally with acoustic profiles via analyze=true).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "directory": { "type": "string", "description": "Carpeta a inspeccionar. Omitir para ver las raíces del Explorer." },
-                    "query": { "type": "string", "description": "Filtro opcional por nombre dentro de esa carpeta." },
-                    "analyze": { "type": "boolean", "default": false, "description": "Si es true, analiza los samples de audio listados (máx. 12) para ver transiente, brillo, bandas y tono." },
+                    "directory": { "type": "string", "description": "Folder to inspect. Omit to view Explorer root folders." },
+                    "query": { "type": "string", "description": "Optional name filter within that folder." },
+                    "analyze": { "type": "boolean", "default": false, "description": "If true, analyzes listed audio samples (max 12) for transient, brightness, bands, and pitch." },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 60 }
                 }
             }
         },
         {
             "name": "analyze_sample",
-            "description": "Analiza acústicamente uno o varios archivos de audio (hasta 24) fuera del hilo RT y devuelve su carácter real: fuerza de transiente (débil/suave vs punchy/agresivo), ataque/decay en ms, brillo/centroide espectral, balance sub/graves/medios/agudos, pico/RMS/crest, estéreo, tono fundamental y resumen musical legible.",
+            "description": "Acoustically analyzes one or more audio files (up to 24) off the RT thread and returns their real character: transient strength (weak/soft vs punchy/aggressive), attack/decay in ms, brightness/spectral centroid, sub/low/mid/high balance, peak/RMS/crest, stereo width, fundamental pitch, and a readable musical summary.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "Ruta de un archivo de audio a analizar." },
+                    "path": { "type": "string", "description": "Path of an audio file to analyze." },
                     "paths": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "Lista de rutas (hasta 24) para comparar varios samples candidatos lado a lado."
+                        "description": "List of paths (up to 24) to compare multiple candidate samples side by side."
                     }
                 }
             }
         },
         {
             "name": "add_drum_piece",
-            "description": "Carga un archivo de audio como nueva pieza/fila en el kit de Drums/MPC para que write_drum_pattern pueda programarla.",
+            "description": "Loads an audio file as a new piece/row in the Drums/MPC kit so write_drum_pattern can program it.",
             "inputSchema": {
                 "type": "object",
                 "required": ["path"],
@@ -523,7 +523,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "load_drum_kit",
-            "description": "Carga un kit completo de batería (.haykit) en Drums/MPC.",
+            "description": "Loads a full drum kit (.haykit) into Drums/MPC.",
             "inputSchema": {
                 "type": "object",
                 "required": ["path"],
@@ -534,40 +534,40 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "place_drum_pattern",
-            "description": "Coloca un patrón de Drums en el Arrangement en un beat concreto (creando o reutilizando carriles Drum) o en la matriz Canción de Drums.",
+            "description": "Places a Drums pattern on the Arrangement at a specific beat (creating or reusing Drum lanes) or in the Drums Song matrix.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "pattern_id": { "type": "integer", "minimum": 1, "description": "ID del patrón (por defecto el patrón activo)." },
+                    "pattern_id": { "type": "integer", "minimum": 1, "description": "Pattern ID (defaults to the active pattern)." },
                     "start_beat": { "type": "number", "minimum": 0, "default": 0 },
-                    "repeats": { "type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Número de repeticiones consecutivas del patrón." },
+                    "repeats": { "type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Number of consecutive repeats of the pattern." },
                     "target": { "type": "string", "enum": ["arrangement", "song"], "default": "arrangement" }
                 }
             }
         },
         {
             "name": "set_fx_param",
-            "description": "Ajusta parámetros, bypass o sidechain de un efecto FX existente en una pista o en el Master (consulta fx_id y nombres/IDs de parámetros en get_project_state).",
+            "description": "Adjusts parameters, bypass, or sidechain of an existing FX on a track or on the Master bus (query fx_id and parameter names/IDs via get_project_state).",
             "inputSchema": {
                 "type": "object",
                 "required": ["fx_id"],
                 "properties": {
-                    "track_index": { "type": "integer", "minimum": 0, "description": "Omitir para editar un FX del bus Master." },
+                    "track_index": { "type": "integer", "minimum": 0, "description": "Omit to edit an FX on the Master bus." },
                     "fx_id": { "type": "integer", "minimum": 1 },
-                    "param": { "description": "ID numérico o clave/nombre del parámetro (ej. 0, 'cutoff', 'mix', 'decay', 'threshold', 'gain')." },
+                    "param": { "description": "Numeric ID or parameter key/name (e.g. 0, 'cutoff', 'mix', 'decay', 'threshold', 'gain')." },
                     "value": { "type": "number" },
                     "params": {
                         "type": "object",
-                        "description": "Mapa opcional { clave_o_id: valor } para ajustar varios parámetros a la vez."
+                        "description": "Optional map { clave_o_id: valor } to adjust multiple parameters at once."
                     },
                     "enabled": { "type": "boolean" },
-                    "sidechain": { "description": "Fuente de sidechain: 'none', 'drums', o el índice numérico de pista fuente." }
+                    "sidechain": { "description": "Sidechain source: 'none', 'drums', or the numeric source track index." }
                 }
             }
         },
         {
             "name": "load_sampler_sample",
-            "description": "Carga un archivo de audio en el Hay Sampler de una pista (si la pista no tiene Sampler, se lo asigna).",
+            "description": "Loads an audio file into a track's Hay Sampler (assigning a Sampler to the track if it does not have one).",
             "inputSchema": {
                 "type": "object",
                 "required": ["track_index", "path"],
@@ -579,7 +579,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "insert_audio_clip",
-            "description": "Inserta un archivo de audio (.wav, .flac, .mp3, .ogg) directamente como clip en una pista del Arrangement (ideal para texturas de vinilo, lluvia o loops).",
+            "description": "Inserts an audio file (.wav, .flac, .mp3, .ogg) directly as a clip on an Arrangement track (ideal for vinyl textures, rain, or loops).",
             "inputSchema": {
                 "type": "object",
                 "required": ["track_index", "path"],
@@ -592,7 +592,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "delete_track",
-            "description": "Elimina una pista del Arrangement por su índice.",
+            "description": "Deletes a track from the Arrangement by index.",
             "inputSchema": {
                 "type": "object",
                 "required": ["track_index"],
@@ -603,7 +603,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "delete_clip",
-            "description": "Elimina un clip MIDI o de Audio del Arrangement por su clip_id (consulta los IDs en get_project_state).",
+            "description": "Deletes a MIDI or Audio clip from the Arrangement by clip_id (query IDs via get_project_state).",
             "inputSchema": {
                 "type": "object",
                 "required": ["clip_id"],
@@ -614,16 +614,16 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "export_audio",
-            "description": "Inicia la exportación del Arrangement a un archivo de audio (.wav, .flac, .mp3, .aiff) en disco.",
+            "description": "Starts exporting the Arrangement to an audio file (.wav, .flac, .mp3, .aiff) on disk.",
             "inputSchema": {
                 "type": "object",
                 "required": ["filename"],
                 "properties": {
-                    "filename": { "type": "string", "description": "Nombre de archivo con extensión (ej. 'lofi-beat.wav' o 'lofi-beat.flac')." },
-                    "output_dir": { "type": "string", "description": "Carpeta destino opcional." },
+                    "filename": { "type": "string", "description": "Filename with extension (e.g. 'lofi-beat.wav' or 'lofi-beat.flac')." },
+                    "output_dir": { "type": "string", "description": "Optional destination folder." },
                     "sample_rate": { "type": "integer", "enum": [44100, 48000, 96000] },
                     "bits": { "type": "integer", "enum": [16, 24, 32] },
-                    "lufs": { "type": "number", "description": "Normalización LUFS opcional (ej. -14 para YouTube)." }
+                    "lufs": { "type": "number", "description": "Optional LUFS normalization target (e.g. -14 for YouTube)." }
                 }
             }
         }

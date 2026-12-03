@@ -1,5 +1,5 @@
-//! Compilación de las cadenas disponibles hoy: Utility es una transformación lineal sin memoria.
-//! Serie multiplica ganancias; paralelo suma ramas. No sustituye un host de plugins general.
+//! Compilation of currently available chains: Utility is a memoryless linear transform.
+//! Serial multiplies gains; parallel sums branches. Does not replace a general plugin host.
 use crate::musical::{
     fx::{FxChain, FxKind, FxNode},
     track::TrackDevice,
@@ -24,25 +24,25 @@ fn coefficient(node: &FxNode) -> Result<f32, String> {
         } if catalog_id == "hay.utility" => {
             let gain = parameters.get(&0).copied().unwrap_or(1.0);
             if !gain.is_finite() || !(0.0..=2.0).contains(&gain) {
-                return Err("Utility: ganancia entre 0× y 2×".into());
+                return Err("Utility: gain must be between 0× and 2×".into());
             }
             Ok(gain)
         }
-        // Render offline sin visualización: Spectrum conserva exactamente la señal.
+        // Offline render without visualization: Spectrum passes the signal through unchanged.
         FxKind::Effect {
             plugin_id: TrackDevice::Hay { catalog_id },
             ..
         } if catalog_id == super::spectrum::ID => Ok(1.0),
-        FxKind::Effect { .. } => Err(format!("{}: procesador no disponible", node.name)),
+        FxKind::Effect { .. } => Err(format!("{}: processor unavailable", node.name)),
         FxKind::Crossover { branches, .. } => {
             let [low, high] = branches.as_slice() else {
-                return Err("Cruce incompleto".into());
+                return Err("Incomplete crossover".into());
             };
             let low = coefficient(low)?;
             if low == coefficient(high)? {
                 Ok(low)
             } else {
-                Err("Ganancia distinta por banda".into())
+                Err("Gain differs per band".into())
             }
         }
         FxKind::SerialChain { children } => serial(children),
@@ -59,6 +59,6 @@ fn checked(gain: f32) -> Result<f32, String> {
     if gain.is_finite() && gain <= 1024.0 {
         Ok(gain)
     } else {
-        Err("La cadena supera el límite de ganancia 1024×".into())
+        Err("Chain exceeds the 1024× gain limit".into())
     }
 }

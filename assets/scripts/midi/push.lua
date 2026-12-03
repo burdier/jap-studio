@@ -1,5 +1,5 @@
--- Política de contacto del gesto: geometría en ticks, sin GPUI ni audio.
--- Devuelve una función reutilizable; las notas originales nunca se modifican.
+-- Gesture contact policy: tick geometry, without GPUI or audio.
+-- Returns a reusable function; original notes are never modified.
 local selected = ...
 
 local cached_pitch, contacts
@@ -35,7 +35,7 @@ local function prepare(pitch_delta, neighbors)
     for _, row in ipairs(neighbors) do
         local lane = lanes[row[4]]
         if lane then
-            -- Los solapamientos que ya existían no son contactos nuevos.
+            -- Pre-existing overlaps do not count as new contacts.
             local right = frontier(lane.ends, row[2], true)
             local left = frontier(lane.starts, row[3], false)
             if right or left then
@@ -50,7 +50,7 @@ return function(delta, pitch_delta, resize, neighbors)
     if cached_pitch ~= pitch_delta then prepare(pitch_delta, neighbors) end
     local right = delta > 0
     if resize and not right then return delta, {} end
-    -- La vecina conserva al menos un tick: al agotarse, el avance se detiene.
+    -- The neighbor keeps at least one tick: once exhausted, pushing stops.
     for _, contact in ipairs(contacts) do
         if right and contact.right then
             delta = math.min(delta, contact.row[3] - 1 - contact.right)

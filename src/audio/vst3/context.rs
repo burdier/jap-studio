@@ -1,4 +1,4 @@
-//! Traducción del reloj del motor a los campos válidos de VST3 ProcessContext.
+//! Translates the engine clock into valid VST3 ProcessContext fields.
 use elevate::musical::time::{Meter, Tempo};
 use vst3::Steinberg::Vst::{ProcessContext, ProcessContext_::StatesAndFlags_::*};
 
@@ -21,10 +21,10 @@ impl TransportContext {
         loop_range: Option<(u64, u64)>,
     ) -> Result<Self, String> {
         if rate == 0 || Tempo::new(bpm).is_err() {
-            return Err("Contexto VST3: frecuencia o tempo inválido".into());
+            return Err("VST3 context: invalid sample rate or tempo".into());
         }
         if loop_range.is_some_and(|(start, end)| start >= end) {
-            return Err("Contexto VST3: loop inválido".into());
+            return Err("VST3 context: invalid loop range".into());
         }
         Ok(Self {
             frame,

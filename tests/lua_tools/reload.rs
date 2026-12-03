@@ -75,7 +75,7 @@ fn concurrent_clip_changes_lock_and_drag_reject_the_pending_result() {
     target.validate(Some(&original), false).unwrap();
     assert!(target.validate(None, false).is_err());
     assert!(target.validate(Some(&original), true).is_err());
-    let other = MidiClip::new("Otro", 0, 0.0, original.pattern.clone());
+    let other = MidiClip::new("Other", 0, 0.0, original.pattern.clone());
     assert!(target.validate(Some(&other), false).is_err());
     let mut locked = original.clone();
     locked.props.locked = true;
@@ -96,7 +96,7 @@ fn concurrent_clip_changes_lock_and_drag_reject_the_pending_result() {
 #[test]
 fn validated_cuts_preserve_current_selection_mutes_and_clip_properties() {
     let (_fixture, registry) = registry("context.notes[1].cuts={240,480}", "");
-    let mut clip = MidiClip::new("Toma", 2, 8.0, pattern());
+    let mut clip = MidiClip::new("Take", 2, 8.0, pattern());
     clip.trim_start = 0.25;
     clip.trim_len = Some(2.0);
     let target = MidiScriptTarget::capture(&clip);
@@ -104,7 +104,7 @@ fn validated_cuts_preserve_current_selection_mutes_and_clip_properties() {
     let edit = invoke(&registry, "midi.tool user.midi.accent")
         .edit_midi(&clip.pattern, &[id], MidiOptions::default())
         .unwrap();
-    // Mute y selección pueden cambiar mientras corre el worker, sin invalidar el patrón.
+    // Mute and selection may change while the worker runs without invalidating the pattern.
     clip.muted_notes.insert(id);
     let mut selected = vec![id];
     target.validate(Some(&clip), false).unwrap();

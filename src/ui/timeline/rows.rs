@@ -1,4 +1,4 @@
-//! Coordenadas compartidas por picking, hover, arrastre y recorte.
+//! Coordinates shared by picking, hover, dragging, and trimming.
 use super::Timeline;
 use crate::ui::track_layout::TrackRow;
 
@@ -30,8 +30,8 @@ impl Timeline {
     ) -> bool {
         self.layout.as_ref().is_none_or(|layout| {
             let slot = Self::pointer_slot(row, y);
-            // En filas de banda Tejer EQ (Z1, Z2…), el clip padre controla el tiempo de
-            // todas las bandas: permitir clicar y arrastrar el clip directamente desde ahí.
+            // On Weave EQ band rows (Z1, Z2…), the parent clip controls the timing of
+            // all bands: allow clicking and dragging the clip directly from there.
             slot >= row.clip_lanes() || layout.clip_slot(row, id) == slot
         })
     }

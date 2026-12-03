@@ -52,7 +52,7 @@ fn accents_follow_time_and_group_chords_without_changing_other_data() {
         assert_eq!(edit.pattern.notes(), expected);
         assert_eq!(edit.pattern.controls(), pattern.controls());
         assert_eq!(edit.pattern.next_id(), pattern.next_id());
-        let mut clip = MidiClip::new("acento", 2, 8.0, pattern.clone());
+        let mut clip = MidiClip::new("accent", 2, 8.0, pattern.clone());
         clip.muted_notes.insert(first);
         let mut selection = selected.to_vec();
         edit.apply(&mut clip, &mut selection);

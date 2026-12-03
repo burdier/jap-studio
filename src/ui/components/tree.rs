@@ -1,4 +1,4 @@
-//! TreeView compartido: extraído del explorador de bibliotecas, sin conocer archivos ni FX.
+//! Shared TreeView: extracted from the library browser, agnostic to files and FX.
 use crate::ui::{DesignSystem, icons::render_svg_icon};
 use gpui::{
     App, Div, ElementId, IntoElement, Stateful, UniformList, UniformListScrollHandle, Window, div,

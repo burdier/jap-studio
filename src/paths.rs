@@ -1,6 +1,6 @@
-//! Configuración centralizada y multiplataforma de rutas (VST3, VST2, CLAP, SoundFonts,
-//! Presets de Synth, Samples y Drum Kits).
-//! Headless: 0 dependencias de GPUI/CPAL; persiste en `<config>/hay-daw/paths.profile`.
+//! Centralized cross-platform path configuration (VST3, VST2, CLAP, SoundFonts,
+//! Synth Presets, Samples, and Drum Kits).
+//! Headless: 0 GPUI/CPAL dependencies; persists in `<config>/hay-daw/paths.profile`.
 use std::{
     collections::HashSet,
     fs,
@@ -56,25 +56,25 @@ impl PathGroup {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Vst3 => "Plugins VST3",
-            Self::Vst2 => "Plugins VST2",
-            Self::Clap => "Plugins CLAP",
+            Self::Vst3 => "VST3 Plugins",
+            Self::Vst2 => "VST2 Plugins",
+            Self::Clap => "CLAP Plugins",
             Self::SoundFonts => "SoundFonts (.sf2)",
-            Self::SynthPresets => "Presets Synth (.vital / .fxp)",
-            Self::Samples => "Samples y Librerías",
+            Self::SynthPresets => "Synth Presets (.vital / .fxp)",
+            Self::Samples => "Samples & Libraries",
             Self::DrumKits => "Drum Kits (.haykit)",
         }
     }
 
     pub fn hint(self) -> &'static str {
         match self {
-            Self::Vst3 => "Carpetas donde buscar instrumentos y efectos .vst3",
-            Self::Vst2 => "Carpetas reservadas para plugins VST2 (.so / .dll / .vst)",
-            Self::Clap => "Carpetas reservadas para plugins CLAP (.clap)",
-            Self::SoundFonts => "Bancos .sf2 para el piano/sintetizador SoundFont",
-            Self::SynthPresets => "Presets y bancos externos para Hay Synth",
-            Self::Samples => "Carpetas de audio para Sampler, Drums y Explorer",
-            Self::DrumKits => "Kits de batería guardados (.haykit)",
+            Self::Vst3 => "Folders to scan for .vst3 instruments and effects",
+            Self::Vst2 => "Folders reserved for VST2 plugins (.so / .dll / .vst)",
+            Self::Clap => "Folders reserved for CLAP plugins (.clap)",
+            Self::SoundFonts => ".sf2 banks for the SoundFont piano/synthesizer",
+            Self::SynthPresets => "External presets and banks for Hay Synth",
+            Self::Samples => "Audio folders for Sampler, Drums, and Explorer",
+            Self::DrumKits => "Saved drum kits (.haykit)",
         }
     }
 }
@@ -125,14 +125,14 @@ impl AppPaths {
 
     pub fn save(&self) -> Result<(), String> {
         let file = Self::config_file()
-            .ok_or_else(|| "No se encontró carpeta de configuración del usuario".to_string())?;
+            .ok_or_else(|| "User configuration directory not found".to_string())?;
         if let Some(parent) = file.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let tmp = file.with_extension("profile.tmp");
         fs::write(&tmp, self.serialize()).map_err(|e| e.to_string())?;
         if let Err(err) = fs::rename(&tmp, &file) {
-            // En Windows `rename` puede fallar si el destino ya existe.
+            // On Windows, `rename` may fail if the destination already exists.
             let _ = fs::remove_file(&file);
             fs::rename(&tmp, &file).map_err(|e| format!("{err}; {e}"))?;
         }
@@ -141,8 +141,8 @@ impl AppPaths {
 
     pub fn serialize(&self) -> String {
         let mut out = String::from(
-            "# Jap Studio · Rutas configurables (Linux / Windows / macOS)\n\
-             # Una entrada por línea: grupo = /ruta/absoluta\n",
+            "# Jap Studio · Configurable paths (Linux / Windows / macOS)\n\
+             # One entry per line: group = /absolute/path\n",
         );
         for group in PathGroup::ALL {
             out.push('\n');
@@ -238,8 +238,8 @@ impl AppPaths {
         *self = Self::defaults_for_os();
     }
 
-    /// Devuelve las rutas configuradas para `group` combinadas con variables de entorno estándar
-    /// (`VST3_PATH`, `VST_PATH`, `CLAP_PATH`) sin duplicados.
+    /// Returns the configured paths for `group` combined with standard environment variables
+    /// (`VST3_PATH`, `VST_PATH`, `CLAP_PATH`) without duplicates.
     pub fn effective_paths(group: PathGroup) -> Vec<PathBuf> {
         let cfg = Self::load();
         let mut out = Vec::new();

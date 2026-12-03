@@ -1,34 +1,34 @@
-# Acciones Lua VST3
+# VST3 Lua Actions
 
-`vst3.script '/ruta/accion.lua'` ejecuta **una acción** devuelta por el archivo.
-También está en `[+]` → **Ejecutar acción Lua VST3…**. Lua recibe `tracks`,
-la misma copia de pistas y nodos FX que `track.script`, y `track_revision`.
-Usa `tracks[n].id` y los `fx[n].id` como handles estables: la selección visible puede
-cambiar sin redirigir la acción. Si la sesión cambia entre lectura y aplicación,
-la acción se descarta y se puede ejecutar de nuevo.
+`vst3.script '/path/action.lua'` executes **a single action** returned by the script.
+It is also available under `[+]` → **Run VST3 Lua Action…**. Lua receives `tracks`—the
+same snapshot of tracks and FX nodes passed to `track.script`—and `track_revision`.
+Use `tracks[n].id` and `fx[n].id` as stable handles: visible selection can change without
+redirecting the action. If the session changes between reading and applying, the action is
+discarded and can be run again.
 
 ```lua
 return {
   op = "instrument.load",
   track = tracks[6].id,
-  path = "/ruta/Synth.vst3",
-  -- class = "ID de clase" -- opcional en bundles con varias clases
+  path = "/path/Synth.vst3",
+  -- class = "Class ID" -- optional in bundles with multiple classes
 }
 ```
 
-Para insertar un efecto en esa pista, usa `op = "effect.load"` con `track` y
-`path`; `after = fx_id` es opcional y conecta el efecto después de ese nodo.
-Sin `after`, se añade en la raíz de Track FX. El bundle debe contener un efecto;
-si contiene varios, se usa el primero que devuelve el escaneo.
+To insert an effect on that track, use `op = "effect.load"` with `track` and `path`;
+`after = fx_id` is optional and connects the effect after that node. Without `after`, it
+is appended at the root of Track FX. The bundle must contain an effect; if it contains
+several, the first one returned by the scan is used.
 
-Configuración admitida: `effect.toggle`, `effect.remove` (campos `track`, `fx`),
-`effect.rename` (añade `name`), `track.level` y `track.pan` (añaden `value` entre
-0 y 100). La configuración utiliza los mismos controladores que el árbol FX y
-los controles de pista. Un script inválido no toca la sesión. La carga corre en
-background y vuelve a validar la pista y la conexión antes de publicar el plugin;
-un fallo de carga conserva el instrumento o la cadena anterior.
+Supported configuration operations: `effect.toggle`, `effect.remove` (fields `track`,
+`fx`), `effect.rename` (adds `name`), `track.level`, and `track.pan` (add `value` from
+0 to 100). Configuration uses the same controllers as the FX tree and track controls.
+An invalid script leaves the session untouched. Loading runs in the background and
+re-validates the track and connection before publishing the plugin; a load failure
+preserves the previous instrument or chain.
 
-El script no recibe interfaces COM ni acceso a funciones de procesamiento. No
-hay edición Lua de parámetros internos VST3, automatización sample accurate,
-PDC, exportación VST3 ni guardado/restauración de estado del plugin. La carga de
-plugins reales y la audición todavía requieren comprobación interactiva.
+The script receives neither COM interfaces nor access to processing functions. There is no
+Lua editing of internal VST3 parameters, sample-accurate automation, PDC, VST3 export, or
+saving/restoring of plugin state. Loading and auditioning real plugins still require
+interactive verification.

@@ -1,4 +1,4 @@
-//! Utility v1: componente con un nodo Volume. No contiene algoritmos DSP propios.
+//! Utility v1: component wrapping a single Volume node. Contains no custom DSP algorithms.
 use super::{Device, DeviceDescriptor};
 use crate::{
     Component, ComponentError, ControlEvent, NodeId, ParameterId, ProcessSpec, StereoFrame,

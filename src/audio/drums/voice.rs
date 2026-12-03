@@ -1,5 +1,5 @@
-//! Percusión sintetizada de audición. Sustituir por un sampler en el siguiente incremento.
-//! Sin asignaciones ni E/S: el callback solo reutiliza este banco fijo de voces.
+//! Synthesized audition percussion. To be replaced by a sampler in the next increment.
+//! No allocations or I/O: the callback simply reuses this fixed voice bank.
 use elevate::musical::model::InstrumentId;
 
 const MAX_VOICES: usize = 64;
@@ -140,7 +140,7 @@ impl Voice {
     }
 }
 
-/// Banco fijo de voces. Roba la voz más antigua cuando las 64 están ocupadas.
+/// Fixed voice bank. Steals the oldest voice when all 64 are occupied.
 pub(super) struct DrumKit {
     voices: [Voice; MAX_VOICES],
     seed: u32,
@@ -191,7 +191,7 @@ impl DrumKit {
         self.voices[index].trigger(instrument, velocity, note ^ u64::from(self.seed), pitch);
     }
 
-    /// Escribe el mix en `frames`. `dt` es 1/sample_rate; no usa tiempo de pared.
+    /// Writes the mix into `frames`. `dt` is 1/sample_rate; does not use wall-clock time.
     pub fn render(&mut self, frames: &mut [[f32; 2]], dt: f64) {
         frames.fill([0.0; 2]);
         for voice in self.voices.iter_mut().filter(|voice| voice.kind.is_some()) {

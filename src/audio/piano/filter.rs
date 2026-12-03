@@ -1,4 +1,4 @@
-//! SVF TPT estéreo: LP/HP/BP, sin reservas ni E/S. Coeficientes y bypass suavizados.
+//! Stereo TPT SVF: LP/HP/BP, zero allocations or I/O. Smoothed coefficients and bypass.
 use elevate::devices::filter::{FilterMode, FilterSettings};
 
 pub(super) struct StereoFilter {

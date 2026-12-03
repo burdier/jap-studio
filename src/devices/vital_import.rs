@@ -1,6 +1,6 @@
-//! Importador nativo de presets `.vital` (JSON) y bancos `.vitalbank` (ZIP) hacia `SynthParams`.
-//! Headless: sin GPUI ni CPAL; traduce OSC 1/2/3, Noise, Filter 1, ENV 1/2/3, LFO 1/2,
-//! Chorus, Distortion, Reverb (Room + Distance), Portamento y Mod Matrix (12 slots).
+//! Native importer for `.vital` presets (JSON) and `.vitalbank` banks (ZIP) into `SynthParams`.
+//! Headless: no GPUI or CPAL; maps OSC 1/2/3, Noise, Filter 1, ENV 1/2/3, LFO 1/2,
+//! Chorus, Distortion, Reverb (Room + Distance), Portamento, and Mod Matrix (12 slots).
 use super::synth::{
     CUSTOM_WT_FRAMES, CUSTOM_WT_SIZE, CustomWavetable, DistMode, EnvelopeMode, FilterKind,
     LfoShape, MATRIX_SLOTS, ModSlot, ModSource, ModTarget, RoomKind, SynthEngineKind, SynthParams,
@@ -29,7 +29,7 @@ pub struct VitalPresetEntry {
 
 pub fn load_vital_file(path: &Path) -> Result<(SynthParams, VitalImportSummary), String> {
     let raw = std::fs::read_to_string(path)
-        .map_err(|e| format!("No se pudo leer {}: {e}", path.display()))?;
+        .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     let fallback = path
         .file_stem()
         .unwrap_or_default()
@@ -38,17 +38,16 @@ pub fn load_vital_file(path: &Path) -> Result<(SynthParams, VitalImportSummary),
     parse_vital_json(&raw, &fallback)
 }
 
-/// Parsea el JSON de un archivo `.vital` real y devuelve un `SynthParams` listo para tocar.
+/// Parses the JSON of a real `.vital` file and returns a playable `SynthParams`.
 pub fn parse_vital_json(
     raw: &str,
     fallback_name: &str,
 ) -> Result<(SynthParams, VitalImportSummary), String> {
-    let root: Value =
-        serde_json::from_str(raw).map_err(|e| format!("Archivo .vital inválido: {e}"))?;
+    let root: Value = serde_json::from_str(raw).map_err(|e| format!("Invalid .vital file: {e}"))?;
     let s = root
         .get("settings")
         .and_then(Value::as_object)
-        .ok_or("El archivo .vital no contiene bloque `settings`")?;
+        .ok_or("The .vital file does not contain a `settings` block")?;
 
     let get_f = |k: &str, d: f32| -> f32 {
         s.get(k)
@@ -59,8 +58,8 @@ pub fn parse_vital_json(
     };
     let get_on = |k: &str| get_f(k, 0.0) >= 0.5;
 
-    // Pre-evaluar offsets iniciales de `macro_control_1..4` sobre sus destinos reales
-    // (muchos bancos ponen `filter_1_cutoff = 8` y abren el filtro con `macro_control_1 = 0.6`).
+    // Pre-evaluate initial offsets of `macro_control_1..4` onto their actual destinations
+    // (many banks set `filter_1_cutoff = 8` and open the filter via `macro_control_1 = 0.6`).
     let mut macro_cutoff_midi_delta = 0.0_f32;
     let mut macro_osc1_frame_delta = 0.0_f32;
     let mut macro_osc2_frame_delta = 0.0_f32;
@@ -111,7 +110,7 @@ pub fn parse_vital_json(
         .trim()
         .to_owned();
 
-    // Wavetables por nombre + decodificación directa de `wave_data` base64 (f32[2048]) cuando viene embebido.
+    // Wavetables by name + direct base64 `wave_data` (f32[2048]) decoding when embedded.
     let wt_objs = s.get("wavetables").and_then(Value::as_array);
     let wt_names: Vec<String> = wt_objs
         .map(|arr| {
@@ -143,7 +142,7 @@ pub fn parse_vital_json(
 
     let mut voice = VoiceParams::default();
 
-    // ── OSC 1 -> OSC A (con headroom Hi-Fi) ──
+    // ── OSC 1 -> OSC A (with Hi-Fi headroom) ──
     let osc1_on = get_on("osc_1_on");
     voice.osc_a_table = map_wavetable_name(&wt_a_name, &style, false);
     voice.osc_a_level = if osc1_on {
@@ -158,7 +157,7 @@ pub fn parse_vital_json(
     let mut shape =
         (get_f("osc_1_wave_frame", 64.0) / 256.0 + macro_osc1_frame_delta).clamp(0.0, 1.0);
 
-    // Solo activar Warp cuando `osc_1_distortion_type` está explícitamente activo (evita artefactos en pads suaves).
+    // Only enable Warp when `osc_1_distortion_type` is explicitly active (avoids artifacts on soft pads).
     let dist_type = get_f("osc_1_distortion_type", 0.0).round() as i32;
     let dist_amt = get_f("osc_1_distortion_amount", 0.5).clamp(0.0, 1.0);
     if dist_type != 0 {
@@ -207,7 +206,7 @@ pub fn parse_vital_json(
         voice.noise_color = 0.58;
     }
 
-    // ── FILTER 1 -> TPT SVF (respetando `filter_1_mix` y osciladores que no pasan por Filter 1) ──
+    // ── FILTER 1 -> TPT SVF (respecting `filter_1_mix` and oscillators that bypass Filter 1) ──
     let f1_on = get_on("filter_1_on");
     let f1_mix = get_f("filter_1_mix", 1.0).clamp(0.0, 1.0);
     let active_osc_count = usize::from(osc1_on && voice.osc_a_level > 0.05)
@@ -218,7 +217,7 @@ pub fn parse_vital_json(
             return false;
         }
         let dst = get_f(dst_key, 0.0).round() as i32;
-        // En Vital: 0 = Filter 1, 2 = Filter 1+2; 1 = solo Filter 2, 3 = Direct Out, 4 = Effects
+        // In Vital: 0 = Filter 1, 2 = Filter 1+2; 1 = Filter 2 only, 3 = Direct Out, 4 = Effects
         dst == 0 || dst == 2
     };
     let f1_routed_count = usize::from(routed_to_f1(
@@ -246,7 +245,7 @@ pub fn parse_vital_json(
             (get_f("filter_1_cutoff", 84.0) + macro_cutoff_midi_delta).clamp(24.0, 136.0);
         let hz = 440.0 * 2.0_f32.powf((cutoff_midi - 69.0) / 12.0);
         let raw_tone = ((hz / 70.0).max(1.0).ln() / 250.0_f32.ln()).clamp(0.18, 1.0);
-        // Si parte de la señal evita Filter 1 (mix < 1 o destino directo), evitar que ahogue todo el synth.
+        // If part of the signal bypasses Filter 1 (mix < 1 or direct routing), prevent it from choking the whole synth.
         (raw_tone + (0.92 - raw_tone) * bypass_share).clamp(0.18, 1.0)
     } else {
         0.94
@@ -271,7 +270,7 @@ pub fn parse_vital_json(
         voice.filter_keytrack = get_f("filter_1_keytrack", 0.25).clamp(0.0, 1.0);
     }
 
-    // ── ENVELOPES (Vital usa raíz cuarta de segundos: s = v^4; sustain default en Vital = 1.0) ──
+    // ── ENVELOPES (Vital uses fourth root of seconds: s = v^4; default sustain in Vital = 1.0) ──
     let vital_time_to_norm = |v: f32, max_s: f32| -> f32 {
         let sec = v.clamp(0.0, 2.5).powi(4);
         (sec / max_s).clamp(0.0, 1.0).sqrt()
@@ -292,11 +291,11 @@ pub fn parse_vital_json(
     // ── LFO 1 & LFO 2 ──
     let map_lfo = |prefix: &str| -> (LfoShape, f32, bool, bool) {
         let sync = get_f(&format!("{prefix}_sync"), 1.0) >= 0.5;
-        // En Vital: 0=Trigger, 1=Sync (libre), 2=Envelope, 3=Sustain Env, 4=Loop Point -> todos salvo 1 redisparan.
+        // In Vital: 0=Trigger, 1=Sync (free), 2=Envelope, 3=Sustain Env, 4=Loop Point -> all except 1 retrigger.
         let sync_type = get_f(&format!("{prefix}_sync_type"), 0.0).round() as i32;
         let retrig = sync_type != 1;
         let rate = if sync {
-            // Vital tempo index 0..12 -> normalizado 0..1
+            // Vital tempo index 0..12 -> normalized 0..1
             (get_f(&format!("{prefix}_tempo"), 7.0) / 12.0).clamp(0.0, 1.0)
         } else {
             let hz = 2.0_f32.powf(get_f(&format!("{prefix}_frequency"), 0.0));
@@ -324,7 +323,7 @@ pub fn parse_vital_json(
         voice.chorus_rate = ((ch_hz - 0.15) / 4.2).clamp(0.0, 1.0).sqrt();
     }
 
-    // ── DISTORTION (0 dB = sin drive fantasma) ──
+    // ── DISTORTION (0 dB = no phantom drive) ──
     if get_on("distortion_on") {
         let dt = get_f("distortion_type", 0.0).round() as i32;
         voice.dist_mode = match dt {
@@ -367,7 +366,7 @@ pub fn parse_vital_json(
         ((porta + 8.5) / 10.0).clamp(0.0, 1.0)
     };
 
-    // ── MODULATIONS -> MOD MATRIX (hasta 12 slots) ──
+    // ── MODULATIONS -> MOD MATRIX (up to 12 slots) ──
     let mut mapped_mods = 0usize;
     if let Some(mods) = s.get("modulations").and_then(Value::as_array) {
         for (idx, m) in mods.iter().enumerate() {
@@ -379,8 +378,8 @@ pub fn parse_vital_json(
             if src_str.is_empty() || dst_str.is_empty() {
                 continue;
             }
-            // Los `macro_control_*` ya fueron horneados en sus destinos base arriba;
-            // evitar sobreescribir el Stage XY (`Distance`/`Tone`) con un macro externo.
+            // `macro_control_*` offsets were already baked into their base destinations above;
+            // avoid overwriting Stage XY (`Distance`/`Tone`) with an external macro.
             if src_str.starts_with("macro_control_") {
                 continue;
             }
@@ -395,7 +394,7 @@ pub fn parse_vital_json(
                 continue;
             }
             let is_bipolar = get_f(&format!("modulation_{}_bipolar", idx + 1), 0.0) >= 0.5;
-            // Escala calibrada: en `tune` (±1 st) o pitch evitar barridos extremos de ±24 st.
+            // Calibrated scaling: for `tune` (±1 st) or pitch, avoid extreme ±24 st sweeps.
             let scale = match dst_str {
                 "osc_1_tune" | "osc_2_tune" => 0.06,
                 "osc_1_transpose" | "osc_2_transpose" => 0.25,
@@ -403,9 +402,9 @@ pub fn parse_vital_json(
                 _ => 0.72,
             };
             let mut amt = (raw_amt * scale).clamp(-0.90, 0.90);
-            // En Vital, LFO con `bipolar == 0` modula en [0..1] (solo suma sobre la base).
-            // Descomponiendo unipolar(s)*A = 0.5*A + 0.5*A*s_bipolar evitamos que el semiciclo
-            // negativo cierre el filtro o corte el volumen a cero justo después del ataque.
+            // In Vital, an LFO with `bipolar == 0` modulates in [0..1] (additive over base).
+            // Decomposing unipolar(s)*A = 0.5*A + 0.5*A*s_bipolar prevents the negative half-cycle
+            // from closing the filter or cutting volume to zero right after the attack.
             if matches!(source, ModSource::Lfo1 | ModSource::Lfo2) && !is_bipolar {
                 let half = amt * 0.5;
                 match target {
@@ -526,7 +525,7 @@ pub fn parse_vital_json(
     ))
 }
 
-/// Extrae y remuestrea keyframes (`Wave Source`, `Audio File Source` y `Line Source`) de una wavetable.
+/// Extracts and resamples keyframes (`Wave Source`, `Audio File Source`, and `Line Source`) from a wavetable.
 fn extract_vital_wavetable(wt: &Value, name: &str) -> Option<Arc<CustomWavetable>> {
     let groups = wt.get("groups")?.as_array()?;
     let mut keyframes: Vec<(f32, [f32; CUSTOM_WT_SIZE])> = Vec::new();
@@ -535,7 +534,7 @@ fn extract_vital_wavetable(wt: &Value, name: &str) -> Option<Arc<CustomWavetable
             continue;
         };
         for c in comps {
-            // 1. Audio File Source (PCM i16 LE en `audio_file` + `window_size`)
+            // 1. Audio File Source (PCM i16 LE in `audio_file` + `window_size`)
             if let Some(audio_b64) = c.get("audio_file").and_then(Value::as_str) {
                 let win_size = c
                     .get("window_size")
@@ -558,7 +557,7 @@ fn extract_vital_wavetable(wt: &Value, name: &str) -> Option<Arc<CustomWavetable
                     .map(|p| (p as f32 / 256.0).clamp(0.0, 1.0))
                     .unwrap_or(0.0);
 
-                // 2. Wave Source (`wave_data` base64 f32[2048] o i16[2048])
+                // 2. Wave Source (`wave_data` base64 f32[2048] or i16[2048])
                 if let Some(b64) = kf.get("wave_data").and_then(Value::as_str) {
                     if b64.len() >= 32 {
                         if let Some(frame) = decode_vital_wave_frame(b64) {
@@ -605,7 +604,7 @@ fn extract_vital_wavetable(wt: &Value, name: &str) -> Option<Arc<CustomWavetable
                 dst[i] = f0[i] + (f1[i] - f0[i]) * t;
             }
         }
-        // Quitar DC y normalizar suavemente cada frame.
+        // Remove DC offset and smoothly normalize each frame.
         let mean = dst.iter().sum::<f32>() / CUSTOM_WT_SIZE as f32;
         let mut peak = 1e-5_f32;
         for s in dst.iter_mut() {
@@ -698,7 +697,7 @@ fn decode_vital_wave_frame(b64: &str) -> Option<[f32; CUSTOM_WT_SIZE]> {
     let bytes = decode_base64(b64)?;
     let mut out = [0.0_f32; CUSTOM_WT_SIZE];
     if bytes.len() == 2048 * 4 {
-        // 2048 f32 LE -> promedio 8:1 a 256 muestras (anti-aliasing limpio).
+        // 2048 f32 LE -> 8:1 average down to 256 samples (clean anti-aliasing).
         for (i, dst) in out.iter_mut().enumerate() {
             let mut acc = 0.0_f32;
             let base = i * 8 * 4;
@@ -855,10 +854,10 @@ fn map_vital_target(dst: &str) -> Option<ModTarget> {
     }
 }
 
-/// Extrae un `.vitalbank` (archivo ZIP estándar) a `<data_local>/jap-studio/presets/vital/<banco>/`.
+/// Extracts a `.vitalbank` (standard ZIP archive) to `<data_local>/jap-studio/presets/vital/<bank>/`.
 pub fn extract_vitalbank(bank_path: &Path) -> Result<Vec<VitalPresetEntry>, String> {
     let base = dirs::data_local_dir()
-        .ok_or("No se encontró directorio local de datos")?
+        .ok_or("Local data directory not found")?
         .join("jap-studio")
         .join("presets")
         .join("vital");
@@ -876,7 +875,7 @@ pub fn extract_vitalbank(bank_path: &Path) -> Result<Vec<VitalPresetEntry>, Stri
         .arg("-d")
         .arg(&dest)
         .status()
-        .map_err(|e| format!("No se pudo ejecutar unzip para .vitalbank: {e}"))?;
+        .map_err(|e| format!("Failed to run unzip for .vitalbank: {e}"))?;
     #[cfg(windows)]
     let status = {
         let src = bank_path.to_string_lossy().replace('\'', "''");
@@ -885,10 +884,10 @@ pub fn extract_vitalbank(bank_path: &Path) -> Result<Vec<VitalPresetEntry>, Stri
         std::process::Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .status()
-            .map_err(|e| format!("No se pudo ejecutar PowerShell para .vitalbank: {e}"))?
+            .map_err(|e| format!("Failed to run PowerShell for .vitalbank: {e}"))?
     };
     if !status.success() {
-        return Err("No se pudo descomprimir el archivo .vitalbank".into());
+        return Err("Failed to extract .vitalbank archive".into());
     }
     let mut found = Vec::new();
     collect_vital_files(&dest, 5, &mut found);
@@ -896,7 +895,7 @@ pub fn extract_vitalbank(bank_path: &Path) -> Result<Vec<VitalPresetEntry>, Stri
     Ok(found)
 }
 
-/// Descubre automáticamente presets `.vital` y `.fxp` desde las rutas configuradas en `AppPaths`.
+/// Automatically discovers `.vital` and `.fxp` presets from the paths configured in `AppPaths`.
 pub fn discover_vital_presets() -> Vec<VitalPresetEntry> {
     let roots = crate::paths::AppPaths::effective_paths(crate::paths::PathGroup::SynthPresets);
     let mut found = Vec::new();
@@ -959,7 +958,7 @@ fn collect_vital_files(dir: &Path, depth: usize, out: &mut Vec<VitalPresetEntry>
                         if is_fxp {
                             "Serum".into()
                         } else {
-                            "Librería".into()
+                            "Library".into()
                         }
                     });
                 out.push(VitalPresetEntry { name, pack, path });
@@ -1031,7 +1030,7 @@ mod tests {
 
     #[test]
     fn decodes_vital_wave_data_base64_keyframes() {
-        // Genera una onda seno de 2048 f32 LE, codifica en base64 y valida la decodificación.
+        // Generate a 2048-sample f32 LE sine wave, base64-encode it, and verify decoding.
         let mut raw = Vec::with_capacity(2048 * 4);
         for i in 0..2048 {
             let s = ((i as f32 / 2048.0) * std::f32::consts::TAU).sin();
@@ -1073,7 +1072,7 @@ mod tests {
         assert_eq!(summary.decoded_wts, 1);
         let wt = params.custom_wt_a.expect("custom wavetable decoded");
         assert_eq!(wt.name, "Custom Sine");
-        // En el cuarto de ciclo (índice 64 de 256) el seno debe estar cerca de +0.95.
+        // At the quarter cycle (index 64 of 256), the sine wave should be near +0.95.
         assert!(wt.frames[0][64] > 0.85, "val={}", wt.frames[0][64]);
         assert!(wt.frames[0][192] < -0.85, "val={}", wt.frames[0][192]);
     }

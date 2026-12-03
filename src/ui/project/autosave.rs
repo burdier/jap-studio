@@ -1,4 +1,4 @@
-//! Autoguardado periódico en segundo plano y recuperación ante cierre inesperado.
+//! Periodic background autosave and unexpected-exit recovery.
 use super::{Snapshot, effects};
 use crate::ui::DawApp;
 use gpui::{AppContext, Context, Div, MouseButton, div, prelude::*, px, rgb, rgba};
@@ -49,11 +49,11 @@ impl DawApp {
         if self.project_busy() || self.project.autosave_task.is_some() || self.is_gesture_active() {
             return;
         }
-        // No sobrescribir una recuperación pendiente antes de que el usuario decida
+        // Do not overwrite a pending recovery before the user decides
         if self.project.recovery_available.is_some() && !self.project.recovery_dismissed {
             return;
         }
-        // Solo autoguardar si hay contenido real en la sesión
+        // Only autosave if the session has actual content
         let has_content = !self.tracks.is_empty()
             || self
                 .pattern_editor
@@ -80,8 +80,8 @@ impl DawApp {
             self.project.autosave_last = Some(Instant::now());
             return;
         };
-        // Para el autosave de emergencia, sanear solo instrumentos sin estado capturable
-        // para que el resto del proyecto (pistas, VST3, Hay Filter, MIDI, clips, mezcla) se salve.
+        // For emergency autosave, strip only instruments without capturable state
+        // so the rest of the project (tracks, VST3, Hay Filter, MIDI, clips, mix) is saved.
         for track in &mut snapshot.tracks {
             if let Some(id) = track.instrument {
                 let supported = snapshot.pianos.iter().any(|p| p.id == id)
@@ -106,7 +106,7 @@ impl DawApp {
             }
             let _ = snapshot.resolve_piano_sources();
             let doc = snapshot.document_from("autosave", base_doc.as_deref())?;
-            doc.commit_change("Autoguardado", crate::ui::history::unix_now_secs());
+            doc.commit_change("Autosave", crate::ui::history::unix_now_secs());
             let tmp = dest.with_extension("loro.tmp");
             doc.save(&tmp).map_err(|e| e.to_string())?;
             fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
@@ -129,7 +129,7 @@ impl DawApp {
         self.project.autosave_last = None;
         self.project.autosave_hash = 0;
         self.tick_autosave(cx);
-        self.status_message = "Autoguardado solicitado…".into();
+        self.status_message = "Autosave requested…".into();
     }
 
     pub(in crate::ui) fn recover_autosave(&mut self, cx: &mut Context<Self>) {
@@ -141,7 +141,7 @@ impl DawApp {
         }
         self.project.recovery_available = None;
         self.project.recovery_dismissed = true;
-        self.status_message = "Recuperando sesión autoguardada…".into();
+        self.status_message = "Recovering autosaved session…".into();
         let config = self.settings.audio.saved.clone();
         let registry = self.lua_components.registry.clone();
         let rate = config.sample_rate.unwrap_or(48_000);
@@ -172,21 +172,21 @@ impl DawApp {
                             snapshot, audio, path, document, effects, components, samplers, vsts,
                         ) {
                             Ok(()) => {
-                                // Dejar sin ruta fija para que Ctrl+S pregunte dónde guardar.
-                                // `install_project` ya cargó el historial Loro completo de `recovery.loro`.
+                                // Leave path unset so Ctrl+S prompts where to save.
+                                // `install_project` already loaded the full Loro history from `recovery.loro`.
                                 this.project.path = None;
                                 this.project.dirty = true;
                                 this.status_message =
-                                    "Sesión e historial Loro recuperados · usa Ctrl+S para guardar"
+                                    "Session and Loro history recovered · use Ctrl+S to save"
                                         .into();
                             }
                             Err(e) => {
-                                this.status_message = format!("No se pudo recuperar: {e}");
+                                this.status_message = format!("Could not recover: {e}");
                             }
                         }
                     }
                     Err(e) => {
-                        this.status_message = format!("No se pudo abrir el autoguardado: {e}");
+                        this.status_message = format!("Could not open autosave: {e}");
                     }
                 }
                 cx.notify();
@@ -198,7 +198,7 @@ impl DawApp {
         self.project.recovery_available = None;
         self.project.recovery_dismissed = true;
         clear_autosave_file();
-        self.status_message = "Autoguardado descartado".into();
+        self.status_message = "Autosave discarded".into();
     }
 
     pub(in crate::ui) fn render_recovery_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -230,7 +230,7 @@ impl DawApp {
                         .text_color(rgb(ds.text))
                         .child(div().text_color(rgb(ds.warning)).child("⚡"))
                         .child(format!(
-                            "Se encontró un autoguardado del {stamp} tras un cierre inesperado."
+                            "An autosave from {stamp} was found after an unexpected exit."
                         )),
                 )
                 .child(
@@ -249,7 +249,7 @@ impl DawApp {
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .text_color(rgb(ds.bg))
                                 .cursor_pointer()
-                                .child("Recuperar sesión")
+                                .child("Recover session")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
@@ -270,7 +270,7 @@ impl DawApp {
                                 .text_xs()
                                 .text_color(rgb(ds.text))
                                 .cursor_pointer()
-                                .child("Descartar")
+                                .child("Discard")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {

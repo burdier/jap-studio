@@ -1,4 +1,4 @@
-//! Control del editor independiente de GPUI y de la representación de parámetros.
+//! Editor control decoupled from GPUI and parameter representation.
 #[cfg(target_os = "linux")]
 mod frame;
 mod handler;
@@ -106,16 +106,16 @@ impl EditorHandle {
             .lock()
             .map_err(|e| e.to_string())?
             .clone()
-            .ok_or("Estado VST3 sin capturar")?
+            .ok_or("VST3 state not captured")?
     }
     pub fn capture(&self) -> Result<PendingState, String> {
         let (send, receive) = mpsc::channel();
         self.commands
             .try_send(Command::Capture(send))
-            .map_err(|e| format!("VST3: solicitar estado ({e})"))?;
+            .map_err(|e| format!("VST3: request state ({e})"))?;
         Ok(receive)
     }
-    /// Se solicita desde el cargador de efectos. La UI solo lee el valor publicado.
+    /// Requested from the effect loader. The UI only reads the published value.
     pub fn watch_parameter(&self, title: &'static str) -> Result<Arc<AtomicU64>, String> {
         let (send, receive) = mpsc::channel();
         self.commands
@@ -154,7 +154,7 @@ impl EditorHandle {
     pub fn take_transport_toggles(&self) -> u32 {
         self.transport_toggles.swap(0, Ordering::AcqRel)
     }
-    /// Diagnóstico síncrono, después de parar el stream. Nunca desde GPUI o RT.
+    /// Synchronous diagnostic wait after stopping the stream. Never call from GPUI or RT.
     #[allow(dead_code)]
     pub fn wait_for_shutdown(&self) {
         if self.closed.load(Ordering::Acquire) {

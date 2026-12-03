@@ -1,4 +1,4 @@
-//! Selección MIDI por identidad y sustitución atómica de sus fuentes materializadas.
+//! MIDI selection by identity and atomic replacement of materialized sources.
 use super::Timeline;
 use crate::ui::DawApp;
 use elevate::musical::materialize::materialize;
@@ -55,7 +55,7 @@ impl DawApp {
                     self.open_piano_roll();
                 }
                 self.status_message =
-                    format!("Materialize · {count} clips MIDI → 1 · recorte consolidado");
+                    format!("Materialize · {count} MIDI clips → 1 · consolidated trim");
             }
             Err(error) => self.status_message = error,
         }

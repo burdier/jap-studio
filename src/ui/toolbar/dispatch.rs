@@ -1,4 +1,4 @@
-//! La barra llama a los mismos controladores que teclado, buscador y menús.
+//! The toolbar calls the same controllers as the keyboard, search palette, and menus.
 use super::ToolbarAction;
 use crate::ui::{
     DawApp,
@@ -35,7 +35,7 @@ impl DawApp {
                     self.focus_piano_roll(window, cx);
                 } else {
                     self.status_message =
-                        "Coloca el cursor sobre un clip MIDI para abrir el Piano Roll".into();
+                        "Place the cursor on a MIDI clip to open the Piano Roll".into();
                 }
             }
             ToolbarAction::DetachInstrument => self.execute_command("detach"),
@@ -80,9 +80,9 @@ impl DawApp {
                 self.midi_hw.reconnect();
                 let ports = self.midi_hw.port_names();
                 self.status_message = if ports.is_empty() {
-                    "Sin controladores MIDI USB detectados".into()
+                    "No USB MIDI controllers detected".into()
                 } else {
-                    format!("USB MIDI conectado: {}", ports.join(", "))
+                    format!("USB MIDI connected: {}", ports.join(", "))
                 };
             }
             ToolbarAction::ToggleBypass => self.toggle_bypass(),

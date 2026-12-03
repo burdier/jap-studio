@@ -1,4 +1,4 @@
-//! Referencias, límites de texto y dispositivos FX del lote.
+//! Batch references, text limits, and FX devices.
 use super::{TrackBatchError, TrackRef};
 use crate::{
     devices,
@@ -24,12 +24,10 @@ pub(super) fn reference(
 ) -> Result<TrackId, TrackBatchError> {
     match reference {
         TrackRef::Id(id) => Ok(*id),
-        TrackRef::Handle(handle) => handles.get(handle).copied().ok_or_else(|| {
-            error(
-                "referencia_invalida",
-                format!("Handle desconocido: {handle}"),
-            )
-        }),
+        TrackRef::Handle(handle) => handles
+            .get(handle)
+            .copied()
+            .ok_or_else(|| error("referencia_invalida", format!("Unknown handle: {handle}"))),
     }
 }
 
@@ -40,7 +38,7 @@ pub(super) fn index(entries: &[TrackSnapshotEntry], id: TrackId) -> Result<usize
         .ok_or_else(|| {
             error(
                 "referencia_invalida",
-                format!("Pista inexistente: {}", id.0),
+                format!("Nonexistent track: {}", id.0),
             )
         })
 }
@@ -49,7 +47,7 @@ pub(super) fn name(value: &str) -> Result<(), TrackBatchError> {
     if value.trim().is_empty() || value.len() > 128 || value.contains(['\n', '\r', '\0']) {
         Err(error(
             "operacion_invalida",
-            "El nombre debe tener 1–128 bytes y una sola línea",
+            "Name must be 1–128 bytes on a single line",
         ))
     } else {
         Ok(())
@@ -68,13 +66,13 @@ pub(super) fn new_handle(
     {
         return Err(error(
             "operacion_invalida",
-            "Handle inválido (1–64 caracteres ASCII alfanuméricos o _)",
+            "Invalid handle (1–64 ASCII alphanumeric characters or _)",
         ));
     }
     if handles.contains_key(handle) {
         return Err(error(
             "referencia_invalida",
-            format!("Handle duplicado: {handle}"),
+            format!("Duplicate handle: {handle}"),
         ));
     }
     Ok(())
@@ -87,7 +85,7 @@ pub(super) fn validate_fx(
     if !utility_only(entry.track.chain.nodes()) {
         return Err(error(
             "recurso_no_disponible",
-            "Esta cadena necesita una instancia o toma FX; el lote admite solo Hay Utility",
+            "This chain requires an FX instance or tap; batch only supports Hay Utility",
         ));
     }
     match edit {
@@ -96,7 +94,7 @@ pub(super) fn validate_fx(
             if node.children().is_some_and(|children| !children.is_empty()) {
                 return Err(error(
                     "operacion_invalida",
-                    "Inserta contenedores FX vacíos y añade después sus hijos",
+                    "Insert empty FX containers and add their children afterward",
                 ));
             }
             if let FxKind::Effect {
@@ -107,19 +105,19 @@ pub(super) fn validate_fx(
                 let TrackDevice::Hay { catalog_id } = plugin_id else {
                     return Err(error(
                         "recurso_no_disponible",
-                        "La inserción VST3 requiere preparar una instancia en el host",
+                        "VST3 insertion requires preparing an instance in the host",
                     ));
                 };
                 if catalog_id != "hay.utility" {
                     return Err(error(
                         "recurso_no_disponible",
-                        "El lote admite solo Hay Utility",
+                        "Batch only supports Hay Utility",
                     ));
                 }
                 let descriptor = devices::find(catalog_id).ok_or_else(|| {
                     error(
                         "recurso_no_disponible",
-                        format!("Dispositivo Hay no disponible: {catalog_id}"),
+                        format!("Hay device unavailable: {catalog_id}"),
                     )
                 })?;
                 for (&id, &value) in parameters {
@@ -128,10 +126,7 @@ pub(super) fn validate_fx(
                         .iter()
                         .find(|spec| spec.id.0 == id)
                         .ok_or_else(|| {
-                            error(
-                                "operacion_invalida",
-                                format!("Parámetro FX desconocido: {id}"),
-                            )
+                            error("operacion_invalida", format!("Unknown FX parameter: {id}"))
                         })?;
                     spec.validate(value)
                         .map_err(|e| error("operacion_invalida", e.to_string()))?;
@@ -143,7 +138,7 @@ pub(super) fn validate_fx(
                 .track
                 .chain
                 .find(*id)
-                .ok_or_else(|| error("referencia_invalida", "FX inexistente"))?;
+                .ok_or_else(|| error("referencia_invalida", "Nonexistent FX"))?;
             let FxKind::Effect {
                 plugin_id: TrackDevice::Hay { catalog_id },
                 ..
@@ -151,16 +146,16 @@ pub(super) fn validate_fx(
             else {
                 return Err(error(
                     "recurso_no_disponible",
-                    "Solo se editan parámetros Hay por lote",
+                    "Only Hay parameters can be edited via batch",
                 ));
             };
             let descriptor = devices::find(catalog_id)
-                .ok_or_else(|| error("recurso_no_disponible", "Dispositivo Hay no disponible"))?;
+                .ok_or_else(|| error("recurso_no_disponible", "Hay device unavailable"))?;
             let spec = descriptor
                 .parameters
                 .iter()
                 .find(|spec| spec.id.0 == *parameter)
-                .ok_or_else(|| error("operacion_invalida", "Parámetro FX desconocido"))?;
+                .ok_or_else(|| error("operacion_invalida", "Unknown FX parameter"))?;
             spec.validate(*value)
                 .map_err(|e| error("operacion_invalida", e.to_string()))?;
         }
@@ -191,7 +186,7 @@ pub(super) fn validate_instruments(entries: &[TrackSnapshotEntry]) -> Result<(),
         {
             return Err(error(
                 "estructura_invalida",
-                "Un instrumento está asignado a más de una pista",
+                "An instrument is assigned to more than one track",
             ));
         }
     }

@@ -1,4 +1,4 @@
-//! Fuente/preset compactos; el listado de bancos solo se construye al desplegarlo.
+//! Compact source/preset bar; the bank list is only built when expanded.
 use crate::ui::{DawApp, components::button::chip_option};
 use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
@@ -7,7 +7,7 @@ impl DawApp {
         let ds = &self.ds;
         let bank_count = self.instrument.banks().len();
         let bank_label = if bank_count == 0 {
-            "Descubriendo bancos…".into()
+            "Discovering banks…".into()
         } else {
             format!(
                 "{} / {} · {}",
@@ -21,7 +21,7 @@ impl DawApp {
             .presets()
             .get(self.instrument.preset_index())
             .map(|preset| format!("{:03}:{:03} · {}", preset.bank, preset.patch, preset.name))
-            .unwrap_or_else(|| "Preset · pendiente de carga".into());
+            .unwrap_or_else(|| "Preset · pending load".into());
         div()
             .flex()
             .flex_wrap()

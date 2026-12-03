@@ -1,4 +1,4 @@
-//! Copia recursos de audio fuera del motor y publica un paquete de sesión.
+//! Copies audio resources outside the engine and publishes a session package.
 use super::{NEXT_TEMP, ProjectAudioClip, ProjectDoc};
 use std::{
     collections::HashMap,
@@ -12,14 +12,14 @@ const MANIFEST: &str = "session.loro";
 
 pub struct CollectedAudio {
     pub files: usize,
-    /// Las rutas de estos clips son relativas a la carpeta publicada.
+    /// The paths of these clips are relative to the published folder.
     pub clips: Vec<ProjectAudioClip>,
 }
 
 impl ProjectDoc {
-    /// Crea una carpeta nueva con `Audio/` y referencias relativas en `session.loro`.
-    /// `source_root` resuelve rutas relativas de un documento cargado previamente.
-    /// El documento original queda intacto; nunca se sobrescribe una carpeta existente.
+    /// Creates a new folder with `Audio/` and relative references in `session.loro`.
+    /// `source_root` resolves relative paths from a previously loaded document.
+    /// The original document remains intact; an existing folder is never overwritten.
     pub fn collect_audio_into(
         &self,
         destination: &Path,
@@ -28,13 +28,13 @@ impl ProjectDoc {
         let name = destination
             .file_name()
             .filter(|name| !name.is_empty())
-            .ok_or("Elige una carpeta de proyecto nueva")?;
+            .ok_or("Choose a new project folder")?;
         let parent = destination
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         if fs::symlink_metadata(destination).is_ok() {
-            return Err("La carpeta de destino ya existe".into());
+            return Err("Destination folder already exists".into());
         }
         let mut staging = None;
         for _ in 0..8 {
@@ -53,7 +53,7 @@ impl ProjectDoc {
                 Err(error) => return Err(error.to_string()),
             }
         }
-        let staging = staging.ok_or("No se pudo reservar la carpeta temporal")?;
+        let staging = staging.ok_or("Could not reserve temporary folder")?;
         let result = self.collect_staged(&staging, destination, source_root);
         if result.is_err() {
             let _ = fs::remove_dir_all(&staging);
@@ -79,9 +79,9 @@ impl ProjectDoc {
             } else {
                 source_root.join(path)
             })
-            .map_err(|error| format!("Audio «{}»: {error}", clip.name))?;
+            .map_err(|error| format!("Audio '{}': {error}", clip.name))?;
             if !source.is_file() {
-                return Err(format!("Audio «{}»: la fuente no es un archivo", clip.name));
+                return Err(format!("Audio '{}': source is not a file", clip.name));
             }
             let relative = if let Some(existing) = copied.get(&source) {
                 existing.clone()
@@ -98,7 +98,7 @@ impl ProjectDoc {
                     .map_or(stem.clone(), |extension| format!("{stem}.{extension}"));
                 let target = audio_dir.join(&filename);
                 fs::copy(&source, &target)
-                    .map_err(|error| format!("Audio «{}»: {error}", clip.name))?;
+                    .map_err(|error| format!("Audio '{}': {error}", clip.name))?;
                 File::open(&target)
                     .and_then(|file| file.sync_all())
                     .map_err(|error| error.to_string())?;
@@ -112,7 +112,7 @@ impl ProjectDoc {
         candidate.save(&staging.join(MANIFEST))?;
         fs::create_dir(destination).map_err(|error| {
             if error.kind() == ErrorKind::AlreadyExists {
-                "La carpeta de destino apareció durante la copia".to_string()
+                "Destination folder appeared during copy".to_string()
             } else {
                 error.to_string()
             }

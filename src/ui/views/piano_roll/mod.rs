@@ -1,4 +1,4 @@
-//! Editor reutilizado en el panel inferior del Arrangement y en una ventana propia.
+//! Editor shared between the Arrangement bottom panel and its detached window.
 mod arp;
 mod choices;
 mod chord;
@@ -23,7 +23,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
-        let clip = self.timeline.midi_clip.as_ref().expect("clip del editor");
+        let clip = self.timeline.midi_clip.as_ref().expect("editor clip");
         let compact = self.piano_roll_window.is_none() && self.workspace_focus.expanded.is_none();
         let position = self.timeline.meter.position_label(self.piano_roll.cursor);
         let focus = focus.clone();
@@ -74,7 +74,7 @@ impl DawApp {
                 }),
             )
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                // Continúa el rectángulo/arrastre al cruzar la regla o el inspector.
+                // Continue marquee/drag when crossing the ruler or inspector.
                 if event.dragging() && this.piano_roll.pitch_drag.is_some() {
                     this.drag_roll_pitch(event.position, event.modifiers.shift);
                     cx.notify();
@@ -82,7 +82,7 @@ impl DawApp {
                     this.drag_roll_to(event.position);
                     cx.notify();
                 }
-                // El separador del explorador sigue funcionando al cruzar sobre el editor.
+                // Keep the explorer splitter responsive when dragging across the editor.
                 if this.split_drag.is_none() && this.track_reorder_drag.is_none() {
                     cx.stop_propagation();
                 }
@@ -183,7 +183,7 @@ impl DawApp {
                             .child(self.workspace_zoom_button(cx))
                             .when(!compact, |v| {
                                 v.child(self.roll_button(
-                                    "Ajustar vista",
+                                    "Fit view",
                                     false,
                                     RollAction::ResetView,
                                     cx,
@@ -191,9 +191,9 @@ impl DawApp {
                             })
                             .child(self.roll_button(
                                 if self.piano_roll_window.is_some() {
-                                    "Acoplar · Esc"
+                                    "Dock · Esc"
                                 } else {
-                                    "Separar en ventana"
+                                    "Detach window"
                                 },
                                 false,
                                 RollAction::ToggleWindow,
@@ -201,7 +201,7 @@ impl DawApp {
                             ))
                             .when(self.piano_roll_window.is_none(), |header| {
                                 header.child(self.roll_button(
-                                    "Cerrar · Esc",
+                                    "Close · Esc",
                                     false,
                                     RollAction::Close,
                                     cx,
@@ -218,13 +218,13 @@ impl DawApp {
                         .gap_1()
                         .p_1()
                         .child(self.roll_button(
-                            "Selección",
+                            "Select",
                             self.piano_roll.tool == crate::ui::piano_roll::RollTool::Select,
                             RollAction::Tool(crate::ui::piano_roll::RollTool::Select),
                             cx,
                         ))
                         .child(self.roll_button(
-                            "Dibujar",
+                            "Draw",
                             self.piano_roll.tool == crate::ui::piano_roll::RollTool::Draw,
                             RollAction::Tool(crate::ui::piano_roll::RollTool::Draw),
                             cx,
@@ -235,13 +235,8 @@ impl DawApp {
                             RollAction::Tool(crate::ui::piano_roll::RollTool::Pitch),
                             cx,
                         ))
-                        .child(self.roll_button("Carril", false, RollAction::ChooseLane, cx))
-                        .child(self.roll_button(
-                            "Duración",
-                            false,
-                            RollAction::ChooseDrawLength,
-                            cx,
-                        )),
+                        .child(self.roll_button("Lane", false, RollAction::ChooseLane, cx))
+                        .child(self.roll_button("Length", false, RollAction::ChooseDrawLength, cx)),
                 )
             })
             .child(
@@ -275,7 +270,7 @@ impl DawApp {
                             .child(self.piano_roll.hint.clone()),
                     )
                     .child(div().text_color(rgb(ds.warning)).child(format!(
-                        "Pista {} · Clip: {}  │  {position}  │  {} notas  │  {} {}",
+                        "Track {} · Clip: {}  │  {position}  │  {} notes  │  {} {}",
                         clip.track + 1,
                         clip.name,
                         clip.notes().len(),
@@ -323,9 +318,9 @@ impl DawApp {
                     .text_size(px(ds.font_size_xs - 1.0))
                     .text_color(rgb(ds.accent))
                     .child(if chosen >= 2 {
-                        format!("Patrón en {chosen} notas seleccionadas")
+                        format!("Pattern on {chosen} selected notes")
                     } else {
-                        "Patrón en todas las notas del clip".to_string()
+                        "Pattern on all clip notes".to_string()
                     }),
             );
         let scope = self.piano_roll.lane_scope;

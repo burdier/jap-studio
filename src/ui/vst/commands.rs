@@ -19,7 +19,7 @@ impl DawApp {
                 if let Some(target) = self.selected_fx_target() {
                     self.load_vst_effect_path(path.into(), target, cx);
                 } else {
-                    self.status_message = "Selecciona una pista".into();
+                    self.status_message = "Select a track".into();
                 }
             }
             Ok([name]) if name == "fx.vst3.editor" => {
@@ -30,7 +30,7 @@ impl DawApp {
                 {
                     effect.editor.open();
                 } else {
-                    self.status_message = "Selecciona un efecto VST3 en el árbol".into();
+                    self.status_message = "Select a VST3 effect in the tree".into();
                 }
             }
 
@@ -53,12 +53,12 @@ impl DawApp {
                 self.vst.close_editor();
             }
             Ok([name]) if name == "instrument.vst3.remove" => {
-                self.status_message = "Selecciona la pista con el VST3".into()
+                self.status_message = "Select the track with the VST3".into()
             }
             Err(error) => self.status_message = error.clone(),
             _ => {
                 self.status_message =
-                    "Usa instrument.vst3.load 'ruta/Plugin.vst3' o instrument.vst3.remove".into()
+                    "Use instrument.vst3.load 'path/Plugin.vst3' or instrument.vst3.remove".into()
             }
         }
         true

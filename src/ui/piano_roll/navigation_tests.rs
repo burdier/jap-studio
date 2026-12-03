@@ -117,7 +117,7 @@ fn super_and_ctrl_resize_only_the_requested_visual_axis() {
     assert!((tick.0 - 8 * PPQ).abs() <= 1);
     assert_eq!(pitch, 66);
 
-    // Los gestos contrarios reducen la dimensión correspondiente.
+    // Opposite gestures reduce the corresponding dimension.
     event.delta = ScrollDelta::Pixels(point(px(0.0), px(-60.0)));
     view.scroll(grid(view), 16.0, &event);
     assert!((view.zoom - 1.0).abs() < 1e-6);
@@ -174,13 +174,13 @@ fn vertical_zoom_limits_keep_all_rows_within_midi_range_and_reset_restores_both_
 
 #[test]
 fn for_clip_frames_four_bars_and_chord_register() {
-    // Clip largo de 16 compases (64 negras en 4/4): encuadra 4 compases (zoom = 4.0) y ~22 filas.
+    // Long 16-bar clip (64 beats in 4/4): frames 4 bars (zoom = 4.0) and ~22 rows.
     let long = RollViewport::for_clip(64.0, 4.0, &[]);
     assert!((long.zoom - 4.0).abs() < 1e-6);
     assert!((long.visible_rows() - 22.0).abs() < 0.25);
     assert_eq!(long.first_beat, 0.0);
 
-    // Clip corto de 4 compases (16 negras): ocupa todo el ancho (zoom = 1.0).
+    // Short 4-bar clip (16 beats): fills the full width (zoom = 1.0).
     let short = RollViewport::for_clip(16.0, 4.0, &[]);
     assert_eq!(short.zoom, 1.0);
 }

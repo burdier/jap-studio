@@ -1,7 +1,7 @@
--- Reverb algorítmica estéreo FDN estilo Ableton Live Reverb con Pre-Delay, Tempo Sync, Damping y Freeze.
+-- Ableton Live Reverb-style FDN stereo algorithmic reverb with Pre-Delay, Tempo Sync, Damping, and Freeze.
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.reverb",
-    name = "Hay Reverb", description = "Reverb algorítmica estéreo FDN estilo Ableton con Tempo Sync, Pre-Delay, Damping y Freeze.",
+    name = "Hay Reverb", description = "Ableton-style FDN stereo algorithmic reverb with Tempo Sync, Pre-Delay, Damping, and Freeze.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -15,7 +15,7 @@ return {
         edges = { { from = "input", to = "rev" }, { from = "rev", to = "output" } },
     },
     controls = {
-        { id = 0, key = "freeze", label = "Cola", kind = "choice",
+        { id = 0, key = "freeze", label = "Tail", kind = "choice",
           choices = { "Normal", "Freeze" },
           min = 0, max = 1, default = 0, step = 1, unit = "tipo",
           targets = { { node = "rev", parameter = "freeze" } } },
@@ -28,7 +28,7 @@ return {
           min = 0, max = 4, default = 2, step = 1, unit = "tipo",
           targets = { { node = "rev", parameter = "pre_div" } } },
         { id = 11, key = "decay_div", label = "Decay", kind = "choice",
-          choices = { "1/4", "1/2", "1c", "2c", "4c", "8c" },
+          choices = { "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" },
           min = 0, max = 5, default = 2, step = 1, unit = "tipo",
           targets = { { node = "rev", parameter = "decay_div" } } },
         { id = 1, key = "predelay", label = "Pre-Delay", kind = "number",
@@ -37,10 +37,10 @@ return {
         { id = 2, key = "decay", label = "Decay", kind = "number", scale = "log",
           min = 0.2, max = 20, default = 2.4, step = 0.1, unit = "s",
           targets = { { node = "rev", parameter = "decay" } } },
-        { id = 3, key = "size", label = "Tamaño", kind = "number",
+        { id = 3, key = "size", label = "Size", kind = "number",
           min = 10, max = 100, default = 65, step = 1, unit = "%",
           targets = { { node = "rev", parameter = "size" } } },
-        { id = 4, key = "diffusion", label = "Difusión", kind = "number",
+        { id = 4, key = "diffusion", label = "Diffusion", kind = "number",
           min = 0, max = 100, default = 75, step = 1, unit = "%",
           targets = { { node = "rev", parameter = "diffusion" } } },
         { id = 5, key = "low_cut", label = "Low Cut", kind = "number", scale = "log",

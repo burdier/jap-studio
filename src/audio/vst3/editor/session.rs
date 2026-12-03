@@ -1,4 +1,4 @@
-//! Un hilo propietario para lifecycle/editor. El callback solo posee el procesador RT.
+//! One owning thread for lifecycle/editor. The audio callback owns only the RT processor.
 use super::super::{
     VstEngine, buffers::Buffers, events::Events, module::Module, parameters::Changes,
 };
@@ -110,14 +110,14 @@ pub(crate) fn spawn(
                 frame: 0,
                 buffers: std::mem::replace(&mut session.buffers, Buffers::empty()),
             };
-            // Los presets basados en parámetros llegan al DSP por process. Prepara un
-            // frame silencioso y reinicia sus buffers antes de entregar la instancia.
+            // Parameter-based presets reach the DSP via process. Render a silent frame
+            // and reset its buffers before handing over the instance.
             let latency = if restore_parameters {
                 engine.render(&mut [0.], &mut [0.]);
                 engine.frame = 0;
                 if engine.failed {
                     Err(format!(
-                        "{}: fallo al restaurar parámetros VST3",
+                        "{}: failed to restore VST3 parameters",
                         session.name
                     ))
                 } else {
@@ -133,7 +133,7 @@ pub(crate) fn spawn(
                     return;
                 }
             }
-            // Una notificación emitida al activar ya está incluida en la lectura inicial.
+            // Any notification emitted on activation is already accounted for in the initial read.
             session
                 .handler
                 .restart
@@ -147,7 +147,7 @@ pub(crate) fn spawn(
     *owner.join.lock().map_err(|e| e.to_string())? = Some(join);
     receive
         .recv()
-        .map_err(|e| format!("El hilo VST3 terminó durante la carga: {e}"))?
+        .map_err(|e| format!("VST3 thread terminated during load: {e}"))?
 }
 impl Session {
     fn run(
@@ -187,7 +187,7 @@ impl Session {
                             watched = Some((id, value.clone()));
                             value
                         })
-                        .ok_or_else(|| format!("El VST3 no publica {title}"));
+                        .ok_or_else(|| format!("VST3 does not publish {title}"));
                     let _ = reply.send(result);
                 }
                 Ok(Command::WatchState(saved, reply)) => {
@@ -222,12 +222,12 @@ impl Session {
                         let result = self
                             .controller
                             .as_ref()
-                            .ok_or("Plugin sin controlador de editor".to_owned())
+                            .ok_or("Plugin has no editor controller".to_owned())
                             .and_then(|controller| Window::open(controller, &self.name));
                         match result {
                             Ok(created) => {
                                 window = Some(created);
-                                self.message(handle, "Editor original abierto".into());
+                                self.message(handle, "Native editor opened".into());
                             }
                             Err(error) => {
                                 self.message(handle, error);
@@ -269,7 +269,7 @@ impl Session {
             if flags & RestartFlags_::kLatencyChanged != 0 {
                 if let Err(error) = handle.latency.restart(|| {
                     let samples = self.reactivate_latency()?;
-                    // Algunos plugins vuelven a anunciar su latencia en setActive.
+                    // Some plugins announce their latency again during setActive.
                     self.handler
                         .restart
                         .fetch_and(!RestartFlags_::kLatencyChanged, Ordering::AcqRel);
@@ -307,12 +307,11 @@ impl Session {
             if flags & (1 | 2 | 16) != 0 {
                 self.message(
                     handle,
-                    "El plugin solicita cambiar su configuración DSP; vuelve a cargarlo desde [+]"
-                        .into(),
+                    "Plugin requested a DSP configuration change; reload it from [+]".into(),
                 );
             }
         }
-        // Destruir view/frame antes de desconectar y terminar componente/controlador.
+        // Destroy view/frame before disconnecting and terminating component/controller.
         drop(window);
     }
     fn list_parameters(&self) -> Result<Vec<super::VstParamInfo>, String> {
@@ -408,7 +407,7 @@ pub(crate) fn sync_state(
             stream.seek(0, 0, std::ptr::null_mut());
             let result = controller.setComponentState(stream.as_ptr());
             if result != kResultOk && result != kNotImplemented {
-                return Err(format!("VST3: sincronizar controlador ({result})"));
+                return Err(format!("VST3: sync controller ({result})"));
             }
         }
     }

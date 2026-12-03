@@ -1,5 +1,5 @@
-//! Adaptador aislado de entrada MIDI hardware (ALSA/PipeWire vía `midir`) + cola `rtrb`.
-//! No importa GPUI. Convierte bytes MIDI entrantes en `MidiMessage` sin bloquear el hilo MIDI.
+//! Isolated hardware MIDI input adapter (ALSA/PipeWire via `midir`) + `rtrb` queue.
+//! Does not import GPUI. Converts incoming MIDI bytes to `MidiMessage` without blocking the MIDI thread.
 use elevate::musical::midi::{MidiInputEvent, MidiMessage};
 use midir::{Ignore, MidiInput, MidiInputConnection};
 use rtrb::{Consumer, RingBuffer};
@@ -89,7 +89,7 @@ impl MidiHardwareIn {
         }
     }
 
-    /// Hot-plug diferencial: conecta puertos nuevos y quita los desconectados sin cortar notas activas.
+    /// Differential hot-plug: connects new ports and removes disconnected ones without cutting active notes.
     pub fn poll_hotplug(&mut self) -> Option<(Vec<String>, Vec<String>)> {
         if self.last_scan.elapsed() < HOTPLUG_SCAN_INTERVAL {
             return None;
@@ -112,7 +112,7 @@ impl MidiHardwareIn {
             }
         }
 
-        // 1. Quitar solo puertos que desaparecieron del sistema.
+        // 1. Remove only ports that disappeared from the system.
         let mut removed = Vec::new();
         self.streams.retain(|s| {
             if available_names.contains(&s.name) {
@@ -123,7 +123,7 @@ impl MidiHardwareIn {
             }
         });
 
-        // 2. Conectar solo puertos nuevos sin tocar las conexiones existentes.
+        // 2. Connect only new ports without touching existing connections.
         let existing: HashSet<String> = self.streams.iter().map(|s| s.name.clone()).collect();
         let mut added = Vec::new();
         for (name, port) in available {

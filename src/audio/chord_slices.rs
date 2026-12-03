@@ -85,7 +85,7 @@ pub fn boundaries(frames: &[[f32; 2]], rate: u32) -> Result<Vec<usize>, String> 
         }
     }
     if cuts.len() < 3 {
-        return Err("Sin cambios de acorde claros en este rango".into());
+        return Err("No clear chord changes in this range".into());
     }
     Ok(cuts.into_iter().collect())
 }

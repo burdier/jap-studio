@@ -1,5 +1,5 @@
-//! Controlador de modulación LFO (rutas sin bloqueos hacia Play, Export y Loro)
-//! más estado visual del dispositivo Hay LFO estilo Ableton Live.
+//! LFO modulation controller (lock-free routes to Play, Export, and Loro)
+//! plus visual state for the Ableton Live-style Hay LFO device.
 use super::DawApp;
 use elevate::musical::{
     fx::FxId,
@@ -11,18 +11,18 @@ use elevate::musical::{
 
 #[derive(Default)]
 pub(in crate::ui) struct LfoUiState {
-    /// Panel visual Hay LFO desplegado en la columna de Track FX.
+    /// Visual Hay LFO panel expanded in the Track FX column.
     pub open: bool,
-    /// LFO seleccionado actualmente para editar en el panel visual.
+    /// Currently selected LFO for editing in the visual panel.
     pub selected_lfo: Option<ModSourceId>,
-    /// Modo `Map` armado estilo Ableton: el próximo clic en Vol/Pan/Send/FX enlaza a este LFO.
+    /// Armed Ableton-style `Map` mode: next click on Vol/Pan/Send/FX links to this LFO.
     pub mapping_lfo: Option<ModSourceId>,
-    /// Vista expandida de múltiples destinos (`≡` Multimap).
+    /// Expanded multi-destination view (`≡` Multimap).
     pub multimap_open: bool,
 }
 
 impl DawApp {
-    /// Compila el `TrackAutomation` efectivo de `track_id` incluyendo sus rutas LFO activas.
+    /// Compiles the effective `TrackAutomation` for `track_id` including its active LFO routes.
     pub(in crate::ui) fn compiled_track_automation(&self, track_id: TrackId) -> TrackAutomation {
         let mut auto = self.timeline.automation.track_or_default(track_id);
         auto.modulation = self.timeline.modulation.compile_for_track(track_id);
@@ -41,11 +41,11 @@ impl DawApp {
         self.lfo_ui.mapping_lfo.is_some()
     }
 
-    /// Abre el panel visual Hay LFO en Track FX; opcionalmente crea un LFO si no existe ninguno.
+    /// Opens the visual Hay LFO panel in Track FX; optionally creates an LFO if none exists.
     pub(in crate::ui) fn open_lfo_panel(&mut self, ensure_one: bool) {
         self.show_fx();
         self.lfo_ui.open = true;
-        // Priorizar un LFO que ya module la pista seleccionada si existe.
+        // Prefer an LFO already modulating the selected track if one exists.
         if let Some(track) = self.tracks.get(self.cursor_row)
             && let Some(route) = self
                 .timeline
@@ -145,7 +145,7 @@ impl DawApp {
         }
     }
 
-    /// Si el botón `Map` está armado, enlaza `(track, param)` al LFO activo y devuelve `true`.
+    /// If the `Map` button is armed, binds `(track, param)` to the active LFO and returns `true`.
     pub(in crate::ui) fn complete_lfo_map(
         &mut self,
         track: TrackId,
@@ -255,7 +255,7 @@ impl DawApp {
             lfo.rate = match (sync, lfo.rate) {
                 (true, LfoRate::Sync(d)) => LfoRate::Sync(d),
                 (true, LfoRate::Hz(hz)) => {
-                    // Elegir la división musical más cercana a los Hz actuales.
+                    // Pick the closest musical division to the current Hz rate.
                     let target_beats = (bpm / 60.0) / f64::from(hz.max(0.01));
                     let best = LfoDivision::ALL
                         .iter()
@@ -366,7 +366,7 @@ impl DawApp {
         }
     }
 
-    /// Devuelve `(beat, bpm)` continuo para animar el osciloscopio LFO en vivo (en Play y Stop).
+    /// Returns a continuous `(beat, bpm)` pair to animate the live LFO oscilloscope (during Play and Stop).
     pub(in crate::ui) fn lfo_visual_clock(&self) -> (f64, f64) {
         let bpm = self.timeline.tempo.bpm().max(20.0);
         if let Some(player) = &self.player {
@@ -377,7 +377,7 @@ impl DawApp {
         }
     }
 
-    /// Nombre legible para mostrar en las filas de destinos del LFO.
+    /// Human-readable name displayed in LFO destination rows.
     pub(in crate::ui) fn lfo_param_display_name(
         &self,
         track_id: TrackId,
@@ -388,12 +388,12 @@ impl DawApp {
             .iter()
             .find(|t| t.id == track_id)
             .map(|t| t.name.as_ref())
-            .unwrap_or("Pista");
+            .unwrap_or("Track");
         let param_name = self.automation_param_label_for_track(track_id, param);
         format!("{track_name} · {param_name}")
     }
 
-    /// Lista rápida de destinos clicables en 1 toque para la pista seleccionada.
+    /// Quick list of one-click destinations for the selected track.
     pub(in crate::ui) fn lfo_quick_targets_for_selected_track(
         &self,
     ) -> Vec<(TrackId, AutomationParam, String)> {
@@ -405,7 +405,7 @@ impl DawApp {
             (track_id, AutomationParam::Volume, "Vol".to_string()),
             (track_id, AutomationParam::Pan, "Pan".to_string()),
         ];
-        // Envíos Return disponibles (si la pista actual no es un Return).
+        // Available Return sends (when the current track is not a Return).
         if !track.is_return() {
             for ret in self.tracks.iter().filter(|t| t.is_return()) {
                 out.push((
@@ -415,7 +415,7 @@ impl DawApp {
                 ));
             }
         }
-        // Destinos rápidos del instrumento nativo asignado (Synth / Sampler / Piano).
+        // Quick destinations for the assigned native instrument (Synth / Sampler / Piano).
         if let Some(inst_id) = track.instrument {
             if self.is_synth_id(inst_id) {
                 for spec in elevate::devices::synth::AUTOMATABLE_PARAMS.iter().take(6) {
@@ -446,7 +446,7 @@ impl DawApp {
                 }
             }
         }
-        // Parámetros continuos de cada FX nativo en la cadena de la pista.
+        // Continuous parameters for each native FX in the track's chain.
         for node in track.chain.nodes() {
             if let Some(effect) = self.lua_components.instances.get(&node.id) {
                 let desc = effect.descriptor();
@@ -470,11 +470,11 @@ impl DawApp {
         out
     }
 
-    /// Comando `:lfo.add [target] [rate] [depth] [shape]`
-    /// Ejemplos: `:lfo.add pan 1/4 0.6 sine`, `:lfo.add vol 1/8 0.35`, `:lfo.add fx:0 1bar 0.5 tri`
+    /// Command `:lfo.add [target] [rate] [depth] [shape]`
+    /// Examples: `:lfo.add pan 1/4 0.6 sine`, `:lfo.add vol 1/8 0.35`, `:lfo.add fx:0 1bar 0.5 tri`
     pub(in crate::ui) fn run_lfo_add(&mut self, args: &str) {
         let Some(track) = self.tracks.get(self.cursor_row) else {
-            self.status_message = "No hay pista seleccionada para asignar LFO".into();
+            self.status_message = "No track selected to assign an LFO".into();
             return;
         };
         let track_id = track.id;
@@ -483,7 +483,7 @@ impl DawApp {
         let target_token = parts.first().copied().unwrap_or("pan");
         let Some(param) = self.resolve_lfo_target(self.cursor_row, target_token) else {
             self.status_message =
-                "Destino LFO inválido · usa: vol | pan | fx:<param> | fx:<fx_id>:<param>".into();
+                "Invalid LFO target · use: vol | pan | fx:<param> | fx:<fx_id>:<param>".into();
             return;
         };
         let rate = parts
@@ -528,7 +528,7 @@ impl DawApp {
         self.show_fx();
         self.publish_all_modulation();
         self.status_message = format!(
-            "〜 LFO #{} ({} · {}) → «{track_name}» {} (profundidad {:+.0}%)",
+            "〜 LFO #{} ({} · {}) → \"{track_name}\" {} (depth {:+.0}%)",
             lfo_id.0,
             shape.label(),
             rate.label(),
@@ -543,33 +543,33 @@ impl DawApp {
             [rate] => match self.timeline.modulation.lfos.last() {
                 Some(lfo) => (lfo.id, *rate),
                 None => {
-                    self.status_message = "No hay LFOs creados (usa :lfo.add)".into();
+                    self.status_message = "No LFOs created (use :lfo.add)".into();
                     return;
                 }
             },
             [id_str, rate, ..] => match id_str.parse::<u32>() {
                 Ok(id) => (ModSourceId(id), *rate),
                 Err(_) => {
-                    self.status_message = "Uso: :lfo.rate [id] <1/4 | 1/8 | 1bar | 2hz>".into();
+                    self.status_message = "Usage: :lfo.rate [id] <1/4 | 1/8 | 1bar | 2hz>".into();
                     return;
                 }
             },
             [] => {
-                self.status_message = "Uso: :lfo.rate [id] <1/4 | 1/8 | 1bar | 2hz>".into();
+                self.status_message = "Usage: :lfo.rate [id] <1/4 | 1/8 | 1bar | 2hz>".into();
                 return;
             }
         };
         let Some(rate) = LfoRate::parse(rate_token) else {
-            self.status_message = format!("Velocidad LFO no reconocida: {rate_token}");
+            self.status_message = format!("Unrecognized LFO rate: {rate_token}");
             return;
         };
         let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) else {
-            self.status_message = format!("LFO #{} no encontrado", lfo_id.0);
+            self.status_message = format!("LFO #{} not found", lfo_id.0);
             return;
         };
         lfo.rate = rate;
         self.publish_all_modulation();
-        self.status_message = format!("〜 LFO #{} velocidad → {}", lfo_id.0, rate.label());
+        self.status_message = format!("〜 LFO #{} rate → {}", lfo_id.0, rate.label());
     }
 
     pub(in crate::ui) fn run_lfo_shape(&mut self, args: &str) {
@@ -578,7 +578,7 @@ impl DawApp {
             [shape] => match self.timeline.modulation.lfos.last() {
                 Some(lfo) => (lfo.id, *shape),
                 None => {
-                    self.status_message = "No hay LFOs creados (usa :lfo.add)".into();
+                    self.status_message = "No LFOs created (use :lfo.add)".into();
                     return;
                 }
             },
@@ -586,27 +586,27 @@ impl DawApp {
                 Ok(id) => (ModSourceId(id), *shape),
                 Err(_) => {
                     self.status_message =
-                        "Uso: :lfo.shape [id] <sine | tri | saw | saw_down | square | sh>".into();
+                        "Usage: :lfo.shape [id] <sine | tri | saw | saw_down | square | sh>".into();
                     return;
                 }
             },
             [] => {
                 self.status_message =
-                    "Uso: :lfo.shape [id] <sine | tri | saw | saw_down | square | sh>".into();
+                    "Usage: :lfo.shape [id] <sine | tri | saw | saw_down | square | sh>".into();
                 return;
             }
         };
         let Some(shape) = LfoShape::parse(shape_token) else {
-            self.status_message = format!("Forma LFO no reconocida: {shape_token}");
+            self.status_message = format!("Unrecognized LFO shape: {shape_token}");
             return;
         };
         let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) else {
-            self.status_message = format!("LFO #{} no encontrado", lfo_id.0);
+            self.status_message = format!("LFO #{} not found", lfo_id.0);
             return;
         };
         lfo.shape = shape;
         self.publish_all_modulation();
-        self.status_message = format!("〜 LFO #{} forma → {}", lfo_id.0, shape.label());
+        self.status_message = format!("〜 LFO #{} shape → {}", lfo_id.0, shape.label());
     }
 
     pub(in crate::ui) fn run_lfo_depth(&mut self, args: &str) {
@@ -615,7 +615,7 @@ impl DawApp {
             [depth] => match self.timeline.modulation.routes.last() {
                 Some(route) => (route.id, *depth),
                 None => {
-                    self.status_message = "No hay rutas LFO activas".into();
+                    self.status_message = "No active LFO routes".into();
                     return;
                 }
             },
@@ -623,17 +623,18 @@ impl DawApp {
                 Ok(id) => (id, *depth),
                 Err(_) => {
                     self.status_message =
-                        "Uso: :lfo.depth [id_ruta] <-1.0..1.0 o -100..100>".into();
+                        "Usage: :lfo.depth [route_id] <-1.0..1.0 or -100..100>".into();
                     return;
                 }
             },
             [] => {
-                self.status_message = "Uso: :lfo.depth [id_ruta] <-1.0..1.0 o -100..100>".into();
+                self.status_message =
+                    "Usage: :lfo.depth [route_id] <-1.0..1.0 or -100..100>".into();
                 return;
             }
         };
         let Ok(raw) = depth_str.parse::<f32>() else {
-            self.status_message = format!("Profundidad LFO inválida: {depth_str}");
+            self.status_message = format!("Invalid LFO depth: {depth_str}");
             return;
         };
         let depth = if raw.abs() > 1.0 && raw.abs() <= 100.0 {
@@ -649,15 +650,12 @@ impl DawApp {
             .iter_mut()
             .find(|r| r.id == route_id)
         else {
-            self.status_message = format!("Ruta LFO #{route_id} no encontrada");
+            self.status_message = format!("LFO route #{route_id} not found");
             return;
         };
         route.depth = depth;
         self.publish_all_modulation();
-        self.status_message = format!(
-            "〜 Ruta LFO #{route_id} profundidad → {:+.0}%",
-            depth * 100.0
-        );
+        self.status_message = format!("〜 LFO route #{route_id} depth → {:+.0}%", depth * 100.0);
     }
 
     pub(in crate::ui) fn run_lfo_polarity(&mut self, args: &str) {
@@ -666,33 +664,33 @@ impl DawApp {
             [pol] => match self.timeline.modulation.lfos.last() {
                 Some(lfo) => (lfo.id, *pol),
                 None => {
-                    self.status_message = "No hay LFOs creados".into();
+                    self.status_message = "No LFOs created".into();
                     return;
                 }
             },
             [id_str, pol, ..] => match id_str.parse::<u32>() {
                 Ok(id) => (ModSourceId(id), *pol),
                 Err(_) => {
-                    self.status_message = "Uso: :lfo.polarity [id] <bipolar | unipolar>".into();
+                    self.status_message = "Usage: :lfo.polarity [id] <bipolar | unipolar>".into();
                     return;
                 }
             },
             [] => {
-                self.status_message = "Uso: :lfo.polarity [id] <bipolar | unipolar>".into();
+                self.status_message = "Usage: :lfo.polarity [id] <bipolar | unipolar>".into();
                 return;
             }
         };
         let Some(pol) = LfoPolarity::parse(pol_token) else {
-            self.status_message = format!("Polaridad inválida: {pol_token}");
+            self.status_message = format!("Invalid polarity: {pol_token}");
             return;
         };
         let Some(lfo) = self.timeline.modulation.lfo_mut(lfo_id) else {
-            self.status_message = format!("LFO #{} no encontrado", lfo_id.0);
+            self.status_message = format!("LFO #{} not found", lfo_id.0);
             return;
         };
         lfo.polarity = pol;
         self.publish_all_modulation();
-        self.status_message = format!("〜 LFO #{} polaridad → {}", lfo_id.0, pol.key());
+        self.status_message = format!("〜 LFO #{} polarity → {}", lfo_id.0, pol.key());
     }
 
     pub(in crate::ui) fn run_lfo_remove(&mut self, args: &str) {
@@ -704,13 +702,13 @@ impl DawApp {
                 self.timeline.modulation.remove_track(id);
                 let removed = before.saturating_sub(self.timeline.modulation.routes.len());
                 self.publish_all_modulation();
-                self.status_message = format!("〜 {removed} ruta(s) LFO eliminadas de la pista");
+                self.status_message = format!("〜 {removed} LFO route(s) removed from track");
             }
             return;
         }
         let Ok(id) = trimmed.parse::<u32>() else {
             self.status_message =
-                "Uso: :lfo.remove [id_lfo] (sin id limpia la pista actual)".into();
+                "Usage: :lfo.remove [lfo_id] (without ID clears the current track)".into();
             return;
         };
         self.delete_lfo(ModSourceId(id));
@@ -719,7 +717,7 @@ impl DawApp {
     pub(in crate::ui) fn run_lfo_list(&mut self) {
         if self.timeline.modulation.routes.is_empty() {
             self.status_message =
-                "Sin rutas LFO activas · ejemplo: :lfo.add pan 1/4 0.6 sine".into();
+                "No active LFO routes · example: :lfo.add pan 1/4 0.6 sine".into();
             return;
         }
         let summary: Vec<String> = self
@@ -735,7 +733,7 @@ impl DawApp {
                     .iter()
                     .find(|t| t.id == r.track)
                     .map(|t| t.name.as_ref())
-                    .unwrap_or("Pista");
+                    .unwrap_or("Track");
                 Some(format!(
                     "#{} {} ({} {}) → {} {} {:+.0}%",
                     lfo.id.0,
@@ -766,7 +764,7 @@ impl DawApp {
                 return Some(AutomationParam::FxParam { fx, param });
             }
             let param = rest.parse::<u32>().ok()?;
-            // Apunta al primer efecto del rack de la pista si no se especificó FxId.
+            // Targets the first effect in the track's rack if no FxId was specified.
             let fx = track
                 .chain
                 .nodes()

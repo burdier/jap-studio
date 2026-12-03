@@ -1,4 +1,4 @@
-//! Arrastre y selección rectangular; snap musical al soltar, preview visual independiente.
+//! Dragging and box selection; musical snap on release, independent visual preview.
 use super::RollDrag;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -89,9 +89,9 @@ impl DawApp {
         let Some(drag) = self.piano_roll.drag.take() else {
             if had_stroke || had_control || had_span {
                 self.commit_history_now(if had_stroke {
-                    "Pintar notas"
+                    "Paint notes"
                 } else {
-                    "Editar expresión MIDI"
+                    "Edit MIDI expression"
                 });
             }
             return;
@@ -104,7 +104,7 @@ impl DawApp {
             self.piano_roll.motion.borrow_mut().clear();
             self.piano_roll.push = None;
             self.piano_roll.push_error = None;
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let grid = self.piano_roll.grid.get();
@@ -142,7 +142,7 @@ impl DawApp {
                     self.delete_roll_selection();
                 } else {
                     self.piano_roll.hint = format!(
-                        "{} notas seleccionadas · Delete: borrar",
+                        "{} notes selected · Delete: remove",
                         self.piano_roll.selected_notes.len()
                     );
                 }
@@ -175,11 +175,11 @@ impl DawApp {
                 let result = if let Some(error) = self.piano_roll.push_error.take() {
                     Err(error)
                 } else if clip.pattern != original {
-                    Err("El clip cambió durante el arrastre".into())
+                    Err("Clip changed during drag".into())
                 } else if let Some(push) = &mut self.piano_roll.push {
                     push.commit(&original, grid, offset, step as f64 / PPQ as f64)
                 } else {
-                    Err("No se pudo preparar el empuje".into())
+                    Err("Could not prepare push".into())
                 };
                 self.piano_roll.push = None;
                 match result {
@@ -191,7 +191,7 @@ impl DawApp {
                 }
             }
         };
-        // El commit siempre ajusta a la rejilla: confirmar el borde donde quedó.
+        // Commit always snaps to the grid: confirm the edge where it landed.
         let landed = replacement
             .as_ref()
             .and_then(|pattern| landed_edge(pattern, &moved_ids, resize));
@@ -228,15 +228,15 @@ impl DawApp {
             }
             self.timeline.commit_midi_edit(before, &ids);
             let action_label = if duplicate {
-                "Duplicar notas"
+                "Duplicate notes"
             } else if resize {
-                "Redimensionar notas"
+                "Resize notes"
             } else {
-                "Mover notas"
+                "Move notes"
             };
             if let Some(added) = new_selected {
                 self.piano_roll.selected = added.first().copied();
-                self.piano_roll.hint = format!("{} notas duplicadas", added.len());
+                self.piano_roll.hint = format!("{} notes duplicated", added.len());
                 self.piano_roll.selected_notes = added;
             }
             self.publish_clip_edit();
@@ -261,12 +261,12 @@ impl DawApp {
         self.piano_roll.push_error = None;
         self.piano_roll.motion.borrow_mut().clear();
         if flush_gesture {
-            self.commit_history_now("Editar notas MIDI");
+            self.commit_history_now("Edit MIDI notes");
         }
     }
 }
 
-/// Inicio (mover) o final (redimensionar) del grupo de notas tras el commit, en beats.
+/// Start (move) or end (resize) of the note group after commit, in beats.
 fn landed_edge(pattern: &Pattern, ids: &[NoteId], resize: bool) -> Option<f64> {
     let notes = pattern.notes().iter().filter(|note| ids.contains(&note.id));
     let tick = if resize {

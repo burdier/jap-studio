@@ -1,6 +1,6 @@
-//! Hay Erosion: modulación de fase por seno FM o ruido filtrado pasa-banda (mono / estéreo)
-//! para añadir textura digital, crujido y aire a snares, hats, bajos y risers.
-//! Cero asignaciones RT, sin subnormales, PRNG determinista e invariante al tamaño de bloque.
+//! Hay Erosion: phase modulation by sine FM or band-pass filtered noise (mono / stereo)
+//! to add digital texture, crunch, and air to snares, hats, basses, and risers.
+//! Zero RT allocations, denormal-free, deterministic PRNG, and block-size invariant.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -22,8 +22,8 @@ const PARAMETERS: [ParameterSpec; 5] = [
     ParameterSpec {
         id: MODE,
         key: "mode",
-        name: "Modo",
-        unit: "tipo",
+        name: "Mode",
+        unit: "type",
         min: 0.0,
         max: 2.0,
         default: 1.0,
@@ -31,7 +31,7 @@ const PARAMETERS: [ParameterSpec; 5] = [
     ParameterSpec {
         id: FREQ,
         key: "freq",
-        name: "Frecuencia",
+        name: "Frequency",
         unit: "Hz",
         min: 200.0,
         max: 18_000.0,
@@ -40,7 +40,7 @@ const PARAMETERS: [ParameterSpec; 5] = [
     ParameterSpec {
         id: WIDTH,
         key: "width",
-        name: "Ancho Q",
+        name: "Width Q",
         unit: "Q",
         min: 0.2,
         max: 8.0,
@@ -128,7 +128,7 @@ pub struct Erosion {
     mix_pct: f32,
     bypassed: bool,
 
-    // Estado DSP (cero asignaciones RT)
+    // DSP state (zero RT allocations)
     buf_l: Box<[f32]>,
     buf_r: Box<[f32]>,
     write_pos: usize,
@@ -260,7 +260,7 @@ impl Primitive for Erosion {
         let target_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let sine_inc = f64::from(self.freq_hz.min(sr * 0.45)) / f64::from(sr);
         let len = self.buf_l.len();
-        // Centro de retardo de 2.0 ms con excursión de ±1.8 ms (fase FM limpia sin clipping).
+        // 2.0 ms center delay with ±1.8 ms excursion (clean FM phase without clipping).
         let center_samples = (0.002 * sr).clamp(4.0, (len / 2) as f32);
         let max_mod_samples = (0.0018 * sr).min(center_samples - 2.0);
 
@@ -360,6 +360,6 @@ mod tests {
             .zip(&chunked)
             .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
             .fold(0.0_f32, f32::max);
-        assert!(diff < 1e-5, "Erosion varió entre bloques: {diff:e}");
+        assert!(diff < 1e-5, "Erosion varied across block sizes: {diff:e}");
     }
 }

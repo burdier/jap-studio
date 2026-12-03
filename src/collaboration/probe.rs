@@ -1,4 +1,4 @@
-//! Prueba dirigida que arranca dos procesos del mismo ejecutable y verifica ambas copias.
+//! Targeted probe that launches two processes of the same binary and verifies both copies.
 
 use super::{Result, Route};
 use elevate::{
@@ -21,16 +21,16 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
     let mode = match route {
         Route::Direct => "direct",
         Route::Relay => "relay",
-        Route::Auto => return Err("La prueba requiere direct o relay".into()),
+        Route::Auto => return Err("Probe requires direct or relay".into()),
     };
     fs::create_dir(folder)?;
     let host_path = folder.join("anfitrion.loro");
     let guest_path = folder.join("invitado.loro");
 
-    let track = Track::new("Mezcla", TrackKind::Audio);
+    let track = Track::new("Mix", TrackKind::Audio);
     let mut drums = DrumSession::default();
     let hat = drums.kit.add_sample("HiHat.wav".into())?;
-    let base = ProjectDoc::from_tracks("Prueba P2P", std::slice::from_ref(&track))?;
+    let base = ProjectDoc::from_tracks("P2P Probe", std::slice::from_ref(&track))?;
     base.set_track_level(track.id, 75)?;
     base.set_drum_session(&drums)?;
     let bytes = base.snapshot()?;
@@ -54,13 +54,13 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
     }
     let mut host = share.stdout(Stdio::piped()).spawn()?;
     let exchanged = (|| -> Result<(String, String)> {
-        let mut output = BufReader::new(host.stdout.take().ok_or("Falta la salida del anfitrión")?);
+        let mut output = BufReader::new(host.stdout.take().ok_or("Missing host stdout")?);
         let mut line = String::new();
         output.read_line(&mut line)?;
         let invite = line
             .trim()
             .strip_prefix("HAY_INVITE ")
-            .ok_or("El anfitrión no generó una invitación")?;
+            .ok_or("Host did not generate an invitation")?;
         let guest = Command::new(&exe)
             .args(["--collab", "join"])
             .arg(&guest_path)
@@ -68,7 +68,7 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
             .output()?;
         if !guest.status.success() {
             return Err(format!(
-                "El invitado falló: {}",
+                "Guest failed: {}",
                 String::from_utf8_lossy(&guest.stderr).trim()
             )
             .into());
@@ -76,7 +76,7 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
         let mut log = String::new();
         output.read_to_string(&mut log)?;
         if !host.wait()?.success() {
-            return Err("La instancia anfitriona falló".into());
+            return Err("Host instance failed".into());
         }
         Ok((log, String::from_utf8(guest.stdout)?))
     })();
@@ -93,7 +93,7 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
         .find_map(|line| line.strip_prefix(&prefix));
     if host_peer.is_none() || guest_peer.is_none() || host_peer == guest_peer {
         return Err(format!(
-            "Las dos instancias no confirmaron la ruta {route:?} con identidades distintas"
+            "Both instances did not confirm the {route:?} route with distinct identities"
         )
         .into());
     }
@@ -103,11 +103,11 @@ pub(super) fn run(folder: &Path, route: Route, url: Option<RelayUrl>) -> Result<
         if document.drum_session()?.as_ref() != Some(&drums)
             || document.track_mix(track.id)?.level != 53
         {
-            return Err(format!("Faltan cambios de colaboración en {}", path.display()).into());
+            return Err(format!("Missing collaboration changes in {}", path.display()).into());
         }
     }
     println!(
-        "{route:?}: dos procesos del mismo binario recuperaron el hi-hat del anfitrión y el fader 53 del invitado."
+        "{route:?}: two processes of the same binary recovered the host's hi-hat and the guest's fader at 53."
     );
     Ok(())
 }

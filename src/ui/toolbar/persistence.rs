@@ -1,4 +1,4 @@
-//! Guardado versionado de asignaciones de iconos en el perfil existente.
+//! Versioned storage of icon assignments in the existing profile.
 use super::{ToolbarAction, ToolbarScope};
 use crate::ui::{
     icons::{BoundToolButton, ToolbarBindings},

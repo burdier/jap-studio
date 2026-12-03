@@ -13,11 +13,11 @@ elif command -v google-chrome >/dev/null 2>&1; then
 elif command -v chromium >/dev/null 2>&1; then
   CHROME_CMD=(chromium)
 else
-  echo "Error: se requiere Google Chrome o Chromium para generar el PDF." >&2
+  echo "Error: Google Chrome or Chromium is required to generate the PDF." >&2
   exit 1
 fi
 
-echo "==> Generando PDF desde $SRC..."
+echo "==> Generating PDF from $SRC..."
 "${CHROME_CMD[@]}" \
   --headless=new \
   --disable-gpu \
@@ -26,7 +26,7 @@ echo "==> Generando PDF desde $SRC..."
   "file://$SRC" 2>/dev/null
 
 if command -v gs >/dev/null 2>&1; then
-  echo "==> Optimizando PDF con Ghostscript (180 DPI)..."
+  echo "==> Optimizing PDF with Ghostscript (180 DPI)..."
   gs -sDEVICE=pdfwrite -dCompatibilityLevel=1.5 -dPDFSETTINGS=/ebook \
     -dColorImageResolution=180 -dGrayImageResolution=180 \
     -dNOPAUSE -dQUIET -dBATCH -sOutputFile="$OUT" "$RAW"
@@ -36,4 +36,4 @@ else
 fi
 
 ls -lh "$OUT"
-echo "✅ Manual PDF listo: $OUT"
+echo "✅ PDF manual ready: $OUT"

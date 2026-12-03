@@ -1,22 +1,22 @@
-# Artefactos de compilación
+# Build artifacts
 /target/
 /exports/
 /dist/
 
-# Metadatos locales del IDE y del agente
+# Local IDE and agent metadata
 /.idea/
 /.codex/
 
-# Registros y archivos del sistema
+# Logs and OS files
 *.log
 .DS_Store
 
-# Bancos descargados con scripts/fetch_soundfonts.sh (GB; no se versionan)
+# Soundfont banks downloaded via scripts/fetch_soundfonts.sh (GB; not versioned)
 /assets/soundfonts/freepats/
 
-# Bibliotecas nativas locales construidas desde versiones fijadas
+# Local native libraries built from pinned revisions
 /.local/
 
-# Caches de Python y video renderizado localmente en landing/
+# Python caches and locally rendered video in landing/
 __pycache__/
 /landing/*.mp4

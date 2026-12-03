@@ -152,7 +152,7 @@ impl DawApp {
         self.project.path = Some(path);
         self.project.saved = Some(self.session_signature()?);
         self.project.dirty = false;
-        self.load_loro_history(&doc_for_history, "Proyecto abierto");
+        self.load_loro_history(&doc_for_history, "Project opened");
         Ok(())
     }
 }

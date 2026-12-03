@@ -1,4 +1,4 @@
-//! Drums Latex: Canción arriba, conmutación de pasos, Pads MPC y Piano Roll Light abajo.
+//! Drums Latex: Song matrix on top, step switching, MPC Pads, and Piano Roll Light below.
 mod inspector;
 mod mpc;
 mod roll;
@@ -25,14 +25,14 @@ use gpui::{
 
 fn grid_note_name(denominator: u16) -> &'static str {
     match denominator {
-        1 => "Redonda",
-        2 => "Blanca",
-        4 => "Negra",
-        8 => "Corchea",
-        16 => "Semicorchea",
-        32 => "Fusa",
-        64 => "Semifusa",
-        _ => "Garrapatea",
+        1 => "Whole",
+        2 => "Half",
+        4 => "Quarter",
+        8 => "Eighth",
+        16 => "Sixteenth",
+        32 => "Thirty-second",
+        64 => "Sixty-fourth",
+        _ => "128th",
     }
 }
 
@@ -124,9 +124,9 @@ impl DawApp {
                     "drums-detach",
                     if detached { "↙" } else { "↗" },
                     if detached {
-                        "Acoplar Drums"
+                        "Dock Drums"
                     } else {
-                        "Separar Drums en ventana independiente"
+                        "Detach Drums into a separate window"
                     },
                     detached,
                     self.ds.cyan,
@@ -146,7 +146,7 @@ impl DawApp {
                     &self.ds,
                     "drums-maximize",
                     "⤢",
-                    "Maximizar Drums (F11)",
+                    "Maximize Drums (F11)",
                     false,
                     self.ds.accent,
                 )
@@ -166,7 +166,7 @@ impl DawApp {
                     &self.ds,
                     "drums-close",
                     "×",
-                    "Cerrar panel Drums",
+                    "Close Drums panel",
                     false,
                     self.ds.danger,
                 )
@@ -263,7 +263,7 @@ impl DawApp {
             )
     }
 
-    /// Estado inicial limpio: sin paneles ni controles hasta que se suelte o cargue un sample.
+    /// Clean initial state: no panels or controls until a sample is dropped or loaded.
     fn render_drum_empty_state(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let ds = &self.ds;
         let dark = ds.is_dark();
@@ -433,7 +433,7 @@ impl DawApp {
             )
     }
 
-    /// Barra única y organizada en 4 cápsulas limpias (Patrón · Ritmo · Modo · Kit).
+    /// Unified toolbar organized into 4 clean capsules (Pattern · Rhythm · Mode · Kit).
     fn render_drum_toolbar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let ds = &self.ds;
         let editor = &self.pattern_editor;
@@ -459,7 +459,7 @@ impl DawApp {
         let in_pads = !in_mixer && !in_roll && editor.view_mode == DrumViewMode::Pads;
         let in_steps = !in_mixer && !in_roll && editor.view_mode == DrumViewMode::Steps;
 
-        // 1. Cápsula de patrones (selector rápido + crear; acciones secundarias en Kit ▾)
+        // 1. Pattern capsule (quick selector + create; secondary actions in Kit ▾)
         let mut pattern_capsule = drum_capsule(ds);
         for (idx, pat) in session.patterns.iter().enumerate() {
             let active = pat.id == session.active;
@@ -530,7 +530,7 @@ impl DawApp {
                 ),
         );
 
-        // 2. Cápsula de duración / ritmo contextual por pestaña
+        // 2. Contextual length / rhythm capsule per tab
         let bars_capsule = drum_capsule(ds)
             .child(
                 flat_control(ds, false, ds.accent)
@@ -619,7 +619,7 @@ impl DawApp {
                             el.child(led_dot(ds.cyan, 4.5, true))
                         })
                         .child(format!(
-                            "1/{} · {}p",
+                            "1/{} · {}s",
                             pattern.grid.denominator(),
                             pattern.step_count()
                         ))
@@ -701,7 +701,7 @@ impl DawApp {
         });
         let page_capsule = (in_steps && total_bars > 1).then(|| {
             let mut cap = drum_capsule(ds);
-            for (bars, label) in [(1usize, "1c"), (2usize, "2c")] {
+            for (bars, label) in [(1usize, "1b"), (2usize, "2b")] {
                 let active = bars_per_page == bars;
                 cap = cap.child(
                     flat_control(ds, active, ds.cyan)
@@ -833,7 +833,7 @@ impl DawApp {
             )
         });
 
-        // 3. Cápsula de modo de reproducción (Patrón · Canción · Timeline)
+        // 3. Playback mode capsule (Pattern · Song · Timeline)
         let mode_capsule = drum_capsule(ds).children(
             [
                 (
@@ -885,7 +885,7 @@ impl DawApp {
             }),
         );
 
-        // 4. Cápsula compacta de Kit y bus (+ Muestra · Ajustes · Kit ▾ · Pico)
+        // 4. Compact Kit & bus capsule (+ Sample · Settings · Kit ▾ · Peak)
         let kit_open = editor.options == Some(PatternOptions::Kit);
         let kit_capsule = drum_capsule(ds)
             .child(
@@ -1001,7 +1001,7 @@ impl DawApp {
                             .text_color(rgb(ds.success))
                             .tooltip(|window, cx| {
                                 Tooltip::new(
-                                    "MIDI enfocado en los pads del secuenciador (C1/C3/C4 · no dispara Piano Roll ni pistas)",
+                                    "MIDI focused on sequencer pads (C1/C3/C4 · does not trigger Piano Roll or tracks)",
                                 )
                                 .build(window, cx)
                             })
@@ -1010,7 +1010,7 @@ impl DawApp {
                 },
             );
 
-        // 0. Pestañas principales (Pasos · Pads MPC · Mixer [+ Roll activo])
+        // 0. Main tabs (Steps · MPC Pads · Mixer [+ active Roll])
         let mut view_capsule = drum_capsule(ds).children(
             [
                 (
@@ -1097,7 +1097,7 @@ impl DawApp {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(ds.text))
-                    .tooltip(|window, cx| Tooltip::new("Cerrar Drum Roll").build(window, cx))
+                    .tooltip(|window, cx| Tooltip::new("Close Drum Roll").build(window, cx))
                     .child(led_dot(ds.cyan, 4.5, true))
                     .child(format!("Roll · {piece_name} ×"))
                     .on_mouse_down(
@@ -1346,7 +1346,7 @@ impl DawApp {
                     .child(self.tr("drums.toolbar.step_subdivision")),
             )
             .children([8u16, 16, 32, 64].into_iter().map(|denominator| {
-                let grid = NoteGrid::new(denominator).expect("subdivisión predefinida");
+                let grid = NoteGrid::new(denominator).expect("predefined subdivision");
                 let active = grid == pattern.grid;
                 flat_control(ds, active, ds.cyan)
                     .h(px(22.0))
@@ -1411,7 +1411,7 @@ impl DawApp {
             context_menu, menu_panel, menu_row, menu_separator,
         };
         let ds = &self.ds;
-        let menu = self.pattern_editor.lane_menu.expect("menú de fila abierto");
+        let menu = self.pattern_editor.lane_menu.expect("lane menu open");
         let lane = menu.lane;
         let piece_name = self
             .pattern_editor
@@ -1420,7 +1420,7 @@ impl DawApp {
             .pieces
             .get(lane)
             .map(|piece| piece.name.clone())
-            .unwrap_or_else(|| "Fila".into());
+            .unwrap_or_else(|| "Lane".into());
         let has_copied = self.pattern_editor.copied_lane.is_some();
 
         let action_row = |label: &'static str, action: PatternAction, cx: &mut Context<Self>| {
@@ -1462,7 +1462,7 @@ impl DawApp {
         if let Some(step) = menu.step {
             panel = panel
                 .child(action_row(
-                    "Dividir golpe (Roll)",
+                    "Split hit (Roll)",
                     PatternAction::SplitStep { lane, step },
                     cx,
                 ))
@@ -1470,31 +1470,31 @@ impl DawApp {
         }
 
         panel = panel
-            .child(section("Rellenar (Fill)"))
+            .child(section("Fill"))
             .child(action_row(
-                "Rellenar cada 2 pasos",
+                "Fill every 2 steps",
                 PatternAction::FillLane { lane, every: 2 },
                 cx,
             ))
             .child(action_row(
-                "Rellenar cada 4 pasos",
+                "Fill every 4 steps",
                 PatternAction::FillLane { lane, every: 4 },
                 cx,
             ))
             .child(action_row(
-                "Rellenar cada 8 pasos",
+                "Fill every 8 steps",
                 PatternAction::FillLane { lane, every: 8 },
                 cx,
             ))
             .child(action_row(
-                "Rellenar cada 16 pasos",
+                "Fill every 16 steps",
                 PatternAction::FillLane { lane, every: 16 },
                 cx,
             ))
             .child(menu_separator(ds))
-            .child(section("Clonar y MIDI"))
+            .child(section("Clone & MIDI"))
             .child(action_row(
-                "Shadow Clone (solo MIDI)",
+                "Shadow Clone (MIDI only)",
                 PatternAction::CloneLane {
                     lane,
                     keep_layers: false,
@@ -1503,7 +1503,7 @@ impl DawApp {
                 cx,
             ))
             .child(action_row(
-                "Clone (pieza + patrón)",
+                "Clone (piece + pattern)",
                 PatternAction::CloneLane {
                     lane,
                     keep_layers: true,
@@ -1512,7 +1512,7 @@ impl DawApp {
                 cx,
             ))
             .child(action_row(
-                "Clonar instrumento (vacío)",
+                "Clone instrument (empty)",
                 PatternAction::CloneLane {
                     lane,
                     keep_layers: true,
@@ -1521,14 +1521,14 @@ impl DawApp {
                 cx,
             ))
             .child(action_row(
-                "Copiar MIDI de la fila",
+                "Copy lane MIDI",
                 PatternAction::CopyLaneMidi(lane),
                 cx,
             ));
 
         if has_copied {
             panel = panel.child(action_row(
-                "Pegar MIDI en esta fila",
+                "Paste MIDI into this lane",
                 PatternAction::PasteLaneMidi(lane),
                 cx,
             ));
@@ -1538,48 +1538,44 @@ impl DawApp {
         let active_pattern = self.pattern_editor.session.active;
         panel = panel
             .child(menu_separator(ds))
-            .child(section("Edición de pasos"))
+            .child(section("Step editing"))
             .child(action_row(
-                "Desplazar ← 1 paso",
+                "Shift ← 1 step",
                 PatternAction::ShiftLane { lane, steps: -1 },
                 cx,
             ))
             .child(action_row(
-                "Desplazar → 1 paso",
+                "Shift → 1 step",
                 PatternAction::ShiftLane { lane, steps: 1 },
                 cx,
             ))
             .child(action_row(
-                "Invertir pasos",
+                "Invert steps",
                 PatternAction::InvertLane(lane),
                 cx,
             ))
-            .child(action_row(
-                "Vaciar fila",
-                PatternAction::ClearLane(lane),
-                cx,
-            ))
+            .child(action_row("Clear lane", PatternAction::ClearLane(lane), cx))
             .child(menu_separator(ds))
             .child(action_row(
-                "Duplicar patrón completo",
+                "Duplicate full pattern",
                 PatternAction::Duplicate,
                 cx,
             ))
             .child(action_row(
-                "Vaciar patrón completo",
+                "Clear full pattern",
                 PatternAction::ClearPattern,
                 cx,
             ))
             .when(can_delete_pattern, |panel| {
                 panel.child(action_row(
-                    "Eliminar patrón actual",
+                    "Delete current pattern",
                     PatternAction::DeletePattern(active_pattern),
                     cx,
                 ))
             })
             .child(menu_separator(ds))
             .child(
-                menu_row(ds, "Eliminar pieza del kit", false, false)
+                menu_row(ds, "Remove kit piece", false, false)
                     .text_color(rgb(ds.danger))
                     .hover({
                         let danger = ds.danger;

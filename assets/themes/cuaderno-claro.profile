@@ -1,6 +1,6 @@
-# Hay DAW — Cuaderno Claro
-# Inspirado en landing/index.html (modo claro): papel crema, grafito y tintas cálidas.
-# Paleta independiente de dimensiones y configuración de audio.
+# Hay DAW — Light Notebook
+# Inspired by landing/index.html (light mode): cream paper, graphite, and warm inks.
+# Palette independent of layout dimensions and audio settings.
 THEME=cuaderno
 BG=f1e8d4
 PANEL=f4ecda

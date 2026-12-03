@@ -1,8 +1,8 @@
 # Jaybu Design System — Hay DAW
-# Preset: Ableton Live Dark — Studio (acentos desaturados)
-# Se puede copiar a ~/.jaybu.profile y recargar con R o :reload.
-# FONT_SIZE_SM/BASE/LG, FONT_FAMILY, GAP_* y PADDING_MD se conservan
-# como claves del perfil, pero la UI actual todavía no las consume.
+# Preset: Ableton Live Dark — Studio (desaturated accents)
+# Can be copied to ~/.jaybu.profile and reloaded with R or :reload.
+# FONT_SIZE_SM/BASE/LG, FONT_FAMILY, GAP_*, and PADDING_MD are preserved
+# as profile keys, though the current UI does not consume them yet.
 
 # Palette
 BG=282a2b

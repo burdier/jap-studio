@@ -1,4 +1,4 @@
-//! Coordinación UI → adaptadores de audio; decodificación en background.
+//! UI → audio adapter coordination; background decoding.
 use super::{CenterView, DawApp};
 use crate::instruments::piano_params::{self, Applies, ParamId, SPECS};
 use elevate::musical::{
@@ -67,7 +67,7 @@ impl DawApp {
         };
         if entry.instrument.is_none() && entry.hilo.is_none() {
             self.status_message =
-                "Asigna un instrumento o configura un Hilo para activar MIDI".into();
+                "Assign an instrument or configure a Thread to enable MIDI".into();
             return;
         }
         if entry.hilo.is_some()
@@ -76,7 +76,7 @@ impl DawApp {
                 .iter()
                 .any(|child| child.parent == Some(entry.id) && child.instrument.is_some())
         {
-            self.status_message = "Añade instrumentos a las pistas hijas del Hilo".into();
+            self.status_message = "Add instruments to the Thread's child tracks".into();
             return;
         }
         let id = entry.id;
@@ -142,7 +142,7 @@ impl DawApp {
             .iter()
             .find(|t| t.id == target)
             .map_or("Return", |t| t.name.as_ref());
-        self.status_message = format!("↗ Envío {src_name} → {dst_name}: {clamped}%");
+        self.status_message = format!("↗ Send {src_name} → {dst_name}: {clamped}%");
     }
 
     pub(in crate::ui) fn publish_track_sends(&self, track: usize) {
@@ -175,9 +175,9 @@ impl DawApp {
     pub(super) fn note_on(&mut self, note: u8) {
         self.note_on_velocity(note, DEFAULT_VELOCITY);
     }
-    /// Determina el cliente MIDI según el contexto actual y actualiza el servidor.
-    /// Si el foco cambia desde otro instrumento/secuenciador, el servidor libera
-    /// automáticamente las notas que tenía el cliente anterior.
+    /// Determines the MIDI client from the current context and updates the server.
+    /// If focus moves away from another instrument/sequencer, the server automatically
+    /// releases any notes held by the previous client.
     pub(super) fn sync_midi_focus(&mut self) {
         self.prune_vst_instances();
         if let Some(id) = self
@@ -274,7 +274,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(targets.len()))
         {
-            self.status_message = "Tejer: la regla menciona una rama inexistente".into();
+            self.status_message = "Weave: rule references a nonexistent branch".into();
             let released = self.midi_server.focus_targets_mode([], HiloMode::Layer);
             self.dispatch_routed_midi(released);
             return;
@@ -292,9 +292,9 @@ impl DawApp {
         };
         if !added.is_empty() {
             self.sync_midi_focus();
-            self.status_message = format!("🎹 MIDI conectado: {}", added.join(", "));
+            self.status_message = format!("🎹 MIDI connected: {}", added.join(", "));
         } else if !removed.is_empty() {
-            self.status_message = format!("MIDI desconectado: {}", removed.join(", "));
+            self.status_message = format!("MIDI disconnected: {}", removed.join(", "));
         }
         true
     }
@@ -339,13 +339,13 @@ impl DawApp {
     }
     pub(super) fn midi_target_label(&self) -> &'static str {
         match self.midi_server.active_target() {
-            Some(MidiTarget::Instrument(_)) => "Instrumento",
+            Some(MidiTarget::Instrument(_)) => "Instrument",
             Some(MidiTarget::Sequencer) => "Sequencer",
-            None => "Sin cliente",
+            None => "No client",
         }
     }
-    /// Publica mensajes de cualquier controlador en el servidor MIDI, evalúa mapeos/MIDI Learn
-    /// y despacha cada evento enrutado a su cliente correspondiente.
+    /// Publishes messages from any controller to the MIDI server, evaluates mappings/MIDI Learn,
+    /// and dispatches each routed event to its target client.
     pub(super) fn apply_midi(&mut self, messages: impl IntoIterator<Item = MidiMessage>) {
         self.apply_midi_inputs(messages.into_iter().map(|message| MidiInputEvent {
             channel: 0,
@@ -372,7 +372,7 @@ impl DawApp {
                         let oct = i16::from(shifted / 12) - 1;
                         let note_lbl = elevate::musical::pitch::note_name(shifted);
                         self.status_message = if bend.abs() < 32 {
-                            format!("🎹 MIDI · {note_lbl} (C{oct}) · Pitch centro")
+                            format!("🎹 MIDI · {note_lbl} (C{oct}) · Pitch center")
                         } else {
                             format!("🎹 MIDI · {note_lbl} (C{oct}) · Pitch {semis:+.1} st")
                         };
@@ -396,8 +396,8 @@ impl DawApp {
             if learned {
                 continue;
             }
-            // Capturar Mod Wheel, Sustain, Pitch Bend y cualquier CC no mapeado en MidiCapture
-            // (funciona tanto en grabación explícita ● REC como en captura retrospectiva +MIDI).
+            // Capture Mod Wheel, Sustain, Pitch Bend, and any unmapped CC in MidiCapture
+            // (works in both explicit ● REC recording and retrospective +MIDI capture).
             if routing_to_instrument
                 && !consumed_by_map
                 && matches!(
@@ -489,14 +489,15 @@ impl DawApp {
         let routed = self.midi_server.publish_inputs(to_publish);
         self.dispatch_routed_midi(routed);
         if !was_full && self.midi_server.capacity_exceeded() {
-            self.status_message = "Tejer: demasiadas notas activas; se liberaron las voces. Pulsa Stop para reanudar MIDI".into();
+            self.status_message =
+                "Weave: too many active notes; voices released. Press Stop to resume MIDI".into();
         }
     }
     fn apply_mapped_effect(&mut self, effect: MappedEffect) {
         match effect {
             MappedEffect::Learned { source, target } => {
                 self.status_message = format!(
-                    "🎯 MIDI Learn: {} vinculado a {}",
+                    "🎯 MIDI Learn: {} bound to {}",
                     source.label(),
                     target.label()
                 );
@@ -577,8 +578,8 @@ impl DawApp {
             },
         }
     }
-    /// Si hay una grabación activa durante Play, escribe el movimiento del controlador MIDI
-    /// directamente en el carril de automatización de la pista para reproducirlo y editarlo luego.
+    /// While recording during playback, writes MIDI controller movements directly
+    /// to the track's automation lane for later playback and editing.
     fn record_mapped_midi_automation(&mut self, target: MidiBindTarget, fraction: f32) {
         use elevate::musical::track_automation::AutomationParam;
         if !(self.midi_capture.is_recording() || self.is_audio_recording()) {
@@ -627,16 +628,16 @@ impl DawApp {
     pub(super) fn toggle_midi_learn(&mut self) {
         let on = self.midi_mapper.toggle_learn_mode();
         self.status_message = if on {
-            "🎯 MIDI Learn ACTIVO · toca un control (pista, envío, FX) o usa :learn.vst tras mover una perilla VST3"
+            "🎯 MIDI Learn ACTIVE · touch a control (track, send, FX) or use :learn.vst after moving a VST3 knob"
                 .into()
         } else {
-            "MIDI Learn desactivado".into()
+            "MIDI Learn disabled".into()
         };
     }
     pub(in crate::ui) fn arm_midi_learn(&mut self, target: MidiBindTarget) {
         self.midi_mapper.arm_target(target);
         self.status_message = format!(
-            "🎯 Esperando CC/Nota MIDI para «{}» (pulsa ' para probar con CC21)…",
+            "🎯 Waiting for MIDI CC/Note for \"{}\" (press ' to test with CC21)…",
             target.label()
         );
     }
@@ -708,11 +709,10 @@ impl DawApp {
         if let Some((target, label)) = self.last_touched_vst_target() {
             self.midi_mapper.arm_target(target);
             self.status_message =
-                format!("🎯 Esperando CC/Nota MIDI para «{label}» (pulsa ' para probar con CC21)…");
+                format!("🎯 Waiting for MIDI CC/Note for \"{label}\" (press ' to test with CC21)…");
         } else {
             self.status_message =
-                "Mueve primero una perilla dentro de un plugin VST3 antes de usar Learn VST3"
-                    .into();
+                "Move a knob inside a VST3 plugin first before using Learn VST3".into();
         }
     }
     pub(in crate::ui) fn prune_midi_bindings_for(
@@ -753,7 +753,7 @@ impl DawApp {
             .position(|t| t.instrument == Some(id))
             .map_or(1, |idx| idx + 1);
         let branch_name = self.tracks[branch_idx].name.as_ref();
-        self.status_message = format!("🧵 Tejer → Rama #{branch_pos} · {branch_name}");
+        self.status_message = format!("🧵 Weave → Branch #{branch_pos} · {branch_name}");
     }
 
     pub(in crate::ui) fn dispatch_routed_midi(
@@ -966,17 +966,17 @@ impl DawApp {
     pub(super) fn controller_status(&self) -> String {
         if self.controller.enabled() {
             format!(
-                "Teclado MIDI activado → {} · octava {} ({}) · velocity {}",
+                "MIDI keyboard enabled → {} · octave {} ({}) · velocity {}",
                 self.midi_target_label(),
                 self.controller.octave(),
                 self.controller.base_label(),
                 self.controller.velocity()
             )
         } else {
-            "Teclado MIDI desactivado".into()
+            "MIDI keyboard disabled".into()
         }
     }
-    /// Teclas del controlador para cualquier ventana. `true` si la tecla se consumió.
+    /// Controller keys for any window. `true` if the key was consumed.
     pub(super) fn controller_key_down(&mut self, key: &str, repeat: bool) -> bool {
         let prev_oct = self.controller.octave();
         let prev_vel = self.controller.velocity();
@@ -1043,8 +1043,7 @@ impl DawApp {
                     );
                 } else {
                     self.instrument.note_off_shared(note);
-                    self.status_message =
-                        "La cola MIDI de Play está llena; vuelve a tocar la nota".into();
+                    self.status_message = "Playback MIDI queue is full; play the note again".into();
                 }
             }
             return;
@@ -1215,7 +1214,7 @@ impl DawApp {
             capture.record(MidiMessage::AllNotesOff, now, bpm);
         }
         if self.instrument.all_notes_off() {
-            self.status_message = "Todas las notas liberadas".into();
+            self.status_message = "All notes released".into();
         }
         for piano in self.piano_instances.values_mut() {
             piano.all_notes_off();
@@ -1256,11 +1255,10 @@ impl DawApp {
         self.midi_capture.record(message, now, bpm);
     }
 
-    /// Inserta la última toma en la pista donde sonó, identificada por TrackId.
+    /// Inserts the latest take into the track where it played, identified by TrackId.
     pub(super) fn capture_midi_to_track(&mut self) {
         if !self.midi_capture.has_events() {
-            self.status_message =
-                "No hay notas MIDI recientes para insertar · toca algo primero".into();
+            self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         }
         if self.midi_capture_is_mpc {
@@ -1292,7 +1290,7 @@ impl DawApp {
         };
         let Some(track) = target.filter(|&track| self.track_accepts_clips(track)) else {
             self.status_message =
-                "La pista del instrumento de la captura MIDI no está disponible".into();
+                "The instrument track for the MIDI capture is not available".into();
             return;
         };
         let title = format!("MIDI · {}", self.tracks[track].name);
@@ -1306,7 +1304,7 @@ impl DawApp {
         }
         let track = self.cursor_row;
         if !self.track_accepts_clips(track) {
-            self.status_message = "Selecciona una pista de audio/MIDI".into();
+            self.status_message = "Select an audio/MIDI track".into();
             return;
         }
         let title = if self.midi_capture_is_mpc {
@@ -1325,13 +1323,11 @@ impl DawApp {
         let bpm = self.timeline.tempo.bpm();
         let notes = self.midi_capture.normalized_notes(now, bpm);
         if notes.is_empty() {
-            self.status_message =
-                "No hay golpes MPC capturados para recuperar · toca los pads primero".into();
+            self.status_message = "No captured MPC hits to recover · play the pads first".into();
             return;
         }
         if self.pattern_editor.session.kit.pieces.is_empty() {
-            self.status_message =
-                "Carga piezas en el kit de Drums antes de recuperar golpes".into();
+            self.status_message = "Load kit pieces into Drums before recovering hits".into();
             return;
         }
         let step_ticks = self.pattern_editor.ticks_per_step().max(1);
@@ -1404,10 +1400,9 @@ impl DawApp {
                 .refresh_drum_links(&self.pattern_editor.session, active);
             self.publish_drum_edit();
             self.refresh_project_dirty();
-            self.status_message =
-                format!("↶ MIDI recuperado en el patrón de Drums ({added} golpes)");
+            self.status_message = format!("↶ MIDI recovered into the Drums pattern ({added} hits)");
         } else {
-            self.status_message = "No se pudieron insertar los golpes MPC en el patrón".into();
+            self.status_message = "Could not insert the MPC hits into the pattern".into();
         }
     }
 
@@ -1423,8 +1418,7 @@ impl DawApp {
             self.timeline.tempo.bpm(),
             self.timeline.meter,
         ) else {
-            self.status_message =
-                "No hay notas MIDI recientes para insertar · toca algo primero".into();
+            self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         };
         let note_count = clip.notes().len();
@@ -1453,7 +1447,7 @@ impl DawApp {
             String::new()
         };
         self.status_message = format!(
-            "Clip MIDI insertado en {} ({note_count} notas{ctrl_suffix}, {duration:.1} negras) · Space: reproducir",
+            "MIDI clip inserted on {} ({note_count} notes{ctrl_suffix}, {duration:.1} beats) · Space: play",
             self.tracks[target_track].name
         );
     }
@@ -1462,9 +1456,9 @@ impl DawApp {
         let count = self.midi_capture.note_count();
         self.reset_midi_capture();
         self.status_message = if count > 0 {
-            format!("Búfer de recuperación MIDI vaciado ({count} notas)")
+            format!("MIDI capture buffer cleared ({count} notes)")
         } else {
-            "El búfer de recuperación MIDI ya estaba vacío".into()
+            "MIDI capture buffer was already empty".into()
         };
     }
     pub(in crate::ui) fn reset_midi_capture(&mut self) {
@@ -1477,18 +1471,18 @@ impl DawApp {
         let on = self.metronome.toggle();
         let pct = (self.metronome.gain() * 100.0).round() as u32;
         self.status_message = if on {
-            format!("♩ Metrónomo ON ({pct}% · Ctrl+K)")
+            format!("♩ Metronome ON ({pct}% · Ctrl+K)")
         } else {
-            "♩ Metrónomo OFF".into()
+            "♩ Metronome OFF".into()
         };
     }
 
     pub(in crate::ui) fn cycle_count_in(&mut self) {
         let bars = self.metronome.cycle_count_in();
         self.status_message = match bars {
-            0 => "Pre-cuenta desactivada".into(),
-            1 => "Pre-cuenta: 1 compás al grabar".into(),
-            n => format!("Pre-cuenta: {n} compases al grabar"),
+            0 => "Count-in disabled".into(),
+            1 => "Count-in: 1 bar when recording".into(),
+            n => format!("Count-in: {n} bars when recording"),
         };
     }
 
@@ -1496,31 +1490,28 @@ impl DawApp {
         let clamped = bars.min(2);
         self.metronome.set_count_in_bars(clamped);
         self.status_message = match clamped {
-            0 => "Pre-cuenta desactivada".into(),
-            1 => "Pre-cuenta: 1 compás al grabar".into(),
-            n => format!("Pre-cuenta: {n} compases al grabar"),
+            0 => "Count-in disabled".into(),
+            1 => "Count-in: 1 bar when recording".into(),
+            n => format!("Count-in: {n} bars when recording"),
         };
     }
 
     pub(in crate::ui) fn step_metronome_gain(&mut self, delta: f32) {
         let next = (self.metronome.gain() + delta).clamp(0.0, 1.5);
         self.metronome.set_gain(next);
-        self.status_message = format!("♩ Volumen del metrónomo: {:.0}%", next * 100.0);
+        self.status_message = format!("♩ Metronome volume: {:.0}%", next * 100.0);
     }
 
     pub(in crate::ui) fn set_metronome_gain(&mut self, gain: f32) {
         self.metronome.set_gain(gain);
-        self.status_message = format!(
-            "♩ Volumen del metrónomo: {:.0}%",
-            self.metronome.gain() * 100.0
-        );
+        self.status_message = format!("♩ Metronome volume: {:.0}%", self.metronome.gain() * 100.0);
     }
 
-    /// Activa o detiene la grabación explícita de la salida MIDI hacia un `MidiClip`.
-    /// Si la pre-cuenta está activa (1 o 2 compases), inicia el transporte con pre-cuenta RT.
+    /// Starts or stops explicit MIDI output recording into a `MidiClip`.
+    /// If count-in is active (1 or 2 bars), starts transport with an RT count-in.
     pub(super) fn toggle_midi_record(&mut self) {
         if !self.midi_capture.is_recording() && !self.track_accepts_clips(self.cursor_row) {
-            self.status_message = "Selecciona una pista hija para grabar MIDI".into();
+            self.status_message = "Select a child track to record MIDI".into();
             return;
         }
         if self.midi_capture.is_recording() {
@@ -1536,10 +1527,9 @@ impl DawApp {
             if self.midi_capture.has_events() {
                 self.insert_recorded_midi();
             } else if self.timeline.automation_mode {
-                self.status_message =
-                    "● Grabación detenida · automatización MIDI guardada en la pista".into();
+                self.status_message = "● Recording stopped · MIDI automation saved on track".into();
             } else {
-                self.status_message = "Grabación MIDI detenida (sin notas ni controles)".into();
+                self.status_message = "MIDI recording stopped (no notes or controls)".into();
             }
         } else {
             self.all_notes_off();
@@ -1560,7 +1550,7 @@ impl DawApp {
             } else {
                 self.recording_waiting_count_in = false;
                 self.status_message = format!(
-                    "● Grabando MIDI en {} · toca y pulsa REC / Espacio para insertar el clip",
+                    "● Recording MIDI on {} · play and press REC / Space to insert clip",
                     self.tracks[self.cursor_row].name
                 );
             }
@@ -1575,9 +1565,9 @@ impl DawApp {
             spec.label,
             spec.display(self.instrument.param(id)),
             if restart {
-                " · se aplica al siguiente note-on (notas cortadas)"
+                " · applies on next note-on (notes cut)"
             } else if spec.applies == Applies::Restart {
-                " · se aplica al abrir el piano"
+                " · applies when opening the piano"
             } else {
                 ""
             }
@@ -1589,20 +1579,20 @@ impl DawApp {
             Ok(()) => {
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message = format!(
-                    "Banco: {} ({}/{}) · {}",
+                    "Bank: {} ({}/{}) · {}",
                     self.instrument.active_name(),
                     self.instrument.bank_index() + 1,
                     self.instrument.banks().len(),
                     self.instrument.active_credits()
                 );
             }
-            Err(error) => self.status_message = format!("Banco SoundFont: {error}"),
+            Err(error) => self.status_message = format!("SoundFont bank: {error}"),
         }
     }
     pub(super) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
         if let Some(result) = self.instrument.poll_resources() {
             self.status_message = match result {
-                Ok(()) => format!("{} · listo", self.instrument.active_name()),
+                Ok(()) => format!("{} · ready", self.instrument.active_name()),
                 Err(error) => format!("Piano: {error}"),
             };
             cx.notify();
@@ -1610,7 +1600,7 @@ impl DawApp {
         for piano in self.piano_instances.values_mut() {
             if let Some(result) = piano.poll_resources() {
                 self.status_message = match result {
-                    Ok(()) => format!("{} · listo", piano.active_name()),
+                    Ok(()) => format!("{} · ready", piano.active_name()),
                     Err(error) => format!("Piano: {error}"),
                 };
                 cx.notify();
@@ -1623,12 +1613,12 @@ impl DawApp {
             Ok(()) => {
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message = format!(
-                    "Banco: {} · {}",
+                    "Bank: {} · {}",
                     self.instrument.active_name(),
                     self.instrument.active_credits()
                 );
             }
-            Err(error) => self.status_message = format!("Banco SoundFont: {error}"),
+            Err(error) => self.status_message = format!("SoundFont bank: {error}"),
         }
     }
     pub(super) fn step_soundfont_preset(&mut self, delta: isize) {
@@ -1682,7 +1672,7 @@ impl DawApp {
             piano.stop();
         }
     }
-    /// Transfiere notas sostenidas en streams autónomos al reproductor compartido al arrancar Play.
+    /// Transfers notes held in standalone streams to the shared player when playback starts.
     pub(in crate::ui) fn handoff_held_to_player(&mut self) {
         let Some(player) = &self.player else {
             return;
@@ -1729,7 +1719,7 @@ impl DawApp {
             player.send_live_midi(id, MidiMessage::NoteOn { note, velocity });
         }
     }
-    /// Audición en loop de la fuente elegida. Las ediciones publican un plan en vivo.
+    /// Loops audition of the selected source. Edits publish a live plan.
     pub(super) fn play_pattern(&mut self) {
         let length = match self.pattern_editor.session.playback_length() {
             Ok(Some(length)) => length,
@@ -1797,10 +1787,10 @@ impl DawApp {
             if self.midi_capture.has_notes() {
                 self.insert_recorded_midi();
             } else {
-                self.status_message = "Grabación detenida (sin notas)".into();
+                self.status_message = "Recording stopped (no notes)".into();
             }
         } else {
-            self.status_message = "Detenido".into();
+            self.status_message = "Stopped".into();
         }
     }
     pub(super) fn play_audio(&mut self) {
@@ -1837,7 +1827,7 @@ impl DawApp {
         let gain = (self.utility.state().gain + delta).clamp(0.0, 2.0);
         self.apply_utility_action(elevate::devices::utility_slot::UtilityAction::SetGain(gain));
     }
-    /// Fader de pista (`TRACK_UNITY_LEVEL` = 1.0x). Utility es una etapa posterior independiente.
+    /// Track fader (`TRACK_UNITY_LEVEL` = 1.0x). Utility is an independent post stage.
     pub(super) fn track_gain(&self, track: usize) -> f32 {
         effective_mix(&self.tracks, &self.track_levels, &self.track_pans, track).gain
     }
@@ -1893,7 +1883,7 @@ impl DawApp {
             .or_else(|| self.timeline.midi_clip.as_ref().map(|c| c.track));
         track.map_or(1.0, |t| self.track_gain(t))
     }
-    /// Empuja a los streams activos la ganancia de su pista (el `Volume` lee el atómico por bloque).
+    /// Pushes each track's gain to active streams (`Volume` reads the atomic per block).
     pub(super) fn apply_track_gains(&mut self) {
         if let Some(track) = self.sampler_track() {
             self.sampler.mix(

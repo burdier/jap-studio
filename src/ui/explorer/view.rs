@@ -383,7 +383,7 @@ impl Explorer {
                 style.text,
             ))
             .child(chip(
-                format!("Transiente: {} ({:.0}ms)", p.transient_label, p.attack_ms),
+                format!("Transient: {} ({:.0}ms)", p.transient_label, p.attack_ms),
                 transient_color,
             ))
             .child(chip(
@@ -392,7 +392,7 @@ impl Explorer {
             ));
 
         if let Some(note) = &p.pitch_note {
-            tags = tags.child(chip(format!("Tono {note}"), style.accent));
+            tags = tags.child(chip(format!("Pitch {note}"), style.accent));
         }
 
         card.child(tags)
@@ -402,12 +402,12 @@ impl Explorer {
                     .gap_2()
                     .pt(px(2.0))
                     .child(band_bar("Sub", p.bands.sub_pct))
-                    .child(band_bar("Grv", p.bands.low_pct))
-                    .child(band_bar("Med", p.bands.mid_pct))
-                    .child(band_bar("Agd", p.bands.high_pct)),
+                    .child(band_bar("Low", p.bands.low_pct))
+                    .child(band_bar("Mid", p.bands.mid_pct))
+                    .child(band_bar("High", p.bands.high_pct)),
             )
             .child(div().text_xs().text_color(rgb(style.muted)).child(format!(
-                "Decay {:.0} ms · Crest {:.1} dB · Pico {:.1} dBFS",
+                "Decay {:.0} ms · Crest {:.1} dB · Peak {:.1} dBFS",
                 p.decay_ms, p.crest_db, p.peak_dbfs
             )))
     }
@@ -431,15 +431,15 @@ impl Explorer {
         let name = elevate::musical::pitch::note_name(chosen.0);
         let description = match root {
             Some(root) if root.detected == Some(chosen) => {
-                format!("Raíz ≈ {name} {:+} ¢", chosen.1)
+                format!("Root ≈ {name} {:+} ¢", chosen.1)
             }
-            Some(root) if root.detected.is_none() => format!("Sin tono estable · Raíz {name}"),
-            _ => format!("Raíz manual · {name}"),
+            Some(root) if root.detected.is_none() => format!("No stable pitch · Root {name}"),
+            _ => format!("Manual root · {name}"),
         };
         let detect_label = if self.preview.analysing.is_some() {
-            "Analizando…"
+            "Analyzing…"
         } else {
-            "Detectar raíz"
+            "Detect root"
         };
         let detect_path = path.clone();
         let lower_path = path.clone();
@@ -447,9 +447,9 @@ impl Explorer {
         let load_path = path.clone();
         let hilo_path = path.clone();
         let phrase_label = if self.preview.phrase && self.preview.path.as_ref() == Some(&path) {
-            "Detener frase"
+            "Stop phrase"
         } else {
-            "Preescuchar con la frase"
+            "Preview with phrase"
         };
         let style = self.style;
         let button = |label: &'static str| {
@@ -489,7 +489,7 @@ impl Explorer {
                             cx.stop_propagation();
                         }),
                     ))
-                    .child(button("Usar como raíz").id("load-root").on_mouse_down(
+                    .child(button("Use as root").id("load-root").on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
                             this.stop_preview();
@@ -503,23 +503,19 @@ impl Explorer {
                     )),
             )
             .when(self.has_phrase, |row| {
-                row.child(
-                    button("Añadir al Hilo")
-                        .id("add-sample-hilo")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.stop_preview();
-                                cx.emit(ExplorerEvent::AddToHilo(
-                                    hilo_path.clone(),
-                                    chosen.0,
-                                    chosen.1,
-                                ));
-                                cx.notify();
-                                cx.stop_propagation();
-                            }),
-                        ),
-                )
+                row.child(button("Add to Thread").id("add-sample-hilo").on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.stop_preview();
+                        cx.emit(ExplorerEvent::AddToHilo(
+                            hilo_path.clone(),
+                            chosen.0,
+                            chosen.1,
+                        ));
+                        cx.notify();
+                        cx.stop_propagation();
+                    }),
+                ))
             })
             .when(self.has_phrase || self.preview.phrase, |row| {
                 row.child(button(phrase_label).id("preview-phrase").on_mouse_down(
@@ -573,7 +569,7 @@ impl Explorer {
                     .child("Auto")
                     .tooltip(|window, cx| {
                         gpui::component::tooltip::Tooltip::new(
-                            "Preescuchar al seleccionar o navegar con las flechas",
+                            "Preview when selecting or navigating with arrow keys",
                         )
                         .build(window, cx)
                     })
@@ -698,9 +694,9 @@ impl Explorer {
                     ))
                     .tooltip(move |window, cx| {
                         gpui::component::tooltip::Tooltip::new(if active {
-                            "Detener preescucha"
+                            "Stop preview"
                         } else {
-                            "Preescuchar muestra"
+                            "Preview sample"
                         })
                         .build(window, cx)
                     })
@@ -726,7 +722,7 @@ impl Explorer {
                     .ml_2()
                     .text_color(rgb(style.muted))
                     .hover(move |s| s.text_color(rgb(style.accent)))
-                    .child("Quitar")
+                    .child("Remove")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, window, cx| {

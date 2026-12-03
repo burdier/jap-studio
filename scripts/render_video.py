@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Renderiza landing/video.html a MP4, fotograma a fotograma.
+"""Renders landing/video.html to MP4, frame by frame.
 
-Sin dependencias de Python: sirve landing/ por HTTP local, abre Chrome/Chromium
-headless (binario del sistema o el Flatpak com.google.Chrome), lo controla por
-DevTools Protocol con un cliente WebSocket mínimo y entrega cada captura a ffmpeg.
-Cada fotograma llama a render(t), así que el resultado no depende de la
-velocidad de la máquina.
+Zero Python dependencies: serves landing/ over local HTTP, launches headless
+Chrome/Chromium (system binary or the com.google.Chrome Flatpak), drives it
+over DevTools Protocol with a minimal WebSocket client, and pipes each capture
+to ffmpeg. Each frame calls render(t), so the output does not depend on machine speed.
 
     python3 scripts/render_video.py
     python3 scripts/render_video.py --theme dark --fps 60 --audio exports/video-sfx.wav
     python3 scripts/render_video.py --daw-clip dist/video/daw-sfx.mp4 --audio exports/video-sfx.wav
-    python3 scripts/render_video.py --preview          # solo sirve la vista previa
+    python3 scripts/render_video.py --preview          # only serve the preview
 """
 
 import argparse
@@ -47,7 +46,7 @@ def serve(port):
 
 
 class DevTools:
-    """Cliente WebSocket (RFC 6455) justo para mandar y recibir mensajes CDP."""
+    """Minimal WebSocket (RFC 6455) client for sending and receiving CDP messages."""
 
     def __init__(self, ws_url):
         url = urllib.parse.urlparse(ws_url)
@@ -61,7 +60,7 @@ class DevTools:
         self.reader = self.sock.makefile("rb")
         status = self.reader.readline()
         if b" 101 " not in status:
-            raise RuntimeError(f"DevTools rechazó el WebSocket: {status!r}")
+            raise RuntimeError(f"DevTools rejected WebSocket handshake: {status!r}")
         while self.reader.readline() not in (b"\r\n", b""):
             pass
         self.next_id = 0
@@ -83,7 +82,7 @@ class DevTools:
     def _read(self, n):
         data = self.reader.read(n)
         if data is None or len(data) < n:
-            raise RuntimeError("DevTools cerró la conexión")
+            raise RuntimeError("DevTools closed the connection")
         return data
 
     def _recv(self):
@@ -98,7 +97,7 @@ class DevTools:
             payload = self._read(n)
             opcode = b0 & 0x0F
             if opcode == 0x8:
-                raise RuntimeError("DevTools cerró la conexión")
+                raise RuntimeError("DevTools closed the connection")
             if opcode in (0x9, 0xA):
                 continue
             chunks.append(payload)
@@ -132,7 +131,7 @@ def chrome_command():
         for app in ("com.google.Chrome", "org.chromium.Chromium"):
             if subprocess.run(["flatpak", "info", app], capture_output=True).returncode == 0:
                 return ["flatpak", "run", app]
-    sys.exit("No encuentro Chrome/Chromium (ni en el sistema ni en Flatpak).")
+    sys.exit("Could not find Chrome/Chromium (neither on system nor in Flatpak).")
 
 
 def open_chrome(port):
@@ -154,7 +153,7 @@ def open_chrome(port):
             pass
         time.sleep(.3)
     proc.terminate()
-    sys.exit("Chrome no abrió el puerto de DevTools a tiempo.")
+    sys.exit("Chrome did not open the DevTools port in time.")
 
 
 def main():
@@ -162,25 +161,25 @@ def main():
     ap.add_argument("-o", "--out", default=os.path.join(ROOT, "dist", "video", "jap-studio-release.mp4"))
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--theme", choices=("light", "dark"), default="light")
-    ap.add_argument("--audio", help="pista principal de audio/SFX (wav/mp3); se recorta y se funde al final")
-    ap.add_argument("--music", help="pista musical opcional de fondo (se mezcla debajo de --audio)")
-    ap.add_argument("--music-volume", type=float, default=0.35, help="volumen relativo de --music (0.0–1.0)")
-    ap.add_argument("--daw-clip", help="grabación real del DAW (mp4/mkv/webm) para la escena 'Detrás del sonido'")
-    ap.add_argument("--daw-start", type=float, default=0.0, help="segundo inicial del --daw-clip")
-    ap.add_argument("--start", type=float, default=0.0, help="segundo inicial (pruebas)")
-    ap.add_argument("--end", type=float, help="segundo final (pruebas)")
+    ap.add_argument("--audio", help="main audio/SFX track (wav/mp3); trimmed and faded out at the end")
+    ap.add_argument("--music", help="optional background music track (mixed underneath --audio)")
+    ap.add_argument("--music-volume", type=float, default=0.35, help="relative volume of --music (0.0–1.0)")
+    ap.add_argument("--daw-clip", help="real DAW screen recording (mp4/mkv/webm) for the 'Behind the sound' scene")
+    ap.add_argument("--daw-start", type=float, default=0.0, help="start time in seconds for --daw-clip")
+    ap.add_argument("--start", type=float, default=0.0, help="start time in seconds (for testing)")
+    ap.add_argument("--end", type=float, help="end time in seconds (for testing)")
     ap.add_argument("--http-port", type=int, default=8765)
     ap.add_argument("--cdp-port", type=int, default=9333)
-    ap.add_argument("--preview", action="store_true", help="solo servir la vista previa")
+    ap.add_argument("--preview", action="store_true", help="only serve the preview")
     opts = ap.parse_args()
 
     if opts.daw_clip and not os.path.exists(opts.daw_clip):
-        sys.exit(f"No existe --daw-clip: {opts.daw_clip}")
+        sys.exit(f"--daw-clip does not exist: {opts.daw_clip}")
 
     server = serve(opts.http_port)
     page = f"http://127.0.0.1:{opts.http_port}/video.html?theme={opts.theme}"
     if opts.preview:
-        print(f"Vista previa: {page}  (Ctrl+C para salir)")
+        print(f"Preview: {page}  (Ctrl+C to quit)")
         try:
             threading.Event().wait()
         except KeyboardInterrupt:
@@ -198,12 +197,12 @@ def main():
             try:
                 meta = cdp.evaluate("window.__ready ? window.__ready.then(() => window.VIDEO_META) : null", True)
             except RuntimeError as err:
-                sys.exit(f"video.html falló al construir: {err}")
+                sys.exit(f"video.html failed to build: {err}")
             if meta:
                 break
             time.sleep(.2)
         if not meta:
-            sys.exit("video.html no terminó de cargar.")
+            sys.exit("video.html did not finish loading.")
 
         total = float(meta["total"])
         end = min(opts.end or total, total)
@@ -293,16 +292,16 @@ def main():
             ffmpeg.stdin.write(base64.b64decode(shot["data"]))
             if i % opts.fps == 0 or i == frames - 1:
                 eta = (time.time() - started) / (i + 1) * (frames - i - 1)
-                print(f"\r{i + 1}/{frames} fotogramas · t={t:5.1f}s · faltan ~{eta:4.0f}s", end="", flush=True)
+                print(f"\r{i + 1}/{frames} frames · t={t:5.1f}s · ~{eta:4.0f}s left", end="", flush=True)
         print()
         ffmpeg.stdin.close()
         if ffmpeg.wait() != 0:
-            sys.exit("ffmpeg falló.")
+            sys.exit("ffmpeg failed.")
         try:
             cdp.call("Browser.close")
         except RuntimeError:
             pass
-        print(f"Listo: {opts.out}")
+        print(f"Done: {opts.out}")
     finally:
         if ffmpeg and ffmpeg.poll() is None:
             ffmpeg.kill()

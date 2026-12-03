@@ -9,7 +9,7 @@ impl Explorer {
         };
         self.selected = Some(row.entry.path.clone());
         if row.entry.kind == EntryKind::Directory {
-            // La primera pulsación ya expandió: el segundo down de un doble clic no la cierra.
+            // The first click already expanded it: the second mouse-down of a double-click must not collapse it.
             if !double {
                 self.tree.toggle(&row.entry.path);
                 self.scan_pending(cx);
@@ -60,7 +60,7 @@ impl Explorer {
             }
             return;
         }
-        // El transporte del workspace recibe Espacio aunque el árbol conserve el foco.
+        // The workspace transport receives Space even while the tree keeps focus.
         if matches!(key, " " | "space") {
             return;
         }

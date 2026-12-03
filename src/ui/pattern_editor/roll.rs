@@ -1,4 +1,4 @@
-//! Gestos del roll ligero sobre las notas de la pieza, identificadas en el patrón original.
+//! Lightweight roll gestures on the piece's notes, referenced in the original pattern.
 use super::PatternAction;
 use crate::ui::{
     DawApp,

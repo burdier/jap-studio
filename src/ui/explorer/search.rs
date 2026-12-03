@@ -1,4 +1,4 @@
-//! Índice de nombres por biblioteca. Busca también en carpetas cerradas.
+//! Name index per library. Also searches inside collapsed folders.
 use super::{Explorer, ExplorerEvent};
 use elevate::explorer::{Entry, EntryKind, Row, read_directory};
 use gpui::{
@@ -33,11 +33,11 @@ impl Explorer {
         if self.search.query.is_empty() {
             None
         } else if self.search.task.is_some() {
-            Some("Buscando en bibliotecas…")
+            Some("Searching libraries…")
         } else if self.search.rows.is_empty() {
-            Some("Sin coincidencias")
+            Some("No matches")
         } else if self.search.truncated {
-            Some("Primeras 500 coincidencias")
+            Some("First 500 matches")
         } else {
             None
         }
@@ -47,7 +47,7 @@ impl Explorer {
         if self.search.input.is_some() {
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Buscar archivos…"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search files…"));
         self.search.subscription = Some(cx.subscribe_in(
             &input,
             window,

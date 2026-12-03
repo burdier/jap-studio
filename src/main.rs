@@ -20,7 +20,7 @@ fn main() {
         .is_some_and(|arg| arg == "--collab")
     {
         if let Err(error) = collaboration::run(std::env::args_os().skip(2).collect()) {
-            eprintln!("Colaboración: {error}");
+            eprintln!("Collaboration: {error}");
             std::process::exit(1);
         }
         return;

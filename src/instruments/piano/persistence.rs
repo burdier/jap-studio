@@ -1,4 +1,4 @@
-//! Captura y restauración sin abrir un dispositivo de audio.
+//! State capture and restoration without opening an audio device.
 use super::*;
 use elevate::project::ProjectPiano;
 
@@ -21,18 +21,18 @@ impl Piano {
 
     pub fn restore_project(state: &ProjectPiano) -> Result<Self, String> {
         if state.parameters.len() != piano_params::SPECS.len() {
-            return Err("Versión de parámetros de piano no compatible".into());
+            return Err("Incompatible piano parameter version".into());
         }
         let mut piano = Self::new_with_id(state.id);
         for (spec, value) in piano_params::SPECS.iter().zip(&state.parameters) {
             if !value.is_finite() || *value < spec.min || *value > spec.max {
-                return Err(format!("Parámetro de piano inválido: {}", spec.label));
+                return Err(format!("Invalid piano parameter: {}", spec.label));
             }
             piano.params.set(spec.id, *value);
         }
         if !state.source.is_empty() {
             let path = crate::audio::piano::resolve_soundfont_path(&state.source)
-                .ok_or_else(|| format!("Falta SoundFont: {}", state.source))?;
+                .ok_or_else(|| format!("Missing SoundFont: {}", state.source))?;
             let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
             let mut banks = discover_soundfonts();
             if let Some(idx) = banks.iter().position(|b| {
@@ -62,7 +62,7 @@ impl Piano {
         Ok(piano)
     }
 
-    /// Aplica parámetros y banco/preset sobre una instancia viva para Undo/Redo sin reconstruirla si el banco no cambió.
+    /// Applies parameters and bank/preset onto a live instance for Undo/Redo without rebuilding it if the bank did not change.
     pub fn apply_project_state(&mut self, state: &ProjectPiano) {
         if state.parameters.len() == piano_params::SPECS.len() {
             for (spec, &value) in piano_params::SPECS.iter().zip(&state.parameters) {

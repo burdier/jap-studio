@@ -32,7 +32,7 @@ fn hz_at(x: f32) -> u16 {
     (20. * 1000f32.powf(x.clamp(0., 1.))).round() as u16
 }
 
-// Sucesión de filtros complementarios que alimentan la rama, antes de sus efectos.
+// Sequence of complementary filters feeding the branch, before its effects.
 fn cuts(nodes: &[FxNode], target: FxId, path: &mut Vec<(FxId, u16, bool)>) -> bool {
     for n in nodes {
         if n.id == target {
@@ -148,7 +148,7 @@ impl DawApp {
         let name = if active.is_some() {
             band_name(selected, bands.len())
         } else {
-            "Rango completo".into()
+            "Full range".into()
         };
         let ds = &self.ds;
         let accent = ds.accent;
@@ -174,7 +174,7 @@ impl DawApp {
                             .child(format!("{}  /  Track FX", track.name)),
                     )
                     .child(
-                        super::toggle_badge(&self.ds, "Cerrar", false, self.ds.text).on_mouse_down(
+                        super::toggle_badge(&self.ds, "Close", false, self.ds.text).on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|s, _, _, cx| {
                                 s.fx.tejer = None;
@@ -184,7 +184,7 @@ impl DawApp {
                         ),
                     ),
             )
-            .child(div().text_lg().child("Tejer EQ"));
+            .child(div().text_lg().child("Weave EQ"));
         let mut row = div().flex().flex_wrap().gap_1();
         let mut boundaries = Vec::new();
         let mut curves = Vec::new();
@@ -386,9 +386,9 @@ impl DawApp {
             .when(active.is_some(), |el| {
                 el.child(crate::ui::components::curve_overlay::spectrum_legend(
                     ds,
-                    "Entrada a Tejer EQ",
-                    format!("Salida de {name}").into(),
-                    "Respuesta de la banda",
+                    "Weave EQ input",
+                    format!("{name} output").into(),
+                    "Band response",
                 ))
             })
             .child(row);
@@ -397,12 +397,12 @@ impl DawApp {
                 div()
                     .text_xs()
                     .text_color(rgb(ds.muted))
-                    .child("Arrastra un corte · S para aislar una banda"),
+                    .child("Drag a crossover · S to solo a band"),
             );
         }
         let node = active.map(|b| b.chain);
         let mut controls = div().flex().gap_2().child(
-            super::toggle_badge(&self.ds, "+ Banda", false, ds.cyan).on_mouse_down(
+            super::toggle_badge(&self.ds, "+ Band", false, ds.cyan).on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s, _, _, cx| {
                     s.split_track_band(index, node);

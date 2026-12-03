@@ -1,4 +1,4 @@
-//! Preescucha de una sola muestra. Una selección nueva cancela cualquier carga anterior.
+//! Single-sample audition preview. A new selection cancels any previous load.
 use super::Explorer;
 use crate::audio::{
     AudioFile,
@@ -90,7 +90,7 @@ impl Explorer {
                     stream.rewind();
                     return;
                 }
-                None => return, // La carga en curso ya arrancará desde el inicio.
+                None => return, // The in-progress load will already start from the beginning.
                 Some(_) => {}
             }
         }
@@ -142,7 +142,7 @@ impl Explorer {
         self.preview.profile_loading = true;
         let executor = cx.background_executor().clone();
         self.preview.profile_task = Some(cx.spawn(async move |this, cx| {
-            // Pequeña espera para no decodificar filas intermedias al recorrer con flechas.
+            // Short delay to avoid decoding intermediate rows while navigating with arrow keys.
             executor.timer(Duration::from_millis(65)).await;
             let work_path = path.clone();
             let result = executor
@@ -217,7 +217,7 @@ impl Explorer {
                 if this.selected_file().as_ref() == Some(&path) {
                     match result {
                         Ok(root) => this.set_detected_root(&path, root),
-                        Err(error) => this.status = Some(format!("Nota raíz: {error}")),
+                        Err(error) => this.status = Some(format!("Root note: {error}")),
                     }
                 }
                 this.preview.analysing = None;
@@ -269,7 +269,7 @@ impl Explorer {
         let executor = cx.background_executor().clone();
         self.preview.pending = Some(cx.spawn(async move |this, cx| {
             if automatic {
-                // Deja que las flechas recorran varias filas antes de decodificar.
+                // Let arrow keys traverse multiple rows before decoding.
                 executor.timer(Duration::from_millis(90)).await;
             }
             let source = path.clone();
@@ -301,7 +301,7 @@ impl Explorer {
                         }
                         Err(error) => {
                             this.stop_preview();
-                            this.status = Some(format!("Preescucha: {error}"));
+                            this.status = Some(format!("Preview: {error}"));
                             cx.notify();
                             false
                         }
@@ -311,7 +311,7 @@ impl Explorer {
             if !running {
                 return;
             }
-            // El callback determina el final. Este sondeo solo actualiza el botón.
+            // The callback determines the end. This polling only updates the button.
             loop {
                 executor.timer(Duration::from_millis(40)).await;
                 let active = this

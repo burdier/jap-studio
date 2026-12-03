@@ -1,7 +1,7 @@
--- Limiter lookahead estéreo estilo Ableton Live (Gain, Ceiling, Release, Lookahead).
+-- Ableton Live-style stereo lookahead limiter (Gain, Ceiling, Release, Lookahead).
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.limiter",
-    name = "Hay Limiter", description = "Limiter estéreo estilo Ableton con Gain, Ceiling, Release y Lookahead (1.5 / 3 / 6 ms).",
+    name = "Hay Limiter", description = "Ableton-style stereo limiter with Gain, Ceiling, Release, and Lookahead (1.5 / 3 / 6 ms).",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {

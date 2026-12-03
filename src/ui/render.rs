@@ -1,4 +1,4 @@
-//! Render raíz y ciclo visual. El refresco de GPUI nunca avanza el transporte musical.
+//! Root render and visual loop. GPUI refreshes never advance the musical transport.
 use super::{
     DawApp,
     components::splitter::{SplitDrag, horizontal_splitter},
@@ -127,10 +127,10 @@ impl Render for DawApp {
                     self.midi_capture.start_recording();
                 }
                 self.status_message = format!(
-                    "● Grabando MIDI en {} · pulsa ● o Espacio para finalizar",
+                    "● Recording MIDI on {} · press ● or Space to finish",
                     self.tracks
                         .get(self.cursor_row)
-                        .map_or("pista", |t| t.name.as_ref())
+                        .map_or("track", |t| t.name.as_ref())
                 );
             }
             self.timeline.playhead = Some(current_beat);
@@ -139,11 +139,9 @@ impl Render for DawApp {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
                 if player.failed() {
-                    self.report_audio_output_error(
-                        "La salida de audio falló durante la reproducción".into(),
-                    );
+                    self.report_audio_output_error("Audio output failed during playback".into());
                 } else {
-                    self.status_message = "Fin de la mezcla de audio".into();
+                    self.status_message = "End of audio mix".into();
                 }
                 self.stop_audio();
             }
@@ -163,21 +161,21 @@ impl Render for DawApp {
                 self.timeline.playhead =
                     vst.and_then(|vst| vst.beat(midi_clip.start_beat, self.timeline.tempo.bpm()));
             } else if vst.is_some_and(|vst| vst.clip_finished()) {
-                self.status_message = "Fin del clip MIDI · VST3".into();
+                self.status_message = "End of MIDI clip · VST3".into();
                 self.stop_audio();
             } else if self.sampler.clip_playing() {
                 self.timeline.playhead = self
                     .sampler
                     .beat(midi_clip.start_beat, self.timeline.tempo.bpm());
             } else if self.sampler.clip_finished() {
-                self.status_message = "Fin del clip MIDI · Hay Sampler".into();
+                self.status_message = "End of MIDI clip · Hay Sampler".into();
                 self.stop_audio();
             } else if self.instrument.clip_playing() {
                 self.timeline.playhead = self
                     .instrument
                     .clip_beat(midi_clip.start_beat, self.timeline.tempo.bpm());
             } else if self.instrument.clip_finished() {
-                self.status_message = "Fin del clip MIDI".into();
+                self.status_message = "End of MIDI clip".into();
                 self.stop_audio();
             }
         }
@@ -188,7 +186,7 @@ impl Render for DawApp {
         if self.vst.failed() {
             self.vst.unload();
             self.report_audio_output_error(
-                "El instrumento VST3 o su salida falló; vuelve a cargarlo desde [+]".into(),
+                "VST3 instrument or its output failed; reload it from [+]".into(),
             );
         }
         for vst in self.vst_instances.values_mut() {
@@ -196,7 +194,7 @@ impl Render for DawApp {
                 let name = vst.name.clone();
                 vst.unload();
                 self.report_audio_output_error(format!(
-                    "{name}: salida VST3 fallida; vuelve a cargarlo desde [+]"
+                    "{name}: VST3 output failed; reload it from [+]"
                 ));
                 break;
             }
@@ -204,19 +202,15 @@ impl Render for DawApp {
         self.follow_roll_playhead();
         if self.sampler.failed() {
             self.sampler.stop();
-            self.report_audio_output_error(
-                "La salida del sampler falló; vuelve a cargar el sample".into(),
-            );
+            self.report_audio_output_error("Sampler output failed; reload the sample".into());
         }
         if self.synth.failed() {
             self.synth.stop();
-            self.report_audio_output_error(
-                "La salida de Hay Synth falló; vuelve a tocar para reiniciar".into(),
-            );
+            self.report_audio_output_error("Hay Synth output failed; play again to restart".into());
         }
         if self.instrument.failed() {
             let name = self.instrument.active_name().to_string();
-            self.report_audio_output_error(format!("La salida de {name} falló"));
+            self.report_audio_output_error(format!("{name} output failed"));
             self.stop_instrument();
         }
         let arrangement_visible = self.arrangement_visible();
@@ -659,23 +653,23 @@ impl Render for DawApp {
                         if let Some(extract) = this.timeline.pending_extract() {
                             let label = match extract {
                                 super::timeline::PendingClipExtract::FromGroup(_) => {
-                                    "Suelta para sacar del grupo en una pista nueva"
+                                    "Release to extract from group onto a new track"
                                 }
                                 super::timeline::PendingClipExtract::ToNewTrack => {
-                                    "Suelta para separar el clip a una pista nueva"
+                                    "Release to separate clip onto a new track"
                                 }
                             };
                             this.status_message =
                                 format!("{label} · {}", this.timeline.position_label());
                         } else if this.timeline.slipping() {
                             this.status_message = if this.timeline.slip_has_room() {
-                                "Desplazando contenido · bordes y pista fijos".into()
+                                "Slipping content · edges and track fixed".into()
                             } else {
-                                "Sin contenido oculto: recorta un borde antes de desplazar".into()
+                                "No hidden content: trim an edge before slipping".into()
                             };
                         } else {
                             this.status_message = format!(
-                                "Clip · pista {} · {}",
+                                "Clip · track {} · {}",
                                 track + 1,
                                 this.timeline.position_label()
                             );

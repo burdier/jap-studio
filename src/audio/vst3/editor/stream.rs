@@ -1,4 +1,4 @@
-//! Stream de estado VST3 en memoria, con tamaño consultable y lecturas parciales.
+//! In-memory VST3 state stream with queryable size and partial reads.
 #![allow(non_snake_case)]
 use std::{
     cell::{Cell, RefCell},
@@ -52,7 +52,7 @@ impl IBStreamTrait for Stream {
                 *read = len as i32;
             }
         }
-        // Una lectura corta entrega los bytes disponibles. EOF llega en la siguiente llamada.
+        // A short read delivers the remaining bytes. EOF is reported on the next call.
         if len > 0 || count == 0 {
             kResultOk
         } else {

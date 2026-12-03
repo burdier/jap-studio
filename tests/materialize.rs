@@ -1,4 +1,4 @@
-//! Contratos de consolidación MIDI: sin UI ni dispositivo.
+//! MIDI consolidation contracts: no UI or audio device.
 use elevate::musical::{
     clip::MidiClip,
     materialize::materialize,

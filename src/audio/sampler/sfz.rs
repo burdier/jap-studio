@@ -1,4 +1,4 @@
-//! Traducción del contrato musical a SFZ; el usuario no edita archivos intermedios.
+//! Translation from the musical contract to SFZ; the user never edits intermediate files.
 use super::SampleAsset;
 use elevate::{
     devices::{filter::FilterMode, sampler::*},
@@ -46,10 +46,10 @@ pub(super) fn region(
     } else {
         String::new()
     };
-    // EQ paramétrico de 3 bandas controlado en tiempo real por CC 101..106.
+    // 3-band parametric EQ controlled in real time via CC 101..106.
     let eq_line = " eq1_freq=30 eq1_freq_oncc101=470 eq1_bw=1.5 eq1_gain=-18 eq1_gain_oncc102=36\n eq2_freq=200 eq2_freq_oncc103=5800 eq2_bw=1.2 eq2_gain=-18 eq2_gain_oncc104=36\n eq3_freq=1500 eq3_freq_oncc105=16500 eq3_bw=1.5 eq3_gain=-18 eq3_gain_oncc106=36";
 
-    // sfizz resuelve sample.wav respecto a la ruta virtual de la misma carpeta.
+    // sfizz resolves sample.wav relative to the virtual path in the same directory.
     let name = asset.wave.file_name().unwrap().to_string_lossy();
     let (lo, hi) = velocity;
     let format_region = |offset: usize, region_end: usize, extra: &str| {

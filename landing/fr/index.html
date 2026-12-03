@@ -5,23 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jap Studio v0.9.0 — DAW open source en Rust + GPUI pour Linux et Windows</title>
 <meta name="description" content="Jap Studio v0.9.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux et Windows.">
-<meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, producción musical">
+<meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, music production">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
 <meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
 <!-- i18n:head -->
 <link rel="canonical" href="https://jap.sevenpitch.dev/fr/">
-<link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/">
-<link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/">
+<link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/">
+<link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/">
 <link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/">
 <link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/">
 <link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/">
 <link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/">
 <meta property="og:url" content="https://jap.sevenpitch.dev/fr/">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:locale:alternate" content="es_ES">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
 <meta property="og:locale:alternate" content="pt_BR">
 <meta property="og:locale:alternate" content="ja_JP">
 <!-- /i18n:head -->
@@ -50,7 +50,7 @@
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta name="twitter:image:alt" content="Carnet interactif de Jap Studio v0.9.0 — DAW open source en Rust + GPUI pour Linux et Windows">
 
-<!-- Datos estructurados (Google Rich Results) -->
+<!-- Structured data (Google Rich Results) -->
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -223,7 +223,7 @@
   }
   body::after{content:"";position:fixed;top:0;bottom:0;left:46px;width:2px;background:var(--margin-line);pointer-events:none}
 
-  /* ===== barra superior compacta ===== */
+  /* ===== compact top bar ===== */
   .topbar{
     position:sticky;top:0;z-index:70;
     background:var(--paper-bar);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
@@ -268,7 +268,7 @@
 
   header,main,footer{max-width:1280px;margin:0 auto;padding:0 24px 0 68px}
 
-  /* ===== hero compacto (descargas above-the-fold) ===== */
+  /* ===== compact hero (above-the-fold downloads) ===== */
   header{
     padding-top:18px;padding-bottom:10px;
     display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:16px;align-items:center;
@@ -294,7 +294,7 @@
   .pill{font-family:var(--hand);font-size:.82rem;color:var(--blue);background:var(--surface-soft);border:1px dashed var(--dash);padding:.08rem .52rem;border-radius:999px}
   .hint{font-family:var(--hand);color:var(--blue);margin:.65rem 0 .25rem;font-size:.95rem}
 
-  /* ===== botones estilo cuaderno ===== */
+  /* ===== notebook-style buttons ===== */
   .nav button,.btn{
     font-family:var(--hand);font-size:.94rem;background:none;border:1.5px solid var(--graphite);
     padding:.26rem .78rem;cursor:pointer;color:var(--graphite);
@@ -307,7 +307,7 @@
   .btn-coffee{border-color:#9a5b1a;background:var(--fill-y);color:var(--graphite)}
   .btn-coffee:hover{background:#9a5b1a;color:#fff;transform:rotate(-1deg) scale(1.02)}
 
-  /* ===== boceto interactivo (cabe en una pantalla) ===== */
+  /* ===== interactive sketch (fits on one screen) ===== */
   .sheet{display:grid;grid-template-columns:minmax(0,1fr) 355px;gap:18px;align-items:start;margin-top:4px}
   @media(max-width:1040px){.sheet{grid-template-columns:1fr}}
   .daw-wrap{
@@ -362,7 +362,7 @@
   @keyframes flip{from{opacity:0;transform:rotate(-.8deg) translateY(6px)}to{opacity:1;transform:rotate(.7deg)}}
   .nav{display:flex;gap:8px;margin-top:.65rem;flex-wrap:wrap}
 
-  /* ===== dibujos grandes dentro de la nota ===== */
+  /* ===== large drawings inside the note ===== */
   .big{width:100%;height:auto;max-height:165px;display:block;overflow:visible}
   .big path{fill:none;stroke:var(--graphite);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;
     transition:stroke-dashoffset .85s ease-out}
@@ -376,7 +376,7 @@
   .big text.b{fill:var(--blue)} .big text.r{fill:var(--red)} .big text.s{font-size:12px;fill:var(--muted)} .big text.o{fill:var(--carrot)}
   .note .big{margin:.2rem 0 .45rem;background:var(--surface-canvas);border:1.5px dashed var(--dash);border-radius:6px}
 
-  /* ===== secciones compactas con pestañas ===== */
+  /* ===== compact tabbed sections ===== */
   section{padding:30px 0 6px}
   .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
   h2.sec{font-family:var(--hand);font-weight:400;font-size:clamp(1.4rem,2.6vw,1.95rem);margin:0;line-height:1.15}
@@ -395,7 +395,7 @@
   .tab-panel.active{display:block;animation:fadeIn .22s ease}
   @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
-  /* Tab 1: Novedades + Comparativa compacta */
+  /* Tab 1: What's new + compact comparison */
   .overview-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start}
   @media(max-width:920px){.overview-grid{grid-template-columns:1fr}}
   .compare-compact{background:var(--surface-card);border:1.5px dashed var(--graphite);padding:14px 16px;border-radius:10px}
@@ -418,7 +418,7 @@
   .card h3{font-family:var(--hand);font-weight:400;margin:0 0 .18rem;color:var(--blue);font-size:1.05rem}
   .card p{margin:0;font-size:.88rem;line-height:1.4}
 
-  /* Tab 2: 12 componentes en grilla compacta 4x3 */
+  /* Tab 2: 12 components in compact 4x3 grid */
   .mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
   @media(max-width:1000px){.mini-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(max-width:680px){.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -436,7 +436,7 @@
   .mcard-title{font-family:var(--hand);color:var(--blue);font-size:1rem;line-height:1.15}
   .mcard-sub{font-size:.82rem;color:var(--muted);line-height:1.3}
 
-  /* Tab 3 & Descargas */
+  /* Tab 3 & Downloads */
   .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   @media(max-width:780px){.two-col{grid-template-columns:1fr}}
   .install-box{
@@ -459,7 +459,7 @@
   }
   footer a{color:var(--blue)}
 
-  /* ===== modal de video (bajo demanda) ===== */
+  /* ===== video modal (on demand) ===== */
   body.intro-open{overflow:hidden}
   #introStage{
     position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -519,8 +519,8 @@
     <div class="top-actions">
       <!-- i18n:switch -->
       <div class="lang-switch" role="group" aria-label="Langue">
-        <a href="/" hreflang="es" lang="es" title="Español">ES</a>
-        <a href="/en/" hreflang="en" lang="en" title="English">EN</a>
+        <a href="/" hreflang="en" lang="en" title="English">EN</a>
+        <a href="/es/" hreflang="es" lang="es" title="Español">ES</a>
         <a href="/pt/" hreflang="pt" lang="pt" title="Português">PT</a>
         <a href="/fr/" hreflang="fr" lang="fr" title="Français" aria-current="page">FR</a>
         <a href="/ja/" hreflang="ja" lang="ja" title="日本語">JA</a>
@@ -620,7 +620,7 @@
     <aside class="note" id="note" aria-live="polite"></aside>
   </div>
 
-  <!-- Una sola sección con pestañas para evitar scroll infinito -->
+  <!-- Single tabbed section to avoid endless scrolling -->
   <section id="explorar">
     <div class="sec-head">
       <h2 class="sec">Tout en trois onglets</h2>
@@ -714,7 +714,7 @@ jap-studio.exe --mcp</code></pre>
     </div>
   </section>
 
-  <!-- Descarga directa y compacta -->
+  <!-- Direct, compact download -->
   <span id="probar"></span>
   <section id="descargar">
     <div class="sec-head">
@@ -738,7 +738,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
       <div class="install-box">
         <h3>Windows x64 · Portable (.zip)</h3>
         <p>Décompressez <code>JapStudio-Windows-x64.zip</code> et ouvrez <code>jap-studio.exe</code>. Inclut l'audio <b>WASAPI</b>, l'export WAV natif, le P2P et le MCP via TCP local.</p>
-        <pre><code># Compilar paquete Windows desde Linux (opcional)
+        <pre><code># Build Windows package from Linux (optional)
 bash scripts/build-windows.sh</code></pre>
         <div class="install-actions">
           <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Télécharger Windows x64 (.zip)</a>
@@ -758,10 +758,10 @@ bash scripts/build-windows.sh</code></pre>
 </footer>
 
 <script>
-/* L() marca textos visibles: scripts/i18n-landing.py los traduce en /en/, /pt/, /fr/ y /ja/. */
+/* L() marks visible strings: scripts/i18n-landing.py translates them for /es/, /pt/, /fr/ and /ja/. */
 const L = (s) => s;
 
-/* ---------- utilidades de trazo "a lápiz" ---------- */
+/* ---------- "pencil" stroke utilities ---------- */
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const j = (n) => (rnd() - .5) * n;
@@ -808,7 +808,7 @@ function note(g, x, y, cls = "") {
   P(g, `M${x + 5} ${y} L${x + 5} ${y - 24} Q${x + 14} ${y - 18} ${x + 12} ${y - 10}`, cls);
 }
 
-/* ---------- los 12 componentes ---------- */
+/* ---------- the 12 components ---------- */
 const COMPONENTS = [
   {
     id: "cmd", n: 1, title: "Transport et commandes", sub: "clavier, souris et texte : la même opération",
@@ -897,7 +897,7 @@ const COMPONENTS = [
     id: "arr", n: 4, title: "Arrangement", sub: "pistes, clips, Warp et Audio → MIDI",
     box: [285, 95, 895, 250], tag: "la timeline",
     quip: "Je cours sur la timeline.",
-    html: `<p>Pistes, groupes (<b>Hilos</b>) et bus <b>Send / Return</b> avec clips MIDI et audio dans un vrai mixage multipiste.</p> <ul> <li><b>Warp par clip</b> (<code>Off | Re-Pitch | Beats | Complex</code>), <b>Audio → MIDI polyphonique</b> (Basic Pitch) et <b>Freeze</b> WAV 32 bits.</li> <li>Rangées <b>Z</b> repliables avec crossfades, lecture note/cents sur la forme d'onde et gain en direct (<code>Ctrl+Mayús+arrastrar</code>).</li> </ul>`,
+    html: `<p>Pistes, groupes (<b>Hilos</b>) et bus <b>Send / Return</b> avec clips MIDI et audio dans un vrai mixage multipiste.</p> <ul> <li><b>Warp par clip</b> (<code>Off | Re-Pitch | Beats | Complex</code>), <b>Audio → MIDI polyphonique</b> (Basic Pitch) et <b>Freeze</b> WAV 32 bits.</li> <li>Rangées <b>Z</b> repliables avec crossfades, lecture note/cents sur la forme d'onde et gain en direct (<code>Ctrl+Shift+drag</code>).</li> </ul>`,
     draw(g, w, h) {
       path(g, roughRect(8, 8, w - 16, h - 16), "shape");
       for (let i = 0; i < 4; i++) {
@@ -1165,7 +1165,7 @@ const COMPONENTS = [
       path(g, roughRect(18, 46, 168, 128, 1.5), "shape");
       text(g, 26, 66, "808.wav · C1", "txt small");
       text(g, 26, 84, "doux · sombre", "txt small");
-      [["Sub", 96], ["Grv", 34], ["Med", 14], ["Agd", 8]].forEach(([lbl, v], i) => {
+      [["Sub", 96], ["Low", 34], ["Mid", 14], ["High", 8]].forEach(([lbl, v], i) => {
         const y = 98 + i * 17;
         text(g, 26, y + 8, lbl, "txt small");
         path(g, roughRect(58, y, 114 * (v / 100), 9, 1), "shape fill");
@@ -1186,7 +1186,7 @@ const COMPONENTS = [
       P(g, arrow(162, 98, 214, 98), "r"); P(g, arrow(214, 118, 162, 118), "b"); T(g, 168, 86, "22 outils", "r");
       P(g, roughRect(226, 28, 176, 192, 2), ""); P(g, roughRect(226, 28, 176, 192, 2), "f fy");
       T(g, 238, 52, "kick_03.wav", ""); T(g, 238, 72, "punchy · 2ms · C1", "r");
-      [["Sub", 82], ["Grv", 58], ["Med", 24], ["Agd", 14]].forEach(([lbl, pct], i) => {
+      [["Sub", 82], ["Low", 58], ["Mid", 24], ["High", 14]].forEach(([lbl, pct], i) => {
         const y = 92 + i * 26;
         T(g, 238, y + 12, lbl, "s");
         P(g, roughRect(274, y, 112, 12, 1), "l");
@@ -1197,7 +1197,7 @@ const COMPONENTS = [
   }
 ];
 
-/* ---------- boceto interactivo ---------- */
+/* ---------- interactive sketch ---------- */
 const scene = document.getElementById("scene");
 const nodes = {};
 COMPONENTS.forEach(c => {
@@ -1224,7 +1224,7 @@ scribble(640, 372, "clavier ou souris : peu importe", 1);
 scribble(400, 678, "↓ v0.9.0 : MPE polyphonique, 5 langues, MPC 4×4 et IA", -1);
 el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", fill: "none", stroke: "var(--red)", "stroke-width": 2, "stroke-linejoin": "round", class: "pulse" }, doodles);
 
-/* ---------- carrot guía ---------- */
+/* ---------- guide carrot ---------- */
 const carrotG = document.getElementById("carrotG");
 const bubble = document.getElementById("bubble");
 const thread = document.getElementById("thread");
@@ -1263,7 +1263,7 @@ function popNotes(cx, cy) {
   });
 }
 
-/* ---------- navegación del boceto ---------- */
+/* ---------- sketch navigation ---------- */
 const note$ = document.getElementById("note");
 const visited = [];
 let current = null;
@@ -1307,7 +1307,7 @@ function select(id) {
   const [cx, cy] = center(c); popNotes(cx, cy);
 }
 
-// Arranca directamente mostrando el componente destacado de v0.9.0 (Hay Synth MPE) o introducción rápida
+// Start directly by showing the v0.9.0 highlight (Hay Synth MPE) or a quick intro
 note$.innerHTML = L(`
   <h2>Choisissez un module</h2> <p class="sub">tout vit sur cette page</p> <p>Chaque cadre du dessin est une vraie partie du DAW. Cliquez sur n'importe lequel pour voir son croquis animé et ses détails.</p> <p>Utilisez <b>Tab</b>, <b>Entrée</b> ou les flèches <b>← / →</b> pour parcourir les 12 modules sans faire défiler.</p> <div class="nav"> <button type="button" id="start">commencer par le 1 →</button> <button type="button" id="startMpe">voir Hay Synth MPE</button> </div>`);
 document.getElementById("start").addEventListener("click", () => select(COMPONENTS[0].id));
@@ -1322,7 +1322,7 @@ document.addEventListener("keydown", e => {
   }
 });
 
-/* ---------- pestañas compactas + mini-grilla de 12 módulos ---------- */
+/* ---------- compact tabs + 12-module mini-grid ---------- */
 const tabBtns = document.querySelectorAll(".tab-btn");
 const tabPanels = document.querySelectorAll(".tab-panel");
 tabBtns.forEach(btn => {
@@ -1346,7 +1346,7 @@ COMPONENTS.forEach(c => {
   miniGrid.appendChild(b);
 });
 
-/* ---------- botones copiar comandos ---------- */
+/* ---------- copy command buttons ---------- */
 document.querySelectorAll(".copy-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     const text = btn.dataset.copy;
@@ -1357,12 +1357,12 @@ document.querySelectorAll(".copy-btn").forEach(btn => {
   });
 });
 
-/* ---------- idioma: recuerda la elección para que / no redirija ---------- */
+/* ---------- language: remember choice so / does not redirect ---------- */
 document.querySelectorAll(".lang-switch a").forEach(a => a.addEventListener("click", () => {
   document.cookie = `jap_lang=${a.hreflang}; path=/; max-age=31536000; SameSite=Lax`;
 }));
 
-/* ---------- tema claro / oscuro ---------- */
+/* ---------- light / dark theme ---------- */
 const themeToggle = document.getElementById("themeToggle");
 const themeLabel = themeToggle.querySelector(".theme-label");
 const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
@@ -1385,7 +1385,7 @@ themeMedia.addEventListener("change", e => {
   catch (err) { applyTheme(e.matches ? "dark" : "light"); }
 });
 
-/* ---------- modal de video bajo demanda ---------- */
+/* ---------- on-demand video modal ---------- */
 const introStage = document.getElementById("introStage");
 const introVideo = document.getElementById("introVideo");
 const introUnmute = document.getElementById("introUnmute");

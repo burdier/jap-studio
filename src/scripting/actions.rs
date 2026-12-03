@@ -1,4 +1,4 @@
-//! Herramientas MIDI integradas: la misma implementación para comandos y controles.
+//! Built-in MIDI tools: the same implementation for commands and controls.
 use crate::{
     actions::{ActionParameter, ActionSpec, Argument, ParameterKind},
     musical::grid::NoteGrid,
@@ -85,11 +85,11 @@ impl MidiTool {
         match (self, args) {
             (_, []) => Ok(current),
             (Self::Quantize | Self::Subdivide, [value]) => {
-                current.grid = NoteGrid::new(value.parse().map_err(|_| "Denominador inválido")?)?;
+                current.grid = NoteGrid::new(value.parse().map_err(|_| "Invalid denominator")?)?;
                 Ok(current)
             }
             (Self::Quantize, [grid, strength]) => {
-                current.grid = NoteGrid::new(grid.parse().map_err(|_| "Denominador inválido")?)?;
+                current.grid = NoteGrid::new(grid.parse().map_err(|_| "Invalid denominator")?)?;
                 current.strength = strength.parse().map_err(|_| "Strength: 0–100")?;
                 if current.strength > 100 {
                     return Err("Strength: 0–100".into());
@@ -97,30 +97,30 @@ impl MidiTool {
                 Ok(current)
             }
             (Self::Humanize | Self::Probability, [value]) => {
-                current.amount = value.parse().map_err(|_| "Intensidad: 0–100")?;
+                current.amount = value.parse().map_err(|_| "Amount: 0–100")?;
                 if current.amount > 100 {
-                    return Err("Intensidad: 0–100".into());
+                    return Err("Amount: 0–100".into());
                 }
                 Ok(current)
             }
             (Self::Gate | Self::Swing, [value]) => {
-                current.amount = value.parse().map_err(|_| "Intensidad: 0–100")?;
+                current.amount = value.parse().map_err(|_| "Amount: 0–100")?;
                 if current.amount > 100 {
-                    return Err("Intensidad: 0–100".into());
+                    return Err("Amount: 0–100".into());
                 }
                 Ok(current)
             }
             (Self::Random, [value]) => {
-                current.amount = value.parse().map_err(|_| "Intensidad: 0–100")?;
+                current.amount = value.parse().map_err(|_| "Amount: 0–100")?;
                 if current.amount > 100 {
-                    return Err("Intensidad: 0–100".into());
+                    return Err("Amount: 0–100".into());
                 }
                 Ok(current)
             }
             (Self::Pan, [value]) => {
-                current.pan = value.parse().map_err(|_| "Pan: -64 (L) a +63 (R)")?;
+                current.pan = value.parse().map_err(|_| "Pan: -64 (L) to +63 (R)")?;
                 if !(-64..=63).contains(&current.pan) {
-                    return Err("Pan: -64 (L) a +63 (R)".into());
+                    return Err("Pan: -64 (L) to +63 (R)".into());
                 }
                 Ok(current)
             }
@@ -138,17 +138,17 @@ impl MidiTool {
                 }
                 Ok(current)
             }
-            _ => Err("Argumentos MIDI inválidos".into()),
+            _ => Err("Invalid MIDI arguments".into()),
         }
     }
 }
 
 const GRID: ActionParameter = ActionParameter {
     key: "grid",
-    label: "Rejilla 1/",
-    hint: "1, 2, 4, 8, 16, 32, 64 o 128",
+    label: "Grid 1/",
+    hint: "1, 2, 4, 8, 16, 32, 64, or 128",
     kind: ParameterKind::Number {
-        unit: "denominador",
+        unit: "denominator",
         min: 1.0,
         min_exclusive: false,
         max: 128.0,
@@ -162,13 +162,13 @@ const GRID: ActionParameter = ActionParameter {
 
 pub static QUANTIZE: ActionSpec = ActionSpec {
     command: "midi.quantize",
-    description: "Cuantizar la selección o todas las notas mediante Lua",
+    description: "Quantize the selection or all notes via Lua",
     parameters: &[
         GRID,
         ActionParameter {
             key: "strength",
             label: "Strength",
-            hint: "100% ajusta completamente a la rejilla",
+            hint: "100% snaps completely to the grid",
             kind: ParameterKind::Number {
                 unit: "%",
                 min: 0.0,
@@ -185,16 +185,16 @@ pub static QUANTIZE: ActionSpec = ActionSpec {
 };
 pub static SUBDIVIDE: ActionSpec = ActionSpec {
     command: "midi.subdivide",
-    description: "Dividir las notas seleccionadas en los límites de la rejilla",
+    description: "Split selected notes at grid boundaries",
     parameters: &[GRID],
 };
 pub static HUMANIZE: ActionSpec = ActionSpec {
     command: "midi.humanize",
-    description: "Humanizar tiempo y velocity mediante Lua",
+    description: "Humanize timing and velocity via Lua",
     parameters: &[ActionParameter {
         key: "amount",
-        label: "Intensidad",
-        hint: "Variación de tiempo y velocity, reproducible por ID",
+        label: "Intensity",
+        hint: "Timing and velocity variation, deterministic by ID",
         kind: ParameterKind::Number {
             unit: "%",
             min: 0.0,
@@ -211,8 +211,8 @@ pub static HUMANIZE: ActionSpec = ActionSpec {
 
 const AMOUNT: ActionParameter = ActionParameter {
     key: "amount",
-    label: "Cantidad",
-    hint: "De 0 a 100%",
+    label: "Amount",
+    hint: "0 to 100%",
     kind: ParameterKind::Number {
         unit: "%",
         min: 0.0,
@@ -227,31 +227,31 @@ const AMOUNT: ActionParameter = ActionParameter {
 };
 pub static GATE: ActionSpec = ActionSpec {
     command: "midi.gate",
-    description: "Ajustar la duración de las notas seleccionadas con Lua.",
+    description: "Adjust the duration of selected notes via Lua.",
     parameters: &[AMOUNT],
 };
 pub static SWING: ActionSpec = ActionSpec {
     command: "midi.swing",
-    description: "Aplicar swing a las notas fuera de pulso con Lua.",
+    description: "Apply swing to off-beat notes via Lua.",
     parameters: &[AMOUNT],
 };
 pub static CLAMP_SCALE: ActionSpec = ActionSpec {
     command: "midi.scale.clamp",
-    description: "Ajustar las notas seleccionadas a la escala y tónica activas.",
+    description: "Clamp selected notes to the active scale and root.",
     parameters: &[],
 };
 pub static RANDOM: ActionSpec = ActionSpec {
     command: "midi.random",
-    description: "Aleatorizar tiempo y velocity de la selección mediante Lua.",
+    description: "Randomize timing and velocity of the selection via Lua.",
     parameters: &[AMOUNT],
 };
 pub static VELOCITY: ActionSpec = ActionSpec {
     command: "midi.velocity",
-    description: "Fijar velocity de la selección mediante Lua.",
+    description: "Set velocity of the selection via Lua.",
     parameters: &[ActionParameter {
         key: "value",
         label: "Velocity",
-        hint: "De 1 a 127",
+        hint: "1 to 127",
         kind: ParameterKind::Number {
             unit: "velocity",
             min: 1.0,
@@ -268,11 +268,11 @@ pub static VELOCITY: ActionSpec = ActionSpec {
 
 pub static RELEASE_VELOCITY: ActionSpec = ActionSpec {
     command: "midi.release_velocity",
-    description: "Velocidad de NoteOff de las notas seleccionadas (todas si no hay selección). La respuesta audible depende del instrumento.",
+    description: "NoteOff velocity of selected notes (all notes if none selected). Audible response depends on the instrument.",
     parameters: &[ActionParameter {
         key: "value",
         label: "Release velocity",
-        hint: "0–127; sfizz recibe este valor al soltar la nota",
+        hint: "0–127; sfizz receives this value on note release",
         kind: ParameterKind::Number {
             unit: "velocity",
             min: 0.0,
@@ -288,10 +288,10 @@ pub static RELEASE_VELOCITY: ActionSpec = ActionSpec {
 };
 pub static PROBABILITY: ActionSpec = ActionSpec {
     command: "midi.probability",
-    description: "Probabilidad por nota y vuelta: 0% nunca dispara, 100% siempre.",
+    description: "Per-note, per-loop probability: 0% never triggers, 100% always triggers.",
     parameters: &[ActionParameter {
         key: "amount",
-        label: "Probabilidad",
+        label: "Probability",
         default: "100",
         ..AMOUNT
     }],
@@ -299,11 +299,11 @@ pub static PROBABILITY: ActionSpec = ActionSpec {
 
 pub static PAN: ActionSpec = ActionSpec {
     command: "midi.pan",
-    description: "Panorama individual de las notas. Audio por voz en FluidSynth; sfizz y RustySynth conservan el dato sin aplicarlo.",
+    description: "Per-note panning. Per-voice audio in FluidSynth; sfizz and RustySynth preserve the value without applying it.",
     parameters: &[ActionParameter {
         key: "pan",
-        label: "Pan por nota",
-        hint: "-64 izquierda, 0 centro, +63 derecha; requiere FluidSynth para escucharlo",
+        label: "Per-note pan",
+        hint: "-64 left, 0 center, +63 right; requires FluidSynth to hear",
         kind: ParameterKind::Number {
             unit: "pan",
             min: -64.0,

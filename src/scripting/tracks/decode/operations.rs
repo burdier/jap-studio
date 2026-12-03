@@ -1,4 +1,4 @@
-//! Operaciones Lua permitidas; el ejecutor musical vuelve a validar el lote completo.
+//! Allowed Lua operations; the musical executor re-validates the full batch.
 use super::{
     boolean, fx_id, integer, keys, number, optional_reference, optional_string, raw, reference,
     reference_value, string,
@@ -14,19 +14,19 @@ pub(in crate::scripting::tracks) fn operations(
     rows: &Table,
 ) -> Result<Vec<TrackBatchEdit>, String> {
     if rows.metatable().is_some() {
-        return Err("El lote no admite metatabla".into());
+        return Err("Batch does not allow a metatable".into());
     }
     let count = crate::scripting::arrays::length(rows, 128)?;
     if count == 0 {
-        return Err("El lote no contiene operaciones".into());
+        return Err("Batch contains no operations".into());
     }
     (1..=count)
         .map(|index| {
             let row: Table = rows
                 .raw_get(index)
-                .map_err(|e| format!("Operación {index}: {e}"))?;
-            let op = string(&row, "op").map_err(|e| format!("Operación {index}: {e}"))?;
-            decode(&row, &op).map_err(|e| format!("Operación {index} ({op}): {e}"))
+                .map_err(|e| format!("Operation {index}: {e}"))?;
+            let op = string(&row, "op").map_err(|e| format!("Operation {index}: {e}"))?;
+            decode(&row, &op).map_err(|e| format!("Operation {index} ({op}): {e}"))
         })
         .collect()
 }
@@ -46,7 +46,7 @@ fn decode(row: &Table, op: &str) -> Result<TrackBatchEdit, String> {
             keys(row, &["op", "handle", "name", "members"])?;
             let members: Table = row.raw_get("members").map_err(|e| e.to_string())?;
             if members.metatable().is_some() {
-                return Err("members no admite metatabla".into());
+                return Err("members does not allow a metatable".into());
             }
             let count = crate::scripting::arrays::length(&members, 64)?;
             let members = (1..=count)
@@ -64,7 +64,7 @@ fn decode(row: &Table, op: &str) -> Result<TrackBatchEdit, String> {
                 "layer" => Some(HiloMode::Layer),
                 "round_robin" => Some(HiloMode::RoundRobin),
                 "off" => None,
-                _ => return Err("mode debe ser layer, round_robin u off".into()),
+                _ => return Err("mode must be layer, round_robin, or off".into()),
             };
             TrackBatchEdit::Hilo {
                 track: reference(row, "track")?,
@@ -132,9 +132,9 @@ fn decode(row: &Table, op: &str) -> Result<TrackBatchEdit, String> {
         "fx.insert_serial" | "fx.insert_parallel" => {
             keys(row, &["op", "track", "name", "inside", "before", "after"])?;
             let (default, kind) = if op == "fx.insert_serial" {
-                ("Serie", FxKind::SerialChain { children: vec![] })
+                ("Serial", FxKind::SerialChain { children: vec![] })
             } else {
-                ("Paralelo", FxKind::ParallelChain { branches: vec![] })
+                ("Parallel", FxKind::ParallelChain { branches: vec![] })
             };
             let node = FxNode::new(optional_string(row, "name", default)?, kind);
             TrackBatchEdit::Fx {
@@ -165,7 +165,7 @@ fn decode(row: &Table, op: &str) -> Result<TrackBatchEdit, String> {
         "fx.parameter" => {
             keys(row, &["op", "track", "fx", "parameter", "value"])?;
             let parameter = u32::try_from(integer(row, "parameter")?)
-                .map_err(|_| "Parámetro FX fuera de rango")?;
+                .map_err(|_| "FX parameter out of range")?;
             TrackBatchEdit::Fx {
                 track: reference(row, "track")?,
                 edit: FxEdit::Parameter(fx_id(row, "fx")?, parameter, number(row, "value")?),
@@ -178,7 +178,7 @@ fn decode(row: &Table, op: &str) -> Result<TrackBatchEdit, String> {
                 edit: FxEdit::Move(fx_id(row, "fx")?, super::placement(row)?),
             }
         }
-        _ => return Err("Operación de pista desconocida".into()),
+        _ => return Err("Unknown track operation".into()),
     };
     Ok(edit)
 }

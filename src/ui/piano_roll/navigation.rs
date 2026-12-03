@@ -1,4 +1,4 @@
-//! Vista musical del piano roll: escala horizontal y desplazamiento de tiempo/registro.
+//! Musical piano roll viewport: horizontal scale and time/pitch offset.
 use super::geometry::{FIRST_PITCH, Grid, LAST_PITCH};
 use crate::ui::{
     DawApp,
@@ -26,8 +26,8 @@ impl Default for RollViewport {
 }
 
 impl RollViewport {
-    /// Encuadre cómodo por defecto: muestra ~4 compases (4 acordes) a lo ancho y ~1.8 octavas
-    /// centradas en el registro del clip para evitar tener que hacer zoom al abrir.
+    /// Comfortable default framing: shows ~4 bars (4 chords) wide and ~1.8 octaves
+    /// centered on the clip's register to avoid having to zoom upon opening.
     pub fn for_clip(
         clip_beats: f64,
         bar_beats: f64,
@@ -51,7 +51,7 @@ impl RollViewport {
             let top = center + desired_rows * 0.5;
             (vzoom, top)
         } else {
-            // Registro cómodo para acordes (C3..E5 aprox., ~22 filas legibles)
+            // Comfortable chord register (~C3..E5, ~22 readable rows)
             let desired_rows = 22.0_f32;
             ((total_rows / desired_rows).clamp(1.0, 4.0), 76.0)
         };
@@ -65,8 +65,8 @@ impl RollViewport {
         viewport
     }
 
-    /// Super controla la altura; Ctrl controla el ancho. El resto conserva la
-    /// navegación común, incluidos Ctrl+rueda y el desplazamiento con dos dedos.
+    /// Super controls height; Ctrl controls width. Everything else preserves
+    /// standard navigation, including Ctrl+wheel and two-finger panning.
     pub fn scroll(&mut self, grid: Grid, beats: f64, event: &ScrollEvent) {
         if event.modifiers.platform {
             self.zoom_vertical_at(grid, event.position, axis_zoom_factor(event, -1.0));
@@ -91,7 +91,7 @@ impl RollViewport {
             .clamp((self.visible_rows() - 1.0).clamp(0.0, 127.0), 127.0)
     }
 
-    /// Escala solo el registro visible, conservando la altura musical bajo el puntero.
+    /// Scales only the visible pitch range, keeping the musical pitch under the pointer.
     pub fn zoom_vertical_at(&mut self, grid: Grid, position: Point<Pixels>, factor: f64) {
         let height = f32::from(grid.notes.size.height);
         if !factor.is_finite() || factor <= 0.0 || height <= 0.0 {
@@ -115,8 +115,8 @@ impl RollViewport {
         }
         let x = f64::from(f32::from(position.x - grid.notes.left()))
             .clamp(0.0, f64::from(f32::from(grid.notes.size.width)));
-        // Varios eventos pueden llegar antes del siguiente frame: usar el estado
-        // actual, no el desplazamiento/escala del último canvas pintado.
+        // Multiple events can arrive before the next frame: use current state,
+        // not the offset/scale of the last painted canvas.
         let current_scale = f64::from(f32::from(grid.notes.size.width)) / beats * self.zoom;
         let anchor = self.first_beat + x / current_scale;
         let zoom = (self.zoom * factor).clamp(1.0, 64.0);
@@ -140,7 +140,7 @@ impl RollViewport {
 }
 
 impl DawApp {
-    /// Sigue la posición leída del motor; nunca programa notas ni avanza el reloj.
+    /// Follows the engine's reported position; never schedules notes or advances the clock.
     pub(in crate::ui) fn follow_roll_playhead(&mut self) {
         if !self.piano_roll.open || !self.piano_roll.follow || self.piano_roll.drag.is_some() {
             return;

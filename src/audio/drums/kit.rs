@@ -1,4 +1,4 @@
-//! Voces por pieza, mezcla y pico del bus de percusión.
+//! Per-piece voices, mix, and peak metering for the drum bus.
 use super::{controls::DrumBlock, sampler::DrumSampler, voice::DrumKit as BuiltinDrums};
 use crate::audio::{sampler::SampleAsset, stereo_pan::StereoPan};
 use elevate::{
@@ -67,7 +67,7 @@ impl Piece {
             Sound::Samples(DrumSampler::prepare(layers, piece.sampler.clone(), rate)?)
         };
         let mut volume = Volume::new(spec);
-        // Precalienta el suavizador de ganancia fuera de RT para no atenuar el golpe en el frame 0.
+        // Pre-warm the gain smoother outside RT so the first hit at frame 0 is not attenuated.
         let mut warmup = [[0.0; 2]; BLOCK];
         for _ in 0..4 {
             volume.process(&mut warmup);
@@ -120,7 +120,7 @@ impl PreparedKit {
                 .iter()
                 .any(|piece| piece.layers.len() > MAX_LAYERS)
         {
-            return Err("El kit admite hasta 64 piezas y 128 capas por pieza".into());
+            return Err("Drum kit supports up to 64 pieces and 128 layers per piece".into());
         }
         let spec = ProcessSpec::new(rate as f64).map_err(|error| error.to_string())?;
         let mut assets = HashMap::new();
@@ -238,7 +238,7 @@ impl PreparedKit {
     ) {
         let count = output.len();
         let mut bus = [[0.0; 2]; BLOCK];
-        // La envolvente del fader y el paneo del bus se calculan una vez para todas las piezas.
+        // The bus fader envelope and pan are computed once for all pieces.
         let mut master_gain = [[1.0; 2]; BLOCK];
         if taps.is_some() {
             apply_mix(

@@ -1,4 +1,4 @@
-//! Preparación costosa en worker; el stream se abre solo cuando se solicita audio.
+//! Expensive preparation on a worker thread; the stream opens only when audio is requested.
 use super::{PianoPlayer, PianoSettings, PresetEntry, SynthBackend, soundfont};
 use crate::audio::output::choose_output_config;
 use elevate::devices::utility_slot::UtilitySlot;

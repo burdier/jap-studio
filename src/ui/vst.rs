@@ -1,4 +1,4 @@
-//! Inserción y control del instrumento externo; usa catálogo, pista y MIDI comunes.
+//! External instrument insertion and control; shares catalog, track, and MIDI routing.
 mod commands;
 pub(in crate::ui) mod effects;
 mod script;
@@ -126,12 +126,12 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.vst_task.is_some() {
-            self.status_message = "Espera a que termine de cargar el VST3".into();
+            self.status_message = "Wait for the VST3 to finish loading".into();
             return;
         }
         if let Some(track) = target.and_then(|id| self.tracks.iter().find(|track| track.id == id)) {
             if track.kind == elevate::musical::track::TrackKind::Group || !track.accepts_clips() {
-                self.status_message = "Selecciona una pista MIDI para el instrumento".into();
+                self.status_message = "Select a MIDI track for the instrument".into();
                 return;
             }
         }
@@ -146,11 +146,11 @@ impl DawApp {
             .components()
             .any(|part| part.as_os_str() == "yabridge")
         {
-            "mediante yabridge"
+            "via yabridge"
         } else {
-            "nativo"
+            "native"
         };
-        self.status_message = format!("Cargando instrumento VST3 {format}…");
+        self.status_message = format!("Loading VST3 instrument ({format})…");
         let work =
             cx.background_spawn(async move { VstInstrument::prepare(&path, &config, class) });
         self.vst_task = Some(cx.spawn(async move |this, cx| {
@@ -158,21 +158,19 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.vst_task = None;
                 if this.settings.audio.saved != expected {
-                    this.status_message =
-                        "La salida cambió durante la carga; vuelve a añadir el VST3".into();
+                    this.status_message = "Output changed while loading; add the VST3 again".into();
                     cx.notify();
                     return;
                 }
                 let index =
                     target.and_then(|id| this.tracks.iter().position(|track| track.id == id));
                 if target.is_some() && index.is_none() {
-                    this.status_message = "Pista retirada durante la carga VST3".into();
+                    this.status_message = "Track removed during VST3 load".into();
                     cx.notify();
                     return;
                 }
                 if index.map(|i| this.tracks[i].instrument) != previous_instrument {
-                    this.status_message =
-                        "El instrumento de destino cambió; carga VST3 descartada".into();
+                    this.status_message = "Target instrument changed; VST3 load discarded".into();
                     cx.notify();
                     return;
                 }
@@ -224,11 +222,11 @@ impl DawApp {
                                 this.open_track_instrument(this.tracks[index].id);
                                 this.sync_midi_focus();
                                 this.status_message = format!(
-                                    "{} cargado · M: teclado MIDI · Espacio: Play/Stop",
+                                    "{} loaded · M: MIDI keyboard · Space: Play/Stop",
                                     this.vst.name
                                 );
                             }
-                            Err(error) => this.status_message = format!("Salida VST3: {error}"),
+                            Err(error) => this.status_message = format!("VST3 output: {error}"),
                         }
                     }
                     Err(error) => this.status_message = format!("VST3: {error}"),
@@ -259,13 +257,13 @@ impl DawApp {
                 MidiMessage::NoteOn { note, velocity } if velocity > 0 => {
                     self.audio_feedback.insert_silent_note(id, note);
                     self.status_message =
-                        "VST3 sin cargar; selecciónalo desde [+] · MIDI capturado".into();
+                        "VST3 not loaded; select it from [+] · MIDI captured".into();
                 }
                 MidiMessage::NoteOff { note } | MidiMessage::NoteOn { note, velocity: 0 } => {
                     self.audio_feedback.take_silent_note(id, note);
                 }
                 _ => {
-                    self.status_message = "VST3 sin cargar; selecciónalo desde [+]".into();
+                    self.status_message = "VST3 not loaded; select it from [+]".into();
                 }
             }
             self.record_instrument_midi(id, message);
@@ -332,6 +330,6 @@ impl DawApp {
         }
         self.fx.editor_track = None;
         self.sync_midi_focus();
-        self.status_message = "Instrumento VST3 retirado".into();
+        self.status_message = "VST3 instrument removed".into();
     }
 }

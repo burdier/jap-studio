@@ -1,5 +1,5 @@
-//! Catálogo de iconos SVG (`assets/icons/toolbar/` y `~/.local/share/hay-daw/icons/`)
-//! y vinculación estilo REAPER (Icono → Acción) en áreas libres del Transporte y Piano Roll.
+//! SVG icon catalog (`assets/icons/toolbar/` and `~/.local/share/hay-daw/icons/`)
+//! and REAPER-style (Icon → Action) binding in Transport and Piano Roll toolbars.
 use crate::ui::DesignSystem;
 use gpui::{Div, Svg, div, prelude::*, px, rgb, svg};
 use std::{fs, path::PathBuf};
@@ -26,7 +26,7 @@ pub(in crate::ui) struct ToolbarIcon {
 pub(in crate::ui) struct BoundToolButton {
     pub icon_id: String,
     pub action: ToolbarAction,
-    /// Comando libre introducido por la persona en el selector.
+    /// Free-form command entered by the user in the picker.
     pub custom_command: Option<String>,
 }
 
@@ -122,9 +122,9 @@ impl ToolbarBindings {
             .unwrap_or(&self.icons[0])
     }
 
-    /// Vincula el icono seleccionado a la acción seleccionada.
-    /// Si la acción es de tipo Piano Roll se agrega al área libre del Piano Roll;
-    /// si es global/transporte se agrega al área libre del Transporte.
+    /// Binds the selected icon to the selected action.
+    /// Piano Roll actions are added to the Piano Roll toolbar;
+    /// global/transport actions are added to the Transport toolbar.
     pub fn bind_selected(&mut self) -> (ToolbarScope, String, &'static str) {
         let icon_id = self
             .icons
@@ -135,7 +135,7 @@ impl ToolbarBindings {
             .icons
             .get(self.selected_icon)
             .map(|i| i.label.clone())
-            .unwrap_or_else(|| "Gato".into());
+            .unwrap_or_else(|| "Cat".into());
         let action = self.selected_action;
         let scope = action.scope();
         let list = match scope {
@@ -196,7 +196,7 @@ impl ToolbarBindings {
         }
     }
 
-    /// Escanea `assets/icons/toolbar/` y `~/.local/share/hay-daw/icons/` para cargar `.svg` de usuario.
+    /// Scans `assets/icons/toolbar/` and `~/.local/share/hay-daw/icons/` to load user `.svg` icons.
     pub fn reload_custom_icons(&mut self) -> usize {
         self.icons = builtin_icons();
         let mut dirs = vec![PathBuf::from("assets/icons/toolbar")];
@@ -251,49 +251,49 @@ fn builtin_icons() -> Vec<ToolbarIcon> {
     vec![
         ToolbarIcon {
             id: "cat-sleeping".into(),
-            label: "Gato Durmiendo <3".into(),
+            label: "Sleeping Cat <3".into(),
             svg_bytes: ICON_CAT_SLEEPING,
         },
         ToolbarIcon {
             id: "metronome".into(),
-            label: "Metrónomo".into(),
+            label: "Metronome".into(),
             svg_bytes: ICON_METRONOME,
         },
         ToolbarIcon {
             id: "scissors".into(),
-            label: "Tijeras / Split".into(),
+            label: "Scissors / Split".into(),
             svg_bytes: ICON_SCISSORS,
         },
         ToolbarIcon {
             id: "magnet".into(),
-            label: "Imán / Snap".into(),
+            label: "Magnet / Snap".into(),
             svg_bytes: ICON_MAGNET,
         },
         ToolbarIcon {
             id: "wave".into(),
-            label: "Onda / Audio".into(),
+            label: "Wave / Audio".into(),
             svg_bytes: ICON_WAVE,
         },
         ToolbarIcon {
             id: "piano".into(),
-            label: "Teclas MIDI".into(),
+            label: "MIDI Keys".into(),
             svg_bytes: ICON_PIANO,
         },
         ToolbarIcon {
             id: "bolt".into(),
-            label: "Rayo / Acción".into(),
+            label: "Bolt / Action".into(),
             svg_bytes: ICON_BOLT,
         },
         ToolbarIcon {
             id: "heart".into(),
-            label: "Favorito".into(),
+            label: "Favorite".into(),
             svg_bytes: ICON_HEART,
         },
     ]
 }
 
-/// Convierte atributos simbólicos GTK (`url("#gpa:foreground") rgb(0,0,0)` o `currentColor`)
-/// a `#000000` para que GPUI los coloree con `.text_color(...)`.
+/// Converts GTK symbolic attributes (`url("#gpa:foreground") rgb(0,0,0)` or `currentColor`)
+/// to `#000000` so GPUI can tint them with `.text_color(...)`.
 fn normalize_symbolic_svg(raw: &str) -> String {
     raw.replace("url(&quot;#gpa:foreground&quot;) rgb(0,0,0)", "#000000")
         .replace("url(\"#gpa:foreground\") rgb(0,0,0)", "#000000")

@@ -1,4 +1,4 @@
-//! Instancias de Hay Piano por InstrumentId; la vista edita la instancia activa.
+//! Hay Piano instances keyed by InstrumentId; the view edits the active instance.
 use super::DawApp;
 use crate::instruments::Piano;
 use elevate::musical::model::InstrumentId;
@@ -28,7 +28,7 @@ impl DawApp {
         } else {
             self.piano_instances
                 .get(&id)
-                .ok_or("Piano sin instancia")?
+                .ok_or("Piano has no instance")?
                 .export_snapshot()
         }
     }
@@ -66,6 +66,6 @@ impl DawApp {
         self.cursor_row = track;
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
-        self.status_message = format!("Hay Piano asignado a {}", self.tracks[track].name);
+        self.status_message = format!("Hay Piano assigned to {}", self.tracks[track].name);
     }
 }

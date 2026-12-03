@@ -1,4 +1,4 @@
-//! Presenta la invitación y pide copiarla desde un gesto explícito del usuario.
+//! Displays the invitation and asks to copy it via an explicit user gesture.
 use super::DawApp;
 use crate::ui::components::modal::{ModalClose, modal_backdrop};
 use gpui::{
@@ -71,11 +71,11 @@ impl DawApp {
         let message = if let Some(error) = &dialog.error {
             error.as_str()
         } else if dialog.copied {
-            "Invitación copiada"
+            "Invitation copied"
         } else if field.is_some() {
-            "Envía este enlace a tu colaborador. Puede unirse directo desde una sesión en blanco; los audios viajan solos."
+            "Send this link to your collaborator. They can join directly from a blank session; audio files transfer automatically."
         } else {
-            "Preparando invitación…"
+            "Preparing invitation…"
         };
         let ds = &self.ds;
         let on_close: ModalClose = Rc::new(cx.listener(|this, _, window, cx| {
@@ -94,7 +94,7 @@ impl DawApp {
             .border_1()
             .border_color(rgb(ds.border))
             .rounded(px(ds.radius_lg))
-            .child(div().text_lg().child("Compartir sesión"))
+            .child(div().text_lg().child("Share session"))
             .child(
                 div()
                     .text_sm()
@@ -116,7 +116,7 @@ impl DawApp {
                     .child(
                         Button::new("close-share-invite")
                             .small()
-                            .label("Cerrar")
+                            .label("Close")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_shared_invite(window, cx)
                             })),
@@ -126,7 +126,7 @@ impl DawApp {
                             Button::new("copy-share-invite")
                                 .primary()
                                 .small()
-                                .label("Copiar invitación")
+                                .label("Copy invitation")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     if let Some(invite) = this
                                         .project
@@ -140,7 +140,7 @@ impl DawApp {
                                         if let Some(dialog) = &mut this.project.share_invite {
                                             dialog.copied = true;
                                         }
-                                        this.status_message = "Invitación copiada".into();
+                                        this.status_message = "Invitation copied".into();
                                         cx.notify();
                                     }
                                 })),

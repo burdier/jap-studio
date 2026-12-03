@@ -1,4 +1,4 @@
-//! Fuente inmutable de clip preparada: sin stream, reloj propio, E/S ni reservas al renderizar.
+//! Immutable prepared clip source: no stream, own clock, I/O, or allocations during render.
 use super::{AudioClip, AudioFile};
 use elevate::StereoFrame;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ pub(super) struct ClipSource {
     loop_len: Option<u64>,
 }
 impl ClipSource {
-    /// Los recursos ya están decodificados/remuestreados; preparar fuera del callback.
+    /// Assets are already decoded/resampled; prepare outside the callback.
     pub fn new(
         clip: &AudioClip,
         converted: Option<Arc<Vec<StereoFrame>>>,
@@ -47,8 +47,8 @@ impl ClipSource {
     pub fn end_frame(&self) -> u64 {
         self.end
     }
-    /// Sobrescribe el bloque; silencio fuera del intervalo visible o de las muestras disponibles.
-    /// La posición pertenece al llamador, para poder compartirla entre varias fuentes.
+    /// Overwrites the block; outputs silence outside the visible range or available samples.
+    /// Position belongs to the caller so it can be shared across multiple sources.
     pub fn render(&self, position: u64, output: &mut [StereoFrame]) {
         let samples = self.converted.as_deref().unwrap_or(&self.file.frames);
         for (index, frame) in output.iter_mut().enumerate() {
@@ -91,7 +91,7 @@ mod tests {
                 max_peak: 11.,
             }),
             source_path_override: None,
-            name: "recorte".into(),
+            name: "trim".into(),
             track: 0,
             start_beat: 2.,
             trim_start: 0.5,
@@ -137,9 +137,9 @@ mod tests {
     fn looped_clip_wraps_seamlessly_across_cycles() {
         let mut c = clip();
         c.start_beat = 0.0;
-        c.trim_start = 2.0; // offset = 8 frames en un archivo de 12 -> ciclo de 4 frames [8,9,10,11]
+        c.trim_start = 2.0; // offset = 8 frames in a 12-frame file -> 4-frame cycle [8,9,10,11]
         c.props.looped = true;
-        c.trim_len = Some(2.5); // 10 frames totales -> 2.5 ciclos
+        c.trim_len = Some(2.5); // 10 total frames -> 2.5 cycles
         let source = ClipSource::new(&c, None, 4, 2.);
         let mut output = [[0.; 2]; 12];
         source.render(0, &mut output);

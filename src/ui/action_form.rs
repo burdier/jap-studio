@@ -1,4 +1,4 @@
-//! Formulario declarativo: estado de controles Kit y validación del contrato headless.
+//! Declarative form: Kit control state and headless contract validation.
 mod defaults;
 mod export;
 mod input;
@@ -142,11 +142,11 @@ impl DawApp {
                 input.select_all(window, cx);
             });
         } else {
-            // Kit crea el foco de la casilla/botón al montarlo; enfocar tras ese primer frame.
+            // Kit creates the checkbox/button focus handle on mount; focus after that first frame.
             let focus = self
                 .action_form
                 .as_ref()
-                .expect("formulario creado")
+                .expect("form created")
                 .focus
                 .clone();
             cx.on_next_frame(window, move |this, window, cx| {

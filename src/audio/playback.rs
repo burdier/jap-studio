@@ -1,4 +1,4 @@
-//! Mezclador de clips: un stream y posición compartida en frames.
+//! Clip mixer: single stream and shared frame position.
 mod mix;
 mod pool;
 mod preplay;
@@ -92,7 +92,7 @@ pub(crate) struct PreparedPlayback {
     mix: Mix,
 }
 impl PreparedPlayback {
-    /// Consulta y remuestreo costoso fuera de la UI y del callback.
+    /// Expensive device lookup and resampling outside the UI and audio callback.
     pub fn load(
         inputs: Vec<TrackInput>,
         drums: Option<DrumInput>,
@@ -106,7 +106,7 @@ impl PreparedPlayback {
         let mut mix = Mix::prepare(inputs, drums, setup.config.sample_rate, bpm, meter)?;
         for vst in vsts {
             if vst.rate != setup.config.sample_rate {
-                return Err("La salida cambió de frecuencia; recarga el instrumento VST3".into());
+                return Err("Output sample rate changed; reload the VST3 instrument".into());
             }
             if !mix.vsts.iter().any(|existing| Arc::ptr_eq(existing, &vst)) {
                 mix.vsts.push(vst);
@@ -169,8 +169,7 @@ impl PreparedPlayback {
             .is_some_and(|rack| rack.rate != 0 && rack.rate != rate)
         {
             return Err(
-                "La salida cambió de frecuencia; recarga los efectos VST3 del Master antes de reproducir"
-                    .into(),
+                "Output sample rate changed; reload the Master VST3 effects before playing".into(),
             );
         }
         let master_fx = super::fx_gain::FxGain::new(master_fx_gain);
@@ -239,7 +238,7 @@ impl PreparedPlayback {
                 state.clone(),
                 metro_synth,
             ),
-            _ => return Err("Formato de salida no compatible".into()),
+            _ => return Err("Unsupported output format".into()),
         }?;
         for (index, vst) in vsts.iter().enumerate() {
             if let Err(error) = vst.enter_arrangement() {
@@ -332,7 +331,7 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        // Cerrar el callback común antes de devolver el procesador a la audición.
+        // Close the shared callback before returning the processor to audition.
         drop(self.stream.take());
         for vst in &self.vsts {
             vst.leave_arrangement();
@@ -350,7 +349,7 @@ impl Player {
                 .any(|(track, retired)| !*retired && track.instrument == Some(id))
         })
     }
-    /// Publica en bloque las ramas retiradas. El audio conserva sus recursos hasta Stop.
+    /// Publishes retired branches in bulk. The audio thread retains their resources until Stop.
     pub fn retire_tracks(&self, ids: &[TrackId]) {
         let mut retired = self.state.retire.read(|mask| *mask);
         for (track, removed) in self.state.tracks.iter().zip(&mut retired) {
@@ -538,7 +537,7 @@ impl Player {
                             block[..count].fill([0.0; 2]);
                             let mut click_buf = [[0.0_f32; 2]; 256];
                             ci = metro.render_count_in(&mut click_buf[..count], &state.metronome);
-                            // Mantener audibles los instrumentos live durante la pre-cuenta sin disparar clips.
+                            // Keep live instruments audible during count-in without triggering clips.
                             mix.render_block(
                                 cursor.frame(),
                                 &mut block[..ci],
@@ -585,7 +584,7 @@ impl Player {
                                     .saturating_add(longest)
                                     .max(drum_end);
                                 let block_end = cursor.frame().saturating_add(rem as u64);
-                                // El fin del arreglo espera cualquier one-shot que siga sonando.
+                                // Arrangement end waits for any one-shot still ringing out.
                                 if drum_end > 0
                                     && request.loop_range.is_none()
                                     && block_end >= end
@@ -633,7 +632,7 @@ impl Player {
                         );
                         utility.process(&mut block[ci..count]);
                         state.master_tap.capture(&block[ci..count], rate);
-                        // El clic se suma tras la captura del máster para no alterar LUFS ni espectro.
+                        // The click is added after master capture so it does not affect LUFS or spectrum.
                         for i in 0..rem {
                             let c = metro_click_block[i];
                             if c[0] != 0.0 || c[1] != 0.0 {
@@ -655,7 +654,7 @@ impl Player {
                         .store(request.revision, Ordering::Release);
                 },
                 move |error| {
-                    eprintln!("Error de salida de audio: {error}");
+                    eprintln!("Audio output error: {error}");
                     error_state.failed.store(true, Ordering::Relaxed);
                 },
                 None,
@@ -672,8 +671,8 @@ impl Player {
         Ok(())
     }
 
-    /// Cambia el BPM en tiempo real sin pausar la reproducción ni cerrar el stream.
-    /// Conserva el beat musical actual, ajusta el bucle, el metrónomo, Drums y los FX Sync.
+    /// Changes BPM in real time without pausing playback or closing the stream.
+    /// Preserves the current musical beat and updates the loop, metronome, Drums, and synced FX.
     pub fn set_bpm(&mut self, bpm: f64, loop_range: Option<(f64, f64)>) -> Result<(), String> {
         let new_bps = Tempo::new(bpm)
             .map_err(|error| error.to_string())?
@@ -703,14 +702,14 @@ impl Player {
             .map(|&index| self.state.tracks[index].as_ref())
     }
 
-    /// Pico real del bus tras FX, fader y paneo, antes de sumar al master.
+    /// True bus peak after FX, fader, and pan, before summing into the master bus.
     pub fn track_peak(&self, track: TrackId) -> f32 {
         self.track_control(track).map_or(0.0, |control| {
             f32::from_bits(control.peak.load(Ordering::Relaxed))
         })
     }
 
-    /// Medidor estéreo de precisión (Peak L/R, RMS L/R y Peak Hold) por pista.
+    /// Precision stereo meter (Peak L/R, RMS L/R, and Peak Hold) per track.
     pub fn track_meter(&self, track: TrackId) -> ChannelMeter {
         self.track_control(track)
             .map_or_default(|control| ChannelMeter {

@@ -1,4 +1,4 @@
-//! Adaptador de datos DSP al componente visual independiente.
+//! Adapter from DSP data to the standalone visual component.
 use super::{
     DesignSystem,
     components::spectrum::{SpectrumData, SpectrumMode},

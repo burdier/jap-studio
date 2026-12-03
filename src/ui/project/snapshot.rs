@@ -1,4 +1,4 @@
-//! Snapshot editable y preparación de apertura fuera del hilo de UI.
+//! Editable snapshot and off-UI-thread preparation for opening projects.
 use crate::audio::{AudioClip, AudioFile};
 use elevate::{
     devices::utility_slot::UtilityState,
@@ -57,15 +57,15 @@ impl Snapshot {
         let resolved =
             crate::audio::piano::resolve_soundfont_path(&piano.source).ok_or_else(|| {
                 if piano.source.is_empty() {
-                    "No hay SoundFont para guardar el piano".to_owned()
+                    "No SoundFont available to save the piano".to_owned()
                 } else {
-                    format!("Falta SoundFont: {}", piano.source)
+                    format!("Missing SoundFont: {}", piano.source)
                 }
             })?;
         piano.source = std::fs::canonicalize(&resolved)
             .unwrap_or(resolved)
             .to_str()
-            .ok_or("Ruta no UTF-8")?
+            .ok_or("Non-UTF-8 path")?
             .into();
         let font = crate::audio::piano::load_soundfont(Path::new(&piano.source))?;
         let count = font
@@ -77,7 +77,7 @@ impl Snapshot {
             })
             .count();
         if piano.preset as usize >= count {
-            return Err("Preset de piano inexistente".into());
+            return Err("Nonexistent piano preset".into());
         }
         Ok(())
     }
@@ -141,7 +141,7 @@ impl Snapshot {
             .chain(self.samplers.iter_mut().map(|sampler| &mut sampler.source))
         {
             if let Ok(relative) = Path::new(source).strip_prefix(root) {
-                *source = relative.to_str().ok_or("Ruta no UTF-8")?.into();
+                *source = relative.to_str().ok_or("Non-UTF-8 path")?.into();
             }
         }
         Ok(())
@@ -150,7 +150,7 @@ impl Snapshot {
     pub fn load(path: &Path) -> Result<(Self, Vec<AudioClip>, Vec<u8>), String> {
         let doc = ProjectDoc::load(path)?;
         let mut snapshot = Self::from_document(&doc)?;
-        let root = path.parent().ok_or("Proyecto sin carpeta")?;
+        let root = path.parent().ok_or("Project without parent folder")?;
         let audio = snapshot.prepare_resources(root, HashMap::new(), &[], &[])?;
         Ok((snapshot, audio, doc.snapshot()?))
     }
@@ -226,7 +226,7 @@ impl Snapshot {
                 piano.source = root
                     .join(&piano.source)
                     .to_str()
-                    .ok_or("Ruta no UTF-8")?
+                    .ok_or("Non-UTF-8 path")?
                     .into();
             }
             if !existing_pianos.contains(piano) {
@@ -244,7 +244,7 @@ impl Snapshot {
                                 .map(|n| n.to_string_lossy().into_owned())
                                 .unwrap_or_else(|| piano.source.clone());
                             warnings.push(format!(
-                                "SoundFont {missing_name} sustituido por {}",
+                                "SoundFont {missing_name} replaced with {}",
                                 default_bank.name
                             ));
                             piano.source = default_bank.path.to_string_lossy().into_owned();
@@ -260,12 +260,12 @@ impl Snapshot {
         }
         for sampler in &mut self.samplers {
             let resolved = resolve_audio_source(&sampler.source, root, shared_assets);
-            sampler.source = resolved.to_str().ok_or("Ruta de sample no UTF-8")?.into();
+            sampler.source = resolved.to_str().ok_or("Non-UTF-8 sample path")?.into();
         }
         for piece in &mut self.drums.kit.pieces {
             for layer in &mut piece.layers {
                 let resolved = resolve_audio_source(&layer.source, root, shared_assets);
-                layer.source = resolved.to_str().ok_or("Ruta no UTF-8")?.into();
+                layer.source = resolved.to_str().ok_or("Non-UTF-8 path")?.into();
             }
         }
         let mut audio = Vec::new();
@@ -275,7 +275,7 @@ impl Snapshot {
                 Some(file) => (source, Arc::clone(file)),
                 None => {
                     let source = std::fs::canonicalize(&source)
-                        .map_err(|e| format!("Falta audio {}: {e}", source.display()))?;
+                        .map_err(|e| format!("Missing audio {}: {e}", source.display()))?;
                     let file = if let Some(file) = files.get(&source) {
                         Arc::clone(file)
                     } else {
@@ -289,7 +289,7 @@ impl Snapshot {
                     (source, file)
                 }
             };
-            clip.source = source.to_str().ok_or("Ruta no UTF-8")?.into();
+            clip.source = source.to_str().ok_or("Non-UTF-8 path")?.into();
             let (file, processing) = if let Some(old) = previous.iter().find(|old| {
                 old.id == clip.id
                     && Arc::ptr_eq(old.original_file(), &file)
@@ -320,7 +320,7 @@ impl Snapshot {
                     .tracks
                     .iter()
                     .position(|t| t.id == clip.track)
-                    .ok_or("Audio sin pista")?,
+                    .ok_or("Audio without track")?,
                 start_beat: clip.start_beat,
                 props: clip.props,
                 trim_start: clip.trim_start,
@@ -334,7 +334,7 @@ impl Snapshot {
         let mut fx_ids = std::collections::HashSet::new();
         for track in &self.tracks {
             if !super::effects::unique_ids(track.chain.nodes(), &mut fx_ids) {
-                return Err("ID de efecto duplicado entre pistas".into());
+                return Err("Duplicate effect ID across tracks".into());
             }
             if let Some(id) = track.instrument {
                 if !self.pianos.iter().any(|p| p.id == id)
@@ -343,7 +343,7 @@ impl Snapshot {
                     && !self.vsts.iter().any(|v| v.id == id)
                 {
                     return Err(format!(
-                        "{}: falta el estado recuperable del instrumento",
+                        "{}: missing recoverable instrument state",
                         track.name
                     ));
                 }
@@ -356,7 +356,7 @@ impl Snapshot {
                 continue;
             }
             if !track.chain.bands().is_empty() {
-                // Solo acepta cadenas completamente reconstruibles con el documento.
+                // Only accepts chains fully reconstructible from the document.
                 crate::audio::effects::compile(
                     &track.chain,
                     &Default::default(),
@@ -368,14 +368,14 @@ impl Snapshot {
             }
             if crate::audio::effects::needs_rack(&track.chain) {
                 return Err(format!(
-                    "{}: esta cadena FX necesita estado todavía no recuperable; solo Utility está soportado",
+                    "{}: this FX chain requires state not yet recoverable; only Utility is supported",
                     track.name
                 ));
             }
             elevate::devices::fx_gain::compile(&track.chain)?;
         }
         if !super::effects::unique_ids(self.master_chain.nodes(), &mut fx_ids) {
-            return Err("ID de efecto duplicado en Master FX".into());
+            return Err("Duplicate effect ID in Master FX".into());
         }
         if crate::audio::effects::contains_vst(&self.master_chain)
             || (crate::audio::effects::needs_rack(&self.master_chain)
@@ -392,7 +392,7 @@ impl Snapshot {
             )?;
         } else if crate::audio::effects::needs_rack(&self.master_chain) {
             return Err(
-                "Master: esta cadena FX necesita estado todavía no recuperable; solo Utility está soportado"
+                "Master: this FX chain requires state not yet recoverable; only Utility is supported"
                     .into(),
             );
         } else {
@@ -438,8 +438,8 @@ pub(super) fn same_track_settings(a: &Track, b: &Track) -> bool {
     })
 }
 
-// El corte, el nivel y el solo de cada rama tienen claves Loro independientes.
-// Se pueden combinar si ambos mantienen la topología y los demás parámetros.
+// Each branch's crossover, level, and solo have independent Loro keys.
+// They can be merged if both preserve the topology and all other parameters.
 #[cfg(feature = "p2p")]
 fn routing_values_only(base: &[Track], changed: &[Track]) -> bool {
     use elevate::musical::fx::{FxKind, FxNode};
@@ -492,7 +492,7 @@ fn competing_audio(
         let (Some(x), Some(y)) = (left, right) else {
             return true;
         };
-        // La posición, los procesos y cada control EQ tienen claves independientes en Loro.
+        // Position, processing, and each EQ control have independent keys in Loro.
         let placement =
             |c: &ProjectAudioClip| (c.track, c.start_beat, c.trim_start, c.trim_len, c.props);
         if competing(&placement(b), &placement(x), &placement(y))
@@ -557,7 +557,7 @@ fn conflicting_mix(base: &Snapshot, local: &Snapshot, remote: &Snapshot) -> bool
     ) || competing_by_id(&pans(base), &pans(local), &pans(remote), |entry| entry.0)
 }
 
-// El worker decodifica el audio y prepara sfizz antes de publicar la sesión.
+// The worker decodes audio and prepares sfizz before publishing the session.
 pub(super) type PreparedSampler = (
     elevate::musical::model::InstrumentId,
     elevate::devices::sampler::SamplerParams,
@@ -584,7 +584,7 @@ impl Snapshot {
             .filter(|state| !previous.contains(state))
             .map(|state| {
                 let asset = SampleAsset::load(Path::new(&state.source))
-                    .map_err(|error| format!("Muestra {}: {error}", state.source))?;
+                    .map_err(|error| format!("Sample {}: {error}", state.source))?;
                 let engine = Sampler::prepare(asset.clone(), state.params.clone())?;
                 Ok((state.id, state.params.clone(), asset, engine))
             })
@@ -621,7 +621,7 @@ impl Snapshot {
             }
             if !bundle.exists() {
                 return Err(format!(
-                    "Falta el instrumento VST3 {} en esta máquina",
+                    "Missing VST3 instrument {} on this machine",
                     state.name
                 ));
             }
@@ -646,8 +646,8 @@ impl Snapshot {
         Ok(ready)
     }
 
-    /// Prepara instrumentos VST3 en modo tolerante (para P2P): carga los presentes en
-    /// esta máquina y conserva los ausentes en `missing` para no perderlos del proyecto.
+    /// Prepares VST3 instruments in tolerant mode (for P2P): loads those present on
+    /// this machine and preserves missing ones in `missing` so they are not lost from the project.
     pub fn prepare_vsts_tolerant(
         &self,
         previous: &[ProjectVstInstrument],
@@ -681,7 +681,7 @@ impl Snapshot {
             }
             if !bundle.exists() {
                 warnings.push(format!(
-                    "Falta instrumento VST3 {} (silenciado localmente)",
+                    "Missing VST3 instrument {} (muted locally)",
                     state.name
                 ));
                 missing.push(state.clone());
@@ -709,7 +709,7 @@ impl Snapshot {
                     (!class_id.is_empty()).then_some(class_id),
                 )),
                 Err(e) => {
-                    warnings.push(format!("Instrumento VST3 {} en bypass ({e})", state.name));
+                    warnings.push(format!("VST3 instrument {} bypassed ({e})", state.name));
                     missing.push(state.clone());
                 }
             }

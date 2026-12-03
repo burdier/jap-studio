@@ -1,5 +1,5 @@
-//! Slots locales de distribución de vista (`A | B | C`) persistidos en `~/.jaybu.profile`.
-//! Permiten guardar y recuperar en 1 clic el acomodo exacto de paneles, lados y proporciones.
+//! Local workspace layout slots (`A | B | C`) persisted in `~/.jaybu.profile`.
+//! Save and restore exact panel arrangements, sides, and ratios in one click.
 use super::{CenterView, DawApp, pattern_editor::DrumViewMode, profile, workspace_focus::Panel};
 
 pub(in crate::ui) const SLOT_LABELS: [&str; 3] = ["A", "B", "C"];
@@ -27,7 +27,7 @@ pub(in crate::ui) struct WorkspaceSlot {
 impl WorkspaceSlot {
     pub fn default_for(slot: usize) -> Self {
         match slot {
-            // A: Producción (Arrangement + Explorador)
+            // A: Production (Arrangement + Explorer)
             0 => Self {
                 center_view: CenterView::Arrangement,
                 drum_mode: DrumViewMode::Steps,
@@ -63,7 +63,7 @@ impl WorkspaceSlot {
                 expanded: None,
                 custom: false,
             },
-            // C: Mezcla y FX (Mixer + Track FX a la derecha + Utility)
+            // C: Mix & FX (Mixer + Track FX on the right + Utility)
             _ => Self {
                 center_view: CenterView::Mixer,
                 drum_mode: DrumViewMode::Steps,
@@ -272,10 +272,10 @@ impl DawApp {
         let label = SLOT_LABELS[slot];
         match profile::save_values(&[(PROFILE_KEYS[slot], encoded)]) {
             Ok(()) => {
-                self.status_message = format!("💾 Vista {label} guardada en tu perfil local");
+                self.status_message = format!("💾 View {label} saved to your local profile");
             }
             Err(error) => {
-                self.status_message = format!("Vista {label} guardada en sesión ({error})");
+                self.status_message = format!("View {label} saved for this session ({error})");
             }
         }
     }
@@ -306,35 +306,35 @@ impl DawApp {
 
         let label = SLOT_LABELS[slot];
         let tag = if preset.custom {
-            "guardada"
+            "saved"
         } else {
             match slot {
-                0 => "Producción",
+                0 => "Production",
                 1 => "Beats / Pads",
-                _ => "Mezcla / FX",
+                _ => "Mix / FX",
             }
         };
-        self.status_message = format!("Vista {label} ({tag}) activada");
+        self.status_message = format!("View {label} ({tag}) activated");
     }
 
-    /// Invierte el lado izquierdo/derecho de Drums (en vista Drums) o del Explorador (`⇄`).
+    /// Flips the left/right side of Drums (in Drums view) or the Explorer (`⇄`).
     pub(in crate::ui) fn flip_workspace_side(&mut self, flip_explorer: bool) {
         if !flip_explorer && self.center_view == CenterView::Session {
             self.workspace_presets.drum_on_right = !self.workspace_presets.drum_on_right;
             let side = if self.workspace_presets.drum_on_right {
-                "derecha"
+                "right"
             } else {
-                "izquierda"
+                "left"
             };
-            self.status_message = format!("⇄ Drums movido a la {side}");
+            self.status_message = format!("⇄ Drums moved to the {side}");
         } else {
             self.workspace_presets.explorer_right = !self.workspace_presets.explorer_right;
             let side = if self.workspace_presets.explorer_right {
-                "derecha"
+                "right"
             } else {
-                "izquierda"
+                "left"
             };
-            self.status_message = format!("⇄ Explorador movido a la {side}");
+            self.status_message = format!("⇄ Explorer moved to the {side}");
         }
     }
 }

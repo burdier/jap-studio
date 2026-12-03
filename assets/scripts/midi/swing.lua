@@ -1,4 +1,4 @@
--- Desplaza las subdivisiones impares hasta media rejilla; amount=100 es swing máximo.
+-- Shifts odd subdivisions by up to half a grid cell; amount=100 is maximum swing.
 for _, note in ipairs(notes) do
     if note.selected then
         local cell = note.start // grid_ticks

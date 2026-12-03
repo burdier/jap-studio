@@ -1,4 +1,4 @@
-//! libsndfile 1.x (LGPL-2.1-or-later) en Unix; escritor WAV PCM/Float32 nativo en Windows.
+//! libsndfile 1.x (LGPL-2.1-or-later) on Unix; native PCM/Float32 WAV writer on Windows.
 #[cfg(unix)]
 mod platform {
     use super::super::native::Library;
@@ -35,12 +35,12 @@ mod platform {
             let library = candidates
                 .iter()
                 .find_map(|name| Library::open(name).ok())
-                .ok_or("No se encontró libsndfile en el sistema")?;
+                .ok_or("libsndfile was not found on the system")?;
             let container = match format {
                 Format::Wav => 0x010000,
                 Format::Aiff => 0x020000,
                 Format::Flac => 0x170000,
-                _ => return Err("Formato PCM inválido".into()),
+                _ => return Err("Invalid PCM format".into()),
             };
             let subtype = match options.bits {
                 BitDepth::Int16 => 2,
@@ -57,7 +57,7 @@ mod platform {
                 sections: 0,
                 seekable: 0,
             };
-            // SAFETY: firmas de sndfile.h; File conserva el descriptor (close_desc=0).
+            // SAFETY: signatures from sndfile.h; File keeps ownership of the descriptor (close_desc=0).
             unsafe {
                 let open: unsafe extern "C" fn(c_int, c_int, *mut Info, c_int) -> *mut c_void =
                     library.symbol(c"sf_open_fd")?;
@@ -71,7 +71,7 @@ mod platform {
                     library.symbol(c"sf_strerror")?;
                 if check(&info) == 0 {
                     return Err(
-                        "libsndfile no admite esa combinación de formato/frecuencia/profundidad"
+                        "libsndfile does not support that format/sample-rate/bit-depth combination"
                             .into(),
                     );
                 }
@@ -79,7 +79,7 @@ mod platform {
                 if handle.is_null() {
                     return Err(CStr::from_ptr(error(handle)).to_string_lossy().into_owned());
                 }
-                command(handle, 0x10C0, std::ptr::null_mut(), 1); // SFC_SET_CLIPPING: evitar wrap de PCM entero.
+                command(handle, 0x10C0, std::ptr::null_mut(), 1); // SFC_SET_CLIPPING: prevent integer PCM wraparound.
                 Ok(Self {
                     handle,
                     write,
@@ -94,7 +94,7 @@ mod platform {
 
         pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
             if samples.len() % self.channels != 0 {
-                return Err("Bloque PCM incompleto".into());
+                return Err("Incomplete PCM block".into());
             }
             let frames = (samples.len() / self.channels) as i64;
             let written = unsafe { (self.write)(self.handle, samples.as_ptr(), frames) };
@@ -110,7 +110,7 @@ mod platform {
             let status = unsafe { (self.close)(self.handle) };
             self.handle = std::ptr::null_mut();
             if status != 0 {
-                return Err(format!("libsndfile: error {status} al finalizar"));
+                return Err(format!("libsndfile: error {status} while closing"));
             }
             self.file.sync_all().map_err(|e| e.to_string())
         }
@@ -146,7 +146,7 @@ mod platform {
         pub fn new(file: File, format: Format, options: &ExportOptions) -> Result<Self, String> {
             if format != Format::Wav {
                 return Err(
-                    "En Windows actualmente la exportación nativa admite WAV (PCM/Float32)".into(),
+                    "Native export on Windows currently supports WAV (PCM/Float32) only".into(),
                 );
             }
             let channels: u16 = if options.mono { 1 } else { 2 };
@@ -159,7 +159,7 @@ mod platform {
             let block_align = channels * (bits_per_sample / 8);
             let byte_rate = options.sample_rate * u32::from(block_align);
             let mut w = BufWriter::new(file);
-            // Cabecera RIFF/WAVE estándar de 44 bytes (tamaños actualizados en finish).
+            // Standard 44-byte RIFF/WAVE header (chunk sizes updated in finish).
             w.write_all(b"RIFF").map_err(|e| e.to_string())?;
             w.write_all(&0u32.to_le_bytes())
                 .map_err(|e| e.to_string())?;
@@ -192,7 +192,7 @@ mod platform {
 
         pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
             if samples.len() % usize::from(self.channels) != 0 {
-                return Err("Bloque PCM incompleto".into());
+                return Err("Incomplete PCM block".into());
             }
             let mut buf = Vec::with_capacity(samples.len() * 4);
             match self.bits {

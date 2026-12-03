@@ -1,4 +1,4 @@
-//! Marco de nota: trazo fino, sombra GPU discreta y tirador existente.
+//! Note frame: thin stroke, subtle GPU drop shadow, and resize handle.
 use super::grid_background::rectangle;
 use crate::ui::DesignSystem;
 use gpui::{Bounds, BoxShadow, Pixels, Window, fill, px, rgb, rgba};
@@ -166,7 +166,7 @@ pub(in crate::ui::views) fn paint(
             );
         }
     } else {
-        // Bisel superior de luz y sombra inferior para dar relieve físico a cada nota.
+        // Top highlight bevel and bottom shadow to give each note physical depth.
         if width >= 4.0 && height >= 5.0 {
             rectangle(
                 window,
@@ -186,7 +186,7 @@ pub(in crate::ui::views) fn paint(
             );
         }
 
-        // Borde izquierdo de ataque para distinguir inicios exactos en acordes o pasos rápidos.
+        // Left attack edge to distinguish exact note starts in chords or rapid passages.
         if width >= 5.0 && height >= 4.0 {
             let cap_color = mix_rgb(style.color, ds.text, 0.45);
             rectangle(
@@ -199,7 +199,7 @@ pub(in crate::ui::views) fn paint(
             );
         }
 
-        // Indicador interno de dinámica (velocity) en la base de la nota.
+        // Internal velocity indicator along the bottom of the note.
         if width >= 8.0 && height >= 7.0 {
             let meter_w = ((width - 4.0) * vel).max(2.0);
             let meter_color = mix_rgb(style.color, ds.text, 0.55);
@@ -213,7 +213,7 @@ pub(in crate::ui::views) fn paint(
             );
         }
 
-        // Punto discreto cuando la nota lleva expresión personalizada (pan, prob, MPE, pitch).
+        // Subtle dot when the note has custom expression (pan, probability, MPE, pitch).
         if style.has_expression && width >= 14.0 && height >= 7.0 {
             let dot = px(3.0);
             let dot_x = bounds.right() - px(if style.resize_edge { 9.0 } else { 5.5 });

@@ -2,8 +2,8 @@
 set -eu
 export HAY_SFIZZ="/app/lib/libsfizz.so"
 export LD_LIBRARY_PATH="/app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-# Para modo gráfico asegura acceso directo a assets/ relativos si el cwd no es la app;
-# en modo --mcp / --collab preserva el directorio del usuario.
+# In graphical mode, ensure direct access to relative assets/ if cwd is not the app directory;
+# in --mcp / --collab mode, preserve the user's working directory.
 case "${1:-}" in
   --mcp|--collab)
     exec /app/share/jap-studio/hay-daw "$@"

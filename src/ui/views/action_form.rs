@@ -1,4 +1,4 @@
-//! Formulario flotante: controles GPUI Kit y presentación del tema Hay.
+//! Floating form: GPUI Kit controls and Hay theme styling.
 use crate::ui::{
     DawApp,
     components::{
@@ -29,7 +29,7 @@ impl DawApp {
         viewport: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let form = self.action_form.as_ref().expect("formulario abierto");
+        let form = self.action_form.as_ref().expect("open form");
         let ds = &self.ds;
         let export = form.export.as_ref();
         let running = export.is_some_and(|export| export.running);
@@ -73,9 +73,9 @@ impl DawApp {
                     .when(!running && !completed, |row| {
                         row.child(div().text_xs().text_color(rgb(ds.muted)).child(
                             if export.is_some() {
-                                "Ctrl+Enter: exportar"
+                                "Ctrl+Enter: export"
                             } else {
-                                "Tab: recorrer · ↑↓: cantidad · Ctrl+Enter: OK"
+                                "Tab: navigate · ↑↓: value · Ctrl+Enter: OK"
                             },
                         ))
                     })
@@ -88,11 +88,7 @@ impl DawApp {
                                 buttons.child(
                                     Button::new("cancel-action-form")
                                         .small()
-                                        .label(if running {
-                                            "Cancelar exportación"
-                                        } else {
-                                            "Cancelar"
-                                        })
+                                        .label(if running { "Cancel export" } else { "Cancel" })
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             if running {
                                                 this.cancel_export();
@@ -108,9 +104,9 @@ impl DawApp {
                                         .primary()
                                         .small()
                                         .label(if completed {
-                                            "Cerrar"
+                                            "Close"
                                         } else if export.is_some() {
-                                            "Exportar audio"
+                                            "Export audio"
                                         } else {
                                             "OK"
                                         })
@@ -179,7 +175,7 @@ impl DawApp {
     }
 
     pub(super) fn render_action_field(&self, index: usize, cx: &mut Context<Self>) -> Div {
-        let form = self.action_form.as_ref().expect("formulario abierto");
+        let form = self.action_form.as_ref().expect("open form");
         let parameter = &form.spec.parameters[index];
         div()
             .py_2()
@@ -219,7 +215,7 @@ impl DawApp {
         index: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let form = self.action_form.as_ref().expect("formulario abierto");
+        let form = self.action_form.as_ref().expect("open form");
         let parameter = &form.spec.parameters[index];
         match &form.fields[index] {
             ParameterField::Input(state) => match &parameter.kind {
@@ -246,7 +242,7 @@ impl DawApp {
                     Checkbox::new(("action-bool", index))
                         .small()
                         .checked(*checked)
-                        .label(if *checked { "Sí" } else { "No" })
+                        .label(if *checked { "Yes" } else { "No" })
                         .accessibility_label(parameter.label.clone())
                         .on_change(cx.listener(move |this, checked: &bool, _, cx| {
                             if let Some(form) = this.action_form.as_mut() {

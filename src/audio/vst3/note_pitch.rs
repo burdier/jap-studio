@@ -1,4 +1,4 @@
-//! Una voz de expresión usa un miembro MPE hasta su NoteOff.
+//! An expression voice holds an MPE member channel until its NoteOff.
 use super::VstEngine;
 use elevate::musical::{
     clip::ClipId,

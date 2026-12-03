@@ -1,5 +1,5 @@
-//! Filtro SVF y EQ paramétrico estéreo de FunDSP (LP, HP, BP, Notch, Bell, LowShelf, HighShelf).
-//! Estado y suavizado propios por instancia; sin reservas en RT.
+//! FunDSP stereo SVF filter and parametric EQ (LP, HP, BP, Notch, Bell, LowShelf, HighShelf).
+//! Per-instance state and smoothing; zero RT allocations.
 use super::*;
 use fundsp::prelude64::{
     AudioUnit, bandpass, bandpass_hz, bell, bell_hz, highpass, highpass_hz, highshelf,
@@ -19,7 +19,7 @@ const PARAMS: [ParameterSpec; 4] = [
     ParameterSpec {
         id: ParameterId(0),
         key: "cutoff",
-        name: "Frecuencia",
+        name: "Frequency",
         unit: "Hz",
         min: 20.,
         max: 20_000.,
@@ -28,7 +28,7 @@ const PARAMS: [ParameterSpec; 4] = [
     ParameterSpec {
         id: ParameterId(1),
         key: "resonance",
-        name: "Resonancia",
+        name: "Resonance",
         unit: "Q",
         min: 0.5,
         max: 10.,
@@ -37,8 +37,8 @@ const PARAMS: [ParameterSpec; 4] = [
     ParameterSpec {
         id: ParameterId(2),
         key: "mode",
-        name: "Tipo",
-        unit: "tipo",
+        name: "Type",
+        unit: "type",
         min: 0.,
         max: 6.,
         default: 0.,
@@ -46,7 +46,7 @@ const PARAMS: [ParameterSpec; 4] = [
     ParameterSpec {
         id: ParameterId(3),
         key: "gain",
-        name: "Ganancia",
+        name: "Gain",
         unit: "dB",
         min: -18.,
         max: 18.,
@@ -63,7 +63,7 @@ const INFO: PrimitiveInfo = PrimitiveInfo {
 pub struct Filter {
     processors: [[Box<dyn AudioUnit>; MODE_COUNT]; 2],
     values: [f32; 4],
-    /// Suavizados: [cutoff_hz, q, gain_linear]
+    /// Smoothed values: [cutoff_hz, q, gain_linear]
     current: [f32; 3],
     weights: [f32; MODE_COUNT],
     rate: f64,
@@ -117,12 +117,12 @@ impl Filter {
         }
         Ok(())
     }
-    /// Respuesta estacionaria clásica (LP/HP/BP) sin ganancia; mantiene compatibilidad.
+    /// Classic steady-state response (LP/HP/BP) without gain; kept for compatibility.
     pub fn response(rate: f64, values: [f32; 3]) -> Vec<(f32, f32)> {
         Self::response_eq(rate, [values[0], values[1], values[2], 0.0])
     }
 
-    /// Respuesta estacionaria de los 7 modos (incluidos Notch, Bell, LowShelf, HighShelf).
+    /// Steady-state response across all 7 modes (including Notch, Bell, LowShelf, HighShelf).
     pub fn response_eq(rate: f64, values: [f32; 4]) -> Vec<(f32, f32)> {
         let cutoff = values[0].clamp(20.0, rate as f32 * 0.45);
         let q = values[1].clamp(0.5, 10.0);

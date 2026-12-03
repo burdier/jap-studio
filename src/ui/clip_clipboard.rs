@@ -1,4 +1,4 @@
-//! Portapapeles, duplicado, borrado múltiple y separación a pista nueva para clips Audio y MIDI.
+//! Clipboard, duplicate, multi-delete, and split-to-new-track for Audio and MIDI clips.
 #![deny(clippy::type_complexity)]
 #![deny(clippy::fn_params_excessive_bools)]
 #![warn(clippy::too_many_lines)]
@@ -26,7 +26,7 @@ impl DawApp {
             .unwrap_or_default()
     }
 
-    /// Única fuente de verdad para los IDs seleccionados en Arrangement (Audio, MIDI).
+    /// Single source of truth for selected IDs in Arrangement (Audio, MIDI).
     fn arrangement_selection(&self) -> (Vec<ClipId>, Vec<ClipId>) {
         (
             self.selected_audio_ids(),
@@ -34,7 +34,7 @@ impl DawApp {
         )
     }
 
-    /// Igual que [`arrangement_selection`], recurriendo al clip bajo el cursor si no hay selección.
+    /// Same as [`arrangement_selection`], falling back to the clip under the cursor if none is selected.
     fn arrangement_selection_or_cursor(&mut self) -> (Vec<ClipId>, Vec<ClipId>) {
         let (mut audio_ids, mut midi_ids) = self.arrangement_selection();
         if audio_ids.is_empty() && midi_ids.is_empty() {
@@ -98,7 +98,7 @@ impl DawApp {
         total
     }
 
-    /// Copia o corta toda la selección activa (MIDI, Audio o mixta).
+    /// Copies or cuts the entire active selection (MIDI, Audio, or mixed).
     pub(in crate::ui) fn copy_arrangement_selection(&mut self, cut: bool) {
         let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
         if audio_ids.is_empty() && midi_ids.is_empty() {
@@ -144,18 +144,18 @@ impl DawApp {
                 self.remove_arrangement_audio(&audio_ids);
                 self.timeline.mark_history_dirty();
             }
-            self.commit_history_now("Cortar clips");
+            self.commit_history_now("Cut clips");
         }
         self.timeline.midi_clipboard = midi_board;
         self.timeline.audio_clipboard = audio_board;
         self.status_message = format!(
             "{total} {} {}",
             if total == 1 { "clip" } else { "clips" },
-            if cut { "cortados" } else { "copiados" }
+            if cut { "cut" } else { "copied" }
         );
     }
 
-    /// Pega los clips de Audio y/o MIDI del portapapeles en el cursor manteniendo su separación relativa.
+    /// Pastes Audio and/or MIDI clips from the clipboard at the cursor, preserving relative spacing.
     pub(in crate::ui) fn paste_arrangement_selection(&mut self) {
         let first = self
             .timeline
@@ -207,7 +207,7 @@ impl DawApp {
             self.status_message = self.tr("clip.paste_missing_track").into();
             return;
         };
-        let total = self.insert_clip_copies(audio_copies, midi_copies, "Pegar clips");
+        let total = self.insert_clip_copies(audio_copies, midi_copies, "Paste clips");
         if total == 0 {
             return;
         }
@@ -215,7 +215,7 @@ impl DawApp {
         self.status_message = if used_fallback {
             let track_name = fallback_track
                 .and_then(|idx| self.tracks.get(idx))
-                .map_or("pista activa", |t| t.name.as_ref())
+                .map_or("active track", |t| t.name.as_ref())
                 .to_string();
             self.tr_fmt(
                 "clip.pasted_fallback",
@@ -233,7 +233,7 @@ impl DawApp {
         };
     }
 
-    /// Duplica toda la selección activa (MIDI, Audio o mixta) justo a continuación.
+    /// Duplicates the entire active selection (MIDI, Audio, or mixed) immediately after it.
     pub(in crate::ui) fn duplicate_arrangement_selection(&mut self) {
         let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
         if audio_ids.is_empty() && midi_ids.is_empty() {
@@ -270,10 +270,10 @@ impl DawApp {
                 copy
             })
             .collect();
-        let total = self.insert_clip_copies(audio_copies, midi_copies, "Duplicar clips");
+        let total = self.insert_clip_copies(audio_copies, midi_copies, "Duplicate clips");
         if total > 0 {
             self.status_message = format!(
-                "{total} {} duplicados",
+                "{total} {} duplicated",
                 if total == 1 { "clip" } else { "clips" }
             );
         }
@@ -308,7 +308,7 @@ impl DawApp {
         Some((last - first).max(0.25))
     }
 
-    /// Elimina todos los clips seleccionados (MIDI, Audio o mixtos) respetando bloqueos.
+    /// Deletes all selected clips (MIDI, Audio, or mixed), respecting locks.
     pub(in crate::ui) fn delete_arrangement_selection(&mut self) -> bool {
         let (audio_ids, midi_ids) = self.arrangement_selection();
         if audio_ids.is_empty() && midi_ids.is_empty() {
@@ -331,9 +331,9 @@ impl DawApp {
         if removed > 0 {
             self.timeline.mark_history_dirty();
             self.publish_clip_edit();
-            self.commit_history_now("Eliminar clips");
+            self.commit_history_now("Delete clips");
             self.status_message = format!(
-                "{removed} {} eliminados",
+                "{removed} {} deleted",
                 if removed == 1 { "clip" } else { "clips" }
             );
         }
@@ -354,7 +354,7 @@ impl DawApp {
         removed
     }
 
-    /// Saca clips que vivan dentro de un Grupo hacia pistas raíz nuevas.
+    /// Extracts clips living inside a Group onto new root tracks.
     pub(in crate::ui) fn extract_clips_from_group(
         &mut self,
         audio_ids: &[ClipId],
@@ -363,7 +363,7 @@ impl DawApp {
         self.extract_to_new_track(audio_ids, midi_ids, ExtractScope::GroupedOnly);
     }
 
-    /// Separa los clips indicados (incluidos los de capas Z o última pista) a pistas raíz nuevas.
+    /// Separates the given clips (including Z-layers or last track) onto new root tracks.
     pub(in crate::ui) fn separate_clips_to_new_track(
         &mut self,
         audio_ids: &[ClipId],
@@ -476,12 +476,12 @@ impl DawApp {
         }
         self.timeline.mark_history_dirty();
         self.publish_clip_edit();
-        self.commit_history_now("Separar clips");
+        self.commit_history_now("Separate clips");
         self.status_message = match (scope, extracted_count) {
-            (ExtractScope::GroupedOnly, 1) => "Clip sacado del grupo a una pista nueva".into(),
-            (ExtractScope::GroupedOnly, n) => format!("{n} clips sacados del grupo"),
-            (ExtractScope::AnySource, 1) => "Clip separado a una pista nueva".into(),
-            (ExtractScope::AnySource, n) => format!("{n} clips separados a pistas nuevas"),
+            (ExtractScope::GroupedOnly, 1) => "Clip extracted from group to a new track".into(),
+            (ExtractScope::GroupedOnly, n) => format!("{n} clips extracted from group"),
+            (ExtractScope::AnySource, 1) => "Clip separated to a new track".into(),
+            (ExtractScope::AnySource, n) => format!("{n} clips separated to new tracks"),
         };
     }
 
@@ -606,7 +606,7 @@ mod tests {
         let midi = dummy_midi_clip(1, 7.5, false);
         let first = audio.start_beat.min(midi.start_beat);
 
-        // Pegado cerca o antes de beat 0 no aplasta la separación relativa (3.5 beats).
+        // Pasting near or before beat 0 does not squash relative spacing (3.5 beats).
         let audio_start = pasted_clip_start(-1.0, first, audio.start_beat);
         let midi_start = pasted_clip_start(-1.0, first, midi.start_beat);
         assert_eq!(audio_start, 0.0);
@@ -620,17 +620,17 @@ mod tests {
 
     #[test]
     fn paste_target_reports_fallback_or_rejects_invalid_cursor_track() {
-        let group = Track::new("Grupo", TrackKind::Group);
+        let group = Track::new("Group", TrackKind::Group);
         let synth = Track::new("Synth", TrackKind::Synth);
         let tracks = vec![group, synth];
         let missing = TrackId(999_999);
 
-        // Con pista válida bajo cursor, informa explícitamente que usó fallback.
+        // With a valid track under the cursor, explicitly reports fallback usage.
         assert_eq!(
             plan_paste_target(&tracks, missing, Some(1)),
             Some((1, true))
         );
-        // Sin pista origen ni fallback válido (p. ej. cursor sobre Grupo), rechaza.
+        // Without a source track or valid fallback (e.g., cursor over Group), rejects.
         assert_eq!(plan_paste_target(&tracks, missing, None), None);
     }
 
@@ -648,10 +648,10 @@ mod tests {
 
     #[test]
     fn collect_extraction_sources_filters_grouped_and_deduplicates() {
-        let group = Track::new("Grupo", TrackKind::Group);
-        let mut child = Track::new("Hija", TrackKind::Audio);
+        let group = Track::new("Group", TrackKind::Group);
+        let mut child = Track::new("Child", TrackKind::Audio);
         child.parent = Some(group.id);
-        let root = Track::new("Suelta", TrackKind::Synth);
+        let root = Track::new("Standalone", TrackKind::Synth);
         let tracks = vec![group, child.clone(), root.clone()];
 
         assert_eq!(

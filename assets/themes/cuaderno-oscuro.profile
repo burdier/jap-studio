@@ -1,6 +1,6 @@
-# Hay DAW — Cuaderno Oscuro
-# Inspirado en landing/index.html (modo oscuro): papel carbón cálido y trazos tiza.
-# Paleta independiente de dimensiones y configuración de audio.
+# Hay DAW — Dark Notebook
+# Inspired by landing/index.html (dark mode): warm charcoal paper and chalk strokes.
+# Palette independent of layout dimensions and audio settings.
 THEME=cuaderno-oscuro
 BG=1b1a18
 PANEL=211f1c

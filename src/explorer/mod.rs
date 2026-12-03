@@ -1,4 +1,4 @@
-//! Árbol de bibliotecas independiente de la UI. E/S explícita, nunca durante el render.
+//! UI-independent library tree. Explicit I/O, never during rendering.
 pub mod persistence;
 mod scan;
 mod tree;
@@ -50,7 +50,7 @@ pub struct Entry {
     pub path: PathBuf,
     pub name: String,
     pub kind: EntryKind,
-    /// Duración en segundos para archivos de audio cuando el explorador pudo leerla.
+    /// Duration in seconds for audio files when the explorer was able to read it.
     pub duration_seconds: Option<f64>,
 }
 

@@ -1,4 +1,4 @@
-//! Contrato de comandos: evitar cambios silenciosos de formato, ruta o calidad.
+//! Command contract: prevent silent changes to format, path, or quality.
 use elevate::export::{BitDepth, ExportOptions, Format, Mp3Mode, Target};
 
 #[test]
@@ -23,22 +23,22 @@ fn saved_defaults_apply_to_export_and_explicit_arguments_override_only_their_fie
 #[test]
 fn preferences_round_trip_quotes_spaces_paths_and_all_export_parameters() {
     let mut options = ExportOptions::parse("export -n Mix.[wav,mp3] -sr 44100 -bits 24 -vbr 2 -tracks 1,3 -start 4 -length 8 -tail 1.5 -master-fx off").unwrap();
-    options.name = "Canción 'uno' \"dos\"".into();
-    options.directory = "/Music/Artista's \"Mix\"".into();
+    options.name = "Song 'one' \"two\"".into();
+    options.directory = "/Music/Artist's \"Mix\"".into();
     let command = options.to_command().unwrap();
     let loaded = ExportOptions::parse(&command).unwrap();
     assert_eq!(loaded.name, options.name);
     assert_eq!(loaded.directory, options.directory);
     assert_eq!(loaded.to_command().unwrap(), command);
-    options.directory = "carpeta\nEXPORT_DEFAULTS=otra cosa".into();
+    options.directory = "folder\nEXPORT_DEFAULTS=something else".into();
     assert!(options.to_command().is_err());
 }
 
 #[test]
 fn export_preserves_names_paths_and_supports_multiple_formats() {
-    let options = ExportOptions::parse(":export -n 'Mi Mezcla.[mp3, wave,flac]' -individuals -out '/Music/Mis Stems' -sr 44100 -bits 24 -vbr 2 -tracks 1,3 -start 8 -length 16 -tail 2.5 -mono -master-fx on").unwrap();
-    assert_eq!(options.name, "Mi Mezcla");
-    assert_eq!(options.directory.to_str().unwrap(), "/Music/Mis Stems");
+    let options = ExportOptions::parse(":export -n 'My Mix.[mp3, wave,flac]' -individuals -out '/Music/My Stems' -sr 44100 -bits 24 -vbr 2 -tracks 1,3 -start 8 -length 16 -tail 2.5 -mono -master-fx on").unwrap();
+    assert_eq!(options.name, "My Mix");
+    assert_eq!(options.directory.to_str().unwrap(), "/Music/My Stems");
     assert_eq!(options.formats, [Format::Mp3, Format::Wav, Format::Flac]);
     assert_eq!(options.target, Target::Individuals);
     assert_eq!(options.mp3, Mp3Mode::Vbr(2));
@@ -72,12 +72,12 @@ fn invalid_or_incompatible_settings_fail_instead_of_falling_back() {
         "export -sr 0",
         "export -n ../bad.wav",
         "export -n 93.[mp3,wave",
-        "export -n 'sin cerrar.wav",
+        "export -n 'unclosed.wav",
         "export -n foo.ogg",
-        "export -desconocida 5",
+        "export -unknown 5",
         "export -out",
     ] {
-        assert!(ExportOptions::parse(command).is_err(), "aceptó {command}");
+        assert!(ExportOptions::parse(command).is_err(), "accepted {command}");
     }
     assert!(
         !ExportOptions::parse("export -individuals")

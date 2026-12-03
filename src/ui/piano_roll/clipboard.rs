@@ -1,4 +1,4 @@
-//! Portapapeles de notas con expresión, offsets y mute conservados.
+//! Note clipboard preserving expression, offsets, and mute state.
 use crate::ui::DawApp;
 use elevate::musical::time::Tick;
 
@@ -25,8 +25,7 @@ impl DawApp {
             return;
         };
         if cut && (clip.props.locked || self.piano_roll.drag.is_some()) {
-            self.piano_roll.hint =
-                "Termina el arrastre y desbloquea el clip antes de cortar".into();
+            self.piano_roll.hint = "Finish dragging and unlock the clip before cutting".into();
             return;
         }
         let notes: Vec<_> = clip
@@ -40,7 +39,7 @@ impl DawApp {
             .map(|note| (note.clone(), clip.muted_notes.contains(&note.id)))
             .collect();
         if notes.is_empty() {
-            self.piano_roll.hint = "Selecciona notas para copiar".into();
+            self.piano_roll.hint = "Select notes to copy".into();
             return;
         }
         let count = notes.len();
@@ -61,13 +60,10 @@ impl DawApp {
             self.piano_roll.selected_notes.clear();
             self.timeline.commit_midi_edit(before, &ids);
             self.publish_clip_edit();
-            self.commit_history_now("Cortar notas");
+            self.commit_history_now("Cut notes");
         }
         self.piano_roll.copied_notes = notes;
-        self.piano_roll.hint = format!(
-            "{count} notas {}",
-            if cut { "cortadas" } else { "copiadas" }
-        );
+        self.piano_roll.hint = format!("{count} notes {}", if cut { "cut" } else { "copied" });
     }
 
     pub(in crate::ui) fn roll_paste(&mut self) {
@@ -75,7 +71,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked || self.piano_roll.drag.is_some() {
-            self.piano_roll.hint = "Termina el arrastre y desbloquea el clip antes de pegar".into();
+            self.piano_roll.hint = "Finish dragging and unlock the clip before pasting".into();
             return;
         }
         let Some(origin) = self
@@ -111,7 +107,7 @@ impl DawApp {
                 }
                 Err(_) => {
                     self.piano_roll.hint =
-                        "La selección no cabe: amplía el clip o mueve el cursor".into();
+                        "Selection does not fit: extend the clip or move the cursor".into();
                     return;
                 }
             }
@@ -124,8 +120,8 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
-        self.commit_history_now("Pegar notas");
-        self.piano_roll.hint = format!("{} notas pegadas", selected.len());
+        self.commit_history_now("Paste notes");
+        self.piano_roll.hint = format!("{} notes pasted", selected.len());
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
     }

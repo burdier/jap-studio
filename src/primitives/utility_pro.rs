@@ -1,5 +1,5 @@
-//! Hay Utility Pro: Gain (dB), Width Mid/Side (0–200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.
-//! Cero asignaciones en RT; determinista en Play y Export offline.
+//! Hay Utility Pro: Gain (dB), Mid/Side Width (0–200%), LR4 Bass Mono, Balance, L/R Phase, and DC Filter.
+//! Zero RT allocations; deterministic in live Play and offline Export.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -36,7 +36,7 @@ const PARAMETERS: [ParameterSpec; 7] = [
         id: BASS_MONO,
         key: "bass_mono",
         name: "Bass Mono",
-        unit: "modo",
+        unit: "mode",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -62,8 +62,8 @@ const PARAMETERS: [ParameterSpec; 7] = [
     ParameterSpec {
         id: PHASE,
         key: "phase",
-        name: "Fase",
-        unit: "modo",
+        name: "Phase",
+        unit: "mode",
         min: 0.0,
         max: 3.0,
         default: 0.0,
@@ -72,7 +72,7 @@ const PARAMETERS: [ParameterSpec; 7] = [
         id: DC_FILTER,
         key: "dc_filter",
         name: "DC Filter",
-        unit: "modo",
+        unit: "mode",
         min: 0.0,
         max: 1.0,
         default: 1.0,
@@ -144,7 +144,7 @@ pub struct UtilityPro {
     phase_mode: u8,
     dc_filter: bool,
     bypassed: bool,
-    // Estado DSP (cero asignaciones RT)
+    // DSP state (zero RT allocations)
     smooth_gain: f32,
     smooth_width: f32,
     smooth_bal_l: f32,
@@ -243,14 +243,14 @@ impl UtilityPro {
                 r = yr;
             }
 
-            // Inversión de fase antes de la matriz Mid/Side (útil para corregir micrófonos/samples).
+            // Phase inversion before the Mid/Side matrix (useful for fixing mics/samples).
             l *= inv_l;
             r *= inv_r;
 
-            // Matriz Mid/Side exacta.
+            // Exact Mid/Side matrix.
             let mid = 0.5 * (l + r);
             let mut side = 0.5 * (l - r);
-            // Mantener los filtros de Bass Mono siempre excitados para conmutar sin saltos.
+            // Keep Bass Mono filters continuously excited for click-free toggling.
             let side_hp = self.side_hp2.process(self.side_hp1.process(side));
             if self.bass_mono {
                 side = side_hp;
@@ -367,7 +367,7 @@ mod tests {
     fn width_zero_is_exact_mono_and_bass_mono_collapses_sub_only() {
         let spec = ProcessSpec::new(48_000.0).unwrap();
 
-        // Width = 0% → L == R exacto tras asentarse el smoother.
+        // Width = 0% → exact L == R after the smoother settles.
         let mut mono = UtilityPro::new(spec);
         mono.set_parameter(WIDTH, 0.0).unwrap();
         mono.reset();
@@ -376,7 +376,7 @@ mod tests {
         mono.process(&mut stereo);
         assert!(side_rms(&stereo[256..]) < 1e-6);
 
-        // Bass Mono @ 150 Hz: sub estéreo a 55 Hz colapsa; agudo estéreo a 3 kHz se conserva.
+        // Bass Mono @ 150 Hz: stereo sub at 55 Hz collapses; stereo treble at 3 kHz is preserved.
         let mut bm = UtilityPro::new(spec);
         bm.set_parameter(BASS_MONO, 1.0).unwrap();
         bm.set_parameter(BASS_FREQ, 150.0).unwrap();
@@ -393,7 +393,7 @@ mod tests {
         bm.process(&mut sub);
         assert!(
             side_rms(&sub[8_000..]) < sub_side_in * 0.15,
-            "Bass Mono debió colapsar el canal Side en 55 Hz"
+            "Bass Mono should collapse the Side channel at 55 Hz"
         );
 
         bm.reset();
@@ -407,7 +407,7 @@ mod tests {
         bm.process(&mut air);
         assert!(
             side_rms(&air[8_000..]) > air_side_in * 0.96,
-            "Bass Mono debe preservar el estéreo en 3 kHz"
+            "Bass Mono must preserve stereo at 3 kHz"
         );
     }
 

@@ -24,7 +24,7 @@ fn piano_records_roundtrip_and_invalid_edits_preserve_previous_state() {
 
 #[test]
 fn old_documents_without_piano_state_remain_readable() {
-    let doc = ProjectDoc::new("Anterior").unwrap();
+    let doc = ProjectDoc::new("Legacy").unwrap();
     assert!(
         ProjectDoc::import(&doc.snapshot().unwrap())
             .unwrap()

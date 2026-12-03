@@ -33,7 +33,7 @@ impl Drop for TestProfile {
 #[test]
 fn every_theme_survives_reload_with_legacy_color_overrides_and_unrelated_settings() {
     let fixture = TestProfile::new();
-    let original = "# Mi perfil\nBG=123456\nACCENT=abcdef\nPANEL=111111\nGRID=222222\nPLAYHEAD_PARTICLE_COLOR=777777\nTRACK_HEADER_WIDTH=237\nTRACK_HEADER_HIDE=rec\nCUSTOM_KEY=conservar\n";
+    let original = "# My profile\nBG=123456\nACCENT=abcdef\nPANEL=111111\nGRID=222222\nPLAYHEAD_PARTICLE_COLOR=777777\nTRACK_HEADER_WIDTH=237\nTRACK_HEADER_HIDE=rec\nCUSTOM_KEY=preserve\n";
     fs::write(fixture.path(), original).unwrap();
     let mut design = DesignSystem::from_profile(original);
     design.cursor_fx = CursorFxMode::Starlight;
@@ -53,8 +53,8 @@ fn every_theme_survives_reload_with_legacy_color_overrides_and_unrelated_setting
         );
         assert_eq!(reloaded.track_header_width, 237.0);
         let written = fs::read_to_string(fixture.path()).unwrap();
-        assert!(written.contains("# Mi perfil\n"));
-        assert!(written.contains("TRACK_HEADER_HIDE=rec\nCUSTOM_KEY=conservar\n"));
+        assert!(written.contains("# My profile\n"));
+        assert!(written.contains("TRACK_HEADER_HIDE=rec\nCUSTOM_KEY=preserve\n"));
         save_appearance_at(&fixture.path(), &reloaded).unwrap();
         assert_eq!(fs::read_to_string(fixture.path()).unwrap(), written);
     }
@@ -87,7 +87,7 @@ fn editing_theme_in_profile_switches_palette_immediately() {
     design.apply_theme(ThemePreset::Cyberpunk);
     save_appearance_at(&fixture.path(), &design).unwrap();
     let content = fs::read_to_string(fixture.path()).unwrap();
-    // No debe escribir líneas BG=/PANEL= que bloqueen cambios manuales de THEME=.
+    // Must not write BG=/PANEL= lines that block manual THEME= changes.
     assert!(!content.contains("BG="));
     let edited = content.replace("THEME=cyberpunk", "THEME=daylight studio");
     fs::write(fixture.path(), edited).unwrap();
@@ -108,7 +108,7 @@ fn first_save_creates_profile_and_duplicate_keys_cannot_override_last_choice() {
     design.cursor_fx = CursorFxMode::Off;
     save_appearance_at(&fixture.path(), &design).unwrap();
     assert_eq!(fixture.reload().theme, ThemePreset::DaylightStudio);
-    fs::write(fixture.path(), "# THEME=no cambiar\r\nTHEME=cyberpunk\r\n THEME = cyberpunk\r\nCURSOR_FX=fire\r\nCURSOR_FX=stars").unwrap();
+    fs::write(fixture.path(), "# THEME=do not change\r\nTHEME=cyberpunk\r\n THEME = cyberpunk\r\nCURSOR_FX=fire\r\nCURSOR_FX=stars").unwrap();
     save_appearance_at(&fixture.path(), &design).unwrap();
     let reloaded = fixture.reload();
     assert_eq!(reloaded.theme, ThemePreset::DaylightStudio);
@@ -116,7 +116,7 @@ fn first_save_creates_profile_and_duplicate_keys_cannot_override_last_choice() {
     assert!(
         fs::read_to_string(fixture.path())
             .unwrap()
-            .starts_with("# THEME=no cambiar\r\n")
+            .starts_with("# THEME=do not change\r\n")
     );
 }
 
@@ -138,7 +138,7 @@ fn saving_preserves_profile_symlink_and_target_permissions() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let fixture = TestProfile::new();
     let target = fixture.0.join("real-profile");
-    fs::write(&target, "# Compartido\nTHEME=cyberpunk\n").unwrap();
+    fs::write(&target, "# Shared\nTHEME=cyberpunk\n").unwrap();
     fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
     symlink(&target, fixture.path()).unwrap();
     let mut design = DesignSystem::from_profile("");

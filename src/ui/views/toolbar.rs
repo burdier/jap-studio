@@ -1,4 +1,4 @@
-//! Iconos asignados a las barras: ejecución y acceso al selector.
+//! Toolbar bound icons: action execution and picker access.
 use crate::ui::{
     DawApp,
     components::button::flat_control,
@@ -111,13 +111,11 @@ impl DawApp {
                             MouseButton::Right,
                             cx.listener(move |this, _, _, cx| {
                                 this.toolbar_icons.remove_at(scope, idx);
-                                this.status_message = format!(
-                                    "Icono desvinculado de {} (clic en + para añadir)",
-                                    scope.label()
-                                );
+                                this.status_message =
+                                    format!("Icon unbound from {} (click + to add)", scope.label());
                                 if let Err(error) = this.toolbar_icons.save_bindings() {
                                     this.status_message
-                                        .push_str(&format!(" · no se pudo guardar: {error}"));
+                                        .push_str(&format!(" · failed to save: {error}"));
                                 }
                                 cx.stop_propagation();
                                 cx.notify();
@@ -128,9 +126,7 @@ impl DawApp {
                         flat_control(ds, false, ds.accent)
                             .size(px(add_size))
                             .id("add-toolbar-action")
-                            .tooltip(|window, cx| {
-                                Tooltip::new("Añadir herramienta").build(window, cx)
-                            })
+                            .tooltip(|window, cx| Tooltip::new("Add tool").build(window, cx))
                             .child(render_svg_icon(
                                 include_bytes!("../../../assets/icons/toolbar/plus.svg"),
                                 if compact { 13.0 } else { 14.0 },

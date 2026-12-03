@@ -1,7 +1,7 @@
-//! Carriles de expresión, propiedades de nota y controladores MIDI del piano roll.
+//! Expression, note property, and MIDI controller lanes for the piano roll.
 use gpui::{Pixels, Point};
 
-/// Opciones coherentes de parámetros para el carril inferior del piano roll.
+/// Coherent parameter choices for the bottom piano roll lane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RollLane {
     #[default]
@@ -111,7 +111,7 @@ impl RollLane {
         }
     }
 
-    /// Nombre completo del parámetro.
+    /// Full parameter name.
     pub fn label(self) -> &'static str {
         match self {
             Self::Velocity => "Velocity",
@@ -134,7 +134,7 @@ impl RollLane {
         }
     }
 
-    /// Etiqueta corta para la cabecera del carril ("{} ▾").
+    /// Short label for the lane header ("{} ▾").
     pub fn short_label(self) -> &'static str {
         match self {
             Self::Velocity => "Velocity",
@@ -157,35 +157,35 @@ impl RollLane {
         }
     }
 
-    /// Descripción explicativa en español para la barra de estado / pista de ayuda.
+    /// Explanatory description for the status bar / help hint.
     pub fn description(self) -> &'static str {
         match self {
-            Self::Velocity => "Velocidad de pulsación de nota (1–127)",
-            Self::ReleaseVelocity => "Velocidad de liberación de tecla (0–127)",
-            Self::Pan => "Pan por nota (-64 L .. 0 C .. +63 R); Hay Synth y FluidSynth",
-            Self::MpeSlide => "Eje Y MPE (Slide / Timbre CC 74 por nota, 0–127, neutro 64)",
-            Self::MpePressure => "Eje Z MPE (Presión / Aftertouch por nota, 0–127)",
-            Self::PitchBend => "Inflexión continua de tono (-8192 .. +8191)",
-            Self::Probability => "Probabilidad de disparo de nota (0%–100%)",
-            Self::Modulation => "Rueda de modulación continua MIDI CC 1 (0–127)",
-            Self::Breath => "Controlador de respiración / soplo CC 2 (0–127)",
-            Self::Foot => "Pedal de control continuo CC 4 (0–127)",
-            Self::Volume => "Volumen principal de canal MIDI CC 7 (0–127)",
-            Self::PanCC => "Panorama continuo del canal MIDI CC 10 (0–127)",
-            Self::Expression => "Expresión y dinámica continua MIDI CC 11 (0–127)",
-            Self::Sustain => "Pedal de sostenido / resonancia CC 64 (0 o 127)",
-            Self::Resonance => "Resonancia armónica de filtro CC 71 (0–127)",
-            Self::Cutoff => "Brillo y frecuencia de corte de filtro CC 74 (0–127)",
-            Self::Pressure => "Presión continua de canal / Aftertouch (0–127)",
+            Self::Velocity => "Note-on velocity (1–127)",
+            Self::ReleaseVelocity => "Key release velocity (0–127)",
+            Self::Pan => "Per-note pan (-64 L .. 0 C .. +63 R); Hay Synth and FluidSynth",
+            Self::MpeSlide => "MPE Y-axis (per-note Slide / Timbre CC 74, 0–127, neutral 64)",
+            Self::MpePressure => "MPE Z-axis (per-note Pressure / Aftertouch, 0–127)",
+            Self::PitchBend => "Continuous pitch bend (-8192 .. +8191)",
+            Self::Probability => "Note trigger probability (0%–100%)",
+            Self::Modulation => "Continuous MIDI modulation wheel CC 1 (0–127)",
+            Self::Breath => "Breath controller CC 2 (0–127)",
+            Self::Foot => "Continuous foot controller CC 4 (0–127)",
+            Self::Volume => "Main MIDI channel volume CC 7 (0–127)",
+            Self::PanCC => "Continuous MIDI channel pan CC 10 (0–127)",
+            Self::Expression => "Continuous MIDI expression and dynamics CC 11 (0–127)",
+            Self::Sustain => "Sustain / damper pedal CC 64 (0 or 127)",
+            Self::Resonance => "Filter harmonic resonance CC 71 (0–127)",
+            Self::Cutoff => "Filter brightness and cutoff frequency CC 74 (0–127)",
+            Self::Pressure => "Continuous channel pressure / Aftertouch (0–127)",
         }
     }
 
-    /// Indica si el parámetro es bipolar (centrado en el medio) o unipolar (de abajo arriba).
+    /// Indicates whether the parameter is bipolar (center-zero) or unipolar (bottom-up).
     pub fn is_bipolar(self) -> bool {
         matches!(self, Self::Pan | Self::PitchBend)
     }
 
-    /// Marcas de escala en el eje Y (fracción de altura de 0.0 a 1.0 y etiqueta).
+    /// Y-axis scale marks (height fraction 0.0 to 1.0 and label).
     pub fn scale_marks(self) -> &'static [(f32, &'static str)] {
         match self {
             Self::Velocity
@@ -219,7 +219,7 @@ impl RollLane {
         }
     }
 
-    /// Formatea un valor según la fracción (0.0..=1.0).
+    /// Formats a value from a normalized fraction (0.0..=1.0).
     pub fn format_value(self, fraction: f32) -> String {
         let f = fraction.clamp(0.0, 1.0);
         match self {
@@ -269,18 +269,18 @@ impl RollLane {
     }
 }
 
-/// Elemento del menú contextual del selector de carriles.
+/// Context menu entry for the lane selector.
 pub struct LaneMenuItem {
     pub lane: RollLane,
     pub section: Option<&'static str>,
     pub separator_after: bool,
 }
 
-/// Lista completa y estructurada de todas las opciones para el selector.
+/// Complete, structured list of all options for the selector.
 pub const LANE_MENU_ITEMS: &[LaneMenuItem] = &[
     LaneMenuItem {
         lane: RollLane::Velocity,
-        section: Some("Propiedades de nota"),
+        section: Some("Note properties"),
         separator_after: false,
     },
     LaneMenuItem {
@@ -315,7 +315,7 @@ pub const LANE_MENU_ITEMS: &[LaneMenuItem] = &[
     },
     LaneMenuItem {
         lane: RollLane::Modulation,
-        section: Some("Controladores MIDI (CC)"),
+        section: Some("MIDI controllers (CC)"),
         separator_after: false,
     },
     LaneMenuItem {
@@ -360,12 +360,12 @@ pub const LANE_MENU_ITEMS: &[LaneMenuItem] = &[
     },
     LaneMenuItem {
         lane: RollLane::Pressure,
-        section: Some("Presión"),
+        section: Some("Pressure"),
         separator_after: false,
     },
 ];
 
-/// Estado del menú emergente cuando se despliega el selector "Velocity ▾".
+/// Popup menu state when the "Velocity ▾" selector is open.
 pub struct RollLaneMenu {
     pub position: Point<Pixels>,
     pub selected: usize,
@@ -425,7 +425,7 @@ mod tests {
         for item in LANE_MENU_ITEMS {
             assert!(
                 seen.insert(item.lane),
-                "Carril duplicado en el menú: {:?}",
+                "Duplicate lane in menu: {:?}",
                 item.lane
             );
         }

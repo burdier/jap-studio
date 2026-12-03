@@ -1,4 +1,4 @@
-//! Diferencias de notas preparadas por el worker para un cambio de arreglo en Play.
+//! Note diffs prepared by the worker for an arrangement change during Play.
 use super::{ArrangementEvent, PreparedMidiArrangement};
 use crate::musical::{model::NoteId, scheduler::EventKind};
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ pub struct NoteChange {
     new: Option<Held>,
 }
 impl NoteChange {
-    /// En el límite aún se debe liberar una nota cuyo NoteOff estaba justo en ese frame.
+    /// At the boundary, a note whose NoteOff was exactly on that frame must still be released.
     pub fn event(&self, at: u64, release: bool) -> Option<ArrangementEvent> {
         let old = self.old.filter(|n| n.start < at && at <= n.end);
         let new = self.new.filter(|n| n.start < at && at <= n.end);

@@ -1,4 +1,4 @@
-//! Vista previa de reordenamiento: sigue el puntero y confirma una sola edición al soltar.
+//! Reorder preview: follows the pointer and commits a single edit on drop.
 use super::{
     DawApp,
     track_layout::{TrackLayout, TrackRow},

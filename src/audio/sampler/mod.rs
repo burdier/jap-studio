@@ -1,4 +1,4 @@
-//! Sampler headless sfizz. La preparación del instrumento se hace fuera del callback.
+//! Headless sfizz sampler. Instrument preparation runs outside the audio callback.
 mod asset;
 mod engine;
 mod native;

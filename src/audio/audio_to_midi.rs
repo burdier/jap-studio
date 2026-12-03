@@ -1,5 +1,5 @@
-//! Transcripción polifónica Audio → MIDI offline con `basic-pitch-rs` (Spotify Basic Pitch).
-//! Sin dependencias de GPUI ni E/S en el hilo de audio: ejecutar siempre en segundo plano.
+//! Offline polyphonic Audio → MIDI transcription with `basic-pitch-rs` (Spotify Basic Pitch).
+//! No GPUI dependencies or audio-thread I/O: always run in the background.
 use basic_pitch::{BasicPitch, NoteParams, constants::AUDIO_SAMPLE_RATE};
 use elevate::{
     StereoFrame,
@@ -33,7 +33,7 @@ impl AudioToMidiReport {
 
     pub(crate) fn into_pattern(self, instrument: InstrumentId) -> Result<Pattern, String> {
         let mut pattern = Pattern::new(self.length)
-            .map_err(|err| format!("No se pudo construir el patrón MIDI: {err}"))?;
+            .map_err(|err| format!("Failed to build MIDI pattern: {err}"))?;
         for note in self.notes {
             let clamped_dur = note.duration.0.min(self.length.0 - note.start.0).max(1);
             let _ = pattern.add_note(
@@ -53,7 +53,7 @@ fn transcriber() -> Result<&'static BasicPitch, String> {
         let cores = std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN);
         BasicPitch::new()
             .map(|bp| bp.with_threads(cores))
-            .map_err(|err| format!("No se pudo inicializar el modelo Basic Pitch: {err}"))
+            .map_err(|err| format!("Failed to initialize Basic Pitch model: {err}"))
     });
     match model {
         Ok(bp) => Ok(bp),
@@ -61,14 +61,14 @@ fn transcriber() -> Result<&'static BasicPitch, String> {
     }
 }
 
-/// Convierte frames estéreo a mono 22 050 Hz (formato requerido por Basic Pitch).
-/// Usa `libsoxr` VHQ cuando está disponible y cae a interpolación lineal como respaldo.
+/// Converts stereo frames to 22,050 Hz mono (the format required by Basic Pitch).
+/// Uses `libsoxr` VHQ when available and falls back to linear interpolation.
 fn prepare_mono_22k(frames: &[StereoFrame], sample_rate: u32) -> Result<Vec<f32>, String> {
     if frames.is_empty() {
-        return Err("El fragmento de audio está vacío".into());
+        return Err("Audio segment is empty".into());
     }
     if sample_rate == 0 {
-        return Err("Frecuencia de muestreo inválida".into());
+        return Err("Invalid sample rate".into());
     }
     let resampled_stereo;
     let source = if sample_rate == AUDIO_SAMPLE_RATE {
@@ -108,20 +108,20 @@ fn linear_resample_mono(frames: &[StereoFrame], from: u32, to: u32) -> Vec<f32> 
     mono
 }
 
-/// Transcribe un buffer estéreo a notas polifónicas alineadas al `bpm` indicado.
+/// Transcribes a stereo buffer into polyphonic notes aligned to the given `bpm`.
 pub(crate) fn transcribe_audio_to_midi(
     frames: &[StereoFrame],
     sample_rate: u32,
     bpm: f64,
 ) -> Result<AudioToMidiReport, String> {
     if bpm <= 0.0 || !bpm.is_finite() {
-        return Err("Tempo inválido para transcripción Audio → MIDI".into());
+        return Err("Invalid tempo for Audio → MIDI transcription".into());
     }
     let mono = prepare_mono_22k(frames, sample_rate)?;
     let model = transcriber()?;
     let transcription = model
         .transcribe_with(&mono, &NoteParams::default())
-        .map_err(|err| format!("Error al transcribir audio: {err}"))?;
+        .map_err(|err| format!("Failed to transcribe audio: {err}"))?;
 
     let sorted = transcription.sorted_notes();
     let ticks_per_sec = (bpm / 60.0) * (PPQ as f64);
@@ -151,7 +151,7 @@ pub(crate) fn transcribe_audio_to_midi(
         });
     }
 
-    // Redondear ligeramente a un múltiplo de negra para que el clip encaje en la rejilla.
+    // Round up slightly to a quarter-note multiple so the clip fits cleanly on the grid.
     let pattern_len = ((max_end_tick + PPQ - 1) / PPQ).max(1) * PPQ;
     if notes.is_empty() {
         min_pitch = 60;
@@ -179,14 +179,14 @@ mod tests {
                 [s, s]
             })
             .collect();
-        let report = transcribe_audio_to_midi(&frames, sr, 120.0)
-            .expect("la transcripción de A4 debe completarse");
+        let report =
+            transcribe_audio_to_midi(&frames, sr, 120.0).expect("A4 transcription should complete");
         let pattern = report
             .into_pattern(InstrumentId(1))
-            .expect("debe construir el patrón");
+            .expect("should build pattern");
         assert!(
             pattern.notes().iter().any(|n| n.pitch == 69),
-            "debe detectar A4 (MIDI 69), notas={:?}",
+            "should detect A4 (MIDI 69), notes={:?}",
             pattern.notes()
         );
     }

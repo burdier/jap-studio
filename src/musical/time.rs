@@ -1,4 +1,4 @@
-//! Tiempo de tempo constante del prototipo. La resolución visual no altera PPQ.
+//! Constant-tempo prototype timing. Visual resolution does not alter PPQ.
 use std::fmt;
 
 pub const PPQ: i64 = 960;
@@ -28,7 +28,7 @@ impl Default for Tempo {
     }
 }
 
-/// El denominador es una potencia de dos; las posiciones siguen en negras (PPQ).
+/// The denominator is a power of two; positions remain in quarter notes (PPQ).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Meter {
     numerator: u8,
@@ -103,10 +103,10 @@ pub enum TimeError {
 impl fmt::Display for TimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::InvalidTempo => "El tempo debe estar entre 1 y 1000 BPM",
-            Self::InvalidMeter => "Compás inválido: numerador 1–32 y denominador 1, 2, 4, 8 o 16",
-            Self::InvalidSampleRate => "La frecuencia de muestreo debe ser positiva",
-            Self::OutOfRange => "La posición temporal está fuera del rango del prototipo",
+            Self::InvalidTempo => "Tempo must be between 1 and 1000 BPM",
+            Self::InvalidMeter => "Invalid meter: numerator 1–32 and denominator 1, 2, 4, 8, or 16",
+            Self::InvalidSampleRate => "Sample rate must be positive",
+            Self::OutOfRange => "Time position is out of prototype range",
         })
     }
 }
@@ -133,7 +133,7 @@ impl TimeBase {
         self.bpm
     }
 
-    /// Redondea la posición absoluta, nunca una duración por paso: evita deriva acumulada.
+    /// Rounds the absolute position, never a per-step duration, avoiding accumulated drift.
     pub fn frame_at(self, tick: Tick) -> Result<u64, TimeError> {
         const EXACT_INTEGER_LIMIT: f64 = 9_007_199_254_740_992.0;
         let frame = tick.0 as f64 * f64::from(self.sample_rate) * 60.0 / (self.bpm * PPQ as f64);
@@ -144,7 +144,7 @@ impl TimeBase {
     }
 }
 
-/// Intervalo semiabierto [start, end). Sus eventos tienen offset < frame_count.
+/// Half-open interval [start, end). Its events have offset < frame_count.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameWindow {
     start: u64,
@@ -168,8 +168,8 @@ impl FrameWindow {
     }
 }
 
-/// Reloj avanzado exclusivamente por frames procesados. No usa tiempo de pared.
-/// Stop conserva la posición; seek es explícito. El host libera voces al discontinuar.
+/// Clock advanced exclusively by processed frames. Never uses wall-clock time.
+/// Stop preserves position; seek is explicit. The host releases voices on discontinuity.
 #[derive(Debug, Default)]
 pub struct Transport {
     frame: u64,

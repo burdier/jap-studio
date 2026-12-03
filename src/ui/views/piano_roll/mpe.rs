@@ -1,4 +1,4 @@
-//! Panel MPE del inspector del Piano Roll: curvas de pitch, vibrato, legato slide, Slide Y y Pressure Z.
+//! Piano Roll inspector MPE panel: pitch curves, vibrato, legato slide, Slide Y, and Pressure Z.
 use crate::ui::{
     DawApp, DesignSystem,
     piano_roll::{MpePreset, RollAction, RollLane, RollTool},
@@ -8,7 +8,7 @@ use gpui::{Context, Div, FontWeight, IntoElement, div, prelude::*, px, rgb};
 impl DawApp {
     pub(super) fn render_roll_mpe_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
-        let clip = self.timeline.midi_clip.as_ref().expect("clip visible");
+        let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let pitch_active = self.piano_roll.tool == RollTool::Pitch;
         let selected_count = if !self.piano_roll.selected_notes.is_empty() {
             self.piano_roll.selected_notes.len()
@@ -36,7 +36,7 @@ impl DawApp {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            // 1. Estado y conmutador de edición directa de curva MPE
+            // 1. Status and toggle for direct MPE pitch curve editing
             .child(
                 mpe_section(ds, self.tr("piano_roll.mpe.title"))
                     .child(
@@ -66,7 +66,7 @@ impl DawApp {
                             .child(self.tr("piano_roll.mpe.gesture_hint")),
                     ),
             )
-            // 2. Carriles de expresión por nota (Y / Z / Pan / Release)
+            // 2. Per-note expression lanes (Y / Z / Pan / Release)
             .child(
                 mpe_section(ds, self.tr("piano_roll.mpe.lanes_heading")).child(
                     div()
@@ -99,7 +99,7 @@ impl DawApp {
                         )),
                 ),
             )
-            // 3. Generadores de curva de Pitch MPE
+            // 3. MPE pitch curve generators
             .child(
                 mpe_section(ds, self.tr("piano_roll.mpe.curves_heading"))
                     .child(
@@ -191,7 +191,7 @@ impl DawApp {
                             )),
                     ),
             )
-            // 4. Niveles rápidos Slide (Y) y Pressure (Z) para notas seleccionadas
+            // 4. Quick Slide (Y) and Pressure (Z) levels for selected notes
             .child(
                 mpe_section(ds, self.tr("piano_roll.mpe.quick_expr_heading"))
                     .child(

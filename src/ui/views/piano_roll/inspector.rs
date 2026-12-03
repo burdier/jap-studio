@@ -1,11 +1,11 @@
-//! Inspector del piano roll con la jerarquía de superficies de Track FX.
+//! Piano roll inspector using the Track FX surface hierarchy.
 use crate::ui::{DawApp, DesignSystem, components::button::badge_tag, piano_roll::RollAction};
 use gpui::{Context, Div, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
 impl DawApp {
     pub(super) fn render_roll_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
-        let clip = self.timeline.midi_clip.as_ref().expect("clip visible");
+        let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let clip_color = ds.clip_color(clip.track, clip.props);
         let width = match self.piano_roll.inspector_tab {
             4 => 344.0,
@@ -39,7 +39,7 @@ impl DawApp {
                     .border_b_1()
                     .border_color(rgb(ds.border))
                     .children(
-                        ["Clip", "Notas", "Escala", "Vista", "Acordes", "MPE", "Arp"]
+                        ["Clip", "Notes", "Scale", "View", "Chords", "MPE", "Arp"]
                             .into_iter()
                             .enumerate()
                             .map(|(index, label)| {
@@ -67,7 +67,7 @@ impl DawApp {
                         self.piano_roll.inspector_tab == 0,
                         |container| {
                             container.child(
-                                section(ds, "PROPIEDADES DEL CLIP")
+                                section(ds, "CLIP PROPERTIES")
                                     .child(
                                         div()
                                             .h(px(5.0))
@@ -77,7 +77,7 @@ impl DawApp {
                                     )
                                     .child(property_action(
                                         ds,
-                                        "Nombre",
+                                        "Name",
                                         self.roll_button(
                                             clip.name.clone(),
                                             false,
@@ -102,7 +102,7 @@ impl DawApp {
                                                     .bg(rgb(clip_color)),
                                             )
                                             .child(self.roll_button(
-                                                "Cambiar",
+                                                "Change",
                                                 false,
                                                 RollAction::ChooseClipColor,
                                                 cx,
@@ -110,7 +110,7 @@ impl DawApp {
                                     ))
                                     .child(property_action(
                                         ds,
-                                        "Canal",
+                                        "Channel",
                                         self.roll_button(
                                             format!("{}", clip.channel),
                                             false,
@@ -120,10 +120,10 @@ impl DawApp {
                                     ))
                                     .child(property_action(
                                         ds,
-                                        "Duración",
+                                        "Duration",
                                         self.roll_button(
                                             format!(
-                                                "{:.2} compases",
+                                                "{:.2} bars",
                                                 clip.pattern_beats()
                                                     / self.timeline.meter.beats_per_bar()
                                             ),
@@ -170,7 +170,7 @@ impl DawApp {
                                         cx,
                                     ))
                                     .child(self.roll_checkbox(
-                                        "Solo de pista",
+                                        "Track solo",
                                         self.tracks.get(clip.track).is_some_and(|track| track.solo),
                                         RollAction::TrackSolo,
                                         cx,
@@ -268,7 +268,7 @@ impl DawApp {
                                     cx,
                                 ))
                                 .child(self.roll_button(
-                                    "Ajustar vista",
+                                    "Fit view",
                                     false,
                                     RollAction::ResetView,
                                     cx,
@@ -329,7 +329,7 @@ impl DawApp {
             )
     }
 
-    /// Fila de control de intensidad de humanización en el inspector.
+    /// Humanize strength control row in the inspector.
     fn roll_humanize_row(&self, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let amount = self.piano_roll.humanize_amount;

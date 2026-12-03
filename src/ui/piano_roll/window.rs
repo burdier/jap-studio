@@ -1,4 +1,4 @@
-//! La ventana presenta el mismo editor y observa el mismo clip que el Arrangement.
+//! The window presents the same editor and observes the same clip as the Arrangement.
 use crate::ui::DawApp;
 use gpui::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, IntoElement, Render, Subscription,
@@ -18,7 +18,7 @@ impl DetachedPianoRoll {
         let weak = app.downgrade();
         let window_id = window.window_handle().window_id();
         cx.on_release(move |_, cx| {
-            // El cierre del sistema devuelve el editor al panel inferior, con su selección.
+            // Closing the system window returns the editor to the bottom panel with its selection.
             if let Some(app) = weak.upgrade() {
                 app.update(cx, |app, cx| {
                     app.release_chord_audition();
@@ -105,7 +105,7 @@ impl DawApp {
         if let Some(handle) = self.piano_roll_window.take() {
             cx.defer(move |cx| close(handle, cx));
         } else if self.piano_roll.open && self.timeline.midi_clip.is_some() {
-            // open_window dibuja inmediatamente: hay que salir del update de DawApp primero.
+            // open_window draws immediately: we must exit DawApp's update first.
             let app = cx.entity();
             cx.defer(move |cx| open(app, cx));
         }
@@ -121,7 +121,7 @@ impl DawApp {
                         window.focus(&focus, cx);
                     }
                 }) {
-                    eprintln!("No se pudo enfocar el piano roll: {error}");
+                    eprintln!("Could not focus the piano roll: {error}");
                 }
             });
         } else {
@@ -153,7 +153,7 @@ fn open(app: Entity<DawApp>, cx: &mut App) {
     app.update(cx, |app, cx| {
         match opened {
             Ok(handle) => app.piano_roll_window = Some(handle),
-            Err(error) => app.status_message = format!("No se pudo separar el piano roll: {error}"),
+            Err(error) => app.status_message = format!("Could not detach the piano roll: {error}"),
         }
         cx.notify();
     });
@@ -161,6 +161,6 @@ fn open(app: Entity<DawApp>, cx: &mut App) {
 
 fn close(handle: WindowHandle<gpui::base::Root>, cx: &mut App) {
     if let Err(error) = handle.update(cx, |_, window, _| window.remove_window()) {
-        eprintln!("No se pudo cerrar la ventana del piano roll: {error}");
+        eprintln!("Could not close the piano roll window: {error}");
     }
 }

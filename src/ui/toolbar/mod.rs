@@ -1,4 +1,4 @@
-//! Acciones vinculables a iconos. El catálogo headless se consulta sin duplicarlo.
+//! Actions bindable to icons. Queries the headless catalog without duplicating it.
 mod catalog;
 mod dispatch;
 mod persistence;
@@ -16,8 +16,8 @@ pub(in crate::ui) enum ToolbarScope {
 impl ToolbarScope {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Transport => "Transporte (Área Libre)",
-            Self::PianoRoll => "Piano Roll (Área Libre)",
+            Self::Transport => "Transport (Free Area)",
+            Self::PianoRoll => "Piano Roll (Free Area)",
         }
     }
 }

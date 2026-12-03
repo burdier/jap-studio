@@ -1,4 +1,4 @@
-//! Controlador UI de Hay Synth (Stage + Voice Lab + Mod Matrix, presets JSON y audio).
+//! Hay Synth UI controller (Stage + Voice Lab + Mod Matrix, JSON presets, and audio).
 use crate::{
     instruments::synth::{SYNTH_ID, Synth},
     ui::DawApp,
@@ -51,10 +51,10 @@ impl PresetSource {
     pub fn label(self) -> &'static str {
         match self {
             Self::HayNative => "Hay Synth",
-            Self::ExternalVital => "Bancos (.vital)",
+            Self::ExternalVital => "Banks (.vital)",
             Self::SerumFxp => "Serum (.fxp)",
             Self::User => "User",
-            Self::Components => "Efectos FX",
+            Self::Components => "FX Effects",
         }
     }
 }
@@ -88,7 +88,7 @@ impl PresetCategory {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => "Todos",
+            Self::All => "All",
             Self::Bass => "Bass",
             Self::Lead => "Lead",
             Self::Pad => "Pad",
@@ -187,21 +187,21 @@ pub(super) struct SynthUi {
     pub preset_search_focused: bool,
     pub preset_scroll: ScrollHandle,
     pub category_scroll: ScrollHandle,
-    /// Arrastre vertical de deslizador/perilla (`u16` del espacio `param::*`).
+    /// Vertical slider/knob drag (`u16` from `param::*` namespace).
     pub knob_drag: Option<SynthKnobDrag>,
-    /// Arrastre activo sobre el mapa XY (Espacio × Tono).
+    /// Active drag on the XY pad (Space × Tone).
     pub stage_drag: bool,
-    /// Límites en pantalla del mapa XY para traducir posición del ratón.
+    /// On-screen bounds of the XY pad used to map mouse positions.
     pub stage_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// Presets guardados por el usuario en `~/.local/share/jap-studio/presets/synth/`.
+    /// User-saved presets in `~/.local/share/jap-studio/presets/synth/`.
     pub user_presets: Vec<SynthPresetEntry>,
     pub user_presets_loaded: bool,
-    /// Presets `.vital` descubiertos en `~/.local/share/vital`, `~/library` y unidades montadas.
+    /// `.vital` presets discovered in `~/.local/share/vital`, `~/library`, and mounted drives.
     pub vital_library: Vec<VitalPresetEntry>,
     pub vital_library_loaded: bool,
     pub vital_index: Option<usize>,
     pub vital_picker: Option<Task<()>>,
-    /// Telemetría visual en vivo (osciloscopio, historial de transientes, medidor L/R y fase ADSR/LFO).
+    /// Live visual telemetry (oscilloscope, transient trail, L/R meter, and ADSR/LFO phase).
     pub scope_scratch: Vec<[f32; 2]>,
     pub scope_wave: Vec<f32>,
     pub transient_trail: Vec<f32>,
@@ -237,7 +237,7 @@ impl SynthUi {
             self.transient_trail.resize(TRAIL_BARS, 0.0);
         }
         if samples.is_empty() {
-            // Caída suave cuando no hay bloques nuevos en el frame.
+            // Smooth decay when no new blocks arrive during the frame.
             self.meter_l *= 0.86;
             self.meter_r *= 0.86;
             self.transient_peak *= 0.90;
@@ -263,11 +263,11 @@ impl SynthUi {
         let blk_peak = pk_l.max(pk_r).min(1.0);
         self.transient_peak = blk_peak.max(self.transient_peak * 0.88);
 
-        // Desplazar historial de transientes en tiempo real (izquierda = pasado, derecha = presente).
+        // Shift real-time transient history (left = past, right = present).
         self.transient_trail.remove(0);
         self.transient_trail.push(blk_peak);
 
-        // Osciloscopio disparado por cruce por cero ascendente para que la onda se vea nítida y estable.
+        // Rising zero-crossing triggered oscilloscope for a crisp, stable waveform.
         let need = WAVE_PTS * 2;
         let mut trig = 0usize;
         if samples.len() > need {
@@ -508,7 +508,7 @@ impl DawApp {
             return;
         }
         if self.tracks[track].kind == TrackKind::Group {
-            self.status_message = "Añade Hay Synth a una pista hija del Hilo".into();
+            self.status_message = "Add Hay Synth to a child track of the Thread".into();
             return;
         }
         self.stop_all();
@@ -538,7 +538,7 @@ impl DawApp {
         self.sync_midi_focus();
         self.publish_track_fx();
         self.status_message = format!(
-            "Hay Synth · {} ({}) · M activa teclado MIDI",
+            "Hay Synth · {} ({}) · M toggles MIDI keyboard",
             self.synth.name(),
             self.synth.params.engine.label()
         );
@@ -568,8 +568,7 @@ impl DawApp {
                     self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
                 } else {
                     self.synth.note_off_shared(note);
-                    self.status_message =
-                        "La cola MIDI de Play está llena; vuelve a tocar la nota".into();
+                    self.status_message = "Playback MIDI queue is full; play the note again".into();
                 }
             }
             return;
@@ -667,7 +666,7 @@ impl DawApp {
         }
     }
 
-    /// Actualiza cualquier parámetro `param::*` (Stage, Voice Lab o Mod Matrix) en vivo sin bloqueos.
+    /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
         self.synth.params.set_param(param_id, value);
         if param_id == param::OSC_A_TABLE && self.synth.params.custom_wt_a.take().is_some() {
@@ -716,7 +715,7 @@ impl DawApp {
     pub(in crate::ui) fn set_synth_engine(&mut self, engine: SynthEngineKind) {
         self.set_synth_voice_param(param::ENGINE, engine as u8 as f32);
         self.status_message = format!(
-            "Hay Synth · Motor: {} (Shape = {})",
+            "Hay Synth · Engine: {} (Shape = {})",
             engine.label(),
             engine.shape_hint()
         );
@@ -744,7 +743,7 @@ impl DawApp {
             self.set_synth_voice_param(param::matrix_amount(slot), 0.35);
         }
         let s = self.synth.params.voice.matrix[slot].source.label();
-        self.status_message = format!("Matrix #{} · Fuente: {s}", slot + 1);
+        self.status_message = format!("Matrix #{} · Source: {s}", slot + 1);
     }
 
     pub(in crate::ui) fn step_matrix_target(&mut self, slot: usize, delta: isize) {
@@ -759,7 +758,7 @@ impl DawApp {
             self.set_synth_voice_param(param::matrix_amount(slot), 0.35);
         }
         let t = self.synth.params.voice.matrix[slot].target.label();
-        self.status_message = format!("Matrix #{} · Destino: {t}", slot + 1);
+        self.status_message = format!("Matrix #{} · Target: {t}", slot + 1);
     }
 
     pub(in crate::ui) fn clear_matrix_slot(&mut self, slot: usize) {
@@ -769,7 +768,7 @@ impl DawApp {
         self.set_synth_voice_param(param::matrix_source(slot), 0.0);
         self.set_synth_voice_param(param::matrix_target(slot), 0.0);
         self.set_synth_voice_param(param::matrix_amount(slot), 0.0);
-        self.status_message = format!("Matrix #{} limpiada", slot + 1);
+        self.status_message = format!("Matrix #{} cleared", slot + 1);
     }
 
     pub(in crate::ui) fn apply_matrix_template(&mut self, template: usize) {
@@ -843,9 +842,9 @@ impl DawApp {
             self.set_synth_voice_param(param::matrix_amount(i), s.amount);
         }
         self.status_message = match template {
-            0 => "Matrix · Plantilla «Vital Wobble» aplicada".into(),
-            1 => "Matrix · Plantilla «XY Space Morph» aplicada (arrastra en Stage XY)".into(),
-            _ => "Matrix · Plantilla «Expressive Touch» aplicada".into(),
+            0 => "Matrix · \"Vital Wobble\" template applied".into(),
+            1 => "Matrix · \"XY Space Morph\" template applied (drag in Stage XY)".into(),
+            _ => "Matrix · \"Expressive Touch\" template applied".into(),
         };
     }
 
@@ -875,7 +874,7 @@ impl DawApp {
 
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
-        // Si estamos usando un banco externo (.vital / .fxp), ◀ ▶ navega dentro del mismo banco/filtro.
+        // When using an external bank (.vital / .fxp), ◀ ▶ navigates within the same bank/filter.
         if self.synth_ui.vital_index.is_some()
             || matches!(
                 self.synth_ui.preset_source,
@@ -902,12 +901,12 @@ impl DawApp {
         self.synth_ui.vital_index = None;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
-        self.status_message = "Hay Synth · Reset a Init".into();
+        self.status_message = "Hay Synth · Reset to Init".into();
     }
 
     pub(in crate::ui) fn add_synth_track_fx(&mut self, fx_id: &str) {
         let Some(track_idx) = self.synth_track() else {
-            self.status_message = "Asigna Hay Synth a una pista para insertar efectos".into();
+            self.status_message = "Assign Hay Synth to a track to insert effects".into();
             return;
         };
         let track_id = self.tracks[track_idx].id;
@@ -967,7 +966,7 @@ impl DawApp {
         };
         if indices.is_empty() {
             self.status_message =
-                "No se encontraron presets .vital en librería · usa «Importar .vital»".into();
+                "No .vital presets found in library · use \"Import .vital\"".into();
             return;
         }
         let pos = self
@@ -998,7 +997,7 @@ impl DawApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Importar preset (.vital, .vitalbank, .fxp)".into()),
+            prompt: Some("Import preset (.vital, .vitalbank, .fxp)".into()),
         });
         self.synth_ui.vital_picker = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -1011,10 +1010,7 @@ impl DawApp {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => {
-                        this.status_message =
-                            "No se pudo abrir el selector de archivos .vital".into()
-                    }
+                    _ => this.status_message = "Could not open the .vital file picker".into(),
                 }
                 cx.notify();
             });
@@ -1041,14 +1037,15 @@ impl DawApp {
                         .position(|e| e.path == first);
                     self.import_vital_path(first);
                     self.status_message = format!(
-                        "Banco .vitalbank importado ({count} presets) · {}",
+                        "Imported .vitalbank ({count} presets) · {}",
                         self.synth.name()
                     );
                 }
                 Ok(_) => {
-                    self.status_message = "El archivo .vitalbank no contenía presets .vital".into();
+                    self.status_message =
+                        "The .vitalbank archive contained no .vital presets".into();
                 }
-                Err(e) => self.status_message = format!("Importar .vitalbank: {e}"),
+                Err(e) => self.status_message = format!("Import .vitalbank: {e}"),
             }
             return;
         }
@@ -1059,11 +1056,11 @@ impl DawApp {
                     self.push_all_synth_live();
                     self.track_revision = self.track_revision.wrapping_add(1);
                     self.status_message = format!(
-                        "Serum .fxp · {} ({}) · {} WT real(es) ({})",
+                        "Serum .fxp · {} ({}) · {} real WT(s) ({})",
                         summary.name, summary.style, summary.decoded_wts, summary.osc_a_wt
                     );
                 }
-                Err(e) => self.status_message = format!("Importar .fxp: {e}"),
+                Err(e) => self.status_message = format!("Import .fxp: {e}"),
             }
             return;
         }
@@ -1073,7 +1070,7 @@ impl DawApp {
                 self.push_all_synth_live();
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message = format!(
-                    "Vital · {} ({}) · {} mod(s) · {} WT real(es) ({})",
+                    "Vital · {} ({}) · {} mod(s) · {} real WT(s) ({})",
                     summary.name,
                     summary.style,
                     summary.mapped_mods,
@@ -1081,18 +1078,18 @@ impl DawApp {
                     summary.osc_a_wt
                 );
             }
-            Err(e) => self.status_message = format!("Importar .vital: {e}"),
+            Err(e) => self.status_message = format!("Import .vital: {e}"),
         }
     }
 
     pub(in crate::ui) fn save_user_synth_preset(&mut self) {
         self.synth_ui.ensure_user_presets_loaded();
         let Some(dir) = user_presets_dir() else {
-            self.status_message = "No se encontró el directorio local de presets".into();
+            self.status_message = "Local presets directory not found".into();
             return;
         };
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            self.status_message = format!("No se pudo crear carpeta de presets: {e}");
+            self.status_message = format!("Could not create presets folder: {e}");
             return;
         }
         let n = self.synth_ui.user_presets.len() + 1;
@@ -1141,9 +1138,9 @@ impl DawApp {
             Ok(()) => {
                 self.synth_ui.user_presets = load_user_presets();
                 self.track_revision = self.track_revision.wrapping_add(1);
-                self.status_message = format!("Preset guardado · {name}");
+                self.status_message = format!("Preset saved · {name}");
             }
-            Err(e) => self.status_message = format!("No se pudo guardar preset: {e}"),
+            Err(e) => self.status_message = format!("Could not save preset: {e}"),
         }
     }
 

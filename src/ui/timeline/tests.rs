@@ -13,7 +13,7 @@ fn midi_clip(start_beat: f64, beats: i64) -> MidiClip {
         "clip",
         0,
         start_beat,
-        Pattern::new(Tick(beats * PPQ)).expect("longitud MIDI válida"),
+        Pattern::new(Tick(beats * PPQ)).expect("valid MIDI length"),
     )
 }
 
@@ -38,7 +38,7 @@ fn trimming_midi_edges_changes_visible_window_without_changing_source_pattern() 
             60,
             100,
         )
-        .expect("nota válida");
+        .expect("valid note");
     let original_pattern = clip.pattern.clone();
     timeline.midi_clip = Some(clip);
 
@@ -68,7 +68,7 @@ fn overlapping_clips_remain_independent_when_one_is_moved_onto_another() {
     timeline.insert_midi_clip(midi_clip(0.0, 4));
     timeline.insert_midi_clip(midi_clip(8.0, 4));
 
-    // Arrastrar el clip superior desde beat 8 hasta el inicio del clip inferior.
+    // Drag the upper clip from beat 8 to the start of the lower clip.
     timeline.begin_clip_drag(point(px(288.0), px(30.0)), 72.0);
     timeline.move_clip(point(px(32.0), px(30.0)), 72.0, 8);
     timeline.end_clip_drag();

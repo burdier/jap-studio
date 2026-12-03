@@ -1,6 +1,6 @@
-//! Componente `MidiClip` y grabadora/búfer de captura MIDI (`MidiCapture`).
-//! Sin GPUI, CPAL ni motores de audio: mapea lo que se toca desde el controlador
-//! a `NoteEvent` en ticks (`Pattern`) para insertarlo en un carril y reproducirlo.
+//! `MidiClip` component and MIDI capture recorder/buffer (`MidiCapture`).
+//! No GPUI, CPAL, or audio engines: maps what is played from the controller
+//! into `NoteEvent` ticks (`Pattern`) to insert onto a lane and play back.
 use super::{
     drums::{DrumClipTarget, DrumSession, piece_pattern},
     midi::MidiMessage,
@@ -11,7 +11,7 @@ use super::{
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Identidad de instancia durante la sesión; clonar para dibujar conserva el ID.
+/// Instance identity during the session; cloning for rendering preserves the ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClipId(u64);
 static NEXT_CLIP_ID: AtomicU64 = AtomicU64::new(1);
@@ -31,23 +31,23 @@ impl ClipId {
 
     pub fn reserve_next_id(next: u64) -> Result<(), String> {
         if next == 0 || next > i64::MAX as u64 {
-            return Err("Siguiente ID de clip inválido".into());
+            return Err("Invalid next clip ID".into());
         }
         NEXT_CLIP_ID.fetch_max(next, Ordering::Relaxed);
         Ok(())
     }
 
-    /// Recupera una identidad persistida sin permitir que futuras inserciones la reutilicen.
+    /// Restores a persisted identity while preventing future insertions from reusing it.
     pub fn restore(value: u64) -> Result<Self, String> {
         if value == 0 || value >= i64::MAX as u64 {
-            return Err("ID de clip inválido".into());
+            return Err("Invalid clip ID".into());
         }
         NEXT_CLIP_ID.fetch_max(value + 1, Ordering::Relaxed);
         Ok(Self(value))
     }
 }
 
-/// Propiedades individuales por clip (estilo Media Item de REAPER).
+/// Individual per-clip properties (REAPER Media Item style).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClipProps {
     pub muted: bool,
@@ -81,28 +81,28 @@ impl ClipProps {
     }
 }
 
-/// Componente clip MIDI ubicado en un carril del Arrangement.
-/// Las funciones avanzadas de edición (piano roll, split, loop interno) llegarán en
-/// etapas posteriores; esta primera etapa almacena el `Pattern` mapeado y su posición.
+/// MIDI clip component placed on an Arrangement lane.
+/// Advanced editing features (piano roll, split, internal loop) will arrive in
+/// later stages; this first stage stores the mapped `Pattern` and its position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MidiClip {
     pub id: ClipId,
     pub name: String,
     pub track: usize,
-    /// Destino musical explícito; el carril visual sigue siendo `track`.
-    /// `None` usa el instrumento del carril o el Hilo de su propia cabecera.
+    /// Explicit musical destination; the visual lane remains `track`.
+    /// `None` uses the lane's instrument or its own header's Thread.
     pub hilo_target: Option<TrackId>,
-    /// La posición y los recortes son de esta ocurrencia, identificada por `id`.
+    /// Position and trims belong to this occurrence, identified by `id`.
     pub drum_target: Option<DrumClipTarget>,
     pub start_beat: f64,
     pub pattern: Pattern,
-    /// Canal de salida del clip, numerado 1–16.
+    /// Clip output channel, numbered 1–16.
     pub channel: u8,
     pub props: ClipProps,
     pub muted_notes: HashSet<super::model::NoteId>,
-    /// Recorte no destructivo: beats del patrón omitidos al inicio.
+    /// Non-destructive trim: pattern beats skipped at the start.
     pub trim_start: f64,
-    /// Recorte no destructivo: beats visibles; `None` = hasta el final del patrón.
+    /// Non-destructive trim: visible beats; `None` = until the end of the pattern.
     pub trim_len: Option<f64>,
 }
 
@@ -124,15 +124,15 @@ impl MidiClip {
         }
     }
 
-    /// Copia editable con identidad nueva; no confundir con un snapshot de render.
+    /// Editable copy with a new identity; not to be confused with a render snapshot.
     pub fn duplicate(&self) -> Self {
         let mut copy = self.clone();
         copy.id = ClipId::fresh();
         copy
     }
 
-    /// Un clip de la cabecera usa ese Hilo por defecto; el destino explícito
-    /// permite enviar clips desde cualquier otro carril sin moverlos.
+    /// A header clip uses that Thread by default; an explicit destination
+    /// allows routing clips from any other lane without moving them.
     pub fn targets_hilo(&self, group_index: usize, group: TrackId) -> bool {
         self.drum_target.is_none()
             && (self.hilo_target == Some(group)
@@ -149,7 +149,7 @@ impl MidiClip {
         Ok(())
     }
 
-    /// Confirma un cambio de notas con los mismos IDs y desvincula solo este clip.
+    /// Commits a note change with the same IDs and detaches only this clip.
     pub fn replace_pattern(&mut self, mut pattern: Pattern) {
         if let Some(target) = self.drum_target {
             for note in &mut pattern.notes {
@@ -162,7 +162,7 @@ impl MidiClip {
         self.pattern = pattern;
     }
 
-    /// El enlace requiere comparar el resultado para conservarlo cuando no hubo cambios.
+    /// The link requires comparing the result so it is preserved when no changes occurred.
     pub fn edit_pattern<R>(&mut self, edit: impl FnOnce(&mut Pattern) -> R) -> R {
         if self.drum_target.is_some() {
             let mut pattern = self.pattern.clone();
@@ -180,17 +180,17 @@ impl MidiClip {
         }
     }
 
-    /// Longitud completa del patrón, sin recorte.
+    /// Full length of the pattern, without trimming.
     pub fn pattern_beats(&self) -> f64 {
         self.pattern.length().0 as f64 / PPQ as f64
     }
 
-    /// Longitud de un ciclo sin bucle (patrón menos recorte inicial).
+    /// Length of one unlooped cycle (pattern minus initial trim).
     pub fn cycle_beats(&self) -> f64 {
         (self.pattern_beats() - self.trim_start).max(0.0)
     }
 
-    /// Longitud visible en el Arrangement (patrón recortado o repetido en bucle).
+    /// Visible length in the Arrangement (trimmed or looped pattern).
     pub fn duration_beats(&self) -> f64 {
         let available = self.cycle_beats();
         if self.props.looped {
@@ -200,7 +200,7 @@ impl MidiClip {
         }
     }
 
-    /// Patrón a reproducir: ventana visible (y repetida en ciclos si `props.looped`), sin modificar el original.
+    /// Pattern to play back: visible window (and repeated in cycles if `props.looped`), without modifying the original.
     pub fn playback_pattern(&self) -> Pattern {
         let needs_loop = self.props.looped && self.duration_beats() > self.cycle_beats() + 1e-6;
         if !needs_loop
@@ -280,11 +280,11 @@ pub struct CapturedControl {
     pub value: i16,
 }
 
-/// Grabadora y búfer retrospectivo de salida MIDI.
-/// - Siempre conserva las últimas notas y controles (CC, Pitch Bend) tocados (para «Recuperar MIDI»
-///   estilo Capture MIDI aunque no hubieras pulsado Record antes de tocar).
-/// - También admite modo `recording` explícito (`R` / botón `●` en transporte) que limpia
-///   la toma al armar y construye el `MidiClip` al detener.
+/// Recorder and retrospective MIDI output buffer.
+/// - Always retains the latest played notes and controls (CC, Pitch Bend) (for Capture MIDI
+///   style recovery even if Record was not pressed before playing).
+/// - Also supports explicit `recording` mode (`R` / `●` button on transport) that clears
+///   the take on arming and builds the `MidiClip` on stop.
 #[derive(Debug, Default)]
 pub struct MidiCapture {
     recording: bool,
@@ -297,8 +297,8 @@ pub struct MidiCapture {
     controls: Vec<CapturedControl>,
 }
 
-/// Si el músico deja de tocar más de 6 segundos cuando no está grabando explícitamente,
-/// la siguiente frase inicia una captura retrospectiva limpia.
+/// If the musician stops playing for more than 6 seconds while not explicitly recording,
+/// the next phrase starts a clean retrospective capture.
 const RETROSPECTIVE_GAP_NS: u64 = 6_000_000_000;
 const MIN_DURATION_TICKS: i64 = 24;
 const MAX_CAPTURED_CONTROLS: usize = 32_768;
@@ -348,8 +348,8 @@ impl MidiCapture {
         self.controls.clear();
     }
 
-    /// Ancla el origen de la captura al reloj musical real del transporte (`beat`) cuando
-    /// el usuario toca mientras Play/Metrónomo está activo, preservando pickups y contratiempos.
+    /// Anchors the capture origin to the real transport musical clock (`beat`) when
+    /// the user plays while Play/Metronome is active, preserving pickups and offbeats.
     pub fn set_transport_anchor(&mut self, beat: f64, event_ns: u64, bpm: f64) {
         if !beat.is_finite() || beat < 0.0 {
             return;
@@ -370,7 +370,7 @@ impl MidiCapture {
         }
     }
 
-    /// Registra un mensaje MIDI con marca de tiempo en nanosegundos monotónicos.
+    /// Records a MIDI message with a monotonic nanosecond timestamp.
     pub fn record(&mut self, message: MidiMessage, now_ns: u64, bpm: f64) {
         match message {
             MidiMessage::NoteOn { note, velocity } => {
@@ -384,8 +384,8 @@ impl MidiCapture {
                 let origin = *self.origin_ns.get_or_insert(now_ns);
                 let capture_bpm = *self.capture_bpm.get_or_insert(bpm);
                 let tick = ns_to_tick(now_ns.saturating_sub(origin), capture_bpm);
-                // Si la misma nota vuelve a dispararse antes de su NoteOff (p. ej. pedal sustain o rebote),
-                // cerrar la instancia previa en lugar de descartarla.
+                // If the same note retriggers before its NoteOff (e.g. sustain pedal or bounce),
+                // close the previous instance instead of discarding it.
                 if let Some((prev_start, prev_vel)) = self.active.remove(&note) {
                     let duration = Tick((tick.0 - prev_start.0).max(MIN_DURATION_TICKS));
                     self.notes.push(CapturedNote {
@@ -491,8 +491,8 @@ impl MidiCapture {
         }
     }
 
-    /// Convierte lo tocado en un `MidiClip` listo para insertarse en `track` en `start_beat`.
-    /// Compatibilidad para consumidores que todavía usan el compás inicial 4/4.
+    /// Converts what was played into a `MidiClip` ready to insert on `track` at `start_beat`.
+    /// Compatibility wrapper for consumers still using the default 4/4 meter.
     pub fn to_clip(
         &mut self,
         name: impl Into<String>,
@@ -513,8 +513,8 @@ impl MidiCapture {
         )
     }
 
-    /// Devuelve las notas capturadas con tiempos normalizados desde `Tick(0)`,
-    /// preservando el ritmo relativo, duraciones y velocidades de acordes o melodías.
+    /// Returns the captured notes with timestamps normalized from `Tick(0)`,
+    /// preserving relative rhythm, durations, and velocities of chords or melodies.
     pub fn normalized_notes(&mut self, now_ns: u64, bpm: f64) -> Vec<CapturedNote> {
         self.flush_active(now_ns, self.capture_bpm.unwrap_or(bpm));
         if self.notes.is_empty() {
@@ -530,7 +530,7 @@ impl MidiCapture {
         sorted
     }
 
-    /// Normaliza el inicio a la primera nota y redondea la longitud al compás vigente.
+    /// Normalizes the start to the first note and rounds the length up to the active meter.
     pub fn to_clip_with_meter(
         &mut self,
         name: impl Into<String>,
@@ -546,8 +546,8 @@ impl MidiCapture {
         )
     }
 
-    /// Si se tocó con Play/Metrónomo activo (`origin_beat`), alinea el clip al inicio del compás
-    /// preservando el pulso exacto y contratiempos reales; si se tocó en reposo, normaliza a `Tick(0)`.
+    /// If played with Play/Metronome active (`origin_beat`), aligns the clip to the bar start
+    /// preserving the exact beat and real offbeats; if played while stopped, normalizes to `Tick(0)`.
     pub fn to_clip_aligned(
         &mut self,
         name: impl Into<String>,
@@ -657,8 +657,8 @@ mod tests {
     fn normalized_notes_preserves_chords_and_relative_timing() {
         let mut capture = MidiCapture::new();
         let bpm = DEFAULT_BPM;
-        let beat_ns = 500_000_000_u64; // 120 BPM => 0.5s por negra
-        // Acorde 1: C4-E4-G4 en t = 1s..1.5s
+        let beat_ns = 500_000_000_u64; // 120 BPM => 0.5s per quarter note
+        // Chord 1: C4-E4-G4 at t = 1s..1.5s
         for p in [60, 64, 67] {
             capture.record(
                 MidiMessage::NoteOn {
@@ -672,7 +672,7 @@ mod tests {
         for p in [60, 64, 67] {
             capture.record(MidiMessage::NoteOff { note: p }, 3 * beat_ns, bpm);
         }
-        // Acorde 2: F4-A4-C5 en t = 2s..2.5s (1 negra después del fin del primero)
+        // Chord 2: F4-A4-C5 at t = 2s..2.5s (1 quarter note after the first ends)
         for p in [65, 69, 72] {
             capture.record(
                 MidiMessage::NoteOn {
@@ -700,7 +700,7 @@ mod tests {
     fn captured_notes_build_normalized_midi_clip_with_bar_aligned_length() {
         let mut capture = MidiCapture::new();
         let inst = InstrumentId(1);
-        // 120 BPM -> 1 negra = 0.5 s = 500_000_000 ns = 960 ticks
+        // 120 BPM -> 1 quarter note = 0.5 s = 500_000_000 ns = 960 ticks
         capture.record(
             MidiMessage::NoteOn {
                 note: 60,
@@ -729,8 +729,8 @@ mod tests {
         );
 
         let clip = capture
-            .to_clip("Toma MIDI", 2, 4.0, inst, 2_000_000_000, DEFAULT_BPM)
-            .expect("debe crear el clip");
+            .to_clip("MIDI Take", 2, 4.0, inst, 2_000_000_000, DEFAULT_BPM)
+            .expect("should create the clip");
         assert_eq!(clip.track, 2);
         assert_eq!(clip.start_beat, 4.0);
         assert_eq!(clip.duration_beats(), 4.0);
@@ -756,7 +756,7 @@ mod tests {
         capture.record(MidiMessage::NoteOff { note: 60 }, 200_000_000, DEFAULT_BPM);
         assert_eq!(capture.note_count(), 1);
 
-        // Más de 6 segundos después sin estar en modo grabación explícito:
+        // More than 6 seconds later while not in explicit recording mode:
         capture.record(
             MidiMessage::NoteOn {
                 note: 72,
@@ -772,7 +772,7 @@ mod tests {
         );
         let clip = capture
             .to_clip(
-                "Nueva frase",
+                "New phrase",
                 0,
                 0.0,
                 InstrumentId(1),
@@ -792,7 +792,7 @@ mod tests {
             .unwrap();
         let mut clip = MidiClip::new("Loop", 0, 0.0, pattern);
         clip.props.looped = true;
-        clip.trim_len = Some(12.0); // 3 compases (3 ciclos de 4 beats)
+        clip.trim_len = Some(12.0); // 3 bars (3 cycles of 4 beats)
         assert_eq!(clip.duration_beats(), 12.0);
         let tiled = clip.playback_pattern();
         let starts: Vec<i64> = tiled.notes().iter().map(|n| n.start.0).collect();
@@ -839,7 +839,7 @@ mod tests {
         assert_eq!(capture.control_count(), 3);
         let clip = capture
             .to_clip("CC+Bend", 0, 0.0, inst, 2_000_000_000, DEFAULT_BPM)
-            .expect("debe crear clip con notas y controles");
+            .expect("should create clip with notes and controls");
         let pts = clip.pattern.controls().points();
         assert_eq!(pts.len(), 3);
         assert!(
@@ -860,8 +860,8 @@ mod tests {
     fn transport_anchored_capture_preserves_offbeat_and_restrike() {
         let mut capture = MidiCapture::new();
         let inst = InstrumentId(1);
-        let beat_ns = 500_000_000_u64; // 120 BPM => 0.5s por negra
-        // El usuario entra en contratiempo: pulso 5.5 (compás 2, beat 1.5)
+        let beat_ns = 500_000_000_u64; // 120 BPM => 0.5s per quarter note
+        // User enters on an offbeat: beat 5.5 (bar 2, beat 1.5)
         capture.set_transport_anchor(5.5, 1_000_000_000, DEFAULT_BPM);
         capture.record(
             MidiMessage::NoteOn {
@@ -871,7 +871,7 @@ mod tests {
             1_000_000_000,
             DEFAULT_BPM,
         );
-        // Re-ataque rápido de la misma nota sin NoteOff intermedio (p. ej. pedal sustain):
+        // Fast re-strike of the same note without an intermediate NoteOff (e.g. sustain pedal):
         capture.record(
             MidiMessage::NoteOn {
                 note: 60,
@@ -887,7 +887,7 @@ mod tests {
         );
         let clip = capture
             .to_clip_aligned(
-                "Contratiempo",
+                "Offbeat",
                 0,
                 0.0,
                 inst,
@@ -895,7 +895,7 @@ mod tests {
                 DEFAULT_BPM,
                 Meter::default(),
             )
-            .expect("debe crear el clip alineado");
+            .expect("should create the aligned clip");
         assert_eq!(clip.start_beat, 4.0);
         assert_eq!(clip.notes().len(), 2);
         assert_eq!(clip.notes()[0].start, Tick(PPQ + PPQ / 2));

@@ -2,8 +2,8 @@ use super::Plan;
 use crate::audio::vst3::TransportContext;
 use elevate::musical::fx::FxId;
 
-// El historial pertenece al stream. Publicar un rack nuevo conserva la memoria de
-// los cruces por ID. El bounce y la monitorización tienen historiales independientes.
+// History belongs to the stream. Publishing a new rack preserves crossover filter
+// state by ID. Bounce and live monitoring maintain independent histories.
 struct CrossoverState {
     filter: [f64; 2],
     mix: [f32; 2],
@@ -49,7 +49,7 @@ impl CrossoverHistory {
         let i = if let Some(i) = self.filters.iter().position(|s| s.0 == id) {
             i
         } else {
-            // Una cadena tiene hasta 256 nodos. Retira un ID histórico al rotar proyectos.
+            // A chain has at most 256 nodes. Evict an old ID when rotating projects.
             if self.filters.len() == 256 {
                 self.filters.remove(0);
             }
@@ -121,7 +121,7 @@ impl CrossoverHistory {
                 automation,
                 sc,
             );
-            // Sumar solo los cambios conserva exactamente el transitorio seco con FX neutros.
+            // Summing only the deltas preserves the dry transient bit-accurately under neutral FX.
             for (i, frame) in block.iter_mut().enumerate() {
                 for (gain, target) in mix.iter_mut().zip(target) {
                     *gain += (target - *gain).clamp(-step, step);

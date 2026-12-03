@@ -1,4 +1,4 @@
-//! Panel visual de Hay Arp en el Piano Roll: secuencia de barras arrastrables + parámetros.
+//! Visual Hay Arp panel in the Piano Roll: draggable bar sequence + parameters.
 use crate::ui::{DawApp, DesignSystem, components::button::flat_control};
 use elevate::musical::{
     arp::{ArpMode, ArpRate, arpeggiate_pattern, generate_scale_arp},
@@ -8,18 +8,18 @@ use gpui::{
     Context, Div, FontWeight, IntoElement, MouseButton, ScrollDelta, div, prelude::*, px, rgb, rgba,
 };
 
-/// Colores diferenciados por voz del acorde (fieles al flujo visual de barras arrastrables).
+/// Distinct colors per chord voice (matching the draggable bar visual flow).
 fn voice_bar_colors(voice: u8, active: bool) -> (u32, u32) {
     if !active {
         return (0x262930, 0x4b5260);
     }
     match voice % 6 {
-        0 => (0x18472b, 0x3b82f6), // verde bosque + borde azul suave
-        1 => (0x1c3f63, 0xd97777), // azul profundo + borde coral suave
-        2 => (0x5c272c, 0xc26d6d), // carmesí cálido
-        3 => (0x5e451b, 0xe0a44c), // ámbar dorado
-        4 => (0x412c63, 0xa78bfa), // violeta
-        _ => (0x184c57, 0x38bdf8), // cian profundo
+        0 => (0x18472b, 0x3b82f6), // forest green + soft blue border
+        1 => (0x1c3f63, 0xd97777), // deep blue + soft coral border
+        2 => (0x5c272c, 0xc26d6d), // warm crimson
+        3 => (0x5e451b, 0xe0a44c), // golden amber
+        4 => (0x412c63, 0xa78bfa), // violet
+        _ => (0x184c57, 0x38bdf8), // deep cyan
     }
 }
 
@@ -60,7 +60,7 @@ impl DawApp {
 
     pub(in crate::ui) fn apply_arp_to_active_clip(&mut self, cx: &mut Context<Self>) {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            self.status_message = "Abre un clip MIDI para aplicar Hay Arp".into();
+            self.status_message = "Open a MIDI clip to apply Hay Arp".into();
             return;
         };
         let clip_id = clip.id;
@@ -72,7 +72,7 @@ impl DawApp {
             .and_then(|t| t.instrument)
             .unwrap_or(self.instrument.id());
 
-        // Guardamos el patrón original de acordes por clip para poder re-arpegiar al reordenar barras.
+        // Keep the original chord pattern per clip so we can re-arpeggiate when reordering bars.
         let source_pattern = if let Some((saved_id, saved_pat)) = &self.piano_roll.arp_source_backup
             && *saved_id == clip_id
         {
@@ -108,7 +108,7 @@ impl DawApp {
                 self.piano_roll.selected_notes = selected;
                 self.publish_clip_edit();
                 self.refresh_project_dirty();
-                self.commit_history_now("Aplicar arpegio");
+                self.commit_history_now("Apply arpeggio");
                 let order: String = self
                     .piano_roll
                     .arp
@@ -124,7 +124,7 @@ impl DawApp {
                     .collect::<Vec<_>>()
                     .join("-");
                 self.status_message = format!(
-                    "⚡ Hay Arp aplicado ({count} notas · orden [{order}] · {})",
+                    "⚡ Hay Arp applied ({count} notes · order [{order}] · {})",
                     self.piano_roll.arp.rate.label()
                 );
                 self.piano_roll.hint = self.status_message.clone();
@@ -141,11 +141,11 @@ impl DawApp {
             return;
         };
         let Some((saved_id, saved_pat)) = self.piano_roll.arp_source_backup.take() else {
-            self.status_message = "No hay acordes originales guardados para este clip".into();
+            self.status_message = "No original chords saved for this clip".into();
             return;
         };
         if saved_id != clip_id {
-            self.status_message = "El respaldo pertenecía a otro clip".into();
+            self.status_message = "The backup belonged to another clip".into();
             return;
         }
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
@@ -155,8 +155,8 @@ impl DawApp {
         self.piano_roll.selected_notes.clear();
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.commit_history_now("Restaurar acordes");
-        self.status_message = "↺ Acordes originales restaurados".into();
+        self.commit_history_now("Restore chords");
+        self.status_message = "↺ Original chords restored".into();
         self.piano_roll.hint = self.status_message.clone();
         cx.notify();
     }
@@ -173,7 +173,7 @@ impl DawApp {
                 .is_some_and(|(id, _)| *id == c.id)
         });
 
-        // Caja izquierda: Secuencia visual de barras horizontales arrastrables (Arp).
+        // Left box: visual sequence of draggable horizontal bars (Arp).
         let mut sequence_rows = div()
             .flex()
             .flex_col()
@@ -189,7 +189,7 @@ impl DawApp {
                     ) && this.piano_roll.arp.move_step(from, to)
                     {
                         this.piano_roll.hint =
-                            format!("Hay Arp · paso {} movido a posición {}", from + 1, to + 1);
+                            format!("Hay Arp · step {} moved to position {}", from + 1, to + 1);
                     }
                     this.stop_arp_audition_note();
                     cx.stop_propagation();
@@ -210,7 +210,7 @@ impl DawApp {
             let (bg_col, border_col) = voice_bar_colors(step.voice, step.active);
             let is_dragging = drag_from == Some(index);
             let is_target = drag_from.is_some() && drag_over == Some(index) && !is_dragging;
-            // Desplazamiento horizontal suave según la voz para leer el contorno visual de un vistazo.
+            // Subtle horizontal offset by voice so the visual contour is readable at a glance.
             let indent_px = f32::from(step.voice.min(4)) * 7.0;
             let oct_tag = if step.octave_offset > 0 {
                 format!(" +{}o", step.octave_offset)
@@ -222,7 +222,7 @@ impl DawApp {
             let center_label = if step.active {
                 format!("{}{oct_tag}", step.voice + 1)
             } else {
-                format!("{} (silencio)", step.voice + 1)
+                format!("{} (rest)", step.voice + 1)
             };
             let can_remove = arp.steps.len() > 1;
 
@@ -337,54 +337,55 @@ impl DawApp {
             );
         }
 
-        let left_sequence_box = div()
-            .flex_1()
-            .min_w_0()
-            .p(px(8.0))
-            .rounded(px(9.0))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgba((ds.warning << 8) | 0x80))
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.cyan))
-                            .child("Arp"),
-                    )
-                    .child(
-                        flat_control(ds, false, ds.accent)
-                            .id("arp-add-step")
-                            .h(px(19.0))
-                            .px(px(6.0))
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(9.5))
-                            .text_color(rgb(ds.text))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.piano_roll.arp.add_step();
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                            .child("+ Paso"),
-                    ),
-            )
-            .child(sequence_rows)
-            .child(div().text_size(px(9.0)).text_color(rgb(ds.muted)).child(
-                "Arrastra para ordenar · Rueda: octava · Shift+rueda: voz · Clic der: silencio",
-            ));
+        let left_sequence_box =
+            div()
+                .flex_1()
+                .min_w_0()
+                .p(px(8.0))
+                .rounded(px(9.0))
+                .bg(rgb(ds.panel))
+                .border_1()
+                .border_color(rgba((ds.warning << 8) | 0x80))
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(ds.cyan))
+                                .child("Arp"),
+                        )
+                        .child(
+                            flat_control(ds, false, ds.accent)
+                                .id("arp-add-step")
+                                .h(px(19.0))
+                                .px(px(6.0))
+                                .rounded(px(ds.radius_sm))
+                                .text_size(px(9.5))
+                                .text_color(rgb(ds.text))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.piano_roll.arp.add_step();
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
+                                .child("+ Step"),
+                        ),
+                )
+                .child(sequence_rows)
+                .child(div().text_size(px(9.0)).text_color(rgb(ds.muted)).child(
+                    "Drag to reorder · Wheel: octave · Shift+wheel: voice · Right-click: rest",
+                ));
 
-        // Caja derecha: Parámetros del arpegiador.
+        // Right box: arpeggiator parameters.
         let rate_row =
             div()
                 .flex()
@@ -478,11 +479,11 @@ impl DawApp {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(ds.cyan))
-                    .child("Parámetros"),
+                    .child("Parameters"),
             )
-            .child(param_group(ds, "RITMO", rate_row))
-            .child(param_group(ds, "ORDEN", mode_row))
-            .child(param_group(ds, "OCTAVAS", oct_row))
+            .child(param_group(ds, "RATE", rate_row))
+            .child(param_group(ds, "ORDER", mode_row))
+            .child(param_group(ds, "OCTAVES", oct_row))
             .child(stepper_row(
                 ds,
                 "Gate",
@@ -518,7 +519,7 @@ impl DawApp {
                 }),
             ));
 
-        // Botonera inferior de aplicación directa sobre el clip MIDI.
+        // Bottom action bar for applying directly to the MIDI clip.
         let action_bar = div()
             .flex()
             .items_center()
@@ -540,7 +541,7 @@ impl DawApp {
                             cx.stop_propagation();
                         }),
                     )
-                    .child("⚡ Aplicar al Clip"),
+                    .child("⚡ Apply to Clip"),
             )
             .when(has_backup, |row| {
                 row.child(

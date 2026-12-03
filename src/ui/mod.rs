@@ -1,4 +1,4 @@
-//! Frontera GPUI. Estado visual aquí; datos musicales en elevate::musical.
+//! GPUI boundary. Visual state lives here; musical data lives in elevate::musical.
 mod action_form;
 mod app;
 mod audio_actions;
@@ -100,7 +100,7 @@ enum CenterView {
     Mixer,
 }
 
-// Privado al árbol UI: las vistas no exponen este estado a audio o al núcleo musical.
+// Private to the UI tree: views do not expose this state to audio or the musical core.
 struct DawApp {
     player: Option<Player>,
     tail_player: Option<Player>,
@@ -191,7 +191,7 @@ struct DawApp {
     pattern_editor: PatternEditor,
     piano_roll: PianoRoll,
     clip_menu: Option<clip_menu::ClipMenu>,
-    /// Menú de color abierto con clic derecho sobre la cabecera de una pista.
+    /// Color menu opened by right-clicking on a track header.
     track_color_menu: Option<(gpui::Point<gpui::Pixels>, usize)>,
     piano_roll_focus: FocusHandle,
     piano_roll_window: Option<WindowHandle<gpui::base::Root>>,

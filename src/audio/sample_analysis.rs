@@ -1,8 +1,8 @@
-//! Análisis acústico offline de samples (transiente, brillo espectral, bandas,
-//! envolvente y tono fundamental) para el Explorer y herramientas MCP.
+//! Offline acoustic analysis of samples (transient, spectral brightness, bands,
+//! envelope, and fundamental pitch) for the Explorer and MCP tools.
 //!
-//! No importa GPUI ni corre en el hilo de audio RT. Cachea los resultados en memoria
-//! por `(ruta, tamaño, mtime)` para evitar decodificar dos veces el mismo archivo.
+//! Does not import GPUI or run on the RT audio thread. Caches results in memory
+//! by `(path, size, mtime)` to avoid decoding the same file twice.
 use crate::audio::{AudioFile, fundamental};
 use elevate::StereoFrame;
 use realfft::RealFftPlanner;
@@ -73,8 +73,8 @@ fn cache_key(path: &Path) -> Option<CacheKey> {
     Some((canonical, len, mtime))
 }
 
-/// Decodifica y analiza un archivo de audio con caché en memoria.
-/// Llamar siempre fuera del hilo RT y preferiblemente fuera del hilo principal de UI.
+/// Decodes and analyzes an audio file with in-memory caching.
+/// Always call outside the RT thread and preferably off the main UI thread.
 pub(crate) fn analyze_path(path: &Path) -> Result<SampleProfile, String> {
     let key = cache_key(path);
     if let Some(ref k) = key
@@ -98,7 +98,7 @@ pub(crate) fn analyze_path(path: &Path) -> Result<SampleProfile, String> {
     Ok(profile)
 }
 
-/// Analiza directamente un buffer estéreo en memoria.
+/// Directly analyzes an in-memory stereo buffer.
 pub(crate) fn analyze_frames(frames: &[StereoFrame], sample_rate: u32) -> SampleProfile {
     let sr = sample_rate.max(1) as f64;
     let total_len = frames.len();
@@ -141,43 +141,43 @@ pub(crate) fn analyze_frames(frames: &[StereoFrame], sample_rate: u32) -> Sample
 
     let (attack_ms, decay_ms, onset_ratio) = measure_envelope(&mono, sample_rate);
 
-    // Fuerza de transiente (0.0 = muy suave/pad, 1.0 = muy afilado/punchy).
+    // Transient strength (0.0 = very soft/pad, 1.0 = very sharp/punchy).
     let attack_score = (1.0 - (attack_ms / 25.0).clamp(0.0, 1.0)).powf(1.2);
     let crest_score = ((crest_db - 6.0) / 14.0).clamp(0.0, 1.0);
     let ratio_score = ((onset_ratio - 0.8) / 2.8).clamp(0.0, 1.0);
     let transient_strength =
         (0.45 * attack_score + 0.30 * crest_score + 0.25 * ratio_score).clamp(0.0, 1.0);
     let transient_label = if transient_strength < 0.30 {
-        "débil/suave"
+        "weak/soft"
     } else if transient_strength < 0.56 {
-        "moderado"
+        "moderate"
     } else if transient_strength < 0.78 {
-        "fuerte/punchy"
+        "strong/punchy"
     } else {
-        "muy afilado/agresivo"
+        "very sharp/aggressive"
     };
 
     let shape = if duration_seconds >= 2.2 {
-        "loop / textura"
+        "loop / texture"
     } else if decay_ms <= 260.0 && duration_seconds < 1.2 {
-        "one-shot corto"
+        "short one-shot"
     } else if decay_ms <= 750.0 {
-        "one-shot medio"
+        "medium one-shot"
     } else {
-        "one-shot largo / cola"
+        "long one-shot / tail"
     };
 
     let (spectral_centroid_hz, bands) = measure_spectrum(&mono, sample_rate);
     let brightness_label = if spectral_centroid_hz < 600.0 {
-        "muy oscuro/sub"
+        "very dark/sub"
     } else if spectral_centroid_hz < 1600.0 {
-        "oscuro/cálido"
+        "dark/warm"
     } else if spectral_centroid_hz < 3400.0 {
-        "equilibrado"
+        "balanced"
     } else if spectral_centroid_hz < 6000.0 {
-        "brillante"
+        "bright"
     } else {
-        "muy brillante/filoso"
+        "very bright/sharp"
     };
 
     let pitch_window = &slice[..slice.len().min((sample_rate as usize) * 3)];
@@ -199,12 +199,12 @@ pub(crate) fn analyze_frames(frames: &[StereoFrame], sample_rate: u32) -> Sample
     );
 
     let pitch_part = match (&pitch_note, pitch_cents) {
-        (Some(name), Some(c)) if c.abs() >= 5 => format!(" · tono {name} ({c:+}c)"),
-        (Some(name), _) => format!(" · tono {name}"),
+        (Some(name), Some(c)) if c.abs() >= 5 => format!(" · pitch {name} ({c:+}c)"),
+        (Some(name), _) => format!(" · pitch {name}"),
         _ => String::new(),
     };
     let summary = format!(
-        "{shape} ({duration_seconds:.2}s) · transiente {transient_label} (ataque {attack_ms:.1} ms, crest {crest_db:.1} dB) · {brightness_label} (centroide {spectral_centroid_hz:.0} Hz; sub {:.0}% / graves {:.0}% / medios {:.0}% / agudos {:.0}%) · decay {decay_ms:.0} ms{pitch_part} · probable {role_hint}",
+        "{shape} ({duration_seconds:.2}s) · {transient_label} transient (attack {attack_ms:.1} ms, crest {crest_db:.1} dB) · {brightness_label} (centroid {spectral_centroid_hz:.0} Hz; sub {:.0}% / low {:.0}% / mid {:.0}% / high {:.0}%) · decay {decay_ms:.0} ms{pitch_part} · likely {role_hint}",
         bands.sub_pct, bands.low_pct, bands.mid_pct, bands.high_pct,
     );
 
@@ -237,12 +237,12 @@ pub(crate) fn analyze_frames(frames: &[StereoFrame], sample_rate: u32) -> Sample
     }
 }
 
-/// Mide ataque (10%->90% del pico), decay (pico->10%) y ratio de energía del impacto inicial.
+/// Measures attack (10%->90% of peak), decay (peak->10%), and initial impact energy ratio.
 fn measure_envelope(mono: &[f32], sample_rate: u32) -> (f32, f32, f32) {
     if mono.is_empty() || sample_rate == 0 {
         return (0.0, 0.0, 1.0);
     }
-    let hop = ((sample_rate as usize) / 1000).max(1); // ~1 ms por paso de envolvente
+    let hop = ((sample_rate as usize) / 1000).max(1); // ~1 ms per envelope step
     let win = (hop * 2).max(1);
     let mut env = Vec::with_capacity(mono.len() / hop + 1);
     let mut idx = 0;
@@ -266,7 +266,7 @@ fn measure_envelope(mono: &[f32], sample_rate: u32) -> (f32, f32, f32) {
     let lo_thr = peak_val * 0.10;
     let hi_thr = peak_val * 0.90;
 
-    // Buscar el inicio del ataque caminando hacia atrás desde el pico (o primer cruce sobre 10%).
+    // Find attack start by walking backwards from the peak (or first crossing above 10%).
     let mut start_idx = 0usize;
     for i in (0..=peak_idx).rev() {
         if env[i] < lo_thr {
@@ -280,7 +280,7 @@ fn measure_envelope(mono: &[f32], sample_rate: u32) -> (f32, f32, f32) {
     let ms_per_step = hop as f32 * 1000.0 / sample_rate as f32;
     let attack_ms = ((reached_hi.saturating_sub(start_idx)) as f32 * ms_per_step).max(0.5);
 
-    // Decay: último punto después del pico que permanece sobre el 10% (-20 dB) del pico.
+    // Decay: last point after the peak that stays above 10% (-20 dB) of the peak.
     let mut tail_idx = peak_idx;
     for (offset, &v) in env[peak_idx..].iter().enumerate() {
         if v >= lo_thr {
@@ -289,7 +289,7 @@ fn measure_envelope(mono: &[f32], sample_rate: u32) -> (f32, f32, f32) {
     }
     let decay_ms = ((tail_idx.saturating_sub(peak_idx) + 1) as f32 * ms_per_step).max(1.0);
 
-    // Ratio de impacto: energía media en los primeros 15 ms alrededor del pico vs siguientes 65 ms.
+    // Impact ratio: mean energy in the first 15 ms around the peak vs the following 65 ms.
     let head_end = (peak_idx + 15).min(env.len());
     let body_end = (head_end + 65).min(env.len());
     let head_avg = mean_slice(&env[peak_idx..head_end]);
@@ -322,7 +322,7 @@ fn measure_spectrum(mono: &[f32], sample_rate: u32) -> (f32, SpectralBands) {
     let mut input = fft.make_input_vec();
     let mut output = fft.make_output_vec();
 
-    // Ventana de Hann precalculada.
+    // Precomputed Hann window.
     let hann: Vec<f32> = (0..fft_size)
         .map(|i| {
             let x = std::f32::consts::TAU * i as f32 / (fft_size - 1) as f32;
@@ -422,9 +422,9 @@ fn classify_role(
 ) -> &'static str {
     if duration_s >= 2.2 {
         return if tonal {
-            "loop melódico / pad"
+            "melodic loop / pad"
         } else {
-            "loop / textura"
+            "loop / texture"
         };
     }
     if bands.sub_pct + bands.low_pct >= 62.0 {
@@ -435,13 +435,13 @@ fn classify_role(
     }
     if bands.high_pct >= 45.0 || centroid_hz >= 4500.0 {
         return if decay_ms <= 260.0 {
-            "hi-hat cerrado / shaker"
+            "closed hi-hat / shaker"
         } else {
-            "hi-hat abierto / cymbal"
+            "open hi-hat / cymbal"
         };
     }
     if tonal && decay_ms >= 220.0 && transient_strength < 0.72 {
-        return "nota melódica / acorde";
+        return "melodic note / chord";
     }
     if transient_strength >= 0.48 && bands.mid_pct >= 30.0 {
         return if bands.high_pct >= 18.0 || decay_ms >= 140.0 {
@@ -451,9 +451,9 @@ fn classify_role(
         };
     }
     if tonal {
-        "instrumento / tonal"
+        "instrument / tonal"
     } else {
-        "percusión / fx"
+        "percussion / fx"
     }
 }
 
@@ -498,7 +498,7 @@ mod tests {
         let mut frames = Vec::with_capacity(len);
         for i in 0..len {
             let t = i as f32 / sr as f32;
-            // Ataque lento de 40 ms + caída suave, tono subgrave de 65 Hz.
+            // Slow 40 ms attack + smooth decay, 65 Hz sub-bass tone.
             let env = (t / 0.040).min(1.0) * (-t * 6.0).exp();
             let s = (std::f32::consts::TAU * 65.0 * t).sin() * env * 0.8;
             frames.push([s, s]);
@@ -514,7 +514,7 @@ mod tests {
             "expected slow attack, got {}",
             p.attack_ms
         );
-        assert_eq!(p.brightness_label, "muy oscuro/sub");
+        assert_eq!(p.brightness_label, "very dark/sub");
         assert!(
             p.transient_strength < 0.55,
             "expected weak/soft transient, got {} ({})",
@@ -528,7 +528,7 @@ mod tests {
         let sr = 48_000u32;
         let len = (sr as f32 * 0.16) as usize;
         let mut frames = Vec::with_capacity(len);
-        // Contenido agudo (>7 kHz) con impacto inmediato en sample 0 y decay corto.
+        // High-frequency content (>7 kHz) with immediate impact at sample 0 and short decay.
         for i in 0..len {
             let t = i as f32 / sr as f32;
             let env = (-t * 45.0).exp();
@@ -555,7 +555,7 @@ mod tests {
             p.transient_strength,
             p.transient_label
         );
-        assert_eq!(p.role_hint, "hi-hat cerrado / shaker");
+        assert_eq!(p.role_hint, "closed hi-hat / shaker");
     }
 
     #[test]

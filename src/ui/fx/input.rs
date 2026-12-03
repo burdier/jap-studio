@@ -57,7 +57,7 @@ impl FxTree {
             }
             return;
         }
-        // Dejar propagar atajos globales con Ctrl/Cmd/Alt (Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+H, etc.).
+        // Let global shortcuts with Ctrl/Cmd/Alt propagate (Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+H, etc.).
         if modifiers.control || modifiers.alt || modifiers.platform {
             return;
         }

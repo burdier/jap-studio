@@ -1,138 +1,140 @@
-# Exportación de audio
+# Audio Export
 
-Exporta el **Arrangement** en segundo plano con libsndfile, LAME y libsoxr.
-El comando y la acción «Exportar audio» del catálogo usan el mismo controlador.
-Abre **Archivo → Exportar audio…** y elige **Mezcla completa** o **Pistas separadas**.
-Puedes marcar varios formatos, escribir el nombre y elegir la carpeta.
-**Más opciones** reúne la selección de pistas, el rango y los ajustes de muestreo.
-Al terminar, **Mostrar en carpeta** te lleva al primer archivo generado.
-La acción también está disponible en el botón **+** de la barra.
-**Hay → Configuración → Exportación** permite editar y guardar sus valores predeterminados.
-La acción «Configurar exportación» (`:export.settings`) abre directamente esa categoría.
-Los cambios se mantienen como borrador hasta pulsar **Guardar valores predeterminados**;
-se validan y persisten en `EXPORT_DEFAULTS` de `~/.jaybu.profile`. **Ctrl+S** también guarda.
-Nombre y carpeta admiten espacios; clic selecciona el campo, Ctrl+A selecciona su contenido,
-Ctrl+V pega, Tab recorre los campos y Enter termina la edición.
-Los cambios posteriores en clips, niveles, mute/solo, parámetros de piano y Utility no
-alteran el snapshot que ya se está exportando. La reproducción puede continuar.
+Exports the **Arrangement** in the background using libsndfile, LAME, and libsoxr.
+The command and the "Export Audio" catalog action share the same controller.
+Open **File → Export Audio…** and choose **Full Mix** or **Individual Tracks**.
+You can select multiple formats, type the file name, and choose the output folder.
+**More Options** groups track selection, range, and sampling settings.
+When finished, **Show in Folder** opens the first generated file.
+The action is also available from the **+** button in the toolbar.
+**Hay → Settings → Export** lets you edit and save default settings.
+The "Configure Export" action (`:export.settings`) opens that category directly.
+Changes stay as a draft until you click **Save Defaults**; they are validated and
+persisted in `EXPORT_DEFAULTS` in `~/.jaybu.profile`. **Ctrl+S** also saves.
+Name and folder accept spaces; clicking selects the field, Ctrl+A selects its contents,
+Ctrl+V pastes, Tab cycles through fields, and Enter finishes editing.
+Subsequent changes to clips, levels, mute/solo, piano parameters, and Utility do not
+alter a snapshot that is already exporting. Playback can continue.
 
-En Linux, la suma de ramas paralelas usa la latencia en muestras que publica cada
-VST3 tras restaurar su preset. La duración automática incluye el tiempo de paso
-por el rack y la cola que declaran sus efectos. Un rango explícito termina en la
-posición solicitada más los segundos de `-tail`.
+On Linux, summing parallel branches uses the sample latency reported by each VST3
+after restoring its preset. Automatic duration includes rack pass-through latency
+and the tail declared by its effects. An explicit range ends at the requested
+position plus `-tail` seconds.
 
 ```text
 :export -n 93.[mp3,wave] -master
 :export -n 93.[wav,flac] -individuals
-:export -n "Mi Mezcla.[wav,mp3]" -sr 44100 -bits 24 -bitrate 192 -out "~/Music/Exports"
+:export -n "My Mix.[wav,mp3]" -sr 44100 -bits 24 -bitrate 192 -out "~/Music/Exports"
 :export -n Piano.aiff -individuals -tracks 2 -sr 96000 -bits 32f
 :export -n Loop.wav -start 8 -length 16 -tail 2 -mono -master-fx off
 :export -n Preview.mp3 -vbr 2
 :export.cancel
 ```
 
-## Prueba de cancelación en Linux
+## Null Test on Linux
 
-Con el release instalado, ejecuta `python3 scripts/null-test.py --keep`.
-El script genera un kick y un bajo en dos pistas, exporta el máster como WAV
-de 32 bits flotantes y captura Play en un monitor privado de PipeWire.
-Alinea las dos señales por muestras, resta ambos canales y mide el pico y RMS
-del residuo. El límite de pico es −100 dBFS por defecto. Un residuo por encima
-del límite devuelve código 1 y un fallo al montar la prueba devuelve código 2.
-`--keep` conserva la captura, la exportación y `residuo.wav` en la carpeta indicada.
-`--bin` permite elegir otro ejecutable. Usa Python 3, Xwayland, xdotool, xmodmap,
-bubblewrap, PipeWire, WirePlumber y FFmpeg. Ejecuta el script desde una sesión
-gráfica de Linux con Wayland.
+With the release build installed, run `python3 scripts/null-test.py --keep`.
+The script generates a kick and a bass on two tracks, exports the master as 32-bit
+float WAV, and captures Play on a private PipeWire monitor.
+It aligns both signals by sample, subtracts both channels, and measures the peak
+and RMS of the residual. The default peak threshold is −100 dBFS. A residual above
+the threshold exits with code 1, and a test setup failure exits with code 2.
+`--keep` preserves the capture, export, and `residuo.wav` in the reported folder.
+`--bin` lets you choose a different executable. Requires Python 3, Xwayland, xdotool,
+xmodmap, bubblewrap, PipeWire, WirePlumber, and FFmpeg. Run the script from a Linux
+graphical session on Wayland.
 
-## Opciones
+## Options
 
-| Opción | Valores / comportamiento |
+| Option | Values / behavior |
 |---|---|
-| `-n` | Nombre y formato (`93.wav`) o lista (`93.[mp3,wave]`). `wave` es alias de `wav`; `aif` de `aiff`. No es tempo. |
-| `-master` | Una mezcla de las pistas incluidas; predeterminado. |
-| `-individuals` | Un archivo por pista MIDI/audio con clips y por pieza programada del kit. Igual inicio y duración para todos. |
-| `-tracks 1,3` | Restringe ambos modos a esas pistas, numeradas desde 1. |
-| `-out "ruta"` | Carpeta de destino. Por defecto `exports/` bajo el directorio de ejecución; admite `~/` desde la UI. |
-| `-sr 48000` | Frecuencia final en Hz enteros; predeterminada 48000. PCM: 8000–384000, según codec/sintetizador. MP3: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100 o 48000. |
-| `-bits 24` | PCM entero `16`, `24`, `32`, o float `32f`; predeterminado 24. FLAC: 16/24. No afecta a MP3. |
-| `-bitrate 320` | MP3 CBR, kbps; predeterminado 320. Los bitrates disponibles dependen de la frecuencia MPEG. |
-| `-vbr 2` | MP3 VBR, calidad 0 (mejor) a 9; alternativa a `-bitrate`. |
-| `-mono` / `-stereo` | Mono `(L+R)/2` o estéreo; predeterminado estéreo. |
-| `-start 0` | Inicio en beats desde cero, no en compases. Predeterminado 0. |
-| `-length 16` | Duración en beats. Por defecto hasta el último clip de las pistas incluidas. |
-| `-tail 2` | Segundos adicionales para las colas del instrumento. Predeterminado 0. Al terminar el rango se liberan notas/sustain y no entran clips/notas nuevos. |
-| `-master-fx on` / `off` | Incluir/excluir Utility. Por defecto incluido en master y excluido en individuales. |
+| `-n` | Name and format (`93.wav`) or list (`93.[mp3,wave]`). `wave` is an alias for `wav`; `aif` for `aiff`. Not tempo. |
+| `-master` | A single mix of the included tracks; default. |
+| `-individuals` | One file per MIDI/audio track with clips and per programmed kit piece. Same start and duration for all. |
+| `-tracks 1,3` | Restricts both modes to those tracks, 1-indexed. |
+| `-out "path"` | Output folder. Defaults to `exports/` under the working directory; supports `~/` from the UI. |
+| `-sr 48000` | Target sample rate in integer Hz; default 48000. PCM: 8000–384000, depending on codec/synth. MP3: 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, or 48000. |
+| `-bits 24` | Integer PCM `16`, `24`, `32`, or float `32f`; default 24. FLAC: 16/24. Does not affect MP3. |
+| `-bitrate 320` | MP3 CBR, kbps; default 320. Available bitrates depend on the MPEG sample rate. |
+| `-vbr 2` | MP3 VBR, quality 0 (best) to 9; alternative to `-bitrate`. |
+| `-mono` / `-stereo` | Mono `(L+R)/2` or stereo; default stereo. |
+| `-start 0` | Start in beats from zero, not bars. Default 0. |
+| `-length 16` | Duration in beats. Defaults to the end of the last clip on included tracks. |
+| `-tail 2` | Extra seconds for instrument tails. Default 0. When the range ends, notes/sustain are released and no new clips/notes trigger. |
+| `-master-fx on` / `off` | Include/exclude Utility. Default: included for master, excluded for individuals. |
 
-Sin argumentos, `:export` utiliza los valores guardados en Configuración. Antes de personalizarlos,
-escribe `exports/export.wav`: master estéreo a 48 kHz/24 bits. Los argumentos explícitos
-sustituyen únicamente sus opciones; `-tracks all`, `-length all` y `-master-fx auto`
-restauran respectivamente todas las pistas, hasta el último clip y Utility según el modo de salida.
-`:export.help` muestra un resumen. Los nombres conservan mayúsculas y aceptan comillas.
-En modo Command, `Ctrl+V` pega texto del portapapeles.
-Opciones desconocidas, combinaciones incompatibles y archivos ya existentes producen error;
-no se sustituyen por otros valores ni se sobrescribe el destino. Para repetir, elige otro nombre/carpeta.
+Without arguments, `:export` uses the defaults saved in Settings. Before customizing them,
+it writes `exports/export.wav`: stereo master at 48 kHz / 24-bit. Explicit arguments
+override only their own options; `-tracks all`, `-length all`, and `-master-fx auto`
+restore all tracks, end of last clip, and mode-dependent Utility respectively.
+`:export.help` prints a summary. Names preserve case and accept quotes.
+In Command mode, `Ctrl+V` pastes text from the clipboard.
+Unknown options, incompatible combinations, and existing files produce an error;
+values are not silently substituted and existing targets are never overwritten.
+To re-export, pick a different name or folder.
 
-Individuales: `93-01-Nombre.wav`, `93-02-Nombre.wav`, etc. El índice evita colisiones entre
-pistas con el mismo nombre. Todos los formatos de una salida reciben el mismo render.
-WAV/AIFF float conservan valores por encima de ±1; PCM entero y MP3 saturan al convertir.
-La barra de estado informa cuántas muestras excedieron 0 dBFS. No se normaliza ni limita
-automáticamente y todavía no hay dither.
+Individual files: `93-01-Name.wav`, `93-02-Name.wav`, etc. The index prevents collisions
+between tracks with the same name. All formats for a given output receive the same render.
+Float WAV/AIFF preserve values above ±1; integer PCM and MP3 clip on conversion.
+The status bar reports how many samples exceeded 0 dBFS. There is no automatic
+normalization or limiting, and no dithering yet.
 
-## Qué se renderiza
+## What Is Rendered
 
-- Todos los clips conservados de audio y MIDI del Arrangement, con posiciones, silencios,
-  recortes, solapamientos, ganancia/mute de clip, nivel/mute/solo y balance de pista.
-- Audio se convierte con **libsoxr VHQ**, compensando el retardo mediante su API offline.
-- Play y Exportar usan la misma voz por pista de Hay Piano o Hay Sampler y la misma mezcla por bloques.
-- Drums Latex conserva las capas, el choke y la mezcla del kit. Los stems de las piezas se toman después del fader y paneo del bus.
-- Los clips MIDI de un **Hilo** usan el mismo reparto por rama de Play (capas o Tejer),
-  con una instancia offline de Hay Piano o Hay Sampler por rama. Cada rama se suma en el bus
-  del Hilo. Elegir solo una rama exporta las notas que le corresponden en la secuencia completa.
-- El máster pasa por los FX y el fader de cada grupo. Los stems individuales de las hijas
-  se toman antes del grupo. Para incluir también un archivo con el grupo procesado,
-  selecciona su número con `-tracks` en una exportación `-individuals`.
-- Un rango con inicio posterior a cero se prepara renderizando lo anterior sin escribirlo,
-  para conservar notas sostenidas y estado de efectos.
-- Utility se construye con su estado capturado y se aplica después de la mezcla.
+- All retained audio and MIDI clips in the Arrangement, including positions, silences,
+  trims, overlaps, clip gain/mute, and track level/mute/solo/pan.
+- Audio is resampled with **libsoxr VHQ**, compensating for delay via its offline API.
+- Play and Export use the same per-track Hay Piano or Hay Sampler voice and the same block-based mixing.
+- Drums Latex preserves layers, choke, and kit mixing. Piece stems are tapped post-fader and post-pan on the bus.
+- MIDI clips in a **Thread** use the same per-branch routing as Play (Layers or Weave),
+  with one offline Hay Piano or Hay Sampler instance per branch. Each branch sums into the
+  Thread bus. Selecting a single branch exports only the notes assigned to it across the full sequence.
+- The master runs through each group's FX and fader. Individual child stems are tapped
+  pre-group. To also include a file with the processed group bus, select its track number
+  with `-tracks` in an `-individuals` export.
+- A range starting after zero is pre-rolled by rendering earlier audio without writing it,
+  preserving sustained notes and effect state.
+- Utility is built from its captured state and applied after the mix.
 
-Desde Drums Latex se exporta la fuente activa (Patrón, Canción o Arrangement). Un patrón
-repetido se imprime durante el rango solicitado; con solo el kit se toma un ciclo y se deja
-caer el último one-shot. En Arrangement se incluyen los clips de batería del proyecto.
-`-tracks` filtra los clips de Arrangement por pista; para incluir un patrón o canción
-independiente usa todas las pistas. En el audio, loop interno y transposición siguen pendientes.
-Retornos, automatización, render como loop, normalización, LUFS y dither son
-incrementos posteriores.
-Los instrumentos y efectos VST3 de pistas de audio y MIDI usan copias privadas de las
-instancias abiertas, preparadas a la frecuencia de exportación. Al pulsar Exportar,
-cada editor captura el estado del procesador y del controlador. El máster y los stems
-recorren las cadenas con el orden, bypass y ramas de Play. Un error al recuperar el estado
-o durante el procesamiento cancela el lote. Los componentes de audio Lua siguen pendientes.
+From Drums Latex, the active source is exported (Pattern, Song, or Arrangement). A repeating
+pattern is printed across the requested range; with only the kit active, one cycle is rendered
+and the final one-shot is allowed to decay. In Arrangement, the project's drum clips are included.
+`-tracks` filters Arrangement clips by track; to include a standalone pattern or song,
+use all tracks. For audio clips, internal looping and pitch transposition remain pending.
+Returns, automation, loop rendering, normalization, LUFS, and dithering are planned for
+future increments.
+VST3 instruments and effects on audio and MIDI tracks use private copies of the open
+instances, prepared at the export sample rate. When Export is triggered, each editor
+captures the processor and controller state. Both master and stems traverse the chains
+with Play's order, bypass state, and parallel branches. Any error while retrieving state
+or during processing cancels the batch. Lua audio components remain pending.
 
-MP3 escribe la etiqueta LAME de delay/padding; la alineación exacta depende de que el lector
-la respete. Usa PCM/FLAC para intercambio de stems sample-accurate.
+MP3 writes the LAME delay/padding tag; exact alignment depends on the reader honoring it.
+Use PCM/FLAC for sample-accurate stem exchange.
 
-## Dependencias nativas y verificación
+## Native Dependencies and Verification
 
-Se cargan dinámicamente, siguiendo el patrón de FluidSynth. No se necesita un ejecutable
-externo ni nuevas dependencias Cargo. Runtime Linux:
+Loaded dynamically, following the FluidSynth pattern. No external executable or new
+Cargo dependencies are required. Linux runtime:
 
 - `libsndfile.so.1`: libsndfile 1.2.2, LGPL-2.1-or-later, WAV/AIFF/FLAC.
 - `libmp3lame.so.0`: LAME 3.100, LGPL, MP3 CBR/VBR.
-- `libsoxr.so.0`: SoX Resampler 0.1.3, LGPL-2.1-or-later, remuestreo VHQ.
+- `libsoxr.so.0`: SoX Resampler 0.1.3, LGPL-2.1-or-later, VHQ resampling.
 
-En Fedora (`gpui-dev`): `sudo dnf install libsndfile lame-libs soxr`.
-Solo se carga el backend solicitado; una biblioteca ausente produce un error descriptivo.
-Los adaptadores comprueban escrituras y cierre. Los archivos se preparan junto al destino
-y se publican después de terminar el lote, sin sobrescribir; error/cancelación limpia temporales.
-La publicación sin sobrescritura usa hard links en el mismo filesystem.
+On Fedora (`gpui-dev`): `sudo dnf install libsndfile lame-libs soxr`.
+Only the requested backend is loaded; a missing library returns a descriptive error.
+Adapters check writes and close operations. Files are staged next to the destination
+and published after the batch completes without overwriting; errors or cancellation
+clean up temporary files. Non-overwriting publication uses hard links on the same filesystem.
 
 ```bash
 distrobox enter gpui-dev -- cargo test --no-default-features --test export --locked
 distrobox enter gpui-dev -- cargo test --bin daw-gpui audio::export --locked
 ```
 
-Las pruebas nativas necesitan esas tres bibliotecas y el SoundFont incluido, pero no ventana
-ni dispositivo. Comprueban mezcla, recortes, rango/cola, stems, MIDI, frecuencias distintas,
-PCM entero/float, MP3 CBR/VBR, decodificación con Symphonia y limpieza ante errores/cancelación.
+The native tests require those three libraries and the bundled SoundFont, but no window
+or audio device. They cover mixing, trims, range/tail, stems, MIDI, sample rate changes,
+integer/float PCM, MP3 CBR/VBR, Symphonia decoding, and cleanup on errors/cancellation.
 
-Los WAV afinados desde el editor de muestras usan el mismo PCM estéreo preparado para preescucha, Arrangement y exportación. Los ajustes en semitonos y cents conservan el número de frames de la fuente.
+WAV files tuned from the sample editor use the same prepared stereo PCM for preview,
+Arrangement, and export. Semitone and cent adjustments preserve the source frame count.

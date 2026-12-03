@@ -1,5 +1,5 @@
-//! Motor headless de arpegiador visual arrastrable (`Hay Arp`).
-//! Sin dependencias de GPUI ni CPAL; 100% determinista para edición de clips, audición y QA.
+//! Headless draggable visual arpeggiator engine (`Hay Arp`).
+//! No GPUI or CPAL dependencies; 100% deterministic for clip editing, auditioning, and QA.
 use super::{
     model::{EditError, InstrumentId, Pattern},
     time::{PPQ, Tick},
@@ -84,18 +84,18 @@ impl ArpMode {
     }
 }
 
-/// Un bloque horizontal arrastrable dentro de la secuencia visual del Arp.
+/// A horizontal draggable block within the visual Arp sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArpStep {
-    /// Identidad estable del bloque visual (para color y drag-and-drop).
+    /// Stable identity of the visual block (for color and drag-and-drop).
     pub id: u32,
-    /// Índice de voz del acorde ordenado de grave a agudo (`0` = 1ª nota, `1` = 2ª, `2` = 3ª…).
+    /// Chord voice index ordered from low to high (`0` = 1st note, `1` = 2nd, `2` = 3rd…).
     pub voice: u8,
-    /// Desplazamiento de octava del paso (`-2..=+2`).
+    /// Step octave offset (`-2..=+2`).
     pub octave_offset: i8,
-    /// Escala de velocity (`25..=125` %, donde 100 conserva la velocity original).
+    /// Velocity scale (`25..=125` %, where 100 preserves the original velocity).
     pub velocity_pct: u8,
-    /// Si es `false`, este paso actúa como silencio rítmico.
+    /// If `false`, this step acts as a rhythmic rest.
     pub active: bool,
 }
 
@@ -116,11 +116,11 @@ pub struct ArpSpec {
     pub steps: Vec<ArpStep>,
     pub rate: ArpRate,
     pub mode: ArpMode,
-    /// Duración de cada nota respecto al paso (`10..=100` %).
+    /// Duration of each note relative to the step (`10..=100` %).
     pub gate_pct: u8,
-    /// Rango de octavas a recorrer cíclicamente (`1..=4`).
+    /// Octave range to cycle through (`1..=4`).
     pub octaves: u8,
-    /// Swing aplicado a pasos impares (`0..=75` %).
+    /// Swing applied to odd steps (`0..=75` %).
     pub swing_pct: u8,
     next_id: u32,
 }
@@ -145,7 +145,7 @@ impl Default for ArpSpec {
 }
 
 impl ArpSpec {
-    /// Reordena un bloque visual mediante drag-and-drop (`from` → `to`) y pasa a modo `Custom`.
+    /// Reorders a visual block via drag-and-drop (`from` → `to`) and switches to `Custom` mode.
     pub fn move_step(&mut self, from: usize, to: usize) -> bool {
         if from >= self.steps.len() || to >= self.steps.len() || from == to {
             return false;
@@ -219,7 +219,7 @@ impl ArpSpec {
         self.swing_pct = swing.clamp(0, 75);
     }
 
-    /// Reordena los bloques visuales según un preset musical (conservando el arrastre posterior).
+    /// Reorders visual blocks according to a musical preset (preserving subsequent drag edits).
     pub fn apply_mode(&mut self, mode: ArpMode) {
         self.mode = mode;
         if mode == ArpMode::Custom {
@@ -241,8 +241,8 @@ impl ArpSpec {
         self.next_id = self.steps.len() as u32 + 1;
     }
 
-    /// Resuelve la nota MIDI `(pitch, velocity)` para el paso `step_index` sobre un conjunto de
-    /// notas ordenadas `(pitch, velocity)`. Devuelve `None` si el paso es un silencio.
+    /// Resolves the MIDI note `(pitch, velocity)` for `step_index` over a set of
+    /// sorted notes `(pitch, velocity)`. Returns `None` if the step is a rest.
     pub fn resolve_step(&self, chord_sorted: &[(u8, u8)], step_index: usize) -> Option<(u8, u8)> {
         if self.steps.is_empty() || chord_sorted.is_empty() {
             return None;
@@ -264,8 +264,8 @@ impl ArpSpec {
     }
 }
 
-/// Expande un patrón MIDI existente (acordes o notas sostenidas) en un arpegio siguiendo el orden
-/// exacto de los bloques visuales de `spec`. Conserva la duración total y el instrumento original.
+/// Expands an existing MIDI pattern (chords or sustained notes) into an arpeggio following the
+/// exact order of the visual blocks in `spec`. Preserves total duration and original instrument.
 pub fn arpeggiate_pattern(source: &Pattern, spec: &ArpSpec) -> Result<Pattern, EditError> {
     let length = source.length();
     let mut out = Pattern::new(length)?;
@@ -291,7 +291,7 @@ pub fn arpeggiate_pattern(source: &Pattern, spec: &ArpSpec) -> Result<Pattern, E
             break;
         }
 
-        // Recolecta notas activas en el instante del paso (antes del swing para estabilidad de acorde).
+        // Collect active notes at the step instant (before swing for chord stability).
         chord.clear();
         let mut instrument = InstrumentId(1);
         for note in source.notes() {
@@ -315,7 +315,7 @@ pub fn arpeggiate_pattern(source: &Pattern, spec: &ArpSpec) -> Result<Pattern, E
     Ok(out)
 }
 
-/// Genera un arpegio directamente desde la escala activa (`root`: 0..11, `minor`) cuando el clip está vacío.
+/// Generates an arpeggio directly from the active scale (`root`: 0..11, `minor`) when the clip is empty.
 pub fn generate_scale_arp(
     root: u8,
     minor: bool,
@@ -324,7 +324,7 @@ pub fn generate_scale_arp(
     spec: &ArpSpec,
 ) -> Result<Pattern, EditError> {
     let mut seed = Pattern::new(length)?;
-    let base = 48 + (root % 12); // C3 + raíz
+    let base = 48 + (root % 12); // C3 + root
     let intervals: [u8; 4] = if minor { [0, 3, 7, 10] } else { [0, 4, 7, 11] };
     for &semi in &intervals {
         seed.add_note(instrument, Tick(0), length, base + semi, 100)?;
@@ -340,7 +340,7 @@ mod tests {
     fn drag_reorder_changes_generated_note_order_deterministically() {
         let mut spec = ArpSpec::default();
         spec.rate = ArpRate::Quarter;
-        // Mover paso 1 (voz 1) al inicio → orden [1, 0, 2, 3] (exactamente [2, 1, 3, 4] en UI).
+        // Move step 1 (voice 1) to the beginning → order [1, 0, 2, 3] (shown as [2, 1, 3, 4] in UI).
         assert!(spec.move_step(1, 0));
         assert_eq!(spec.mode, ArpMode::Custom);
 
@@ -359,12 +359,12 @@ mod tests {
         let mut spec = ArpSpec::default();
         spec.rate = ArpRate::Eighth;
         spec.set_octaves(2);
-        spec.toggle_step(1); // silenciar el segundo paso
+        spec.toggle_step(1); // mute the second step
 
         let out = generate_scale_arp(0, true, Tick(PPQ * 4), InstrumentId(1), &spec).unwrap();
-        // 8 corcheas en 4 negras; pasos 1 y 5 silenciados → 6 notas.
+        // 8 eighth notes in 4 beats; steps 1 and 5 muted → 6 notes.
         assert_eq!(out.notes().len(), 6);
-        // La segunda vuelta (paso 4) debe subir +12 semitonos respecto al paso 0.
+        // The second pass (step 4) must rise +12 semitones above step 0.
         assert_eq!(out.notes()[3].pitch, out.notes()[0].pitch + 12);
     }
 }

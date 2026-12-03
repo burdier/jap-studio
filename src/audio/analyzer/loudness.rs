@@ -1,4 +1,4 @@
-//! Medición EBU R128 / ITU-R BS.1770-4 estéreo mediante `ebur128` (True Peak 4× + LUFS M/S/I + LRA).
+//! Stereo EBU R128 / ITU-R BS.1770-4 metering via `ebur128` (4× True Peak + M/S/I LUFS + LRA).
 use ebur128::{EbuR128, Mode};
 use elevate::StereoFrame;
 
@@ -25,7 +25,7 @@ impl Loudness {
     pub fn new(rate: u32) -> Self {
         let safe_rate = rate.max(8_000);
         let mode = Mode::M | Mode::S | Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::SAMPLE_PEAK;
-        let ebu = EbuR128::new(2, safe_rate, mode).expect("EbuR128 estéreo válido");
+        let ebu = EbuR128::new(2, safe_rate, mode).expect("valid stereo EbuR128");
         Self {
             ebu,
             rate: safe_rate,

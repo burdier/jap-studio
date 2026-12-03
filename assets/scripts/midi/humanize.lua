@@ -1,4 +1,4 @@
--- Jitter reproducible por ID, compatible con la herramienta Rust original.
+-- Reproducible per-ID jitter, compatible with the original Rust tool.
 for _, note in ipairs(notes) do
     if note.selected then
         local seed = note.id * 0x9e3779b97f4a7c15

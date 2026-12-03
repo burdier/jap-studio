@@ -1,4 +1,4 @@
-//! Copia común de notas para scripts de archivo y paquetes declarativos.
+//! Shared note encoding for file-based scripts and declarative packages.
 use crate::musical::model::{NoteId, Pattern};
 use mlua::{Lua, Table};
 

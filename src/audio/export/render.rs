@@ -1,4 +1,4 @@
-//! Mezcla por bloques y rango común. Pre-roll desde cero para conservar estado MIDI/FX.
+//! Block-based mixing over a shared range. Pre-rolls from zero to preserve MIDI/FX state.
 use super::{Snapshot, StemBuffers};
 use crate::audio::playback::Mix;
 use elevate::devices::{Device, utility::Utility};
@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(super) fn frame_at(seconds: f64, rate: u32) -> Result<u64, String> {
     let frames = (seconds * rate as f64).round();
     if !frames.is_finite() || frames < 0.0 || frames >= u64::MAX as f64 {
-        return Err("Tiempo de exportación fuera de rango".into());
+        return Err("Export time out of range".into());
     }
     Ok(frames as u64)
 }
@@ -28,14 +28,14 @@ fn range(
 ) -> Result<RenderRange, String> {
     let bpm = snapshot.bpm;
     if !bpm.is_finite() || bpm <= 0.0 {
-        return Err("Tempo inválido".into());
+        return Err("Invalid tempo".into());
     }
     let end_beat = natural_end as f64 * bpm / (60.0 * f64::from(options.sample_rate));
     let end = options
         .length_beats
         .map_or(end_beat, |length| options.start_beat + length);
     if end <= options.start_beat {
-        return Err("El rango no contiene material; usa -start y -length".into());
+        return Err("Range contains no content; use -start and -length".into());
     }
     let start = frame_at(
         options.start_beat * 60.0 / snapshot.bpm,
@@ -44,9 +44,9 @@ fn range(
     let content_end = frame_at(end * 60.0 / snapshot.bpm, options.sample_rate)?;
     let end = content_end
         .checked_add(frame_at(options.tail_seconds, options.sample_rate)?)
-        .ok_or("Cola fuera de rango")?;
+        .ok_or("Tail out of range")?;
     if content_end <= start {
-        return Err("Rango menor que una muestra".into());
+        return Err("Range is shorter than one sample".into());
     }
     Ok(RenderRange {
         start,
@@ -130,7 +130,7 @@ pub(super) fn render(
     let mut block = [[0.0; 2]; 256];
     while position < end || (drain && mix.has_drum_one_shot_tail()) {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Exportación cancelada".into());
+            return Err("Export cancelled".into());
         }
         if position == content_end {
             mix.finish_input();
@@ -161,7 +161,7 @@ pub(super) fn render(
         } else {
             mix.render_block(position, block, None, None, position >= content_end, stems);
         }
-        // Cadena FX del Master solo sobre la mezcla Master (los stems individuales permanecen limpios).
+        // Apply the Master FX chain only to the Master mix (individual stems stay clean).
         if options.includes_master_fx() {
             let ctx = crate::audio::vst3::TransportContext::new(
                 position,
@@ -177,7 +177,7 @@ pub(super) fn render(
             });
             master_fx.process_timed(&master_fx_ctl, block, ctx);
         }
-        // Utility es una ganancia estéreo lineal. El mismo coeficiente se aplica a todas las salidas.
+        // Utility is a linear stereo gain. The same coefficient is applied to all outputs.
         let mut gains = [[1.; 2]; 256];
         utility.process(&mut gains[..count]);
         for bus in std::iter::once(&mut *block).chain(taps.values_mut().map(|s| &mut s[..count])) {
@@ -187,13 +187,13 @@ pub(super) fn render(
             }
         }
         if block.iter().flatten().any(|sample| !sample.is_finite()) {
-            return Err("El render produjo muestras no finitas".into());
+            return Err("Render produced non-finite samples".into());
         }
         if mix.vsts.iter().any(|plugin| plugin.failed())
             || racks.iter().any(|rack| rack.failed())
             || master_rack.as_ref().is_some_and(|rack| rack.failed())
         {
-            return Err("Un VST3 falló durante la exportación".into());
+            return Err("A VST3 plugin failed during export".into());
         }
         let skip = start.saturating_sub(position).min(count as u64) as usize;
         let progress = (100.0 * (position + count as u64) as f64 / end as f64).min(100.) as u32;

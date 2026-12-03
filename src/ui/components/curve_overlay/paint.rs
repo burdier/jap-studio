@@ -1,4 +1,4 @@
-//! Pintado 2D de curvas, relleno bajo la curva, stems y handles sobre un `Bounds<Pixels>`.
+//! 2D painting of curves, under-curve fills, stems, and handles inside a `Bounds<Pixels>`.
 use super::{CurveAnchor, CurveModel, CurvePath};
 use crate::ui::DesignSystem;
 use gpui::{Bounds, PathBuilder, Pixels, Window, fill, point, px, rgb, rgba, size};
@@ -146,7 +146,7 @@ fn paint_anchor(
     ));
 }
 
-/// Onda espejada tipo editor de samples; la parte omitida por el offset se atenúa.
+/// Mirrored sample-editor waveform; the region skipped by the offset is dimmed.
 fn paint_wave(
     bounds: Bounds<Pixels>,
     ds: &DesignSystem,

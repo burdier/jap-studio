@@ -1,4 +1,4 @@
-//! Picking y apertura compartidos por clic derecho y botón de propiedades.
+//! Picking and opening shared by right-click and the properties button.
 use super::{ClipAction, ClipMenu, MENU_HEIGHT, MENU_WIDTH, MenuPage};
 use crate::ui::{
     DawApp,
@@ -14,7 +14,7 @@ impl DawApp {
         viewport: Size<Pixels>,
     ) -> bool {
         let Some(kind) = self.clip_kind_at_cursor() else {
-            self.status_message = "Coloca el cursor sobre un clip para editarlo".into();
+            self.status_message = "Place the cursor over a clip to edit it".into();
             return false;
         };
         let track = self.cursor_row;

@@ -1,15 +1,15 @@
-//! Encapsulación de los clips de audio del Arrangement (`clip` activo + `other_audio_clips`).
+//! Encapsulation of Arrangement audio clips (active `clip` + `other_audio_clips`).
 use super::Timeline;
 use crate::audio::AudioClip;
 use elevate::musical::clip::ClipId;
 
 impl Timeline {
-    /// Todos los clips de audio del Arrangement: el activo + el resto.
+    /// All audio clips in the Arrangement: the active one + the rest.
     pub(in crate::ui) fn audio_clips(&self) -> impl Iterator<Item = &AudioClip> + Clone {
         self.clip.iter().chain(&self.other_audio_clips)
     }
 
-    /// Todos los clips de audio del Arrangement con acceso mutable.
+    /// All audio clips in the Arrangement with mutable access.
     pub(in crate::ui) fn audio_clips_mut(&mut self) -> impl Iterator<Item = &mut AudioClip> {
         self.clip.iter_mut().chain(&mut self.other_audio_clips)
     }
@@ -35,7 +35,7 @@ impl Timeline {
         self.other_audio_clips.clear();
     }
 
-    /// Promueve a activo el último clip secundario que cumpla `predicate` (orden Z superior).
+    /// Promotes to active the last secondary clip matching `predicate` (top Z-order).
     pub(in crate::ui) fn activate_other_audio_matching(
         &mut self,
         mut predicate: impl FnMut(&AudioClip, f64) -> bool,
@@ -54,7 +54,7 @@ impl Timeline {
         }
     }
 
-    /// Elimina los clips de audio en `ids` salvo los bloqueados, promoviendo otro si es necesario.
+    /// Removes audio clips in `ids` except locked ones, promoting another if needed.
     pub(in crate::ui) fn remove_unlocked_audio_clips(&mut self, ids: &[ClipId]) -> usize {
         let before = self.audio_clip_count();
         self.other_audio_clips
@@ -69,7 +69,7 @@ impl Timeline {
         before.saturating_sub(self.audio_clip_count())
     }
 
-    /// Elimina todos los clips de audio incluidos en `ids`.
+    /// Removes all audio clips included in `ids`.
     pub(in crate::ui) fn remove_audio_clips_by_ids(&mut self, ids: &[ClipId]) {
         if self.clip.as_ref().is_some_and(|c| ids.contains(&c.id)) {
             self.clip = None;
@@ -77,7 +77,7 @@ impl Timeline {
         self.other_audio_clips.retain(|c| !ids.contains(&c.id));
     }
 
-    /// Depura `selected_audio` para conservar solo IDs existentes en el Timeline.
+    /// Prunes `selected_audio` to retain only IDs existing in the Timeline.
     pub(in crate::ui) fn retain_existing_selected_audio(&mut self) {
         let clip = &self.clip;
         let others = &self.other_audio_clips;
@@ -85,7 +85,7 @@ impl Timeline {
             .retain(|id| clip.iter().chain(others).any(|c| c.id == *id));
     }
 
-    /// Elimina un clip de audio por su identificador numérico (p. ej. desde MCP).
+    /// Removes an audio clip by its numeric identifier (e.g., from MCP).
     pub(in crate::ui) fn remove_audio_clip_by_value(&mut self, clip_id: u64) -> bool {
         if self.clip.as_ref().is_some_and(|c| c.id.value() == clip_id) {
             self.clip = self.other_audio_clips.pop();
@@ -145,12 +145,12 @@ mod tests {
         timeline.insert_audio_clip(unlocked);
         timeline.insert_audio_clip(locked);
 
-        // Intentar borrar el bloqueado devuelve 0 y lo conserva.
+        // Attempting to delete the locked clip returns 0 and keeps it.
         assert_eq!(timeline.remove_unlocked_audio_clips(&[locked_id]), 0);
         assert_eq!(timeline.active_audio().map(|c| c.id), Some(locked_id));
         assert_eq!(timeline.audio_clip_count(), 2);
 
-        // Borrar ambos elimina solo el desbloqueado y devuelve 1.
+        // Deleting both removes only the unlocked clip and returns 1.
         assert_eq!(
             timeline.remove_unlocked_audio_clips(&[locked_id, unlocked_id]),
             1

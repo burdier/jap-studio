@@ -1,4 +1,4 @@
-//! Contratos del catálogo headless; no requieren GPUI ni dispositivo de audio.
+//! Headless catalog contracts; do not require GPUI or an audio device.
 use elevate::catalog::{self, CatalogAction, EntryKind};
 use std::collections::HashSet;
 
@@ -6,15 +6,15 @@ use std::collections::HashSet;
 fn search_is_accent_insensitive_and_finds_every_category() {
     for (query, expected) in [
         ("PIANO", EntryKind::Instrument),
-        ("volumen", EntryKind::Primitive),
-        ("componente serial", EntryKind::Component),
-        ("reproduccion", EntryKind::Action),
-        ("diseno", EntryKind::Action),
+        ("volume", EntryKind::Primitive),
+        ("serial component", EntryKind::Component),
+        ("pláyback", EntryKind::Action),
+        ("désign", EntryKind::Action),
     ] {
         let results = catalog::search(query);
         assert!(
             results.iter().any(|entry| entry.kind == expected),
-            "«{query}» debería encontrar {expected:?}"
+            "\"{query}\" should find {expected:?}"
         );
     }
     assert!(catalog::search("zzzz").is_empty());
@@ -25,7 +25,7 @@ fn search_is_accent_insensitive_and_finds_every_category() {
 fn ids_are_unique_and_invoked_actions_are_named() {
     let mut ids = HashSet::new();
     for entry in catalog::entries() {
-        assert!(ids.insert(entry.id), "ID duplicado: {}", entry.id);
+        assert!(ids.insert(entry.id), "Duplicate ID: {}", entry.id);
         assert!(!entry.name.is_empty());
         assert!(!entry.summary.is_empty());
         match entry.action {
@@ -33,7 +33,7 @@ fn ids_are_unique_and_invoked_actions_are_named() {
             CatalogAction::Unavailable(reason) => assert!(!reason.is_empty()),
         }
     }
-    let piano = catalog::find("instrument.piano").expect("piano registrado");
+    let piano = catalog::find("instrument.piano").expect("registered piano");
     assert_eq!(piano.kind, EntryKind::Instrument);
     assert_eq!(piano.action, CatalogAction::Invoke("piano"));
 }
@@ -57,7 +57,7 @@ fn clip_edit_actions_are_searchable_and_dispatch_to_named_commands() {
         ("action.clip.track.next", "clip.track.next"),
         ("action.clip.delete", "clip.delete"),
     ] {
-        let entry = catalog::find(id).unwrap_or_else(|| panic!("falta {id}"));
+        let entry = catalog::find(id).unwrap_or_else(|| panic!("missing {id}"));
         assert_eq!(entry.kind, EntryKind::Action);
         assert_eq!(entry.action, CatalogAction::Invoke(command));
         assert!(catalog::search("clip").iter().any(|found| found.id == id));

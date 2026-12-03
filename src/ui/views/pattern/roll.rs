@@ -1,4 +1,4 @@
-//! Piano Roll Light dentro del panel de pasos. Comparte eje, notas y carril de velocidad.
+//! Piano Roll Light inside the step sequencer panel. Shares axis, notes, and velocity lane.
 use crate::ui::{
     DawApp,
     components::button::chip_option,
@@ -45,7 +45,7 @@ impl DawApp {
             (alias, step, elevate::musical::time::Tick(length))
         });
         let playhead = self.drum_pattern_playhead();
-        let title = format!("{} · raíz {}", piece.name, note_name(root));
+        let title = format!("{} · root {}", piece.name, note_name(root));
         div()
             .id("drum-roll-light")
             .flex()
@@ -62,7 +62,7 @@ impl DawApp {
                     .p_1()
                     .items_center()
                     .bg(rgb(ds.panel))
-                    .child(chip_option(&ds, "‹ Pasos", false, ds.cyan).on_mouse_down(
+                    .child(chip_option(&ds, "‹ Steps", false, ds.cyan).on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
                             this.pattern_editor.roll.piece = None;
@@ -108,7 +108,7 @@ impl DawApp {
                             {
                                 if !this.trigger_drum_audition(piece_id, pitch, 100) {
                                     this.status_message =
-                                        "No se pudo abrir la salida de audio para la pieza".into();
+                                        "Could not open audio output for this piece".into();
                                 }
                             } else {
                                 this.begin_drum_roll_input(event.position, event.click_count);

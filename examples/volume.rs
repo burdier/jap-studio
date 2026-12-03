@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect();
 
-    let mut component = Component::new("Demostración de amplitud", specification);
+    let mut component = Component::new("Amplitude demo", specification);
     let volume = component.add(Box::new(Volume::new(specification)))?;
     component.apply(ControlEvent::SetParameter {
         node: volume,
@@ -32,9 +32,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for block in output.chunks_mut(64) {
         component.process(block);
     }
-    println!("Elevate / FunDSP — procesamiento offline, sin dispositivo de audio");
-    println!("Entrada: pico {:.3}", peak(&input));
-    println!("Entrada → Volume(0.5) → salida: pico {:.3}", peak(&output));
+    println!("Elevate / FunDSP — offline processing, no audio device");
+    println!("Input: peak {:.3}", peak(&input));
+    println!("Input → Volume(0.5) → output: peak {:.3}", peak(&output));
 
     component.add(Box::new(Volume::with_gain(specification, 0.5)?))?;
     output.copy_from_slice(&input);
@@ -42,12 +42,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         component.process(block);
     }
     println!(
-        "Entrada → Volume(0.5) → Volume(0.5) → salida: pico {:.3}",
+        "Input → Volume(0.5) → Volume(0.5) → output: peak {:.3}",
         peak(&output)
     );
     for (id, primitive) in component.nodes() {
         println!(
-            "Nodo {}: {} / {:?}",
+            "Node {}: {} / {:?}",
             id.0,
             primitive.info().id,
             primitive.info().properties

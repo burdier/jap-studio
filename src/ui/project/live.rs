@@ -1,4 +1,4 @@
-//! Comparte el mismo estado editable que Abrir y Guardar.
+//! Shares the same editable state as Open and Save.
 mod apply;
 mod invite;
 mod presence;
@@ -20,7 +20,7 @@ use std::{
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(100);
 const MAX_PENDING: usize = 32;
-const CONFLICT: &str = "Ediciones simultáneas · Sesión cerrada · Guarda tus cambios en esta copia";
+const CONFLICT: &str = "Simultaneous edits · Session closed · Save your changes in this copy";
 
 struct Incoming {
     base: Option<Vec<u8>>,
@@ -84,19 +84,19 @@ impl DawApp {
         let shared = self.project.shared.as_ref()?;
         Some(if shared.connected && shared.initialized {
             shared.peer.as_ref().map_or_else(
-                || "En sesión".into(),
+                || "In session".into(),
                 |p| {
                     if p.activity.is_empty() {
-                        format!("En sesión · {}", p.alias)
+                        format!("In session · {}", p.alias)
                     } else {
                         format!("{} · {}", p.alias, p.activity)
                     }
                 },
             )
         } else if shared.invite.is_some() {
-            "Esperando invitado".into()
+            "Waiting for guest".into()
         } else {
-            "Conectando".into()
+            "Connecting".into()
         })
     }
 
@@ -108,13 +108,13 @@ impl DawApp {
         window.focus(&self.focus_handle, cx);
         if let Some(shared) = &self.project.shared {
             if shared.connected || !shared.host {
-                self.show_share_error("Ya estás en una sesión compartida".into());
+                self.show_share_error("You are already in a shared session".into());
             }
             return;
         }
         let result = (|| {
             if self.project_busy() {
-                return Err("Espera a que termine la operación en curso".into());
+                return Err("Wait for the current operation to finish".into());
             }
             let root = self
                 .project
@@ -130,7 +130,7 @@ impl DawApp {
                 .and_then(Path::file_stem)
                 .map(|s| s.to_string_lossy().into_owned())
                 .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "Sesión compartida".into());
+                .unwrap_or_else(|| "Shared session".into());
             let mut persisted = self.session_snapshot()?;
             persisted.validate_support()?;
             persisted.resolve_piano_sources()?;
@@ -166,19 +166,19 @@ impl DawApp {
 
     pub(super) fn force_sync_shared_project(&mut self, cx: &mut Context<Self>) {
         if self.project_busy() {
-            self.status_message = "Espera a que termine la operación en curso".into();
+            self.status_message = "Wait for the current operation to finish".into();
             return;
         }
         let Some(mut shared) = self.project.shared.take() else {
-            self.status_message = "No hay una sesión compartida activa".into();
+            self.status_message = "No active shared session".into();
             return;
         };
         let result = (|| -> Result<usize, String> {
             if !shared.host {
-                return Err("Solo el dueño de la sesión puede sincronizar".into());
+                return Err("Only the session host can sync".into());
             }
             if !shared.connected {
-                return Err("Esperando a que se conecte tu invitado…".into());
+                return Err("Waiting for your guest to connect…".into());
             }
             let local = self.session_snapshot()?;
             let mut persisted = local.clone();
@@ -209,11 +209,10 @@ impl DawApp {
         self.project.shared = Some(shared);
         match result {
             Ok(0) => {
-                self.status_message = "Sesión sincronizada con el invitado".into();
+                self.status_message = "Session synced with guest".into();
             }
             Ok(n) => {
-                self.status_message =
-                    format!("Sesión sincronizada ({n} archivos de audio enviados)");
+                self.status_message = format!("Session synced ({n} audio files sent)");
             }
             Err(error) => {
                 self.status_message = error;
@@ -227,7 +226,7 @@ impl DawApp {
             return;
         }
         if self.project_busy() {
-            self.status_message = "Espera a que termine la operación en curso".into();
+            self.status_message = "Wait for the current operation to finish".into();
             return;
         }
         let read = cx.read_from_clipboard_async();
@@ -241,9 +240,9 @@ impl DawApp {
                         .flatten()
                         .and_then(|item| item.text())
                         .filter(|text| text.trim_start().starts_with("hay-live:"))
-                        .ok_or("Copia una invitación de Jap Studio y vuelve a pulsar Unirse")?;
-                    // No hace falta tener el mismo proyecto guardado antes: el ID viaja en el token.
-                    let document = ProjectDoc::new("Sesión compartida")?;
+                        .ok_or("Copy a Jap Studio invitation and click Join again")?;
+                    // No need to have the same project saved beforehand: the ID travels in the token.
+                    let document = ProjectDoc::new("Shared session")?;
                     let root = this
                         .project
                         .path
@@ -336,7 +335,7 @@ impl DawApp {
             _events: task,
             _flush: flush,
         });
-        self.status_message = "Conectando sesión compartida…".into();
+        self.status_message = "Connecting to shared session…".into();
         Ok(())
     }
 
@@ -347,7 +346,7 @@ impl DawApp {
             if let Ok(bytes) = shared.document.snapshot() {
                 self.project.document = Some(bytes);
             }
-            self.status_message = "Sesión compartida cerrada".into();
+            self.status_message = "Shared session closed".into();
         }
     }
 
@@ -382,7 +381,7 @@ impl DawApp {
         match event {
             Event::Invitation(invite) => {
                 shared.invite = Some(invite);
-                self.status_message = "Invitación lista".into();
+                self.status_message = "Invitation ready".into();
             }
             Event::Origin(origin) => {
                 shared.origin = origin;
@@ -402,10 +401,10 @@ impl DawApp {
                 ) {
                     Ok((label, _local_path)) => {
                         shared.sent_assets.insert(asset.key);
-                        self.status_message = format!("Audio sincronizado: {label}");
+                        self.status_message = format!("Audio synced: {label}");
                     }
                     Err(error) => {
-                        self.status_message = format!("Audio P2P: {error}");
+                        self.status_message = format!("P2P audio: {error}");
                     }
                 }
             }
@@ -424,7 +423,7 @@ impl DawApp {
                 });
             }
             Event::Packet(Packet::Presence(mut p)) => {
-                // La recepción es ordenada, pero materializar un cambio Loro es asíncrono.
+                // Reception is ordered, but materializing a Loro change is asynchronous.
                 shared.clear_cut_after_updates = p.band_cut.is_none()
                     && (!shared.inbox.is_empty()
                         || shared.prepare.is_some()
@@ -455,7 +454,7 @@ impl DawApp {
 
     fn shared_project_connected(&mut self) {
         self.project.share_invite = None;
-        self.status_message = "Sesión conectada · Proyecto sincronizado".into();
+        self.status_message = "Session connected · Project synced".into();
     }
 
     fn enqueue_shared_update(&mut self, update: Incoming) {
@@ -464,7 +463,7 @@ impl DawApp {
                 shared.inbox.push_back(update);
             } else {
                 self.leave_shared_project();
-                self.status_message = "Demasiados cambios pendientes · Guarda tu copia".into();
+                self.status_message = "Too many pending changes · Save your copy".into();
             }
         }
     }
@@ -511,7 +510,7 @@ impl DawApp {
         if !force_incoming && shared.initialized && local != shared.last {
             self.publish_shared_snapshot(shared, local)?;
             if let Some((update, _)) = shared.prepared.take() {
-                // Hay una edición nueva desde que empezó la preparación.
+                // There is a new edit since preparation started.
                 shared.inbox.push_front(update);
             }
             cx.notify();
@@ -539,10 +538,10 @@ impl DawApp {
                 shared.initialized = true;
                 self.shared_project_connected();
             } else if prepared.force_sync {
-                self.status_message = "Sesión sincronizada por el anfitrión".into();
+                self.status_message = "Session synced by host".into();
             }
             if !prepared.warnings.is_empty() {
-                self.status_message = format!("Aviso: {}", prepared.warnings.join(" · "));
+                self.status_message = format!("Warning: {}", prepared.warnings.join(" · "));
             }
             cx.notify();
         } else if let Some(update) = shared.inbox.pop_front() {
@@ -626,7 +625,7 @@ impl DawApp {
                     ProjectDoc::import(&update.bytes)?
                 };
                 if expected_origin != 0 && document.collaboration_origin()? != expected_origin {
-                    return Err("El origen del proyecto compartido cambió".into());
+                    return Err("Shared project origin changed".into());
                 }
                 let mut snapshot = Snapshot::from_document(&document)?;
                 let (audio, mut warnings) = snapshot.prepare_resources_with_assets(
@@ -750,8 +749,8 @@ fn sanitize_asset_filename(raw: &str) -> String {
     }
 }
 
-/// Reescribe todas las rutas de audio del snapshot a claves portátiles por contenido
-/// (`p2p-asset://<hash>/<nombre>`) para eliminar problemas de rutas entre máquinas.
+/// Rewrites all snapshot audio paths to portable content-addressed keys
+/// (`p2p-asset://<hash>/<name>`) to avoid path issues across machines.
 fn canonicalize_snapshot_assets(
     snapshot: &mut Snapshot,
     root: &Path,
@@ -801,7 +800,7 @@ fn canonicalize_snapshot_assets(
                 }
                 if meta.len() as usize > MAX_ASSET_BYTES {
                     return Err(format!(
-                        "El audio {} supera 32 MiB para envío P2P",
+                        "Audio {} exceeds 32 MiB for P2P transfer",
                         canonical
                             .file_name()
                             .unwrap_or(canonical.as_os_str())
@@ -809,7 +808,7 @@ fn canonicalize_snapshot_assets(
                     ));
                 }
                 let bytes = std::fs::read(&canonical)
-                    .map_err(|e| format!("No se pudo leer audio {}: {e}", canonical.display()))?;
+                    .map_err(|e| format!("Could not read audio {}: {e}", canonical.display()))?;
                 let hash = fnv1a_64(&bytes);
                 let clean = sanitize_asset_filename(source);
                 let key = format!("p2p-asset://{hash:016x}/{clean}");
@@ -827,13 +826,13 @@ fn canonicalize_snapshot_assets(
                 Some(b) => b,
                 None => {
                     let meta = std::fs::metadata(&local_path).map_err(|e| {
-                        format!("No se pudo leer audio {}: {e}", local_path.display())
+                        format!("Could not read audio {}: {e}", local_path.display())
                     })?;
                     if meta.len() as usize > MAX_ASSET_BYTES {
-                        return Err("Un archivo de audio supera 32 MiB para envío P2P".into());
+                        return Err("An audio file exceeds 32 MiB for P2P transfer".into());
                     }
                     std::fs::read(&local_path).map_err(|e| {
-                        format!("No se pudo leer audio {}: {e}", local_path.display())
+                        format!("Could not read audio {}: {e}", local_path.display())
                     })?
                 }
             };

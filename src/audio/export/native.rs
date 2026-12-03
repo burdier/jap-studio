@@ -1,4 +1,4 @@
-//! Carga dinámica local al worker, como FluidSynth. Ningún puntero sale de su adaptador.
+//! Worker-local dynamic loading, matching FluidSynth. No raw pointer escapes its adapter.
 use crate::audio::dynlib::DynLib;
 use std::ffi::CStr;
 
@@ -9,7 +9,7 @@ impl Library {
         DynLib::open(name).map(Self)
     }
 
-    /// El llamador debe usar la firma C exacta y no usar el símbolo después de Library.
+    /// The caller must use the exact C signature and must not use the symbol after Library drops.
     pub unsafe fn symbol<T: Copy>(&self, name: &CStr) -> Result<T, String> {
         unsafe { self.0.symbol(name) }
     }

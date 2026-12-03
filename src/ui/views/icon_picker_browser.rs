@@ -1,4 +1,4 @@
-//! Campos de búsqueda y rejilla SVG del selector de iconos.
+//! Search fields and SVG grid for the icon picker.
 use crate::ui::{DawApp, icons::render_svg_icon};
 use gpui::{Context, Div, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
@@ -26,9 +26,9 @@ impl DawApp {
             .cursor_text()
             .child(if query.is_empty() {
                 if actions {
-                    "Buscar acciones…".to_string()
+                    "Search actions…".to_string()
                 } else {
-                    "Buscar iconos…".to_string()
+                    "Search icons…".to_string()
                 }
             } else {
                 query.clone()
@@ -73,7 +73,7 @@ impl DawApp {
                     div()
                         .text_xs()
                         .text_color(rgb(ds.muted))
-                        .child("No hay iconos con ese filtro."),
+                        .child("No icons match that filter."),
                 )
             })
             .child(

@@ -83,14 +83,14 @@ fn gain_changes_are_smoothed_in_seconds_and_keep_channels_linked() -> TestResult
 
         let mut output = vec![[1.0, -0.5]; (sample_rate * 0.1) as usize];
         volume.process(&mut output);
-        let first = output.first().ok_or("Falta la primera muestra")?;
+        let first = output.first().ok_or("Missing first sample")?;
         assert!(first[0] > 0.99);
         let halfway = output
             .get((sample_rate * 0.005).round() as usize - 1)
-            .ok_or("Falta la muestra de respuesta media")?;
-        // FunDSP define response_time como tiempo hasta la mitad del cambio, no hasta el final.
+            .ok_or("Missing half-response sample")?;
+        // FunDSP defines response_time as the time to reach halfway through the change, not the end.
         assert!((halfway[0] - 0.5).abs() < 0.02);
-        assert!(output.last().ok_or("Falta la última muestra")?[0] < 1e-5);
+        assert!(output.last().ok_or("Missing last sample")?[0] < 1e-5);
         for [left, right] in &output {
             assert!((0.0..=1.0).contains(left));
             assert!((right + left * 0.5).abs() < 1e-6);
@@ -162,7 +162,7 @@ fn reset_starts_at_the_requested_gain_without_resetting_parameters() -> TestResu
 #[test]
 fn serial_component_applies_events_to_the_addressed_instance() -> TestResult {
     let specification = ProcessSpec::new(48_000.0)?;
-    let mut component = Component::new("Amplitud", specification);
+    let mut component = Component::new("Amplitude", specification);
     let first = component.add(Box::new(Volume::new(specification)))?;
     let second = component.add(Box::new(Volume::with_gain(specification, 0.5)?))?;
     component.apply(ControlEvent::SetParameter {
@@ -188,7 +188,7 @@ fn serial_component_applies_events_to_the_addressed_instance() -> TestResult {
 #[test]
 fn node_addresses_survive_removal_and_are_not_reused() -> TestResult {
     let specification = ProcessSpec::new(48_000.0)?;
-    let mut component = Component::new("Amplitud", specification);
+    let mut component = Component::new("Amplitude", specification);
     let first = component.add(Box::new(Volume::new(specification)))?;
     let second = component.add(Box::new(Volume::new(specification)))?;
     assert!(component.remove(first).is_some());
@@ -212,7 +212,7 @@ fn node_addresses_survive_removal_and_are_not_reused() -> TestResult {
 #[test]
 fn component_errors_are_visible_and_empty_components_pass_through() -> TestResult {
     let specification = ProcessSpec::new(48_000.0)?;
-    let mut component = Component::new("Vacío", specification);
+    let mut component = Component::new("Empty", specification);
     let input = [[0.25, -0.75]];
     let mut output = input;
     component.process(&mut []);

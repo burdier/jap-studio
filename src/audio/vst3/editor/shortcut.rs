@@ -1,4 +1,4 @@
-//! Estado de Espacio en X11; filtra la autorepetición KeyRelease/KeyPress.
+//! Spacebar state on X11; filters KeyRelease/KeyPress auto-repeat pairs.
 #[derive(Default)]
 pub(super) struct SpaceShortcut {
     held: bool,

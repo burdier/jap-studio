@@ -1,5 +1,5 @@
-//! Compresor multibanda OTT de 3 bandas (Upward + Downward) con crossover Linkwitz-Riley LR4.
-//! Suma plana en fase entre Low (<120 Hz), Mid y High (>2.5 kHz). Cero asignaciones RT.
+//! 3-band OTT multiband compressor (Upward + Downward) with Linkwitz-Riley LR4 crossover.
+//! Phase-flat sum across Low (<120 Hz), Mid, and High (>2.5 kHz). Zero RT allocations.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -153,7 +153,7 @@ impl Biquad {
         }
     }
 
-    /// All-pass 2º orden cuya respuesta de fase coincide exactamente con un cruce LR4 a `fc`.
+    /// 2nd-order all-pass whose phase response exactly matches an LR4 crossover at `fc`.
     fn allpass_lr4(fc: f32, sr: f32) -> Self {
         let w0 = std::f32::consts::TAU * (fc / sr).clamp(1e-4, 0.45);
         let c = w0.cos();
@@ -234,7 +234,7 @@ struct BandSpec {
     makeup_db: f32,
 }
 
-// Umbrales y ratios clásicos estilo Ableton OTT (Low / Mid / High).
+// Classic Ableton OTT-style thresholds and ratios (Low / Mid / High).
 const BAND_SPECS: [BandSpec; 3] = [
     BandSpec {
         above_thresh_db: -33.8,
@@ -275,11 +275,11 @@ pub struct Ott {
     upward_pct: f32,
     downward_pct: f32,
     bypassed: bool,
-    // Crossover LR4 estéreo con alineación all-pass en la banda grave.
+    // Stereo LR4 crossover with all-pass phase alignment on the low band.
     split_lo: [Lr4BandSplit; 2],
     split_hi: [Lr4BandSplit; 2],
     low_ap: [Biquad; 2],
-    // Envolventes RMS/Peak por banda (dB) y actividad para medidor.
+    // Per-band RMS/Peak envelopes (dB) and meter activity.
     band_env_db: [f32; 3],
     last_band_delta_db: [f32; 3],
     last_activity_db: f32,
@@ -318,7 +318,7 @@ impl Ott {
 
     #[inline]
     fn band_gain_delta_db(env_db: f32, spec: BandSpec, up_amt: f32, down_amt: f32) -> f32 {
-        // Gate suave cerca del piso de silencio (-66..-54 dBFS) para no amplificar ruido de fondo.
+        // Soft gate near the silence floor (-66..-54 dBFS) to avoid amplifying background noise.
         if env_db <= -66.0 {
             return 0.0;
         }
@@ -373,7 +373,7 @@ impl Ott {
             let in_l = dry_l * in_lin;
             let in_r = dry_r * in_lin;
 
-            // Cruce LR4 en cascada con compensación all-pass para Low → suma 100% plana en fase.
+            // Cascaded LR4 crossover with all-pass compensation for Low → 100% phase-flat sum.
             let (low_l_raw, midhi_l) = self.split_lo[0].split(in_l);
             let (low_r_raw, midhi_r) = self.split_lo[1].split(in_r);
             let low_l = self.low_ap[0].process(low_l_raw);
@@ -410,7 +410,7 @@ impl Ott {
                 sum_r += bands_r[b] * gain;
             }
 
-            // Cuando Depth = 0%, mezclar limpio con la señal dry (con trim de salida si se ajusta).
+            // When Depth = 0%, blend cleanly with the dry signal (with output trim if adjusted).
             let wet_l = sum_l * out_lin;
             let wet_r = sum_r * out_lin;
             frame[0] = dry_l * dry_mix + wet_l * depth;
@@ -536,7 +536,7 @@ mod tests {
             let diff_db = 10.0 * (out_sq / in_sq).log10();
             assert!(
                 diff_db.abs() < 0.25,
-                "cruce LR4 a {hz} Hz no sumó plano: {diff_db:+.2} dB"
+                "LR4 crossover at {hz} Hz did not sum flat: {diff_db:+.2} dB"
             );
         }
     }
@@ -545,14 +545,14 @@ mod tests {
     fn ott_boosts_quiet_signal_compresses_loud_and_keeps_silence_clean() {
         let spec = ProcessSpec::new(48_000.0).unwrap();
 
-        // 1. Silencio puro debe permanecer en 0.0 (sin subir ruido).
+        // 1. Pure silence must stay at 0.0 (no noise boost).
         let mut ott = Ott::new(spec);
         ott.set_parameter(DEPTH, 100.0).unwrap();
         let mut silence = vec![[0.0, 0.0]; 4096];
         ott.process(&mut silence);
         assert_eq!(rms(&silence), 0.0);
 
-        // 2. Señal suave (-48 dBFS) debe recibir compresión Upward.
+        // 2. Quiet signal (-48 dBFS) should receive Upward compression.
         ott.reset();
         let mut quiet: Vec<StereoFrame> = (0..12_000)
             .map(|i| {
@@ -564,10 +564,10 @@ mod tests {
         ott.process(&mut quiet);
         assert!(
             rms(&quiet[6_000..]) > quiet_in * 1.8,
-            "OTT upward debió levantar señal suave"
+            "OTT upward should boost quiet signal"
         );
 
-        // 3. Señal fuerte (-3 dBFS) debe comprimirse Downward.
+        // 3. Loud signal (-3 dBFS) should receive Downward compression.
         ott.reset();
         let mut loud: Vec<StereoFrame> = (0..12_000)
             .map(|i| {
@@ -579,7 +579,7 @@ mod tests {
         ott.process(&mut loud);
         assert!(
             rms(&loud[6_000..]) < loud_in * 0.5,
-            "OTT downward debió controlar señal fuerte"
+            "OTT downward should attenuate loud signal"
         );
     }
 

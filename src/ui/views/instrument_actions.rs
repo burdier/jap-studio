@@ -1,4 +1,4 @@
-//! Acciones de interpretación compartidas por la vista compacta y la ventana separada.
+//! Performance actions shared by the compact view and the detached window.
 use crate::ui::{DawApp, components::button::pill_button};
 use gpui::{Context, IntoElement, MouseButton, SharedString, prelude::*};
 
@@ -32,9 +32,9 @@ impl DawApp {
         self.piano_action(
             "controller-toggle",
             if on {
-                "Teclado MIDI · ON"
+                "MIDI Keyboard · ON"
             } else {
-                "Teclado MIDI"
+                "MIDI Keyboard"
             },
             on,
             self.ds.accent,
@@ -65,9 +65,9 @@ impl DawApp {
         self.piano_action(
             "midi-record-toggle",
             if recording {
-                "■ Detener REC"
+                "■ Stop REC"
             } else {
-                "● Grabar MIDI"
+                "● Record MIDI"
             },
             recording,
             self.ds.danger,
@@ -84,7 +84,7 @@ impl DawApp {
         let tip = self.tr("transport.midi_capture_tooltip");
         pill_button(
             &self.ds,
-            format!("↶ Recuperar MIDI ({count})"),
+            format!("↶ Capture MIDI ({count})"),
             false,
             if count > 0 {
                 self.ds.cyan
@@ -116,9 +116,9 @@ impl DawApp {
         pill_button(
             &self.ds,
             if self.instrument_detached() {
-                "Acoplar"
+                "Dock"
             } else {
-                "Separar"
+                "Detach"
             },
             false,
             self.ds.accent,

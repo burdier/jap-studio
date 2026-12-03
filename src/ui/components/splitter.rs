@@ -1,4 +1,4 @@
-//! Separadores (splitters) reutilizables con indicador visual de redimensionado entre módulos flotantes.
+//! Reusable splitters with a visual resize indicator between floating modules.
 use crate::ui::DesignSystem;
 use gpui::{CursorStyle, Div, div, prelude::*, px, rgb};
 
@@ -36,7 +36,7 @@ pub(in crate::ui) enum SplitDrag {
     },
 }
 
-/// Divisor vertical (izquierda ↔ derecha) entre módulos flotantes con píldora indicadora.
+/// Vertical divider (left ↔ right) between floating modules with an indicator pill.
 pub(in crate::ui) fn vertical_splitter(ds: &DesignSystem, active: bool) -> Div {
     let pill_color = if active { ds.accent } else { ds.muted };
     let track_line = if active {
@@ -71,7 +71,7 @@ pub(in crate::ui) fn vertical_splitter(ds: &DesignSystem, active: bool) -> Div {
         )
 }
 
-/// Divisor horizontal compacto (arriba ↕ abajo, altura reducida) con píldora indicadora.
+/// Compact horizontal divider (top ↕ bottom, reduced height) with an indicator pill.
 pub(in crate::ui) fn horizontal_splitter(ds: &DesignSystem, active: bool) -> Div {
     let pill_color = if active { ds.accent } else { ds.muted };
     let track_line = if active {

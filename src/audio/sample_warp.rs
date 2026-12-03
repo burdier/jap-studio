@@ -1,12 +1,12 @@
-//! Motor de Warp / Time-Stretch offline estilo Ableton Live (100% Rust puro):
-//! - `RePitch`: remuestreo cúbico Catmull-Rom de alta calidad (vinilo/cinta, cero artefactos).
-//! - `Beats`: detección de transientes + preservación de ataques + estiramiento WSOLA entre golpes.
-//! - `Complex`: Phase Vocoder estéreo con bloqueo de fase sobre `realfft` (mantiene el tono).
+//! Offline Ableton Live-style Warp / Time-Stretch engine (100% pure Rust):
+//! - `RePitch`: high-quality Catmull-Rom cubic resampling (vinyl/tape, zero artifacts).
+//! - `Beats`: transient detection + attack preservation + WSOLA-style stretching between hits.
+//! - `Complex`: stereo phase-locked Phase Vocoder on `realfft` (preserves pitch).
 use elevate::{StereoFrame, musical::sample_edit::WarpMode};
 use realfft::{RealFftPlanner, num_complex::Complex32};
 use std::f32::consts::{PI, TAU};
 
-/// Estira o encoge `input` por `stretch_factor` (`> 1.0` alarga, `< 1.0` acorta).
+/// Stretches or shrinks `input` by `stretch_factor` (`> 1.0` lengthens, `< 1.0` shortens).
 pub(super) fn warp(
     input: &[StereoFrame],
     rate: u32,
@@ -19,7 +19,7 @@ pub(super) fn warp(
     let factor = stretch_factor.clamp(0.25, 4.0);
     let target_len = ((input.len() as f64 * factor).round() as usize).max(1);
     if target_len > 60 * 192_000 {
-        return Err("El clip estirado supera el límite máximo de duración".into());
+        return Err("Stretched clip exceeds maximum duration limit".into());
     }
     match mode {
         WarpMode::Off => Ok(input.to_vec()),
@@ -29,7 +29,7 @@ pub(super) fn warp(
     }
 }
 
-/// Estima el BPM más probable de un clip a partir de su duración asumiendo 1, 2, 4, 8 o 16 compases.
+/// Estimates the most likely BPM of a clip from its duration assuming 1, 2, 4, 8, or 16 bars.
 pub(crate) fn estimate_loop_bpm(frames: usize, sample_rate: u32, hint_bpm: f64) -> f32 {
     if frames == 0 || sample_rate == 0 {
         return hint_bpm.clamp(20.0, 300.0) as f32;
@@ -38,7 +38,7 @@ pub(crate) fn estimate_loop_bpm(frames: usize, sample_rate: u32, hint_bpm: f64) 
     if secs < 0.1 {
         return hint_bpm.clamp(20.0, 300.0) as f32;
     }
-    // Probar potencias de 2 en beats (1, 2, 4, 8, 16, 32, 64) y elegir la más cercana al hint.
+    // Test powers of 2 in beats (1, 2, 4, 8, 16, 32, 64) and pick the closest to the hint.
     let mut best_bpm = hint_bpm.clamp(60.0, 200.0);
     let mut best_dist = f64::MAX;
     for beats in [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0] {
@@ -54,7 +54,7 @@ pub(crate) fn estimate_loop_bpm(frames: usize, sample_rate: u32, hint_bpm: f64) 
     (best_bpm * 2.0).round() as f32 / 2.0
 }
 
-/// Modo Re-Pitch: interpolación cúbica Catmull-Rom de 4 puntos.
+/// Re-Pitch mode: 4-point Catmull-Rom cubic interpolation.
 fn warp_repitch(input: &[StereoFrame], target_len: usize) -> Vec<StereoFrame> {
     let n = input.len();
     if n == 1 {
@@ -90,12 +90,12 @@ fn warp_repitch(input: &[StereoFrame], target_len: usize) -> Vec<StereoFrame> {
     out
 }
 
-/// Detecta inicios de golpes (transientes) comparando envolvente rápida vs lenta.
+/// Detects hit onsets (transients) by comparing fast vs. slow envelopes.
 pub(crate) fn detect_transients(input: &[StereoFrame], rate: u32) -> Vec<usize> {
     let sr = rate.max(8_000) as f32;
     let fast_a = (-1.0 / (0.002 * sr)).exp(); // 2 ms
     let slow_a = (-1.0 / (0.035 * sr)).exp(); // 35 ms
-    let min_gap = ((0.040 * sr).round() as usize).max(256); // mínimo 40 ms entre golpes
+    let min_gap = ((0.040 * sr).round() as usize).max(256); // minimum 40 ms between hits
 
     let mut fast = 0.0_f32;
     let mut slow = 1e-4_f32;
@@ -107,7 +107,7 @@ pub(crate) fn detect_transients(input: &[StereoFrame], rate: u32) -> Vec<usize> 
         fast = energy + (fast - energy) * fast_a;
         slow = energy + (slow - energy) * slow_a;
         if i >= last_cut + min_gap && fast > 0.025 && fast > slow * 2.15 {
-            // Retroceder ~1.5 ms para capturar el inicio exacto del ataque del golpe.
+            // Step back ~1.5 ms to capture the exact onset of the hit attack.
             let pre = ((0.0015 * sr) as usize).min(i - last_cut);
             let cut = i - pre;
             if cut > last_cut + min_gap / 2 {
@@ -122,8 +122,8 @@ pub(crate) fn detect_transients(input: &[StereoFrame], rate: u32) -> Vec<usize> 
     cuts
 }
 
-/// Genera exactamente `count` slices `(start_pct, end_pct)` en `0.0..=100.0` sobre un tramo
-/// `[range_start, range_end]` del audio (estilo MPC Chop: por transientes o división uniforme).
+/// Generates exactly `count` slices `(start_pct, end_pct)` in `0.0..=100.0` over a
+/// `[range_start, range_end]` span of audio (MPC Chop-style: by transients or uniform split).
 pub(crate) fn slice_ranges(
     input: &[StereoFrame],
     rate: u32,
@@ -143,7 +143,7 @@ pub(crate) fn slice_ranges(
 
     let mut cuts = if by_transients && span > 128 {
         let raw = detect_transients(&input[a..b], rate);
-        // Tomar los cortes interiores (excluyendo 0 y span) puntuados por energía de ataque.
+        // Take interior cuts (excluding 0 and span) scored by attack energy.
         let win = ((rate.max(8_000) as usize) / 60).max(64); // ~16 ms
         let mut scored: Vec<(usize, f32)> = raw
             .into_iter()
@@ -165,7 +165,7 @@ pub(crate) fn slice_ranges(
         pts.push(0);
         pts.extend(inner);
         pts.push(span);
-        // Si hubo menos transientes que `count`, subdividir el segmento más largo hasta llegar a `count`.
+        // If fewer transients than `count` were found, bisect the longest segment until reaching `count`.
         while pts.len() < count + 1 {
             let Some((best_idx, _)) = pts
                 .windows(2)
@@ -201,8 +201,8 @@ pub(crate) fn slice_ranges(
         .collect()
 }
 
-/// Modo Beats: preserva los transientes intactos en su nueva posición temporal y
-/// rellena o recorta suavemente el cuerpo/cola entre golpes (sin perder pegada).
+/// Beats mode: preserves transients intact at their new time positions and
+/// smoothly fills or trims the body/tail between hits without losing punch.
 fn warp_beats(
     input: &[StereoFrame],
     rate: u32,
@@ -212,7 +212,7 @@ fn warp_beats(
     let sr = rate.max(8_000) as usize;
     let cuts = detect_transients(input, rate);
     let mut out = vec![[0.0_f32; 2]; target_len];
-    let xfade = (sr / 160).clamp(32, 512); // ~6 ms crossfade anti-clics
+    let xfade = (sr / 160).clamp(32, 512); // ~6 ms anti-click crossfade
 
     for pair in cuts.windows(2) {
         let src_start = pair[0];
@@ -229,7 +229,7 @@ fn warp_beats(
         }
 
         if dst_len <= src_len {
-            // Acortando (BPM más rápido): copiamos el golpe intacto y hacemos micro fade-out al final.
+            // Shortening (faster BPM): copy the hit intact and apply a micro fade-out at the end.
             let fade = xfade.min(dst_len / 3);
             for i in 0..dst_len {
                 let mut sample = input[src_start + i];
@@ -241,19 +241,19 @@ fn warp_beats(
                 out[dst_start + i] = sample;
             }
         } else {
-            // Alargando (BPM más lento): golpe intacto + cola extendida por bucle ping-pong suavizado.
+            // Lengthening (slower BPM): intact hit + tail extended via smoothed ping-pong loop.
             let copy_len = src_len.min(dst_len);
             out[dst_start..dst_start + copy_len]
                 .copy_from_slice(&input[src_start..src_start + copy_len]);
 
             let tail_needed = dst_len - copy_len;
-            // Usar el último tercio del golpe como cola resonante (evita repetir el ataque del kick).
+            // Use the last part of the hit as resonant tail (avoids repeating the kick attack).
             let tail_src_len = (src_len / 2).clamp(1, (sr / 8).max(64));
             let tail_base = src_end - tail_src_len;
             let fade = xfade.min(tail_src_len / 2).max(1);
 
             for i in 0..tail_needed {
-                // Lectura ping-pong en la cola para que nunca haya salto de amplitud
+                // Ping-pong read over the tail so amplitude never jumps
                 let cycle = tail_src_len.saturating_sub(1).max(1);
                 let phase = i % (cycle * 2);
                 let offset = if phase < cycle {
@@ -262,10 +262,10 @@ fn warp_beats(
                     phase - cycle
                 };
                 let src_idx = (tail_base + offset).min(src_end - 1);
-                // Decaimiento natural suave en el tramo extendido (estilo Ableton Beats 1->)
+                // Smooth natural decay across the extended region (Ableton Beats 1-> style)
                 let decay = (1.0 - (i as f32 / (tail_needed as f32 + fade as f32)) * 0.85).max(0.0);
                 let mut sample = [input[src_idx][0] * decay, input[src_idx][1] * decay];
-                // Crossfade en la costura inicial de la cola
+                // Crossfade at the initial tail seam
                 if i < fade && copy_len >= fade {
                     let t = i as f32 / fade as f32;
                     let orig = input[src_end - 1];
@@ -279,7 +279,7 @@ fn warp_beats(
     out
 }
 
-/// Modo Complex: Phase Vocoder estéreo con bloqueo de fase alrededor de los picos espectrales.
+/// Complex mode: stereo Phase Vocoder with phase locking around spectral peaks.
 fn warp_complex(
     input: &[StereoFrame],
     rate: u32,
@@ -287,7 +287,7 @@ fn warp_complex(
     target_len: usize,
 ) -> Result<Vec<StereoFrame>, String> {
     let n = ((rate as usize / 18).next_power_of_two()).clamp(1024, 4096);
-    let hop_s = n / 4; // Salto de síntesis constante (Hann² suma constante con N/4)
+    let hop_s = n / 4; // Constant synthesis hop (Hann² sums to a constant with N/4)
     let hop_a_f = (hop_s as f64) / factor;
     let bins = n / 2 + 1;
 
@@ -418,7 +418,7 @@ mod tests {
     #[test]
     fn warp_modes_resize_audio_and_preserve_signal_integrity() {
         let rate = 48_000;
-        // Generar señal con 4 golpes (transientes claros cada 12000 muestras = 0.25s = 120 BPM)
+        // Generate a signal with 4 hits (clear transients every 12,000 samples = 0.25s = 120 BPM)
         let mut drums = vec![[0.0_f32; 2]; 48_000];
         for hit in 0..4 {
             let base = hit * 12_000;
@@ -429,12 +429,12 @@ mod tests {
             }
         }
 
-        // 1. Re-Pitch a 1.5x más largo
+        // 1. Re-Pitch at 1.5x longer
         let rp = warp(&drums, rate, WarpMode::RePitch, 1.5).unwrap();
         assert_eq!(rp.len(), 72_000);
         assert!(rp.iter().all(|f| f[0].is_finite() && f[1].is_finite()));
 
-        // 2. Beats al doble de duración (factor 2.0): cada golpe mantiene su pegada en su nueva posición
+        // 2. Beats at double duration (factor 2.0): each hit keeps its punch at its new position
         let bt = warp(&drums, rate, WarpMode::Beats, 2.0).unwrap();
         assert_eq!(bt.len(), 96_000);
         let hit2_peak = bt[23_800..24_600]
@@ -443,10 +443,10 @@ mod tests {
             .fold(0.0_f32, f32::max);
         assert!(
             hit2_peak > 0.6,
-            "golpe #2 debía conservar su pegada en Beats, obt {hit2_peak}"
+            "hit #2 should keep its punch in Beats mode, got {hit2_peak}"
         );
 
-        // 3. Complex sobre un tono continuo 440 Hz estirado 1.25x
+        // 3. Complex on a continuous 440 Hz tone stretched 1.25x
         let tone: Vec<StereoFrame> = (0..24_000)
             .map(|i| {
                 let s = (TAU * 440.0 * i as f32 / rate as f32).sin() * 0.5;
@@ -459,7 +459,7 @@ mod tests {
             (cx[10_000..20_000].iter().map(|f| f[0] * f[0]).sum::<f32>() / 10_000.0).sqrt();
         assert!(
             mid_rms > 0.25 && mid_rms < 0.55,
-            "Complex debía mantener energía estable del tono, obt {mid_rms}"
+            "Complex should maintain steady tone energy, got {mid_rms}"
         );
     }
 }

@@ -1,4 +1,4 @@
-//! Descubrimiento no recursivo y lectura acotada; un error descarta todo el candidato.
+//! Non-recursive discovery and bounded reading; any error discards the entire candidate.
 use super::{Package, PackageDirectories, PackageError, descriptor, fields::Location};
 use crate::scripting::sandbox::MAX_SOURCE_BYTES;
 use std::{
@@ -28,10 +28,7 @@ pub(super) fn load(
         let source = read(&path)?;
         total += source.len();
         if total > MAX_TOTAL_BYTES {
-            return Err(PackageError::load(
-                &path,
-                "La fuente acumulada supera 8 MiB",
-            ));
+            return Err(PackageError::load(&path, "Total source size exceeds 8 MiB"));
         }
         let descriptor = descriptor::read(&source, &path, bundled)?;
         if let Some(previous) = packages.get(&descriptor.id) {
@@ -41,7 +38,10 @@ pub(super) fn load(
             }
             .error(
                 "id",
-                format!("ID duplicado; ya declarado en {}", previous.path.display()),
+                format!(
+                    "Duplicate ID; already declared in {}",
+                    previous.path.display()
+                ),
             ));
         }
         packages.insert(
@@ -69,7 +69,7 @@ fn scan(
     if !metadata.is_dir() {
         return Err(PackageError::load(
             directory,
-            "Se esperaba un directorio sin enlace simbólico",
+            "Expected a directory without symlinks",
         ));
     }
     let entries = fs::read_dir(directory).map_err(|e| PackageError::load(directory, e))?;
@@ -77,7 +77,7 @@ fn scan(
         if index == MAX_ENTRIES {
             return Err(PackageError::load(
                 directory,
-                "El directorio supera 1024 entradas",
+                "Directory exceeds 1024 entries",
             ));
         }
         let entry = entry.map_err(|e| PackageError::load(directory, e))?;
@@ -90,12 +90,12 @@ fn scan(
         }
         paths.push((path, bundled));
     }
-    // Orden estable también cuando el error es el número de paquetes.
+    // Stable ordering even when the error is the package count limit.
     paths.sort();
     if paths.len() > MAX_PACKAGES {
         return Err(PackageError::load(
             &paths[MAX_PACKAGES].0,
-            "La carga supera 128 paquetes",
+            "Load exceeds 128 packages",
         ));
     }
     Ok(())
@@ -106,11 +106,11 @@ fn read(path: &Path) -> Result<String, PackageError> {
     if !metadata.is_file() {
         return Err(PackageError::load(
             path,
-            "Se esperaba un archivo regular sin enlace simbólico",
+            "Expected a regular file without symlinks",
         ));
     }
     if metadata.len() > MAX_SOURCE_BYTES as u64 {
-        return Err(PackageError::load(path, "El paquete supera 256 KiB"));
+        return Err(PackageError::load(path, "Package exceeds 256 KiB"));
     }
     let file = File::open(path).map_err(|e| PackageError::load(path, e))?;
     let mut bytes = Vec::new();
@@ -118,7 +118,7 @@ fn read(path: &Path) -> Result<String, PackageError> {
         .read_to_end(&mut bytes)
         .map_err(|e| PackageError::load(path, e))?;
     if bytes.len() > MAX_SOURCE_BYTES {
-        return Err(PackageError::load(path, "El paquete supera 256 KiB"));
+        return Err(PackageError::load(path, "Package exceeds 256 KiB"));
     }
     String::from_utf8(bytes).map_err(|e| PackageError::load(path, e))
 }

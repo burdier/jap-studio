@@ -1,4 +1,4 @@
-//! Editor de audio acoplado: onda Peak+RMS, regla de tiempo, escala dB, Tijeras y procesos.
+//! Docked audio editor: Peak+RMS waveform, time ruler, dB scale, Scissors, and audio processes.
 use crate::{
     audio::{AudioClip, PEAK_FRAMES, sample_edit::Coefficients},
     ui::{
@@ -143,7 +143,7 @@ impl DawApp {
         let header_bg = ds.arrangement_header();
         let border_col = ds.frame_border();
 
-        // Regla superior de tiempo (6 marcas equidistantes sobre [va, vb])
+        // Top time ruler (6 equidistant marks across [va, vb])
         let span_sec = vb.saturating_sub(va) as f64 / rate;
         let start_sec = va as f64 / rate;
         let tick_labels: Vec<String> = (0..=6)
@@ -246,12 +246,12 @@ impl DawApp {
                                 }
                             };
 
-                        // Rejilla vertical (6 divisiones sincronizadas con la regla superior)
+                        // Vertical grid (6 divisions synchronized with the top ruler)
                         for i in 1..6 {
                             let gx = width as f32 * i as f32 / 6.0;
                             paint(win, gx, 0., 1., height, (grid << 8) | 0x60);
                         }
-                        // Líneas horizontales de referencia: ±6 dB (0.5) y cruce por cero
+                        // Horizontal reference lines: ±6 dB (0.5) and zero crossing
                         paint(
                             win,
                             0.,
@@ -277,14 +277,14 @@ impl DawApp {
                             (signal << 8) | 0x44,
                         );
 
-                        // Fondo de selección activa
+                        // Active selection background
                         if has_selection {
                             let sx0 = xpos(a);
                             let sx1 = xpos(b);
                             paint(win, sx0, 0., sx1 - sx0, height, (accent << 8) | 0x1e);
                         }
 
-                        // Onda de alta resolución: Peak translúcido + núcleo RMS brillante
+                        // High-resolution waveform: translucent Peak + bright RMS core
                         let sy = |v: f32| height * (0.5 - 0.47 * v.clamp(-1., 1.));
                         for x in 0..width {
                             let start = va + (x as f64 / scale) as usize;
@@ -321,7 +321,7 @@ impl DawApp {
                             };
                             let y_top = sy(hi);
                             let y_bot = sy(lo);
-                            // Cuerpo externo Peak
+                            // Outer Peak body
                             paint(
                                 win,
                                 x as f32,
@@ -330,7 +330,7 @@ impl DawApp {
                                 (y_bot - y_top).max(1.0),
                                 (signal << 8) | 0x66,
                             );
-                            // Núcleo RMS brillante
+                            // Bright RMS core
                             let r_top = sy(rms);
                             let r_bot = sy(-rms);
                             paint(
@@ -343,7 +343,7 @@ impl DawApp {
                             );
                         }
 
-                        // Atenuar lo que queda fuera de la selección + bordes con tiradores
+                        // Dim everything outside the selection + edges with handles
                         if has_selection {
                             let sx0 = xpos(a);
                             let sx1 = xpos(b);
@@ -363,7 +363,7 @@ impl DawApp {
                             }
                         }
 
-                        // Guía de hover (Tijeras en ámbar / Selección sutil)
+                        // Hover guide (amber for Scissors / subtle for Select)
                         if let Some(frame) = hover_frame.filter(|f| (va..=vb).contains(f)) {
                             let hx = xpos(frame);
                             match tool {
@@ -395,7 +395,7 @@ impl DawApp {
                                 paint(win, x - 3., 0., 7., 6., (warning << 8) | 0xff);
                             }
                         }
-                        // Marcadores de corte MPC Chop cuando la pestaña MPC está abierta
+                        // MPC Chop slice markers when the MPC tab is open
                         for &frame in &mpc_slice_frames {
                             if (va..=vb).contains(&frame) {
                                 let x = xpos(frame);
@@ -403,7 +403,7 @@ impl DawApp {
                                 paint(win, (x - 3.).max(0.), 0., 7., 5., (orange << 8) | 0xff);
                             }
                         }
-                        // Cursor de preescucha
+                        // Audition playhead cursor
                         if let Some(frame) = cursor.filter(|f| (va..=vb).contains(f)) {
                             let cx_pos = xpos(frame);
                             paint(win, cx_pos, 0., 1.5, height, (cursor_color << 8) | 0xff);
@@ -506,7 +506,7 @@ impl DawApp {
             .child(time_ruler)
             .child(div().h(px(172.)).flex().child(db_scale).child(wave_canvas));
 
-        // Barra de herramientas principal
+        // Main toolbar
         let toolbar = div()
             .flex()
             .items_center()
@@ -519,11 +519,11 @@ impl DawApp {
                     .items_center()
                     .flex_wrap()
                     .gap_1()
-                    // Transporte
+                    // Transport
                     .child(self.sample_tool_button(
                         "sample-play",
                         if play && !paused { "⏸" } else { "▶" },
-                        "Preescuchar selección o clip",
+                        "Audition selection or clip",
                         play && !paused,
                         ds.success,
                         cx,
@@ -532,7 +532,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-stop",
                         "⏹",
-                        "Detener preescucha",
+                        "Stop audition",
                         false,
                         ds.muted,
                         cx,
@@ -541,7 +541,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-rewind",
                         "⏮",
-                        "Volver al inicio",
+                        "Return to start",
                         false,
                         ds.muted,
                         cx,
@@ -560,7 +560,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-loop",
                         "↻",
-                        "Alternar bucle de preescucha",
+                        "Toggle audition loop",
                         e.looping,
                         ds.cyan,
                         cx,
@@ -572,13 +572,13 @@ impl DawApp {
                             }
                         },
                     ))
-                    // Separador
+                    // Separator
                     .child(div().w(px(1.)).h(px(16.)).mx(px(2.)).bg(rgb(border_col)))
-                    // Herramientas: Selección y Tijeras
+                    // Tools: Select and Scissors
                     .child(self.sample_tool_button(
                         "sample-tool-select",
                         "⌶ Sel",
-                        "Herramienta Selección: arrastra sobre la onda para marcar rango",
+                        "Select tool: drag across the waveform to select a range",
                         tool == SampleTool::Select,
                         ds.accent,
                         cx,
@@ -586,21 +586,21 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-tool-scissors",
-                        "✂ Tijeras",
-                        "Herramienta Tijeras: haz clic en la onda para cortar el clip en ese punto",
+                        "✂ Scissors",
+                        "Scissors tool: click on the waveform to split the clip at that point",
                         tool == SampleTool::Scissors,
                         ds.warning,
                         cx,
                         |s, _| s.timeline.sample_editor.tool = SampleTool::Scissors,
                     ))
-                    // Separador
+                    // Separator
                     .child(div().w(px(1.)).h(px(16.)).mx(px(2.)).bg(rgb(border_col)))
-                    // Procesos rápidos
+                    // Quick processes
                     .when(has_selection, |row| {
                         row.child(self.sample_tool_button(
                             "sample-crop",
-                            "Recortar",
-                            "Recortar el clip en el Arrangement a la selección actual",
+                            "Crop",
+                            "Crop the clip in the Arrangement to the current selection",
                             false,
                             ds.accent,
                             cx,
@@ -610,7 +610,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-fade-in",
                         "Fade In",
-                        "Aplicar fundido de entrada a la selección o al clip",
+                        "Apply fade in to the selection or clip",
                         false,
                         ds.cyan,
                         cx,
@@ -619,7 +619,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-fade-out",
                         "Fade Out",
-                        "Aplicar fundido de salida a la selección o al clip",
+                        "Apply fade out to the selection or clip",
                         false,
                         ds.cyan,
                         cx,
@@ -627,8 +627,8 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-silence",
-                        "Silenciar",
-                        "Silenciar el rango seleccionado",
+                        "Silence",
+                        "Silence the selected range",
                         false,
                         ds.muted,
                         cx,
@@ -636,8 +636,8 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-reverse",
-                        "Invertir",
-                        "Invertir audio en el rango",
+                        "Reverse",
+                        "Reverse audio in the range",
                         false,
                         ds.accent,
                         cx,
@@ -646,7 +646,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-normalize",
                         "Norm",
-                        "Normalizar picos a -0.1 dBFS",
+                        "Normalize peaks to -0.1 dBFS",
                         false,
                         ds.accent,
                         cx,
@@ -659,7 +659,7 @@ impl DawApp {
                         } else {
                             "♪ Audio → MIDI"
                         },
-                        "Transcribir el clip o selección a MIDI polifónico (Basic Pitch)",
+                        "Transcribe the clip or selection to polyphonic MIDI (Basic Pitch)",
                         self.audio_to_midi_task.is_some(),
                         ds.success,
                         cx,
@@ -668,8 +668,8 @@ impl DawApp {
                     .when(edit_count > 0, |row| {
                         row.child(self.sample_tool_button(
                             "sample-undo",
-                            "↶ Deshacer",
-                            "Deshacer el último proceso aplicado",
+                            "↶ Undo",
+                            "Undo the last applied process",
                             false,
                             ds.warning,
                             cx,
@@ -677,7 +677,7 @@ impl DawApp {
                         ))
                     }),
             )
-            // Controles de zoom a la derecha
+            // Zoom controls on the right
             .child(
                 div()
                     .flex()
@@ -686,7 +686,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-zoom-out",
                         "−",
-                        "Alejar onda (o rueda del ratón)",
+                        "Zoom out waveform (or mouse wheel)",
                         false,
                         ds.muted,
                         cx,
@@ -695,7 +695,7 @@ impl DawApp {
                     .child(self.sample_tool_button(
                         "sample-zoom-in",
                         "+",
-                        "Acercar onda (o rueda del ratón)",
+                        "Zoom in waveform (or mouse wheel)",
                         false,
                         ds.muted,
                         cx,
@@ -703,8 +703,8 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-zoom-fit",
-                        if e.zoom.is_some() { "100%" } else { "Ajustar" },
-                        "Ampliar a la selección o ver clip completo",
+                        if e.zoom.is_some() { "100%" } else { "Fit" },
+                        "Zoom to selection or show full clip",
                         e.zoom.is_some(),
                         ds.accent,
                         cx,
@@ -715,7 +715,7 @@ impl DawApp {
                     )),
             );
 
-        // Barra de telemetría debajo de la onda
+        // Telemetry bar below the waveform
         let cursor_frame = cursor.or(hover_frame).unwrap_or(a);
         let status_bar = div()
             .flex()
@@ -737,7 +737,7 @@ impl DawApp {
                             .child(format!("Cursor {:.3} s", cursor_frame as f64 / rate)),
                     )
                     .child(div().text_color(rgb(ds.accent)).child(format!(
-                        "Rango {:.3}–{:.3} s ({:.0} ms)",
+                        "Range {:.3}–{:.3} s ({:.0} ms)",
                         a as f64 / rate,
                         b as f64 / rate,
                         (b - a) as f64 * 1000. / rate
@@ -751,11 +751,11 @@ impl DawApp {
                         ds.muted
                     }))
                     .child(if tool == SampleTool::Scissors {
-                        "✂ Clic en la onda para dividir el clip"
+                        "✂ Click on the waveform to split the clip"
                     } else if has_selection {
-                        "Doble clic: limpiar selección · Rueda: zoom"
+                        "Double-click: clear selection · Wheel: zoom"
                     } else {
-                        "Arrastra: seleccionar · Rueda: zoom"
+                        "Drag: select · Wheel: zoom"
                     }),
             );
 
@@ -765,20 +765,20 @@ impl DawApp {
             .flex_wrap()
             .items_center()
             .gap_1()
-            .child(self.sample_button("EQ del clip", tab == 2, cx, |s, _| {
+            .child(self.sample_button("Clip EQ", tab == 2, cx, |s, _| {
                 s.timeline.sample_editor.tab = 2
             }))
-            .child(self.sample_button("Warp / Tono", tab == 3, cx, |s, _| {
+            .child(self.sample_button("Warp / Pitch", tab == 3, cx, |s, _| {
                 s.timeline.sample_editor.tab = 3
             }))
             .child(self.sample_button("✂ MPC Chop", tab == 4, cx, |s, _| {
                 s.timeline.sample_editor.tab = 4
             }))
-            .child(self.sample_button("Tejer EQ", false, cx, move |s, _| {
+            .child(self.sample_button("Weave EQ", false, cx, move |s, _| {
                 s.select_tejer_band(track_index, None)
             }))
             .when(has_selection, |row| {
-                row.child(self.sample_button("Limpiar selección", false, cx, |s, _| {
+                row.child(self.sample_button("Clear selection", false, cx, |s, _| {
                     s.timeline.sample_editor.selection = None
                 }))
             });
@@ -807,7 +807,7 @@ impl DawApp {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    // Encabezado compacto
+                    // Compact header
                     .child(
                         div()
                             .flex()
@@ -843,7 +843,7 @@ impl DawApp {
                                 self.sample_tool_button(
                                     "sample-close",
                                     "✕",
-                                    "Cerrar editor de audio",
+                                    "Close audio editor",
                                     false,
                                     ds.muted,
                                     cx,
@@ -864,14 +864,16 @@ impl DawApp {
                                     .flex()
                                     .flex_wrap()
                                     .gap_1()
-                                    .child(format!("{chord_count} tramos · Arrastra un corte"))
-                                    .child(self.sample_button("Preescuchar", play, cx, |s, c| {
+                                    .child(format!("{chord_count} segments · Drag a cut"))
+                                    .child(self.sample_button("Audition", play, cx, |s, c| {
                                         s.listen_sample(c)
                                     }))
-                                    .child(self.sample_button("Aplicar", true, cx, |s, c| {
-                                        s.apply_chords(c)
-                                    }))
-                                    .child(self.sample_button("Cancelar", false, cx, |s, _| {
+                                    .child(
+                                        self.sample_button("Apply", true, cx, |s, c| {
+                                            s.apply_chords(c)
+                                        }),
+                                    )
+                                    .child(self.sample_button("Cancel", false, cx, |s, _| {
                                         s.timeline.sample_editor.silence();
                                         s.timeline.sample_editor.chords = None;
                                     })),
@@ -890,7 +892,7 @@ impl DawApp {
                             div()
                                 .text_xs()
                                 .text_color(rgb(ds.warning))
-                                .child("Clip bloqueado"),
+                                .child("Clip locked"),
                         )
                     })
                     .when(e.job.is_some(), |v| {
@@ -898,7 +900,7 @@ impl DawApp {
                             div()
                                 .text_xs()
                                 .text_color(rgb(ds.cyan))
-                                .child("Procesando audio…"),
+                                .child("Processing audio…"),
                         )
                     }),
             )
@@ -968,7 +970,7 @@ impl DawApp {
                     .rounded(px(4.))
                     .text_size(px(10.5))
                     .text_color(rgb(if by_transients { ds.text } else { ds.muted }))
-                    .child("Por transientes")
+                    .child("By transients")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
@@ -986,7 +988,7 @@ impl DawApp {
                     .rounded(px(4.))
                     .text_size(px(10.5))
                     .text_color(rgb(if !by_transients { ds.text } else { ds.muted }))
-                    .child("Rejilla igual")
+                    .child("Equal grid")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
@@ -1005,7 +1007,7 @@ impl DawApp {
                     .text_size(px(10.5))
                     .text_color(rgb(if choke { ds.text } else { ds.muted }))
                     .tooltip(|window, cx| {
-                        Tooltip::new("Choke mutuo (Grupo 1): cada slice corta al anterior")
+                        Tooltip::new("Mutual choke (Group 1): each slice cuts the previous one")
                             .build(window, cx)
                     })
                     .child(if choke { "Choke G1: ON" } else { "Choke: OFF" })
@@ -1037,7 +1039,7 @@ impl DawApp {
                     .text_size(px(11.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(rgb(ds.text))
-                    .child(format!("✂ Enviar {slices} slices a Pads MPC"))
+                    .child(format!("✂ Send {slices} slices to MPC Pads"))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -1056,8 +1058,7 @@ impl DawApp {
                                 );
                             } else {
                                 this.status_message =
-                                    "Este clip no tiene archivo de origen en disco para trocear"
-                                        .into();
+                                    "This clip has no source file on disk to chop".into();
                             }
                             cx.stop_propagation();
                             cx.notify();
@@ -1076,10 +1077,10 @@ impl DawApp {
                     .text_size(px(10.5))
                     .text_color(rgb(ds.muted))
                     .tooltip(|window, cx| {
-                        Tooltip::new("Reemplaza el kit actual por estos slices en el Banco A")
+                        Tooltip::new("Replaces the current kit with these slices in Bank A")
                             .build(window, cx)
                     })
-                    .child("Reemplazar kit en Banco A")
+                    .child("Replace kit in Bank A")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -1098,8 +1099,7 @@ impl DawApp {
                                 );
                             } else {
                                 this.status_message =
-                                    "Este clip no tiene archivo de origen en disco para trocear"
-                                        .into();
+                                    "This clip has no source file on disk to chop".into();
                             }
                             cx.stop_propagation();
                             cx.notify();
@@ -1167,7 +1167,7 @@ impl DawApp {
                     let mut next = warp;
                     next.mode = mode;
                     if warp.mode == WarpMode::Off && mode != WarpMode::Off {
-                        // Al activar Warp por primera vez, estimar BPM del loop automáticamente.
+                        // When enabling Warp for the first time, automatically estimate the loop BPM.
                         next.original_bpm = crate::audio::sample_warp::estimate_loop_bpm(
                             orig_frames,
                             orig_rate,
@@ -1246,7 +1246,7 @@ impl DawApp {
                         .child(
                             div()
                                 .text_color(rgb(ds.text))
-                                .child(format!("BPM origen: {:.1}", warp.original_bpm)),
+                                .child(format!("Source BPM: {:.1}", warp.original_bpm)),
                         )
                         .child(
                             div()
@@ -1280,8 +1280,8 @@ impl DawApp {
             .unwrap_or((c.props.pitch_semitones, c.processing.edit.fine_cents));
         let mut row = div().flex().flex_wrap().gap_3();
         for (label, value, limit, fine) in [
-            ("Transposición", tuning.0, 24_i8, false),
-            ("Tune fino", tuning.1, 100_i8, true),
+            ("Transpose", tuning.0, 24_i8, false),
+            ("Fine tune", tuning.1, 100_i8, true),
         ] {
             let unit = if fine { "ct" } else { "st" };
             let change = move |s: &mut DawApp, v: i8| {
@@ -1322,7 +1322,7 @@ impl DawApp {
             .children(warp_details)
             .child(row)
             .child(div().flex().child(self.sample_button(
-                "Aplicar afinación",
+                "Apply tuning",
                 self.timeline.sample_editor.tuning.is_some(),
                 cx,
                 |s, cx| s.apply_sample_tuning(cx),
@@ -1350,7 +1350,7 @@ impl DawApp {
             wave: Vec::new(),
             wave_dim_until: 0.0,
             spectrum: Vec::new(),
-            header: "Campana · rueda para Q".into(),
+            header: "Bell · wheel for Q".into(),
             readout: format!("{:.0} Hz   {:+.1} dB   Q {:.2}", b.hz, b.db, b.q).into(),
             curves: vec![CurvePath {
                 points,
@@ -1416,9 +1416,9 @@ impl DawApp {
             .child(curve)
             .child(self.sample_button(
                 if b.enabled {
-                    "EQ activo"
+                    "EQ active"
                 } else {
-                    "EQ en bypass"
+                    "EQ bypassed"
                 },
                 b.enabled,
                 cx,

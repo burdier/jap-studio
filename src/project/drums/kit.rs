@@ -1,4 +1,4 @@
-//! Referencias de muestras, parámetros del sampler y mezcla del kit.
+//! Sample references, sampler parameters, and kit mix.
 use super::{err, parse_id, read_bool, read_string};
 use crate::{
     devices::{
@@ -59,7 +59,7 @@ pub(super) fn read(doc: &LoroDoc, id: DrumKitId) -> Result<DrumKit, String> {
         let id = super::order_id(&order, index)
             .and_then(|id| u32::try_from(id).ok())
             .map(InstrumentId)
-            .ok_or("ID de pieza inválido")?;
+            .ok_or("Invalid piece ID")?;
         let map = doc.get_map(format!("drums-piece:{}", id.0));
         let choke_group = parse_id::<u16>(&map, "choke_group")?;
         let count = parse_id::<usize>(&map, "layer_count")?;
@@ -177,7 +177,7 @@ fn read_sampler(map: &LoroMap) -> Result<SamplerParams, String> {
         "low_pass" => FilterMode::LowPass,
         "high_pass" => FilterMode::HighPass,
         "band_pass" => FilterMode::BandPass,
-        _ => return Err("Modo de filtro de batería inválido".into()),
+        _ => return Err("Invalid drum filter mode".into()),
     };
     params.keytrack = read_bool(map, "keytrack")?;
     params.reverse = read_bool(map, "reverse")?;
@@ -192,7 +192,7 @@ fn read_sampler(map: &LoroMap) -> Result<SamplerParams, String> {
                 super::super::midi::read_f64(map, &key)? as f32
             };
         if !value.is_finite() || value < spec.min || value > spec.max {
-            return Err(format!("Parámetro de batería inválido ({})", spec.name));
+            return Err(format!("Invalid drum parameter ({})", spec.name));
         }
         params.set(index, value);
         values[index] = value;
@@ -202,7 +202,7 @@ fn read_sampler(map: &LoroMap) -> Result<SamplerParams, String> {
         .enumerate()
         .any(|(index, &value)| params.get(index) != value)
     {
-        return Err("Parámetros de sampler de batería incompatibles".into());
+        return Err("Incompatible drum sampler parameters".into());
     }
     Ok(params)
 }

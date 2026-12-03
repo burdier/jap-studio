@@ -1,5 +1,5 @@
-//! Módulo visual **Hay LFO** inspirado en Ableton Live LFO:
-//! gráfica en vivo, 6 formas, Sync/Hz, Depth/Phase y mapeo gráfico en 1 clic (`Map` + `≡`).
+//! **Hay LFO** visual module inspired by Ableton Live LFO:
+//! live scope, 6 shapes, Sync/Hz, Depth/Phase, and 1-click visual mapping (`Map` + `≡`).
 use crate::ui::{
     DawApp,
     components::{
@@ -17,7 +17,7 @@ use std::rc::Rc;
 const MAP_AMBER: u32 = 0xf59e0b;
 
 impl DawApp {
-    /// Panel visual principal **Hay LFO** (estilo Ableton Live LFO).
+    /// Main **Hay LFO** visual panel (Ableton Live LFO style).
     pub(super) fn render_lfo_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
         let lfos = &self.timeline.modulation.lfos;
@@ -38,7 +38,7 @@ impl DawApp {
                 ds.frame_border()
             }));
 
-        // 1. Fila selector de LFOs (LFO 1, LFO 2, +, Cerrar)
+        // 1. LFO selector row (LFO 1, LFO 2, +, Close)
         let mut tab_row = div()
             .flex()
             .items_center()
@@ -180,10 +180,10 @@ impl DawApp {
         let visual_depth = primary_route.map(|r| r.depth).unwrap_or(1.0);
         let is_mapping = self.lfo_ui.mapping_lfo == Some(lfo_id);
 
-        // 2. Osciloscopio en vivo (gráfica Ableton-style con punto luminoso animado)
+        // 2. Live oscilloscope (Ableton-style curve with animated glowing dot)
         panel = panel.child(self.render_lfo_scope(&lfo, visual_depth, cx));
 
-        // 3. Selector de 6 formas + toggles Sync/Hz y Bipolar/Unipolar
+        // 3. 6-shape selector + Sync/Hz and Bipolar/Unipolar toggles
         let shape_glyph = |shape: LfoShape| -> &'static str {
             match shape {
                 LfoShape::Sine => "〜",
@@ -271,7 +271,7 @@ impl DawApp {
                 ),
         );
 
-        // 4. Sliders continuos: Rate, Depth (si hay ruta) y Phase
+        // 4. Continuous sliders: Rate, Depth (if a route exists), and Phase
         let rate_fraction = rate_to_fraction(lfo.rate);
         let rate_readout = lfo.rate.label();
         let set_rate: FractionSet = Rc::new(cx.listener(move |this, frac: &f32, _, cx| {
@@ -339,7 +339,7 @@ impl DawApp {
         ));
         panel = panel.child(sliders);
 
-        // 5. Botón Map estilo Ableton + Multimap (≡) + Destino principal
+        // 5. Ableton-style Map button + Multimap (≡) + primary target
         let multimap_open = self.lfo_ui.multimap_open;
         let primary_label = primary_route
             .map(|r| self.lfo_param_display_name(r.track, r.param))
@@ -400,7 +400,7 @@ impl DawApp {
                 ),
         );
 
-        // 6. Píldoras de mapeo en 1 clic (aparecen cuando `Map` está armado o si no hay destinos aún)
+        // 6. 1-click mapping pills (shown when `Map` is armed or when no targets exist yet)
         if is_mapping || routes.is_empty() {
             let quick = self.lfo_quick_targets_for_selected_track();
             let last_vst = self.last_touched_vst_target();
@@ -467,7 +467,7 @@ impl DawApp {
             );
         }
 
-        // 7. Resumen del destino principal (compacto) o lista completa Multimap (`≡`)
+        // 7. Primary target summary (compact) or full Multimap list (`≡`)
         if !routes.is_empty() {
             if multimap_open || routes.len() > 1 {
                 let mut list = div()
@@ -664,7 +664,7 @@ impl DawApp {
         let live_x = (cycles_now.rem_euclid(2.0) * 0.5) as f32;
         let phase_offset = f64::from(lfo.phase.rem_euclid(1.0));
 
-        // Mapea una señal LFO [-1..1] o [0..1] * depth al eje vertical [0.08..0.92].
+        // Maps an LFO signal [-1..1] or [0..1] * depth to the vertical axis [0.08..0.92].
         let map_y = |raw: f32| -> f32 {
             let scaled = (raw * depth).clamp(-1.0, 1.0);
             match lfo.polarity {

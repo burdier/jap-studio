@@ -4,31 +4,31 @@
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://jap.sevenpitch.dev/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
-    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
     <video:video>
       <video:thumbnail_loc>https://jap.sevenpitch.dev/og-image.png</video:thumbnail_loc>
-      <video:title>Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI sin cambiar de pantalla</video:title>
-      <video:description>Presentación interactiva de los 12 componentes de Jap Studio para Linux y Windows. Todos los efectos de sonido y el audio del video fueron creados y mezclados dentro del propio DAW.</video:description>
+      <video:title>Jap Studio v0.9.0 — An open source DAW in Rust + GPUI without switching screens</video:title>
+      <video:description>Interactive presentation of the 12 components of Jap Studio for Linux and Windows. All sound effects and audio in this video were created and mixed inside the DAW itself.</video:description>
       <video:content_loc>https://jap.sevenpitch.dev/jap-studio-release.mp4</video:content_loc>
       <video:duration>67</video:duration>
       <video:family_friendly>yes</video:family_friendly>
     </video:video>
   </url>
   <url>
-    <loc>https://jap.sevenpitch.dev/en/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <loc>https://jap.sevenpitch.dev/es/</loc>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
@@ -36,11 +36,11 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/pt/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
@@ -48,11 +48,11 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/fr/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
@@ -60,11 +60,11 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/ja/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/en/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/"/>
     <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/"/>
     <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/"/>
@@ -72,7 +72,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/manual-jap-studio.pdf</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

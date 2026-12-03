@@ -1,4 +1,4 @@
-//! Marcadores, selección de región, Loop Brace y edición de tiempo estilo Ableton.
+//! Markers, region selection, Loop Brace, and Ableton-style time editing.
 use super::Timeline;
 use crate::audio::AudioClip;
 use elevate::musical::{clip::MidiClip, time::PPQ};
@@ -54,8 +54,8 @@ impl Timeline {
             .or(self.time_selection)
     }
 
-    /// Rango objetivo en ticks: primero la región de tiempo marcada, luego el rango
-    /// de los clips seleccionados (audio + MIDI), y por último el Loop Brace.
+    /// Target range in ticks: first the marked time region, then the range
+    /// of selected clips (audio + MIDI), and finally the Loop Brace.
     pub(in crate::ui) fn active_region_ticks(&self) -> Option<(i64, i64)> {
         if let Some((s, e)) = self.time_selection
             && e > s
@@ -194,9 +194,9 @@ impl Timeline {
         self.loop_drag.take()?.range
     }
 
-    /// Duplica el tiempo `[start, end]` estilo Ableton (Ctrl+Shift+D):
-    /// desplaza todo lo posterior a `end` hacia `end + len` y clona el contenido
-    /// de `[start, end]` en `[end, end + len]`.
+    /// Duplicates time `[start, end]` Ableton-style (Ctrl+Shift+D):
+    /// shifts everything after `end` to `end + len` and clones the content
+    /// of `[start, end]` into `[end, end + len]`.
     pub(in crate::ui) fn duplicate_time(&mut self, start_beat: f64, end_beat: f64) -> usize {
         let len = end_beat - start_beat;
         if !len.is_finite() || len <= 1e-6 {
@@ -206,7 +206,7 @@ impl Timeline {
         let bps = self.tempo.beats_per_second();
         let mut cloned = 0usize;
 
-        // 1. Clips de audio
+        // 1. Audio clips
         let all_audio: Vec<AudioClip> = self
             .clip
             .take()
@@ -224,11 +224,11 @@ impl Timeline {
             } else if c_end <= start_beat + 1e-6 {
                 next_audio.push(clip);
             } else {
-                // Parte anterior a end_beat (conserva lo que está antes de end_beat)
+                // Part before end_beat (keeps what lies before end_beat)
                 if c_end > end_beat + 1e-6 {
                     let (left, mut right) = split_audio_clip(&clip, end_beat, bps);
                     right.start_beat += len;
-                    // Clonar la parte dentro de [start_beat, end_beat]
+                    // Clone the part inside [start_beat, end_beat]
                     if let Some(mut dup) = slice_audio_clip(&left, start_beat, end_beat, bpm, bps) {
                         dup.start_beat += len;
                         next_audio.push(dup);
@@ -249,7 +249,7 @@ impl Timeline {
         self.clip = next_audio.pop();
         self.other_audio_clips = next_audio;
 
-        // 2. Clips MIDI
+        // 2. MIDI clips
         let all_midi: Vec<MidiClip> = self
             .midi_clip
             .take()
@@ -288,7 +288,7 @@ impl Timeline {
         self.midi_clip = next_midi.pop();
         self.other_midi_clips = next_midi;
 
-        // 3. Marcadores
+        // 3. Markers
         let start_tick = beats_to_ticks(start_beat);
         let end_tick = beats_to_ticks(end_beat);
         let len_ticks = end_tick - start_tick;
@@ -304,7 +304,7 @@ impl Timeline {
             }
         }
 
-        // 4. Avanzar la selección a la región recién duplicada (como Ableton)
+        // 4. Advance selection to the newly duplicated region (like Ableton)
         self.selected_audio.clear();
         self.selected_midi.clear();
         self.focused_audio = None;
@@ -313,8 +313,8 @@ impl Timeline {
         cloned
     }
 
-    /// Elimina el rango de tiempo `[start, end]` estilo Ableton (Ctrl+Shift+Delete):
-    /// borra el contenido dentro del rango y contrae todo lo posterior hacia la izquierda.
+    /// Deletes the time range `[start, end]` Ableton-style (Ctrl+Shift+Delete):
+    /// removes content inside the range and contracts everything after it to the left.
     pub(in crate::ui) fn delete_time(&mut self, start_beat: f64, end_beat: f64) -> usize {
         let len = end_beat - start_beat;
         if !len.is_finite() || len <= 1e-6 {
@@ -411,7 +411,7 @@ impl Timeline {
         affected
     }
 
-    /// Inserta tiempo vacío de duración `len_beat` en `start_beat` estilo Ableton (Ctrl+I).
+    /// Inserts empty time of duration `len_beat` at `start_beat` Ableton-style (Ctrl+I).
     pub(in crate::ui) fn insert_silence(&mut self, start_beat: f64, len_beat: f64) {
         if !len_beat.is_finite() || len_beat <= 1e-6 {
             return;

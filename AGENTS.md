@@ -1,74 +1,73 @@
-# Hay / Elevate — instrucciones de edición
+# Hay / Elevate — Editing Instructions
 
-## Leer primero
+## Read First
 
-- `CONTRIBUTING.md`: presupuestos de código por capa (Lua, dominio, motor RT, UI), flujo de PRs y reglas compartidas con colaboradores humanos.
-- `docs/EDITING_GUIDE.md`: mapa tarea → archivo y comandos de verificación.
-- `docs/ARCHITECTURE.md`: fronteras y contratos actuales.
-- `docs/PROTOTYPE.md`: qué funciona y siguiente incremento.
-- `README.md`: filosofía de componentes, primitivas, acciones y eventos.
+- `CONTRIBUTING.md`: per-layer code budgets (Lua, domain, RT engine, UI), PR workflow, and rules shared with human contributors.
+- `docs/EDITING_GUIDE.md`: task → file map and verification commands.
+- `docs/ARCHITECTURE.md`: current boundaries and contracts.
+- `docs/PROTOTYPE.md`: what works and the next increment.
+- `README.md`: philosophy of components, primitives, actions, and events.
 
-## Reglas del proyecto
+## Project Rules
 
-1. Comunicar en español. Avanzar por incrementos comprensibles.
-2. Preguntar antes de añadir dependencias; comprobar API, licencia y encaje.
-3. Mantener `main.rs` como arranque. `mod.rs` declara módulos, fachada y estado compartido.
-4. Mantener juntas las operaciones con una misma responsabilidad. Divide un archivo
-   cuando la separación aclare qué hace cada parte y cómo se comunican.
-5. `src/musical/` no importa GPUI, CPAL, RustySynth ni tipos de `ui/` o `audio/`.
-6. `src/audio/` no importa GPUI. Decodificar y preparar recursos fuera del callback.
-7. `src/instruments/` no importa GPUI. Posee el estado de ejecución (notas, ratón,
-   reproductor); las vistas no deben importar `audio::piano` ni `rustysynth`.
-8. `src/catalog.rs` es headless: no importa GPUI ni CPAL. Indexa metadatos y comandos;
-   no instancia plugins. La asignación instrumento → pista vive en `src/musical/track.rs`
-   y la coordina `ui/palette.rs`.
-9. Las vistas llaman controladores; teclado y ratón comparten la misma operación.
-10. No crear módulos vacíos, sistemas de plugins prematuros ni un segundo transporte.
-11. No confundir el piano clicable con un piano roll, el mixer mock con mezcla real,
-    ni la percusión sintetizada de audición con un sampler de samples implementado.
-    El buscador `[+]` tampoco es todavía un host de plugins.
-12. No usar temporizadores de GPUI para programar notas. El audio avanza por frames.
-13. No hacer E/S, reservas/destrucciones costosas o trabajo sin límite en el motor RT.
-    `audio/drums/`, `audio/piano/`, `audio/recorder.rs` y `audio/playback/pool.rs`
-    reutilizan buffers y se comunican sin bloqueos mediante `rtrb` y `Publication`.
-14. Compilar y publicar las ediciones de percusión fuera del callback. Un plan de notas
-    nuevo conserva el reloj y las voces que están sonando.
-15. Actualizar el mapa de archivos y el estado si cambia una frontera o una capacidad.
+1. Communicate clearly in English by default, or match the user's language. Progress in comprehensible increments.
+2. Ask before adding dependencies; check API, license, and fit.
+3. Keep `main.rs` as bootstrap only. `mod.rs` declares modules, facades, and shared state.
+4. Keep operations with the same responsibility together. Split a file when the separation
+   clarifies what each part does and how they communicate.
+5. `src/musical/` does not import GPUI, CPAL, RustySynth, or types from `ui/` or `audio/`.
+6. `src/audio/` does not import GPUI. Decode and prepare resources outside the callback.
+7. `src/instruments/` does not import GPUI. It owns runtime execution state (notes, mouse,
+   player); views must not import `audio::piano` or `rustysynth`.
+8. `src/catalog.rs` is headless: it does not import GPUI or CPAL. It indexes metadata and commands;
+   it does not instantiate plugins. Instrument → track assignment lives in `src/musical/track.rs`
+   and is coordinated by `ui/palette.rs`.
+9. Views call controllers; keyboard and mouse share the same operation.
+10. Do not create empty modules, premature plugin systems, or a second transport.
+11. Do not confuse the clickable piano with a piano roll, the mock mixer with real mixing,
+    or synthesized audition percussion with an implemented sample-based sampler.
+    The `[+]` picker is also not yet a plugin host.
+12. Do not use GPUI timers to schedule notes. Audio advances by frames.
+13. Do not perform I/O, costly allocations/deallocations, or unbounded work in the RT engine.
+    `audio/drums/`, `audio/piano/`, `audio/recorder.rs`, and `audio/playback/pool.rs`
+    reuse buffers and communicate lock-free via `rtrb` and `Publication`.
+14. Compile and publish drum edits outside the callback. A new note plan preserves
+    the clock and currently sounding voices.
+15. Update the file map and status docs whenever a boundary or capability changes.
 
-## Refactorización
+## Refactoring
 
-Simplifica el código preservando su comportamiento, rendimiento y determinismo musical.
-[Guía de refactorización de PufferLib](https://github.com/PufferAI/PufferLib/blob/5.0/SKILL_ISSUES.md)
+Simplify code while preserving its behavior, performance, and musical determinism.
+[PufferLib Refactoring Guide](https://github.com/PufferAI/PufferLib/blob/5.0/SKILL_ISSUES.md)
 
-1. Empieza por la entrada normal de la función y revisa sus llamadores. Identifica los
-   contratos que deben conservarse, como el orden de eventos, los IDs de clips y notas
-   y la apertura de proyectos guardados con versiones anteriores.
-2. Integra un auxiliar de un solo uso cuando la operación se lea mejor en el llamador.
-   Conserva las funciones que delimitan una operación musical o una frontera entre la
-   interfaz, el proyecto y el motor.
-3. Reduce el anidamiento con retornos tempranos y estados explícitos. Si cambias una
-   función compartida, revisa todos sus llamadores en el mismo cambio.
-4. Valida archivos, plugins y dispositivos en sus fronteras. Devuelve los errores
-   recuperables con `Result` para que la UI pueda explicarlos. Reserva las aserciones
-   para invariantes internas fuera del callback de audio.
-5. Reutiliza las acciones y los componentes existentes. Prepara recursos y planes fuera
-   del callback, conserva los límites de sus bloques y publica el estado cuando esté listo.
-6. Deja los nombres y el formato para la última pasada. Usa `rustfmt` y elige una
-   comprobación que cubra el riesgo concreto del cambio.
+1. Start from the function's normal entry point and inspect its callers. Identify the
+   contracts that must be preserved, such as event ordering, clip and note IDs,
+   and opening projects saved with older versions.
+2. Inline a single-use helper when the operation reads more clearly at the call site.
+   Keep functions that delineate a musical operation or a boundary between the
+   interface, the project, and the engine.
+3. Reduce nesting with early returns and explicit states. If you change a shared
+   function, inspect all of its callers in the same change.
+4. Validate files, plugins, and devices at their boundaries. Return recoverable errors
+   with `Result` so the UI can explain them. Reserve assertions for internal invariants
+   outside the audio callback.
+5. Reuse existing actions and components. Prepare resources and plans outside the
+   callback, preserve block limits, and publish state when ready.
+6. Leave naming and formatting for the final pass. Run `rustfmt` and pick a check
+   that covers the specific risk of the change.
 
-## Entregas en paralelo
+## Parallel Deliveries
 
-Para cada entrega, registra el objetivo, las dependencias, el commit previsto, los archivos
-a cargo del agente y la comprobación de cierre. Parte de una base común y asigna a una
-persona la integración de los archivos compartidos. Concentra la comprobación conjunta al
-integrar.
+For each delivery, record the goal, dependencies, intended commit, files owned by
+the agent, and closing verification. Start from a common base and assign one person
+to integrate shared files. Concentrate joint verification at integration time.
 
-## Verificación
+## Verification
 
-Desde la raíz: `bash scripts/repo-health.sh --changed` (fronteras y presupuesto por capa) y
-`distrobox enter gpui-dev -- bash scripts/check.sh`.
-Para un cambio localizado usar primero los comandos específicos de la guía.
-La suite temporal del MVP está habilitada; no añadir tests que solo repitan la implementación.
+From the repository root: `bash scripts/repo-health.sh --changed` (boundaries and per-layer budget)
+and `distrobox enter gpui-dev -- bash scripts/check.sh`.
+For a localized change, run the targeted commands from the guide first.
+The temporary MVP test suite is enabled; do not add tests that merely repeat the implementation.
 
-Este directorio es un repositorio Git. Haz commits pequeños y revisa `git status` antes de
-cambios amplios. Para cambios grandes, trabaja en una rama y abre un PR siguiendo `CONTRIBUTING.md`.
+This directory is a Git repository. Make small commits and check `git status` before
+broad changes. For large changes, work on a branch and open a PR following `CONTRIBUTING.md`.
