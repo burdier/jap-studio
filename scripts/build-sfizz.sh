@@ -14,9 +14,15 @@ if [[ "$(git -C "$sampler_source" rev-parse HEAD)" != "$sampler_revision" ]]; th
     exit 1
 fi
 git -C "$sampler_source" submodule update --init --recursive --depth 1
+cmake_extra=()
+if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+    # sfizz 1.2.3's CMake matches `arm.*` and passes 32-bit ARM flags on macOS arm64.
+    cmake_extra+=(-DPROJECT_SYSTEM_PROCESSOR=aarch64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
+fi
 cmake -S "$sampler_source" -B "$sampler_build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$sampler_prefix" -DSFIZZ_JACK=OFF -DSFIZZ_RENDER=OFF \
-    -DSFIZZ_TESTS=OFF -DSFIZZ_SHARED=ON -DSFIZZ_GIT_SUBMODULE_CHECK=OFF
+    -DSFIZZ_TESTS=OFF -DSFIZZ_SHARED=ON -DSFIZZ_GIT_SUBMODULE_CHECK=OFF \
+    "${cmake_extra[@]}"
 cmake --build "$sampler_build" --target sfizz_shared -j "${HAY_BUILD_JOBS:-2}"
 mkdir -p "$sampler_prefix/lib" "$sampler_prefix/licenses"
 shopt -s nullglob
