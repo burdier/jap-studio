@@ -32,6 +32,10 @@ impl SynthBackend {
             synth.scheduled_mpe(event);
             return;
         }
+        if let Self::Sampler(sampler) = self {
+            sampler.scheduled_mpe(event);
+            return;
+        }
         if event.initial_pitch_cents.is_some()
             && let Self::Vst(voice) = self
             && voice.note_pitch_event(event, reserved)
