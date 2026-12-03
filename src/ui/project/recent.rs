@@ -1,4 +1,4 @@
-//! Persistencia ligera de proyectos `.loro` recientes en `~/.config/hay-daw/recent-projects.txt`.
+//! Lightweight persistence of recent `.loro` projects in `~/.config/hay-daw/recent-projects.txt`.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -36,7 +36,7 @@ pub(in crate::ui) fn load() -> Vec<PathBuf> {
 
 pub(in crate::ui) fn record(path: &Path) -> Vec<PathBuf> {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    // No contaminar recientes con el archivo interno de autosave.
+    // Do not pollute recent projects with the internal autosave file.
     if canonical
         .file_name()
         .is_some_and(|name| name == "recovery.loro")

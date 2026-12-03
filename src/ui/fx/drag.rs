@@ -1,4 +1,4 @@
-//! Arrastre entre nodos: centro inserta dentro, bordes reordenan sin cambiar identidad.
+//! Dragging between nodes: center inserts inside, edges reorder without changing identity.
 use super::{FxEvent, FxTree};
 use crate::ui::components::tree::{self, TreeRow, TreeStyle};
 use elevate::musical::{

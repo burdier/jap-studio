@@ -1,4 +1,4 @@
-//! Regla, carriles, rejilla y cursores. La waveform se dibuja en waveform.rs.
+//! Ruler, lanes, grid, and cursors. Waveforms are drawn in waveform.rs.
 use super::{DesignSystem, Timeline, TimelineArea, waveform};
 use crate::ui::track_drag::TrackReorderVisual;
 use crate::ui::{
@@ -283,13 +283,13 @@ impl Timeline {
                             ));
                         }
                     }
-                    // Evitar una textura de rayas en compases muy cortos al alejar.
+                    // Avoid a striped texture on very short bars when zoomed out.
                     if beats_per_bar * viewport.pixels_per_beat >= 8.0 {
                         bar_grid::paint_bands(
                             bounds,
                             viewport.grid(),
                             beats_per_bar,
-                            // El velo alterno aporta unos pocos puntos de luminosidad.
+                            // The alternating veil adds a few points of brightness.
                             (design.text << 8) | 0x0d,
                             window,
                         );
@@ -461,7 +461,7 @@ impl Timeline {
                                     Bounds::new(rect.origin, size(rect.size.width, px(2.0))),
                                     rgb(color),
                                 ));
-                                // Barra de pico del micrófono en tiempo real dentro del clip en grabación.
+                                // Real-time microphone peak bar inside the recording clip.
                                 let meter_h =
                                     ((row.height - 10.0) * rec.peak.clamp(0.0, 1.0)).max(2.0);
                                 window.paint_quad(fill(
@@ -581,7 +581,7 @@ impl Timeline {
                             window,
                             cx,
                         ) {
-                            eprintln!("No se pudo dibujar la regla del timeline: {error}");
+                            eprintln!("Could not draw timeline ruler: {error}");
                         }
                     }
                     if area == TimelineArea::Ruler {

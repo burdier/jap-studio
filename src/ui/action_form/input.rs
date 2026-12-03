@@ -1,4 +1,4 @@
-//! Solo eventos de formulario. Selección, edición, IME y portapapeles pertenecen a Kit.
+//! Form events only. Selection, editing, IME, and clipboard belong to Kit.
 use crate::ui::{DawApp, components::parameter_field::ParameterField};
 use gpui::{
     Context, Entity, Subscription, Window,

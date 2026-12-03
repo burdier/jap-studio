@@ -1,4 +1,4 @@
-//! Inicialización de GPUI Kit y proyección del tema de Hay, sin estado de audio.
+//! GPUI Kit initialization and Hay theme projection, with no audio state.
 use super::{DawApp, DesignSystem};
 use gpui::{
     App, Context, Global, KeyBinding, KeyDownEvent, Keystroke, Modifiers, Window,
@@ -33,7 +33,7 @@ pub(super) fn init(cx: &mut App) {
 }
 
 impl DawApp {
-    /// El Root de Kit gestiona Tab dentro del formulario. El workspace mantiene sus atajos.
+    /// Kit's Root handles Tab inside forms; the workspace keeps its own shortcuts.
     pub(in crate::ui) fn handle_workspace_tab(
         &mut self,
         backwards: bool,

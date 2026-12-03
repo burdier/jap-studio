@@ -1,8 +1,8 @@
-//! Vista Configuración → Apariencia organizada en tarjetas claras:
-//! 1. Tema de color (con muestras de paleta en vivo)
-//! 2. Tamaño de fuente (presets + ajuste fino + vista previa)
-//! 3. Idioma de la interfaz
-//! 4. Lectura e interacción (contraste de selección + efecto del cursor)
+//! Settings → Appearance view organized into clear cards:
+//! 1. Color theme (with live palette swatches)
+//! 2. Font size (presets + fine adjustment + preview)
+//! 3. Interface language
+//! 4. Readability & interaction (selection contrast + cursor effect)
 use crate::ui::{
     DawApp, DesignSystem,
     components::button::{chip_option, led_dot, panel_shadow},
@@ -97,7 +97,7 @@ impl DawApp {
             (self.tr("settings.appearance.font_xxlarge"), 17.0),
         ];
 
-        // 1. Tarjeta de Tema de color con previsualización de paletas
+        // 1. Color theme card with palette previews
         let theme_card = appearance_card(
             ds,
             self.tr("settings.appearance.color_theme"),
@@ -190,7 +190,7 @@ impl DawApp {
             }),
         ));
 
-        // 2. Tarjeta de Tamaño de fuente (escala global + ajuste fino + vista previa)
+        // 2. Font size card (global scale + fine adjustment + preview)
         let font_card = appearance_card(
             ds,
             self.tr("settings.appearance.font_size"),
@@ -300,7 +300,7 @@ impl DawApp {
                 .child(self.tr("settings.appearance.font_preview")),
         );
 
-        // 3. Tarjeta de Idioma
+        // 3. Language card
         let language_card = appearance_card(
             ds,
             self.tr("settings.appearance.language"),
@@ -322,7 +322,7 @@ impl DawApp {
             }),
         ));
 
-        // 4. Tarjeta de Lectura e interacción (Contraste de selección + Efecto de cursor)
+        // 4. Readability & interaction card (Selection contrast + Cursor effect)
         let interaction_card = appearance_card(
             ds,
             self.tr("settings.appearance.interaction"),
@@ -455,7 +455,7 @@ impl DawApp {
             )
             .when_some(self.settings.appearance_save_error(), |panel, error| {
                 panel.child(div().text_xs().text_color(rgb(ds.danger)).child(format!(
-                    "{error}. Vuelve a seleccionar una opción para reintentar."
+                    "{error}. Select an option again to retry."
                 )))
             })
             .child(theme_card)

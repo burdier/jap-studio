@@ -1,5 +1,5 @@
-//! Eje temporal común para bloques del Arrangement y notas del piano roll.
-//! Solo transforma beats y píxeles; no conoce clips, notas ni transporte.
+//! Common time axis for Arrangement blocks and piano roll notes.
+//! Only converts between beats and pixels; unaware of clips, notes, or transport.
 pub(in crate::ui) mod magnet;
 pub(in crate::ui) mod musical;
 
@@ -22,8 +22,8 @@ impl TimeSpan {
 }
 
 impl TimeGrid {
-    /// Compases visibles, incluido el que queda parcialmente a la izquierda.
-    /// El número absoluto conserva la alternancia al desplazar o hacer zoom.
+    /// Visible bars, including one partially clipped on the left.
+    /// The absolute bar number preserves alternating shading while panning or zooming.
     pub fn visible_bars(self, width: f64, beats_per_bar: f64) -> std::ops::Range<u64> {
         if !width.is_finite()
             || width <= 0.0
@@ -60,7 +60,7 @@ impl TimeGrid {
         (self.x_at(start), self.x_at(end))
     }
 
-    /// Desplaza un bloque completo, conservando su duración y su posición relativa al snap.
+    /// Moves an entire span, preserving its duration and position relative to the snap grid.
     pub fn move_span(
         self,
         span: TimeSpan,
@@ -81,7 +81,7 @@ impl TimeGrid {
         }
     }
 
-    /// Mismo cálculo de borde izquierdo para recortar un clip o redimensionar una nota.
+    /// Shared left-edge calculation for trimming a clip or resizing a note.
     pub fn resize_start(
         self,
         span: TimeSpan,
@@ -98,7 +98,7 @@ impl TimeGrid {
         }
     }
 
-    /// Mismo cálculo de borde derecho para recortar un clip o redimensionar una nota.
+    /// Shared right-edge calculation for trimming a clip or resizing a note.
     pub fn resize_end(
         self,
         span: TimeSpan,

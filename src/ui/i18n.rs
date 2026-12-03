@@ -1,6 +1,6 @@
-//! Internacionalización estándar basada en archivos JSON (`assets/locales/{es,en,pt,fr,ja}.json`).
-//! Sin dependencias adicionales: reutiliza `serde_json` + `include_str!` + caché `OnceLock` sin
-//! asignaciones en render, fallback automático (`lang → en → es → key`) y persistencia en `~/.jaybu.profile`.
+//! Standard internationalization backed by JSON files (`assets/locales/{es,en,pt,fr,ja}.json`).
+//! No extra dependencies: reuses `serde_json` + `include_str!` + `OnceLock` cache with
+//! zero render allocations, automatic fallback (`lang → en → es → key`), and persistence in `~/.jaybu.profile`.
 use super::profile;
 use std::{
     collections::BTreeMap,
@@ -10,7 +10,7 @@ use std::{
     },
 };
 
-static ACTIVE_LANGUAGE: AtomicU8 = AtomicU8::new(0);
+static ACTIVE_LANGUAGE: AtomicU8 = AtomicU8::new(1);
 
 pub(in crate::ui) fn set_active_language(lang: Language) {
     ACTIVE_LANGUAGE.store(lang.index() as u8, Ordering::Relaxed);
@@ -18,11 +18,12 @@ pub(in crate::ui) fn set_active_language(lang: Language) {
 
 pub(in crate::ui) fn active_language() -> Language {
     match ACTIVE_LANGUAGE.load(Ordering::Relaxed) {
+        0 => Language::Es,
         1 => Language::En,
         2 => Language::Pt,
         3 => Language::Fr,
         4 => Language::Ja,
-        _ => Language::Es,
+        _ => Language::En,
     }
 }
 
@@ -36,8 +37,8 @@ const LOCALE_JA: &str = include_str!("../../assets/locales/ja.json");
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(in crate::ui) enum Language {
-    #[default]
     Es,
+    #[default]
     En,
     Pt,
     Fr,
@@ -119,7 +120,7 @@ impl Language {
 }
 
 fn parse_catalog(raw: &str, name: &str) -> BTreeMap<String, String> {
-    serde_json::from_str(raw).unwrap_or_else(|e| panic!("JSON inválido en locale {name}: {e}"))
+    serde_json::from_str(raw).unwrap_or_else(|e| panic!("Invalid JSON in locale {name}: {e}"))
 }
 
 fn catalogs() -> &'static [BTreeMap<String, String>; 5] {
@@ -135,8 +136,8 @@ fn catalogs() -> &'static [BTreeMap<String, String>; 5] {
     })
 }
 
-/// Traduce una clave estándar (`"menu.file"`, `"drums.empty.title"`, etc.) sin reservar memoria.
-/// Fallback automático: idioma activo → inglés → español → clave literal.
+/// Translates a standard key (`"menu.file"`, `"drums.empty.title"`, etc.) without allocating.
+/// Automatic fallback: active language → English → Spanish → literal key.
 pub(in crate::ui) fn tr(lang: Language, key: &'static str) -> &'static str {
     let tables = catalogs();
     tables[lang.index()]
@@ -147,7 +148,7 @@ pub(in crate::ui) fn tr(lang: Language, key: &'static str) -> &'static str {
         .unwrap_or(key)
 }
 
-/// Traduce una clave con interpolación estándar `{nombre}` (ej. `tr_fmt(lang, "mpc.bank_tooltip", &[("bank", "A")])`).
+/// Translates a key with standard `{name}` interpolation (e.g. `tr_fmt(lang, "mpc.bank_tooltip", &[("bank", "A")])`).
 pub(in crate::ui) fn tr_fmt(lang: Language, key: &'static str, args: &[(&str, &str)]) -> String {
     let mut out = tr(lang, key).to_owned();
     for (name, value) in args {
@@ -179,13 +180,13 @@ mod tests {
     #[test]
     fn all_locale_json_files_have_100_percent_key_parity_and_non_empty_values() {
         let tables = catalogs();
-        let reference_keys: BTreeSet<&str> = tables[Language::Es.index()]
+        let reference_keys: BTreeSet<&str> = tables[Language::En.index()]
             .keys()
             .map(String::as_str)
             .collect();
         assert!(
             reference_keys.len() >= 150,
-            "se esperaban al menos 150 claves en es.json, hay {}",
+            "expected at least 150 keys in en.json, found {}",
             reference_keys.len()
         );
         for lang in Language::ALL {
@@ -195,20 +196,20 @@ mod tests {
             let extra: Vec<&str> = keys.difference(&reference_keys).copied().collect();
             assert!(
                 missing.is_empty(),
-                "locale {}.json le faltan claves: {:?}",
+                "locale {}.json is missing keys: {:?}",
                 lang.token(),
                 missing
             );
             assert!(
                 extra.is_empty(),
-                "locale {}.json tiene claves extra: {:?}",
+                "locale {}.json has extra keys: {:?}",
                 lang.token(),
                 extra
             );
             for (k, v) in table {
                 assert!(
                     !v.trim().is_empty(),
-                    "locale {}.json tiene valor vacío en clave {k}",
+                    "locale {}.json has an empty value for key {k}",
                     lang.token()
                 );
             }

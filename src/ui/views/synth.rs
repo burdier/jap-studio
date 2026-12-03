@@ -1,4 +1,4 @@
-//! Vista de Hay Synth: 3 pestañas (`Stage` XY humano · `Voice` laboratorio estilo Vital · `Matrix` 12 ranuras).
+//! Hay Synth view: 3 tabs (`Stage` human XY · `Voice` Vital-style lab · `Matrix` 12 slots).
 use crate::ui::{
     DawApp,
     components::{
@@ -53,7 +53,7 @@ impl DawApp {
             params.preset_name.clone()
         };
 
-        // ── Barra superior: identidad, presets (clic abre menú), pestañas, Reset y Guardar ──
+        // ── Top bar: identity, presets (click opens menu), tabs, Reset and Save ──
         let matrix_tab_label = if active_routes > 0 {
             format!("Matrix ({active_routes})")
         } else {
@@ -247,7 +247,7 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        pill_button(ds, "Importar…", false, ds.accent)
+                        pill_button(ds, "Import…", false, ds.accent)
                             .id("synth-import-vital")
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -259,7 +259,7 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        pill_button(ds, "Guardar", false, ds.cyan)
+                        pill_button(ds, "Save", false, ds.cyan)
                             .id("synth-save-preset")
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -273,7 +273,7 @@ impl DawApp {
                     .child(self.render_window_button(cx)),
             );
 
-        // ── Selector de motor + Flujo de señal claro (qué capas están sonando hacia Stage) ──
+        // ── Engine selector + clear signal flow (which layers feed into Stage) ──
         let osc_b_on = params.voice.osc_b_level > 0.01;
         let sub_on = params.voice.sub_level > 0.01;
         let noise_on = params.voice.noise_level > 0.01;
@@ -301,7 +301,7 @@ impl DawApp {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ds.muted))
                             .mr_1()
-                            .child("FUENTE"),
+                            .child("SOURCE"),
                     )
                     .children(SynthEngineKind::ALL.into_iter().map(|engine| {
                         let active = params.engine == engine;
@@ -336,7 +336,7 @@ impl DawApp {
                             .text_size(px(9.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(ds.muted))
-                            .child("CAPAS:"),
+                            .child("LAYERS:"),
                     )
                     .child(
                         pill_button(
@@ -357,7 +357,7 @@ impl DawApp {
                                 this.set_synth_voice_param(param::OSC_B_LEVEL, next);
                                 this.status_message = format!(
                                     "Hay Synth · OSC B {}",
-                                    if next > 0.0 { "activado" } else { "silenciado" }
+                                    if next > 0.0 { "enabled" } else { "muted" }
                                 );
                                 cx.stop_propagation();
                                 cx.notify();
@@ -378,7 +378,7 @@ impl DawApp {
                                     this.set_synth_voice_param(param::SUB_LEVEL, next);
                                     this.status_message = format!(
                                         "Hay Synth · SUB {}",
-                                        if next > 0.0 { "activado" } else { "silenciado" }
+                                        if next > 0.0 { "enabled" } else { "muted" }
                                     );
                                     cx.stop_propagation();
                                     cx.notify();
@@ -404,7 +404,7 @@ impl DawApp {
                                 this.set_synth_voice_param(param::NOISE_LEVEL, next);
                                 this.status_message = format!(
                                     "Hay Synth · Noise {}",
-                                    if next > 0.0 { "activado" } else { "silenciado" }
+                                    if next > 0.0 { "enabled" } else { "muted" }
                                 );
                                 cx.stop_propagation();
                                 cx.notify();
@@ -428,7 +428,7 @@ impl DawApp {
             SynthTab::Matrix => self.render_synth_matrix_tab(cx).into_any_element(),
         };
 
-        // ── Teclado clicable inferior ──
+        // ── Bottom clickable keyboard ──
         let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
             this.release_mouse_note();
             this.synth.mouse = Some(*note);
@@ -511,7 +511,7 @@ impl DawApp {
                             .pb_1()
                             .text_size(px(10.))
                             .text_color(rgb(ds.muted))
-                            .child("Arrastra perillas o usa la rueda · Shift: precisión fina · doble clic: restablecer"),
+                            .child("Drag knobs or use scroll wheel · Shift: fine precision · double-click: reset"),
                     )
                     .child(
                         div()
@@ -538,8 +538,8 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Visor en vivo (60 fps): Osciloscopio + Transiente deslizante + Curva ADSR/LFO viva
-    // Altura fija (74 px) -> cero saltos de layout.
+    // Live display (60 fps): Oscilloscope + Scrolling transient + Live ADSR/LFO curve
+    // Fixed height (74 px) -> zero layout jumps.
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_live_strip(&self) -> impl IntoElement + use<> {
         let ds = &self.ds;
@@ -574,7 +574,7 @@ impl DawApp {
         let meter_l = self.synth_ui.meter_l;
         let meter_r = self.synth_ui.meter_r;
 
-        // Tiempos ADSR reales para dibujar la curva y calcular dónde va el punto luminoso.
+        // Actual ADSR times used to draw the curve and compute the luminous playhead position.
         let (atk_s, dec_s, sus_lvl, rel_s) = if vp.env1_override {
             (
                 0.0035 + vp.env1_attack * vp.env1_attack * 2.4,
@@ -593,7 +593,7 @@ impl DawApp {
             }
         };
 
-        // Posición normalizada [0..1] del playhead sobre la curva ADSR [A:0..0.25, D:0.25..0.55, S:0.55..0.72, R:0.72..1.0].
+        // Normalized [0..1] playhead position along the ADSR curve [A:0..0.25, D:0.25..0.55, S:0.55..0.72, R:0.72..1.0].
         let env_playhead: Option<(f32, f32)> = if active_notes > 0 {
             let dt = self
                 .synth_ui
@@ -622,7 +622,7 @@ impl DawApp {
             None
         };
 
-        // Pulso vivo del LFO 1 (0..1)
+        // Live pulse of LFO 1 (0..1)
         let lfo_hz = if vp.lfo1_sync {
             const MULT: [f32; 8] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
             let idx = ((vp.lfo1_rate * 7.0).round() as usize).min(7);
@@ -648,7 +648,7 @@ impl DawApp {
                 let w = f32::from(bounds.size.width).max(1.0);
                 let h = f32::from(bounds.size.height).max(1.0);
                 let mid = h * 0.5;
-                // Línea base central
+                // Center baseline
                 window.paint_quad(fill(
                     Bounds::new(
                         point(bounds.left(), bounds.top() + px(mid)),
@@ -677,7 +677,7 @@ impl DawApp {
                         y
                     };
                     let x = i as f32 * dx;
-                    // Relleno suave hacia el eje central
+                    // Soft fill toward the center axis
                     let fill_top = y.min(mid);
                     let fill_h = (y - mid).abs().max(1.0);
                     window.paint_quad(fill(
@@ -687,7 +687,7 @@ impl DawApp {
                         ),
                         glow,
                     ));
-                    // Trazo continuo entre muestras consecutivas
+                    // Continuous stroke between consecutive samples
                     let seg_top = y.min(prev_y);
                     let seg_h = (y - prev_y).abs().max(2.0);
                     window.paint_quad(fill(
@@ -732,7 +732,7 @@ impl DawApp {
                         col,
                     ));
                 }
-                // Medidores estéreo L / R en tiempo real
+                // Real-time stereo L / R meters
                 let mx = plot_w + 6.0;
                 for (ch, lv) in [(0, meter_l), (1, meter_r)] {
                     let cx_pos = mx + ch as f32 * 8.0;
@@ -769,7 +769,7 @@ impl DawApp {
                 let h = f32::from(bounds.size.height).max(1.0);
                 let pad_y = 4.0;
                 let usable_h = (h - pad_y * 2.0).max(6.0);
-                // Muestrear curva ADSR en 48 columnas
+                // Sample ADSR curve across 48 columns
                 let cols = 48usize;
                 let dx = w / cols as f32;
                 let sample_env = |u: f32| -> f32 {
@@ -808,7 +808,7 @@ impl DawApp {
                         rgb(accent_col),
                     ));
                 }
-                // Punto vivo recorriendo el transiente ADSR
+                // Live dot tracing the ADSR transient
                 if let Some((pu, py_val)) = env_playhead {
                     let px_x = (pu * w).clamp(2.0, w - 3.0);
                     let py_y = pad_y + (1.0 - py_val.clamp(0.0, 1.0)) * usable_h;
@@ -880,7 +880,7 @@ impl DawApp {
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(ds.cyan))
                                     .child(if live_audio {
-                                        "OSCILOSCOPIO · EN VIVO"
+                                        "OSCILLOSCOPE · LIVE"
                                     } else {
                                         "WAVETABLE · OSC A"
                                     }),
@@ -902,9 +902,9 @@ impl DawApp {
                                             badge
                                         }
                                     } else if active_notes > 0 {
-                                        format!("{active_notes} voz")
+                                        format!("{active_notes} voice")
                                     } else {
-                                        "listo".into()
+                                        "ready".into()
                                     }),
                             ),
                     )
@@ -933,7 +933,7 @@ impl DawApp {
                                 div()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(ds.accent))
-                                    .child("TRANSIENTE · L/R"),
+                                    .child("TRANSIENT · L/R"),
                             )
                             .child(
                                 div()
@@ -998,8 +998,8 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Menú flotante estilo Add: pestañas separadas por origen (Hay Synth | Bancos | Serum | User | FX)
-    // y categorías limpias dentro de cada origen.
+    // Add-style floating menu: tabs separated by source (Hay Synth | Banks | Serum | User | FX)
+    // and clean categories within each source.
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_preset_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
@@ -1122,9 +1122,9 @@ impl DawApp {
                             .truncate()
                             .child(if query_raw.is_empty() {
                                 if search_focused {
-                                    "Escribe para filtrar presets o bancos… |".to_owned()
+                                    "Type to filter presets or banks… |".to_owned()
                                 } else {
-                                    "🔍 Buscar preset o banco (↑/↓ navegar · Esc cerrar)".to_owned()
+                                    "🔍 Search preset or bank (↑/↓ navigate · Esc close)".to_owned()
                                 }
                             } else if search_focused {
                                 format!("{query_raw}|")
@@ -1216,7 +1216,7 @@ impl DawApp {
                 components.push((
                     elevate::musical::fx::cabinet::ID.to_owned(),
                     "Hey Convolver".into(),
-                    "Convolución de cabinas e impulsos IR".into(),
+                    "Cabinet and IR impulse convolution".into(),
                 ));
                 components.sort_by(|a, b| a.1.cmp(&b.1));
                 div()
@@ -1234,7 +1234,7 @@ impl DawApp {
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
                             .pb_1()
-                            .child("Haz clic en un componente para insertarlo en la cadena FX de esta pista:"),
+                            .child("Click a component to insert it into this track's FX chain:"),
                     )
                     .children(components.into_iter().enumerate().map(|(i, (id, name, desc))| {
                         let already = track_chain.is_some_and(|chain| {
@@ -1299,7 +1299,7 @@ impl DawApp {
                                     .bg(rgb(ds.bg))
                                     .text_size(px(9.5))
                                     .text_color(rgb(if already { ds.cyan } else { ds.accent }))
-                                    .child(if already { "+ Otro" } else { "+ Añadir" }),
+                                    .child(if already { "+ Another" } else { "+ Add" }),
                             )
                     }))
                     .into_any_element()
@@ -1379,9 +1379,9 @@ impl DawApp {
                             .p_3()
                             .text_color(rgb(ds.muted))
                             .child(if active_src == PresetSource::User {
-                                "Aún no guardaste presets propios · pulsa «Guardar»"
+                                "No user presets saved yet · click 'Save'"
                             } else {
-                                "Sin presets en esta categoría"
+                                "No presets in this category"
                             })
                             .into_any_element(),
                     );
@@ -1485,7 +1485,7 @@ impl DawApp {
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
                             .child(format!(
-                                "Mostrando {} de {total_matches} · escribe en el buscador para filtrar más",
+                                "Showing {} of {total_matches} · type in the search box to filter further",
                                 rows.len()
                             ))
                             .into_any_element(),
@@ -1497,7 +1497,7 @@ impl DawApp {
                             .p_3()
                             .text_color(rgb(ds.muted))
                             .child(
-                                "Sin presets con ese filtro · borra la búsqueda o usa «Importar…»",
+                                "No presets match that filter · clear the search or use 'Import…'",
                             )
                             .into_any_element(),
                     );
@@ -1517,7 +1517,7 @@ impl DawApp {
             }
         };
 
-        // Overlay posicionado absolutamente: captura clic y scroll para nunca mover el fondo.
+        // Absolutely positioned overlay: captures clicks and scroll so the background never moves.
         div()
             .id("synth-preset-overlay")
             .occlude()
@@ -1560,10 +1560,10 @@ impl DawApp {
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(10.5))
                             .text_color(rgb(ds.cyan))
-                            .child(format!("NAVEGADOR · {}", active_src.label())),
+                            .child(format!("BROWSER · {}", active_src.label())),
                     )
                     .child(
-                        pill_button(ds, "Cerrar ✕", false, ds.muted)
+                        pill_button(ds, "Close ✕", false, ds.muted)
                             .id("synth-menu-close")
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -1589,7 +1589,7 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Pestaña 1: STAGE (Espacio XY + Cuerpo + Intención)
+    // Tab 1: STAGE (XY Space + Body + Intention)
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_stage_tab(
         &self,
@@ -1659,7 +1659,7 @@ impl DawApp {
                                 .text_size(px(10.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(ds.cyan))
-                                .child("ESPACIO"),
+                                .child("SPACE"),
                         )
                         .child(room_pills),
                 )
@@ -1667,7 +1667,7 @@ impl DawApp {
                     self.synth_param_knob(
                         param::DISTANCE,
                         "Distance",
-                        "Pecho ↔ Aire",
+                        "Chest ↔ Air",
                         0.0,
                         1.0,
                         0.25,
@@ -1696,7 +1696,7 @@ impl DawApp {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(ds.accent))
-                            .child("CUERPO"),
+                            .child("BODY"),
                     )
                     .child(
                         div()
@@ -1728,7 +1728,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TONE,
                         "Tone",
-                        "Oscuro ↔ Brillo",
+                        "Dark ↔ Bright",
                         0.0,
                         1.0,
                         0.55,
@@ -1739,7 +1739,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::BODY,
                         "Body",
-                        "Mono ↔ Denso",
+                        "Mono ↔ Dense",
                         0.0,
                         1.0,
                         0.55,
@@ -1750,7 +1750,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::MOTION,
                         "Motion",
-                        "Fijo ↔ Vivo",
+                        "Static ↔ Alive",
                         0.0,
                         1.0,
                         0.30,
@@ -1779,7 +1779,7 @@ impl DawApp {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(ds.text))
-                            .child("INTENCIÓN"),
+                            .child("INTENTION"),
                     )
                     .child(mode_pills),
             )
@@ -1791,7 +1791,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TIME,
                         "Time",
-                        "Corto ↔ Largo",
+                        "Short ↔ Long",
                         0.0,
                         1.0,
                         0.50,
@@ -1802,7 +1802,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TOUCH,
                         "Touch",
-                        "Dinámica",
+                        "Dynamics",
                         0.0,
                         1.0,
                         0.55,
@@ -1824,7 +1824,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::GAIN,
                         "Out",
-                        "Nivel",
+                        "Level",
                         0.0,
                         1.0,
                         0.80,
@@ -1855,7 +1855,7 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Pestaña 2: VOICE LAB (OSC A/B Wavetable + Warp + Unison + Sub/Noise + Filter 24dB + Envs + LFOs + FX)
+    // Tab 2: VOICE LAB (OSC A/B Wavetable + Warp + Unison + Sub/Noise + Filter 24dB + Envs + LFOs + FX)
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_voice_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
@@ -1907,7 +1907,7 @@ impl DawApp {
                             let next = (cur + delta).rem_euclid(WavetableKind::ALL.len() as isize);
                             this.set_synth_voice_param(param::OSC_A_TABLE, next as f32);
                             this.status_message = format!(
-                                "OSC A · Tabla: {}",
+                                "OSC A · Table: {}",
                                 this.synth.params.voice.osc_a_table.label()
                             );
                         },
@@ -1972,7 +1972,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::OSC_A_UNISON,
                         "Unison",
-                        "1–7 voces",
+                        "1–7 voices",
                         1.0,
                         7.0,
                         1.0,
@@ -1994,7 +1994,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::OSC_A_SPREAD,
                         "Spread",
-                        "Estéreo",
+                        "Stereo",
                         0.0,
                         1.0,
                         0.70,
@@ -2016,7 +2016,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::OSC_A_LEVEL,
                         "Level",
-                        "Nivel A",
+                        "Level A",
                         0.0,
                         1.0,
                         1.0,
@@ -2049,7 +2049,7 @@ impl DawApp {
                             let next = (cur + delta).rem_euclid(WavetableKind::ALL.len() as isize);
                             this.set_synth_voice_param(param::OSC_B_TABLE, next as f32);
                             this.status_message = format!(
-                                "OSC B · Tabla: {}",
+                                "OSC B · Table: {}",
                                 this.synth.params.voice.osc_b_table.label()
                             );
                         },
@@ -2091,7 +2091,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::OSC_B_LEVEL,
                         "Level B",
-                        "0 = solo FM",
+                        "0 = FM only",
                         0.0,
                         1.0,
                         0.0,
@@ -2146,7 +2146,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::SUB_LEVEL,
                         "Sub",
-                        "Seno grave",
+                        "Sub sine",
                         0.0,
                         1.0,
                         0.0,
@@ -2157,7 +2157,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::NOISE_LEVEL,
                         "Noise",
-                        "Aire / Grano",
+                        "Air / Grain",
                         0.0,
                         1.0,
                         0.0,
@@ -2168,7 +2168,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::NOISE_COLOR,
                         "Color",
-                        "Osc ↔ Aire",
+                        "Dark ↔ Air",
                         0.0,
                         1.0,
                         0.55,
@@ -2196,7 +2196,7 @@ impl DawApp {
                                         kind as u8 as f32,
                                     );
                                     this.status_message =
-                                        format!("Hay Synth · Filtro: {}", kind.label());
+                                        format!("Hay Synth · Filter: {}", kind.label());
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -2222,7 +2222,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::FILTER_RES,
                         "Res",
-                        "Q / Pico",
+                        "Q / Peak",
                         0.0,
                         1.0,
                         0.12,
@@ -2244,7 +2244,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::FILTER_KEYTRACK,
                         "Keytrack",
-                        "Seguimiento",
+                        "Tracking",
                         0.0,
                         1.0,
                         0.25,
@@ -2314,7 +2314,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::CHORUS_MIX,
                         "Chorus",
-                        "Dimensión",
+                        "Dimension",
                         0.0,
                         1.0,
                         0.0,
@@ -2325,7 +2325,7 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::CHORUS_RATE,
                         "Ch Rate",
-                        "Velocidad",
+                        "Speed",
                         0.0,
                         1.0,
                         0.32,
@@ -2346,7 +2346,7 @@ impl DawApp {
                 .items_center()
                 .gap_2()
                 .child(
-                    pill_button(ds, "ADSR Manual", vp.env1_override, ds.accent)
+                    pill_button(ds, "Manual ADSR", vp.env1_override, ds.accent)
                         .id("synth-env1-override")
                         .w(px(96.))
                         .justify_center()
@@ -2368,7 +2368,7 @@ impl DawApp {
                     div()
                         .text_size(px(9.))
                         .text_color(rgb(ds.muted))
-                        .child("ENV 2 y ENV 3 siempre disponibles en Matrix"),
+                        .child("ENV 2 and ENV 3 are always available in Matrix"),
                 ),
         )
         .child(
@@ -2467,7 +2467,7 @@ impl DawApp {
         );
 
         // ── LFO 1 & LFO 2 ──
-        let lfo_card = card("LFO 1 & LFO 2 · MODULADORES", ds.cyan).child(
+        let lfo_card = card("LFO 1 & LFO 2 · MODULATORS", ds.cyan).child(
             div()
                 .flex()
                 .flex_wrap()
@@ -2626,7 +2626,7 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Pestaña 3: MOD MATRIX (12 ranuras de acoplamiento bipolar + plantillas)
+    // Tab 3: MOD MATRIX (12 bipolar routing slots + templates)
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_matrix_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
@@ -2652,13 +2652,13 @@ impl DawApp {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(ds.accent))
-                            .child("MOD MATRIX · 12 RANURAS DE ACOPLAMIENTO"),
+                            .child("MOD MATRIX · 12 ROUTING SLOTS"),
                     )
                     .child(
                         div()
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
-                            .child("Conecta ENV/LFO/Velocity o tus propios macros (Distance, Tone, Shape, Body, Motion) hacia cualquier parámetro"),
+                            .child("Route ENV/LFO/Velocity or your own macros (Distance, Tone, Shape, Body, Motion) to any parameter"),
                     ),
             )
             .child(
@@ -2878,7 +2878,7 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Mapa XY interactivo (Stage)
+    // Interactive XY pad (Stage)
     // ──────────────────────────────────────────────────────────────────────────
     fn render_synth_stage(
         &self,
@@ -3059,7 +3059,7 @@ impl DawApp {
                             .text_size(px(10.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(ds.cyan))
-                            .child("STAGE XY · ESPACIO × TONO"),
+                            .child("STAGE XY · SPACE × TONE"),
                     )
                     .child(
                         div()
@@ -3074,7 +3074,7 @@ impl DawApp {
                                 ds.muted
                             }))
                             .child(if active_notes > 0 {
-                                format!("{active_notes} voz")
+                                format!("{active_notes} voice")
                             } else {
                                 params.room.label().to_owned()
                             }),
@@ -3086,7 +3086,7 @@ impl DawApp {
                     .justify_between()
                     .text_size(px(9.))
                     .text_color(rgb(ds.muted))
-                    .child("FAR · Aire")
+                    .child("FAR · Air")
                     .child(
                         div()
                             .w(px(64.))
@@ -3103,7 +3103,7 @@ impl DawApp {
                     .text_size(px(9.))
                     .text_color(rgb(ds.muted))
                     .child("DARK")
-                    .child("CLOSE · Pecho")
+                    .child("CLOSE · Chest")
                     .child("BRIGHT"),
             )
             .child(
@@ -3134,7 +3134,7 @@ impl DawApp {
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Controles reutilizables (perilla paramérica + selector ◀ Valor ▶)
+    // Reusable controls (parameter knob + ◀ Value ▶ selector)
     // ──────────────────────────────────────────────────────────────────────────
     fn step_selector<F: Fn(&mut DawApp, isize) + Copy + 'static>(
         &self,

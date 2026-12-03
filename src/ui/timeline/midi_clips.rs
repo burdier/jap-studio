@@ -1,4 +1,4 @@
-//! Inserción, selección y botones de cabecera por clip (Audio y MIDI) en el Arrangement.
+//! Clip insertion, selection, and header buttons (Audio and MIDI) in the Arrangement.
 use super::{ClipBarHit, DragKind, Timeline};
 use crate::audio::AudioClip;
 use elevate::musical::clip::MidiClip;
@@ -92,7 +92,7 @@ impl Timeline {
         false
     }
 
-    /// Detecta si el clic cayó sobre la píldora superior estilo REAPER `[ i | M | L | ⟳ ]` de un clip.
+    /// Detects whether the click hit a clip's top REAPER-style pill `[ i | M | L | ⟳ ]`.
     pub(crate) fn hit_clip_bar(
         &mut self,
         position: Point<Pixels>,
@@ -108,7 +108,7 @@ impl Timeline {
             return None;
         }
         let local_y = rel_y - Self::lane_top(row, rel_y);
-        // La cápsula comienza en el borde superior del carril.
+        // The pill starts at the top edge of the lane.
         let top = super::clip_frame::CONTROL_TOP;
         if !(top..=top + super::clip_frame::CONTROL_HEIGHT).contains(&local_y) {
             return None;

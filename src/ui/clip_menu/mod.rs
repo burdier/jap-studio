@@ -1,4 +1,4 @@
-//! Menú del Arrangement: contexto común de clips de audio/MIDI e inserción.
+//! Arrangement menu: shared context for audio/MIDI clips and insertion.
 mod input;
 mod items;
 mod opening;
@@ -62,7 +62,7 @@ pub(super) struct ClipMenu {
     pub position: Point<Pixels>,
     pub viewport: Size<Pixels>,
     pub track: usize,
-    /// Cursor de edición capturado antes de abrir sobre un clip.
+    /// Edit cursor captured before opening on a clip.
     pub beat: f64,
     pub clip_kind: Option<DragKind>,
     pub page: MenuPage,

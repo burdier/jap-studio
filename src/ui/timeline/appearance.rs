@@ -1,4 +1,4 @@
-//! Superficies del Arrangement derivadas del tema activo.
+//! Arrangement surfaces derived from the active theme.
 use crate::ui::{DesignSystem, design::blend_color};
 
 impl DesignSystem {

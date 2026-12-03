@@ -1,4 +1,4 @@
-//! Operaciones MIDI del piano roll; botones, teclas y canvas llaman estos controladores.
+//! Piano roll MIDI operations; buttons, keys, and canvas call these controllers.
 use super::{RollDrag, RollTool};
 use crate::ui::DawApp;
 use elevate::musical::time::PPQ;
@@ -48,7 +48,7 @@ impl DawApp {
                 {
                     self.piano_roll.lane_contour = self.piano_roll.lane_contour.next();
                     self.piano_roll.hint = format!(
-                        "Contorno del carril: {} · Alt+arrastre traza rampa/curva/onda sobre los palitos",
+                        "Lane contour: {} · Alt+drag draws a ramp/curve/wave across stems",
                         self.piano_roll.lane_contour.label()
                     );
                     return;
@@ -67,8 +67,8 @@ impl DawApp {
                 self.edit_roll_control_at(position);
                 return;
             }
-            // Editar las notas cuya cabecera cae cerca de position.x SIN alterar la selección actual.
-            // Si hay notas seleccionadas en esa columna, edita solo esas; si no, edita el acorde completo.
+            // Edit notes whose head falls near position.x WITHOUT altering the current selection.
+            // If selected notes exist in that column, edit only those; otherwise edit the whole chord.
             let near_notes: Vec<_> = clip
                 .notes()
                 .iter()
@@ -108,7 +108,7 @@ impl DawApp {
                 let lane = self.piano_roll.active_lane;
                 if let Some(property) = lane.note_property() {
                     if clip.props.locked {
-                        self.piano_roll.hint = "Clip bloqueado".into();
+                        self.piano_roll.hint = "Clip locked".into();
                         return;
                     }
                     let value = property.value_at_fraction(frac);
@@ -121,7 +121,7 @@ impl DawApp {
                     }
                     self.publish_clip_edit();
                     if !self.piano_roll.control_drag {
-                        self.commit_history_now("Editar propiedad de nota");
+                        self.commit_history_now("Edit note property");
                     }
                     self.piano_roll.hint =
                         format!("{}: {}", lane.label(), lane.format_value(frac),);
@@ -164,7 +164,7 @@ impl DawApp {
             } else if let Some(note) = hit {
                 if clip.props.locked {
                     self.piano_roll.selected_notes = vec![note.id];
-                    self.piano_roll.hint = "Clip bloqueado".into();
+                    self.piano_roll.hint = "Clip locked".into();
                     return;
                 }
                 let id = note.id;
@@ -204,7 +204,7 @@ impl DawApp {
         }
         self.piano_roll.selected_notes = hit_id.into_iter().collect();
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         if matches!(self.piano_roll.tool, RollTool::Draw | RollTool::Paint) && hit_id.is_none() {
@@ -235,7 +235,7 @@ impl DawApp {
                     if !clip.muted_notes.insert(id) {
                         clip.muted_notes.remove(&id);
                     }
-                    self.piano_roll.hint = "Silencio de nota alternado".into();
+                    self.piano_roll.hint = "Note mute toggled".into();
                     changed = true;
                 }
             }
@@ -244,12 +244,12 @@ impl DawApp {
         if changed {
             self.publish_clip_edit();
             if self.piano_roll.paint_stroke.is_none() {
-                self.commit_history_now("Editar nota");
+                self.commit_history_now("Edit note");
             }
         }
     }
 
-    /// Usa la misma geometría de picking que el inicio del arrastre.
+    /// Uses the same picking geometry as drag start.
     pub(in crate::ui) fn hover_roll_at(&mut self, position: Point<Pixels>) -> bool {
         let grid = self.piano_roll.grid.get();
         let hit = self.timeline.midi_clip.as_ref().and_then(|clip| {

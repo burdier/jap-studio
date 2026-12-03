@@ -1,4 +1,4 @@
-//! Añade una rama preparada desde el Explorador y conserva el clip MIDI.
+//! Adds a prepared branch from the Explorer while keeping the MIDI clip.
 use super::super::DawApp;
 use crate::instruments::sampler::{SampleAsset, Sampler};
 use elevate::{
@@ -20,7 +20,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.sampler_ui.busy {
-            self.status_message = "Espera a que termine de preparar el sample".into();
+            self.status_message = "Wait for the sample to finish preparing".into();
             return;
         }
         let Some(clip) = self
@@ -29,7 +29,7 @@ impl DawApp {
             .as_ref()
             .filter(|clip| clip.drum_target.is_none())
         else {
-            self.status_message = "Selecciona un clip MIDI del Arrangement".into();
+            self.status_message = "Select a MIDI clip in the Arrangement".into();
             return;
         };
         let Some(track) = self.tracks.get(clip.track) else {
@@ -47,13 +47,13 @@ impl DawApp {
                 })
             });
         if target.is_none() && (track.instrument.is_none() || track.parent.is_some()) {
-            self.status_message = "Usa un clip de un Hilo o una pista raíz con instrumento".into();
+            self.status_message = "Use a clip from a Thread or a root track with an instrument".into();
             return;
         }
         let clip_id = clip.id;
         let revision = self.track_revision;
         self.sampler_ui.busy = true;
-        self.status_message = "Preparando rama del Hilo…".into();
+        self.status_message = "Preparing Thread branch…".into();
         let job = cx.background_spawn(async move {
             let mut params = elevate::devices::sampler::SamplerParams::default();
             params.set(ROOT, f32::from(note));
@@ -75,7 +75,7 @@ impl DawApp {
                             .as_ref()
                             .is_none_or(|clip| clip.id != clip_id)
                     {
-                        return Err("La selección o las pistas cambiaron durante la carga".into());
+                        return Err("Selection or tracks changed while loading".into());
                     }
                     let (asset, params, engine) = result?;
                     let id = InstrumentId::fresh();
@@ -99,7 +99,7 @@ impl DawApp {
                     );
                     this.sampler_instances.insert(id, sampler);
                     this.route_active_midi_clip(Some(group));
-                    Ok("Sample añadido al Hilo · el clip MIDI sigue siendo el mismo".to_owned())
+                    Ok("Sample added to Thread · MIDI clip remains unchanged".to_owned())
                 })()
                 .unwrap_or_else(|error: String| error);
                 cx.notify();
@@ -121,7 +121,7 @@ fn hilo_branch(
         let group = tracks
             .iter()
             .position(|t| t.id == target && t.hilo.is_some())
-            .ok_or("El Hilo ya no existe")?;
+            .ok_or("Thread no longer exists")?;
         let at = group
             + 1
             + tracks[group + 1..]
@@ -133,8 +133,8 @@ fn hilo_branch(
         let row = tracks
             .iter()
             .position(|t| t.id == source)
-            .ok_or("La pista ya no existe")?;
-        let mut group = Track::new(format!("Hilo · {}", tracks[row].name), TrackKind::Group);
+            .ok_or("Track no longer exists")?;
+        let mut group = Track::new(format!("Thread · {}", tracks[row].name), TrackKind::Group);
         group.hilo = Some(HiloMode::Layer);
         tracks[row].parent = Some(group.id);
         let id = group.id;
@@ -148,7 +148,7 @@ fn hilo_branch(
     tracks.insert(at, branch);
     sources.insert(at, None);
     if tracks.len() > 256 {
-        return Err("El Arrangement admite hasta 256 pistas".into());
+        return Err("Arrangement supports up to 256 tracks".into());
     }
     validate_track_structure(&tracks)?;
     Ok((tracks, sources, group))

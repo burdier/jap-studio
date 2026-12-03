@@ -1,4 +1,4 @@
-//! Operaciones comunes a clips de audio y MIDI, independientes de su menú.
+//! Common operations for audio and MIDI clips, independent of their menu.
 #![deny(clippy::type_complexity)]
 #![deny(clippy::fn_params_excessive_bools)]
 #![warn(clippy::too_many_lines)]
@@ -6,8 +6,8 @@ use super::{DawApp, timeline::DragKind};
 use elevate::musical::clip::ClipProps;
 
 impl DawApp {
-    /// Clip activo en el punto de edición. El MIDI prevalece si audio y MIDI se solapan,
-    /// igual que en el orden de dibujo y picking del Arrangement.
+    /// Active clip at the edit point. MIDI takes precedence when audio and MIDI overlap,
+    /// matching Arrangement draw and picking order.
     pub(in crate::ui) fn clip_kind_at_cursor(&mut self) -> Option<DragKind> {
         let track = self.cursor_row;
         let beat = self.timeline.edit_beat();
@@ -44,15 +44,15 @@ impl DawApp {
         }
     }
 
-    /// Despacho de las opciones de clip del catálogo. Las operaciones que necesitan
-    /// parámetros de texto/color siguen disponibles en el menú contextual.
+    /// Dispatches clip catalog actions. Operations requiring text/color parameters
+    /// remain available in the context menu.
     pub(in crate::ui) fn execute_clip_catalog_action(&mut self, command: &str) {
         if command == "clip.materialize" {
             self.materialize_midi_selection();
             return;
         }
         let Some(kind) = self.clip_kind_at_cursor() else {
-            self.status_message = "Coloca el cursor sobre un clip para editarlo".into();
+            self.status_message = "Place the cursor over a clip to edit it".into();
             return;
         };
         match command {
@@ -74,14 +74,14 @@ impl DawApp {
                         "clip.gain.up" => (props.gain_db + 3.0).clamp(-24.0, 12.0),
                         _ => 0.0,
                     };
-                    self.status_message = format!("Ganancia del clip: {:+.1} dB", props.gain_db);
+                    self.status_message = format!("Clip gain: {:+.1} dB", props.gain_db);
                 }
                 self.publish_clip_edit();
             }
             "clip.track.previous" => self.move_active_clip_track(kind, -1),
             "clip.track.next" => self.move_active_clip_track(kind, 1),
             "clip.delete" => self.delete_active_clip(kind),
-            _ => self.status_message = format!("Acción de clip desconocida: {command}"),
+            _ => self.status_message = format!("Unknown clip action: {command}"),
         }
     }
 
@@ -91,14 +91,14 @@ impl DawApp {
             DragKind::Midi => self.piano_roll.open,
         };
         if !self.timeline.split_clip(kind, beat) {
-            self.status_message = "No se puede dividir el clip aquí".into();
+            self.status_message = "Cannot split the clip here".into();
             return;
         }
         if follow_editor {
             self.show_selected_editor(kind);
         }
         self.publish_clip_edit();
-        self.status_message = "Clip dividido · segunda mitad seleccionada".into();
+        self.status_message = "Clip split · second half selected".into();
     }
 
     pub(in crate::ui) fn active_clip_name(&self, kind: DragKind) -> &str {
@@ -126,7 +126,7 @@ impl DawApp {
                 }
             }
         }
-        self.status_message = format!("Clip renombrado: {name}");
+        self.status_message = format!("Clip renamed: {name}");
     }
 
     pub(in crate::ui) fn toggle_clip_mute(&mut self, kind: DragKind) {
@@ -160,10 +160,10 @@ impl DawApp {
         };
         if let Some(locked) = next {
             self.status_message = if locked {
-                "🔒 Clip bloqueado · no se puede mover ni recortar (pulsa L para desbloquear)"
+                "🔒 Clip locked · cannot be moved or trimmed (press L to unlock)"
                     .into()
             } else {
-                "🔓 Clip desbloqueado".into()
+                "🔓 Clip unlocked".into()
             };
         }
     }
@@ -185,9 +185,9 @@ impl DawApp {
                     }
                 });
                 self.status_message = if next {
-                    "⟳ Bucle interno MIDI ON · arrastra el borde derecho para repetir".into()
+                    "⟳ Internal MIDI loop ON · drag the right edge to repeat".into()
                 } else {
-                    "Bucle interno MIDI OFF".into()
+                    "Internal MIDI loop OFF".into()
                 };
             }
             DragKind::Audio => {
@@ -201,9 +201,9 @@ impl DawApp {
                         }
                     }
                     self.status_message = if next {
-                        "⟳ Bucle interno Audio ON · arrastra el borde derecho para repetir".into()
+                        "⟳ Internal audio loop ON · drag the right edge to repeat".into()
                     } else {
-                        "Bucle interno Audio OFF".into()
+                        "Internal audio loop OFF".into()
                     };
                 }
             }
@@ -211,8 +211,8 @@ impl DawApp {
         self.publish_clip_edit();
     }
 
-    /// Consolida (`Ctrl+J`) los clips seleccionados (o el clip activo recortado/en bucle)
-    /// en un único clip limpio de Audio o MIDI.
+    /// Consolidates (`Ctrl+J`) selected clips (or the active trimmed/looped clip)
+    /// into a single clean Audio or MIDI clip.
     pub(in crate::ui) fn consolidate_selection(&mut self, cx: &mut gpui::Context<Self>) {
         let prefer_audio = self.timeline.focused_audio.is_some()
             || (!self.timeline.selected_audio.is_empty() && self.timeline.selected_midi.is_empty());
@@ -232,7 +232,7 @@ impl DawApp {
             }
         }
         self.status_message =
-            "Selecciona uno o más clips de Audio o MIDI para consolidar (Ctrl+J)".into();
+            "Select one or more Audio or MIDI clips to consolidate (Ctrl+J)".into();
     }
 
     fn consolidate_midi_clips(&mut self) -> bool {
@@ -325,7 +325,7 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
-            "Consolidado MIDI: {} clip(s) → «{} (Cons.)» ({note_count} notas)",
+            "Consolidated MIDI: {} clip(s) → \"{} (Cons.)\" ({note_count} notes)",
             clips.len(),
             base_name
         );
@@ -410,7 +410,7 @@ impl DawApp {
         let out_path = dir.join(format!("{safe_name}_cons_{stamp}.wav"));
 
         self.stop_audio();
-        self.status_message = format!("Consolidando {clip_count} clip(s) de audio…");
+        self.status_message = format!("Consolidating {clip_count} audio clip(s)…");
         let work = cx.background_spawn(async move {
             let mut mix = vec![[0.0_f32; 2]; total_frames];
             for clip in &clips {
@@ -487,11 +487,11 @@ impl DawApp {
                         this.publish_clip_edit();
                         this.refresh_project_dirty();
                         this.status_message = format!(
-                            "Consolidado Audio: {clip_count} clip(s) → «{base_name} (Cons.)» (WAV 32-bit float)"
+                            "Consolidated Audio: {clip_count} clip(s) → \"{base_name} (Cons.)\" (WAV 32-bit float)"
                         );
                     }
                     Err(error) => {
-                        this.status_message = format!("Consolidar audio: {error}");
+                        this.status_message = format!("Consolidate audio: {error}");
                     }
                 }
                 cx.notify();
@@ -532,20 +532,20 @@ impl DawApp {
                 if let Some(mut copy) = self.timeline.active_audio().map(|clip| clip.duplicate()) {
                     copy.start_beat = copy.end_beat(self.timeline.tempo.bpm());
                     self.status_message = format!(
-                        "Clip de audio «{}» duplicado en {:.2} beats",
+                        "Audio clip \"{}\" duplicated at {:.2} beats",
                         copy.name, copy.start_beat
                     );
                     self.timeline.insert_audio_clip(copy);
                     self.timeline.mark_history_dirty();
                     self.publish_clip_edit();
-                    self.commit_history_now("Duplicar clip de audio");
+                    self.commit_history_now("Duplicate audio clip");
                 }
             }
         }
     }
 
-    /// Clona in situ el clip (MIDI o Audio) bajo `position` para `Alt+arrastrar`.
-    /// Devuelve `true` si había un clip bajo el puntero y el clon quedó listo para arrastrar.
+    /// Clones in place the clip (MIDI or Audio) under `position` for `Alt+drag`.
+    /// Returns `true` if there was a clip under the pointer and the clone is ready to drag.
     pub(in crate::ui) fn clone_clip_at_for_drag(
         &mut self,
         position: gpui::Point<gpui::Pixels>,
@@ -573,7 +573,7 @@ impl DawApp {
             self.timeline.selected_midi = vec![copy_id];
             self.select_track(track, false, false);
             self.publish_clip_edit();
-            self.status_message = "Alt+arrastre: clip MIDI clonado".into();
+            self.status_message = "Alt+drag: MIDI clip cloned".into();
             return true;
         }
         if self.timeline.activate_audio_clip_at(position, track_h) {
@@ -596,7 +596,7 @@ impl DawApp {
             self.timeline.selected_audio = vec![copy_id];
             self.select_track(track, false, false);
             self.publish_clip_edit();
-            self.status_message = "Alt+arrastre: clip de audio clonado".into();
+            self.status_message = "Alt+drag: audio clip cloned".into();
             return true;
         }
         false
@@ -611,7 +611,7 @@ impl DawApp {
             DragKind::Midi => {
                 let ids = self.timeline.midi_edit_targets();
                 if self.remove_arrangement_midi(&ids) {
-                    self.commit_history_now("Eliminar clip MIDI");
+                    self.commit_history_now("Delete MIDI clip");
                 }
             }
             DragKind::Audio => {
@@ -620,7 +620,7 @@ impl DawApp {
                     if removed > 0 {
                         self.timeline.mark_history_dirty();
                         self.publish_clip_edit();
-                        self.commit_history_now("Eliminar clip de audio");
+                        self.commit_history_now("Delete audio clip");
                         self.status_message = self.tr("clip.audio_deleted").into();
                     }
                 }
@@ -729,7 +729,7 @@ impl DawApp {
             return;
         };
         if clip.drum_target.is_some() {
-            self.status_message = "El clip de batería conserva su pieza de Drums Latex".into();
+            self.status_message = "Drum clip keeps its Drums Latex kit piece".into();
             return;
         }
         let destination = match target {
@@ -739,12 +739,12 @@ impl DawApp {
                     .iter()
                     .find(|track| track.id == id && track.hilo.is_some())
                 else {
-                    self.status_message = "El Hilo elegido ya no existe".into();
+                    self.status_message = "The selected Thread no longer exists".into();
                     return;
                 };
-                format!("Hilo {}", group.name)
+                format!("Thread {}", group.name)
             }
-            None => "carril".into(),
+            None => "lane".into(),
         };
         self.stop_audio();
         if let Some(clip) = &mut self.timeline.midi_clip {
@@ -759,7 +759,7 @@ impl DawApp {
             }
         }
         self.status_message =
-            format!("Salida MIDI: {destination} · el clip permanece en su carril");
+            format!("MIDI output: {destination} · clip remains in its lane");
     }
 }
 
@@ -792,7 +792,7 @@ impl DawApp {
                     self.timeline.selected_midi.clear();
                     self.timeline.selected_audio.clear();
                     self.timeline.time_selection = None;
-                    self.status_message = "Selección limpiada".into();
+                    self.status_message = "Selection cleared".into();
                 }
                 "a" => {
                     let row_visible = |track: usize| {
@@ -815,7 +815,7 @@ impl DawApp {
                         .collect();
                     let total =
                         self.timeline.selected_midi.len() + self.timeline.selected_audio.len();
-                    self.status_message = format!("{total} clips seleccionados");
+                    self.status_message = format!("{total} clips selected");
                 }
                 "l" if !mods.shift => self.toggle_loop_from_selection(),
                 "j" if !mods.shift => self.consolidate_selection(cx),
@@ -858,7 +858,7 @@ impl DawApp {
             "escape" if self.timeline.time_selection.is_some() || self.timeline.region_tool => {
                 self.timeline.time_selection = None;
                 self.timeline.region_tool = false;
-                self.status_message = "Selección normal".into();
+                self.status_message = "Normal selection".into();
             }
             "escape"
                 if !self.timeline.selected_midi.is_empty()
@@ -901,7 +901,7 @@ impl DawApp {
             Ok(count) if count > 0 => {
                 self.reconcile_arrangement_midi_focus();
                 self.publish_clip_edit();
-                self.status_message = format!("{count} clips MIDI eliminados");
+                self.status_message = format!("{count} MIDI clips deleted");
                 true
             }
             Ok(_) => false,
@@ -925,8 +925,8 @@ impl DawApp {
         let count = self.timeline.duplicate_midi_selection(ids);
         if count > 0 {
             self.reconcile_arrangement_midi_focus();
-            self.commit_history_now("Duplicar clips MIDI");
-            self.status_message = format!("{count} clips MIDI duplicados");
+            self.commit_history_now("Duplicate MIDI clips");
+            self.status_message = format!("{count} MIDI clips duplicated");
         }
     }
 }
@@ -942,13 +942,13 @@ fn write_wav_f32(
     let block_align = channels * (bits_per_sample / 8);
     let byte_rate = sample_rate * u32::from(block_align);
     let data_bytes = u32::try_from(frames.len() * usize::from(block_align))
-        .map_err(|_| "Audio consolidado demasiado largo para WAV".to_string())?;
+        .map_err(|_| "Consolidated audio is too long for WAV".to_string())?;
     let riff_size = 36u32
         .checked_add(data_bytes)
-        .ok_or_else(|| "Audio consolidado demasiado largo para WAV".to_string())?;
+        .ok_or_else(|| "Consolidated audio is too long for WAV".to_string())?;
 
     let mut file = std::fs::File::create(path)
-        .map_err(|error| format!("No se pudo crear {}: {error}", path.display()))?;
+        .map_err(|error| format!("Could not create {}: {error}", path.display()))?;
     let mut header = Vec::with_capacity(44);
     header.extend_from_slice(b"RIFF");
     header.extend_from_slice(&riff_size.to_le_bytes());
@@ -964,7 +964,7 @@ fn write_wav_f32(
     header.extend_from_slice(b"data");
     header.extend_from_slice(&data_bytes.to_le_bytes());
     file.write_all(&header)
-        .map_err(|error| format!("Error escribiendo cabecera WAV: {error}"))?;
+        .map_err(|error| format!("Error writing WAV header: {error}"))?;
 
     let mut chunk = Vec::with_capacity(8192);
     for &[left, right] in frames {
@@ -974,7 +974,7 @@ fn write_wav_f32(
         chunk.extend_from_slice(&r.to_le_bytes());
         if chunk.len() >= 8192 {
             file.write_all(&chunk)
-                .map_err(|error| format!("Error escribiendo audio WAV: {error}"))?;
+                .map_err(|error| format!("Error writing WAV audio: {error}"))?;
             chunk.clear();
         }
     }

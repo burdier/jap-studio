@@ -1,8 +1,8 @@
-//! Ediciones de Arrangement que conservan intactas las fuentes de audio y MIDI.
+//! Arrangement edits that leave audio and MIDI sources intact.
 use super::{DragKind, Timeline};
 
 impl Timeline {
-    /// (inicio, final, recorte inicial en beats, tiene recorte).
+    /// (start, end, initial trim in beats, is trimmed).
     pub(crate) fn clip_extent(&self, kind: DragKind) -> Option<(f64, f64, f64, bool)> {
         let beats_per_second = self.tempo.beats_per_second();
         match kind {
@@ -31,7 +31,7 @@ impl Timeline {
         })
     }
 
-    /// Ambas partes mantienen sus offsets de fuente; no se decodifica ni se cortan notas.
+    /// Both halves keep their source offsets; nothing is decoded and no notes are cut.
     pub(crate) fn split_clip(&mut self, kind: DragKind, beat: f64) -> bool {
         if !self.can_split_clip(kind, beat) {
             return false;
@@ -84,8 +84,8 @@ impl Timeline {
         true
     }
 
-    /// Recupera el contenido oculto manteniendo su alineación temporal.
-    /// Si el origen caería antes de cero, conserva ese recorte inicial.
+    /// Recovers hidden content while preserving its timeline alignment.
+    /// If the origin would fall before zero, keeps that initial trim.
     pub(crate) fn restore_clip_trim(&mut self, kind: DragKind) {
         let beats_per_second = self.tempo.beats_per_second();
         match kind {

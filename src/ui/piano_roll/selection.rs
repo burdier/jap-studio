@@ -1,4 +1,4 @@
-//! Selección y borrado de notas: mismas operaciones desde teclado, catálogo y ratón.
+//! Note selection and deletion: same operations from keyboard, catalog, and mouse.
 use crate::ui::DawApp;
 use elevate::musical::model::NoteId;
 use std::collections::HashSet;
@@ -14,7 +14,7 @@ impl DawApp {
             .unwrap_or_default();
         self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
         self.piano_roll.hint = format!(
-            "{} notas seleccionadas",
+            "{} notes selected",
             self.piano_roll.selected_notes.len()
         );
     }
@@ -23,12 +23,12 @@ impl DawApp {
         self.end_roll_drag();
         self.piano_roll.selected = None;
         self.piano_roll.selected_notes.clear();
-        self.piano_roll.hint = "Selección despejada".into();
+        self.piano_roll.hint = "Selection cleared".into();
     }
 
     pub(super) fn delete_roll_selection(&mut self) {
         if self.piano_roll.drag.is_some() {
-            self.piano_roll.hint = "Suelta el ratón para terminar la selección".into();
+            self.piano_roll.hint = "Release the mouse to finish selecting".into();
             return;
         }
         let mut ids = self.piano_roll.selected_notes.clone();
@@ -43,7 +43,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let ids: HashSet<_> = ids.iter().copied().collect();
@@ -55,10 +55,10 @@ impl DawApp {
             .collect();
         let count = clip.notes().len() - remaining.len();
         if count == 0 {
-            self.piano_roll.hint = "Selecciona notas o arrastra una región para borrar".into();
+            self.piano_roll.hint = "Select notes or drag a region to delete".into();
             return;
         }
-        // Una sola reconstrucción conserva expresión, CC e IDs; evita N borrados lineales.
+        // Single rebuild preserves expression, CC, and IDs; avoids N linear removals.
         let Ok(pattern) = clip.pattern.with_notes(remaining, clip.pattern.next_id()) else {
             return;
         };
@@ -71,9 +71,9 @@ impl DawApp {
         self.timeline.commit_midi_edit(before, &edited);
         self.publish_clip_edit();
         self.commit_history_now(if count == 1 {
-            "Eliminar nota"
+            "Delete note"
         } else {
-            "Eliminar notas"
+            "Delete notes"
         });
         self.piano_roll
             .selected_notes
@@ -92,6 +92,6 @@ impl DawApp {
             self.piano_roll.hovered_resize_edge = false;
         }
         self.piano_roll.motion.borrow_mut().clear();
-        self.piano_roll.hint = format!("{count} notas eliminadas");
+        self.piano_roll.hint = format!("{count} notes deleted");
     }
 }

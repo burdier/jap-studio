@@ -1,4 +1,4 @@
-//! Estado y controlador de Hay Chord (Smart Pad) sincronizado con la escala del DAW.
+//! Hay Chord (Smart Pad) state and controller synced with the DAW scale.
 use crate::ui::DawApp;
 use elevate::{musical::time::Tick, scripting::actions::MidiOptions};
 use gpui::Context;
@@ -11,10 +11,10 @@ const MAJOR_STEPS: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
 const MINOR_ROMANS: [&str; 7] = ["i", "ii°", "III", "iv", "v", "VI", "VII"];
 const MAJOR_ROMANS: [&str; 7] = ["I", "ii", "iii", "IV", "V", "vi", "vii°"];
 const MINOR_MOODS: [&str; 7] = [
-    "Reposo", "Puente", "Luz", "Viaje", "Tensión", "Calma", "Impulso",
+    "Rest", "Bridge", "Light", "Journey", "Tension", "Calm", "Drive",
 ];
 const MAJOR_MOODS: [&str; 7] = [
-    "Reposo", "Suave", "Cálido", "Viaje", "Impulso", "Calma", "Tensión",
+    "Rest", "Soft", "Warm", "Journey", "Drive", "Calm", "Tension",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub(in crate::ui) struct ChordDegreeConfig {
 impl Default for ChordDegreeConfig {
     fn default() -> Self {
         Self {
-            color: 1, // 7ª (Cálido) por defecto
+            color: 1, // 7th (Warm) by default
             voicing: 0,
             bass_octave: true,
             inversion: 0,
@@ -43,10 +43,10 @@ pub(in crate::ui) struct ChordPadState {
     pub voicing: u8,
     pub bass_octave: bool,
     pub inversion: i8,
-    /// Configuración individual (color, voicing, bajo, inversión) por cada uno de los 7 grados.
+    /// Per-degree configuration (color, voicing, bass, inversion) for each of the 7 degrees.
     pub pads: [ChordDegreeConfig; 7],
     pub strum_ticks: i16,
-    /// Cuando está activo, las notas MIDI entrantes disparan acordes diatónicos de la escala activa.
+    /// When active, incoming MIDI notes trigger diatonic chords in the active scale.
     pub midi_chord_mode: bool,
 }
 
@@ -248,8 +248,8 @@ impl ChordPadState {
         (root_pitch, voices)
     }
 
-    /// Calcula el grado diatónico y las voces de acorde para una nota MIDI entrante
-    /// respetando la escala activa, el voicing elegido y la octava tocada.
+    /// Computes the diatonic degree and chord voices for an incoming MIDI note,
+    /// respecting the active scale, chosen voicing, and played octave.
     pub fn voices_for_midi_note(
         &self,
         trigger_note: u8,
@@ -300,7 +300,7 @@ impl DawApp {
             .registry
             .get("hay.midi.chord_utility")
             .cloned()
-            .ok_or_else(|| "No se encontró el paquete Lua hay.midi.chord_utility".to_string())?;
+            .ok_or_else(|| "Lua package hay.midi.chord_utility not found".to_string())?;
         let args = self.chord_tool_arguments();
         package.invoke(&args).map_err(|e| e.to_string())
     }
@@ -336,11 +336,11 @@ impl DawApp {
             }
         };
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            self.status_message = "Abre un clip MIDI para insertar acordes".into();
+            self.status_message = "Open a MIDI clip to insert chords".into();
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip MIDI bloqueado".into();
+            self.piano_roll.hint = "MIDI clip locked".into();
             self.status_message = self.piano_roll.hint.clone();
             return;
         }
@@ -384,7 +384,7 @@ impl DawApp {
                     self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
                 }
                 self.publish_clip_edit();
-                self.commit_history_now("Insertar acorde");
+                self.commit_history_now("Insert chord");
                 let next_cursor = if start + duration < clip_len {
                     start + duration
                 } else {
@@ -397,7 +397,7 @@ impl DawApp {
                     self.piano_roll.chord_pad.degree,
                     self.piano_roll.chord_pad.color,
                 );
-                self.piano_roll.hint = format!("Hay Chord · {chord_name} insertado en el clip");
+                self.piano_roll.hint = format!("Hay Chord · {chord_name} inserted into clip");
                 self.status_message = self.piano_roll.hint.clone();
                 cx.notify();
             }

@@ -1,4 +1,4 @@
-//! Barra principal (transporte, display LCD de tiempo/tempo/compás, iconos y salida Utility).
+//! Main transport bar (transport controls, time/tempo/meter LCD display, icons, and Utility output).
 use super::super::{
     DawApp, DesignSystem,
     components::button::{flat_control, hardware_lcd, led_dot, panel_shadow},
@@ -49,8 +49,8 @@ impl DawApp {
                     cx.notify();
                 }),
             );
-        // Sin caja alrededor: los controles emergen directamente del chasis base continuo.
-        // `flex_wrap` sin `flex_shrink_0` en el bloque interno evita recortes en pantallas estrechas.
+        // No enclosing box: controls emerge directly from the continuous base chassis.
+        // `flex_wrap` without `flex_shrink_0` on the inner block avoids clipping on narrow screens.
         div()
             .id("transport-main-bar")
             .w_full()
@@ -87,7 +87,7 @@ impl DawApp {
         let save_target = active_slot.unwrap_or(0);
         let save_label = super::super::workspace_presets::SLOT_LABELS[save_target];
         let save_tip = format!(
-            "Guardar vista actual en slot {save_label} (o clic derecho / Shift+clic sobre A, B o C)"
+            "Save current view to slot {save_label} (or right-click / Shift+click on A, B, or C)"
         );
 
         let mut group = transport_group(ds).px(px(4.0)).gap(px(3.0));
@@ -99,11 +99,11 @@ impl DawApp {
             let custom = self.workspace_presets.slots[idx].custom;
             let tip = if custom {
                 format!(
-                    "Vista {label} (guardada) · Clic: activar · Clic derecho / Shift+clic: sobrescribir"
+                    "View {label} (saved) · Click: activate · Right-click / Shift+click: overwrite"
                 )
             } else {
                 format!(
-                    "Vista {label} · Clic: activar · Clic derecho / Shift+clic: guardar layout actual aquí"
+                    "View {label} · Click: activate · Right-click / Shift+click: save current layout here"
                 )
             };
             group = group.child(
@@ -168,7 +168,7 @@ impl DawApp {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(ds.muted))
                 .tooltip(move |window, cx| Tooltip::new(save_tip.clone()).build(window, cx))
-                .child("Guardar")
+                .child("Save")
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -300,10 +300,10 @@ impl DawApp {
                     .as_ref()
                     .map(|err| {
                         format!(
-                            "Play (Espacio) · ⚠ Sin salida de audio: {err} · Configura la interfaz en Ajustes → Audio"
+                            "Play (Space) · ⚠ No audio output: {err} · Configure the interface in Settings → Audio"
                         )
                     })
-                    .unwrap_or_else(|| "Play / Reproducir (Espacio)".into())
+                    .unwrap_or_else(|| "Play (Space)".into())
                     .into();
                 transport_action_btn(ds, "▶", playing, play_color, btn_h)
                     .id("transport-play")

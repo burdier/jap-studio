@@ -1,4 +1,4 @@
-//! Preparación de mezcla cancelable; fuentes y remuestreo fuera del callback.
+//! Cancellable mix preparation; sources and resampling run outside the audio callback.
 
 use super::DawApp;
 use crate::audio::drums::{DrumInput, DrumPreview, DrumScore};
@@ -126,7 +126,7 @@ impl DawApp {
                             && mode == elevate::musical::track::HiloMode::RoundRobin
                             && !rule.valid_for(plan.instruments().count())
                         {
-                            return Err("Tejer: la regla menciona una rama inexistente".into());
+                            return Err("Weave: rule references a nonexistent branch".into());
                         }
                         hilo_plans.push((index, plan, weave_rule));
                     }
@@ -279,7 +279,7 @@ impl DawApp {
                         hilo,
                     }),
                     None if has_hilo_notes => {
-                        return Err("Falta el instrumento de una rama del Hilo".into());
+                        return Err("Missing instrument on a Thread branch".into());
                     }
                     None => None,
                     Some(Err(_)) if notes.is_empty() && !has_hilo_notes => None,
@@ -440,7 +440,7 @@ impl DawApp {
             && drums.as_ref().is_none_or(|input| input.score.is_none())
         {
             self.status_message =
-                "No hay clips para reproducir (activa ♩ Clic para ensayar o grabar con metrónomo)"
+                "No clips to play (enable ♩ Click to practice or record with the metronome)"
                     .into();
             return;
         }
@@ -465,9 +465,9 @@ impl DawApp {
             count_in_bars,
         });
         self.status_message = if count_in_bars > 0 {
-            format!("Preparando pre-cuenta ({count_in_bars} comp.)…")
+            format!("Preparing count-in ({count_in_bars} bars)…")
         } else {
-            "Preparando mezcla de clips…".into()
+            "Preparing clip mix…".into()
         };
         std::thread::spawn(move || {
             let result = (|| {
@@ -491,7 +491,7 @@ impl DawApp {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
-                Err("La preparación de la mezcla se interrumpió".into())
+                Err("Mix preparation was interrupted".into())
             }
         };
         let pending = self.file_playback.take().unwrap();
@@ -504,7 +504,7 @@ impl DawApp {
         {
             self.pattern_loop_beats = None;
             self.status_message =
-                "Preparación cancelada: cambió la mezcla o la salida; pulsa Play de nuevo".into();
+                "Preparation canceled: mix or output changed; press Play again".into();
             return;
         }
         match result.and_then(|mut prepared| {
@@ -534,36 +534,36 @@ impl DawApp {
                 self.handoff_held_to_player();
                 self.status_message = if counting {
                     format!(
-                        "● Pre-cuenta ({} comp.) · prepárate para entrar…",
+                        "● Count-in ({} bars) · get ready to come in…",
                         pending.count_in_bars
                     )
                 } else if let Some(active) = &self.audio_recorder {
                     let mode = if active.recorder.stereo {
-                        "Estéreo"
+                        "Stereo"
                     } else {
                         "Mono"
                     };
                     format!(
-                        "🎙 Grabando audio en «{}» ({mode}) · pulsa 🎙 o ■ para guardar",
+                        "🎙 Recording audio on \"{}\" ({mode}) · press 🎙 or ■ to save",
                         active.track_name
                     )
                 } else if self.midi_capture.is_recording() {
                     format!(
-                        "● Grabando MIDI en {} · pulsa ● o Espacio para finalizar",
+                        "● Recording MIDI on {} · press ● or Space to finish",
                         self.tracks
                             .get(self.cursor_row)
-                            .map_or("pista", |t| t.name.as_ref())
+                            .map_or("track", |t| t.name.as_ref())
                     )
                 } else if self.pattern_loop_beats.is_some() {
                     if pending.lua_preplay {
-                        "Patrón y MIDI · Lua aplicado antes de Play".into()
+                        "Pattern & MIDI · Lua applied before playback".into()
                     } else {
-                        "Patrón, MIDI y audio · una salida y un reloj compartidos".into()
+                        "Pattern, MIDI & audio · shared output and clock".into()
                     }
                 } else if pending.lua_preplay {
-                    "Reproduciendo MIDI transformado por Lua antes de Play".into()
+                    "Playing Lua-transformed MIDI before playback".into()
                 } else {
-                    "Reproduciendo mezcla de audio y MIDI · una salida compartida".into()
+                    "Playing audio & MIDI mix · shared output".into()
                 };
             }
             Err(error) => {
@@ -576,7 +576,7 @@ impl DawApp {
             }
         }
     }
-    /// Los editores publican una vez por acción confirmada. El callback solo ve el plan compilado.
+    /// Editors publish once per confirmed action. The callback only sees the compiled plan.
     pub(in crate::ui) fn publish_drum_edit(&mut self) {
         self.sync_drum_audition_kit();
         if !self

@@ -31,14 +31,14 @@ impl DawApp {
                 .child(div().text_color(rgb(ds.text)).child(self.sampler.name().to_owned()))
                 .child(div().text_color(rgb(ds.muted)).child(info)))
             .child(div().flex().gap_2()
-                .child(pill_button(ds, if self.sampler_ui.busy { "Preparando…" } else { "Cargar sample…" }, false, ds.accent)
+                .child(pill_button(ds, if self.sampler_ui.busy { "Preparing…" } else { "Load sample…" }, false, ds.accent)
                     .id("sampler-load").on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.choose_sample(cx); cx.stop_propagation(); })))
-                .child(pill_button(ds, "Recargar", false, ds.muted).id("sampler-reload")
+                .child(pill_button(ds, "Reload", false, ds.muted).id("sampler-reload")
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.prepare_sampler(cx); cx.stop_propagation(); cx.notify(); })))
-                .child(pill_button(ds, "Desde biblioteca", false, ds.accent).id("sampler-library")
+                .child(pill_button(ds, "From library", false, ds.accent).id("sampler-library")
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                         if let Some(path) = this.explorer.view.read(cx).selected_file() { this.load_sample(path, cx); }
-                        else { this.status_message = "Selecciona un archivo de audio en el explorador y vuelve al sampler".into(); }
+                        else { this.status_message = "Select an audio file in the explorer and return to the sampler".into(); }
                         cx.stop_propagation(); cx.notify();
                     }))));
         let modes = div()
@@ -62,7 +62,7 @@ impl DawApp {
                         this.sampler.params.apply_drum_preset();
                         this.prepare_sampler(cx);
                         this.status_message =
-                            "Simpler Drum · 1-Shot + Pitch fijo + Choke + AHD listos para programar"
+                            "Simpler Drum · 1-Shot + Fixed pitch + Choke + AHD ready to program"
                                 .into();
                         cx.stop_propagation();
                         cx.notify();
@@ -169,12 +169,12 @@ impl DawApp {
                         .child(
                             div()
                                 .text_color(rgb(ds.accent))
-                                .child("Arrastra aquí un sample"),
+                                .child("Drop a sample here"),
                         )
                         .child(
                             div()
                                 .text_color(rgb(ds.muted))
-                                .child("o usa Cargar sample…"),
+                                .child("or use Load sample…"),
                         ),
                 )
             });
@@ -277,7 +277,7 @@ impl DawApp {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| { this.finish_sample_drag(cx); this.release_mouse_note(); cx.notify(); }))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 if paths.paths().len() == 1 { this.load_sample(paths.paths()[0].clone(), cx); }
-                else { this.status_message = "Carga un sample a la vez".into(); }
+                else { this.status_message = "Load one sample at a time".into(); }
                 cx.stop_propagation(); cx.notify();
             }))
             .on_drop(cx.listener(|this, sample: &ExplorerSampleDrag, _, cx| {
@@ -291,16 +291,16 @@ impl DawApp {
                 .child(div().flex().flex_shrink_0().child(modes).child(wave))
                 .child(playback)
                 .child(div().flex().flex_wrap().border_t_1().border_color(rgb(ds.border)).bg(rgb(ds.panel)).child(filter).child(envelope))
-                .child(div().px_3().py_2().text_color(rgb(ds.muted)).child("Onda: rueda=zoom · Shift+arrastra=deslizar rango · Alt o zona inferior=Loop · Curva EQ: elige Flt/Low/Mid/High y arrastra Hz/dB"))
+                .child(div().px_3().py_2().text_color(rgb(ds.muted)).child("Wave: wheel=zoom · Shift+drag=slide range · Alt or bottom zone=Loop · EQ curve: choose Flt/Low/Mid/High and drag Hz/dB"))
                 .child(div().h(px(135.)).flex_shrink_0().p_3().flex().child(keyboard)))
             .child(div().px_3().py_2().text_color(rgb(ds.muted)).child(self.status_message.clone()))
             .when_some(drop_hover, |root, kind| {
                 let is_midi = kind == crate::ui::timeline::DragKind::Midi;
                 let border_col = if is_midi { ds.warning } else { ds.cyan };
                 let label = if is_midi {
-                    "⚡ Soltar clip MIDI → Bounce a WAV y cargar en Hay Sampler"
+                    "⚡ Drop MIDI clip → Bounce to WAV and load in Hay Sampler"
                 } else {
-                    "⬇ Soltar clip de audio en Hay Sampler"
+                    "⬇ Drop audio clip into Hay Sampler"
                 };
                 root.child(
                     div()

@@ -1,4 +1,4 @@
-//! Navegación por teclado de las acciones y menús del piano roll.
+//! Keyboard navigation for piano roll actions and menus.
 use super::{RollAction, RollTool};
 use crate::ui::DawApp;
 use gpui::{Context, KeyDownEvent, Window};
@@ -94,7 +94,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let selected: std::collections::HashSet<_> =
@@ -124,7 +124,7 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
-        self.commit_history_now("Transponer notas");
+        self.commit_history_now("Transpose notes");
         if self.player.is_none()
             && let Some(pitch) = audition
         {
@@ -132,9 +132,9 @@ impl DawApp {
             self.stop_roll_audition();
         }
         self.piano_roll.hint = if delta.abs() == 12 {
-            format!("Transpuesto {:+} octava", delta / 12)
+            format!("Transposed {:+} octave", delta / 12)
         } else {
-            format!("Transpuesto {:+} st", delta)
+            format!("Transposed {:+} st", delta)
         };
     }
 
@@ -143,7 +143,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let selected: std::collections::HashSet<_> =
@@ -191,9 +191,9 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
-        self.commit_history_now("Desplazar notas");
+        self.commit_history_now("Nudge notes");
         self.piano_roll.hint = format!(
-            "Desplazado {:+} paso (1/{})",
+            "Nudged {:+} step (1/{})",
             clamped_delta.signum(),
             self.piano_roll.resolution.denominator()
         );

@@ -1,4 +1,4 @@
-//! Superficie MPC 4×4: 16 pads con bancos A–D, Full Level, 16 Levels, Note Repeat, Overdub y Chop.
+//! 4×4 MPC pad surface: 16 pads with banks A–D, Full Level, 16 Levels, Note Repeat, Overdub, and Chop.
 use crate::ui::{
     DawApp, DesignSystem,
     components::button::{flat_control, led_dot, panel_shadow},
@@ -38,7 +38,7 @@ impl DawApp {
         let pieces = &editor.session.kit.pieces;
         let dark = ds.is_dark();
 
-        // 1. Bancos A / B / C / D
+        // 1. Banks A / B / C / D
         let tip_full_level = self.tr("mpc.full_level_tooltip");
         let tip_16_off = self.tr("mpc.16lvl_off_tooltip");
         let tip_16_vel = self.tr("mpc.16lvl_vel_tooltip");
@@ -189,7 +189,7 @@ impl DawApp {
             );
         }
 
-        // 3. Note Repeat (sincronizado al reloj RT de audio)
+        // 3. Note Repeat (synced to the RT audio clock)
         let mut repeat_cap = mpc_capsule(ds).child(
             div()
                 .px(px(3.0))
@@ -240,7 +240,7 @@ impl DawApp {
             );
         }
 
-        // 4. Overdub + Trocear sample (Chop)
+        // 4. Overdub + Sample Chop
         let overdub = mpc.overdub;
         let chop_cap = mpc_capsule(ds)
             .child(
@@ -311,7 +311,7 @@ impl DawApp {
             .child(repeat_cap)
             .child(chop_cap);
 
-        // Matriz 4×4 centrada de 16 Pads MPC
+        // Centered 4×4 grid of 16 MPC Pads
         let mut grid = div()
             .flex_1()
             .min_h_0()
@@ -332,7 +332,7 @@ impl DawApp {
             grid = grid.child(row_el);
         }
 
-        // Pie con guía de teclado rápida y pieza seleccionada
+        // Footer with quick keyboard guide and selected piece
         let selected_lane = mpc.lane_for_pad(mpc.selected_pad);
         let no_choke = self.tr("mpc.no_choke");
         let selected_label = pieces.get(selected_lane).map_or_else(
@@ -417,7 +417,7 @@ impl DawApp {
             .max(if is_held { 0.85 } else { 0.0 });
         let peak = direct_piece.map_or(0.0, |p| self.mpc_piece_peak(p.id));
 
-        // Colores por fila estilo MPC (abajo: acento cálido/naranja, medio: cyan/acento, arriba: verde/warning)
+        // MPC-style per-row colors (bottom: warm accent/orange, middle: cyan/accent, top: green/warning)
         let row_colors = [ds.accent, ds.orange, ds.cyan, ds.warning];
         let pad_color = match mpc.sixteen_levels {
             SixteenLevelsMode::Off => row_colors[(pad / 4) % row_colors.len()],
@@ -511,7 +511,7 @@ impl DawApp {
                     }
                 }),
             )
-            // Barra inferior de nivel/pico del pad
+            // Bottom pad level/peak bar
             .when(loaded && (peak > 0.01 || flash > 0.05), |el| {
                 let level = peak.max(flash * 0.9).clamp(0.0, 1.0);
                 el.child(
@@ -526,7 +526,7 @@ impl DawApp {
                         )),
                 )
             })
-            // Fila superior del pad: número + tecla + botón quitar
+            // Top pad row: number + key + remove button
             .child(
                 div()
                     .flex()
@@ -590,7 +590,7 @@ impl DawApp {
                         )
                     }),
             )
-            // Centro: nombre del sample o valor 16 Levels
+            // Center: sample name or 16 Levels value
             .child(
                 div()
                     .w_full()
@@ -604,7 +604,7 @@ impl DawApp {
                     .text_color(rgb(if loaded { ds.text } else { ds.muted }))
                     .child(title),
             )
-            // Pie del pad: grupo choke / MIDI o nombre base en 16 Levels
+            // Pad footer: choke group / MIDI note, or base piece name in 16 Levels
             .child(
                 div()
                     .w_full()

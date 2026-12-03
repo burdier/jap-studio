@@ -1,4 +1,4 @@
-//! Ratón y teclado despachan las mismas acciones; ningún evento llega al piano al escribir.
+//! Mouse and keyboard dispatch the same actions; no events reach the piano while typing.
 use super::{ClipAction as A, MenuPage};
 use crate::ui::DawApp;
 use gpui::{Context, KeyDownEvent, Window};
@@ -11,7 +11,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         let key = event.keystroke.key.as_str();
-        // El selector es una fila de muestras, no una lista vertical de nombres.
+        // The picker is a row of swatches, not a vertical list of names.
         if matches!(key, "left" | "right") {
             let colors: Vec<_> = self
                 .clip_menu_items()

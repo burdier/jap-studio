@@ -1,4 +1,4 @@
-//! Conecta eventos del TreeView con catálogo, comandos y pista por identidad estable.
+//! Connects TreeView events with the catalog, commands, and tracks by stable identity.
 use super::{FxEvent, FxTarget, FxTree};
 use crate::ui::{CenterView, DawApp, components::tree::TreeStyle};
 use elevate::musical::{fx::FxEdit, track::TrackId};
@@ -111,13 +111,13 @@ impl DawApp {
             self.open_track_instrument(track.id);
         } else {
             self.show_fx();
-            self.status_message = "Selecciona una pista con instrumento en Track FX".into();
+            self.status_message = "Select a track with an instrument in Track FX".into();
         }
     }
     pub(in crate::ui) fn open_track_instrument(&mut self, track: TrackId) {
         self.open_track_instrument_with_selection(track, true);
     }
-    /// Abre el panel del instrumento de `track` sin pisar la pista seleccionada actual.
+    /// Opens the instrument panel for `track` without overriding the currently selected track.
     pub(in crate::ui) fn open_track_instrument_panel(&mut self, track: TrackId) {
         self.open_track_instrument_with_selection(track, false);
     }
@@ -266,7 +266,7 @@ impl DawApp {
         );
         self.show_fx();
         self.status_message =
-            "Master FX · añade EQ, Compresor, Limitador VST3 o Lua con [+]".into();
+            "Master FX · add EQ, Compressor, Limiter VST3 or Lua with [+]".into();
     }
     pub(in crate::ui) fn open_fx_palette(&mut self, target: FxTarget) {
         if target.track == elevate::musical::track::MASTER_TRACK_ID {
@@ -277,7 +277,7 @@ impl DawApp {
             self.fx.master_focus = true;
             self.fx.current = Some(target);
             self.show_fx();
-            self.status_message = "Buscador · añadir efecto al Bus Master".into();
+            self.status_message = "Search · add effect to Master Bus".into();
             return;
         }
         let Some(index) = self
@@ -351,7 +351,7 @@ impl DawApp {
                     Some(id) if self.is_vst_id(id) => self.vst_name(id),
                     Some(id) if self.is_sampler_id(id) => "Hay Sampler",
                     Some(id) if self.is_synth_id(id) => "Hay Synth",
-                    _ => "Piano SoundFont",
+                    _ => "SoundFont Piano",
                 };
                 tree.sync(
                     track.id,
@@ -382,7 +382,7 @@ impl DawApp {
                     view.instrument_selected = false;
                 }
                 if tree.track == Some(target.track) {
-                    // Mostrar siempre el resultado de Add/duplicar/mover, incluso en un padre cerrado.
+                    // Always reveal the result of Add/duplicate/move, even inside a collapsed parent.
                     let mut reveal = false;
                     if let Some(view) = tree.views.get_mut(&target.track) {
                         reveal = view.root_closed;
@@ -414,7 +414,7 @@ impl DawApp {
         self.fx.current = self.fx.view.read(cx).target();
     }
     pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
-        let mut chain = self.fx_chain(track).ok_or("La pista ya no existe")?.clone();
+        let mut chain = self.fx_chain(track).ok_or("Track no longer exists")?.clone();
         let preserve = matches!(
             edit,
             FxEdit::Toggle(_)
@@ -479,7 +479,7 @@ impl DawApp {
             selected.and_then(|id| chain.find(id)).map(|n| &n.kind),
             Some(elevate::musical::fx::FxKind::Crossover { .. })
         );
-        *self.fx_chain_mut(track).ok_or("La pista ya no existe")? = chain;
+        *self.fx_chain_mut(track).ok_or("Track no longer exists")? = chain;
         self.track_revision = self.track_revision.wrapping_add(1);
         if !preserve {
             self.fx.select_request = Some(FxTarget {
@@ -512,15 +512,15 @@ impl DawApp {
         let (name, parameters) = if id == elevate::musical::fx::cabinet::ID {
             ("Hey Convolver", std::collections::BTreeMap::from([(0, 0.)]))
         } else {
-            let d = elevate::devices::find(id).ok_or("Este plugin aún no dispone de procesador")?;
+            let d = elevate::devices::find(id).ok_or("This plugin does not have a processor yet")?;
             (
                 d.name,
                 d.parameters.iter().map(|p| (p.id.0, p.default)).collect(),
             )
         };
-        let chain = self.fx_chain(target.track).ok_or("La pista ya no existe")?;
+        let chain = self.fx_chain(target.track).ok_or("Track no longer exists")?;
         if target.node.is_some_and(|id| chain.find(id).is_none()) {
-            return Err("El destino FX ya no existe".into());
+            return Err("FX destination no longer exists".into());
         }
         let placement = chain.insertion_after(target.node);
         let node = elevate::musical::fx::FxNode::new(

@@ -1,4 +1,4 @@
-//! Colecta el audio importado fuera de la UI; el resultado es un snapshot de recursos.
+//! Collects imported audio outside the UI; the result is a resource snapshot.
 use super::DawApp;
 use crate::audio::AudioClip;
 use elevate::project::ProjectDoc;
@@ -24,16 +24,16 @@ fn rebind_if_source_unchanged(clip: &mut AudioClip, original: &str, collected: &
 impl DawApp {
     pub(super) fn start_audio_collect(&mut self, mut directory: PathBuf, cx: &mut Context<Self>) {
         if self.collect_task.is_some() {
-            self.status_message = "Ya hay una colecta de audio en curso".into();
+            self.status_message = "An audio collection is already in progress".into();
             return;
         }
         let result = (|| {
             if directory.as_os_str().is_empty() {
-                return Err("Elige una carpeta nueva".to_string());
+                return Err("Choose a new folder".to_string());
             }
             if let Ok(rest) = directory.strip_prefix("~") {
                 directory = dirs::home_dir()
-                    .ok_or("No se encontró la carpeta personal")?
+                    .ok_or("Could not find the home folder")?
                     .join(rest);
             }
             let source_root = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -47,12 +47,12 @@ impl DawApp {
                     let track = self
                         .tracks
                         .get(clip.track)
-                        .ok_or("Clip de audio sin pista")?;
+                        .ok_or("Audio clip has no track")?;
                     clip.project_metadata(track.id)
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             if audio.is_empty() {
-                return Err("No hay clips de audio para colectar".into());
+                return Err("There are no audio clips to collect".into());
             }
             let midi = self
                 .timeline
@@ -85,7 +85,7 @@ impl DawApp {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        self.status_message = format!("Colectando audio en {}…", directory.display());
+        self.status_message = format!("Collecting audio into {}…", directory.display());
         let work_directory = directory.clone();
         let collect = cx.background_spawn(async move {
             let project = ProjectDoc::from_session_state(
@@ -113,9 +113,9 @@ impl DawApp {
                                 rebound += 1;
                             }
                         }
-                        format!("{} fuentes colectadas en {} · {rebound} clips usan esa carpeta · abrir proyecto completo sigue pendiente", collected.files, directory.display())
+                        format!("{} sources collected into {} · {rebound} clips use that folder · opening full project is still pending", collected.files, directory.display())
                     }
-                    Err(error) => format!("No se pudo colectar audio: {error}"),
+                    Err(error) => format!("Could not collect audio: {error}"),
                 };
                 cx.notify();
             });
@@ -142,10 +142,10 @@ mod tests {
         let mut clip = AudioClip {
             processing: Default::default(),
             id: ClipId::fresh(),
-            name: "Toma".into(),
+            name: "Take".into(),
             file: Arc::new(AudioFile {
-                name: "toma.wav".into(),
-                source_path: Some(PathBuf::from("/original/toma.wav")),
+                name: "take.wav".into(),
+                source_path: Some(PathBuf::from("/original/take.wav")),
                 sample_rate: 48_000,
                 frames: vec![[0.0, 0.0]],
                 peaks: vec![],
@@ -160,17 +160,17 @@ mod tests {
         };
         assert!(rebind_if_source_unchanged(
             &mut clip,
-            "/original/toma.wav",
-            Path::new("/proyecto/Audio/toma.wav")
+            "/original/take.wav",
+            Path::new("/project/Audio/take.wav")
         ));
         assert!(!rebind_if_source_unchanged(
             &mut clip,
-            "/original/toma.wav",
-            Path::new("/otro/Audio/toma.wav")
+            "/original/take.wav",
+            Path::new("/other/Audio/take.wav")
         ));
         assert_eq!(
             clip.project_metadata(TrackId(1)).unwrap().source,
-            "/proyecto/Audio/toma.wav"
+            "/project/Audio/take.wav"
         );
     }
 }

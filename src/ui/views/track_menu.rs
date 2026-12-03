@@ -1,4 +1,4 @@
-//! Superficie contextual plana compartida con clips e inserción del Arrangement.
+//! Flat context menu surface shared with clips and Arrangement insertion.
 use crate::ui::{
     DawApp,
     components::{
@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 impl DawApp {
     pub(in crate::ui) fn render_track_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let menu = self.track_menu.as_ref().expect("menú abierto");
+        let menu = self.track_menu.as_ref().expect("open menu");
         let ds = &self.ds;
         let index = self.cursor_row;
         let close = Rc::new(cx.listener(|this, _, _, cx| {
@@ -20,7 +20,7 @@ impl DawApp {
         }));
         let blank = menu.blank_space;
         let title = if blank {
-            "Pistas".to_string()
+            "Tracks".to_string()
         } else {
             self.track_title(index)
         };

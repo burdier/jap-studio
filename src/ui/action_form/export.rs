@@ -1,4 +1,4 @@
-//! Estado del diálogo de exportación. El contrato del comando valida las mismas opciones.
+//! Export dialog state. The command contract validates the same options.
 use super::{ActionForm, DawApp, ParameterField};
 use crate::audio::export::Report;
 use elevate::{
@@ -19,10 +19,10 @@ pub(in crate::ui) struct ExportForm {
 impl ExportForm {
     pub(super) fn add_formats(&self, values: &mut ParameterValues<String>) -> Result<(), String> {
         if self.formats.is_empty() {
-            return Err("Elige al menos un formato de audio".into());
+            return Err("Choose at least one audio format".into());
         }
         let Some(ParameterValue::Text(name)) = values.get_mut("name") else {
-            return Err("Escribe el nombre del archivo".into());
+            return Err("Enter the file name".into());
         };
         let formats = self
             .formats
@@ -41,13 +41,13 @@ impl ActionForm {
             .parameters
             .iter()
             .position(|field| field.key == key)
-            .expect("campo del formulario")
+            .expect("form field")
     }
 
     pub(in crate::ui) fn text(&self, key: &str, cx: &App) -> String {
         match &self.fields[self.field_index(key)] {
             ParameterField::Input(input) => input.read(cx).value().to_string(),
-            ParameterField::Bool { .. } => unreachable!("campo de texto"),
+            ParameterField::Bool { .. } => unreachable!("text field"),
         }
     }
 
@@ -98,7 +98,7 @@ impl DawApp {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Elegir carpeta".into()),
+            prompt: Some("Choose folder".into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = prompt.await;
@@ -129,7 +129,7 @@ impl DawApp {
                             }
                         }
                         Ok(Ok(None)) => {}
-                        _ => form.error = Some("No se pudo abrir el selector de carpetas".into()),
+                        _ => form.error = Some("Could not open folder picker".into()),
                     }
                     cx.notify();
                 });

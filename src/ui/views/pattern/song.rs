@@ -1,4 +1,4 @@
-//! Matriz de ocurrencias de Canción. Cada celda conserva su posición en ticks.
+//! Song occurrence matrix. Each cell preserves its position in ticks.
 use crate::ui::{
     DawApp,
     components::button::{flat_control, led_dot},
@@ -61,7 +61,7 @@ impl DawApp {
                     .text_size(px(10.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(ds.muted))
-                    .child("CANCIÓN"),
+                    .child("SONG"),
             )
             .children(columns.iter().enumerate().map(|(index, &at)| {
                 let next = columns.get(index + 1).map_or(page_end, |next| next.0);
@@ -144,7 +144,7 @@ impl DawApp {
                                                 .text_size(px(11.0))
                                                 .text_color(rgb(ds.danger))
                                                 .tooltip(|window, cx| {
-                                                    Tooltip::new("Eliminar patrón")
+                                                    Tooltip::new("Delete pattern")
                                                         .build(window, cx)
                                                 })
                                                 .child("×")
@@ -218,13 +218,13 @@ impl DawApp {
                             .text_size(px(10.0))
                             .text_color(rgb(ds.muted))
                             .child(format!(
-                                "Compases {}–{}",
+                                "Bars {}–{}",
                                 page_start / bar + 1,
                                 page_end / bar,
                             )),
                     )
                     .child(div().flex().items_center().gap(px(4.0)).children(
-                        [("Ant", -1), ("Sig", 1)].into_iter().map(|(label, delta)| {
+                        [("Prev", -1), ("Next", 1)].into_iter().map(|(label, delta)| {
                             flat_control(ds, false, ds.cyan)
                                 .h(px(20.0))
                                 .px(px(8.0))

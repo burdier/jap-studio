@@ -1,4 +1,4 @@
-//! Minibuffer inline al pie de la ventana principal.
+//! Inline minibuffer at the bottom of the main window.
 use crate::ui::DawApp;
 use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
@@ -91,9 +91,9 @@ impl DawApp {
                         .text_color(rgb(ds.text)).child(format!("{}▌", self.command_buffer)))
                     .child(div().text_size(px(10.0)).text_color(rgb(ds.muted))
                         .child(if total == 0 {
-                            "sin coincidencias · Enter ejecuta el texto".to_string()
+                            "no matches · Enter executes the text".to_string()
                         } else {
-                            format!("↑↓ elegir · Tab/clic completar · Enter ejecutar · Esc cancelar  [{}/{}]",
+                            format!("↑↓ select · Tab/click complete · Enter run · Esc cancel  [{}/{}]",
                                 selected.map_or(0, |index| index + 1), total)
                         })),
             )

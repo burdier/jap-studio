@@ -1,4 +1,4 @@
-//! Marco y cabecera compartidos por clips de audio y MIDI.
+//! Shared frame and header for audio and MIDI clips.
 use super::DesignSystem;
 use gpui::{Bounds, Pixels, Window, fill, point, px, rgb, rgba, size};
 
@@ -15,7 +15,7 @@ pub(super) enum ClipEdge {
     Right,
 }
 
-/// Alto de la franja de título dentro del clip.
+/// Height of the title bar strip inside the clip.
 pub(super) fn title_height(design: &DesignSystem) -> f32 {
     (design.font_size_xs + 8.0).max(21.0)
 }
@@ -24,7 +24,7 @@ fn tint(color: u32, alpha: u32) -> gpui::Rgba {
     rgba((color << 8) | alpha)
 }
 
-/// Contorno cuadrado de 1 px, barra fina y tiradores de recorte.
+/// 1 px square outline, thin bar, and trim handles.
 pub(super) fn paint_frame_without_top_border(
     clip: Bounds<Pixels>,
     color: u32,
@@ -82,9 +82,9 @@ pub(super) fn paint_frame_without_top_border(
         )
         .corner_radii(px(0.0)),
     );
-    // Barra superior integrada: solo la línea separadora, sin panel añadido.
+    // Integrated top bar: just the separator line, no extra panel.
     let title_h = title_height(design).min(f32::from(inner.size.height) - 1.0);
-    // Un hilo tenue identifica el clip; la selección refuerza el contorno.
+    // A faint hairline identifies the clip; selection strengthens the outline.
     if !muted {
         window.paint_quad(fill(
             Bounds::new(inner.origin, size(inner.size.width, px(1.0))),
@@ -105,7 +105,7 @@ pub(super) fn paint_frame_without_top_border(
         ),
         border,
     ));
-    // Tiradores verticales en ambos extremos para señalar el recorte sin encerrar el clip.
+    // Vertical handles at both ends to indicate trimming without boxing the clip in.
     let grip_h = (f32::from(inner.size.height) - title_h - 3.0)
         .max(2.0)
         .min((f32::from(inner.size.height) * 0.34).max(5.0));

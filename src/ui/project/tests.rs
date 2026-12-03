@@ -39,7 +39,7 @@ impl Drop for Fixture {
 fn snapshot() -> Snapshot {
     let tracks = vec![
         Track::new("Audio", TrackKind::Audio),
-        Track::new("Notas", TrackKind::Synth),
+        Track::new("Notes", TrackKind::Synth),
     ];
     let mut pattern = Pattern::new(Tick(3840)).unwrap();
     pattern
@@ -47,7 +47,7 @@ fn snapshot() -> Snapshot {
         .unwrap();
     Snapshot {
         tracks,
-        midi: vec![MidiClip::new("Melodía", 1, 3.0, pattern)],
+        midi: vec![MidiClip::new("Melody", 1, 3.0, pattern)],
         audio: vec![],
         pianos: vec![],
         samplers: vec![],
@@ -99,7 +99,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
             id: ClipId::fresh(),
             track: before.tracks[0].id,
             source: "take.wav".into(),
-            name: "Toma".into(),
+            name: "Take".into(),
             start_beat: beat,
             trim_start: 0.00001,
             trim_len: Some(0.00002),
@@ -110,7 +110,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
         });
     }
     before
-        .document("Prueba")
+        .document("Test")
         .unwrap()
         .save(&original.join("session.loro"))
         .unwrap();
@@ -147,7 +147,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
         Snapshot::load(&moved.join("session.loro"))
             .err()
             .unwrap()
-            .contains("Falta audio")
+            .contains("Missing audio")
     );
 }
 
@@ -187,7 +187,7 @@ fn unsupported_instrument_and_corrupt_project_fail_before_publication() {
         state
             .validate_support()
             .unwrap_err()
-            .contains("instrumento")
+            .contains("instrument")
     );
     let path = fixture.0.join("bad.loro");
     std::fs::write(&path, b"not a project").unwrap();
@@ -227,13 +227,13 @@ fn vst_instrument_and_master_utility_round_trip_through_loro() {
 fn subsequent_save_reconciles_existing_document_after_track_removal() {
     let fixture = Fixture::new();
     let before = snapshot();
-    let first = before.document("Primero").unwrap().snapshot().unwrap();
+    let first = before.document("First").unwrap().snapshot().unwrap();
     let mut next = snapshot();
     next.midi.clear();
     next.tracks.truncate(1);
     next.levels.truncate(1);
     next.pans.truncate(1);
-    let doc = next.document_from("Segundo", Some(&first)).unwrap();
+    let doc = next.document_from("Second", Some(&first)).unwrap();
     let path = fixture.0.join("session.loro");
     doc.save(&path).unwrap();
     let (loaded, _, _) = Snapshot::load(&path).unwrap();
@@ -245,7 +245,7 @@ fn subsequent_save_reconciles_existing_document_after_track_removal() {
             .unwrap()
             .name()
             .unwrap(),
-        "Segundo"
+        "Second"
     );
 }
 

@@ -16,8 +16,8 @@ impl DawApp {
     fn fx_menu_entries(&self, target: FxTarget) -> Vec<(String, &'static str, bool, bool)> {
         let Some(node) = target.node.and_then(|_| self.fx_node(target)) else {
             return vec![
-                ("Añadir efecto…".into(), "fx.add", false, false),
-                ("Añadir contenedor".into(), "fx.container", false, false),
+                ("Add effect…".into(), "fx.add", false, false),
+                ("Add container".into(), "fx.container", false, false),
             ];
         };
         let is_mode_container = matches!(
@@ -30,35 +30,35 @@ impl DawApp {
             elevate::musical::fx::FxKind::ParallelChain { .. }
         );
         let mut out = vec![
-            ("Añadir efecto…".into(), "fx.add", false, false),
-            ("Añadir contenedor".into(), "fx.container", false, false),
+            ("Add effect…".into(), "fx.add", false, false),
+            ("Add container".into(), "fx.container", false, false),
         ];
         if is_mode_container {
             out.push((
                 if is_parallel {
-                    "Modo contenedor: cambiar a Serie".into()
+                    "Container mode: switch to Serial".into()
                 } else {
-                    "Modo contenedor: cambiar a Paralelo".into()
+                    "Container mode: switch to Parallel".into()
                 },
                 "fx.mode.toggle",
                 false,
                 false,
             ));
         }
-        out.push(("Parámetros…".into(), "fx.parameters", false, true));
-        out.push(("Renombrar…".into(), "fx.rename", false, false));
-        out.push(("Duplicar".into(), "fx.duplicate", false, false));
+        out.push(("Parameters…".into(), "fx.parameters", false, true));
+        out.push(("Rename…".into(), "fx.rename", false, false));
+        out.push(("Duplicate".into(), "fx.duplicate", false, false));
         out.push((
             if node.enabled {
                 "Bypass".into()
             } else {
-                "Activar".into()
+                "Enable".into()
             },
             "fx.bypass",
             !node.enabled,
             false,
         ));
-        out.push(("Eliminar".into(), "fx.remove", false, true));
+        out.push(("Delete".into(), "fx.remove", false, true));
         out
     }
 

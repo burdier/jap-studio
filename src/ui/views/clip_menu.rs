@@ -1,4 +1,4 @@
-//! Presentación común a clips MIDI/audio y al menú de inserción del carril.
+//! Shared presentation for MIDI/audio clips and the lane insertion menu.
 use crate::ui::{
     DawApp,
     clip_menu::{ClipAction, MENU_HEIGHT, MENU_WIDTH, MenuPage},
@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 impl DawApp {
     pub(in crate::ui) fn render_clip_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let menu = self.clip_menu.as_ref().expect("menú visible");
+        let menu = self.clip_menu.as_ref().expect("visible menu");
         let ds = &self.ds;
         let close = Rc::new(cx.listener(|this, _, _, cx| {
             this.clip_menu = None;
@@ -21,14 +21,14 @@ impl DawApp {
         let title = match menu.page {
             MenuPage::Main => String::new(),
             MenuPage::Gain => format!(
-                "Ganancia · {:+.1} dB",
+                "Gain · {:+.1} dB",
                 menu.clip_kind
                     .and_then(|kind| self.active_clip_props(kind))
                     .unwrap_or_default()
                     .gain_db
             ),
-            MenuPage::Rename => "Renombrar clip".into(),
-            MenuPage::Route => "Salida MIDI · el clip no se mueve".into(),
+            MenuPage::Rename => "Rename clip".into(),
+            MenuPage::Route => "MIDI output · clip stays in place".into(),
         };
         let mut panel = menu_panel(ds, MENU_WIDTH)
             .id("arrangement-context-menu")
@@ -132,7 +132,7 @@ impl DawApp {
                     .py_1()
                     .text_size(px(10.0))
                     .text_color(rgb(ds.muted))
-                    .child("A · color de la pista"),
+                    .child("A · track color"),
             );
         }
         context_menu(menu.position, close, panel)

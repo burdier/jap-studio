@@ -1,4 +1,4 @@
-//! Estado de los overlays de configuración y ayuda de teclado.
+//! State for the settings and keyboard shortcuts overlays.
 use super::{
     DawApp,
     cursor_fx::CursorFxMode,
@@ -121,11 +121,11 @@ impl DawApp {
         set_active_language(language);
         match language.save() {
             Ok(()) => {
-                self.status_message = format!("Idioma / Language: {} · guardado", language.label());
+                self.status_message = format!("Language: {} · saved", language.label());
             }
             Err(error) => {
                 self.status_message =
-                    format!("Idioma: {} · solo esta sesión ({error})", language.label());
+                    format!("Language: {} · this session only ({error})", language.label());
             }
         }
     }
@@ -134,11 +134,11 @@ impl DawApp {
         self.settings.shortcut_preset = preset;
         match preset.save() {
             Ok(()) => {
-                self.status_message = format!("Atajos / Keymap: {} · guardado", preset.label());
+                self.status_message = format!("Shortcuts / Keymap: {} · saved", preset.label());
             }
             Err(error) => {
                 self.status_message =
-                    format!("Atajos: {} · solo esta sesión ({error})", preset.label());
+                    format!("Shortcuts: {} · this session only ({error})", preset.label());
             }
         }
     }
@@ -189,7 +189,7 @@ impl DawApp {
         self.ds.apply_theme(theme);
         self.timeline.set_scale(self.ds.timeline_pixels_per_beat);
         self.refresh_track_layout();
-        self.save_appearance(format!("Tema: {}", theme.label()));
+        self.save_appearance(format!("Theme: {}", theme.label()));
     }
 
     pub(super) fn cycle_theme(&mut self) {
@@ -207,7 +207,7 @@ impl DawApp {
 
     pub(in crate::ui) fn set_selection_contrast(&mut self, value: f32) {
         self.ds.selection_contrast = value.clamp(0.0, 0.4);
-        self.save_appearance(format!("Contraste de selección: {:.0}%", value * 100.0));
+        self.save_appearance(format!("Selection contrast: {:.0}%", value * 100.0));
     }
 
     pub(in crate::ui) fn set_font_size(&mut self, size: f32) {
@@ -215,7 +215,7 @@ impl DawApp {
         let clamped = clamped.clamp(10.0, 20.0);
         self.ds.font_size_xs = clamped;
         self.save_appearance(format!(
-            "Fuente: {:.1} px ({}%)",
+            "Font: {:.1} px ({}%)",
             clamped,
             self.ds.font_scale_percent()
         ));
@@ -229,12 +229,12 @@ impl DawApp {
         match profile::save_appearance(&self.ds) {
             Ok(()) => {
                 self.settings.appearance_save_error = None;
-                self.status_message = format!("{description} · guardado");
+                self.status_message = format!("{description} · saved");
             }
             Err(error) => {
-                let message = format!("No se pudo guardar la apariencia: {error}");
+                let message = format!("Could not save appearance: {error}");
                 self.settings.appearance_save_error = Some(message.clone());
-                self.status_message = format!("{description} · solo esta sesión. {message}");
+                self.status_message = format!("{description} · this session only. {message}");
             }
         }
     }
@@ -246,7 +246,7 @@ impl DawApp {
 
     pub(super) fn set_tcp_control_style(&mut self, style: TcpControlStyle) {
         self.ds.track_header.set_control_style(style);
-        self.status_message = format!("Controles TCP: {} ({})", style.label(), style.token());
+        self.status_message = format!("TCP Controls: {} ({})", style.label(), style.token());
     }
 
     pub(super) fn toggle_tcp_widget(&mut self, widget: TcpWidget) {
@@ -254,7 +254,7 @@ impl DawApp {
         let state = if self.ds.track_header.is_visible(widget) {
             "visible"
         } else {
-            "oculto"
+            "hidden"
         };
         self.status_message = format!("TCP {}: {state}", widget.label());
     }
@@ -271,7 +271,7 @@ impl DawApp {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(format!("Añadir carpeta para {}", group.label()).into()),
+            prompt: Some(format!("Add folder for {}", group.label()).into()),
         });
         self.settings.paths_picker = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -283,7 +283,7 @@ impl DawApp {
                     if this.settings.paths.add_path(group, dir) {
                         this.persist_config_paths(group);
                     } else {
-                        this.status_message = "Esa carpeta ya está configurada".into();
+                        this.status_message = "That folder is already configured".into();
                     }
                 }
                 cx.notify();
@@ -321,11 +321,11 @@ impl DawApp {
                         elevate::devices::vital_import::discover_vital_presets();
                     self.synth_ui.vital_library_loaded = true;
                 }
-                self.status_message = format!("Rutas · {} guardado", group.label());
+                self.status_message = format!("Paths · {} saved", group.label());
             }
             Err(err) => {
                 self.settings.paths_save_error = Some(err.clone());
-                self.status_message = format!("No se pudo guardar paths.profile: {err}");
+                self.status_message = format!("Could not save paths.profile: {err}");
             }
         }
     }

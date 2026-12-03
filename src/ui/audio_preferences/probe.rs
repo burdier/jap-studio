@@ -1,4 +1,4 @@
-//! Las pruebas usan el borrador, sin guardar ni alterar archivos de audio.
+//! Tests use the draft configuration without saving or altering audio files.
 use crate::{audio::device_probe::DeviceProbe, ui::DawApp};
 use gpui::{AppContext, Context};
 impl DawApp {
@@ -30,7 +30,7 @@ impl DawApp {
                 this.settings.audio.task = None;
                 if this.settings.is_visible() && this.settings.category == super::super::settings::SettingsCategory::Audio {
                     match result {
-                        Ok(probe) => { this.settings.audio.probe = Some(probe); this.audio_message(true, if input { "Entrada activa · solo medidor; no graba ni envía audio a la salida" } else { "Tono 440 Hz · −24 dBFS · 2 segundos" }.into()); }
+                        Ok(probe) => { this.settings.audio.probe = Some(probe); this.audio_message(true, if input { "Input active · meter only; does not record or route audio to output" } else { "440 Hz tone · −24 dBFS · 2 seconds" }.into()); }
                         Err(error) => this.audio_message(false, error),
                     }
                 }
@@ -55,10 +55,10 @@ impl DawApp {
         {
             let probe = self.settings.audio.probe.take().unwrap();
             let message = if probe.failed() {
-                "La interfaz dejó de responder; vuelve a consultar dispositivos".to_string()
+                "The interface stopped responding; refresh devices".to_string()
             } else {
                 format!(
-                    "Prueba terminada · buffer observado: {} frames · {:.2} ms por bloque",
+                    "Test complete · observed buffer: {} frames · {:.2} ms per block",
                     probe.frames(),
                     1000. * f64::from(probe.frames()) / f64::from(probe.rate)
                 )

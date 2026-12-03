@@ -1,4 +1,4 @@
-//! Controles declarados por el componente seleccionado (Hay Filter / EQ y scripts Lua).
+//! Controls declared by the selected component (Hay Filter / EQ and Lua scripts).
 mod response;
 use crate::ui::{
     DawApp, DesignSystem,
@@ -96,7 +96,7 @@ impl DawApp {
                                     .py(px(2.))
                                     .text_xs()
                                     .text_color(rgb(ds.cyan))
-                                    .child("Abrir GUI")
+                                    .child("Open GUI")
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _, _, cx| {
@@ -114,7 +114,7 @@ impl DawApp {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(ds.muted))
-                                    .child("VST3 · Bus Aux #2"),
+                                    .child("VST3 · Aux Bus #2"),
                             ),
                     ),
             )
@@ -211,7 +211,7 @@ impl DawApp {
                             div()
                                 .text_xs()
                                 .text_color(rgb(active_amber))
-                                .child("ACTIVO"),
+                                .child("ACTIVE"),
                         )
                     }),
             )
@@ -237,7 +237,7 @@ impl DawApp {
             unreachable!()
         };
         let location = if target.track == elevate::musical::track::MASTER_TRACK_ID {
-            Some("Bus Master".to_string())
+            Some("Master Bus".to_string())
         } else {
             self.tracks.get(self.cursor_row).map(|track| {
                 let bands = track.chain.bands();
@@ -249,11 +249,11 @@ impl DawApp {
                 });
                 match band {
                     Some(i) => format!(
-                        "Pista {} · {}",
+                        "Track {} · {}",
                         track.name,
                         super::tejer::band_name(i, bands.len())
                     ),
-                    None => format!("Pista {}", track.name),
+                    None => format!("Track {}", track.name),
                 }
             })
         };
@@ -282,14 +282,14 @@ impl DawApp {
 
         for control in &desc.controls {
             let parameter = control.id;
-            // En Echo y Reverb, ocultar divisiones en modo Time y sliders ms/s en modo Sync.
+            // In Echo and Reverb, hide divisions in Time mode and ms/s sliders in Sync mode.
             if (is_echo || is_reverb) && !tempo_sync && (parameter == 10 || parameter == 11) {
                 continue;
             }
             if (is_echo || is_reverb) && tempo_sync && (parameter == 1 || parameter == 2) {
                 continue;
             }
-            // En Hay Mod, mostrar Rate Hz en modo Hz y divisiones en modo Sync.
+            // In Hay Mod, show Rate Hz in Hz mode and divisions in Sync mode.
             if is_modulation && !mod_sync && parameter == 3 {
                 continue;
             }
@@ -654,7 +654,7 @@ impl DawApp {
             ));
         }
 
-        // Curva interactiva protagonista arriba (con espectro Pre/Post en vivo)
+        // Featured interactive curve at the top (with live Pre/Post spectrum)
         if let Some(resp_node) = desc.response_node {
             let rate = effect.sample_rate() as f64;
             let on_edit: response::ParameterEditFn = Rc::new(cx.listener(
@@ -678,9 +678,9 @@ impl DawApp {
                 ))
                 .child(crate::ui::components::curve_overlay::spectrum_legend(
                     ds,
-                    "Entrada",
-                    "Salida".into(),
-                    "Curva",
+                    "Input",
+                    "Output".into(),
+                    "Curve",
                 ));
         }
 
@@ -692,7 +692,7 @@ impl DawApp {
     }
 }
 
-/// Medidor de Gain Reduction (GR) estilo Ableton: barra ámbar que desciende de derecha a izquierda.
+/// Ableton-style Gain Reduction (GR) meter: amber bar descending from right to left.
 fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
     let gr_mag = gr_db.abs().clamp(0.0, 30.0);
     let frac = (gr_mag / 24.0).clamp(0.0, 1.0);
@@ -713,7 +713,7 @@ fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
                 .items_center()
                 .justify_between()
                 .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child("GR (Reducción)"))
+                .child(div().text_color(rgb(ds.muted)).child("GR (Reduction)"))
                 .child(
                     div()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -736,7 +736,7 @@ fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
         )
 }
 
-/// Curva de transferencia interactiva (Entrada vs Salida dB) estilo Ableton Live Compressor.
+/// Interactive transfer curve (Input vs Output dB) inspired by Ableton Live Compressor.
 fn render_compressor_curve(
     ds: &DesignSystem,
     track: TrackId,
@@ -796,7 +796,7 @@ fn render_compressor_curve(
             crosshair: true,
             color: ds.cyan,
         }],
-        header: "TRANSFERENCIA".into(),
+        header: "TRANSFER".into(),
         readout: format!("{threshold_db:.1} dB · {ratio:.1}:1 · Knee {knee_db:.1} dB").into(),
         x_labels: vec![
             "-60".into(),
@@ -814,7 +814,7 @@ fn render_compressor_curve(
             match *gesture {
                 CurveGesture::Move { x, y } => {
                     let next_thresh = (-60.0 + x.clamp(0.0, 1.0) * 60.0).clamp(-60.0, 0.0);
-                    // Arrastrar verticalmente hacia abajo respecto a la diagonal sube el ratio.
+                    // Dragging vertically downward relative to the diagonal increases the ratio.
                     let pull = (x - y).clamp(0.0, 1.0);
                     let next_ratio = (1.0 + pull * 19.0).clamp(1.0, 20.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_thresh));
@@ -843,7 +843,7 @@ fn render_compressor_curve(
     )
 }
 
-/// Visualizador interactivo de ecos L/R y decaimiento por Feedback estilo Ableton Echo.
+/// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.
 #[allow(clippy::too_many_arguments)]
 fn render_echo_visualizer(
     ds: &DesignSystem,
@@ -1011,7 +1011,7 @@ fn render_echo_visualizer(
     )
 }
 
-/// Visualizador interactivo de envolvente Pre-Delay + Decay / Freeze estilo Ableton Reverb.
+/// Interactive Pre-Delay + Decay / Freeze envelope visualizer inspired by Ableton Reverb.
 #[allow(clippy::too_many_arguments)]
 fn render_reverb_visualizer(
     ds: &DesignSystem,
@@ -1068,7 +1068,7 @@ fn render_reverb_visualizer(
     } else if sync {
         format!("REVERB · SYNC {bpm:.0}")
     } else {
-        "REVERB · ESPACIO".to_owned()
+        "REVERB · SPACE".to_owned()
     };
     let readout = if sync {
         format!(
@@ -1148,7 +1148,7 @@ fn render_reverb_visualizer(
     )
 }
 
-/// Medidor bipolar de moldeado dinámico (+dB cian hacia la derecha, -dB ámbar hacia la izquierda).
+/// Bipolar dynamic shaping meter (+dB cyan to the right, -dB amber to the left).
 fn render_bipolar_db_meter(ds: &DesignSystem, title: &'static str, delta_db: f32) -> Div {
     let clamped = if delta_db.is_finite() {
         delta_db.clamp(-18.0, 18.0)
@@ -1217,7 +1217,7 @@ fn render_bipolar_db_meter(ds: &DesignSystem, title: &'static str, delta_db: f32
         )
 }
 
-/// Gráfico interactivo de envolvente transiente: arrastra izquierda (Attack) o derecha (Sustain).
+/// Interactive transient envelope plot: drag left (Attack) or right (Sustain).
 fn render_transient_curve(
     ds: &DesignSystem,
     track: TrackId,
@@ -1230,7 +1230,7 @@ fn render_transient_curve(
     let atk = (attack_pct / 100.0).clamp(-1.0, 1.0);
     let sus = (sustain_pct / 100.0).clamp(-1.0, 1.0);
     let spd = (speed_pct / 100.0).clamp(0.0, 1.0);
-    // Ancho visual de la ventana de ataque según Speed.
+    // Visual width of the attack window based on Speed.
     let atk_width = 0.08 + 0.14 * spd;
 
     let mut dry_pts = Vec::with_capacity(65);
@@ -1295,7 +1295,7 @@ fn render_transient_curve(
                 color: ds.cyan,
             },
         ],
-        header: "Izq: Attack · Der: Sustain · Rueda: Speed · Doble clic: reset".into(),
+        header: "Left: Attack · Right: Sustain · Wheel: Speed · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "0".into(),
@@ -1344,7 +1344,7 @@ fn render_transient_curve(
     )
 }
 
-/// Medidor de actividad armónica / saturación en dB para Hay Saturator.
+/// Harmonic activity / saturation meter in dB for Hay Saturator.
 fn render_drive_meter(ds: &DesignSystem, sat_db: f32) -> Div {
     let mag = sat_db.abs().clamp(0.0, 24.0);
     let frac = (mag / 18.0).clamp(0.0, 1.0);
@@ -1365,7 +1365,7 @@ fn render_drive_meter(ds: &DesignSystem, sat_db: f32) -> Div {
                 .items_center()
                 .justify_between()
                 .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child("Saturación"))
+                .child(div().text_color(rgb(ds.muted)).child("Saturation"))
                 .child(
                     div()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -1386,7 +1386,7 @@ fn render_drive_meter(ds: &DesignSystem, sat_db: f32) -> Div {
         )
 }
 
-/// Curva de transferencia en vivo para Hay Saturator (Soft Sine, Tape, Hard Clip, Wavefold, Bitcrush).
+/// Live transfer curve for Hay Saturator (Soft Sine, Tape, Hard Clip, Wavefold, Bitcrush).
 #[allow(clippy::too_many_arguments)]
 fn render_saturator_curve(
     ds: &DesignSystem,
@@ -1455,7 +1455,7 @@ fn render_saturator_curve(
             crosshair: true,
             color,
         }],
-        header: "Arrastra X: Drive · Y: Tone · Rueda: Bias · Doble clic: reset".into(),
+        header: "Drag X: Drive · Y: Tone · Wheel: Bias · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "-1".into(),
@@ -1502,7 +1502,7 @@ fn render_saturator_curve(
     )
 }
 
-/// Visualizador interactivo de 3 bandas LR4 para Hay OTT (Low <120Hz · Mid · High >2.5kHz).
+/// Interactive 3-band LR4 visualizer for Hay OTT (Low <120Hz · Mid · High >2.5kHz).
 #[allow(clippy::too_many_arguments)]
 fn render_ott_curve(
     ds: &DesignSystem,
@@ -1524,7 +1524,7 @@ fn render_ott_curve(
     let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
     let squeeze = depth * ((upward_pct + downward_pct) * 0.005).clamp(0.0, 1.0);
 
-    // Curva suave de balance de las 3 bandas + banda de compresión upward/downward.
+    // Smooth balance curve of the 3 bands + upward/downward compression band.
     let mut main_pts = Vec::with_capacity(65);
     let mut up_pts = Vec::with_capacity(65);
     for i in 0..=64 {
@@ -1533,7 +1533,7 @@ fn render_ott_curve(
         let w_hi = 1.0 / (1.0 + ((x_hi - nx) / 0.045).exp());
         let w_mid = (1.0 - w_lo - w_hi).clamp(0.0, 1.0);
         let gain_db = (low_db * w_lo + mid_db * w_mid + high_db * w_hi) * depth;
-        // Mostrar la presencia característica de OTT en agudos y cuerpo según Upward/Downward.
+        // Show OTT's characteristic high-end presence and body lift based on Upward/Downward.
         let ott_lift = (w_hi * 2.8 + w_mid * 1.4 + w_lo * 1.2) * squeeze;
         main_pts.push((nx, db_to_y(gain_db)));
         up_pts.push((nx, db_to_y(gain_db + ott_lift)));
@@ -1584,7 +1584,7 @@ fn render_ott_curve(
                 color: ds.cyan,
             },
         ],
-        header: "Arrastra L / M / H dB · Rueda: Depth · Doble clic: reset".into(),
+        header: "Drag L / M / H dB · Wheel: Depth · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "20".into(),
@@ -1636,7 +1636,7 @@ fn render_ott_curve(
     )
 }
 
-/// Perfil visual de anchura estéreo vs frecuencia para Hay Utility Pro (Width + Bass Mono LR4).
+/// Visual stereo width vs frequency profile for Hay Utility Pro (Width + Bass Mono LR4).
 #[allow(clippy::too_many_arguments)]
 fn render_utility_pro_curve(
     ds: &DesignSystem,
@@ -1657,7 +1657,7 @@ fn render_utility_pro_curve(
             let nx = i as f32 / 64.0;
             let hz = 20.0 * (1000.0_f32).powf(nx);
             let side_mag = if bass_mono {
-                // Magnitud de un filtro pasa-altos Linkwitz-Riley 4º orden: r^2 / (1 + r^2)
+                // Magnitude of a 4th-order Linkwitz-Riley high-pass filter: r^2 / (1 + r^2)
                 let r2 = (hz / bass_freq_hz.max(20.0)).powi(2);
                 let bw2 = r2 / (1.0 + r2);
                 bw2 * bw2
@@ -1699,7 +1699,7 @@ fn render_utility_pro_curve(
             crosshair: true,
             color,
         }],
-        header: "Arrastra X: Bass Freq · Y: Width · Rueda: Gain · Doble clic: reset".into(),
+        header: "Drag X: Bass Freq · Y: Width · Wheel: Gain · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "20".into(),
@@ -1718,7 +1718,7 @@ fn render_utility_pro_curve(
                 CurveGesture::Move { x, y } => {
                     let next_width = (y.clamp(0.0, 1.0) * 200.0).round().clamp(0.0, 200.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_width));
-                    // X ajusta Bass Freq dentro del rango 50..300 Hz.
+                    // X adjusts Bass Freq within the 50..300 Hz range.
                     let hz = (20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0)))
                         .round()
                         .clamp(50.0, 300.0);
@@ -1747,7 +1747,7 @@ fn render_utility_pro_curve(
     )
 }
 
-/// Curva interactiva de envolvente rítmica para Hay Shaper (Depth, Curva, Fase y Split solo graves).
+/// Interactive rhythmic envelope curve for Hay Shaper (Depth, Curve, Phase, and bass-only Split).
 #[allow(clippy::too_many_arguments)]
 fn render_shaper_curve(
     ds: &DesignSystem,
@@ -1783,7 +1783,7 @@ fn render_shaper_curve(
         "Full Band".into()
     };
     let readout = format!(
-        "{} · Depth {depth_pct:.0}% · Curva {curve_pct:+.0}% · {band_tag}",
+        "{} · Depth {depth_pct:.0}% · Curve {curve_pct:+.0}% · {band_tag}",
         rate_label(rate)
     );
 
@@ -1804,7 +1804,7 @@ fn render_shaper_curve(
             crosshair: true,
             color,
         }],
-        header: "Arrastra X: Curva · Y: Depth · Rueda: Fase · Doble clic: reset".into(),
+        header: "Drag X: Curve · Y: Depth · Wheel: Phase · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "0%".into(),
@@ -1855,7 +1855,7 @@ fn render_shaper_curve(
     )
 }
 
-/// Curva de retardo de grupo all-pass interactiva para Hay Disperser.
+/// Interactive all-pass group delay curve for Hay Disperser.
 #[allow(clippy::too_many_arguments)]
 fn render_disperser_curve(
     ds: &DesignSystem,
@@ -1908,7 +1908,7 @@ fn render_disperser_curve(
     }
 
     let readout = format!(
-        "{freq_hz:.0} Hz · {:.0} etapas · Pinch {pinch_pct:.0}%",
+        "{freq_hz:.0} Hz · {:.0} stages · Pinch {pinch_pct:.0}%",
         amount.round()
     );
     let model = CurveModel {
@@ -1922,7 +1922,7 @@ fn render_disperser_curve(
             crosshair: true,
             color: ds.cyan,
         }],
-        header: "Arrastra X: Frecuencia · Y: Pinch · Rueda: Etapas · Doble clic: reset".into(),
+        header: "Drag X: Frequency · Y: Pinch · Wheel: Stages · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "20".into(),
@@ -1969,7 +1969,7 @@ fn render_disperser_curve(
     )
 }
 
-/// Visualizador estéreo L/R de barrido para Hay Mod (Chorus / Flanger / Phaser).
+/// Stereo L/R sweep visualizer for Hay Mod (Chorus / Flanger / Phaser).
 #[allow(clippy::too_many_arguments)]
 fn render_modulation_curve(
     ds: &DesignSystem,
@@ -2051,11 +2051,11 @@ fn render_modulation_curve(
             crosshair: true,
             color: primary,
         }],
-        header: "Arrastra X: Rate · Y: Depth · Rueda: Feedback · Doble clic: reset".into(),
+        header: "Drag X: Rate · Y: Depth · Wheel: Feedback · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "L / R".into(),
-            "Fase".into(),
+            "Phase".into(),
             format!("{stereo_deg:.0}°").into(),
         ],
         height_px: 112.0,
@@ -2102,7 +2102,7 @@ fn render_modulation_curve(
     )
 }
 
-/// Curva espectral de banda de modulación interactiva para Hay Erosion.
+/// Interactive modulation band spectral curve for Hay Erosion.
 #[allow(clippy::too_many_arguments)]
 fn render_erosion_curve(
     ds: &DesignSystem,
@@ -2159,7 +2159,7 @@ fn render_erosion_curve(
             crosshair: true,
             color,
         }],
-        header: "Arrastra X: Frecuencia · Y: Amount · Rueda: Ancho Q · Doble clic: reset".into(),
+        header: "Drag X: Frequency · Y: Amount · Wheel: Width Q · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "200".into(),
@@ -2206,7 +2206,7 @@ fn render_erosion_curve(
     )
 }
 
-/// Curva analítica exacta de 3 bandas LR4 + SVF para Hay Multiband Filter.
+/// Exact analytical 3-band LR4 + SVF response curve for Hay Multiband Filter.
 #[allow(clippy::too_many_arguments)]
 fn render_multiband_filter_curve(
     ds: &DesignSystem,
@@ -2266,7 +2266,7 @@ fn render_multiband_filter_curve(
         1 => "SOLO LOW",
         2 => "SOLO MID",
         3 => "SOLO HIGH",
-        _ => "3 Bandas LR4",
+        _ => "3-Band LR4",
     };
     let readout = format!(
         "{solo_tag} · Xover {} / {} Hz · Mix {mix:.0}%",
@@ -2305,7 +2305,7 @@ fn render_multiband_filter_curve(
             },
         ],
         anchors,
-        header: "Arrastra nodo: Cutoff (X) + Gain (Y) · Rueda: Res Q · Doble clic: reset".into(),
+        header: "Drag node: Cutoff (X) + Gain (Y) · Wheel: Res Q · Double-click: reset".into(),
         readout: readout.into(),
         x_labels: vec![
             "20".into(),

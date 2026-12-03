@@ -41,7 +41,7 @@ fn every_executable_catalog_action_is_bindable_without_duplicate_entries() {
     }
     assert!(actions.contains(&A::Record));
     assert!(actions.contains(&A::Catalog("action.clip.materialize")));
-    let export = A::available(S::Transport, "exportar");
+    let export = A::available(S::Transport, "export");
     assert_eq!(actions.first(), Some(&A::Catalog("action.export")));
     assert!(export.contains(&A::Catalog("action.export")));
     assert!(export.contains(&A::Catalog("action.export.settings")));
@@ -53,10 +53,10 @@ fn every_executable_catalog_action_is_bindable_without_duplicate_entries() {
 
 #[test]
 fn action_search_is_independent_of_icons_and_finds_catalog_keywords_and_accents() {
-    assert!(A::available(S::Transport, "unir").contains(&A::Catalog("action.clip.materialize")));
-    assert!(A::available(S::Transport, "grabacion").contains(&A::Record));
-    assert!(A::available(S::PianoRoll, "altura").contains(&A::RollTaller));
-    assert!(A::available(S::Transport, "no-existe-esta-accion").is_empty());
+    assert!(A::available(S::Transport, "merge").contains(&A::Catalog("action.clip.materialize")));
+    assert!(A::available(S::Transport, "recording").contains(&A::Record));
+    assert!(A::available(S::PianoRoll, "height").contains(&A::RollTaller));
+    assert!(A::available(S::Transport, "nonexistent-action").is_empty());
 }
 
 #[test]

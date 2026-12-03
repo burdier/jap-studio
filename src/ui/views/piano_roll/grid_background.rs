@@ -1,4 +1,4 @@
-//! Teclado, rejilla y regla del piano roll.
+//! Piano roll keyboard, grid, and ruler.
 use crate::ui::{
     DesignSystem,
     components::bar_grid,
@@ -252,6 +252,6 @@ pub(in crate::ui::views) fn label(
         window,
         cx,
     ) {
-        eprintln!("No se pudo dibujar una etiqueta del piano roll: {error}");
+        eprintln!("Could not draw a piano roll label: {error}");
     }
 }

@@ -1,4 +1,4 @@
-//! Bloques y perillas del piano; MIDI Learn conserva los índices originales de SPECS.
+//! Piano parameter groups and knobs; MIDI Learn preserves original SPECS indices.
 use crate::instruments::piano_params::{ParamId, SPECS, spec_of};
 use crate::ui::{
     DawApp,
@@ -27,20 +27,20 @@ impl DawApp {
         use ParamId::*;
         let groups: [(&str, &[ParamId]); 4] = [
             (
-                "AFINACIÓN / VOCES",
+                "TUNING / VOICES",
                 &[
                     CoarseTune, FineTune, Polyphony, PitchBend, BendRange, Sustain,
                 ],
             ),
             (
-                "FILTRO ESTÉREO",
+                "STEREO FILTER",
                 &[FilterEnabled, FilterMode, Cutoff, Resonance],
             ),
             (
-                "EFECTOS / MODULACIÓN",
+                "EFFECTS / MODULATION",
                 &[Effects, ReverbSend, ChorusSend, Modulation],
             ),
-            ("SALIDA", &[MasterVolume, Volume, Expression, Pan]),
+            ("OUTPUT", &[MasterVolume, Volume, Expression, Pan]),
         ];
         div()
             .flex_shrink_0()
@@ -64,7 +64,7 @@ impl DawApp {
                                 .collect::<Vec<_>>(),
                         ),
                     )
-                    .when(title == "FILTRO ESTÉREO", |group| {
+                    .when(title == "STEREO FILTER", |group| {
                         let analyzer = self.piano_ui.spectrum.as_ref();
                         let mut data = crate::ui::spectrum::data(
                             analyzer,
@@ -100,7 +100,7 @@ impl DawApp {
         let index = SPECS
             .iter()
             .position(|spec| spec.id == id)
-            .expect("parámetro registrado");
+            .expect("registered parameter");
         self.arm_midi_learn(elevate::musical::midi_map::MidiBindTarget::InstrumentParam(
             index as u8,
         ));

@@ -1,4 +1,4 @@
-//! Importación común a drop, explorador y comandos; lectura/decodificación fuera de la UI.
+//! Shared import path for drag-and-drop, explorer, and commands; decoding happens off the UI thread.
 use super::DawApp;
 use crate::audio::{AudioClip, AudioFile};
 use elevate::{
@@ -18,7 +18,7 @@ enum ImportedFile {
 }
 
 impl DawApp {
-    /// La cabecera usa el marcador de edición. En la rejilla manda el punto de caída.
+    /// Header drops use the edit cursor; grid drops use the drop position.
     pub(super) fn drop_arrangement_files(
         &mut self,
         paths: &[PathBuf],
@@ -43,7 +43,7 @@ impl DawApp {
                 .any(|path| EntryKind::for_file(path) != EntryKind::Audio)
             {
                 self.status_message =
-                    "Para importar en varias pistas, suelta solo archivos de audio".into();
+                    "To import onto multiple tracks, drop audio files only".into();
             } else if let Some(beat) = header.map(|_| self.timeline.edit_beat()).or_else(|| {
                 self.timeline.beat_at_position(
                     window.mouse_position(),
@@ -68,7 +68,7 @@ impl DawApp {
         }
         let [path] = paths else { return };
         if !EntryKind::for_file(path).importable() {
-            self.status_message = "Elige un archivo de audio o MIDI compatible".into();
+            self.status_message = "Choose a supported audio or MIDI file".into();
             cx.notify();
             return;
         }
@@ -111,15 +111,15 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.import_task.is_some() {
-            self.status_message = "Hay una importación en curso; espera a que termine".into();
+            self.status_message = "An import is already in progress; wait for it to finish".into();
             return;
         }
         if self.tracks.len() + paths.len() > 256 {
-            self.status_message = "Arrangement admite hasta 256 pistas".into();
+            self.status_message = "Arrangement supports up to 256 tracks".into();
             return;
         }
         let paths = paths.to_vec();
-        self.status_message = format!("Importando {} audios…", paths.len());
+        self.status_message = format!("Importing {} audio files…", paths.len());
         let decode = cx.background_spawn(async move {
             paths
                 .iter()
@@ -134,9 +134,9 @@ impl DawApp {
                 this.import_task = None;
                 this.status_message =
                     match files.and_then(|files| this.install_audio_stack(files, anchor, beat)) {
-                        Ok(1) => "Audio importado en una pista nueva".into(),
-                        Ok(count) => format!("{count} audios importados · una pista por archivo"),
-                        Err(error) => format!("No se pudo importar: {error}"),
+                        Ok(1) => "Audio imported onto a new track".into(),
+                        Ok(count) => format!("{count} audio files imported · one track per file"),
+                        Err(error) => format!("Could not import: {error}"),
                     };
                 cx.notify();
             });
@@ -152,14 +152,14 @@ impl DawApp {
         let count = files.len();
         let existing = self.tracks.len();
         if existing + count > 256 {
-            return Err("Arrangement admite hasta 256 pistas".into());
+            return Err("Arrangement supports up to 256 tracks".into());
         }
         let insert_at = if let Some(id) = anchor {
             let index = self
                 .tracks
                 .iter()
                 .position(|track| track.id == id)
-                .ok_or("La pista de destino fue eliminada")?;
+                .ok_or("Target track was deleted")?;
             let group = self.tracks[index]
                 .parent
                 .filter(|parent| {
@@ -214,11 +214,11 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if !self.track_accepts_clips(track) {
-            self.status_message = "Selecciona una pista de audio/MIDI para importar".into();
+            self.status_message = "Select an audio/MIDI track to import into".into();
             return;
         }
         if self.import_task.is_some() {
-            self.status_message = "Hay una importación en curso; espera a que termine".into();
+            self.status_message = "An import is already in progress; wait for it to finish".into();
             return;
         }
         let target_id = self.tracks[track].id;
@@ -226,7 +226,7 @@ impl DawApp {
             .instrument
             .unwrap_or(self.instrument.id());
         let meter = self.timeline.meter;
-        self.status_message = format!("Importando {}…", path.display());
+        self.status_message = format!("Importing {}…", path.display());
         let decode = cx.background_spawn(async move {
             if EntryKind::for_file(&path) == EntryKind::Midi {
                 let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
@@ -248,7 +248,7 @@ impl DawApp {
                 this.import_task = None;
                 let Some(track) = this.tracks.iter().position(|track| track.id == target_id) else {
                     this.status_message =
-                        "Importación descartada: la pista de destino fue eliminada".into();
+                        "Import discarded: target track was deleted".into();
                     cx.notify();
                     return;
                 };
@@ -258,7 +258,7 @@ impl DawApp {
                             ImportedFile::Midi(mut clip) => {
                                 clip.track = track;
                                 this.status_message = format!(
-                                    "MIDI en {} · {} notas · {:.1} negras",
+                                    "MIDI on {} · {} notes · {:.1} beats",
                                     this.tracks[track].name,
                                     clip.notes().len(),
                                     clip.duration_beats()
@@ -292,7 +292,7 @@ impl DawApp {
                         this.sync_midi_focus();
                         this.publish_clip_edit();
                     }
-                    Err(error) => this.status_message = format!("No se pudo importar: {error}"),
+                    Err(error) => this.status_message = format!("Could not import: {error}"),
                 }
                 cx.notify();
             });

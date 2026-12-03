@@ -1,4 +1,4 @@
-//! Marco arquitectónico de módulo y controles de ventana unificados (Separar, Maximizar, Cerrar).
+//! Architectural module frame and unified window controls (Detach, Maximize, Close).
 use crate::ui::{
     DesignSystem,
     components::button::{led_dot, panel_shadow},
@@ -9,7 +9,7 @@ use gpui::{
     prelude::*, px, rgb, rgba,
 };
 
-/// Contenedor exterior uniforme para todos los módulos acoplados del DAW.
+/// Uniform outer container for all docked DAW modules.
 pub(in crate::ui) fn module_container(ds: &DesignSystem, focused: bool) -> Div {
     let border = if focused {
         blend_color(ds.module_border(), ds.accent, 65)
@@ -25,7 +25,7 @@ pub(in crate::ui) fn module_container(ds: &DesignSystem, focused: bool) -> Div {
         .shadow(panel_shadow(ds))
 }
 
-/// Cabecera de módulo tipo ventana con título, LED de foco y hueco izquierdo/derecho.
+/// Window-style module header with title, focus LED, and left/right slots.
 pub(in crate::ui) fn module_titlebar(
     ds: &DesignSystem,
     title: impl Into<SharedString>,
@@ -84,7 +84,7 @@ pub(in crate::ui) fn module_titlebar(
         )
 }
 
-/// Botón estándar de barra de título (Separar, Maximizar, Cerrar).
+/// Standard title bar button (Detach, Maximize, Close).
 pub(in crate::ui) fn window_caption_button(
     ds: &DesignSystem,
     id: impl Into<ElementId>,
@@ -123,7 +123,7 @@ pub(in crate::ui) fn window_caption_button(
         .child(glyph)
 }
 
-/// Agrupa controles de ventana en la esquina superior derecha sin dejar espacios vacíos.
+/// Groups window controls in the top-right corner without leaving empty gaps.
 pub(in crate::ui) fn window_controls_group(
     detach: Option<AnyElement>,
     maximize: Option<AnyElement>,

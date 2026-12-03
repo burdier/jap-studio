@@ -1,4 +1,4 @@
-//! Carga la regla Lua al abrir la sesión, lejos del callback de audio.
+//! Loads the Lua rule when opening the session, off the audio callback.
 use elevate::musical::track::TrackId;
 use elevate::musical::weave::WeaveRule;
 use std::io::Read;
@@ -25,10 +25,10 @@ pub(super) fn load_from_env() -> Result<Option<WeaveRule>, String> {
         return Ok(None);
     };
     let file = std::fs::File::open(&path)
-        .map_err(|error| format!("Tejer ({}): {error}", path.display()))?;
+        .map_err(|error| format!("Weave ({}): {error}", path.display()))?;
     let mut source = String::new();
     file.take(16 * 1024 + 1)
         .read_to_string(&mut source)
-        .map_err(|error| format!("Tejer ({}): {error}", path.display()))?;
+        .map_err(|error| format!("Weave ({}): {error}", path.display()))?;
     elevate::scripting::weave::compile(&source).map(Some)
 }

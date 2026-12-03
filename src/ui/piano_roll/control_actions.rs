@@ -1,4 +1,4 @@
-//! Edición de puntos MIDI compartida por canvas y comandos.
+//! MIDI control point editing shared by canvas and commands.
 use super::RollTool;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -18,12 +18,12 @@ impl DawApp {
             .timeline
             .midi_clip
             .as_ref()
-            .ok_or("Selecciona un clip MIDI")?;
+            .ok_or("Select a MIDI clip")?;
         if clip.props.locked {
-            return Err("Clip bloqueado".into());
+            return Err("Clip locked".into());
         }
         if !lane.valid(value) || at.0 < 0 || at >= clip.pattern.length() {
-            return Err("Valor o posición de control fuera de rango".into());
+            return Err("Control value or position out of range".into());
         }
         if let Some(point) = clip
             .pattern
@@ -39,12 +39,12 @@ impl DawApp {
             .timeline
             .midi_clip
             .as_mut()
-            .ok_or("Selecciona un clip MIDI")?;
+            .ok_or("Select a MIDI clip")?;
         self.piano_roll.selected_control =
             Some(clip.edit_pattern(|pattern| pattern.set_control(lane, at, value))?);
         self.publish_clip_edit();
         if !self.piano_roll.control_drag {
-            self.commit_history_now("Editar control MIDI");
+            self.commit_history_now("Edit MIDI control");
         }
         self.piano_roll.hint = format!(
             "{}: {value} · {}",
@@ -63,7 +63,7 @@ impl DawApp {
         };
         let grid = self.piano_roll.grid.get();
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return true;
         }
         if self.piano_roll.tool == RollTool::Erase {
@@ -114,9 +114,9 @@ impl DawApp {
                 clip.edit_pattern(|pattern| pattern.remove_control(id));
             }
             self.publish_clip_edit();
-            self.commit_history_now("Eliminar control MIDI");
+            self.commit_history_now("Delete MIDI control");
             self.piano_roll.selected_control = None;
-            self.piano_roll.hint = "Punto MIDI eliminado".into();
+            self.piano_roll.hint = "MIDI point deleted".into();
         }
     }
 
@@ -133,7 +133,7 @@ impl DawApp {
                     self.remove_roll_control(id);
                 }
             } else {
-                self.status_message = "midi.control.remove no acepta argumentos".into();
+                self.status_message = "midi.control.remove does not take arguments".into();
             }
             return true;
         }
@@ -141,10 +141,10 @@ impl DawApp {
             return false;
         }
         let result = (|| -> Result<(), String> {
-            let spec = elevate::actions::find(name).ok_or("Acción no registrada")?;
+            let spec = elevate::actions::find(name).ok_or("Unregistered action")?;
             if parts.len() != spec.parameters.len() + 1 {
                 return Err(format!(
-                    "Uso: {name} {}",
+                    "Usage: {name} {}",
                     spec.parameters
                         .iter()
                         .map(|p| p.key)
@@ -158,7 +158,7 @@ impl DawApp {
                 .zip(&parts[1..])
                 .map(|(p, value)| match p.parse(value)? {
                     elevate::actions::ParameterValue::Number(value) => Ok(value),
-                    _ => Err("Se esperaba un número".into()),
+                    _ => Err("Expected a number".into()),
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             let (lane, value, beat) = match name {

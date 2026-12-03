@@ -1,4 +1,4 @@
-//! El rango y el zoom pertenecen a la ventana. Solo el procesamiento confirmado entra en Loro.
+//! Range and zoom belong to the window. Only confirmed processing enters Loro.
 use super::{DawApp, timeline::DragKind};
 use crate::audio::{
     AudioClip,
@@ -143,13 +143,13 @@ impl DawApp {
         Some(a + ((b - a) as f64 * f64::from(frac)).round() as usize)
     }
 
-    /// Divide el clip de audio en el Arrangement en el frame exacto pulsado con Tijeras.
+    /// Splits the audio clip in Arrangement at the exact frame clicked with Scissors.
     pub(in crate::ui) fn split_sample_at_frame(&mut self, frame: usize) {
         let Some(c) = self.shown_sample() else {
             return;
         };
         if c.props.locked {
-            self.status_message = "Clip bloqueado".into();
+            self.status_message = "Clip locked".into();
             return;
         }
         let rate = f64::from(c.file.sample_rate).max(1.0);
@@ -157,7 +157,7 @@ impl DawApp {
         let sec_in_file = frame as f64 / rate;
         let offset_sec = sec_in_file - c.trim_start;
         if offset_sec <= 0.005 || offset_sec >= c.length_seconds() - 0.005 {
-            self.status_message = "Coloca las tijeras dentro del cuerpo de la onda".into();
+            self.status_message = "Place the scissors inside the waveform body".into();
             return;
         }
         let beat = c.start_beat + offset_sec * bps;
@@ -167,10 +167,10 @@ impl DawApp {
         self.split_arrangement_clip(DragKind::Audio, beat);
     }
 
-    /// Recorta (Crop/Trim) el clip de audio en el Arrangement a la selección actual `[a, b]`.
+    /// Crops/trims the audio clip in Arrangement to the current selection `[a, b]`.
     pub(in crate::ui) fn crop_sample_to_selection(&mut self) {
         let Some((a, b)) = self.timeline.sample_editor.selection else {
-            self.status_message = "Selecciona un rango sobre la onda para recortar".into();
+            self.status_message = "Select a range on the waveform to crop".into();
             return;
         };
         let sample_id = self.timeline.sample_editor.id;
@@ -184,7 +184,7 @@ impl DawApp {
             return;
         };
         if c.props.locked {
-            self.status_message = "Clip bloqueado".into();
+            self.status_message = "Clip locked".into();
             return;
         }
         let rate = f64::from(c.file.sample_rate).max(1.0);
@@ -203,10 +203,10 @@ impl DawApp {
         e.anchor = None;
         e.silence();
         self.publish_clip_edit();
-        self.status_message = format!("Clip recortado a {:.0} ms", new_len_sec * 1000.0);
+        self.status_message = format!("Clip cropped to {:.0} ms", new_len_sec * 1000.0);
     }
 
-    /// Zoom in (`factor < 1.0`) o zoom out (`factor > 1.0`) centrado en `anchor_frame`.
+    /// Zoom in (`factor < 1.0`) or zoom out (`factor > 1.0`) centered on `anchor_frame`.
     pub(in crate::ui) fn zoom_sample_by(&mut self, factor: f64, anchor_frame: Option<usize>) {
         let Some(c) = self.shown_sample() else {
             return;
@@ -252,7 +252,7 @@ impl DawApp {
         let e = &mut self.timeline.sample_editor;
         e.chords = None;
         e.silence();
-        self.status_message = "Buscando cambios de acorde…".into();
+        self.status_message = "Searching for chord changes…".into();
         e.job = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
@@ -279,11 +279,11 @@ impl DawApp {
                             e.zoom = Some((a, b));
                             e.anchor = None;
                             this.status_message =
-                                "Arrastra las marcas para ajustar los cortes".into();
+                                "Drag the markers to adjust slice positions".into();
                         }
                         Ok(_) => {
                             this.status_message =
-                                "Demasiados cortes. Selecciona un rango más corto".into()
+                                "Too many slices. Select a shorter range".into()
                         }
                         Err(error) => this.status_message = error,
                     }
@@ -374,7 +374,7 @@ impl DawApp {
             self.publish_clip_edit();
         }
     }
-    /// Invierte instantáneamente (o deshace la inversión) del clip de audio enfocado en el Arrangement (`R`).
+    /// Instantly reverses (or un-reverses) the focused audio clip in Arrangement (`R`).
     pub(in crate::ui) fn reverse_focused_audio_clip(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(c) = self
             .timeline
@@ -384,7 +384,7 @@ impl DawApp {
             return false;
         };
         if c.props.locked || self.timeline.sample_editor.job.is_some() {
-            self.status_message = "Clip bloqueado o procesamiento en curso".into();
+            self.status_message = "Clip locked or processing in progress".into();
             return true;
         }
         let (first, end) = self.timeline.sample_editor.visible(c);
@@ -421,9 +421,9 @@ impl DawApp {
             cx,
         );
         self.status_message = if toggled_off {
-            "⇄ Clip restaurado a dirección normal".into()
+            "⇄ Clip restored to forward direction".into()
         } else {
-            "⇄ Reverse aplicado al clip de audio".into()
+            "⇄ Reverse applied to audio clip".into()
         };
         true
     }
@@ -431,7 +431,7 @@ impl DawApp {
     fn prepare_sample_edit(&mut self, edit: SampleEdit, semitones: i8, cx: &mut Context<Self>) {
         let Some(c) = self.shown_sample() else { return };
         if c.props.locked || self.timeline.sample_editor.job.is_some() {
-            self.status_message = "Clip bloqueado o procesamiento en curso".into();
+            self.status_message = "Clip locked or processing in progress".into();
             return;
         }
         if c.processing.edit == edit && c.props.pitch_semitones == semitones {
@@ -491,7 +491,7 @@ impl DawApp {
                     (_, Err(error)) => this.status_message = error,
                     _ => {
                         this.status_message =
-                            "El clip cambió durante la preparación; vuelve a aplicar la edición"
+                            "Clip changed during preparation; apply the edit again"
                                 .into()
                     }
                 }

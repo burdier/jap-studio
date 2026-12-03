@@ -1,4 +1,4 @@
-//! Marcas y etiquetas compartidas por Arrangement y piano roll; sin cambiar el snap.
+//! Marks and labels shared by the Arrangement and piano roll; without changing snap.
 use super::TimeGrid;
 use elevate::musical::{
     grid::NoteGrid,
@@ -18,8 +18,8 @@ pub(in crate::ui) struct MusicalMark {
     pub label: Option<String>,
 }
 
-/// Una sola secuencia de ticks enteros evita líneas duplicadas o desplazadas
-/// entre la regla y los carriles, incluso en compases de numerador impar.
+/// A single sequence of integer ticks avoids duplicate or shifted lines
+/// between the ruler and lanes, even in odd-numerator time signatures.
 pub(in crate::ui) fn marks(
     axis: TimeGrid,
     meter: Meter,
@@ -40,13 +40,13 @@ pub(in crate::ui) fn marks(
     while line_step <= beat && line_step % 2 == 0 && pixels(line_step / 2) >= 12.0 {
         line_step /= 2;
     }
-    // En piano roll no sugerir subdivisiones más finas que la rejilla elegida.
-    // Compases y pulsos siguen siendo referencias estructurales con cualquier snap.
+    // In the piano roll, do not suggest subdivisions finer than the selected grid.
+    // Bars and beats remain structural references under any snap setting.
     if let Some(resolution) = resolution {
         line_step = line_step.max(resolution.ticks().0.min(beat));
     }
 
-    // Reservar sitio según la posición visible, no solo para números de un dígito.
+    // Reserve space according to the visible position, not only for single-digit numbers.
     let last_bar = meter.bar_at(axis.beat_at(width)).to_string().len();
     let beat_digits = meter.numerator().to_string().len();
     let spacing = |characters: usize| characters as f64 * font_size * 0.65 + 12.0;
@@ -87,7 +87,7 @@ pub(in crate::ui) fn marks(
         .collect()
 }
 
-/// Etiqueta compás.pulso[.tick] de un beat cualquiera, con el formato de la regla.
+/// Bar.beat[.tick] label for any beat, matching the ruler format.
 pub(in crate::ui) fn beat_label(beat: f64, meter: Meter) -> String {
     position_label((beat.max(0.0) * PPQ as f64).round() as i64, meter)
 }

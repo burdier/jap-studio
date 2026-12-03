@@ -1,9 +1,9 @@
-//! Menú contextual anclado al puntero. El propietario decide sus opciones y acciones.
+//! Pointer-anchored context menu. The owner decides its options and actions.
 use super::modal::ModalClose;
 use crate::ui::DesignSystem;
 use gpui::{Div, IntoElement, MouseButton, Pixels, Point, SharedString, div, prelude::*, px, rgb};
 
-/// Superficie compartida por menús de inserción, clips y futuros contextos.
+/// Shared surface for insert menus, clip menus, and future contexts.
 pub(in crate::ui) fn menu_panel(ds: &DesignSystem, width: f32) -> Div {
     div()
         .w(px(width))
@@ -16,7 +16,7 @@ pub(in crate::ui) fn menu_panel(ds: &DesignSystem, width: f32) -> Div {
         .rounded(px(2.0))
 }
 
-/// Fila plana: el fondo solo aparece al navegar o pasar el puntero.
+/// Flat row: background appears only when navigating or hovering.
 pub(in crate::ui) fn menu_row(
     ds: &DesignSystem,
     label: impl Into<SharedString>,

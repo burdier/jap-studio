@@ -1,4 +1,4 @@
-//! Estado de navegación del Arrangement. El canvas está en paint.rs.
+//! Arrangement navigation state. The canvas lives in paint.rs.
 #![deny(clippy::type_complexity)]
 #![deny(clippy::fn_params_excessive_bools)]
 #![warn(clippy::too_many_lines)]
@@ -161,7 +161,7 @@ pub(crate) struct Timeline {
     hover_track: Option<usize>,
     hover_dragging: bool,
     hover_clip: Option<ClipHover>,
-    // Clips provisionales. Migrar al modelo de proyecto al introducir múltiples clips.
+    // Provisional clips. Migrate to the project model when introducing multiple clips.
     clip: Option<AudioClip>,
     other_audio_clips: Vec<AudioClip>,
     pub midi_clip: Option<MidiClip>,
@@ -315,7 +315,7 @@ impl Timeline {
     pub(crate) fn lanes_bounds(&self) -> Bounds<Pixels> {
         self.lanes_bounds.get()
     }
-    /// Destello del imán todavía en curso; el render pide frames mientras dure.
+    /// Snap flash still in progress; rendering requests frames while it lasts.
     pub(crate) fn snap_animating(&self) -> bool {
         self.snap_guide.animating()
     }

@@ -1,4 +1,4 @@
-//! Efecto visual con particula-rs + fastrand. Nunca participa del tiempo musical.
+//! Visual effect using particula-rs + fastrand. Never participates in musical timing.
 use super::DesignSystem;
 use particula_rs::{NullParticleEmitter, Particle, ParticleSystem, VecParticleSystem};
 use std::time::Instant;

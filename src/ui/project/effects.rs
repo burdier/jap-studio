@@ -1,4 +1,4 @@
-//! Los bundles se resuelven en el catálogo local. Loro sólo transporta clase y estado.
+//! Bundles are resolved in the local catalog. Loro only carries class and state.
 use crate::audio::{
     device::AudioConfig,
     effects::{ComponentEffect, Effect},
@@ -36,7 +36,7 @@ pub(super) fn validate(nodes: &[FxNode]) -> Result<(), String> {
                     || node.vst_preset.is_none()
                 {
                     return Err(format!(
-                        "{}: falta el estado recuperable del efecto VST3",
+                        "{}: missing recoverable VST3 effect state",
                         node.name
                     ));
                 }
@@ -47,18 +47,18 @@ pub(super) fn validate(nodes: &[FxNode]) -> Result<(), String> {
             } => {
                 if catalog_id == "hay.utility" {
                     if parameters.get(&0).is_some_and(|v| !(0.0..=2.).contains(v)) {
-                        return Err("Nivel Utility inválido".into());
+                        return Err("Invalid Utility level".into());
                     }
                 } else if catalog_id == elevate::musical::fx::cabinet::ID {
                     elevate::musical::fx::cabinet::mic_index(
                         parameters.get(&elevate::musical::fx::cabinet::MIC_PARAMETER),
                     )?;
                     if ![0., 1., 2., 3.].contains(parameters.get(&0).unwrap_or(&0.)) {
-                        return Err("Gabinete inválido".into());
+                        return Err("Invalid cabinet".into());
                     }
                 } else if catalog_id != elevate::devices::spectrum::ID {
                     if catalog_id.is_empty() || parameters.values().any(|v| !v.is_finite()) {
-                        return Err(format!("{}: parámetros de efecto inválidos", node.name));
+                        return Err(format!("{}: invalid effect parameters", node.name));
                     }
                 }
             }
@@ -90,8 +90,8 @@ pub(super) fn prepare(
     Ok(ready)
 }
 
-/// Prepara efectos VST3 en modo tolerante (para P2P): los plugins ausentes en esta
-/// máquina quedan en bypass local y devuelven un aviso sin interrumpir la sesión.
+/// Prepares VST3 effects in tolerant mode (for P2P): plugins missing on this
+/// machine stay locally bypassed and return a warning without interrupting the session.
 pub(super) fn prepare_tolerant(
     tracks: &[Track],
     previous: &[Track],
@@ -162,20 +162,20 @@ fn prepare_inner(
             .min_by_key(|p| p.bridged)
         else {
             if tolerant {
-                warnings.push(format!("Falta efecto VST3 {} (en bypass local)", node.name));
+                warnings.push(format!("Missing VST3 effect {} (locally bypassed)", node.name));
                 continue;
             }
             return Err(format!(
-                "Falta el efecto VST3 {} ({class}) en esta máquina",
+                "Missing VST3 effect {} ({class}) on this machine",
                 node.name
             ));
         };
         let Some(preset) = node.vst_preset.clone() else {
             if tolerant {
-                warnings.push(format!("{} sin preset VST3 (en bypass local)", node.name));
+                warnings.push(format!("{} without VST3 preset (locally bypassed)", node.name));
                 continue;
             }
-            return Err("Falta el estado VST3".into());
+            return Err("Missing VST3 state".into());
         };
         match Effect::restore_project(
             plugin.bundle.clone(),
@@ -187,7 +187,7 @@ fn prepare_inner(
                 ready.insert(node.id, effect);
             }
             Err(e) if tolerant => {
-                warnings.push(format!("VST3 {} en bypass ({e})", node.name));
+                warnings.push(format!("VST3 {} bypassed ({e})", node.name));
             }
             Err(e) => return Err(format!("{}: {e}", node.name)),
         }

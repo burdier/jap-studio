@@ -1,4 +1,4 @@
-//! Presets de atajos de teclado (Jap Studio, Ableton Live, FL Studio) y tabla dinámica de ayuda.
+//! Keyboard shortcut presets (Jap Studio, Ableton Live, FL Studio) and dynamic help table.
 use super::{
     i18n::{Language, tr},
     profile,
@@ -61,8 +61,8 @@ impl ShortcutPreset {
         profile::save_values(&[(PROFILE_KEY, self.token().to_string())])
     }
 
-    /// Resuelve un atajo global/de workspace respetando el preset activo y evitando conflictos con
-    /// el teclado MIDI QWERTY cuando está activo.
+    /// Resolves a global/workspace shortcut respecting the active preset and avoiding conflicts
+    /// with the QWERTY MIDI keyboard when enabled.
     pub fn resolve(
         self,
         input: KeyInput<'_>,
@@ -75,7 +75,7 @@ impl ShortcutPreset {
         let shift = input.shift;
         let alt = input.alt;
 
-        // Atajos universales con Ctrl/Cmd (consistentes en todos los presets).
+        // Universal Ctrl/Cmd shortcuts (consistent across all presets).
         if ctrl && !alt {
             match (key, shift) {
                 ("s", false) => return Some(ShortcutAction::ProjectSave),
@@ -94,7 +94,7 @@ impl ShortcutPreset {
             }
         }
 
-        // Atajos con Ctrl+Alt.
+        // Ctrl+Alt shortcuts.
         if ctrl && alt && !shift {
             match key {
                 "t" => return Some(ShortcutAction::NewReturnBus),
@@ -107,7 +107,7 @@ impl ShortcutPreset {
             }
         }
 
-        // Atajos con Alt (pistas y grabación rápida, sin colisionar con QWERTY MIDI).
+        // Alt shortcuts (tracks and quick recording, avoiding QWERTY MIDI collisions).
         if alt && !ctrl && !shift {
             match key {
                 "m" => return Some(ShortcutAction::ToggleTrackMute),
@@ -122,7 +122,7 @@ impl ShortcutPreset {
             }
         }
 
-        // Diferencias específicas por preset (Ctrl / teclas de función / teclas rápidas sin MIDI).
+        // Preset-specific differences (Ctrl / function keys / non-MIDI single keys).
         match self {
             Self::JapStudio => {
                 if ctrl && !alt {
@@ -256,7 +256,7 @@ impl ShortcutPreset {
         None
     }
 
-    /// Etiqueta corta para menús y ayuda contextual según el preset activo.
+    /// Short label for menus and contextual help according to the active preset.
     pub fn hint(self, action: ShortcutAction) -> &'static str {
         use ShortcutAction::*;
         match (self, action) {
@@ -329,7 +329,7 @@ impl ShortcutPreset {
         }
     }
 
-    /// Tabla completa de atajos localizada para la vista Configuración → Atajos.
+    /// Full localized shortcut table for Settings → Shortcuts.
     pub fn help_groups(
         self,
         lang: Language,
@@ -583,7 +583,7 @@ mod tests {
             ShortcutPreset::AbletonLive.resolve(key("tab"), false, true),
             Some(ShortcutAction::ToggleArrangementMixer)
         );
-        // 'a' activa automatización solo cuando MIDI QWERTY está desactivado.
+        // 'a' toggles automation only when QWERTY MIDI is disabled.
         assert_eq!(
             ShortcutPreset::AbletonLive.resolve(key("a"), false, true),
             Some(ShortcutAction::ToggleAutomation)

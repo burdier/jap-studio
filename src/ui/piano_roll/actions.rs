@@ -1,4 +1,4 @@
-//! Controlador compartido por menú contextual, toolbar y teclado del piano roll.
+//! Shared controller for the piano roll context menu, toolbar, and keyboard.
 use super::{RollAction, RollTool};
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -8,7 +8,7 @@ use elevate::musical::{
 };
 use gpui::{Context, Window};
 
-/// Longitud en compases de un clip MIDI recién insertado.
+/// Length in bars of a newly inserted MIDI clip.
 const EMPTY_CLIP_BARS: i64 = 4;
 
 impl DawApp {
@@ -39,12 +39,12 @@ impl DawApp {
 
     pub(in crate::ui) fn insert_midi_clip_at(&mut self, track: usize, beat: f64) {
         if !self.track_accepts_clips(track) {
-            self.status_message = "Selecciona una pista hija para insertar MIDI".into();
+            self.status_message = "Select a child track to insert MIDI".into();
             return;
         }
-        // Clip nuevo: 4 compases del compás activo, sin notas.
+        // New clip: 4 bars in the active meter, no notes.
         let pattern = Pattern::new(Tick(EMPTY_CLIP_BARS * self.timeline.meter.ticks_per_bar()))
-            .expect("cuatro compases válidos");
+            .expect("four valid bars");
         let clip = MidiClip::new(
             self.active_instrument_name().to_string(),
             track,
@@ -55,15 +55,15 @@ impl DawApp {
         self.publish_clip_edit();
         self.open_piano_roll();
         self.status_message = if self.tracks[track].hilo.is_some() {
-            "Clip en Hilo: Play repartirá cada nota entre las ramas".into()
+            "Clip in Thread: Play will distribute each note across branches".into()
         } else if self.tracks[track].parent.is_some_and(|parent| {
             self.tracks
                 .iter()
                 .any(|group| group.id == parent && group.hilo.is_some())
         }) {
-            "Clip en rama: suena solo aquí · menú del clip → Salida MIDI para elegir Hilo".into()
+            "Clip on branch: plays only here · clip menu → MIDI Output to choose Thread".into()
         } else {
-            "Clip MIDI insertado".into()
+            "MIDI clip inserted".into()
         };
     }
 
@@ -82,7 +82,7 @@ impl DawApp {
                 as i64)
                 .clamp(0, clip.pattern.length().0 - 1),
         );
-        // Solo reiniciar estado ligado a la identidad del clip; conservar preferencias.
+        // Only reset state tied to the clip's identity; preserve preferences.
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;
         self.piano_roll.cursor = cursor;
@@ -187,11 +187,11 @@ impl DawApp {
                 };
                 self.piano_roll.tool = tool;
                 self.piano_roll.hint = match tool {
-                    RollTool::Select => "Pointer: clic selecciona · arrastra para mover · doble clic crea / borra · Delete elimina selección",
-                    RollTool::Box => "Arrastra una región para seleccionar · Delete: borrar · Esc: cancelar",
-                    RollTool::EraseRegion => "Arrastra una región; al soltar se eliminan sus notas · Esc: cancelar",
-                    RollTool::Pitch => "Arrastra sobre la curva · Shift: cents · doble clic: quitar punto · Alt+clic: restablecer nota",
-                    _ => "Herramienta MIDI activa",
+                    RollTool::Select => "Pointer: click selects · drag to move · double-click creates / deletes · Delete removes selection",
+                    RollTool::Box => "Drag a region to select · Delete: remove · Esc: cancel",
+                    RollTool::EraseRegion => "Drag a region; notes inside are deleted on release · Esc: cancel",
+                    RollTool::Pitch => "Drag on the curve · Shift: cents · double-click: remove point · Alt+click: reset note",
+                    _ => "MIDI tool active",
                 }.into();
             }
             RollAction::Quantize => self.open_roll_action_form("midi.quantize", window, cx),
@@ -233,7 +233,7 @@ impl DawApp {
                     self.piano_roll.chord_pad.color,
                 );
                 self.piano_roll.hint = format!(
-                    "Hay Chord · Grado seleccionado: {name} (doble clic o '+ Insertar' para estampar)"
+                    "Hay Chord · Selected degree: {name} (double-click or '+ Insert' to stamp)"
                 );
             }
             RollAction::ChordColor(color) => {
@@ -241,7 +241,7 @@ impl DawApp {
             }
             RollAction::ChordColorAll => {
                 self.piano_roll.chord_pad.apply_color_to_all();
-                self.piano_roll.hint = "Hay Chord · Color aplicado a los 7 acordes".into();
+                self.piano_roll.hint = "Hay Chord · Color applied to all 7 chords".into();
             }
             RollAction::ChordVoicing(voicing) => {
                 self.piano_roll.chord_pad.set_voicing(voicing);
@@ -256,9 +256,9 @@ impl DawApp {
                 }
                 self.piano_roll.chord_pad.midi_chord_mode = next;
                 self.piano_roll.hint = if next {
-                    "🎹 Acordes con teclado MIDI ACTIVOS · toca cualquier tecla para probar acordes en escala".into()
+                    "🎹 MIDI keyboard chords ACTIVE · play any key to audition chords in scale".into()
                 } else {
-                    "Teclado MIDI vuelto a notas individuales".into()
+                    "MIDI keyboard restored to single notes".into()
                 };
                 self.status_message = self.piano_roll.hint.clone();
             }
@@ -315,7 +315,7 @@ impl DawApp {
                     sequence.slots.push(None);
                 } else if delta < 0 && sequence.slots.len() > 1 {
                     if sequence.slots.last().is_some_and(Option::is_some) {
-                        self.status_message = "Vacía el último cuadro antes de quitarlo".into();
+                        self.status_message = "Clear the last slot before removing it".into();
                     } else {
                         sequence.slots.pop();
                         sequence.selected = sequence.selected.min(sequence.slots.len() - 1);
@@ -366,19 +366,19 @@ impl DawApp {
                 self.piano_roll.lane_span = None;
                 self.piano_roll.lane_menu = None;
                 self.piano_roll.hint =
-                    format!("Carril activo: {} · {}", lane.label(), lane.description());
+                    format!("Active lane: {} · {}", lane.label(), lane.description());
             }
             RollAction::CycleLaneContour => {
                 self.piano_roll.lane_contour = self.piano_roll.lane_contour.next();
                 self.piano_roll.hint = format!(
-                    "Contorno del carril: {} · arrastra entre notas (o Alt+arrastre) para moldear",
+                    "Lane contour: {} · drag across notes (or Alt+drag) to shape",
                     self.piano_roll.lane_contour.label()
                 );
             }
             RollAction::SetLaneContour(shape) => {
                 self.piano_roll.lane_contour = shape;
                 self.piano_roll.hint = format!(
-                    "Contorno del carril: {} · arrastra entre notas (o Alt+arrastre) para moldear",
+                    "Lane contour: {} · drag across notes (or Alt+drag) to shape",
                     shape.label()
                 );
             }

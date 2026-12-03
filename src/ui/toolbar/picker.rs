@@ -1,4 +1,4 @@
-//! Búsquedas independientes y asignación compartida por ratón y teclado.
+//! Independent search queries and assignment shared across mouse and keyboard.
 use super::ToolbarAction;
 use crate::ui::{DawApp, icons::ToolbarBindings};
 use gpui::KeyDownEvent;
@@ -53,26 +53,26 @@ impl DawApp {
         }
         if self.toolbar_icons.editing_custom_command {
             let Some((scope, icon, command)) = self.toolbar_icons.bind_custom_command() else {
-                self.status_message = "Escribe un comando (máximo 256 caracteres)".into();
+                self.status_message = "Enter a command (max 256 characters)".into();
                 return;
             };
             self.toolbar_icons.picker_open = false;
             self.status_message = format!(
-                "Icono «{icon}» vinculado al comando «{command}» en {}",
+                "Icon \"{icon}\" bound to command \"{command}\" in {}",
                 scope.label()
             );
             if let Err(error) = self.toolbar_icons.save_bindings() {
                 self.status_message
-                    .push_str(&format!(" · no se pudo guardar: {error}"));
+                    .push_str(&format!(" · could not save: {error}"));
             }
             return;
         }
         let (scope, icon, action) = self.toolbar_icons.bind_selected();
         self.toolbar_icons.picker_open = false;
-        self.status_message = format!("Icono «{icon}» vinculado a «{action}» en {}", scope.label());
+        self.status_message = format!("Icon \"{icon}\" bound to \"{action}\" in {}", scope.label());
         if let Err(error) = self.toolbar_icons.save_bindings() {
             self.status_message
-                .push_str(&format!(" · no se pudo guardar: {error}"));
+                .push_str(&format!(" · could not save: {error}"));
         }
     }
 

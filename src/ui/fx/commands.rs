@@ -1,4 +1,4 @@
-//! Los menús, atajos, catálogo y comandos convergen en las mismas operaciones.
+//! Menus, shortcuts, catalog, and commands all converge on the same operations.
 use super::FxTarget;
 use crate::ui::DawApp;
 use elevate::{
@@ -21,7 +21,7 @@ impl DawApp {
         }
         let result = self
             .selected_fx_target()
-            .ok_or_else(|| "Selecciona una pista".to_string())
+            .ok_or_else(|| "Select a track".to_string())
             .and_then(|target| self.execute_fx_at(target, command));
         if let Err(error) = result {
             self.status_message = error;
@@ -35,12 +35,12 @@ impl DawApp {
     ) -> Result<(), String> {
         let parts = elevate::actions::tokenize(command)?;
         let Some(command) = parts.first().map(String::as_str) else {
-            return Err("Acción FX vacía".into());
+            return Err("Empty FX action".into());
         };
         let selected = || {
             target
                 .node
-                .ok_or_else(|| "Selecciona un efecto o contenedor".to_string())
+                .ok_or_else(|| "Select an effect or container".to_string())
         };
         let edit = match command {
             "fx.convolver" => return self.insert_fx(target, elevate::musical::fx::cabinet::ID),
@@ -53,7 +53,7 @@ impl DawApp {
                     .fx_node(target)
                     .is_some_and(super::analyzers::is_analyzer)
                 {
-                    return Err("Selecciona un nodo Hay Spectrum".into());
+                    return Err("Select a Hay Spectrum node".into());
                 }
                 if command == "fx.spectrum.reset" {
                     self.fx.analyzers.reset(id);
@@ -77,17 +77,17 @@ impl DawApp {
             }
             "fx.parameter" => {
                 if parts.len() != 3 {
-                    return Err("Uso: fx.parameter <id> <valor>".into());
+                    return Err("Usage: fx.parameter <id> <value>".into());
                 }
                 let node = selected()?;
                 if !self.lua_components.instances.contains_key(&node) {
-                    return Err("Selecciona un componente de audio Lua".into());
+                    return Err("Select a Lua audio component".into());
                 }
-                let parameter: u32 = parts[1].parse().map_err(|_| "ID de control inválido")?;
+                let parameter: u32 = parts[1].parse().map_err(|_| "Invalid control ID")?;
                 let value: f32 = parts[2]
                     .replace(',', ".")
                     .parse()
-                    .map_err(|_| "Valor inválido")?;
+                    .map_err(|_| "Invalid value")?;
                 FxEdit::Parameter(node, parameter, value)
             }
             "fx.rename" | "fx.parameters" if parts.len() == 1 => {
@@ -100,9 +100,9 @@ impl DawApp {
                 return Ok(());
             }
             "fx.container" | "fx.serial" | "fx.parallel" => {
-                let chain = self.fx_chain(target.track).ok_or("La pista ya no existe")?;
+                let chain = self.fx_chain(target.track).ok_or("Track no longer exists")?;
                 if target.node.is_some_and(|id| chain.find(id).is_none()) {
-                    return Err("El destino ya no existe".into());
+                    return Err("Destination no longer exists".into());
                 }
                 let parallel = command == "fx.parallel";
                 let kind = if parallel {
@@ -115,15 +115,15 @@ impl DawApp {
                     }
                 };
                 let name = match command {
-                    "fx.parallel" => "Paralelo",
-                    "fx.serial" => "Serie",
-                    _ => "Contenedor",
+                    "fx.parallel" => "Parallel",
+                    "fx.serial" => "Serial",
+                    _ => "Container",
                 };
                 FxEdit::Insert(FxNode::new(name, kind), chain.insertion_after(target.node))
             }
             "fx.mode.toggle" | "fx.mode.serial" | "fx.mode.parallel" => {
                 let id = selected()?;
-                let node = self.fx_node(target).ok_or("El contenedor ya no existe")?;
+                let node = self.fx_node(target).ok_or("Container no longer exists")?;
                 let next_parallel = match command {
                     "fx.mode.serial" => false,
                     "fx.mode.parallel" => true,
@@ -132,32 +132,32 @@ impl DawApp {
                 FxEdit::SetParallel(id, next_parallel)
             }
             "fx.rename" => {
-                FxEdit::Rename(selected()?, parts.get(1).ok_or("Falta el nombre")?.clone())
+                FxEdit::Rename(selected()?, parts.get(1).ok_or("Missing name")?.clone())
             }
             "fx.parameters" => {
-                let node = self.fx_node(target).ok_or("El efecto ya no existe")?;
+                let node = self.fx_node(target).ok_or("Effect no longer exists")?;
                 if !matches!(&node.kind, FxKind::Effect { plugin_id: elevate::musical::track::TrackDevice::Hay { catalog_id }, .. } if catalog_id == "hay.utility")
                 {
                     return Err(
-                        "La ganancia es un parámetro de Hay Utility; abre el editor de este efecto"
+                        "Gain is a Hay Utility parameter; open this effect's editor"
                             .into(),
                     );
                 }
                 let value: f32 = parts
                     .get(1)
-                    .ok_or("Falta la ganancia")?
+                    .ok_or("Missing gain")?
                     .replace(',', ".")
                     .parse()
-                    .map_err(|_| "Ganancia inválida")?;
+                    .map_err(|_| "Invalid gain")?;
                 if !value.is_finite() || !(0.0..=2.0).contains(&value) {
-                    return Err("Ganancia entre 0× y 2×".into());
+                    return Err("Gain must be between 0× and 2×".into());
                 }
                 FxEdit::Parameter(node.id, 0, value)
             }
             "fx.duplicate" => FxEdit::Duplicate(selected()?),
             "fx.bypass" => FxEdit::Toggle(selected()?),
             "fx.remove" => FxEdit::Remove(selected()?),
-            _ => return Err("Acción FX desconocida".into()),
+            _ => return Err("Unknown FX action".into()),
         };
         self.edit_fx(target.track, edit)
     }
@@ -169,22 +169,22 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         let Some(node) = self.fx_node(target) else {
-            self.status_message = "Selecciona un efecto o contenedor".into();
+            self.status_message = "Select an effect or container".into();
             return;
         };
         if command == "fx.parameters" && node.children().is_some() {
-            self.status_message = "Selecciona un efecto para editar parámetros".into();
+            self.status_message = "Select an effect to edit parameters".into();
             return;
         }
         if command == "fx.parameters" {
             if self.lua_components.instances.contains_key(&node.id) {
                 self.show_fx();
-                self.status_message = "Controles del componente debajo de Track FX".into();
+                self.status_message = "Component controls below Track FX".into();
                 return;
             }
             if super::analyzers::is_analyzer(node) {
                 self.show_fx();
-                self.status_message = "Spectrum · cambia vista con < > · arrastra el nodo para cambiar el punto de análisis".into();
+                self.status_message = "Spectrum · switch view with < > · drag the node to change the analysis tap point".into();
                 return;
             }
             if let Some(effect) = self.vst_effects.instances.get(&node.id) {
@@ -198,7 +198,7 @@ impl DawApp {
                     ..
                 }
             ) {
-                self.status_message = "VST3 sin instancia: vuelve a cargarlo desde [+]".into();
+                self.status_message = "VST3 has no instance: reload it from [+]".into();
                 return;
             }
         }

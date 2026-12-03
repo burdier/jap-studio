@@ -16,7 +16,7 @@ impl DawApp {
                     cx.reveal_path(path);
                     self.status_message = path.display().to_string();
                 } else {
-                    self.status_message = "Guarda el proyecto para mostrar su ubicación".into();
+                    self.status_message = "Save the project to reveal its location".into();
                 }
             }
             "project.open" => self.confirm_project_open(window, cx),
@@ -55,7 +55,7 @@ impl DawApp {
             .or_else(dirs::document_dir)
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."));
-        let prompt = cx.prompt_for_new_path(&directory, Some("Mi proyecto.loro"));
+        let prompt = cx.prompt_for_new_path(&directory, Some("My project.loro"));
         self.project.dialog = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
             let _ = this.update(cx, |this, cx| {
@@ -65,7 +65,7 @@ impl DawApp {
                         this.save_project_to(path, true, cx);
                     }
                     Ok(Ok(None)) => {}
-                    _ => this.status_message = "No se pudo abrir el selector de guardado".into(),
+                    _ => this.status_message = "Could not open save dialog".into(),
                 }
                 cx.notify();
             });
@@ -82,7 +82,7 @@ impl DawApp {
             self.choose_project_open(cx);
             return;
         }
-        let prompt = window.prompt(PromptLevel::Warning, "Hay cambios sin guardar", Some("Guarda primero para conservarlos. Abrir descartará los cambios cuando el proyecto esté listo."), &["Cancelar", "Guardar…", "Abrir y descartar"], cx);
+        let prompt = window.prompt(PromptLevel::Warning, "Unsaved changes", Some("Save first to keep them. Opening will discard changes once the project is ready."), &["Cancel", "Save…", "Open and discard"], cx);
         self.project.dialog = Some(cx.spawn(async move |this, cx| {
             let answer = prompt.await;
             let _ = this.update(cx, |this, cx| {
@@ -102,7 +102,7 @@ impl DawApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Abrir proyecto .loro".into()),
+            prompt: Some("Open .loro project".into()),
         });
         self.project.dialog = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -115,7 +115,7 @@ impl DawApp {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => this.status_message = "No se pudo abrir el selector de proyectos".into(),
+                    _ => this.status_message = "Could not open project picker".into(),
                 }
                 cx.notify();
             });
@@ -138,9 +138,9 @@ impl DawApp {
         }
         let prompt = window.prompt(
             PromptLevel::Warning,
-            "Cerrar con cambios sin guardar",
+            "Close with unsaved changes",
             None,
-            &["Cancelar", "Guardar…", "Cerrar y descartar"],
+            &["Cancel", "Save…", "Close and discard"],
             cx,
         );
         let handle = window.window_handle();

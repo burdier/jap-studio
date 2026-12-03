@@ -1,4 +1,4 @@
-//! Acción UI de transcripción Audio → MIDI polifónica (Basic Pitch en hilo en segundo plano).
+//! Polyphonic Audio → MIDI transcription UI action (Basic Pitch on a background thread).
 use super::DawApp;
 use elevate::musical::{
     clip::MidiClip,
@@ -7,15 +7,15 @@ use elevate::musical::{
 use gpui::{AppContext, Context};
 
 impl DawApp {
-    /// Transcribe el clip de audio activo (o la selección activa en el Sample Editor)
-    /// a un nuevo clip MIDI polifónico en una pista Synth equipada con Hay Piano.
+    /// Transcribes the active audio clip (or the active selection in the Sample Editor)
+    /// into a new polyphonic MIDI clip on a Synth track equipped with Hay Piano.
     pub(in crate::ui) fn convert_audio_clip_to_midi(&mut self, cx: &mut Context<Self>) {
         if self.audio_to_midi_task.is_some() {
-            self.status_message = "Ya hay una transcripción Audio → MIDI en curso…".into();
+            self.status_message = "An Audio → MIDI transcription is already in progress…".into();
             return;
         }
         let Some(clip) = self.timeline.active_audio().cloned() else {
-            self.status_message = "Selecciona un clip de audio para convertir a MIDI".into();
+            self.status_message = "Select an audio clip to convert to MIDI".into();
             return;
         };
 
@@ -42,11 +42,11 @@ impl DawApp {
         };
 
         if end_frame <= start_frame {
-            self.status_message = "El clip de audio no contiene muestras en el rango activo".into();
+            self.status_message = "The audio clip contains no samples in the active range".into();
             return;
         }
 
-        // Respetar ganancia del clip (sin anularla si el clip estaba silenciado en la mezcla).
+        // Respect clip gain (without zeroing it out if the clip was muted in the mix).
         let gain = 10.0_f32.powf(clip.props.gain_db / 20.0);
         let frames: Vec<[f32; 2]> = clip.file.frames[start_frame..end_frame]
             .iter()
@@ -56,7 +56,7 @@ impl DawApp {
         let clip_name = clip.name.clone();
         let target_start_beat = (clip.start_beat + offset_beats).max(0.0);
 
-        self.status_message = format!("♪ Transcribiendo «{clip_name}» a MIDI polifónico…");
+        self.status_message = format!("♪ Transcribing \"{clip_name}\" to polyphonic MIDI…");
         let work = cx.background_spawn(async move {
             crate::audio::audio_to_midi::transcribe_audio_to_midi(&frames, sample_rate, bpm)
         });
@@ -70,7 +70,7 @@ impl DawApp {
                         let note_count = report.note_count();
                         if note_count == 0 {
                             this.status_message = format!(
-                                "Audio → MIDI: no se detectaron notas claras en «{clip_name}»"
+                                "Audio → MIDI: no clear notes detected in \"{clip_name}\""
                             );
                             cx.notify();
                             return;
@@ -128,7 +128,7 @@ impl DawApp {
                         this.publish_clip_edit();
                         this.refresh_project_dirty();
                         this.status_message = format!(
-                            "♪ Audio → MIDI listo: {} notas ({}–{}) en «{clip_name}» · Hay Piano",
+                            "♪ Audio → MIDI ready: {} notes ({}–{}) in \"{clip_name}\" · Hay Piano",
                             note_count,
                             midi_note_name(min_pitch),
                             midi_note_name(max_pitch),

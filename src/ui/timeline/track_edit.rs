@@ -1,4 +1,4 @@
-//! Reasignación y copia de clips al modificar la colección de pistas.
+//! Reassigning and copying clips when modifying the track collection.
 use super::Timeline;
 
 impl Timeline {
@@ -108,8 +108,8 @@ mod tests {
     fn remapping_keeps_clip_id_focus_and_selection_when_new_tracks_are_inserted() {
         let mut timeline = Timeline::new(64.0);
         let pattern = Pattern::new(Tick(960)).unwrap();
-        let first = MidiClip::new("Primero", 0, 0.0, pattern.clone());
-        let second = MidiClip::new("Segundo", 1, 0.0, pattern);
+        let first = MidiClip::new("First", 0, 0.0, pattern.clone());
+        let second = MidiClip::new("Second", 1, 0.0, pattern);
         let first_id = first.id;
         let second_id = second.id;
         timeline.other_midi_clips.push(first);
@@ -135,9 +135,9 @@ mod tests {
         let original = AudioClip {
             processing: Default::default(),
             id: elevate::musical::clip::ClipId::fresh(),
-            name: "Toma".into(),
+            name: "Take".into(),
             file: Arc::new(AudioFile {
-                name: "toma.wav".into(),
+                name: "take.wav".into(),
                 source_path: None,
                 sample_rate: 48_000,
                 frames: vec![[0.0, 0.0]],

@@ -1,8 +1,8 @@
-//! Medidores verticales para el Mixer y el Arrangement.
+//! Vertical meters for the Mixer and Arrangement.
 use crate::ui::{DesignSystem, design::blend_color};
 use gpui::{Div, div, prelude::*, px, relative, rgb, rgba};
 
-/// Medidor angosto del bus de pista (TCP del Arrangement).
+/// Narrow track bus meter (Arrangement TCP).
 pub(in crate::ui) fn track_peak_meter(ds: &DesignSystem, peak: f32) -> Div {
     let floor = -48.0;
     let normalized = |db: f32| (db - floor) / -floor;
@@ -54,7 +54,7 @@ fn db_mark_fraction(db: f32) -> f32 {
     ((db - METER_FLOOR_DB) / (METER_CEIL_DB - METER_FLOOR_DB)).clamp(0.0, 1.0)
 }
 
-/// Medidor estéreo L/R de estudio para el Mixer: Peak + RMS + Peak Hold + escala dBFS/dBTP.
+/// Studio stereo L/R meter for the Mixer: Peak + RMS + Peak Hold + dBFS/dBTP scale.
 pub(in crate::ui) fn stereo_mixer_meter(
     ds: &DesignSystem,
     peak: [f32; 2],

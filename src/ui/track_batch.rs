@@ -1,4 +1,4 @@
-//! Captura y publicación de lotes: la validación termina antes de tocar la sesión.
+//! Batch capture and publication: validation finishes before touching the session.
 use super::DawApp;
 use elevate::{
     musical::track::{TrackBatch, TrackBatchError, TrackSnapshot, apply_track_batch},
@@ -40,27 +40,27 @@ impl DawApp {
                 && self.timeline.audio_clips().any(|clip| clip.track == index)
             {
                 return Err(
-                    "Lote: retira los clips de audio del Hilo antes de desactivarlo".into(),
+                    "Batch: remove audio clips from the Thread before disabling it".into(),
                 );
             }
         }
 
-        // FX que necesitan instancias o tomas de análisis exigen preparación del
-        // host; esta versión del lote publica únicamente cambios de cadena Utility.
+        // FX that require instances or analysis taps need host preparation;
+        // this batch version only publishes Utility chain changes.
         for entry in &result.snapshot.entries {
             let changed = current
                 .get(entry.track.id)
                 .is_none_or(|old| old.track.chain != entry.track.chain);
             if changed {
                 if crate::audio::effects::needs_rack(&entry.track.chain) {
-                    return Err("Lote: la edición FX requiere una instancia/toma preparada; usa Hay Utility en esta versión".into());
+                    return Err("Batch: FX editing requires a prepared instance/tap; use Hay Utility in this version".into());
                 }
                 elevate::devices::fx_gain::compile(&entry.track.chain)?;
             }
         }
 
-        // El documento Loro conserva IDs/orden/FX por entidad. Se valida una
-        // proyección candidata de pistas y MIDI sin reemplazar ningún estado UI.
+        // The Loro document preserves IDs/order/FX per entity. A candidate
+        // projection of tracks and MIDI is validated without replacing any UI state.
         let mut original = vec![None; self.tracks.len()];
         for (new, old) in result.sources.iter().enumerate() {
             if let Some(old) = old {
@@ -79,17 +79,17 @@ impl DawApp {
                 .get(clip.track)
                 .copied()
                 .flatten()
-                .ok_or("Lote: un clip MIDI perdió su pista")?;
+                .ok_or("Batch: a MIDI clip lost its track")?;
             midi.push(clip);
         }
-        let project = ProjectDoc::from_session("Sesión", &tracks, &midi)?;
+        let project = ProjectDoc::from_session("Session", &tracks, &midi)?;
         let mut audio = Vec::new();
         for clip in self.timeline.audio_clips() {
             let new_track = original
                 .get(clip.track)
                 .copied()
                 .flatten()
-                .ok_or("Lote: un clip de audio perdió su pista")?;
+                .ok_or("Batch: an audio clip lost its track")?;
             audio.push(clip.project_metadata(tracks[new_track].id)?);
         }
         project.reconcile_audio_clips(&audio)?;

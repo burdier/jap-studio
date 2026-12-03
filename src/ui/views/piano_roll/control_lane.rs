@@ -1,4 +1,4 @@
-//! Curva de pasos MIDI, contorno conectado de los palitos y puntos reales sobre `CurveOverlay`.
+//! MIDI step curve, connected stem contour, and actual points over `CurveOverlay`.
 use super::grid_background::rectangle;
 use crate::ui::{
     DesignSystem,
@@ -12,7 +12,7 @@ use crate::ui::{
 use elevate::musical::{clip::MidiClip, model::Pattern, time::PPQ};
 use gpui::{Bounds, ContentMask, Window, fill, point, px, rgb, rgba, size};
 
-/// Color coherente por tipo de parámetro en el carril inferior (evita mezclar blanco y azul).
+/// Consistent color per parameter type in the bottom lane (avoids mixing white and blue).
 pub(super) fn lane_accent(ds: &DesignSystem, lane: RollLane) -> u32 {
     match lane {
         RollLane::MpeSlide | RollLane::Cutoff => ds.cyan,
@@ -93,7 +93,7 @@ pub(super) fn paint_controls(
     );
 }
 
-/// Dibuja la curva/rampa/onda que conecta la parte superior de los palitos usando `CurveOverlay`.
+/// Draws the curve/ramp/wave connecting the tops of the stems using `CurveOverlay`.
 pub(super) fn paint_note_contour(
     grid: &Grid,
     ds: &DesignSystem,

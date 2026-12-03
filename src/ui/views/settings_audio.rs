@@ -1,4 +1,4 @@
-//! Preferencias de audio: filas compactas etiqueta/control y desplegables compartidos.
+//! Audio preferences: compact label/control rows and shared dropdowns.
 use crate::ui::{
     DawApp,
     audio_preferences::{AudioChange, AudioField as Field},
@@ -17,42 +17,42 @@ impl DawApp {
         let inventory = &audio.inventory;
         let latency = match (draft.sample_rate, draft.buffer_frames) {
             (Some(rate), Some(frames)) => format!(
-                "{:.2} ms por bloque · estimado; no incluye conversión ni latencia del driver",
+                "{:.2} ms per block · estimated; excludes conversion and driver latency",
                 f64::from(frames) * 1000. / f64::from(rate)
             ),
-            _ => "Auto · la prueba muestra el tamaño de bloque observado".into(),
+            _ => "Auto · the signal test shows the observed block size".into(),
         };
         div().flex_1().min_h_0().flex().flex_col()
             .child(div().id("audio-settings-scroll").flex_1().min_h_0().overflow_y_scroll().p_4().flex().flex_col().gap_3()
-                .child(div().text_sm().text_color(rgb(ds.muted)).child("Audio de entrada / salida"))
+                .child(div().text_sm().text_color(rgb(ds.muted)).child("Audio input / output"))
                 .child(self.audio_selector(Field::Driver, window, cx))
                 .when(inventory.host.eq_ignore_ascii_case("ALSA") && inventory.hosts.iter().any(|h| h.eq_ignore_ascii_case("PipeWire")), |panel| panel.child(
-                    chip_option(ds, "Compartir audio con Linux · usar PipeWire", false, ds.accent)
+                    chip_option(ds, "Share audio with Linux · use PipeWire", false, ds.accent)
                         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.change_audio_setting(AudioChange::Driver(Some("PipeWire".into())), cx); cx.stop_propagation(); }))
                 ))
-                .when(inventory.host.eq_ignore_ascii_case("PipeWire"), |panel| panel.child(div().text_xs().text_color(rgb(ds.muted)).child("Audio compartido con Linux. Selecciona la salida por su nombre; la salida del sistema no cambia.")))
+                .when(inventory.host.eq_ignore_ascii_case("PipeWire"), |panel| panel.child(div().text_xs().text_color(rgb(ds.muted)).child("Audio shared with Linux. Select the output by name; the system output does not change.")))
                 .child(self.audio_selector(Field::Output, window, cx))
                 .when_some(inventory.selected(draft, false).filter(|d| d.error(false).is_some()), |panel, d| panel.child(div().text_xs().text_color(rgb(ds.warning)).child(d.status(false))))
                 .child(self.audio_selector(Field::OutputPair, window, cx))
                 .child(self.audio_selector(Field::Input, window, cx))
                 .when_some(inventory.selected(draft, true).filter(|d| d.error(true).is_some()), |panel, d| panel.child(div().text_xs().text_color(rgb(ds.warning)).child(d.status(true))))
                 .child(self.audio_selector(Field::InputChannel, window, cx))
-                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Frecuencia y latencia"))
+                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Sample rate & latency"))
                 .child(self.audio_selector(Field::Rate, window, cx))
                 .child(self.audio_selector(Field::Buffer, window, cx))
                 .child(div().text_xs().text_color(rgb(ds.muted)).child(latency))
-                .child(div().text_xs().text_color(rgb(ds.muted)).child("Se muestran capacidades reportadas por el driver. Si no informa tamaños de buffer, usa Auto."))
-                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Prueba de señal"))
+                .child(div().text_xs().text_color(rgb(ds.muted)).child("Capabilities reported by the driver are shown. If it does not report buffer sizes, use Auto."))
+                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Signal test"))
                 .child(div().flex().gap_2()
-                    .child(chip_option(ds, if audio.probe.as_ref().is_some_and(|p| !p.input) { "Detener tono" } else { "Tono de prueba · −24 dBFS" }, false, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.toggle_audio_probe(false, cx); cx.stop_propagation(); })))
-                    .child(chip_option(ds, if audio.probe.as_ref().is_some_and(|p| p.input) { "Detener entrada" } else { "Medir entrada" }, false, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.toggle_audio_probe(true, cx); cx.stop_propagation(); }))))
+                    .child(chip_option(ds, if audio.probe.as_ref().is_some_and(|p| !p.input) { "Stop tone" } else { "Test tone · −24 dBFS" }, false, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.toggle_audio_probe(false, cx); cx.stop_propagation(); })))
+                    .child(chip_option(ds, if audio.probe.as_ref().is_some_and(|p| p.input) { "Stop input" } else { "Meter input" }, false, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.toggle_audio_probe(true, cx); cx.stop_propagation(); }))))
                 .when_some(audio.probe.as_ref().filter(|p| p.input), |panel, probe| {
                     let peak = probe.level();
                     panel.child(div().h(px(8.)).w_full().bg(rgb(ds.panel)).child(div().h_full().w(gpui::relative(peak)).bg(rgb(if peak >= 0.98 { ds.danger } else { ds.success }))))
-                        .child(div().text_xs().text_color(rgb(ds.text)).child(format!("Entrada {} · {:.1} dBFS · {} Hz · bloque {} frames", draft.input_channel + 1, 20. * peak.max(0.000001).log10(), probe.rate, probe.frames())))
+                        .child(div().text_xs().text_color(rgb(ds.text)).child(format!("Input {} · {:.1} dBFS · {} Hz · block {} frames", draft.input_channel + 1, 20. * peak.max(0.000001).log10(), probe.rate, probe.frames())))
                 })
-                .child(div().text_xs().text_color(rgb(ds.muted)).child("El medidor no graba ni monitoriza por altavoces. Se detiene al salir de Audio. Las pruebas detienen la reproducción."))
-                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Interfaces disponibles · :list device"))
+                .child(div().text_xs().text_color(rgb(ds.muted)).child("The meter does not record or monitor through speakers. It stops when leaving Audio. Tests stop playback."))
+                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Available interfaces · :list device"))
                 .children(inventory.devices.iter().enumerate().map(|(index, d)| {
                     div().py_1().border_b_1().border_color(rgb(ds.border)).flex().flex_col().gap_1()
                         .child(div().text_sm().text_color(rgb(ds.text)).child(format!("{} · {}", index + 1, d.name)))
@@ -60,14 +60,14 @@ impl DawApp {
                         .child(div().text_xs().text_color(rgb(ds.muted)).child(format!("IN: {} · OUT: {}", d.status(true), d.status(false))))
                         .children(d.output_pairs().filter(|_| !d.shared()).map(|n| div().text_xs().text_color(rgb(ds.text)).child(d.output_label(n))))
                 }))
-                .when(inventory.devices.is_empty() && !audio.scanning, |panel| panel.child(div().text_sm().text_color(rgb(ds.warning)).child("Sin interfaces disponibles. Conecta la interfaz y pulsa Actualizar."))))
+                .when(inventory.devices.is_empty() && !audio.scanning, |panel| panel.child(div().text_sm().text_color(rgb(ds.warning)).child("No interfaces available. Connect your interface and click Refresh."))))
             .child(div().p_4().border_t_1().border_color(rgb(ds.border)).flex_shrink_0().flex().flex_col().gap_2()
                 .when_some(audio.message.as_ref(), |panel, (ok, text)| panel.child(div().text_sm().text_color(rgb(if *ok { ds.success } else { ds.danger })).child(text.clone())))
                 .child(div().flex().gap_2()
-                    .child(chip_option(ds, if audio.busy { "Validando…" } else { "Aplicar y guardar" }, audio.draft != audio.saved, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.apply_audio_settings(cx); cx.stop_propagation(); })))
-                    .child(chip_option(ds, "Revertir", false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.restore_audio_settings(); this.refresh_audio_devices(cx); cx.stop_propagation(); cx.notify(); })))
-                    .child(chip_option(ds, if audio.scanning { "Buscando…" } else { "Actualizar dispositivos" }, false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.refresh_audio_devices(cx); cx.stop_propagation(); }))))
-                .child(div().text_xs().text_color(rgb(ds.muted)).child("Aplicar detiene el transporte. Piano, sampler, percusión y clips usan esta salida al volver a reproducir.")))
+                    .child(chip_option(ds, if audio.busy { "Validating…" } else { "Apply & save" }, audio.draft != audio.saved, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.apply_audio_settings(cx); cx.stop_propagation(); })))
+                    .child(chip_option(ds, "Revert", false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.restore_audio_settings(); this.refresh_audio_devices(cx); cx.stop_propagation(); cx.notify(); })))
+                    .child(chip_option(ds, if audio.scanning { "Scanning…" } else { "Refresh devices" }, false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.refresh_audio_devices(cx); cx.stop_propagation(); }))))
+                .child(div().text_xs().text_color(rgb(ds.muted)).child("Apply stops the transport. Piano, sampler, drums, and clips use this output on next playback.")))
             .into_any_element()
     }
     fn audio_selector(&self, field: Field, window: &gpui::Window, _cx: &Context<Self>) -> Div {

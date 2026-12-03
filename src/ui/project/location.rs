@@ -1,4 +1,4 @@
-//! Nombre de archivo para Guardar y Guardar como.
+//! Filename validation for Save and Save As.
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -6,13 +6,13 @@ use std::{
 
 pub(super) fn project_file_path(selected: &Path) -> Result<PathBuf, String> {
     if !selected.is_absolute() {
-        return Err("Elige una ubicación absoluta para el proyecto".into());
+        return Err("Choose an absolute path for the project".into());
     }
     let name = selected
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.trim().is_empty() && !name.starts_with('.'))
-        .ok_or("Escribe un nombre visible para el proyecto")?;
+        .ok_or("Enter a visible name for the project")?;
     if selected
         .extension()
         .and_then(|ext| ext.to_str())
@@ -22,11 +22,11 @@ pub(super) fn project_file_path(selected: &Path) -> Result<PathBuf, String> {
     }
 
     let file = selected.with_file_name(format!("{name}.loro"));
-    // El selector pudo confirmar el nombre original, pero no el nombre con la extensión añadida.
+    // The picker may have confirmed the original name, but not the name with the appended extension.
     match fs::symlink_metadata(&file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(file),
         Ok(_) => Err(format!(
-            "Ya existe {}. Selecciona ese archivo explícitamente o elige otro nombre",
+            "{} already exists. Select that file explicitly or choose another name",
             file.display()
         )),
         Err(error) => Err(format!("{}: {error}", file.display())),
@@ -43,15 +43,15 @@ mod tests {
             std::env::temp_dir().join(format!("hay-project-location-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let result = (|| {
-            let selected = root.join("Mi canción.loro");
+            let selected = root.join("My song.loro");
             assert_eq!(project_file_path(&selected)?, selected);
-            assert_eq!(project_file_path(&root.join("Mi canción"))?, selected);
+            assert_eq!(project_file_path(&root.join("My song"))?, selected);
             assert_eq!(
-                project_file_path(&root.join("Mi canción.v2"))?,
-                root.join("Mi canción.v2.loro")
+                project_file_path(&root.join("My song.v2"))?,
+                root.join("My song.v2.loro")
             );
             fs::write(&selected, b"session").unwrap();
-            assert!(project_file_path(&root.join("Mi canción")).is_err());
+            assert!(project_file_path(&root.join("My song")).is_err());
             assert_eq!(project_file_path(&selected)?, selected);
             assert_eq!(fs::read(&selected).unwrap(), b"session");
             Ok::<_, String>(())

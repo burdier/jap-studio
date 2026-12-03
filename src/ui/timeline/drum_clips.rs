@@ -1,4 +1,4 @@
-//! Lleva cada ocurrencia de Patrón o Canción a carriles independientes del Arrangement.
+//! Sends each Pattern or Song occurrence to independent Arrangement lanes.
 use super::Timeline;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -29,8 +29,8 @@ impl Timeline {
         Ok(())
     }
 
-    /// Si se borra una pieza del kit, desvincula su destino en los clips del Arrangement
-    /// conservando sus notas MIDI para que el proyecto siga siendo válido.
+    /// If a kit piece is deleted, unlinks its destination in Arrangement clips
+    /// while preserving its MIDI notes so the project remains valid.
     pub(in crate::ui) fn detach_removed_drum_piece(&mut self, kit: DrumKitId, piece: InstrumentId) {
         for clip in self.midi_clip.iter_mut().chain(&mut self.other_midi_clips) {
             if clip
@@ -42,7 +42,7 @@ impl Timeline {
         }
     }
 
-    /// Si se borra un patrón, congela los clips del Arrangement que estaban enlazados a él.
+    /// If a pattern is deleted, freezes Arrangement clips that were linked to it.
     pub(in crate::ui) fn detach_removed_drum_pattern(&mut self, pattern: DrumPatternId) {
         for clip in self.midi_clip.iter_mut().chain(&mut self.other_midi_clips) {
             if clip
@@ -60,7 +60,7 @@ impl DawApp {
         match self.place_drum_clips() {
             Ok(count) => {
                 self.status_message =
-                    format!("{count} clips MIDI por pieza · Drums Latex escucha el Arrangement")
+                    format!("{count} MIDI clips per piece · Drums Latex listens to Arrangement")
             }
             Err(error) => self.status_message = error,
         }
@@ -69,7 +69,7 @@ impl DawApp {
     fn place_drum_clips(&mut self) -> Result<usize, String> {
         let session = &self.pattern_editor.session;
         if session.kit.pieces.is_empty() {
-            return Err("Añade una muestra al secuenciador antes de enviarla".into());
+            return Err("Add a sample to the sequencer before sending it".into());
         }
         let mut tracks = self.tracks.clone();
         let mut used = Vec::with_capacity(session.kit.pieces.len());
@@ -114,12 +114,12 @@ impl DawApp {
             used.push(track);
         }
         if tracks.len() > 256 {
-            return Err("Arrangement admite hasta 256 pistas".into());
+            return Err("Arrangement supports up to 256 tracks".into());
         }
         let occurrences = match session.source {
             DrumPlaybackSource::Song => {
                 if session.song.is_empty() {
-                    return Err("Añade un patrón a Canción antes de enviarla".into());
+                    return Err("Add a pattern to Song before sending it".into());
                 }
                 session.song.clone()
             }
@@ -131,11 +131,11 @@ impl DawApp {
         let count = used
             .len()
             .checked_mul(occurrences.len())
-            .ok_or("Demasiados clips MIDI")?;
+            .ok_or("Too many MIDI clips")?;
         let existing_clips =
             self.timeline.other_midi_clips.len() + usize::from(self.timeline.midi_clip.is_some());
         if count.saturating_add(existing_clips) > 4096 {
-            return Err("Arrangement admite hasta 4096 clips MIDI".into());
+            return Err("Arrangement supports up to 4096 MIDI clips".into());
         }
 
         let origin = self.timeline.edit_beat();
@@ -143,7 +143,7 @@ impl DawApp {
         for cell in occurrences {
             let source = session
                 .pattern(cell.pattern)
-                .ok_or("Patrón de Canción inexistente")?;
+                .ok_or("Song pattern does not exist")?;
             let beat = origin + cell.at.0 as f64 / PPQ as f64;
             let swung = source.swung_notes()?;
             for (&track, piece) in used.iter().zip(&session.kit.pieces) {

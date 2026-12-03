@@ -1,4 +1,4 @@
-//! Adaptador reutilizable entre el contrato de acciones y los controles de GPUI Kit.
+//! Reusable adapter between the action contract and GPUI Kit controls.
 use elevate::actions::{ActionParameter, ParameterKind, ParameterValue};
 use gpui::{
     App, AppContext, Entity, FocusHandle, Window,
@@ -38,8 +38,8 @@ impl ParameterField {
         }
     }
 
-    /// Kit administra la edición; el contrato musical decide unidad, incremento y límites.
-    /// Se usa el evento Step para conservar mínimos exclusivos y comas decimales.
+    /// Kit manages editing; the musical contract decides unit, step, and bounds.
+    /// Uses the Step event to preserve exclusive minimums and decimal commas.
     pub fn step<S: AsRef<str>>(
         &self,
         parameter: &ActionParameter<S>,

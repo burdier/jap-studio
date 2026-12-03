@@ -1,4 +1,4 @@
-//! Layout Arrangement y adaptación de eventos de puntero al timeline.
+//! Arrangement layout and pointer event mapping to the timeline.
 use super::super::{
     DawApp,
     components::splitter::{SplitDrag, vertical_splitter},
@@ -183,7 +183,7 @@ impl DawApp {
                                                     .text_size(px(ds.font_size_xs))
                                                     .text_color(rgb(ds.muted))
                                                     .cursor_pointer()
-                                                    .child("+ Pista")
+                                                    .child("+ Track")
                                                     .on_mouse_down(
                                                         MouseButton::Left,
                                                         cx.listener(|this, _, window, cx| {
@@ -322,7 +322,7 @@ impl DawApp {
                                         cx.listener(|this, _, _, cx| {
                                             this.ds.track_header_width = 200.0;
                                             this.status_message =
-                                                "Ancho de pistas restablecido (200 px)".into();
+                                                "Track header width reset (200 px)".into();
                                             cx.stop_propagation();
                                             cx.notify();
                                         }),
@@ -374,7 +374,7 @@ impl DawApp {
                                         .text_color(rgb(if over { ds.danger } else { ds.cyan }))
                                         .child(label).child(div().text_color(rgb(ds.muted)).child(time))
                                 } else {
-                                    div().text_size(px(ds.font_size_xs)).text_color(rgb(ds.muted)).child("MIN:SEG")
+                                    div().text_size(px(ds.font_size_xs)).text_color(rgb(ds.muted)).child("MIN:SEC")
                                 },
                             ),
                     )
@@ -433,7 +433,7 @@ impl DawApp {
         if let Some(value) = center {
             controls = controls.child(param_slider(
                 ds,
-                "Centro del cruce".into(),
+                "Crossfade center".into(),
                 format!("{value} %"),
                 f32::from(value) / 100.,
                 Rc::new(cx.listener(move |s, &fraction: &f32, _, cx| {
@@ -463,11 +463,11 @@ impl DawApp {
                     }),
                 )
                 .child(if center.is_some() {
-                    "Quitar cruce"
+                    "Remove crossfade"
                 } else if link.is_some() {
-                    "Reemplazar cruce"
+                    "Replace crossfade"
                 } else {
-                    "Crear cruce"
+                    "Create crossfade"
                 }),
         );
         controls.child(div().text_color(rgb(ds.muted)).child(title))
@@ -620,7 +620,7 @@ impl DawApp {
                             this.cursor_row = this.timeline.midi_clip.as_ref().unwrap().track;
                             let total = this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len();
-                            this.status_message = format!("{total} clips seleccionados");
+                            this.status_message = format!("{total} clips selected");
                         } else if this
                             .timeline
                             .activate_audio_clip_at(event.position, this.ds.track_header_height)
@@ -645,9 +645,9 @@ impl DawApp {
                             let total = this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len();
                             this.status_message = if this.timeline.crossfade_pair().is_some() {
-                                format!("{total} clips solapados · usa «Crear cruce» abajo")
+                                format!("{total} overlapping clips · use 'Create crossfade' below")
                             } else {
-                                format!("{total} clips seleccionados")
+                                format!("{total} clips selected")
                             };
                         } else {
                             this.timeline.overlap.clear_selection();
@@ -662,9 +662,9 @@ impl DawApp {
                         if let Some(track) = this.timeline.begin_slip(event.position, this.ds.track_header_height) {
                             this.select_track(track, false, false);
                             this.status_message = if this.timeline.slip_has_room() {
-                                "Desplazar contenido · bordes y pista fijos".into()
+                                "Slip contents · edges and track fixed".into()
                             } else {
-                                "El clip muestra toda la fuente: recorta un borde para desplazar contenido oculto".into()
+                                "Clip shows the full source: trim an edge to slip hidden content".into()
                             };
                             window.focus(&this.focus_handle, cx);
                             cx.stop_propagation();
@@ -672,11 +672,11 @@ impl DawApp {
                             return;
                         }
                     }
-                    // Mantén el ancho del Arrangement desde el primer clic hasta soltar el clip.
+                    // Keep the Arrangement width steady from the first click until the clip is released.
                     let sample_open = this.shown_sample().is_some();
                     if !sample_open { this.timeline.sample_editor.id = None; }
-                    // Difiere la cápsula `[i|M|L|⟳]` al soltar sin arrastrar para que
-                    // agarrar un clip desde su cabecera (incluidos Z-tracks) nunca bloquee el drag.
+                    // Defer the `[i|M|L|⟳]` capsule to mouse-up without drag so
+                    // grabbing a clip by its header (including Z-tracks) never blocks dragging.
                     let pending_bar = this
                         .timeline
                         .hit_clip_bar(event.position, this.ds.track_header_height)

@@ -1,4 +1,4 @@
-//! Edición y pintado de curvas de automatización (Volumen / Pan) en el Arrangement.
+//! Editing and rendering of automation curves (Volume / Pan) in the Arrangement.
 use super::{DesignSystem, Timeline, viewport::Viewport};
 use crate::ui::track_layout::{TrackLayout, TrackRow};
 use elevate::musical::{
@@ -51,9 +51,9 @@ pub(super) struct AutomationHover {
 
 fn format_curve_label(curve: f32) -> String {
     if curve.abs() <= 0.01 {
-        "Lineal".into()
+        "Linear".into()
     } else {
-        format!("Curva {:+.0}%", curve * 100.0)
+        format!("Curve {:+.0}%", curve * 100.0)
     }
 }
 
@@ -219,9 +219,9 @@ impl Timeline {
         changed
     }
 
-    /// Clic izquierdo en modo automatización: selecciona/arrastra un punto, doble clic lo borra,
-    /// arrastra el tirador central (o `Alt + arrastrar`) para curvar el segmento,
-    /// o clic en espacio vacío inserta un nuevo punto y comienza a arrastrarlo.
+    /// Left-click in automation mode: selects/drags a point, double-click deletes it,
+    /// drags the center handle (or `Alt + drag`) to curve the segment,
+    /// or clicking empty space inserts a new point and starts dragging it.
     pub(in crate::ui) fn begin_automation_edit(
         &mut self,
         position: Point<Pixels>,
@@ -237,7 +237,7 @@ impl Timeline {
         }
         let y_rel_click = f32::from(position.y - bounds.top());
 
-        // 1. Alt + clic sobre un segmento curva directamente ese tramo (doble clic vuelve a lineal).
+        // 1. Alt + click on a segment curves it directly (double-click resets to linear).
         if alt
             && let Some((track_index, track_id, param, seg_idx, start_curve, value_sign)) =
                 self.hit_automation_curve_handle(position, track_height, tracks, true)
@@ -250,7 +250,7 @@ impl Timeline {
                 return Some((
                     track_index,
                     track_id,
-                    format!("{} · segmento lineal", param.label()),
+                    format!("{} · linear segment", param.label()),
                 ));
             }
             self.automation_drag = Some(AutomationDrag {
@@ -275,7 +275,7 @@ impl Timeline {
             ));
         }
 
-        // 2. Clic sobre un punto existente.
+        // 2. Click on an existing point.
         if let Some((track_index, track_id, param, point_index)) =
             self.hit_automation_point(position, track_height, tracks)
         {
@@ -289,7 +289,7 @@ impl Timeline {
                 return Some((
                     track_index,
                     track_id,
-                    format!("Automatización {} · punto eliminado", param.label()),
+                    format!("Automation {} · point deleted", param.label()),
                 ));
             }
             let pt = self.automation.lane(track_id, param)?.points()[point_index];
@@ -303,7 +303,7 @@ impl Timeline {
                 track_index,
                 track_id,
                 format!(
-                    "{} · {} @ {:.2} negras",
+                    "{} · {} @ {:.2} beats",
                     param.label(),
                     param.format_value(pt.value),
                     pt.beat
@@ -311,7 +311,7 @@ impl Timeline {
             ));
         }
 
-        // 3. Clic sobre el tirador central de curvatura de un segmento.
+        // 3. Click on a segment's center curvature handle.
         if let Some((track_index, track_id, param, seg_idx, start_curve, value_sign)) =
             self.hit_automation_curve_handle(position, track_height, tracks, false)
         {
@@ -323,7 +323,7 @@ impl Timeline {
                 return Some((
                     track_index,
                     track_id,
-                    format!("{} · segmento lineal", param.label()),
+                    format!("{} · linear segment", param.label()),
                 ));
             }
             self.automation_drag = Some(AutomationDrag {
@@ -348,7 +348,7 @@ impl Timeline {
             ));
         }
 
-        // 4. Clic en espacio vacío: insertar nuevo punto.
+        // 4. Click in empty space: insert a new point.
         let x_rel = f64::from(f32::from(position.x - bounds.left()));
         let y_rel = f32::from(position.y - bounds.top());
         let row = self.row_at_y(y_rel, track_height)?;
@@ -379,7 +379,7 @@ impl Timeline {
             row.track,
             track.id,
             format!(
-                "{} · {} @ {:.2} negras",
+                "{} · {} @ {:.2} beats",
                 param.label(),
                 param.format_value(value),
                 beat
@@ -406,9 +406,9 @@ impl Timeline {
                 value_sign,
             } => {
                 let sensitivity = if shift { 0.004 } else { 0.012 };
-                let dy = start_y - y_rel; // arrastrar arriba = positivo visualmente
+                let dy = start_y - y_rel; // dragging up = visually positive
                 let raw_curve = (start_curve + dy * sensitivity * value_sign).clamp(-1.0, 1.0);
-                // Imán suave en 0.0 para volver a lineal con facilidad.
+                // Soft magnetic snap at 0.0 to easily return to linear.
                 let curve = if raw_curve.abs() < 0.035 && !shift {
                     0.0
                 } else {
@@ -463,7 +463,7 @@ impl Timeline {
                 Some((
                     drag.track_id,
                     format!(
-                        "{} · {} @ {:.2} negras",
+                        "{} · {} @ {:.2} beats",
                         drag.param.label(),
                         drag.param.format_value(value),
                         beat
@@ -479,7 +479,7 @@ impl Timeline {
         Some(drag.track_id)
     }
 
-    /// Clic derecho en modo automatización: si hay un punto debajo, lo elimina.
+    /// Right-click in automation mode: deletes the point underneath, if any.
     pub(in crate::ui) fn remove_automation_point_at(
         &mut self,
         position: Point<Pixels>,
@@ -495,7 +495,7 @@ impl Timeline {
         self.automation_hover = None;
         Some((
             track_id,
-            format!("Automatización {} · punto eliminado", param.label()),
+            format!("Automation {} · point deleted", param.label()),
         ))
     }
 }
@@ -527,7 +527,7 @@ pub(super) fn paint(
         return;
     }
     if active_mode {
-        // Atenuar ligeramente los clips para que las curvas y nodos sean protagonistas.
+        // Slightly dim clips so curves and nodes stand out.
         window.paint_quad(fill(bounds, rgba(0x00000050)));
     }
     for row in &layout.rows {
@@ -562,7 +562,7 @@ pub(super) fn paint(
         };
         let points = lane_opt.map(|l| l.points()).unwrap_or(&[]);
 
-        // Guía central sutil para Pan cuando el modo automatización está activo.
+        // Subtle center guide for Pan when automation mode is active.
         if active_mode && param == AutomationParam::Pan {
             let cy = bounds.top() + px(value_y(row, 0.5));
             window.paint_quad(fill(
@@ -631,7 +631,7 @@ pub(super) fn paint(
                 },
             ));
 
-        // Construimos la polilínea visible de izquierda a derecha, subdividiendo tramos curvos.
+        // Build the visible polyline from left to right, subdividing curved segments.
         let mut poly: Vec<Point<Pixels>> = Vec::with_capacity(points.len() * 4 + 2);
         let first_pt_x = bounds.left() + px(viewport.x_at(points[0].beat) as f32);
         if first_pt_x > left_x {
@@ -695,7 +695,7 @@ pub(super) fn paint(
             continue;
         }
 
-        // Tiradores de curvatura en el punto medio de cada segmento con pendiente.
+        // Curvature handles at the midpoint of each sloped segment.
         for (seg_idx, pair) in points.windows(2).enumerate() {
             let p0 = pair[0];
             let p1 = pair[1];

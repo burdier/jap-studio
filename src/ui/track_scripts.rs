@@ -1,4 +1,4 @@
-//! Scripts de pistas en worker; la sesión confirma únicamente un lote validado.
+//! Track scripts on a worker; the session only commits a validated batch.
 use super::DawApp;
 use elevate::{musical::track::TrackBatch, scripting::tracks::build_track_batch};
 use gpui::{AppContext, Context};
@@ -28,7 +28,7 @@ impl DawApp {
         let parts = match elevate::actions::tokenize(command) {
             Ok(parts) => parts,
             Err(error) => {
-                self.status_message = format!("Lua pistas: {error}");
+                self.status_message = format!("Track Lua: {error}");
                 return true;
             }
         };
@@ -40,7 +40,7 @@ impl DawApp {
             }
             _ => {
                 self.status_message =
-                    "Uso: track.script '/ruta/script.lua', track.template.two o track.template.hilo".into();
+                    "Usage: track.script '/path/script.lua', track.template.two, or track.template.hilo".into();
                 return true;
             }
         };
@@ -50,17 +50,17 @@ impl DawApp {
 
     fn start_track_script(&mut self, source: TrackScriptSource, cx: &mut Context<Self>) {
         if self.script_task.is_some() {
-            self.status_message = "Ya hay un script Lua en curso".into();
+            self.status_message = "A Lua script is already running".into();
             return;
         }
         let snapshot = match self.track_snapshot() {
             Ok(snapshot) => snapshot,
             Err(error) => {
-                self.status_message = format!("Lua pistas: {error}");
+                self.status_message = format!("Track Lua: {error}");
                 return;
             }
         };
-        self.status_message = "Ejecutando lote Lua de pistas…".into();
+        self.status_message = "Running track Lua batch…".into();
         let work = cx.background_spawn(async move {
             let source = match source {
                 TrackScriptSource::Template => TEMPLATE.to_owned(),
@@ -73,7 +73,7 @@ impl DawApp {
                         .read_to_string(&mut source)
                         .map_err(|e| e.to_string())?;
                     if source.len() > 256 * 1024 {
-                        return Err("El script Lua supera 256 KiB".into());
+                        return Err("Lua script exceeds 256 KiB".into());
                     }
                     source
                 }
@@ -93,14 +93,14 @@ impl DawApp {
                                 .collect::<Vec<_>>()
                                 .join(", ");
                             if ids.is_empty() {
-                                "Lua pistas · lote aplicado".into()
+                                "Track Lua · batch applied".into()
                             } else {
-                                format!("Lua pistas · lote aplicado · {ids}")
+                                format!("Track Lua · batch applied · {ids}")
                             }
                         }
-                        Err(error) => format!("Lua pistas: {error}"),
+                        Err(error) => format!("Track Lua: {error}"),
                     },
-                    Err(error) => format!("Lua pistas: {error}"),
+                    Err(error) => format!("Track Lua: {error}"),
                 };
                 cx.notify();
             });

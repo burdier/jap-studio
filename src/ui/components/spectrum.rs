@@ -1,4 +1,4 @@
-//! Visual compartido sin dependencia del motor: espectro, onda, espectrogramas y nivel.
+//! Shared engine-agnostic visual: spectrum, waveform, spectrograms, and level.
 mod plot;
 use gpui::{App, Div, MouseButton, MouseDownEvent, Window, div, prelude::*, px, rgb};
 
@@ -30,16 +30,16 @@ impl SpectrumMode {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Self::Spectrum => "ESPECTRO",
-            Self::Visualizer => "ONDA",
-            Self::SpectrogramLog => "ESPECTROGRAMA · LOG",
-            Self::SpectrogramLinear => "ESPECTROGRAMA · LINEAL",
-            Self::Level => "NIVEL · PEAK / RMS",
+            Self::Spectrum => "SPECTRUM",
+            Self::Visualizer => "WAVEFORM",
+            Self::SpectrogramLog => "SPECTROGRAM · LOG",
+            Self::SpectrogramLinear => "SPECTROGRAM · LINEAR",
+            Self::Level => "LEVEL · PEAK / RMS",
         }
     }
 }
 
-/// Datos preparados por el consumidor; puede recibir audio, archivos o señales sintéticas.
+/// Data prepared by the consumer; can receive audio, files, or synthetic signals.
 #[derive(Default)]
 pub(in crate::ui) struct SpectrumData {
     pub spectrum: Vec<f32>,
@@ -123,7 +123,7 @@ pub(in crate::ui) fn spectrum_panel(
         ),
         SpectrumMode::Visualizer => "−1                        0                        +1".into(),
         SpectrumMode::SpectrogramLog | SpectrumMode::SpectrogramLinear => format!(
-            "−{:.1} s → ahora · {}–{:.0}k Hz ↑",
+            "−{:.1} s → now · {}–{:.0}k Hz ↑",
             data.seconds,
             if mode == SpectrumMode::SpectrogramLog {
                 20

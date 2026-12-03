@@ -6,10 +6,10 @@ use std::path::PathBuf;
 impl Explorer {
     pub(super) fn restore(&mut self, cx: &mut Context<Self>) {
         let Some(file) = self.config.clone() else {
-            self.status = Some("No se encontró la carpeta de configuración".into());
+            self.status = Some("Configuration folder not found".into());
             return;
         };
-        self.status = Some("Cargando bibliotecas…".into());
+        self.status = Some("Loading libraries…".into());
         let load = cx.background_spawn(async move { persistence::load(&file) });
         self.restore_task = Some(cx.spawn(async move |this, cx| {
             let result = load.await;
@@ -18,7 +18,7 @@ impl Explorer {
                     Ok(roots) => {
                         for path in roots {
                             this.tree.add(path.clone());
-                            this.tree.toggle(&path); // Restaurar accesos no recorre el disco.
+                            this.tree.toggle(&path); // Restoring shortcuts does not scan the disk.
                         }
                         this.ready = true;
                         this.status = None;
@@ -26,7 +26,7 @@ impl Explorer {
                     }
                     Err(error) => {
                         this.status = Some(format!(
-                            "No se pudieron cargar las bibliotecas: {error}. Pulsa Recargar."
+                            "Could not load libraries: {error}. Click Refresh."
                         ))
                     }
                 }
@@ -76,7 +76,7 @@ impl Explorer {
             files: false,
             directories: true,
             multiple: true,
-            prompt: Some("Añadir bibliotecas".into()),
+            prompt: Some("Add libraries".into()),
         });
         self.picker_task = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -86,7 +86,7 @@ impl Explorer {
                 error => {
                     let _ = this.update(cx, |this, cx| {
                         this.picking = false;
-                        this.status = Some(format!("No se pudo abrir el selector: {error:?}"));
+                        this.status = Some(format!("Could not open picker: {error:?}"));
                         cx.notify();
                     });
                     return;
@@ -188,9 +188,9 @@ impl Explorer {
             let _ = this.update(cx, |this, cx| {
                 this.saving = false;
                 this.save_error = result.err().map(|error| {
-                    format!("Bibliotecas sin guardar: {error}. Pulsa Recargar para reintentar.")
+                    format!("Unsaved libraries: {error}. Click Refresh to retry.")
                 });
-                // Serializa escrituras: nunca publica una lista antigua después de una nueva.
+                // Serializes writes: never publishes an older list after a newer one.
                 if this.revision != revision {
                     this.persist(cx);
                 }

@@ -1,4 +1,4 @@
-//! Fader vertical de la tira. Render y picking comparten la geometría del riel.
+//! Vertical channel strip fader. Rendering and picking share the rail geometry.
 use crate::ui::{
     DawApp,
     mixer::{MixParam, MixerTarget},
@@ -29,7 +29,7 @@ impl DawApp {
         let fill_color = color;
         let tick_color = ds.border;
         let unity_color = ds.text;
-        // Objeto fader esculpido del mismo material mate que el chasis, sin borde duro.
+        // Sculpted fader cap made of the same matte material as the chassis, without a hard border.
         let thumb_body = ds.panel;
         let thumb_light = rgba(ds.shadow_light());
         let thumb_shadow = rgba(ds.shadow_dark());
@@ -41,7 +41,7 @@ impl DawApp {
             .min_w_0()
             .h_full()
             .cursor(CursorStyle::ResizeUpDown)
-            .tooltip(|window, cx| Tooltip::new("Fader · doble clic para 0 dB").build(window, cx))
+            .tooltip(|window, cx| Tooltip::new("Fader · double-click for 0 dB").build(window, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -101,12 +101,12 @@ impl DawApp {
                             |fraction: f32| top + px(height * (1.0 - fraction.clamp(0.0, 1.0)));
                         let y = at(level);
                         let rail_bottom = top + px(height);
-                        // Ranura minimalista limpia (estilo Braun / OP-1).
+                        // Clean minimalist slot (Braun / OP-1 style).
                         window.paint_quad(
                             fill(rect(point(x - px(2.0), top), 4.0, height), rgb(rail_color))
                                 .corner_radii(px(2.0)),
                         );
-                        // Trazo quirúrgico de nivel activo.
+                        // Surgical active-level stroke.
                         window.paint_quad(
                             fill(
                                 rect(point(x - px(1.5), y), 3.0, f32::from(rail_bottom - y)),
@@ -114,7 +114,7 @@ impl DawApp {
                             )
                             .corner_radii(px(1.5)),
                         );
-                        // Marcas geométricas limpias.
+                        // Clean geometric tick marks.
                         for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
                             let marker = fraction == unity;
                             window.paint_quad(fill(
@@ -131,7 +131,7 @@ impl DawApp {
                             THUMB_WIDTH,
                             THUMB_HEIGHT,
                         );
-                        // Doble sombra Soft UI: luz suave arriba-izq + sombra proyectada abajo-der.
+                        // Dual Soft UI shadow: soft top-left highlight + cast bottom-right shadow.
                         window.paint_quad(
                             fill(
                                 rect(
@@ -154,9 +154,9 @@ impl DawApp {
                             )
                             .corner_radii(px(5.0)),
                         );
-                        // Cuerpo mate esculpido que emerge de la base.
+                        // Sculpted matte body rising from the base.
                         window.paint_quad(fill(thumb, rgb(thumb_body)).corner_radii(px(5.0)));
-                        // Indicador quirúrgico central.
+                        // Surgical center indicator.
                         window.paint_quad(
                             fill(
                                 rect(

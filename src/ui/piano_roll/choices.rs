@@ -1,4 +1,4 @@
-//! Opciones del editor; se presentan con el menú contextual compartido.
+//! Editor choices; presented using the shared context menu.
 use crate::ui::DawApp;
 use elevate::musical::clip::ClipId;
 
@@ -30,7 +30,7 @@ impl DawApp {
                     .map(|clip| {
                         (
                             format!(
-                                "{} · pista {} · compás {}",
+                                "{} · track {} · bar {}",
                                 clip.name,
                                 clip.track + 1,
                                 self.timeline.meter.bar_at(clip.start_beat)
@@ -46,7 +46,7 @@ impl DawApp {
                     let color = if index == 0 { None } else { Some(index - 1) };
                     (
                         if index == 0 {
-                            "Automático".to_string()
+                            "Automatic".to_string()
                         } else {
                             format!("Color {index}")
                         },
@@ -74,7 +74,7 @@ impl DawApp {
                 )
             })
             .collect(),
-            "scale" => [("Mayor", "major", false), ("Menor natural", "minor", true)]
+            "scale" => [("Major", "major", false), ("Natural minor", "minor", true)]
                 .iter()
                 .map(|(label, mode, minor)| {
                     (
@@ -121,7 +121,7 @@ impl DawApp {
             .iter()
             .position(|clip| clip.id == id)
         else {
-            self.status_message = "El clip ya no existe".into();
+            self.status_message = "Clip no longer exists".into();
             return;
         };
         let clip = self.timeline.other_midi_clips.remove(index);
@@ -130,6 +130,6 @@ impl DawApp {
             self.timeline.other_midi_clips.push(previous);
         }
         self.open_piano_roll();
-        self.piano_roll.hint = "Clip MIDI activo cambiado".into();
+        self.piano_roll.hint = "Active MIDI clip changed".into();
     }
 }

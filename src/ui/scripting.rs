@@ -1,4 +1,4 @@
-//! Adaptador UI de scripts: captura una copia, ejecuta en background y aplica por ID.
+//! UI script adapter: captures a snapshot, runs in the background, and applies by ID.
 use super::DawApp;
 use elevate::scripting::actions::{MidiOptions, MidiTool};
 use elevate::scripting::{
@@ -81,19 +81,19 @@ impl DawApp {
             )
         };
         if self.script_task.is_some() {
-            self.status_message = input_error("Ya hay un script Lua en curso");
+            self.status_message = input_error("A Lua script is already running");
             return;
         }
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            self.status_message = input_error("Abre un clip MIDI para ejecutar el script");
+            self.status_message = input_error("Open a MIDI clip to run the script");
             return;
         };
         if clip.props.locked {
-            self.status_message = input_error("Clip MIDI bloqueado");
+            self.status_message = input_error("MIDI clip is locked");
             return;
         }
         if self.piano_roll.drag.is_some() {
-            self.status_message = input_error("Termina el arrastre antes de editar con Lua");
+            self.status_message = input_error("Finish dragging before editing with Lua");
             return;
         }
         if require_selection
@@ -110,9 +110,9 @@ impl DawApp {
                         "hay.midi.note_midi_to_chord" | "hay.midi.chord_utility"
                     )
             ) {
-                "Selecciona las fundamentales para crear acordes".into()
+                "Select root notes to create chords".into()
             } else {
-                "Selecciona notas para subdividir".into()
+                "Select notes to subdivide".into()
             };
             self.status_message = self.piano_roll.hint.clone();
             return;
@@ -137,7 +137,7 @@ impl DawApp {
         let target = MidiScriptTarget::capture(clip);
         let original = clip.pattern.clone();
         let selected = self.piano_roll.selected_notes.clone();
-        self.status_message = "Ejecutando Lua sobre el clip MIDI…".into();
+        self.status_message = "Running Lua on MIDI clip…".into();
         let work = cx.background_spawn(async move {
             let source = match source {
                 ScriptSource::Tool(invocation) => {
@@ -155,7 +155,7 @@ impl DawApp {
                         .read_to_string(&mut text)
                         .map_err(|error| error.to_string())?;
                     if text.len() > 256 * 1024 {
-                        return Err("El script Lua supera 256 KiB".into());
+                        return Err("Lua script exceeds 256 KiB".into());
                     }
                     text
                 }
@@ -181,7 +181,7 @@ impl DawApp {
         }));
         cx.notify();
     }
-    /// Commit común a la vía inmediata y al worker, con los mismos IDs/mute/selección.
+    /// Shared commit path for immediate and worker execution, preserving IDs/mute/selection.
     fn apply_midi_script_result(&mut self, result: Result<elevate::scripting::MidiEdit, String>) {
         match result {
             Ok(edit) => {
@@ -208,7 +208,7 @@ impl DawApp {
                     }
                 }
                 self.piano_roll.hint =
-                    format!("Lua · {count} notas y {controls} controles validados");
+                    format!("Lua · {count} notes and {controls} controls validated");
             }
             Err(error) => self.piano_roll.hint = format!("Lua: {error}"),
         }

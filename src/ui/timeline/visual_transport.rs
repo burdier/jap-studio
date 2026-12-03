@@ -1,4 +1,4 @@
-//! Interpolación visual; nunca escribe posición, eventos ni tiempo del motor.
+//! Visual interpolation; never writes engine position, events, or timing.
 use std::time::Instant;
 
 pub(super) struct VisualTransport {
@@ -31,7 +31,7 @@ impl VisualTransport {
         let now = Instant::now();
         let elapsed = now.duration_since(self.frame_at).as_secs_f64();
         self.frame_at = now;
-        // La posición elegida es inmediata para Play; solo el trazo converge.
+        // The chosen position is immediate for playback; only the visual cursor converges.
         let distance = cursor - self.cursor;
         let pending = distance.abs() * pixels_per_beat > 0.2;
         if pending {
@@ -52,7 +52,7 @@ impl VisualTransport {
             self.sample = Some(raw);
             self.sample_at = now;
         }
-        // Acotado: si el audio deja de publicar frames, el dibujo también se detiene.
+        // Bounded: if audio stops publishing frames, drawing stops too.
         let predicted =
             raw + now.duration_since(self.sample_at).as_secs_f64().min(0.08) * beats_per_second;
         self.playhead = Some(if discontinuity {
@@ -84,7 +84,7 @@ impl super::Timeline {
     pub(crate) fn visual_playhead(&self) -> Option<f64> {
         self.visual_transport.playhead(self.playhead)
     }
-    /// Convierte la posición del Arrangement al tiempo de la fuente MIDI.
+    /// Converts the Arrangement position to MIDI source time.
     pub(crate) fn clip_visual_playhead(
         &self,
         clip: &elevate::musical::clip::MidiClip,

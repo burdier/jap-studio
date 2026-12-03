@@ -1,4 +1,4 @@
-//! Panel de un dispositivo de salida; todos los controles llaman al controlador común.
+//! Output device panel; all controls delegate to the shared controller.
 use crate::ui::{
     DawApp,
     components::{
@@ -62,12 +62,12 @@ impl DawApp {
                         div()
                             .text_xs()
                             .text_color(rgb(ds.muted))
-                            .child("Salida máster"),
+                            .child("Master output"),
                     ),
             )
             .child(param_slider(
                 ds,
-                "Ganancia · clic para 1x".into(),
+                "Gain · click for 1x".into(),
                 format!("{:.2}x", state.gain),
                 (state.gain - spec.min) / (spec.max - spec.min),
                 set,
@@ -105,9 +105,9 @@ impl DawApp {
                 pill_button(
                     ds,
                     if state.inserted {
-                        "Retirar"
+                        "Remove"
                     } else {
-                        "Insertar"
+                        "Insert"
                     },
                     false,
                     ds.text,
@@ -135,7 +135,7 @@ impl DawApp {
                         div()
                             .text_xs()
                             .text_color(rgb(ds.cyan))
-                            .child(format!("Máster · M {momentary} / S {short_term} LUFS")),
+                            .child(format!("Master · M {momentary} / S {short_term} LUFS")),
                     )
                     .child(spectrum_graph(spectrum))
                     .child(
@@ -145,7 +145,7 @@ impl DawApp {
                             .child("20 Hz – 20 kHz · M 400 ms · S 3 s"),
                     ),
             )
-            .child(pill_button(ds, "Cerrar", false, ds.muted).on_mouse_down(
+            .child(pill_button(ds, "Close", false, ds.muted).on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     this.utility_open = false;

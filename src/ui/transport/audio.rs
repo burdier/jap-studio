@@ -1,10 +1,10 @@
-//! Acciones comunes de seek/loop de la mezcla de audio, invocables desde UI y comandos.
+//! Shared seek/loop actions for the audio mix, callable from UI and commands.
 use crate::ui::DawApp;
 use elevate::musical::time::PPQ;
 impl DawApp {
     pub(in crate::ui) fn seek_audio(&mut self, beat: f64) -> Result<(), String> {
         if !beat.is_finite() || beat < 0. {
-            return Err("Seek requiere una posición positiva o cero en negras".into());
+            return Err("Seek requires a non-negative position in beats".into());
         }
         if let Some(player) = self.player.as_mut() {
             player.seek(beat)?;
@@ -17,7 +17,7 @@ impl DawApp {
         } else {
             self.timeline.set_edit_beat(beat);
         }
-        self.status_message = format!("Posición solicitada: {beat:.2} negras");
+        self.status_message = format!("Requested position: {beat:.2} beats");
         Ok(())
     }
     pub(in crate::ui) fn set_audio_loop(
@@ -26,7 +26,7 @@ impl DawApp {
     ) -> Result<(), String> {
         if let Some((start, end)) = range {
             if !start.is_finite() || !end.is_finite() || start < 0. || start >= end {
-                return Err("Loop requiere 0 ≤ inicio < fin (negras)".into());
+                return Err("Loop requires 0 ≤ start < end (beats)".into());
             }
         }
         if let Some(player) = self.player.as_mut() {
@@ -41,8 +41,8 @@ impl DawApp {
             }
         }
         self.status_message = match range {
-            Some((a, b)) => format!("Loop de audio: {a:.2}–{b:.2} negras"),
-            None => "Loop de audio desactivado".into(),
+            Some((a, b)) => format!("Audio loop: {a:.2}–{b:.2} beats"),
+            None => "Audio loop disabled".into(),
         };
         Ok(())
     }
@@ -83,21 +83,21 @@ impl DawApp {
         let result = match parts.as_slice() {
             ["transport.seek", beat] => beat
                 .parse::<f64>()
-                .map_err(|_| "Posición inválida".to_string())
+                .map_err(|_| "Invalid position".to_string())
                 .and_then(|b| self.seek_audio(b)),
             ["transport.seek"] => self.seek_audio(self.timeline.edit_beat()),
             ["transport.loop", "off"] => self.set_audio_loop(None),
             ["transport.loop", start, end] => start
                 .parse::<f64>()
                 .and_then(|a| end.parse::<f64>().map(|b| (a, b)))
-                .map_err(|_| "Rango inválido".to_string())
+                .map_err(|_| "Invalid range".to_string())
                 .and_then(|range| self.set_audio_loop(Some(range))),
             ["transport.loop"] => {
                 self.toggle_audio_loop();
                 Ok(())
             }
             ["transport.seek", ..] | ["transport.loop", ..] => {
-                Err("Uso: transport.seek <negras> · transport.loop <inicio> <fin> | off".into())
+                Err("Usage: transport.seek <beats> · transport.loop <start> <end> | off".into())
             }
             _ => return false,
         };

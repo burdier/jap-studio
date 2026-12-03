@@ -1,4 +1,4 @@
-//! Adaptación de entradas instaladas al mismo buscador y sus interacciones.
+//! Adapts installed plugin entries to the shared palette search and interactions.
 use super::{DawApp, Palette};
 use elevate::catalog::plugins::InstalledInstrument;
 use gpui::{AppContext, Context};

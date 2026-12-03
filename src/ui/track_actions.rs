@@ -1,9 +1,9 @@
-//! Operaciones de pistas compartidas por menú, catálogo y comandos.
+//! Track operations shared by menus, catalog, and commands.
 use super::{CenterView, DawApp};
 use elevate::musical::track::{HiloMode, TrackEdit, TrackKind, edit_tracks};
 
 impl DawApp {
-    /// Marca la selección como ramas de un Hilo Tejer sin mover las pistas de lugar.
+    /// Marks the selection as branches of a Weave Thread without moving the tracks.
     pub(in crate::ui) fn tejer_selected_tracks(&mut self) {
         let selected = self.selected_tracks.clone();
         let (tracks, sources) =
@@ -21,7 +21,7 @@ impl DawApp {
             })
             .map(|track| track.id)
         else {
-            self.status_message = "No se pudo crear el Hilo".into();
+            self.status_message = "Could not create the Thread".into();
             return;
         };
         let plan =
@@ -34,7 +34,7 @@ impl DawApp {
             };
         match self.rule_for_hilo(group) {
             Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
-                self.status_message = "Tejer: la regla menciona una rama inexistente".into();
+                self.status_message = "Weave: rule references a nonexistent branch".into();
                 return;
             }
             Err(error) => {
@@ -56,7 +56,7 @@ impl DawApp {
         self.midi_armed_tracks.insert(group);
         self.sync_midi_focus();
         self.status_message =
-            "🧵 Tejer activo: pistas enlazadas en su sitio · cada nota irá a la siguiente rama"
+            "🧵 Weave active: tracks linked in place · each note routes to the next branch"
                 .into();
     }
 
@@ -65,7 +65,7 @@ impl DawApp {
             return;
         };
         if group.kind != TrackKind::Group {
-            self.status_message = "Selecciona un grupo para configurar el Hilo".into();
+            self.status_message = "Select a group to configure the Thread".into();
             return;
         }
         if mode.is_none()
@@ -80,7 +80,7 @@ impl DawApp {
                     .audio_clips()
                     .any(|clip| clip.track == self.cursor_row))
         {
-            self.status_message = "Retira los clips del Hilo antes de desactivarlo".into();
+            self.status_message = "Remove clips from the Thread before disabling it".into();
             return;
         }
         if let Some(mode) = mode {
@@ -96,7 +96,7 @@ impl DawApp {
                 match self.rule_for_hilo(group.id) {
                     Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
                         self.status_message =
-                            "Tejer: la regla menciona una rama inexistente".into();
+                            "Weave: rule references a nonexistent branch".into();
                         return;
                     }
                     Err(error) => {
@@ -133,9 +133,9 @@ impl DawApp {
         self.status_message = format!(
             "{name}: {}",
             match mode {
-                Some(HiloMode::Layer) => "Hilo en capas",
-                Some(HiloMode::RoundRobin) => "Tejer automático",
-                None => "Hilo desactivado",
+                Some(HiloMode::Layer) => "Layered Thread",
+                Some(HiloMode::RoundRobin) => "Auto Weave",
+                None => "Thread disabled",
             }
         );
     }
@@ -144,7 +144,7 @@ impl DawApp {
             return;
         };
         if group.hilo != Some(HiloMode::RoundRobin) {
-            self.status_message = "Selecciona un grupo Hilo en modo Tejer".into();
+            self.status_message = "Select a Thread group in Weave mode".into();
             return;
         }
         let rule = match elevate::musical::weave::WeaveRule::parse_steps(input) {
@@ -169,7 +169,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(plan.instruments().count()))
         {
-            self.status_message = "Tejer: la regla menciona una rama inexistente".into();
+            self.status_message = "Weave: rule references a nonexistent branch".into();
             return;
         }
         self.stop_all();
@@ -177,9 +177,9 @@ impl DawApp {
         self.track_revision = self.track_revision.wrapping_add(1);
         self.sync_midi_focus();
         self.status_message = if input.eq_ignore_ascii_case("auto") || input.trim().is_empty() {
-            "Tejer: reparto automático".into()
+            "Weave: automatic distribution".into()
         } else {
-            format!("Tejer: secuencia {input}")
+            format!("Weave: sequence {input}")
         };
     }
     pub(in crate::ui) fn track_selected(&self, index: usize) -> bool {
@@ -192,7 +192,7 @@ impl DawApp {
         }
     }
 
-    /// Delete usa la misma eliminación de pistas que el menú y el catálogo.
+    /// Delete uses the same track removal path as the menu and catalog.
     pub(in crate::ui) fn handle_track_delete_key(&mut self, event: &gpui::KeyDownEvent) -> bool {
         let modifiers = event.keystroke.modifiers;
         if self.command_open
@@ -315,7 +315,7 @@ impl DawApp {
                 .filter(|child| !child.muted && !t.muted)
                 .count();
             let mode = match t.hilo {
-                Some(HiloMode::Layer) => " · capas",
+                Some(HiloMode::Layer) => " · layers",
                 Some(HiloMode::RoundRobin) => " · RR",
                 None => "",
             };

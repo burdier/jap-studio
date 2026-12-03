@@ -1,4 +1,4 @@
-//! Navegación, herramientas, edición y botones personalizados del piano roll.
+//! Piano roll navigation, tools, editing actions, and custom buttons.
 use crate::ui::{
     DawApp,
     components::button::pill_button,
@@ -37,7 +37,7 @@ impl DawApp {
 
     pub(super) fn render_roll_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
-        let clip = self.timeline.midi_clip.as_ref().expect("clip visible");
+        let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let edited = self.piano_roll.opened_clip.as_ref().is_some_and(|before| {
             before.id == clip.id
                 && (before.name != clip.name

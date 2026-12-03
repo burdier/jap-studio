@@ -1,4 +1,4 @@
-//! Controlador/vista del dispositivo; el instrumento y sus voces permanecen fuera de GPUI.
+//! Device controller/view; the instrument and its voices stay outside GPUI.
 mod audio;
 mod controls;
 mod hilo;
@@ -36,14 +36,14 @@ pub(super) struct SamplerUi {
     pub picker: Option<Task<()>>,
     pub drag: Option<(usize, Pixels, f32)>,
     pub wave_drag: Option<WaveDrag>,
-    /// Rango visible en porcentaje `(v0, v1)` dentro de `0..=100`; `None` = vista completa.
+    /// Visible percentage range `(v0, v1)` within `0..=100`; `None` = full view.
     pub wave_zoom: Option<(f32, f32)>,
     pub wave_hover: Option<f32>,
-    /// Banda activa en la curva combinada: 0 = Filtro, 1 = Low, 2 = Mid, 3 = High.
+    /// Active band in the combined curve: 0 = Filter, 1 = Low, 2 = Mid, 3 = High.
     pub eq_band: u8,
-    /// Área en pantalla del panel de Hay Sampler para soltar clips del Arrangement.
+    /// On-screen bounds of the Hay Sampler panel for dropping Arrangement clips.
     pub panel_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// Tipo de clip del Arrangement que sobrevuela el panel de Hay Sampler.
+    /// Type of Arrangement clip currently hovering over the Hay Sampler panel.
     pub drop_hover: Option<DragKind>,
 }
 

@@ -1,4 +1,4 @@
-//! Una vista por archivo. El comportamiento reutilizable vive en los controladores de ui/.
+//! One view per file. Reusable behavior lives in the controllers under ui/.
 mod action_form;
 mod arrangement;
 mod arrangement_navigation;
@@ -171,8 +171,8 @@ impl DawApp {
             .gap(px(6.0))
             .bg(rgb(ds.gutter_color()))
             .child(
-                // Barra continua sobre el chasis: pestañas y botones emergen como objetos físicos
-                // y se repliegan con `flex_wrap` en ventanas estrechas para no recortarse.
+                // Continuous bar over the chassis: tabs and buttons emerge as physical objects
+                // and wrap via `flex_wrap` in narrow windows so they never clip.
                 div()
                     .w_full()
                     .min_w_0()
@@ -342,7 +342,7 @@ impl DawApp {
                                 panel_toggle(
                                     "panel-flip-side",
                                     "⇄",
-                                    "Intercambiar lado izquierdo/derecho de Drums o Explorador",
+                                    "Swap left/right side of Drums or Explorer",
                                     self.workspace_presets.drum_on_right
                                         || self.workspace_presets.explorer_right,
                                     ds.cyan,

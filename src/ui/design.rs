@@ -1,4 +1,4 @@
-//! Tokens de ~/.jaybu.profile y temas de color integrados.
+//! Tokens from ~/.jaybu.profile and built-in color themes.
 use super::{cursor_fx::CursorFxMode, views::tracks::TrackHeaderConfig};
 use elevate::musical::clip::ClipProps;
 use std::collections::HashMap;
@@ -44,8 +44,8 @@ impl ThemePreset {
         match self {
             Self::Cyberpunk => "Cyberpunk Studio",
             Self::DaylightStudio => "Daylight Studio",
-            Self::Cuaderno => "Cuaderno Claro",
-            Self::CuadernoOscuro => "Cuaderno Oscuro",
+            Self::Cuaderno => "Cuaderno Light",
+            Self::CuadernoOscuro => "Cuaderno Dark",
         }
     }
 
@@ -80,7 +80,7 @@ impl ThemePreset {
     pub fn palette(self) -> ThemePalette {
         match self {
             Self::Cyberpunk => ThemePalette {
-                // Chasis continuo mate índigo-obsidiana: los objetos salen de la misma base.
+                // Continuous matte indigo-obsidian chassis: controls emerge from the same base.
                 bg: 0x171522,
                 panel: 0x191725,
                 panel_hover: 0x221f33,
@@ -99,8 +99,8 @@ impl ThemePreset {
                 grid: 0x262238,
             },
             Self::DaylightStudio => ThemePalette {
-                // Chasis continuo aluminio/cerámica mate (Dieter Rams / Soft UI):
-                // bg y panel comparten el mismo material para que cada botón nazca de la base.
+                // Continuous matte aluminum/ceramic chassis (Dieter Rams / Soft UI):
+                // bg and panel share the same material so every button emerges from the base.
                 bg: 0xe3e7ee,
                 panel: 0xe5e9f0,
                 panel_hover: 0xedf0f5,
@@ -119,7 +119,7 @@ impl ThemePreset {
                 grid: 0xcbd1de,
             },
             Self::Cuaderno => ThemePalette {
-                // Cuaderno de bocetos claro (landing/index.html): papel crema, grafito y tintas cálidas.
+                // Light sketchbook (landing/index.html): cream paper, graphite, and warm inks.
                 bg: 0xf1e8d4,
                 panel: 0xf4ecda,
                 panel_hover: 0xfbf4de,
@@ -138,7 +138,7 @@ impl ThemePreset {
                 grid: 0xd8cfbc,
             },
             Self::CuadernoOscuro => ThemePalette {
-                // Cuaderno de bocetos oscuro (landing/index.html dark): papel carbón cálido y trazos tiza.
+                // Dark sketchbook (landing/index.html dark): warm charcoal paper and chalk strokes.
                 bg: 0x1b1a18,
                 panel: 0x211f1c,
                 panel_hover: 0x2c2925,
@@ -215,7 +215,7 @@ impl ThemePreset {
 #[derive(Clone)]
 pub(super) struct DesignSystem {
     pub theme: ThemePreset,
-    /// Intensidad del contraste de selección (0–0.4), independiente del hover.
+    /// Selection contrast intensity (0–0.4), independent of hover.
     pub selection_contrast: f32,
     pub bg: u32,
     pub panel: u32,
@@ -252,7 +252,7 @@ pub(super) struct DesignSystem {
     pub radius_sm: f32,
     pub radius_md: f32,
     pub radius_lg: f32,
-    /// Grosor del marco de los clips en px (`CLIP_BORDER`). Seleccionado refuerza el marco según SELECTION_CONTRAST.
+    /// Clip border thickness in px (`CLIP_BORDER`). Selected state reinforces the border per SELECTION_CONTRAST.
     pub clip_border: f32,
     pub playhead_particle_rate: f32,
     pub playhead_particle_life: f32,
@@ -262,7 +262,7 @@ pub(super) struct DesignSystem {
     pub playhead_particle_color: u32,
     pub cursor_fx: CursorFxMode,
     pub track_header: TrackHeaderConfig,
-    /// Color elegido por el usuario por pista (clic derecho). `None` = color del tema.
+    /// User-chosen per-track color (right-click). `None` = theme default.
     pub track_color_override: Vec<Option<u32>>,
 }
 
@@ -372,7 +372,7 @@ impl DesignSystem {
         }
     }
 
-    /// Tamaño base `rem` de GPUI derivado de `font_size_xs` (12 px → 16 rem = 100%).
+    /// Base GPUI `rem` size derived from `font_size_xs` (12 px → 16 rem = 100%).
     pub(in crate::ui) fn rem_size(&self) -> f32 {
         (self.font_size_xs * (16.0 / 12.0)).clamp(13.0, 27.0)
     }
@@ -381,7 +381,7 @@ impl DesignSystem {
         ((self.font_size_xs / 12.0) * 100.0).round() as u32
     }
 
-    /// Acerca el fondo al color de texto: aclara temas oscuros y oscurece temas claros.
+    /// Shifts background toward text color: lightens dark themes and darkens light themes.
     pub(in crate::ui) fn selection_color(&self, base: u32) -> u32 {
         let channel = |shift: u32| {
             let from = ((base >> shift) & 255) as f32;
@@ -395,7 +395,7 @@ impl DesignSystem {
         self.selection_color(self.panel)
     }
 
-    /// True para temas oscuros (como Cyberpunk Studio), false para temas claros (Daylight Studio).
+    /// True for dark themes (like Cyberpunk Studio), false for light themes (Daylight Studio).
     pub(in crate::ui) fn is_dark(&self) -> bool {
         let r = ((self.bg >> 16) & 0xff) as f32;
         let g = ((self.bg >> 8) & 0xff) as f32;
@@ -424,7 +424,7 @@ impl DesignSystem {
             && self.playhead_particle_color == pal.success
     }
 
-    /// Color de la luz suave superior-izquierda (Soft UI / Dieter Rams).
+    /// Top-left soft highlight color (Soft UI / Dieter Rams).
     pub(in crate::ui) fn shadow_light(&self) -> u32 {
         if self.is_dark() {
             (blend_color(self.bg, 0xffffff, 16) << 8) | 0x66
@@ -433,7 +433,7 @@ impl DesignSystem {
         }
     }
 
-    /// Color de la sombra suave inferior-derecha (Soft UI / Dieter Rams).
+    /// Bottom-right soft shadow color (Soft UI / Dieter Rams).
     pub(in crate::ui) fn shadow_dark(&self) -> u32 {
         if self.is_dark() {
             0x05040ad4
@@ -442,7 +442,7 @@ impl DesignSystem {
         }
     }
 
-    /// Borde superior ligeramente iluminado para superficies esculpidas.
+    /// Subtly illuminated top edge for sculpted surfaces.
     pub(in crate::ui) fn panel_top(&self) -> u32 {
         if self.is_dark() {
             blend_color(self.panel, 0xffffff, 3)
@@ -451,7 +451,7 @@ impl DesignSystem {
         }
     }
 
-    /// Borde inferior suavemente sombreado (muy sutil, sin efecto bisel metálico duro).
+    /// Softly shaded bottom edge (very subtle, without a harsh metallic bevel).
     pub(in crate::ui) fn panel_bottom(&self) -> u32 {
         if self.is_dark() {
             blend_color(self.panel, self.panel_dark, 14)
@@ -460,7 +460,7 @@ impl DesignSystem {
         }
     }
 
-    /// Superficie continua del chasis base sobre la que emergen paneles y controles.
+    /// Continuous base chassis surface from which panels and controls emerge.
     pub(in crate::ui) fn gutter_color(&self) -> u32 {
         if self.is_dark() {
             blend_color(self.bg, self.panel_dark, 68)
@@ -469,7 +469,7 @@ impl DesignSystem {
         }
     }
 
-    /// Borde arquitectónico visible para delimitar módulos y ventanas acopladas.
+    /// Visible architectural border delineating docked modules and windows.
     pub(in crate::ui) fn module_border(&self) -> u32 {
         if self.is_dark() {
             blend_color(self.border, self.text, 18)
@@ -478,7 +478,7 @@ impl DesignSystem {
         }
     }
 
-    /// Contorno sutil de separación interna para subpaneles y tarjetas.
+    /// Subtle internal separation outline for subpanels and cards.
     pub(in crate::ui) fn frame_border(&self) -> u32 {
         if self.is_dark() {
             blend_color(self.panel, self.border, 72)
@@ -487,8 +487,8 @@ impl DesignSystem {
         }
     }
 
-    /// Colores seleccionables para una pista (el mismo orden que el color automático).
-    /// Orden estable de los índices de color almacenados en cada clip.
+    /// Selectable track colors (same order as automatic track coloring).
+    /// Stable ordering of color indices stored on each clip.
     pub(in crate::ui) fn clip_palette(&self) -> [u32; 7] {
         [
             self.orange,
@@ -525,7 +525,7 @@ impl DesignSystem {
         ]
     }
 
-    /// Color de una pista: el elegido por el usuario o el automático del tema.
+    /// Track color: user-selected override or automatic theme color.
     pub(in crate::ui) fn track_color(&self, track: usize) -> u32 {
         self.track_color_override
             .get(track)

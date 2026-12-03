@@ -1,4 +1,4 @@
-//! Estado y retroalimentación de salida de audio y captura MIDI silenciosa.
+//! Audio output feedback state and silent MIDI capture.
 use super::{DawApp, DesignSystem};
 use elevate::musical::{
     midi::{MidiMessage, MidiTarget},
@@ -62,21 +62,21 @@ impl AudioFeedback {
 
 pub(in crate::ui) fn is_alert_status(message: &str) -> bool {
     message.starts_with('⚠')
-        || message.starts_with("No se pudo")
-        || message.starts_with("La salida")
-        || message.starts_with("Salida de audio")
+        || message.starts_with("Could not")
+        || message.starts_with("The audio output")
+        || message.starts_with("Audio output")
         || message.starts_with("Error")
-        || message.starts_with("El instrumento VST3")
-        || message.contains("salida VST3 fallida")
-        || message.starts_with("No hay salida")
-        || message.starts_with("Interfaz desconectada")
-        || message.starts_with("La pista del instrumento")
-        || message.starts_with("Sin instrumento en la pista")
-        || message.starts_with("VST3 sin cargar")
-        || message.starts_with("Carga un sample")
-        || message.starts_with("Tejer: demasiadas notas")
-        || message.starts_with("Tejer: la regla")
-        || message.starts_with("La cola MIDI")
+        || message.starts_with("The VST3 instrument")
+        || message.contains("VST3 output failed")
+        || message.starts_with("No audio output")
+        || message.starts_with("Audio interface disconnected")
+        || message.starts_with("The instrument track")
+        || message.starts_with("No instrument on track")
+        || message.starts_with("VST3 not loaded")
+        || message.starts_with("Load a sample")
+        || message.starts_with("Weave: too many")
+        || message.starts_with("Weave: the rule")
+        || message.starts_with("The MIDI queue")
         || message.starts_with("Hay Synth:")
 }
 
@@ -95,7 +95,7 @@ impl DawApp {
             return;
         }
         self.audio_feedback.set_error(error.clone());
-        self.status_message = format!("⚠ Sin salida de audio: {error} · Configúrala en Ajustes");
+        self.status_message = format!("⚠ No audio output: {error} · Configure it in Settings");
     }
 
     pub(in crate::ui) fn clear_audio_output_error(&mut self) {
@@ -118,7 +118,7 @@ impl DawApp {
         }));
     }
 
-    /// Captura notas tocadas aunque no haya instrumento asignado en la pista o la ruta esté vacía.
+    /// Captures played notes even when no instrument is assigned to the track or routing is empty.
     pub(in crate::ui) fn record_unrouted_midi(&mut self, message: MidiMessage) {
         if !matches!(
             message,
@@ -138,7 +138,7 @@ impl DawApp {
         {
             let count = self.midi_capture.note_count();
             self.status_message = format!(
-                "Sin instrumento en la pista · MIDI capturado ({} · {count} notas) — añade uno en [+]",
+                "No instrument on track · MIDI captured ({} · {count} notes) — add one via [+]",
                 note_name(note),
             );
         }
@@ -218,7 +218,7 @@ impl DawApp {
         let error = self.audio_feedback.visible_banner_error()?;
         let ds = &self.ds;
         let detail: SharedString = format!(
-            "Interfaz de audio sin salida: {error} — Play no sonará hasta elegir una interfaz válida, pero tus notas MIDI se siguen capturando."
+            "Audio interface has no output: {error} — Playback will be silent until a valid interface is selected, but your MIDI notes are still being captured."
         )
         .into();
         Some(
@@ -266,7 +266,7 @@ impl DawApp {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(ds.bg))
                                 .cursor_pointer()
-                                .child("Configurar audio…")
+                                .child("Configure audio…")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
@@ -310,21 +310,21 @@ mod tests {
         let mut feedback = AudioFeedback::default();
         assert_eq!(feedback.visible_banner_error(), None);
 
-        feedback.set_error("No hay salida predeterminada".into());
+        feedback.set_error("No default output device".into());
         assert_eq!(
             feedback.visible_banner_error(),
-            Some("No hay salida predeterminada")
+            Some("No default output device")
         );
 
         feedback.dismiss_banner();
         assert_eq!(feedback.visible_banner_error(), None);
         assert!(feedback.output_error.is_some());
 
-        // Un nuevo fallo vuelve a mostrar el aviso al usuario.
-        feedback.set_error("Interfaz desconectada".into());
+        // A new failure shows the banner to the user again.
+        feedback.set_error("Audio interface disconnected".into());
         assert_eq!(
             feedback.visible_banner_error(),
-            Some("Interfaz desconectada")
+            Some("Audio interface disconnected")
         );
 
         feedback.clear_error();
@@ -347,15 +347,15 @@ mod tests {
     fn alert_status_detects_audio_and_midi_warnings() {
         let ds = DesignSystem::from_profile("");
         assert_eq!(
-            status_color(&ds, "⚠ Sin salida de audio: PipeWire no respondió"),
+            status_color(&ds, "⚠ No audio output: PipeWire did not respond"),
             ds.warning
         );
         assert_eq!(
-            status_color(&ds, "Salida de audio: No hay salida predeterminada"),
+            status_color(&ds, "Audio output: No default output device"),
             ds.warning
         );
         assert_eq!(
-            status_color(&ds, "Sin instrumento en la pista · MIDI capturado"),
+            status_color(&ds, "No instrument on track · MIDI captured"),
             ds.warning
         );
         assert_eq!(status_color(&ds, "Note On C4 · Hay Piano"), ds.success);

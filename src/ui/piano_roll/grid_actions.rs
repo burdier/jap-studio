@@ -1,4 +1,4 @@
-//! Rejilla editable y gestos discretos para la misma acción de subdivisión Lua.
+//! Editable grid and discrete gestures for the same Lua subdivide action.
 use crate::ui::DawApp;
 use elevate::musical::grid::NoteGrid;
 use gpui::{KeyDownEvent, TouchPhase};
@@ -58,7 +58,7 @@ impl DawApp {
             current.coarser()
         };
         self.piano_roll.hint = format!(
-            "Rejilla 1/{} · Alt+rueda o Shift+pellizco: subdividir selección",
+            "Grid 1/{} · Alt+wheel or Shift+pinch: subdivide selection",
             self.piano_roll.resolution.denominator()
         );
         self.status_message = self.piano_roll.hint.clone();
@@ -99,16 +99,16 @@ impl DawApp {
             "midi.grid" => {
                 let value = parts.next().and_then(|value| value.parse().ok());
                 let result = value
-                    .ok_or_else(|| "Uso: midi.grid 16".to_string())
+                    .ok_or_else(|| "Usage: midi.grid 16".to_string())
                     .and_then(NoteGrid::new);
                 match result {
                     Ok(grid) if parts.next().is_none() => {
                         self.piano_roll.resolution = grid;
-                        self.piano_roll.hint = format!("Rejilla 1/{}", grid.denominator());
+                        self.piano_roll.hint = format!("Grid 1/{}", grid.denominator());
                         self.status_message = self.piano_roll.hint.clone();
                     }
                     Err(error) => self.status_message = error,
-                    _ => self.status_message = "Uso: midi.grid 16".into(),
+                    _ => self.status_message = "Usage: midi.grid 16".into(),
                 }
             }
             _ => return false,

@@ -1,4 +1,4 @@
-//! Ajustes de la pieza activa; el sampler de pistas conserva su propio estado.
+//! Active piece settings; the track sampler keeps its own state.
 use super::{PatternAction, PatternEditor};
 use crate::{
     audio::AudioFile,
@@ -68,7 +68,7 @@ impl PatternEditor {
             | Filter(piece)
             | FullSample(piece)
             | RetriggerChoke(piece) => *piece,
-            _ => unreachable!("acción ajena al inspector"),
+            _ => unreachable!("action outside inspector"),
         };
         let piece = self
             .session
@@ -76,26 +76,26 @@ impl PatternEditor {
             .pieces
             .iter_mut()
             .find(|piece| piece.id == id)
-            .ok_or("La pieza ya no existe")?;
+            .ok_or("Piece no longer exists")?;
         match action {
             SampleParam { param, value, .. } if param < PARAMS.len() => {
                 piece.sampler.set(param, value);
-                Ok("Instrumento ajustado")
+                Ok("Instrument updated")
             }
             Filter(_) => {
                 piece.sampler.filter = !piece.sampler.filter;
-                Ok("Filtro actualizado")
+                Ok("Filter updated")
             }
             FullSample(_) => {
                 piece.sampler.play_full_sample();
-                Ok("Cola completa activada · Sustain 100 %")
+                Ok("Full sample tail enabled · Sustain 100%")
             }
             RetriggerChoke(_) => {
                 piece.sampler.choke = !piece.sampler.choke;
                 Ok(if piece.sampler.choke {
-                    "Cada golpe corta la cola anterior de esta pieza"
+                    "Each hit chokes the previous tail of this piece"
                 } else {
-                    "Los golpes de esta pieza pueden superponerse"
+                    "Hits for this piece can overlap"
                 })
             }
             Choke { delta, .. } => {
@@ -103,7 +103,7 @@ impl PatternEditor {
                 piece.choke_group = u16::try_from(group.clamp(0, i32::from(u16::MAX)))
                     .ok()
                     .filter(|&value| value != 0);
-                Ok("Grupo de corte actualizado")
+                Ok("Choke group updated")
             }
             AddSample { path, .. } => {
                 let layers = &mut piece.layers;
@@ -114,7 +114,7 @@ impl PatternEditor {
                         .iter_mut()
                         .max_by_key(|layer| layer.velocity_max - layer.velocity_min)
                         .filter(|layer| layer.velocity_max > layer.velocity_min)
-                        .ok_or("Amplía un rango de velocidad para añadir otra capa")?;
+                        .ok_or("Widen a velocity range to add another layer")?;
                     let max = previous.velocity_max;
                     previous.velocity_max =
                         previous.velocity_min + (max - previous.velocity_min) / 2;
@@ -128,7 +128,7 @@ impl PatternEditor {
                     offset_mode: elevate::musical::drums::OffsetMode::Fixed,
                 });
                 layers.sort_by_key(|layer| layer.velocity_min);
-                Ok("Capa añadida")
+                Ok("Layer added")
             }
             ReplaceSample {
                 layer,
@@ -140,38 +140,38 @@ impl PatternEditor {
                     .layers
                     .get_mut(layer)
                     .filter(|layer| layer.source == previous)
-                    .ok_or("La capa cambió mientras se abría la muestra")?;
+                    .ok_or("Layer changed while opening the sample")?;
                 layer.source = path;
-                Ok("Muestra reemplazada")
+                Ok("Sample replaced")
             }
             RemoveSample { layer, .. } if layer < piece.layers.len() => {
                 piece.layers.remove(layer);
-                Ok("Capa eliminada")
+                Ok("Layer removed")
             }
             LayerOffset { layer, value, .. } => {
-                let layer = piece.layers.get_mut(layer).ok_or("La capa ya no existe")?;
+                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
                 layer.start_offset = value.min(DrumLayer::MAX_START_OFFSET);
-                Ok("Offset de la muestra ajustado")
+                Ok("Sample offset updated")
             }
             CycleLayerOffsetMode { layer, .. } => {
-                let layer = piece.layers.get_mut(layer).ok_or("La capa ya no existe")?;
+                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
                 layer.offset_mode = layer.offset_mode.next();
                 Ok(match layer.offset_mode {
-                    elevate::musical::drums::OffsetMode::Fixed => "Offset: Fijo",
-                    elevate::musical::drums::OffsetMode::EachNote => "Offset: Cada nota",
+                    elevate::musical::drums::OffsetMode::Fixed => "Offset: Fixed",
+                    elevate::musical::drums::OffsetMode::EachNote => "Offset: Each note",
                     elevate::musical::drums::OffsetMode::Random => "Offset: Random",
                 })
             }
             PieceTimingOffset { value, .. } => {
                 let max = elevate::musical::drums::DrumPiece::MAX_TIMING_OFFSET;
                 piece.timing_offset = value.clamp(-max, max);
-                Ok("Offset de tiempo ajustado")
+                Ok("Timing offset updated")
             }
             CyclePieceTimingMode { .. } => {
                 piece.timing_mode = piece.timing_mode.next();
                 Ok(match piece.timing_mode {
-                    elevate::musical::drums::OffsetMode::Fixed => "Timing: Fijo",
-                    elevate::musical::drums::OffsetMode::EachNote => "Timing: Cada nota",
+                    elevate::musical::drums::OffsetMode::Fixed => "Timing: Fixed",
+                    elevate::musical::drums::OffsetMode::EachNote => "Timing: Each note",
                     elevate::musical::drums::OffsetMode::Random => "Timing: Random",
                 })
             }
@@ -181,7 +181,7 @@ impl PatternEditor {
                 delta,
                 ..
             } => {
-                let layer = piece.layers.get_mut(layer).ok_or("La capa ya no existe")?;
+                let layer = piece.layers.get_mut(layer).ok_or("Layer no longer exists")?;
                 if upper {
                     layer.velocity_max = (i16::from(layer.velocity_max) + delta)
                         .clamp(i16::from(layer.velocity_min), 127)
@@ -191,15 +191,15 @@ impl PatternEditor {
                         .clamp(1, i16::from(layer.velocity_max))
                         as u8;
                 }
-                Ok("Rango de velocidad ajustado")
+                Ok("Velocity range updated")
             }
-            _ => Err("Control de instrumento inválido".into()),
+            _ => Err("Invalid instrument control".into()),
         }
     }
 }
 
 impl DawApp {
-    /// Picos de la muestra para dibujarla; decodifica fuera del hilo de UI la primera vez.
+    /// Sample peaks for drawing; decodes off the UI thread on first access.
     pub(in crate::ui) fn drum_wave(
         &self,
         source: &str,
@@ -331,13 +331,13 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.pattern_editor.sample_task.is_some() {
-            self.status_message = "Espera a que termine la carga de la muestra".into();
+            self.status_message = "Wait for the sample to finish loading".into();
             return;
         }
         let title = match target {
-            DrumSampleTarget::NewPiece => "Añadir una muestra al kit",
-            DrumSampleTarget::AddLayer(_) => "Añadir una muestra a la pieza",
-            DrumSampleTarget::ReplaceLayer(..) => "Cambiar muestra de la capa",
+            DrumSampleTarget::NewPiece => "Add a sample to the kit",
+            DrumSampleTarget::AddLayer(_) => "Add a sample to the piece",
+            DrumSampleTarget::ReplaceLayer(..) => "Replace layer sample",
         };
         let prompt = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -350,7 +350,7 @@ impl DawApp {
             async move {
                 match prompt.await {
                     Ok(Ok(paths)) => Ok(paths.and_then(|paths| paths.into_iter().next())),
-                    _ => Err("No se pudo abrir el selector de muestras".into()),
+                    _ => Err("Could not open the sample picker".into()),
                 }
             },
             cx,
@@ -370,7 +370,7 @@ impl DawApp {
             return;
         }
         if self.pattern_editor.sample_task.is_some() {
-            self.status_message = "Espera a que termine la carga de la muestra".into();
+            self.status_message = "Wait for the sample to finish loading".into();
             cx.notify();
             return;
         }
@@ -384,7 +384,7 @@ impl DawApp {
                     .iter()
                     .find(|piece| piece.id == id)
                 else {
-                    self.status_message = "La pieza ya no existe".into();
+                    self.status_message = "Piece no longer exists".into();
                     cx.notify();
                     return;
                 };
@@ -398,7 +398,7 @@ impl DawApp {
         self.workspace_focus.active = Panel::Center;
         window.focus(&self.focus_handle, cx);
         self.sync_midi_focus();
-        self.status_message = format!("Cargando {}…", path.display());
+        self.status_message = format!("Loading {}…", path.display());
         self.prepare_drum_sample(target, ready(Ok(Some(path))), cx);
         cx.notify();
     }
@@ -413,7 +413,7 @@ impl DawApp {
         if let [path] = paths {
             self.drop_drum_sample(path.clone(), piece, window, cx);
         } else {
-            self.status_message = "Suelta una muestra o un proyecto de Hydrogen a la vez".into();
+            self.status_message = "Drop one sample or Hydrogen project at a time".into();
             cx.notify();
         }
     }
@@ -440,9 +440,9 @@ impl DawApp {
                         .spawn(async move {
                             let source = path
                                 .to_str()
-                                .ok_or("La ruta de la muestra debe ser UTF-8")?;
+                                .ok_or("Sample path must be UTF-8")?;
                             AudioFile::decode(&path).map_err(|error| {
-                                format!("No se pudo cargar {} · {error}", path.display())
+                                format!("Could not load {} · {error}", path.display())
                             })?;
                             Ok(Some(source.to_owned()))
                         })

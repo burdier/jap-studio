@@ -1,4 +1,4 @@
-//! Panel visual de Hey Convolver: estética de gabinete de madera + motor FFT estéreo real.
+//! Visual panel for Hey Convolver: wooden cabinet aesthetic + real stereo FFT engine.
 use crate::ui::{
     DawApp,
     components::{button::flat_control, slider::param_slider},
@@ -142,9 +142,9 @@ impl DawApp {
                         .text_xs()
                         .text_color(rgb(ds.muted))
                         .child(if custom.is_some() {
-                            "Tono de la IR"
+                            "IR Tone"
                         } else {
-                            "Posición / Tono"
+                            "Position / Tone"
                         }),
                 )
                 .child(div().flex().flex_wrap().gap_1().children(
@@ -161,7 +161,7 @@ impl DawApp {
                     div()
                         .text_xs()
                         .text_color(rgb(ds.muted))
-                        .child(["Más brillo", "Respuesta natural", "Agudos suaves"][mic]),
+                        .child(["Brighter", "Natural response", "Smooth highs"][mic]),
                 ),
         );
 
@@ -217,7 +217,7 @@ impl DawApp {
             ))
             .child(param_slider(
                 ds,
-                "Salida".into(),
+                "Output".into(),
                 format!("{gain_db:+.1} dB"),
                 (gain_db + 12.0) / 24.0,
                 Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
@@ -284,7 +284,7 @@ impl DawApp {
                             ))
                         } else {
                             div().text_color(rgb(ds.muted)).child(format!(
-                                "Arrastra una captura WAV · máx. {MAX_IR_SECONDS} s"
+                                "Drop a WAV capture · max {MAX_IR_SECONDS} s"
                             ))
                         })
                         .when(custom.is_some(), |row| {
@@ -339,7 +339,7 @@ impl DawApp {
         let job = cx.background_spawn(async move {
             let file = crate::audio::AudioFile::decode(&path)?;
             if file.frames.len() > file.sample_rate as usize * MAX_IR_SECONDS {
-                return Err(format!("La IR supera {MAX_IR_SECONDS} segundos"));
+                return Err(format!("IR exceeds {MAX_IR_SECONDS} seconds"));
             }
             let mut pcm = Vec::with_capacity(file.frames.len() * 4);
             for x in file.frames.iter().flatten() {

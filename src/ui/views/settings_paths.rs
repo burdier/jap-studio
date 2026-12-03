@@ -1,4 +1,4 @@
-//! Configuración de rutas multiplataforma (VST3, VST2, CLAP, SoundFonts, Presets, Samples, Kits).
+//! Cross-platform path configuration (VST3, VST2, CLAP, SoundFonts, Presets, Samples, Kits).
 use crate::ui::{DawApp, components::button::chip_option};
 use elevate::paths::{AppPaths, PathGroup};
 use gpui::{Context, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
@@ -29,7 +29,7 @@ impl DawApp {
                         div()
                             .text_xs()
                             .text_color(rgb(ds.muted))
-                            .child("Todas las rutas de plugins, bancos y librerías se guardan aquí por sistema operativo (Linux / Windows / macOS)."),
+                            .child("All plugin, bank, and library paths are stored here per operating system (Linux / Windows / macOS)."),
                     )
                     .child(
                         div()
@@ -37,11 +37,11 @@ impl DawApp {
                             .font_family("monospace")
                             .text_color(rgb(ds.cyan))
                             .truncate()
-                            .child(format!("Archivo: {config_file}")),
+                            .child(format!("File: {config_file}")),
                     ),
             )
             .child(
-                chip_option(ds, "Restablecer todo", false, ds.muted)
+                chip_option(ds, "Reset all", false, ds.muted)
                     .id("paths-reset-all")
                     .on_mouse_down(
                         MouseButton::Left,
@@ -110,7 +110,7 @@ impl DawApp {
                                 .items_center()
                                 .gap_1()
                                 .child(
-                                    chip_option(ds, "+ Carpeta…", true, ds.cyan)
+                                    chip_option(ds, "+ Folder…", true, ds.cyan)
                                         .id(("paths-add", group as usize))
                                         .on_mouse_down(
                                             MouseButton::Left,
@@ -122,7 +122,7 @@ impl DawApp {
                                         ),
                                 )
                                 .child(
-                                    chip_option(ds, "Defecto", false, ds.muted)
+                                    chip_option(ds, "Default", false, ds.muted)
                                         .id(("paths-reset", group as usize))
                                         .on_mouse_down(
                                             MouseButton::Left,
@@ -139,7 +139,7 @@ impl DawApp {
                     div()
                         .text_xs()
                         .text_color(rgb(ds.muted))
-                        .child("Sin carpetas configuradas")
+                        .child("No folders configured")
                         .into_any_element()
                 } else {
                     div()

@@ -1,4 +1,4 @@
-//! Los puntos pertenecen a una nota, y el gesto se confirma al soltar el ratón.
+//! Points belong to a note, and the gesture commits on mouse release.
 use super::geometry::Grid;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -43,7 +43,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let grid = self.piano_roll.grid.get();
@@ -100,7 +100,7 @@ impl DawApp {
             return;
         }
         let anchor = anchor.map(|index| base.remove(index).at);
-        // Un clic en la línea selecciona. Arrastrarla o pulsar fuera de ella añade un punto.
+        // Clicking the line selects. Dragging it or clicking away from it adds a point.
         self.piano_roll.pitch_drag = Some(PitchDrag {
             clip: clip.id,
             note: note_id,
@@ -150,7 +150,7 @@ impl DawApp {
         if let Ok(curve) = PitchCurve::new(points) {
             drag.preview = curve;
             self.piano_roll.hint =
-                format!("{:+.2} st · Shift para cents", f32::from(cents) / 100.0);
+                format!("{:+.2} st · Shift for cents", f32::from(cents) / 100.0);
         }
     }
 
@@ -182,7 +182,7 @@ impl DawApp {
             let _ = clip.edit_pattern(|pattern| pattern.set_pitch_curve(note, curve));
         }
         self.publish_clip_edit();
-        self.commit_history_now("Editar curva de pitch");
+        self.commit_history_now("Edit pitch curve");
     }
 
     fn mpe_target_notes(&self) -> Vec<NoteId> {
@@ -204,12 +204,12 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let targets = self.mpe_target_notes();
         if targets.is_empty() {
-            self.piano_roll.hint = "MPE · añade o selecciona notas primero".into();
+            self.piano_roll.hint = "MPE · add or select notes first".into();
             return;
         }
         let updates: Vec<(NoteId, PitchCurve)> = match preset {
@@ -280,7 +280,7 @@ impl DawApp {
                 .collect(),
         };
         if updates.is_empty() {
-            self.piano_roll.hint = "MPE · selecciona al menos 2 notas para Legato Slide".into();
+            self.piano_roll.hint = "MPE · select at least 2 notes for Legato Slide".into();
             return;
         }
         let count = updates.len();
@@ -294,8 +294,8 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.commit_history_now("Editar expresión MPE");
-        self.piano_roll.hint = format!("MPE · curva aplicada a {count} nota(s)");
+        self.commit_history_now("Edit MPE expression");
+        self.piano_roll.hint = format!("MPE · curve applied to {count} note(s)");
     }
 
     pub(super) fn apply_mpe_note_property(
@@ -307,12 +307,12 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let targets = self.mpe_target_notes();
         if targets.is_empty() {
-            self.piano_roll.hint = "MPE · añade o selecciona notas primero".into();
+            self.piano_roll.hint = "MPE · add or select notes first".into();
             return;
         }
         let count = targets.len();
@@ -326,7 +326,7 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.commit_history_now("Editar expresión MPE");
-        self.piano_roll.hint = format!("MPE · expresión ({value}) aplicada a {count} nota(s)");
+        self.commit_history_now("Edit MPE expression");
+        self.piano_roll.hint = format!("MPE · expression ({value}) applied to {count} note(s)");
     }
 }

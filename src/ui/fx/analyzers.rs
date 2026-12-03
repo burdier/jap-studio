@@ -1,4 +1,4 @@
-//! Estado por FxId y puente de captura → vistas; no conoce instancias VST3.
+//! Per-FxId state and capture → view bridge; agnostic to VST3 instances.
 use crate::{
     audio::analyzer::{
         SpectrumAnalyzer,
@@ -15,13 +15,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Altura mínima de cabecera TCP para incrustar Hay Spectrum en la pista.
+/// Minimum TCP header height to embed Hay Spectrum in the track.
 pub(in crate::ui) const EMBEDDED_SPECTRUM_MIN_HEIGHT: f32 = 96.0;
 
 pub(in crate::ui) fn is_analyzer(node: &FxNode) -> bool {
     matches!(&node.kind, FxKind::Effect { plugin_id: TrackDevice::Hay { catalog_id }, .. } if catalog_id == elevate::devices::spectrum::ID)
 }
-/// Orden de señal en el árbol; incluye bypass heredado sin confundirlo con selección.
+/// Signal order in the tree; includes inherited bypass without confusing it with selection.
 pub(in crate::ui) fn nodes(chain: &FxChain) -> Vec<(&FxNode, bool)> {
     fn visit<'a>(node: &'a FxNode, enabled: bool, out: &mut Vec<(&'a FxNode, bool)>) {
         let active = enabled && node.enabled;
@@ -53,9 +53,9 @@ pub(in crate::ui) struct AnalyzerView {
 impl AnalyzerView {
     pub fn signal_status(&self) -> &'static str {
         match self.last_received {
-            Some(time) if time.elapsed() <= Duration::from_millis(250) => "En vivo",
-            Some(_) => "Sin señal · historial detenido",
-            None => "Esperando señal",
+            Some(time) if time.elapsed() <= Duration::from_millis(250) => "Live",
+            Some(_) => "No signal · history paused",
+            None => "Waiting for signal",
         }
     }
 }
@@ -131,7 +131,7 @@ impl Analyzers {
         if !view.visible || !levels.iter().any(|&level| level > 0.005) {
             return None;
         }
-        // Los bins son logarítmicos hasta Nyquist; ambos editores llegan a 20 kHz.
+        // Bins are logarithmic up to Nyquist; both editors go up to 20 kHz.
         let span = (view.analyzer.upper_hz() / 20.).log10() / 3.;
         let points = levels
             .iter()
@@ -248,7 +248,7 @@ impl DawApp {
             }
             let dropped = tap.dropped.load(std::sync::atomic::Ordering::Relaxed);
             if dropped != view.dropped {
-                // No representar bloques discontinuos como una historia temporal continua.
+                // Do not render discontinuous blocks as a continuous time history.
                 view.dropped = dropped;
                 tap.invalidate();
                 view.analyzer.clear();

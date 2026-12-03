@@ -1,5 +1,5 @@
-//! Componentes de UI reutilizables. No conocen instrumentos ni `DawApp`:
-//! reciben datos y devuelven eventos mediante callbacks.
+//! Reusable UI components. They have no knowledge of instruments or `DawApp`:
+//! they receive data and return events via callbacks.
 pub(super) mod bar_grid;
 pub(super) mod button;
 pub(super) mod color_picker;

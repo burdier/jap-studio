@@ -1,4 +1,4 @@
-//! Propiedades MIDI validadas antes de modificar el clip o sus preferencias.
+//! MIDI properties validated before modifying the clip or its preferences.
 use crate::ui::DawApp;
 use elevate::musical::{grid::NoteGrid, time::Tick};
 
@@ -8,7 +8,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
@@ -19,8 +19,8 @@ impl DawApp {
             }
         }
         self.publish_clip_edit();
-        self.commit_history_now("Propiedad de clip MIDI");
-        self.piano_roll.hint = "Propiedad aplicada en vivo".into();
+        self.commit_history_now("MIDI clip property");
+        self.piano_roll.hint = "Property applied live".into();
     }
 
     pub(super) fn apply_roll_parameter(
@@ -28,9 +28,9 @@ impl DawApp {
         name: &str,
         args: &[String],
     ) -> Result<(), String> {
-        let spec = elevate::actions::find(name).ok_or("Acción desconocida")?;
+        let spec = elevate::actions::find(name).ok_or("Unknown action")?;
         if args.len() != 1 {
-            return Err(format!("Uso: {name} <{}>", spec.parameters[0].label));
+            return Err(format!("Usage: {name} <{}>", spec.parameters[0].label));
         }
         spec.parameters[0].parse(&args[0])?;
         let value = args[0].trim();
@@ -40,12 +40,12 @@ impl DawApp {
                     .timeline
                     .midi_clip
                     .as_ref()
-                    .ok_or("Selecciona un clip MIDI")?;
+                    .ok_or("Select a MIDI clip")?;
                 if clip.props.locked {
-                    return Err("Clip bloqueado".into());
+                    return Err("Clip locked".into());
                 }
                 if name == "midi.clip.channel" {
-                    let channel = value.parse().map_err(|_| "Canal MIDI inválido")?;
+                    let channel = value.parse().map_err(|_| "Invalid MIDI channel")?;
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
                         clip.channel = channel;
                     }
@@ -58,31 +58,31 @@ impl DawApp {
                 let bars: f64 = value
                     .replace(',', ".")
                     .parse()
-                    .map_err(|_| "Longitud inválida")?;
+                    .map_err(|_| "Invalid length")?;
                 self.resize_roll_pattern(Tick(
                     (bars * self.timeline.meter.ticks_per_bar() as f64).round() as i64,
                 ))?;
             }
             "midi.draw.length" => {
                 self.piano_roll.draw_length =
-                    NoteGrid::new(value.parse().map_err(|_| "Figura inválida")?)?
+                    NoteGrid::new(value.parse().map_err(|_| "Invalid note value")?)?
             }
             "midi.humanize.amount" => {
                 self.piano_roll.humanize_amount =
-                    value.parse().map_err(|_| "Porcentaje inválido")?
+                    value.parse().map_err(|_| "Invalid percentage")?
             }
             "midi.scale.root" => {
                 self.piano_roll.scale_root =
-                    parse_root(value).ok_or("Tónica inválida; usa C, C#, Db… B")?
+                    parse_root(value).ok_or("Invalid root; use C, C#, Db… B")?
             }
             "midi.scale.mode" => {
                 self.piano_roll.scale_minor = match value.to_lowercase().as_str() {
                     "minor" | "menor" => true,
                     "major" | "mayor" => false,
-                    _ => return Err("Escala inválida; usa major o minor".into()),
+                    _ => return Err("Invalid scale; use major or minor".into()),
                 }
             }
-            _ => return Err("Parámetro desconocido".into()),
+            _ => return Err("Unknown parameter".into()),
         }
         Ok(())
     }
@@ -92,30 +92,30 @@ impl DawApp {
             .timeline
             .midi_clip
             .as_ref()
-            .ok_or("Selecciona un clip MIDI")?;
+            .ok_or("Select a MIDI clip")?;
         if clip.props.locked {
-            return Err("Clip bloqueado".into());
+            return Err("Clip locked".into());
         }
         if self.piano_roll.drag.is_some() {
-            return Err("Termina el arrastre antes de cambiar la longitud".into());
+            return Err("Finish dragging before changing the length".into());
         }
         let mut pattern = clip.pattern.clone();
         pattern.resize(length).map_err(|error| error.to_string())?;
         let beats = length.0 as f64 / elevate::musical::time::PPQ as f64;
         if clip.trim_start >= beats {
-            return Err("La longitud debe superar el inicio del recorte".into());
+            return Err("Length must exceed the trim start".into());
         }
         let clip = self
             .timeline
             .midi_clip
             .as_mut()
-            .ok_or("Selecciona un clip MIDI")?;
+            .ok_or("Select a MIDI clip")?;
         clip.replace_pattern(pattern);
         if let Some(trim) = &mut clip.trim_len {
             *trim = trim.min(beats - clip.trim_start);
         }
         self.publish_clip_edit();
-        self.commit_history_now("Redimensionar clip MIDI");
+        self.commit_history_now("Resize MIDI clip");
         self.piano_roll.cursor.0 = self.piano_roll.cursor.0.min(length.0 - 1);
         let viewport = &mut self.piano_roll.viewport;
         viewport.first_beat = viewport

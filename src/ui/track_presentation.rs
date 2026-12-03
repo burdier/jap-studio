@@ -1,4 +1,4 @@
-//! Plegado y tamaño de filas: controladores de presentación compartidos por comandos y menú.
+//! Row folding and sizing: presentation controllers shared by commands and menu.
 use super::{DawApp, track_layout::TrackLayout};
 use elevate::musical::track::TrackKind;
 
@@ -64,7 +64,7 @@ impl DawApp {
 
     pub(in crate::ui) fn refresh_track_layout(&mut self) {
         let layout = self.track_layout();
-        // Un destino asíncrono puede seguir existiendo dentro de un grupo recién plegado.
+        // An async target may still exist inside a newly folded group.
         if self.center_view == super::CenterView::Arrangement
             && layout.row(self.cursor_row).is_none()
         {
@@ -123,16 +123,16 @@ impl DawApp {
         });
         self.reveal_track();
         self.status_message = if self.track_collapsed(index) {
-            "Grupo plegado"
+            "Group folded"
         } else {
-            "Grupo desplegado"
+            "Group unfolded"
         }
         .into();
     }
 
     pub(in crate::ui) fn set_selected_track_height(&mut self, height: Option<f32>) {
         if height.is_some_and(|h| !h.is_finite() || !(32.0..=240.0).contains(&h)) {
-            self.status_message = "Altura de pista: 32–240 px".into();
+            self.status_message = "Track height: 32–240 px".into();
             return;
         }
         let selected: Vec<_> = self
@@ -149,7 +149,7 @@ impl DawApp {
         self.track_control_drag = None;
         self.refresh_track_layout();
         self.reveal_track();
-        self.status_message = "Altura aplicada a las pistas seleccionadas".into();
+        self.status_message = "Height applied to selected tracks".into();
     }
 
     pub(in crate::ui) fn move_visible_track(&mut self, forward: bool) {

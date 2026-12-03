@@ -54,7 +54,7 @@ fn split_trimmed_audio_and_midi_preserves_source_alignment_and_total_length() {
     assert_eq!(left.duration_beats() + right.duration_beats(), 6.0);
     assert_eq!(left.notes(), notes);
     assert_eq!(right.notes(), notes);
-    // La nota que cruza el corte se conserva en las dos ventanas de reproducción.
+    // The note crossing the split is preserved in both playback windows.
     assert_eq!(left.playback_pattern().notes()[0].duration, Tick(2 * PPQ));
     assert_eq!(right.playback_pattern().notes()[0].start, Tick(0));
     assert_eq!(right.playback_pattern().notes()[0].duration, Tick(2 * PPQ));

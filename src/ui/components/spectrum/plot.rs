@@ -1,4 +1,4 @@
-//! Canvas único; la historia es un mapa frecuencia/tiempo, no miles de elementos de layout.
+//! Single canvas; history is a frequency/time map, not thousands of layout elements.
 use super::{SpectrumData, SpectrumMode, db};
 use gpui::{Bounds, IntoElement, Pixels, Styled, Window, canvas, fill, point, px, rgb, rgba, size};
 

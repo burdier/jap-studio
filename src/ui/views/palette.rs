@@ -1,4 +1,4 @@
-//! Browser de dispositivos, plugins VST3 y acciones — estética de estudio Dieter Rams + Soft UI.
+//! Device, VST3 plugin, and action browser — Dieter Rams studio + Soft UI aesthetic.
 use super::super::{
     DawApp, DesignSystem,
     components::{
@@ -22,7 +22,7 @@ const ICON_ACTION: &[u8] = include_bytes!("../../../assets/icons/toolbar/bolt.sv
 const ICON_LUA: &[u8] = include_bytes!("../../../assets/icons/toolbar/code.svg");
 const ICON_SEARCH: &[u8] = include_bytes!("../../../assets/icons/toolbar/word-search.svg");
 
-/// Fila limpia sin bordes duros, compartida con los menús desplegables de la barra.
+/// Clean row without hard borders, shared with the top bar dropdown menus.
 pub(super) fn palette_card(ds: &DesignSystem, color: u32, active: bool) -> Div {
     let bg = if active {
         blend_color(ds.panel_hover, color, if ds.is_dark() { 14 } else { 10 })
@@ -43,7 +43,7 @@ pub(super) fn palette_card(ds: &DesignSystem, color: u32, active: bool) -> Div {
         .cursor_pointer()
 }
 
-/// Emblema de icono esculpido (sin caja de 1 px).
+/// Sculpted icon badge (without a 1 px border box).
 pub(super) fn palette_icon(
     ds: &DesignSystem,
     icon: &'static [u8],
@@ -245,7 +245,7 @@ impl DawApp {
 
         let on_close: ModalClose = Rc::new(cx.listener(|this, _, _, cx| {
             this.palette.close();
-            this.status_message = "Buscador cerrado".into();
+            this.status_message = "Browser closed".into();
             cx.stop_propagation();
             cx.notify();
         }));
@@ -282,7 +282,7 @@ impl DawApp {
                 .rounded(px(14.0))
                 .bg(rgb(ds.panel))
                 .shadow(modal_shadow)
-                // ── Cabecera de búsqueda limpia (estilo Spotlight / Bitwig Browser) ──
+                // ── Clean search header (Spotlight / Bitwig Browser style) ──
                 .child(
                     div()
                         .px(px(16.0))
@@ -343,7 +343,7 @@ impl DawApp {
                                             MouseButton::Left,
                                             cx.listener(|this, _, _, cx| {
                                                 this.palette.close();
-                                                this.status_message = "Buscador cerrado".into();
+                                                this.status_message = "Browser closed".into();
                                                 cx.stop_propagation();
                                                 cx.notify();
                                             }),
@@ -396,7 +396,7 @@ impl DawApp {
                                 ),
                         ),
                 )
-                // ── Cuerpo de 2 columnas: Categorías (izq) + Resultados (der) ──
+                // ── 2-column body: Categories (left) + Results (right) ──
                 .child(
                     div()
                         .h(px(340.0))
@@ -442,7 +442,7 @@ impl DawApp {
                                 .child(list),
                         ),
                 )
-                // ── Pie inspector compacto con botón de acción principal ──
+                // ── Compact inspector footer with primary action button ──
                 .child(
                     div()
                         .h(px(44.0))

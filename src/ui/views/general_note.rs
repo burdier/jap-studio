@@ -1,4 +1,4 @@
-//! Editor modal del apunte general; conserva la presentación común de los formularios.
+//! Modal editor for the general note; preserves the shared form presentation.
 use crate::ui::{
     DawApp,
     components::modal::{ModalClose, modal_backdrop},
@@ -24,7 +24,7 @@ impl DawApp {
         viewport: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let note = self.general_note.as_ref().expect("apunte abierto");
+        let note = self.general_note.as_ref().expect("open note");
         let ds = &self.ds;
         let close: ModalClose = Rc::new(cx.listener(|this, _, window, cx| {
             this.close_general_note(window, cx);
@@ -61,13 +61,13 @@ impl DawApp {
                         div()
                             .text_lg()
                             .text_color(rgb(ds.text))
-                            .child("Nota general"),
+                            .child("General note"),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(rgb(ds.muted))
-                            .child("Un apunte persistente. Vuelve a :note para editarlo."),
+                            .child("A persistent note. Return to :note to edit it."),
                     ),
             )
             .child(
@@ -98,7 +98,7 @@ impl DawApp {
                         div()
                             .text_xs()
                             .text_color(rgb(ds.muted))
-                            .child("Ctrl+Enter: guardar · Esc: cerrar"),
+                            .child("Ctrl+Enter: save · Esc: close"),
                     )
                     .child(
                         div()
@@ -111,7 +111,7 @@ impl DawApp {
                             .child(
                                 Button::new("cancel-general-note")
                                     .small()
-                                    .label("Cancelar")
+                                    .label("Cancel")
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.close_general_note(window, cx)
                                     })),
@@ -120,7 +120,7 @@ impl DawApp {
                                 Button::new("save-general-note")
                                     .primary()
                                     .small()
-                                    .label("Guardar")
+                                    .label("Save")
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.save_general_note(window, cx)
                                     })),

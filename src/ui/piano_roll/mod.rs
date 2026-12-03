@@ -1,4 +1,4 @@
-//! Estado visual del piano roll. El contenido sigue siendo un `MidiClip` en ticks.
+//! Visual state of the piano roll. Content remains a `MidiClip` in ticks.
 mod actions;
 mod choices;
 pub(in crate::ui) mod chord;
@@ -27,15 +27,15 @@ mod window;
 pub(in crate::ui) use crate::ui::components::curve_overlay::shapes::{ContourShape, LanePreset};
 pub(in crate::ui) use lane::{RollLane, RollLaneMenu};
 
-/// Alcance de un patrón de carril.
+/// Scope of a lane pattern.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(in crate::ui) enum LaneScope {
-    /// Una sola forma a lo largo de todas las notas.
+    /// A single shape across all notes.
     #[default]
     All,
-    /// La forma se reinicia y repite en cada compás.
+    /// The shape resets and repeats on each bar.
     PerBar,
-    /// Solo el compás donde se hizo clic derecho.
+    /// Only the bar where the user right-clicked.
     ThisBar,
 }
 
@@ -43,9 +43,9 @@ impl LaneScope {
     pub const ALL: [Self; 3] = [Self::All, Self::PerBar, Self::ThisBar];
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => "Todo",
-            Self::PerBar => "Cada compás",
-            Self::ThisBar => "Este compás",
+            Self::All => "All",
+            Self::PerBar => "Each bar",
+            Self::ThisBar => "This bar",
         }
     }
 }
@@ -219,10 +219,10 @@ pub(super) struct PianoRoll {
     pub lane_contour: ContourShape,
     pub lane_span: Option<LaneSpanDrag>,
     pub lane_menu: Option<RollLaneMenu>,
-    /// Posición del menú de patrones (clic derecho en el carril de propiedades).
+    /// Position of the pattern menu (right-click in the note properties lane).
     pub lane_preset_menu: Option<Point<Pixels>>,
     pub lane_scope: LaneScope,
-    /// Pulso (negras) bajo el clic derecho, para `LaneScope::ThisBar`.
+    /// Beat under the right-click, for `LaneScope::ThisBar`.
     pub lane_preset_beat: f64,
     pub choices: Option<choices::RollChoices>,
     pub highlight_scale: bool,
@@ -243,9 +243,9 @@ pub(super) struct PianoRoll {
     split_gesture: grid_actions::SplitGesture,
     pub grid: Rc<Cell<Grid>>,
     pub viewport: RollViewport,
-    /// Nota actualmente audicionada al pulsar el teclado lateral o una nota del Piano Roll.
+    /// Note currently being auditioned from the side keyboard or a Piano Roll note.
     pub audition_note: Option<u8>,
-    /// Si el usuario está arrastrando sobre las teclas del piano lateral (glissando).
+    /// Whether the user is dragging across the side keyboard keys (glissando).
     pub keyboard_dragging: bool,
     pub hint: String,
     pub copied_notes: Vec<(elevate::musical::model::NoteEvent, bool)>,
@@ -292,7 +292,7 @@ impl Default for PianoRoll {
             arp_drag_from: None,
             arp_drag_over: None,
             arp_source_backup: None,
-            draw_length: elevate::musical::grid::NoteGrid::new(8).expect("rejilla 1/8"),
+            draw_length: elevate::musical::grid::NoteGrid::new(8).expect("1/8 grid"),
             scale_root: 0,
             scale_minor: true,
             humanize_amount: 50,
@@ -302,7 +302,7 @@ impl Default for PianoRoll {
             viewport: RollViewport::default(),
             audition_note: None,
             keyboard_dragging: false,
-            hint: "Alt+1/2: rejilla · Alt+rueda / Shift+pellizco: subdividir · Ctrl+rueda: zoom"
+            hint: "Alt+1/2: grid · Alt+wheel / Shift+pinch: subdivide · Ctrl+wheel: zoom"
                 .into(),
             copied_notes: Vec::new(),
         }

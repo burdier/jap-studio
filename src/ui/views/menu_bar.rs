@@ -1,4 +1,4 @@
-//! Accesos de la barra superior a los controladores de proyecto y vista.
+//! Top bar shortcuts to project and view controllers.
 use crate::ui::{
     CenterView, DawApp,
     components::{
@@ -251,7 +251,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn render_bar_menu(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let menu = self.bar_menu.as_ref().expect("menú abierto");
+        let menu = self.bar_menu.as_ref().expect("open menu");
         let ds = &self.ds;
         let viewport = window.viewport_size();
         let width = 352.0_f32.min((f32::from(viewport.width) - 10.0).max(1.0));

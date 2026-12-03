@@ -1,4 +1,4 @@
-//! Selección por ClipId y cambios reversibles de clips MIDI.
+//! Selection by ClipId and reversible edits for MIDI clips.
 use super::Timeline;
 use elevate::musical::{
     clip::{ClipId, MidiClip},
@@ -152,7 +152,7 @@ impl Timeline {
             return Ok(0);
         }
         if before.clips.iter().any(|clip| clip.props.locked) {
-            return Err("La selección contiene clips MIDI bloqueados");
+            return Err("The selection contains locked MIDI clips");
         }
         let mut target = self.midi_edit_draft(&[]);
         target.selected.retain(|id| !ids.contains(id));
@@ -386,16 +386,16 @@ impl Timeline {
         tracks: &[Track],
     ) -> Result<(), &'static str> {
         let Some(clip_delta) = Self::clip_track_delta(tracks, current, destination) else {
-            return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+            return Err("The clips are locked or the selection does not fit on those tracks");
         };
         let ids = self.midi_edit_targets();
         let mut moves = Vec::new();
         for clip in self.midi_clips().filter(|clip| ids.contains(&clip.id)) {
             if clip.props.locked {
-                return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+                return Err("The clips are locked or the selection does not fit on those tracks");
             }
             let Some(next) = Self::shift_clip_track(tracks, clip.track, clip_delta) else {
-                return Err("Los clips están bloqueados o la selección no cabe en esas pistas");
+                return Err("The clips are locked or the selection does not fit on those tracks");
             };
             moves.push((clip.id, next));
         }

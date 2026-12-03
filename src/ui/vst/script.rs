@@ -1,4 +1,4 @@
-//! Entrada Lua VST3: valida snapshot y delega a controladores compartidos.
+//! Lua VST3 entry point: validates snapshot and delegates to shared controllers.
 use crate::ui::{DawApp, fx::FxTarget};
 use elevate::{
     musical::fx::FxEdit,
@@ -24,11 +24,11 @@ impl DawApp {
             }
         };
         let [_, path] = parts.as_slice() else {
-            self.status_message = "Uso: vst3.script '/ruta/acciones.lua'".into();
+            self.status_message = "Usage: vst3.script '/path/actions.lua'".into();
             return true;
         };
         if self.script_task.is_some() {
-            self.status_message = "Ya hay un script Lua en curso".into();
+            self.status_message = "A Lua script is already running".into();
             return true;
         }
         let snapshot = match self.track_snapshot() {
@@ -39,7 +39,7 @@ impl DawApp {
             }
         };
         let path = std::path::PathBuf::from(path);
-        self.status_message = "Leyendo acción Lua VST3…".into();
+        self.status_message = "Reading Lua VST3 action…".into();
         let work = cx.background_spawn(async move {
             let mut source = String::new();
             std::fs::File::open(path)
@@ -69,7 +69,7 @@ impl DawApp {
     ) -> Result<(), String> {
         let current = self.track_snapshot()?;
         if current.revision != plan.origin.revision || current.entries != plan.origin.entries {
-            return Err("La sesión cambió desde la captura; vuelve a ejecutar el script".into());
+            return Err("The session changed since capture; re-run the script".into());
         }
         let track_id = match &plan.action {
             VstAction::InstrumentLoad { track, .. }
@@ -84,17 +84,17 @@ impl DawApp {
             .tracks
             .iter()
             .position(|t| t.id == track_id)
-            .ok_or("La pista ya no existe")?;
+            .ok_or("Track no longer exists")?;
         match plan.action {
             VstAction::InstrumentLoad { path, class, .. } => {
                 if self.vst_task.is_some() {
-                    return Err("Ya se está cargando un instrumento VST3".into());
+                    return Err("A VST3 instrument is already loading".into());
                 }
                 self.load_vst_class(path.into(), Some(track_id), class, cx);
             }
             VstAction::EffectLoad { path, after, .. } => {
                 if self.vst_effects.task.is_some() {
-                    return Err("Ya se está cargando un efecto VST3".into());
+                    return Err("A VST3 effect is already loading".into());
                 }
                 self.load_vst_effect_path(
                     path.into(),
@@ -112,11 +112,11 @@ impl DawApp {
             }
             VstAction::TrackLevel { value, .. } => {
                 self.set_track_level(index, value);
-                self.status_message = "Lua VST3 · nivel de pista actualizado".into();
+                self.status_message = "Lua VST3 · track level updated".into();
             }
             VstAction::TrackPan { value, .. } => {
                 self.set_track_pan(index, value);
-                self.status_message = "Lua VST3 · pan de pista actualizado".into();
+                self.status_message = "Lua VST3 · track pan updated".into();
             }
         }
         Ok(())

@@ -1,7 +1,7 @@
-//! Guía de imán compartida por Arrangement y piano roll.
-//! Intención: la línea destino aparece y se intensifica al acercarse.
-//! Captura: el borde se vuelve acento y destella una vez; al soltar, otro destello confirma.
-//! Solo dibujo; la posición musical la decide el controlador del gesto.
+//! Snap guide shared by Arrangement and piano roll.
+//! Intent: the target line appears and intensifies as you approach it.
+//! Capture: the edge turns accent-colored and flashes once; on release, another flash confirms.
+//! Rendering only; musical position is decided by the gesture controller.
 use crate::ui::{
     DesignSystem,
     time_grid::{TimeGrid, magnet::MagnetHit, musical::beat_label},
@@ -14,14 +14,14 @@ const FLASH: Duration = Duration::from_millis(340);
 
 #[derive(Clone, Default)]
 pub(in crate::ui) struct SnapGuide {
-    /// Borde actual del bloque arrastrado (inicio del clip o de las notas).
+    /// Current edge of the dragged block (start of the clip or notes).
     edge: Option<f64>,
     hit: Option<MagnetHit>,
     flash: Option<(f64, Instant)>,
 }
 
 impl SnapGuide {
-    /// Actualiza durante el arrastre; destella solo al entrar en una línea nueva.
+    /// Updates during dragging; flashes only when entering a new line.
     pub fn track(&mut self, edge: f64, hit: Option<MagnetHit>) {
         if let Some(hit) = hit.filter(|hit| hit.captured) {
             let already = self
@@ -35,7 +35,7 @@ impl SnapGuide {
         self.hit = hit;
     }
 
-    /// Fin del gesto: confirma la posición final (si la hay) y retira la guía.
+    /// End of gesture: confirms the final position (if any) and dismisses the guide.
     pub fn land(&mut self, beat: Option<f64>) {
         self.edge = None;
         self.hit = None;
@@ -44,7 +44,7 @@ impl SnapGuide {
         }
     }
 
-    /// Fin del gesto sin cambio musical: si estaba pegado, confirma esa línea.
+    /// End of gesture without musical change: if snapped, confirms that line.
     pub fn release(&mut self) {
         let captured = self.hit.filter(|hit| hit.captured).map(|hit| hit.target);
         self.land(captured);
@@ -54,7 +54,7 @@ impl SnapGuide {
         *self = Self::default();
     }
 
-    /// Pide frames solo mientras dura el destello.
+    /// Requests frames only while the flash lasts.
     pub fn animating(&self) -> bool {
         self.flash.is_some_and(|(_, at)| at.elapsed() < FLASH)
     }
@@ -80,7 +80,7 @@ impl SnapGuide {
             ));
         };
         let accent = design.accent;
-        // Destello: anillo que se abre y se apaga desde la línea alcanzada.
+        // Flash: ring that expands and fades from the reached line.
         if let Some((beat, at)) = self.flash {
             let t = at.elapsed().as_secs_f32() / FLASH.as_secs_f32();
             let x = x_at(beat);
@@ -104,7 +104,7 @@ impl SnapGuide {
             return;
         };
         let captured = self.hit.is_some_and(|hit| hit.captured);
-        // Intención: la línea destino se enciende según la cercanía.
+        // Intent: target line brightens according to proximity.
         if let Some(hit) = self.hit.filter(|hit| !hit.captured) {
             let x = x_at(hit.target);
             if visible(x) {
@@ -119,7 +119,7 @@ impl SnapGuide {
                 }
             }
         }
-        // Borde actual: deja claro dónde empieza el bloque mientras se arrastra.
+        // Current edge: makes clear where the block starts while dragging.
         let x = x_at(edge);
         if !visible(x) {
             return;
@@ -164,7 +164,7 @@ impl SnapGuide {
             window,
             cx,
         ) {
-            eprintln!("No se pudo dibujar la guía de snap: {error}");
+            eprintln!("Could not draw snap guide: {error}");
         }
     }
 }

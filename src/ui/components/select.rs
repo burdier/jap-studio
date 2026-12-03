@@ -1,5 +1,5 @@
-//! Select tipado compartido: Kit posee búsqueda, popup, teclado y foco.
-//! Sin dependencias del DAW, configuración o motor de audio.
+//! Shared typed Select: Kit owns search, popup, keyboard, and focus.
+//! No dependencies on the DAW, settings, or audio engine.
 use gpui::{
     App, AppContext, Entity, FocusHandle, Focusable, IntoElement, SharedString, Window,
     component::{
@@ -59,7 +59,7 @@ impl<T: Clone + PartialEq + 'static> SelectControl<T> {
             trigger,
         }
     }
-    /// No reiniciar búsqueda ni cursor en cada frame del medidor.
+    /// Do not reset search or cursor on every meter frame.
     pub fn sync(
         &mut self,
         options: Vec<SelectOption<T>>,
@@ -92,7 +92,7 @@ impl<T: Clone + PartialEq + 'static> SelectControl<T> {
             .menu_max_h(px(260.))
             .accessibility_label(label)
             .placeholder(placeholder)
-            .search_placeholder("Buscar…")
+            .search_placeholder("Search…")
             .disabled(disabled)
     }
     pub fn focused(&self, window: &Window, cx: &App) -> bool {

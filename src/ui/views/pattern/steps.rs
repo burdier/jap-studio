@@ -1,4 +1,4 @@
-//! Pads y previsualización de notas reales en la fila de cada pieza.
+//! Step pads and real-note preview in each piece's lane.
 use crate::ui::{
     DawApp, DesignSystem,
     components::{button::flat_control, meter::track_peak_meter},
@@ -42,7 +42,7 @@ impl DawApp {
             .drum_pattern_playhead()
             .map(|beat| (beat * PPQ as f64) as i64);
 
-        // Regla unificada compacta de compases y pulsos para la página visible (100% ancho, sin scroll horizontal).
+        // Compact unified bar/beat ruler for the visible page (100% width, no horizontal scroll).
         let beat_stride = meter.ticks_per_beat().max(1);
         let bar_ticks = meter.ticks_per_bar().max(1);
         let (_, page_start, page_end) = editor.visible_step_window(meter, play_at);
@@ -244,7 +244,7 @@ impl DawApp {
                         let ms =
                             f64::from(offset) * 60_000.0 / (self.timeline.tempo.bpm() * PPQ as f64);
                         let tip = format!(
-                            "Timing {:+} ms ({:+} ticks) · {} · arrastra izq/der o rueda · doble clic: 0",
+                            "Timing {:+} ms ({:+} ticks) · {} · drag left/right or scroll · double-click: 0",
                             ms.round() as i32,
                             offset,
                             mode.label()
@@ -285,7 +285,7 @@ impl DawApp {
                                     .tooltip(move |window, cx| {
                                         Tooltip::new(tip.clone()).build(window, cx)
                                     })
-                                    // Zonas rojas sutiles en ambos extremos
+                                    // Subtle red zones at both ends
                                     .child(
                                         div()
                                             .absolute()
@@ -304,7 +304,7 @@ impl DawApp {
                                             .w(relative(0.14))
                                             .bg(rgba((ds.danger << 8) | 0x28)),
                                     )
-                                    // Relleno desde el centro hacia izquierda o derecha
+                                    // Fill from center toward left or right
                                     .when(bar_width > 0.005, |bar| {
                                         bar.child(
                                             div()
@@ -316,7 +316,7 @@ impl DawApp {
                                                 .bg(rgb(bar_color)),
                                         )
                                     })
-                                    // Marca central (0)
+                                    // Center mark (0)
                                     .child(
                                         div()
                                             .absolute()
@@ -385,7 +385,7 @@ impl DawApp {
                                     .cursor_pointer()
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
-                                            "Modo timing: Fijo · Cada nota (groove) · Random (clic para cambiar)",
+                                            "Timing mode: Fixed · Each note (groove) · Random (click to cycle)",
                                         )
                                         .build(window, cx)
                                     })
@@ -441,7 +441,7 @@ impl DawApp {
                                 }
                             })
                             .tooltip(|window, cx| {
-                                Tooltip::new("Eliminar pieza del kit").build(window, cx)
+                                Tooltip::new("Remove kit piece").build(window, cx)
                             })
                             .child("×")
                             .on_mouse_down(
@@ -752,7 +752,7 @@ impl DawApp {
                 String::new()
             };
             format!(
-                "Vel {} · Prob {}% · {}{} · Rueda: vel · Shift+rueda: prob · Alt+rueda: pitch · Clic der: roll",
+                "Vel {} · Prob {}% · {}{} · Wheel: vel · Shift+wheel: prob · Alt+wheel: pitch · Right-click: roll",
                 note.velocity, note.expression.probability, pitch_txt, timing_txt
             )
         });

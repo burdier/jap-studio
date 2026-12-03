@@ -1,4 +1,4 @@
-//! Filas con metadatos propios para el catálogo nativo, VST3 y herramientas Lua.
+//! Owned metadata rows for the built-in catalog, VST3 plugins, and Lua tools.
 use elevate::catalog::{
     CatalogAction, CatalogEntry, EntryKind, plugins::InstalledInstrument, tools::ToolCatalogEntry,
 };
@@ -50,12 +50,12 @@ impl From<&InstalledInstrument> for PaletteEntry {
                 if plugin.bridged {
                     "yabridge / Wine"
                 } else {
-                    "nativo"
+                    "native"
                 },
                 if plugin.instrument {
-                    "instrumento"
+                    "instrument"
                 } else {
-                    "efecto"
+                    "effect"
                 }
             ),
             kind: if plugin.instrument {

@@ -1,5 +1,5 @@
-//! Selector de automatización por Componente → Parámetro (Mezclador, VST3 y dispositivos nativos)
-//! con caché asíncrona de parámetros VST3 para no bloquear el render de GPUI.
+//! Automation picker by Component → Parameter (Mixer, VST3, and native devices)
+//! with async VST3 parameter caching so GPUI rendering never blocks.
 use super::DawApp;
 use crate::audio::vst3::VstParamInfo;
 use elevate::musical::{
@@ -76,7 +76,7 @@ fn collect_chain_nodes<'a>(nodes: &'a [FxNode], out: &mut Vec<&'a FxNode>) {
     }
 }
 
-/// Índices de parámetros Live del piano que el motor de audio aplica en RT.
+/// Live piano parameter indices applied in real time by the audio engine.
 const PIANO_AUTOMATABLE_INDICES: &[usize] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 15, 16, 17];
 
 impl DawApp {
@@ -183,7 +183,7 @@ impl DawApp {
         self.select_track(track_index, false, false);
 
         let filter_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Buscar parámetro…"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("Search parameter…"));
         filter_input.update(cx, |input, cx| input.focus(window, cx));
         let filter_sub = cx.subscribe(&filter_input, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -267,7 +267,7 @@ impl DawApp {
         self.timeline.region_tool = false;
         let label = self.automation_param_label_for_track(track_id, param);
         self.status_message =
-            format!("⚡ Automatización: {label} · clic en la pista para añadir o arrastrar puntos");
+            format!("⚡ Automation: {label} · click on the track to add or drag points");
         self.close_automation_picker(window, cx);
     }
 
@@ -281,12 +281,12 @@ impl DawApp {
             .iter()
             .find(|t| t.id == track_id)
             .map(|t| t.name.to_string())
-            .unwrap_or_else(|| "Pista".into());
+            .unwrap_or_else(|| "Track".into());
         let label = self.automation_param_label_for_track(track_id, param);
         self.timeline.automation.clear_lane(track_id, param);
         self.publish_track_automation(track_id);
         self.refresh_project_dirty();
-        self.status_message = format!("{track_name}: automatización de {label} borrada");
+        self.status_message = format!("{track_name}: {label} automation cleared");
     }
 
     pub(in crate::ui) fn automation_picker_key(
@@ -306,7 +306,7 @@ impl DawApp {
         false
     }
 
-    /// Lista ordenada de componentes automatizables de `track_index` (Mezclador, Instrumento, FX).
+    /// Ordered list of automatable components for `track_index` (Mixer, Instrument, FX).
     pub(in crate::ui) fn automation_components_for_track(
         &self,
         track_index: usize,
@@ -330,8 +330,8 @@ impl DawApp {
 
         let mut out = vec![AutomationComponent {
             id: AutomationComponentId::Mixer,
-            name: "Mezclador".into(),
-            badge: "Pista",
+            name: "Mixer".into(),
+            badge: "Track",
             active_lanes: count_lanes(&|p| {
                 matches!(
                     p,
@@ -346,7 +346,7 @@ impl DawApp {
             } else if self.is_synth_id(inst_id) {
                 (
                     format!("Hay Synth · {}", self.synth_name(inst_id)),
-                    "Nativo",
+                    "Native",
                 )
             } else if self.is_sampler_id(inst_id) {
                 let s_name = if inst_id == self.active_sampler_id {
@@ -356,7 +356,7 @@ impl DawApp {
                         .get(&inst_id)
                         .map_or("Hay Sampler", |s| s.name())
                 };
-                (format!("Sampler · {s_name}"), "Nativo")
+                (format!("Sampler · {s_name}"), "Native")
             } else if self.is_piano_id(inst_id) {
                 let p_name = if inst_id == self.instrument.id() {
                     self.instrument.active_name()
@@ -365,9 +365,9 @@ impl DawApp {
                         .get(&inst_id)
                         .map_or("Hay Piano", |p| p.active_name())
                 };
-                (p_name.to_string(), "Nativo")
+                (p_name.to_string(), "Native")
             } else {
-                ("Instrumento".to_string(), "Nativo")
+                ("Instrument".to_string(), "Native")
             };
             out.push(AutomationComponent {
                 id: AutomationComponentId::Instrument(inst_id),
@@ -391,7 +391,7 @@ impl DawApp {
                     ..
                 } if catalog_id == "hay.utility"
             ) {
-                Some("Nativo")
+                Some("Native")
             } else {
                 None
             };
@@ -410,7 +410,7 @@ impl DawApp {
         out
     }
 
-    /// Lista completa de parámetros automatizables de un componente de `track_index`.
+    /// Full list of automatable parameters for a component on `track_index`.
     pub(in crate::ui) fn automation_params_for_component(
         &self,
         track_index: usize,
@@ -428,16 +428,16 @@ impl DawApp {
             AutomationComponentId::Mixer => {
                 out.push(AutomationParamEntry {
                     param: AutomationParam::Volume,
-                    name: "Volumen".into(),
-                    group: Some("Mezcla".into()),
+                    name: "Volume".into(),
+                    group: Some("Mix".into()),
                     units: "dB".into(),
                     has_points: has_pts(AutomationParam::Volume),
                     is_last_touched: false,
                 });
                 out.push(AutomationParamEntry {
                     param: AutomationParam::Pan,
-                    name: "Panorama (Pan)".into(),
-                    group: Some("Mezcla".into()),
+                    name: "Pan".into(),
+                    group: Some("Mix".into()),
                     units: "L/R".into(),
                     has_points: has_pts(AutomationParam::Pan),
                     is_last_touched: false,
@@ -447,8 +447,8 @@ impl DawApp {
                         let p = AutomationParam::Send(ret.id);
                         out.push(AutomationParamEntry {
                             param: p,
-                            name: format!("Envío → {}", ret.name),
-                            group: Some("Envíos".into()),
+                            name: format!("Send → {}", ret.name),
+                            group: Some("Sends".into()),
                             units: "%".into(),
                             has_points: has_pts(p),
                             is_last_touched: false,
@@ -466,7 +466,7 @@ impl DawApp {
                         out.push(AutomationParamEntry {
                             param: p,
                             name: t.title.clone(),
-                            group: Some("Último tocado".into()),
+                            group: Some("Last touched".into()),
                             units: t.units.clone(),
                             has_points: has_pts(p),
                             is_last_touched: true,
@@ -497,7 +497,7 @@ impl DawApp {
                             status = PickerParamStatus::VstUnavailable;
                         }
                     }
-                    // Asegurar que las curvas ya existentes siempre aparezcan visibles.
+                    // Ensure existing curves always remain visible.
                     if let Some(track_auto) = self.timeline.automation.track(track_id) {
                         for (&param, lane) in &track_auto.extra {
                             if !lane.is_empty()
@@ -507,7 +507,7 @@ impl DawApp {
                                 out.push(AutomationParamEntry {
                                     param,
                                     name: self.automation_param_short_name(track_id, param),
-                                    group: Some("Activo".into()),
+                                    group: Some("Active".into()),
                                     units: String::new(),
                                     has_points: true,
                                     is_last_touched: false,
@@ -566,7 +566,7 @@ impl DawApp {
                         out.push(AutomationParamEntry {
                             param: p,
                             name: t.title,
-                            group: Some("Último tocado".into()),
+                            group: Some("Last touched".into()),
                             units: t.units,
                             has_points: has_pts(p),
                             is_last_touched: true,
@@ -609,7 +609,7 @@ impl DawApp {
                                 out.push(AutomationParamEntry {
                                     param,
                                     name: self.automation_param_short_name(track_id, param),
-                                    group: Some("Activo".into()),
+                                    group: Some("Active".into()),
                                     units: String::new(),
                                     has_points: true,
                                     is_last_touched: false,
@@ -647,7 +647,7 @@ impl DawApp {
                     };
                     out.push(AutomationParamEntry {
                         param: p,
-                        name: "Ganancia".into(),
+                        name: "Gain".into(),
                         group: Some("Utility".into()),
                         units: "x".into(),
                         has_points: has_pts(p),
@@ -660,14 +660,14 @@ impl DawApp {
         (out, status)
     }
 
-    /// Nombre del parámetro solo (sin prefijo del componente).
+    /// Parameter name only (without the component prefix).
     pub(in crate::ui) fn automation_param_short_name(
         &self,
         track_id: TrackId,
         param: AutomationParam,
     ) -> String {
         match param {
-            AutomationParam::Volume => "Volumen".into(),
+            AutomationParam::Volume => "Volume".into(),
             AutomationParam::Pan => "Pan".into(),
             AutomationParam::Send(target) => self
                 .tracks
@@ -705,7 +705,7 @@ impl DawApp {
                             )
                         })
                 {
-                    return "Ganancia".into();
+                    return "Gain".into();
                 }
                 format!("P{pid}")
             }
@@ -751,7 +751,7 @@ impl DawApp {
         }
     }
 
-    /// Etiqueta completa `Componente · Parámetro` resuelta para una pista concreta.
+    /// Full `Component · Parameter` label resolved for a specific track.
     pub(in crate::ui) fn automation_param_label_for_track(
         &self,
         track_id: TrackId,

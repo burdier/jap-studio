@@ -1,4 +1,4 @@
-//! Configuración: categorías persistentes a la izquierda, contenido desplazable a la derecha.
+//! Settings: persistent categories on the left, scrollable content on the right.
 use crate::ui::{
     DawApp,
     components::{

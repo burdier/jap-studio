@@ -1,4 +1,4 @@
-//! Interpolación breve de la vista; el gesto y el patrón conservan sus coordenadas exactas.
+//! Brief view interpolation; the gesture and pattern preserve their exact coordinates.
 use super::{RollDrag, geometry::Grid};
 use elevate::musical::{
     model::{NoteId, Pattern},
@@ -12,7 +12,7 @@ use std::{
 
 #[derive(Default)]
 pub(in crate::ui) struct NeighborMotion {
-    /// Desplazamiento del borde inicial/final, en píxeles respecto al patrón original.
+    /// Offset of the start/end edge, in pixels relative to the original pattern.
     pub offset: Point<Pixels>,
     target: Point<Pixels>,
 }
@@ -92,7 +92,7 @@ impl NoteMotion {
         }
     }
 
-    /// Devuelve demanda de un frame adicional solo mientras queda distancia visual.
+    /// Requests an additional frame only while visual distance remains.
     pub fn advance(&mut self) -> bool {
         let now = Instant::now();
         let dt = now.duration_since(self.frame_at).as_secs_f32().min(0.05);
@@ -103,7 +103,7 @@ impl NoteMotion {
         let response = if preview.dragging { 0.012 } else { 0.020 };
         let alpha = 1.0 - (-dt / response).exp();
         let mut distance = self.target - preview.offset;
-        // No arrastrar una estela: incluso con movimientos rápidos el retraso es <= 6 px.
+        // Avoid trailing lag: even during fast motion the delay stays <= 6 px.
         if preview.dragging {
             distance.x = px(f32::from(distance.x).clamp(-6.0, 6.0));
             distance.y = px(f32::from(distance.y).clamp(-6.0, 6.0));
@@ -134,7 +134,7 @@ impl NoteMotion {
         pending
     }
 
-    /// El modelo ya está ajustado a rejilla; solo el dibujo termina de acomodarse.
+    /// The model is already snapped to the grid; only rendering finishes settling.
     pub fn settle(&mut self, before: &Pattern, after: &Pattern, grid: Grid) {
         let Some(preview) = &mut self.preview else {
             return;

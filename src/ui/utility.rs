@@ -1,4 +1,4 @@
-//! Acciones del slot Utility compartidas por catálogo, comandos, MIDI y controles.
+//! Utility slot actions shared by catalog, commands, MIDI, and controls.
 use super::DawApp;
 use elevate::devices::utility_slot::UtilityAction;
 
@@ -7,10 +7,10 @@ impl DawApp {
         match self.utility.apply(action) {
             Ok(state) => {
                 self.status_message = if !state.inserted {
-                    "Hay Utility retirado · salida de audición".into()
+                    "Hay Utility removed · audition output".into()
                 } else {
                     format!(
-                        "Hay Utility · salida · {:.2}x · {}",
+                        "Hay Utility · output · {:.2}x · {}",
                         state.gain,
                         if state.bypassed { "BYPASS" } else { "ON" }
                     )

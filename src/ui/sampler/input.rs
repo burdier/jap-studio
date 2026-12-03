@@ -10,9 +10,9 @@ use gpui::{AppContext, Context, PathPromptOptions};
 use std::path::PathBuf;
 
 impl DawApp {
-    /// Cada inserción crea una instancia editable en su propia pista.
+    /// Each insertion creates an editable instance on its own track.
     pub(in crate::ui) fn insert_sampler_track(&mut self) {
-        // Conserva remapeo de clips, selección, grupos y mezcla del controlador común.
+        // Preserves clip remapping, selection, groups, and mix from the shared controller.
         self.edit_track_structure(TrackEdit::Insert);
         if let Some(track) = self.tracks.get_mut(self.cursor_row) {
             track.name = "Hay Sampler".into();
@@ -32,7 +32,7 @@ impl DawApp {
             return;
         }
         if self.tracks[track].kind == TrackKind::Group {
-            self.status_message = "Añade el sampler a una pista hija del Hilo".into();
+            self.status_message = "Add the sampler to a child track of the Thread".into();
             return;
         }
         self.stop_all();
@@ -59,7 +59,7 @@ impl DawApp {
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
         self.status_message =
-            "Hay Sampler · carga o arrastra un sample · M activa el teclado MIDI".into();
+            "Hay Sampler · load or drag a sample · M toggles MIDI keyboard".into();
     }
     pub(in crate::ui) fn choose_sample(&mut self, cx: &mut Context<Self>) {
         if self.sampler_ui.picker.is_some() {
@@ -69,7 +69,7 @@ impl DawApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Cargar sample".into()),
+            prompt: Some("Load sample".into()),
         });
         self.sampler_ui.picker = Some(cx.spawn(async move |this, cx| {
             let result = prompt.await;
@@ -82,7 +82,7 @@ impl DawApp {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => this.status_message = "No se pudo abrir el selector de samples".into(),
+                    _ => this.status_message = "Could not open the sample picker".into(),
                 }
                 cx.notify();
             });
@@ -115,8 +115,8 @@ impl DawApp {
         self.load_sample_into(target, target_instrument, path, root, cx);
     }
 
-    /// Carga un sample en una pista/instancia concreta de Hay Sampler,
-    /// aunque el cursor esté en otra pista (p. ej. al arrastrar desde el Arrangement).
+    /// Loads a sample into a specific Hay Sampler track/instance,
+    /// even if the cursor is on another track (e.g., when dragging from the Arrangement).
     pub(in crate::ui) fn load_sample_into(
         &mut self,
         target: elevate::musical::track::TrackId,
@@ -126,7 +126,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if self.sampler_ui.busy {
-            self.status_message = "Espera a que termine de preparar el sample".into();
+            self.status_message = "Wait for the sample to finish preparing".into();
             return;
         }
         self.sampler_ui.busy = true;
@@ -143,7 +143,7 @@ impl DawApp {
             params.set(sampler::TUNE, -(cents as f32) / 100.0);
             params.keytrack = true;
         }
-        self.status_message = format!("Cargando {}…", path.display());
+        self.status_message = format!("Loading {}…", path.display());
         let work = cx.background_spawn(async move {
             let asset = SampleAsset::load(&path)?;
             let engine = Sampler::prepare(asset.clone(), params.clone())?;
@@ -160,7 +160,7 @@ impl DawApp {
                     .any(|t| t.id == target && t.instrument == Some(target_instrument))
                 {
                     this.status_message =
-                        "Carga descartada: el sampler fue retirado de la pista".into();
+                        "Load discarded: the sampler was removed from the track".into();
                 } else {
                     match result {
                         Ok((asset, engine, params)) => {
@@ -172,7 +172,7 @@ impl DawApp {
                                 this.sampler_ui.wave_hover = None;
                                 this.sampler.install(asset, engine);
                                 this.status_message =
-                                    format!("{} · listo en Hay Sampler", this.sampler.name());
+                                    format!("{} · ready in Hay Sampler", this.sampler.name());
                             } else if let Some(sampler) =
                                 this.sampler_instances.get_mut(&target_instrument)
                             {
@@ -180,7 +180,7 @@ impl DawApp {
                                     sampler.params = params;
                                 }
                                 sampler.install(asset, engine);
-                                this.status_message = "Sampler cargado en su pista".into();
+                                this.status_message = "Sampler loaded on its track".into();
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
                         }
@@ -195,7 +195,7 @@ impl DawApp {
         }));
     }
 
-    /// Devuelve el `(TrackId, InstrumentId)` del Hay Sampler visible actualmente (o el primero existente).
+    /// Returns the `(TrackId, InstrumentId)` of the currently visible Hay Sampler (or the first existing one).
     pub(in crate::ui) fn active_sampler_target(
         &self,
     ) -> Option<(
@@ -223,8 +223,8 @@ impl DawApp {
         })
     }
 
-    /// Envía el clip activo del Arrangement (Audio o MIDI) a Hay Sampler.
-    /// Si es Audio recortado/procesado escribe un WAV exacto del recorte; si es MIDI le hace Bounce.
+    /// Sends the active Arrangement clip (Audio or MIDI) to Hay Sampler.
+    /// If trimmed/processed Audio, writes an exact WAV of the trim; if MIDI, bounces it.
     pub(in crate::ui) fn drop_arrangement_clip_into_sampler(
         &mut self,
         kind: crate::ui::timeline::DragKind,
@@ -268,7 +268,7 @@ impl DawApp {
             crate::ui::timeline::DragKind::Audio => {
                 let Some(clip) = self.timeline.active_audio().cloned() else {
                     self.status_message =
-                        "Selecciona un clip de audio para enviar al Sampler".into();
+                        "Select an audio clip to send to the Sampler".into();
                     return;
                 };
                 let untrimmed = clip.trim_start <= 0.0005
@@ -291,7 +291,7 @@ impl DawApp {
                     as usize)
                     .clamp(start, total);
                 if end <= start {
-                    self.status_message = "El clip de audio está vacío".into();
+                    self.status_message = "The audio clip is empty".into();
                     return;
                 }
                 let gain = clip.props.gain_linear();
@@ -323,7 +323,7 @@ impl DawApp {
                 }
                 dir.push("bounces");
                 let out_path = dir.join(format!("{safe_name}_sample_{stamp}.wav"));
-                self.status_message = format!("Preparando «{}» para Hay Sampler…", clip.name);
+                self.status_message = format!("Preparing «{}» for Hay Sampler…", clip.name);
                 let job = cx.background_spawn(async move {
                     if let Some(parent) = out_path.parent() {
                         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -373,7 +373,7 @@ impl DawApp {
                     .iter()
                     .any(|t| t.instrument == Some(target_instrument))
                 {
-                    this.status_message = "Preparación descartada: el sampler fue retirado".into();
+                    this.status_message = "Preparation discarded: the sampler was removed".into();
                 } else if !pending || target_instrument != this.active_sampler_id {
                     match result {
                         Ok((asset, engine)) => {
@@ -385,7 +385,7 @@ impl DawApp {
                                 sampler.install(asset, engine);
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
-                            this.status_message = "Sampler actualizado · toca para escuchar".into();
+                            this.status_message = "Sampler updated · play to listen".into();
                         }
                         Err(e) => this.status_message = e,
                     }

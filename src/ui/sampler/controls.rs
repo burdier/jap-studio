@@ -1,4 +1,4 @@
-//! Knobs y tarjeta combinada Hay Filter + EQ Paramétrico de 3 Bandas para Hay Sampler.
+//! Knobs and combined Hay Filter + 3-Band Parametric EQ card for Hay Sampler.
 use crate::ui::{
     DawApp,
     components::{
@@ -125,7 +125,7 @@ impl DawApp {
             }))
     }
 
-    /// Tarjeta combinada Hay Filter + EQ Paramétrico de 3 Bandas (Low / Mid / High) en vivo.
+    /// Combined live Hay Filter + 3-Band Parametric EQ (Low / Mid / High) card.
     pub(super) fn sample_filter_card(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let params = &self.sampler.params;
@@ -232,8 +232,8 @@ impl DawApp {
             _ => format!("{mode_label} · {} · {res_db:.1} dB", fmt_hz(cutoff)),
         };
         let header = match band {
-            0 => "Filtro · arrastra Hz/Res · Shift: fino",
-            _ => "EQ 3 Bandas · arrastra Hz/dB · Doble clic: reset",
+            0 => "Filter · drag Hz/Res · Shift: fine",
+            _ => "3-Band EQ · drag Hz/dB · Double-click: reset",
         };
 
         let grid_x = [100_f32, 1000., 10000.].into_iter().map(hz_to_x).collect();
@@ -369,7 +369,7 @@ impl DawApp {
                             .items_center()
                             .gap_1()
                             .child(
-                                pill_button(ds, "Filtro", params.filter, ds.accent)
+                                pill_button(ds, "Filter", params.filter, ds.accent)
                                     .id("sampler-filter")
                                     .on_mouse_down(
                                         MouseButton::Left,

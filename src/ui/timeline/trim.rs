@@ -1,26 +1,26 @@
-//! Recorte no destructivo de clips arrastrando sus bordes. El archivo y el patrón no se tocan:
-//! solo cambian `trim_start`/`trim_len`, así el clip se puede volver a extender.
+//! Non-destructive clip trimming by dragging edges. The file and pattern are untouched:
+//! only `trim_start`/`trim_len` change, so the clip can always be extended again.
 use super::{DragKind, Timeline};
 use crate::ui::time_grid::TimeSpan;
 use gpui::{Pixels, Point};
 
-/// Zona sensible junto a cada borde, en píxeles.
+/// Sensitive hit zone along each edge, in pixels.
 pub(super) const EDGE_PX: f64 = 7.0;
-/// Longitud mínima visible de un clip.
+/// Minimum visible length of a clip.
 const MIN_BEATS: f64 = 0.25;
 
 #[derive(Clone, Copy)]
 pub(super) struct TrimDrag {
     pub(super) kind: DragKind,
     left: bool,
-    /// Posición en el timeline del borde izquierdo al empezar.
+    /// Timeline position of the left edge at drag start.
     start0: f64,
-    /// Recorte inicial al inicio y longitud visible, en beats.
+    /// Initial start trim and visible length, in beats.
     trim0: f64,
     len0: f64,
-    /// Longitud total de la fuente (archivo o patrón) en beats.
+    /// Total length of the source (file or pattern) in beats.
     source: f64,
-    /// Si está en bucle interno, el borde derecho se puede estirar más allá de 1 ciclo.
+    /// If internally looped, the right edge can be stretched past 1 cycle.
     looped: bool,
     grab_beat: f64,
 }
@@ -32,7 +32,7 @@ impl Timeline {
             .beat_at(f64::from(f32::from(position.x - bounds.left())))
     }
 
-    /// Inicia un recorte si el clic cae junto al borde del clip activo. Devuelve `true` si lo inició.
+    /// Starts trimming if the click lands near the active clip's edge. Returns `true` if started.
     pub(super) fn begin_trim(&mut self, position: Point<Pixels>, track_height: f32) -> bool {
         let beats_per_second = self.tempo.beats_per_second();
         let beat = self.pointer_beat(position);
@@ -95,7 +95,7 @@ impl Timeline {
         true
     }
 
-    /// Aplica el recorte según el puntero. Devuelve la pista del clip.
+    /// Applies the trim based on pointer position. Returns the clip's track index.
     pub(super) fn apply_trim(&mut self, position: Point<Pixels>) -> Option<usize> {
         let beats_per_second = self.tempo.beats_per_second();
         let drag = self.trim_drag?;

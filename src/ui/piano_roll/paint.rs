@@ -1,11 +1,11 @@
-//! Pincel continuo, una operación por celda de snap durante cada gesto.
+//! Continuous paintbrush, one operation per snap cell during each gesture.
 use super::RollTool;
 use crate::ui::DawApp;
 use elevate::musical::time::PPQ;
 use gpui::{MouseDownEvent, Pixels, Point};
 
 impl DawApp {
-    /// Audiciona una nota usando el instrumento real de la pista del clip abierto.
+    /// Auditions a note using the actual instrument on the open clip's track.
     pub(in crate::ui) fn audition_roll_pitch(&mut self, pitch: u8) {
         if self.piano_roll.audition_note == Some(pitch) {
             return;
@@ -41,7 +41,7 @@ impl DawApp {
     pub(in crate::ui) fn begin_roll_input(&mut self, event: &MouseDownEvent) {
         self.end_roll_drag();
         let grid = self.piano_roll.grid.get();
-        // Clic directo en las teclas del piano lateral: sonar nota y permitir glissando.
+        // Direct click on the side piano keys: sound note and allow glissando.
         if let Some(pitch) = grid.pick_keyboard_pitch(event.position) {
             self.piano_roll.keyboard_dragging = true;
             self.audition_roll_pitch(pitch);
@@ -68,7 +68,7 @@ impl DawApp {
                     selected.push(note.id);
                 }
                 self.piano_roll.selected = selected.last().copied();
-                self.piano_roll.hint = format!("{} notas seleccionadas", selected.len());
+                self.piano_roll.hint = format!("{} notes selected", selected.len());
             } else {
                 self.piano_roll.drag = Some(super::RollDrag::Box {
                     origin: event.position,
@@ -125,7 +125,7 @@ impl DawApp {
                 && let Some(super::RollDrag::Move { duplicate, .. }) = self.piano_roll.drag.as_mut()
             {
                 *duplicate = true;
-                self.piano_roll.hint = "Alt+arrastre: duplicar notas al soltar".into();
+                self.piano_roll.hint = "Alt+drag: duplicate notes on release".into();
             }
         }
         self.piano_roll
@@ -172,7 +172,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let grid = self.piano_roll.grid.get();
@@ -224,13 +224,13 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.piano_roll.hint = format!(
-            "{} · {} moldeada sobre {count} notas",
+            "{} · {} shaped across {count} notes",
             self.piano_roll.active_lane.short_label(),
             shape.label()
         );
     }
 
-    /// Abre el menú de patrones si el clic derecho cae en el carril de propiedades de nota.
+    /// Opens the pattern menu if a right-click lands in the note properties lane.
     pub(in crate::ui) fn open_lane_preset_menu(&mut self, position: Point<Pixels>) -> bool {
         let grid = self.piano_roll.grid.get();
         if !self.piano_roll.velocities
@@ -247,7 +247,7 @@ impl DawApp {
         true
     }
 
-    /// Moldea la propiedad activa como una onda sobre las notas seleccionadas (o todo el clip).
+    /// Shapes the active property as a wave across selected notes (or the whole clip).
     pub(in crate::ui) fn apply_lane_preset(&mut self, preset: super::LanePreset) {
         let Some(property) = self.piano_roll.active_lane.note_property() else {
             return;
@@ -256,7 +256,7 @@ impl DawApp {
             return;
         };
         if clip.props.locked {
-            self.piano_roll.hint = "Clip bloqueado".into();
+            self.piano_roll.hint = "Clip locked".into();
             return;
         }
         let chosen = &self.piano_roll.selected_notes;
@@ -271,7 +271,7 @@ impl DawApp {
             .map(|note| (note.id, note.start.0, property.fraction(note)))
             .collect();
         if targets.is_empty() {
-            self.piano_roll.hint = "No hay notas en ese alcance".into();
+            self.piano_roll.hint = "No notes in that scope".into();
             return;
         }
         targets.sort_by_key(|target| (target.1, target.0));
@@ -301,9 +301,9 @@ impl DawApp {
             });
         }
         self.publish_clip_edit();
-        self.commit_history_now("Moldear carril MIDI");
+        self.commit_history_now("Shape MIDI lane");
         self.piano_roll.hint = format!(
-            "{} · {} aplicado a {count} notas",
+            "{} · {} applied to {count} notes",
             self.piano_roll.active_lane.short_label(),
             preset.label()
         );

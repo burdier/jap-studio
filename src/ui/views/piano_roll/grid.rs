@@ -1,4 +1,4 @@
-//! Canvas de notas y velocities sobre la misma geometría que utiliza el controlador.
+//! Note and velocity canvas sharing the same geometry used by the controller.
 use super::grid_background::{label, paint_rows, paint_time, rectangle};
 use crate::ui::{
     DawApp, DesignSystem,
@@ -26,7 +26,7 @@ struct GhostNote {
 
 impl DawApp {
     pub(super) fn render_roll_grid(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let clip = self.timeline.midi_clip.clone().expect("clip visible");
+        let clip = self.timeline.midi_clip.clone().expect("visible clip");
         #[cfg(feature = "p2p")]
         let peer_note = self.peer_note_presence(&clip);
         let ds = self.ds.clone();
@@ -590,8 +590,8 @@ fn paint_notes(
                 } else {
                     [ds.cyan, ds.warning, ds.accent, ds.pink][usize::from(note.pitch) % 4]
                 };
-                // Mantener visible el cuerpo translúcido de la nota (estilo Ableton 12 MPE)
-                // para conservar siempre la referencia de duración y altura base.
+                // Keep the translucent note body visible (Ableton 12 MPE style)
+                // so duration and base pitch remain readable at all times.
                 if bounds.right() >= grid.notes.left()
                     && bounds.left() <= grid.notes.right()
                     && bounds.bottom() >= grid.notes.top()
@@ -667,8 +667,8 @@ fn paint_notes(
                     let max_h = (f32::from(grid.velocity.size.height) - 16.0).max(0.0);
                     let frac = active_lane.note_fraction(note);
                     if is_contour_mode {
-                        // En modo Curva/Lineal/Onda: solo una guía vertical fina y sutil
-                        // para que la curva continua y los nodos redondos se lean sin ruido.
+                        // In Curve/Linear/Wave mode: only draw a subtle thin vertical guide
+                        // so the continuous curve and round nodes stay clean and legible.
                         let base_y = if active_lane.is_bipolar() {
                             grid.velocity.bottom() - px(0.5 * max_h)
                         } else {

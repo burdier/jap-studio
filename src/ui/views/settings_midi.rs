@@ -1,4 +1,4 @@
-//! Panel de gestión de mapeos MIDI Learn: inspección, rango min/max, inversión y borrado selectivo.
+//! MIDI Learn mapping management panel: inspection, min/max range, inversion, and selective removal.
 use crate::{
     instruments::piano_params::SPECS,
     ui::{
@@ -18,7 +18,7 @@ impl DawApp {
                 .tracks
                 .iter()
                 .find(|t| t.id == id)
-                .map(|t| format!("{} · Volumen", t.name))
+                .map(|t| format!("{} · Volume", t.name))
                 .unwrap_or_else(|| target.label()),
             MidiBindTarget::TrackPan(id) => self
                 .tracks
@@ -32,16 +32,16 @@ impl DawApp {
                     .iter()
                     .find(|t| t.id == track)
                     .map(|t| t.name.as_ref())
-                    .unwrap_or("Pista");
+                    .unwrap_or("Track");
                 let dst_name: &str = self
                     .tracks
                     .iter()
                     .find(|t| t.id == dst)
                     .map(|t| t.name.as_ref())
                     .unwrap_or("Return");
-                format!("{src_name} · Envío → {dst_name}")
+                format!("{src_name} · Send → {dst_name}")
             }
-            MidiBindTarget::MasterGain => "Master · Volumen".into(),
+            MidiBindTarget::MasterGain => "Master · Volume".into(),
             MidiBindTarget::InstrumentParam(idx) => SPECS
                 .get(usize::from(idx))
                 .map(|spec| format!("Piano · {}", spec.label))
@@ -54,7 +54,7 @@ impl DawApp {
                         .iter()
                         .find(|t| t.id == track)
                         .map(|t| t.name.as_ref())
-                        .unwrap_or("Pista")
+                        .unwrap_or("Track")
                 };
                 let fx_name = self
                     .tracks
@@ -92,7 +92,7 @@ impl DawApp {
                 }
                 format!("{name} · P{param}")
             }
-            MidiBindTarget::Action(action) => format!("Acción · {action:?}"),
+            MidiBindTarget::Action(action) => format!("Action · {action:?}"),
         }
     }
 
@@ -109,7 +109,7 @@ impl DawApp {
         let vst_label = last_vst
             .as_ref()
             .map(|(_, label)| format!("Learn VST3 · {label}"))
-            .unwrap_or_else(|| "Learn último VST3".into());
+            .unwrap_or_else(|| "Learn last VST3".into());
 
         div()
             .flex_1()
@@ -129,7 +129,7 @@ impl DawApp {
                             .text_sm()
                             .text_color(rgb(ds.muted))
                             .child(
-                                "Inspecciona todos los enlaces MIDI Learn del proyecto, ajusta su rango min/max (o inviértelo) y desvincula controles concretos. Se guardan automáticamente en el archivo .loro.",
+                                "Inspect all MIDI Learn bindings in the project, adjust their min/max range (or invert it), and unbind specific controls. Saved automatically in the .loro file.",
                             ),
                     )
                     .child(
@@ -142,9 +142,9 @@ impl DawApp {
                                 chip_option(
                                     ds,
                                     if learn_active {
-                                        "● MIDI Learn ACTIVO"
+                                        "● MIDI Learn ACTIVE"
                                     } else {
-                                        "Activar MIDI Learn"
+                                        "Enable MIDI Learn"
                                     },
                                     learn_active,
                                     ds.accent,
@@ -169,14 +169,14 @@ impl DawApp {
                                 ),
                             )
                             .child(
-                                chip_option(ds, "Restaurar MIDI 1.0", false, ds.muted)
+                                chip_option(ds, "Restore MIDI 1.0", false, ds.muted)
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
                                             this.midi_mapper.reset_defaults();
                                             this.refresh_project_dirty();
                                             this.status_message =
-                                                "Mapeos MIDI 1.0 estándar restaurados".into();
+                                                "Standard MIDI 1.0 mappings restored".into();
                                             cx.stop_propagation();
                                             cx.notify();
                                         }),
@@ -184,14 +184,14 @@ impl DawApp {
                             )
                             .when(!bindings.is_empty(), |row| {
                                 row.child(
-                                    chip_option(ds, "Limpiar todos", false, ds.danger)
+                                    chip_option(ds, "Clear all", false, ds.danger)
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(|this, _, _, cx| {
                                                 this.midi_mapper.clear_all();
                                                 this.refresh_project_dirty();
                                                 this.status_message =
-                                                    "Todos los enlaces MIDI eliminados".into();
+                                                    "All MIDI bindings cleared".into();
                                                 cx.stop_propagation();
                                                 cx.notify();
                                             }),
@@ -215,7 +215,7 @@ impl DawApp {
                                 .text_color(rgb(ds.text))
                                 .child(led_dot(ds.cyan, 6.0, true))
                                 .child(format!(
-                                    "Esperando CC o Nota MIDI para «{target_name}» — mueve tu controlador o pulsa ' (CC21)"
+                                    "Waiting for MIDI CC or Note for '{target_name}' — move your controller or press ' (CC21)"
                                 )),
                         )
                     }),
@@ -242,7 +242,7 @@ impl DawApp {
                                 .text_sm()
                                 .text_color(rgb(ds.muted))
                                 .child(
-                                    "No hay enlaces MIDI activos. Activa MIDI Learn y toca cualquier fader, pan, envío Return, slider de FX o usa «Learn último VST3».",
+                                    "No active MIDI bindings. Enable MIDI Learn and touch any fader, pan, Return send, FX slider, or use 'Learn last VST3'.",
                                 ),
                         )
                     })
@@ -315,7 +315,7 @@ impl DawApp {
                                             .text_color(rgb(ds.text))
                                             .tooltip(|window, cx| {
                                                 Tooltip::new(
-                                                    "Mínimo · clic izq +5% · clic der -5% · rueda: ajustar (Shift: ±1%)",
+                                                    "Minimum · left-click +5% · right-click -5% · wheel: adjust (Shift: ±1%)",
                                                 )
                                                 .build(window, cx)
                                             })
@@ -374,7 +374,7 @@ impl DawApp {
                                             .text_color(rgb(ds.text))
                                             .tooltip(|window, cx| {
                                                 Tooltip::new(
-                                                    "Máximo · clic izq +5% · clic der -5% · rueda: ajustar (Shift: ±1%)",
+                                                    "Maximum · left-click +5% · right-click -5% · wheel: adjust (Shift: ±1%)",
                                                 )
                                                 .build(window, cx)
                                             })
@@ -435,7 +435,7 @@ impl DawApp {
                                                 ds.muted
                                             }))
                                             .tooltip(|window, cx| {
-                                                Tooltip::new("Invertir rango (Min ↔ Max)")
+                                                Tooltip::new("Invert range (Min ↔ Max)")
                                                     .build(window, cx)
                                             })
                                             .child("⇄")
@@ -458,7 +458,7 @@ impl DawApp {
                                             .text_size(px(10.0))
                                             .text_color(rgb(ds.danger))
                                             .tooltip(|window, cx| {
-                                                Tooltip::new("Desvincular este control MIDI")
+                                                Tooltip::new("Unbind this MIDI control")
                                                     .build(window, cx)
                                             })
                                             .child("✕")
@@ -468,7 +468,7 @@ impl DawApp {
                                                     if this.midi_mapper.remove_at(index).is_some() {
                                                         this.refresh_project_dirty();
                                                         this.status_message =
-                                                            "Enlace MIDI eliminado".into();
+                                                            "MIDI binding removed".into();
                                                     }
                                                     cx.stop_propagation();
                                                     cx.notify();

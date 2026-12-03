@@ -1,4 +1,4 @@
-//! Barra de Locators, Región de Tiempo y Loop Brace estilo Ableton Live.
+//! Ableton Live-style Locators, Time Region, and Loop Brace bar.
 use crate::ui::{
     DawApp,
     components::modal::{ModalClose, modal_backdrop},
@@ -63,7 +63,7 @@ impl DawApp {
             .cursor(gpui::CursorStyle::IBeam)
             .tooltip(|window, cx| {
                 Tooltip::new(
-                    "Arrastra: marcar región · Doble clic: añadir Locator · Ctrl+L: Loop · Ctrl+Shift+D: Duplicar tiempo",
+                    "Drag: select region · Double-click: add Locator · Ctrl+L: Loop · Ctrl+Shift+D: Duplicate time",
                 )
                 .build(window, cx)
             })
@@ -89,7 +89,7 @@ impl DawApp {
                     cx.notify();
                 }),
             )
-            // Resaltado de región de tiempo marcada
+            // Highlight of the selected time region
             .when_some(time_sel, |lane, (start, end)| {
                 let (left, right) = (x_at(start), x_at(end));
                 let visible_left = left.max(0.);
@@ -109,7 +109,7 @@ impl DawApp {
                     )
                 })
             })
-            // Loop Brace estilo Ableton (franja inferior con extremos marcados)
+            // Ableton-style Loop Brace (bottom strip with end brackets)
             .when_some(loop_region, |lane, (start, end)| {
                 let (left, right) = (x_at(start), x_at(end));
                 let visible_left = left.max(0.);
@@ -133,7 +133,7 @@ impl DawApp {
                             .border_color(rgb(color))
                             .tooltip(|window, cx| {
                                 Tooltip::new(
-                                    "Loop Brace · Arrastra extremos o centro · Clic derecho: quitar loop",
+                                    "Loop Brace · Drag ends or center · Right-click: remove loop",
                                 )
                                 .build(window, cx)
                             })
@@ -159,7 +159,7 @@ impl DawApp {
                                     cx.notify();
                                 }),
                             )
-                            // Corchete izquierdo
+                            // Left bracket
                             .when(left >= 0., |brace| {
                                 brace.child(
                                     div()
@@ -171,7 +171,7 @@ impl DawApp {
                                         .bg(rgb(color)),
                                 )
                             })
-                            // Corchete derecho
+                            // Right bracket
                             .when(right <= width, |brace| {
                                 brace.child(
                                     div()
@@ -186,7 +186,7 @@ impl DawApp {
                     )
                 })
             })
-            // Locators estilo banderita Ableton en la mitad superior
+            // Ableton-style flag Locators in the top half
             .children(visible_markers.map(|(&tick, name)| {
                 let x = x_at(tick);
                 let next = self
@@ -268,7 +268,7 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
-                            // Herramienta Región (estilo Ableton)
+                            // Region tool (Ableton-style)
                             .child(
                                 div()
                                     .id("arrangement-region-tool")
@@ -292,26 +292,26 @@ impl DawApp {
                                     .cursor_pointer()
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
-                                            "Herramienta Región · Arrastra en pistas para marcar tiempo (o Alt+Arrastra)",
+                                            "Region Tool · Drag across tracks to select time (or Alt+Drag)",
                                         )
                                         .build(window, cx)
                                     })
-                                    .child("⌶ Región")
+                                    .child("⌶ Region")
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
                                             this.timeline.region_tool = !this.timeline.region_tool;
                                             this.status_message = if this.timeline.region_tool {
-                                                "Herramienta Región activa · arrastra en las pistas (Ctrl+L loop · Ctrl+Shift+D duplicar tiempo)".into()
+                                                "Region Tool active · drag across tracks (Ctrl+L loop · Ctrl+Shift+D duplicate time)".into()
                                             } else {
-                                                "Herramienta Selección normal".into()
+                                                "Normal Selection tool".into()
                                             };
                                             cx.stop_propagation();
                                             cx.notify();
                                         }),
                                     ),
                             )
-                            // Botón Set (Locator estilo Ableton)
+                            // Set button (Ableton-style Locator)
                             .child(
                                 div()
                                     .id("new-arrangement-marker")
@@ -329,7 +329,7 @@ impl DawApp {
                                     .text_color(rgb(ds.warning))
                                     .cursor_pointer()
                                     .tooltip(|window, cx| {
-                                        Tooltip::new("Set Locator en cursor o inicio de región (Ctrl+Shift+M)")
+                                        Tooltip::new("Set Locator at cursor or region start (Ctrl+Shift+M)")
                                             .build(window, cx)
                                     })
                                     .child("Set")
@@ -346,7 +346,7 @@ impl DawApp {
                                         }),
                                     ),
                             )
-                            // Modo Automatización (Volumen / Pan)
+                            // Automation mode (Volume / Pan)
                             .child(
                                 div()
                                     .id("arrangement-automation-toggle")
@@ -370,7 +370,7 @@ impl DawApp {
                                     .cursor_pointer()
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
-                                            "Modo Automatización (Ctrl+Shift+A) · Clic: activar/desactivar · Clic derecho: elegir componente y parámetro",
+                                            "Automation Mode (Ctrl+Shift+A) · Click: toggle · Right-click: choose component and parameter",
                                         )
                                         .build(window, cx)
                                     })
@@ -398,7 +398,7 @@ impl DawApp {
                             )
                             .when(auto_mode, |row| {
                                 let tip_picker = format!(
-                                    "Elegir componente y parámetro (Mezclador, VST3, FX y nativos) · Actual: {auto_label}"
+                                    "Choose component and parameter (Mixer, VST3, FX, and native) · Current: {auto_label}"
                                 );
                                 row.child(
                                     div()
@@ -452,7 +452,7 @@ impl DawApp {
                                 )
                                 .when_some(last_vst_auto, |row, vst_label| {
                                     let tip = format!(
-                                        "Automatizar último parámetro VST3 tocado: {vst_label}"
+                                        "Automate last touched VST3 parameter: {vst_label}"
                                     );
                                     row.child(
                                         div()
@@ -495,7 +495,7 @@ impl DawApp {
                                             .cursor_pointer()
                                             .tooltip(|window, cx| {
                                                 Tooltip::new(
-                                                    "Borrar automatización de la pista seleccionada",
+                                                    "Clear automation on the selected track",
                                                 )
                                                 .build(window, cx)
                                             })
@@ -512,7 +512,7 @@ impl DawApp {
                                 })
                             }),
                     )
-                    // Acciones rápidas cuando hay región o selección
+                    // Quick actions when a region or selection is active
                     .when(has_region, |left| {
                         left.child(
                             div()
@@ -533,7 +533,7 @@ impl DawApp {
                                         .text_color(rgb(ds.cyan))
                                         .cursor_pointer()
                                         .tooltip(|window, cx| {
-                                            Tooltip::new("Loop de selección (Ctrl+L)")
+                                            Tooltip::new("Loop selection (Ctrl+L)")
                                                 .build(window, cx)
                                         })
                                         .child("↻")
@@ -560,7 +560,7 @@ impl DawApp {
                                         .text_color(rgb(ds.accent))
                                         .cursor_pointer()
                                         .tooltip(|window, cx| {
-                                            Tooltip::new("Duplicar tiempo (Ctrl+Shift+D)")
+                                            Tooltip::new("Duplicate time (Ctrl+Shift+D)")
                                                 .build(window, cx)
                                         })
                                         .child("⧉")
@@ -612,7 +612,7 @@ impl DawApp {
             .flex()
             .items_center()
             .gap_1()
-            .child(div().text_xs().text_color(rgb(self.ds.muted)).child("Onda"))
+            .child(div().text_xs().text_color(rgb(self.ds.muted)).child("Wave"))
             .children([("−", 0.5), ("+", 2.0)].into_iter().enumerate().map(
                 |(i, (label, factor))| {
                     Button::new(("arrangement-wave-zoom", i))
@@ -630,7 +630,7 @@ impl DawApp {
                     Button::new("arrangement-zoom-clip")
                         .small()
                         .ghost()
-                        .label("Ver clip")
+                        .label("Zoom to clip")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.timeline.zoom_to_clip();
                             cx.notify();
@@ -722,7 +722,7 @@ impl DawApp {
         use elevate::musical::{midi_map::MidiBindTarget, track_automation::AutomationParam};
         let Some((target, label)) = self.last_touched_vst_target() else {
             self.status_message =
-                "Mueve primero una perilla dentro de un plugin VST3 antes de automatizarla".into();
+                "Move a knob inside a VST3 plugin first before automating it".into();
             return;
         };
         match target {
@@ -745,7 +745,7 @@ impl DawApp {
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
                 self.status_message = format!(
-                    "⚡ Automatización lista: {label} · clic en la pista para dibujar la curva"
+                    "⚡ Automation ready: {label} · click on the track to draw the curve"
                 );
             }
             MidiBindTarget::FxParam { track, fx, param } => {
@@ -758,7 +758,7 @@ impl DawApp {
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
                 self.status_message = format!(
-                    "⚡ Automatización lista: {label} · clic en la pista para dibujar la curva"
+                    "⚡ Automation ready: {label} · click on the track to draw the curve"
                 );
             }
             _ => {}
@@ -778,11 +778,11 @@ impl DawApp {
                 })
                 .unwrap_or_else(|| self.automation_param_label(self.timeline.automation_param));
             self.status_message = format!(
-                "Automatización {active_label} activa · clic en el selector ▾ para elegir componente/parámetro"
+                "Automation {active_label} active · click the ▾ selector to choose component/parameter"
             );
         } else {
             self.timeline.end_automation_drag();
-            self.status_message = "Modo Automatización desactivado".into();
+            self.status_message = "Automation Mode disabled".into();
         }
     }
 
@@ -798,7 +798,7 @@ impl DawApp {
         self.timeline.automation_mode = true;
         self.timeline.region_tool = false;
         self.status_message = format!(
-            "Automatización: {} · clic en la pista para dibujar la curva",
+            "Automation: {} · click on the track to draw the curve",
             self.automation_param_label(param)
         );
     }
@@ -812,7 +812,7 @@ impl DawApp {
         self.clear_automation_lane_for_track(id, param);
     }
 
-    /// Ctrl+L estilo Ableton: ajusta el Loop Brace a la región o clips seleccionados y activa/alterna el loop.
+    /// Ableton-style Ctrl+L: fits the Loop Brace to the selected region or clips and toggles looping.
     pub(in crate::ui) fn toggle_loop_from_selection(&mut self) {
         let Some(range_ticks) = self.timeline.active_region_ticks() else {
             self.toggle_audio_loop();
@@ -828,11 +828,11 @@ impl DawApp {
         }
     }
 
-    /// Ctrl+Shift+D estilo Ableton: duplica el tiempo de la región activa desplazando todo lo posterior.
+    /// Ableton-style Ctrl+Shift+D: duplicates time in the active region, shifting everything after it.
     pub(in crate::ui) fn duplicate_arrangement_time(&mut self) {
         let Some(range_ticks) = self.timeline.active_region_ticks() else {
             self.status_message =
-                "Marca una región o selecciona clips para duplicar tiempo (Ctrl+Shift+D)".into();
+                "Select a region or clips to duplicate time (Ctrl+Shift+D)".into();
             return;
         };
         let (start, end) = loop_beats(range_ticks);
@@ -842,16 +842,16 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
-            "Tiempo duplicado ({:.2}–{:.2} negras · {cloned} clips clonados)",
+            "Time duplicated ({:.2}–{:.2} beats · {cloned} clips cloned)",
             start, end
         );
     }
 
-    /// Ctrl+Shift+Delete estilo Ableton: elimina el tiempo de la región y contrae lo posterior.
+    /// Ableton-style Ctrl+Shift+Delete: deletes time in the region and ripples everything after it.
     pub(in crate::ui) fn delete_arrangement_time(&mut self) {
         let Some(range_ticks) = self.timeline.active_region_ticks() else {
             self.status_message =
-                "Marca una región para eliminar tiempo (Ctrl+Shift+Delete)".into();
+                "Select a region to delete time (Ctrl+Shift+Delete)".into();
             return;
         };
         let (start, end) = loop_beats(range_ticks);
@@ -861,12 +861,12 @@ impl DawApp {
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
-            "Tiempo eliminado ({:.2}–{:.2} negras · {affected} clips ajustados)",
+            "Time deleted ({:.2}–{:.2} beats · {affected} clips adjusted)",
             start, end
         );
     }
 
-    /// Ctrl+I estilo Ableton: inserta silencio del largo de la región (o 1 compás) desplazando todo.
+    /// Ableton-style Ctrl+I: inserts silence matching the region length (or 1 bar), shifting everything after it.
     pub(in crate::ui) fn insert_arrangement_time(&mut self) {
         let (start, len) = if let Some(range_ticks) = self.timeline.active_region_ticks() {
             let (s, e) = loop_beats(range_ticks);
@@ -882,7 +882,7 @@ impl DawApp {
         self.timeline.insert_silence(start, len);
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.status_message = format!("Tiempo insertado: +{len:.2} negras en {start:.2}");
+        self.status_message = format!("Time inserted: +{len:.2} beats at {start:.2}");
     }
 
     pub(in crate::ui) fn edit_arrangement_marker(
@@ -898,7 +898,7 @@ impl DawApp {
             .markers
             .get(&tick)
             .cloned()
-            .unwrap_or_else(|| format!("Compás {}", self.timeline.meter.bar_at(beat)));
+            .unwrap_or_else(|| format!("Bar {}", self.timeline.meter.bar_at(beat)));
         let field = cx.new(|cx| InputState::new(window, cx).default_value(label));
         field.update(cx, |field, cx| {
             field.focus(window, cx);
@@ -965,7 +965,7 @@ impl DawApp {
         if let Some(Some(range)) = self.timeline.finish_region_drag() {
             let (a, b) = loop_beats(range);
             self.status_message = format!(
-                "Región: {a:.2}–{b:.2} negras · Ctrl+L loop · Ctrl+Shift+D duplicar · Ctrl+Shift+Del borrar tiempo"
+                "Region: {a:.2}–{b:.2} beats · Ctrl+L loop · Ctrl+Shift+D duplicate · Ctrl+Shift+Del delete time"
             );
         }
         true
@@ -1009,14 +1009,14 @@ impl DawApp {
             .flex_col()
             .gap_3()
             .child(div().text_lg().child(if exists {
-                "Editar Locator"
+                "Edit Locator"
             } else {
-                "Nuevo Locator"
+                "New Locator"
             }))
             .child(
                 Input::new(&edit.field)
                     .w_full()
-                    .aria_label("Nombre del Locator"),
+                    .aria_label("Locator name"),
             )
             .child(
                 div()
@@ -1028,7 +1028,7 @@ impl DawApp {
                             Button::new("delete-arrangement-marker")
                                 .small()
                                 .ghost()
-                                .label("Eliminar")
+                                .label("Delete")
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.apply_arrangement_marker(true, window, cx);
                                 })),
@@ -1037,7 +1037,7 @@ impl DawApp {
                     .child(
                         Button::new("close-arrangement-marker")
                             .small()
-                            .label("Cancelar")
+                            .label("Cancel")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.close_arrangement_marker(window, cx)
                             })),
@@ -1046,7 +1046,7 @@ impl DawApp {
                         Button::new("save-arrangement-marker")
                             .small()
                             .primary()
-                            .label("Guardar")
+                            .label("Save")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.apply_arrangement_marker(false, window, cx)
                             })),

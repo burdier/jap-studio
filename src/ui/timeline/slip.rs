@@ -1,4 +1,4 @@
-//! Slip compartido de audio/MIDI: desplaza la ventana de fuente, no el clip.
+//! Shared audio/MIDI slip editing: shifts the source window, not the clip.
 use super::{DragKind, Timeline, clip_frame};
 use gpui::{Pixels, Point, px};
 
@@ -19,7 +19,7 @@ impl Timeline {
         }
         let y = f32::from(position.y - bounds.top());
         let row = self.row_at_y(y, height)?;
-        // Mantener disponibles los controles de la cabecera.
+        // Keep header controls accessible.
         if y - Self::lane_top(row, y) <= clip_frame::CONTROL_TOP + clip_frame::CONTROL_HEIGHT {
             return None;
         }
@@ -83,8 +83,8 @@ impl Timeline {
         if let Some(state) = &mut self.slip_drag {
             state.moved = true;
         }
-        // El contenido sigue el ratón; hacia la derecha revela una parte anterior.
-        // Movimiento continuo, sin cuantizar y siempre relativo al gesto original.
+        // Content follows the mouse; dragging right reveals an earlier portion.
+        // Continuous movement, unquantized and always relative to the initial gesture.
         let offset = (drag.source_offset - dx / self.viewport.pixels_per_beat)
             .clamp(0.0, (drag.source_length - drag.visible_length).max(0.0));
         match drag.kind {

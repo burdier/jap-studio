@@ -1,4 +1,4 @@
-//! Arrangement superior y panel inferior del editor; el mixer ocupa el hueco al separarlo.
+//! Top Arrangement and bottom editor dock; the mixer fills the gap when detached.
 use crate::ui::{
     CenterView, DawApp,
     components::{
@@ -134,7 +134,7 @@ impl DawApp {
             instrument_open && active_tab == BottomTab::Instrument && !self.instrument_detached();
         let clip_panel = if tejer_open {
             Some((
-                "TEJER EQ",
+                "WEAVE EQ",
                 self.render_tejer_selector(self.cursor_row, cx)
                     .into_any_element(),
             ))
@@ -158,7 +158,7 @@ impl DawApp {
         let arr_subtitle = if let Some(track) = self.tracks.get(self.cursor_row) {
             Some(
                 format!(
-                    "{} pistas · Pista {}: {}",
+                    "{} tracks · Track {}: {}",
                     self.tracks.len(),
                     self.cursor_row + 1,
                     track.name
@@ -166,7 +166,7 @@ impl DawApp {
                 .into(),
             )
         } else {
-            Some("Vacío".into())
+            Some("Empty".into())
         };
         let arr_titlebar = module_titlebar(
             &self.ds,
@@ -182,7 +182,7 @@ impl DawApp {
                     &self.ds,
                     "arr-maximize",
                     "⤢",
-                    "Maximizar Arrangement (F11)",
+                    "Maximize Arrangement (F11)",
                     false,
                     self.ds.accent,
                 )
@@ -241,7 +241,7 @@ impl DawApp {
                                                     &self.ds,
                                                     "clip-side-close",
                                                     "×",
-                                                    "Cerrar editor",
+                                                    "Close editor",
                                                     false,
                                                     self.ds.danger,
                                                 )
@@ -414,7 +414,7 @@ impl DawApp {
                                 tabs.child(
                                     dock_tab(
                                         "dock-tab-instrument",
-                                        "Instrumento".into(),
+                                        "Instrument".into(),
                                         active_tab == BottomTab::Instrument,
                                         ds.accent,
                                     )
@@ -493,9 +493,9 @@ impl DawApp {
                                 "dock-detach",
                                 if tab_detached { "↙" } else { "↗" },
                                 if tab_detached {
-                                    "Acoplar módulo en el dock"
+                                    "Dock module back in place"
                                 } else {
-                                    "Separar módulo en ventana independiente"
+                                    "Detach module into a separate window"
                                 },
                                 tab_detached,
                                 ds.cyan,
@@ -532,7 +532,7 @@ impl DawApp {
                                 ds,
                                 "dock-expand",
                                 "⤢",
-                                "Maximizar módulo (F11)",
+                                "Maximize module (F11)",
                                 false,
                                 ds.accent,
                             )
@@ -552,7 +552,7 @@ impl DawApp {
                                 ds,
                                 "dock-close",
                                 "×",
-                                "Cerrar módulo activo",
+                                "Close active module",
                                 false,
                                 ds.danger,
                             )
@@ -620,7 +620,7 @@ impl DawApp {
                                 cx.listener(|this, _, _, cx| {
                                     this.workspace_split_ratio = 0.38;
                                     this.status_message =
-                                        "División Arrangement / Editor restablecida".into();
+                                        "Arrangement / Editor split reset".into();
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -665,9 +665,9 @@ impl DawApp {
                     .px_2()
                     .bg(rgb(self.ds.panel_dark))
                     .text_size(px(11.0))
-                    .child("Mixer · Piano Roll en ventana separada")
+                    .child("Mixer · Piano Roll in detached window")
                     .child(self.roll_button(
-                        "Acoplar piano roll",
+                        "Dock piano roll",
                         false,
                         RollAction::ToggleWindow,
                         cx,

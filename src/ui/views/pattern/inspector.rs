@@ -1,4 +1,4 @@
-//! Inspector plegable de la pieza seleccionada, compartido entre Pasos y el roll ligero.
+//! Collapsible inspector for the selected piece, shared between Steps and the lightweight roll.
 use crate::ui::{
     DawApp,
     components::{
@@ -59,7 +59,7 @@ impl DawApp {
                     .px_1()
                     .child(div().flex_1().min_w_0().truncate().text_color(rgb(ds.accent)).child(piece.name.clone()))
                     .child(self.drum_action_chip(
-                        "Filtro",
+                        "Filter",
                         piece.sampler.filter,
                         PatternAction::Filter(id),
                         cx,
@@ -70,7 +70,7 @@ impl DawApp {
                             .items_center()
                             .gap_1()
                             .text_color(rgb(ds.muted))
-                            .child(format!("Grupo de corte {choke}"))
+                            .child(format!("Choke group {choke}"))
                             .children([("−", -1), ("+", 1)].into_iter().map(|(label, delta)| {
                                 self.drum_action_chip(label, false, PatternAction::Choke { piece: id, delta }, cx)
                             })),
@@ -80,7 +80,7 @@ impl DawApp {
                             .h(px(22.0))
                             .px_2()
                             .text_color(rgb(ds.cyan))
-                            .child(if piece.layers.is_empty() { "Cargar muestra" } else { "+ Capa" })
+                            .child(if piece.layers.is_empty() { "Load sample" } else { "+ Layer" })
                             .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
                                 this.choose_drum_sample(DrumSampleTarget::AddLayer(id), cx);
                                 cx.notify();
@@ -93,10 +93,10 @@ impl DawApp {
                             .px_2()
                             .text_color(rgb(ds.danger))
                             .tooltip(|window, cx| {
-                                Tooltip::new("Eliminar esta pieza y sus notas del kit")
+                                Tooltip::new("Remove this piece and its notes from the kit")
                                     .build(window, cx)
                             })
-                            .child("Eliminar pieza")
+                            .child("Remove piece")
                             .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
                                 if let Some(lane) = this
                                     .pattern_editor
@@ -120,7 +120,7 @@ impl DawApp {
                     .gap_1()
                     .px_1()
                     .child(self.drum_action_chip(
-                        "Cola completa",
+                        "Full tail",
                         full_sample,
                         PatternAction::FullSample(id),
                         cx,
@@ -128,11 +128,11 @@ impl DawApp {
                     .id(("drum-full-sample", id.0 as usize))
                     .tooltip(|window, cx| {
                         gpui::component::tooltip::Tooltip::new(
-                            "One-shot con Sustain al 100 %. La duración del paso no corta el audio.",
+                            "One-shot with 100% Sustain. Step duration does not cut off the audio.",
                         ).build(window, cx)
                     }))
                     .child(self.drum_action_chip(
-                        "Cortar al repetir",
+                        "Cut on retrigger",
                         piece.sampler.choke,
                         PatternAction::RetriggerChoke(id),
                         cx,
@@ -140,7 +140,7 @@ impl DawApp {
                     .id(("drum-retrigger-choke", id.0 as usize))
                     .tooltip(|window, cx| {
                         gpui::component::tooltip::Tooltip::new(
-                            "El nuevo golpe corta la cola de esta pieza, aunque cambie la nota.",
+                            "A new hit cuts off this piece's tail, even if the pitch changes.",
                         ).build(window, cx)
                     })),
             )
@@ -214,7 +214,7 @@ impl DawApp {
                                         .h(px(18.0))
                                         .px_2()
                                         .text_color(rgb(ds.cyan))
-                                        .child("Cambiar")
+                                        .child("Replace")
                                         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
                                             this.choose_drum_sample(
                                                 DrumSampleTarget::ReplaceLayer(id, layer, source.clone()),
@@ -229,7 +229,7 @@ impl DawApp {
             })
     }
 
-    /// Onda de la muestra con la respuesta del filtro encima: arrastrar fija Hz y resonancia.
+    /// Sample waveform with the filter response overlaid: drag to set Hz and resonance.
     fn render_drum_wave_filter(&self, piece: &DrumPiece, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let id = piece.id;
@@ -294,7 +294,7 @@ impl DawApp {
                 crosshair: true,
                 color: if on { ds.cyan } else { ds.muted },
             }],
-            header: "Onda · arrastra para filtrar (Hz / Res) · Shift: fino".into(),
+            header: "Wave · drag to filter (Hz / Res) · Shift: fine".into(),
             readout: format!("{mode_label} · {hz_label} · {res_db:.1} dB").into(),
             x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
             height_px: 120.0,
@@ -366,7 +366,7 @@ impl DawApp {
             .px_1()
             .cursor(CursorStyle::ResizeUpDown)
             .tooltip(|window, cx| {
-                Tooltip::new("Salta el inicio de esta muestra · arrastra o usa la rueda · Shift para ajustar fino · doble clic para volver a cero").build(window, cx)
+                Tooltip::new("Skip the start of this sample · drag or scroll · Shift for fine adjustment · double-click to reset to zero").build(window, cx)
             })
             .child(div().text_color(rgb(ds.muted)).child("Offset"))
             .child(rotary_knob(ds, KnobSpec {

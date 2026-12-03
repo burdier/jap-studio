@@ -1,4 +1,4 @@
-//! Muestras de color reutilizables. El propietario aporta la paleta y el callback.
+//! Reusable color swatches. The owner provides the palette and callback.
 use crate::ui::DesignSystem;
 use gpui::{Div, div, prelude::*, px, rgb};
 

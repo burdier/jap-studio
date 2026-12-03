@@ -1,4 +1,4 @@
-//! Picking, arrastre y scroll. Mismo viewport que utiliza paint.rs.
+//! Picking, dragging, and scrolling. Uses the same viewport as paint.rs.
 use super::{
     ClipDrag, ClipHover, DragKind, DragStart, Timeline, TimelineArea, clip_frame::ClipEdge,
     trim::EDGE_PX,
@@ -20,11 +20,11 @@ impl Timeline {
     #[cfg(feature = "p2p")]
     pub(in crate::ui) fn active_clip_presence(&self) -> Option<(u64, &str, &'static str)> {
         let (kind, verb) = if let Some(drag) = self.trim_drag {
-            (drag.kind, "Recortando")
+            (drag.kind, "Trimming")
         } else if let Some(drag) = self.slip_drag {
-            (drag.kind, "Desplazando contenido")
+            (drag.kind, "Slipping content")
         } else if let Some(drag) = self.clip_drag {
-            (drag.kind, if drag.moved { "Moviendo" } else { "Selección" })
+            (drag.kind, if drag.moved { "Moving" } else { "Selection" })
         } else if self.focused_audio.is_some() {
             let id = self.focused_audio?;
             let c = self
@@ -32,13 +32,13 @@ impl Timeline {
                 .iter()
                 .chain(&self.other_audio_clips)
                 .find(|c| c.id == id)?;
-            return Some((c.id.value(), &c.name, "Selección"));
+            return Some((c.id.value(), &c.name, "Selection"));
         } else {
             let c = self
                 .midi_clip
                 .as_ref()
                 .filter(|c| self.selected_midi.contains(&c.id))?;
-            return Some((c.id.value(), &c.name, "Selección"));
+            return Some((c.id.value(), &c.name, "Selection"));
         };
         match kind {
             DragKind::Audio => self
@@ -52,7 +52,7 @@ impl Timeline {
         }
     }
 
-    /// Inicia el arrastre o recorte del clip bajo el puntero.
+    /// Starts dragging or trimming the clip under the pointer.
     pub(crate) fn begin_clip_drag(
         &mut self,
         position: Point<Pixels>,
@@ -61,7 +61,7 @@ impl Timeline {
         self.begin_clip_drag_inner(position, track_height, true)
     }
 
-    /// Inicia arrastre directo de un clip recién clonado (Alt+arrastre), sin activar recorte.
+    /// Starts dragging a freshly cloned clip directly (Alt+drag) without triggering trim.
     pub(crate) fn begin_cloned_clip_drag(
         &mut self,
         position: Point<Pixels>,
@@ -215,7 +215,7 @@ impl Timeline {
         });
         true
     }
-    /// Desplaza `orig` en `clip_delta` pistas que aceptan clips, saltando grupos y envíos.
+    /// Shifts `orig` by `clip_delta` clip-capable tracks, skipping groups and sends.
     pub(super) fn shift_clip_track(
         tracks: &[elevate::musical::track::Track],
         orig: usize,
@@ -231,7 +231,7 @@ impl Timeline {
         clip_tracks.get(next).copied()
     }
 
-    /// Distancia medida en pistas que aceptan clips entre `from` y `to`.
+    /// Distance measured in clip-capable tracks between `from` and `to`.
     pub(super) fn clip_track_delta(
         tracks: &[elevate::musical::track::Track],
         from: usize,
@@ -364,7 +364,7 @@ impl Timeline {
             {
                 Some(super::PendingClipExtract::FromGroup(group_id))
             } else if below_all_tracks {
-                // Permite separar clips desde una capa Z2/Z3 o desde la última pista a una pista nueva.
+                // Allows extracting clips from a Z2/Z3 layer or from the last track into a new track.
                 Some(super::PendingClipExtract::ToNewTrack)
             } else {
                 None
@@ -498,7 +498,7 @@ impl Timeline {
         }
         Some(track)
     }
-    /// Inicio libre salvo cerca de una línea de la rejilla visible, donde se pega.
+    /// Free start position unless near a visible grid line, where it snaps.
     pub(super) fn magnet_start(&mut self, raw: f64) -> f64 {
         let raw = raw.max(0.0);
         let grid = self.viewport.grid();
@@ -543,7 +543,7 @@ impl Timeline {
             None => (Vec::new(), Vec::new()),
         }
     }
-    /// Devuelve el clip arrastrado a su posición original (útil al soltarlo en el Sampler).
+    /// Returns the dragged clip to its original position (useful when dropping onto the Sampler).
     pub(in crate::ui) fn restore_clip_drag_origin(&mut self) {
         self.pending_extract = None;
         let Some(drag) = self.clip_drag else {
@@ -740,8 +740,8 @@ impl Timeline {
             )
         })
     }
-    /// Devuelve `true` si el puntero está sobre la barra de título superior de un clip
-    /// (en Ableton Live la barra de título siempre permite arrastrar el clip aunque la herramienta Región esté activa).
+    /// Returns `true` if the pointer is over a clip's top title bar
+    /// (as in Ableton Live, the title bar always lets you drag the clip even when the Region tool is active).
     pub(crate) fn is_over_clip_title(
         &self,
         position: Point<Pixels>,
@@ -808,7 +808,7 @@ impl Timeline {
             None
         }
     }
-    /// Desplaza el tiempo y devuelve el delta vertical para el scroll común de pistas.
+    /// Scrolls time horizontally and returns the vertical delta for the shared track scroll.
     pub(crate) fn scroll(&mut self, event: &ScrollEvent, area: TimelineArea) -> f32 {
         match scroll_navigation(event) {
             Navigation::Zoom(factor) => {
@@ -857,16 +857,16 @@ mod tests {
     fn clip_track_delta_and_shift_jump_over_folder_group_rows() {
         let root_a = Track::new("Root A", TrackKind::Audio);
         let root_b = Track::new("Root B", TrackKind::Audio);
-        let group = Track::new("Grupo", TrackKind::Group);
-        let mut child_a = Track::new("Hija A", TrackKind::Audio);
+        let group = Track::new("Group", TrackKind::Group);
+        let mut child_a = Track::new("Child A", TrackKind::Audio);
         child_a.parent = Some(group.id);
-        let mut child_b = Track::new("Hija B", TrackKind::Audio);
+        let mut child_b = Track::new("Child B", TrackKind::Audio);
         child_b.parent = Some(group.id);
         let tracks = [root_a, root_b, group, child_a, child_b];
 
-        // Desplazar desde Hija A (3) hacia Root B (1) es -1 paso de pista de clips,
-        // así Hija B (4) salta sobre el encabezado del Grupo (2) hasta Root B (1)
-        // y Hija A llega a Root A (0).
+        // Shifting from Child A (3) toward Root B (1) is -1 clip-track step,
+        // so Child B (4) skips over the Group header (2) to Root B (1)
+        // and Child A lands on Root A (0).
         let delta = Timeline::clip_track_delta(&tracks, 3, 1).unwrap();
         assert_eq!(delta, -1);
         assert_eq!(Timeline::shift_clip_track(&tracks, 3, -2), Some(0));
@@ -876,8 +876,8 @@ mod tests {
 
     #[test]
     fn dragging_grouped_clip_onto_group_header_or_below_marks_extract() {
-        let group = Track::new("Grupo", TrackKind::Group);
-        let mut child = Track::new("Hija", TrackKind::Audio);
+        let group = Track::new("Group", TrackKind::Group);
+        let mut child = Track::new("Child", TrackKind::Audio);
         child.parent = Some(group.id);
         let tracks = [group.clone(), child];
 
@@ -889,16 +889,16 @@ mod tests {
         let clip = MidiClip::new("MIDI", 1, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
         timeline.insert_midi_clip(clip);
 
-        // Inicio del arrastre sobre la pista hija (fila 1, Y = 50).
+        // Drag start on the child track (row 1, Y = 50).
         timeline.begin_clip_drag(Point::new(px(20.0), px(50.0)), 40.0);
-        // Al arrastrar sobre el encabezado del Grupo (fila 0, Y = 10) marca extracción.
+        // Dragging over the Group header (row 0, Y = 10) marks extraction.
         timeline.move_clip_in_tracks(Point::new(px(60.0), px(10.0)), 40.0, &tracks);
         assert_eq!(
             timeline.pending_extract(),
             Some(PendingClipExtract::FromGroup(group.id))
         );
 
-        // Al arrastrar debajo de todas las pistas (Y = 100 > 80 + 6) también marca extracción.
+        // Dragging below all tracks (Y = 100 > 80 + 6) also marks extraction.
         timeline.move_clip_in_tracks(Point::new(px(80.0), px(100.0)), 40.0, &tracks);
         assert_eq!(
             timeline.pending_extract(),
@@ -919,7 +919,7 @@ mod tests {
         let clip_id = clip.id;
         timeline.insert_midi_clip(clip);
 
-        // Simula una pista con 1 carril de clip + 2 bandas Tejer EQ (Z1 en y=40..80, Z2 en y=80..120).
+        // Simulates a track with 1 clip lane + 2 Weave EQ bands (Z1 at y=40..80, Z2 at y=80..120).
         timeline.layout = Some(TrackLayout {
             rows: vec![TrackRow {
                 track: 0,
@@ -933,8 +933,8 @@ mod tests {
             ..Default::default()
         });
 
-        // Clic y arrastre dentro de la fila Z1 (y = 55) debe activar y mover el clip padre,
-        // sin activar falsamente la cápsula `[i|M|L|⟳]` (que solo existe en el carril superior).
+        // Clicking and dragging inside row Z1 (y = 55) should activate and move the parent clip,
+        // without falsely triggering the `[i|M|L|⟳]` pill (which only exists on the top lane).
         assert!(
             timeline
                 .hit_clip_bar(Point::new(px(48.0), px(46.0)), 40.0)
@@ -970,8 +970,8 @@ mod tests {
             DragStart::BlockedByLock
         );
 
-        // Si begin_midi_gesture falla por un motivo distinto de bloqueo (targets sin clips),
-        // no debe informar falsamente BlockedByLock.
+        // If begin_midi_gesture fails for a reason other than lock (targets without clips),
+        // it must not falsely report BlockedByLock.
         let mut unlocked = MidiClip::new("Open", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
         let id = unlocked.id;
         timeline.midi_clip = Some(unlocked.clone());
@@ -981,12 +981,12 @@ mod tests {
             timeline.begin_clip_drag(Point::new(px(40.0), px(20.0)), 40.0),
             DragStart::Started
         );
-        // Fuerza un fallo de begin_midi_gesture dejando selected_midi solo con un ID inexistente
-        // que contenga artificialmente id en selected_midi -> probado si no coincide con ningun clip:
+        // Forces a begin_midi_gesture failure by leaving selected_midi with only a nonexistent ID
+        // that artificially contains id in selected_midi -> tested when it matches no clip:
         timeline.selected_midi = vec![ClipId::fresh()];
         timeline.midi_clip.as_mut().unwrap().props.locked = false;
-        // Sin selección que incluya el clip activo, midi_edit_targets usa el activo y arranca.
-        // Con un segundo clip seleccionado bloqueado sí reporta BlockedByLock.
+        // Without a selection that includes the active clip, midi_edit_targets uses the active one and starts.
+        // With a second selected locked clip it does report BlockedByLock.
         let mut partner = MidiClip::new("Partner", 0, 8.0, Pattern::new(Tick(4 * PPQ)).unwrap());
         partner.props.locked = true;
         let partner_id = partner.id;
@@ -1001,7 +1001,7 @@ mod tests {
     #[test]
     fn z2_layer_clip_can_clone_and_drag_out_below_all_tracks() {
         use crate::ui::track_layout::{TrackLayout, TrackRow};
-        let tracks = [Track::new("Pista Z", TrackKind::Audio)];
+        let tracks = [Track::new("Track Z", TrackKind::Audio)];
         let mut timeline = Timeline::new(40.0);
         timeline.lanes_bounds.set(Bounds::new(
             Point::new(px(0.0), px(0.0)),
@@ -1030,7 +1030,7 @@ mod tests {
         let b_slot = layout.clip_slot(layout.rows[0], id_b);
         assert_eq!(b_slot, 1);
 
-        // Simula Alt+arrastre sobre el clip en Z2 (slot 1): el clon hereda slot 1 y arrastra.
+        // Simulates Alt+drag on the clip in Z2 (slot 1): the clone inherits slot 1 and drags.
         let clone = timeline.midi_clip.as_ref().unwrap().duplicate();
         let clone_id = clone.id;
         layout.copy_clip_slot(id_b, clone_id);

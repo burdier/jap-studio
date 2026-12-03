@@ -1,5 +1,5 @@
-//! Lienzo 2D reutilizable para curvas parametrizadas, nodos arrastrables y palitos conectados.
-//! Quien lo implementa aporta la forma de la curva; el componente gestiona ejes, pintura y gestos.
+//! Reusable 2D canvas for parameterized curves, draggable nodes, and connected stems.
+//! Callers provide the curve shape; this component handles axes, painting, and gestures.
 pub mod paint;
 pub mod shapes;
 
@@ -60,9 +60,9 @@ pub struct CurveModel {
     pub grid_x: Vec<f32>,
     pub grid_y: Vec<f32>,
     pub baseline: Option<f32>,
-    /// Picos `[min, max]` normalizados (-1..1) de un audio, dibujados espejados al fondo.
+    /// Normalized `[min, max]` audio peaks (-1..1), drawn mirrored in the background.
     pub wave: Vec<[f32; 2]>,
-    /// Fracción inicial `0..1` de la onda que no suena (se atenúa).
+    /// Leading `0..1` fraction of the waveform that does not play (dimmed).
     pub wave_dim_until: f32,
     pub spectrum: Vec<CurvePath>,
     pub curves: Vec<CurvePath>,
@@ -75,13 +75,13 @@ pub struct CurveModel {
 
 #[derive(Clone, Copy, Debug)]
 pub enum CurveGesture {
-    /// Arrastre o clic de un nodo normalizado `x, y` en `0.0..=1.0`.
+    /// Drag or click of a normalized node `x, y` in `0.0..=1.0`.
     Move { x: f32, y: f32 },
-    /// Rueda sobre el lienzo para ajustar el eje secundario o Q/tensión.
+    /// Scroll wheel over the canvas to adjust the secondary axis or Q/tension.
     Wheel { delta: f32, fine: bool },
-    /// Doble clic para restaurar los valores por defecto del nodo.
+    /// Double-click to restore the node's default values.
     Reset,
-    /// Fin del gesto (permite preparar recursos fuera de RT al soltar).
+    /// End of gesture (allows preparing resources off the RT thread on release).
     Commit,
 }
 

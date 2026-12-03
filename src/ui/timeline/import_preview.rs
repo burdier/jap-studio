@@ -1,4 +1,4 @@
-//! Sombra de inserción de archivos externos. No carga archivos ni modifica clips/cursor.
+//! External file drop preview shadow. Does not load files or modify clips/cursor.
 use super::{DesignSystem, Timeline, viewport::Viewport};
 use elevate::explorer::EntryKind;
 use gpui::{
@@ -37,7 +37,7 @@ impl Timeline {
                         .all(|path| EntryKind::for_file(path) == EntryKind::Audio) =>
             {
                 Some(ImportPreview {
-                    label: format!("{} audios · pistas nuevas", paths.len()),
+                    label: format!("{} audio files · new tracks", paths.len()),
                 })
             }
             _ => None,
@@ -75,7 +75,7 @@ impl ImportPreview {
         cx: &mut App,
     ) {
         let position = window.mouse_position();
-        // El canvas comprende todas las pistas; solo se admite el área visible tras scroll.
+        // The canvas spans all tracks; only the visible scrolled area is accepted.
         if !window.content_mask().bounds.contains(&position) {
             return;
         }
@@ -98,7 +98,7 @@ impl ImportPreview {
             .max(0.0);
         let x = bounds.left() + px(viewport.x_at(beat) as f32);
         let y = bounds.top() + px(row_top + 4.0);
-        // Marca de entrada de un compás, no una estimación de duración del archivo.
+        // One-bar entry marker, not an estimate of file duration.
         let rect = Bounds::new(
             point(x, y),
             size(
@@ -119,7 +119,7 @@ impl ImportPreview {
                 ));
             }
         }
-        let text = format!("{} · soltar aquí", self.label);
+        let text = format!("{} · drop here", self.label);
         let run = TextRun {
             len: text.len(),
             font: window.text_style().font(),
@@ -189,7 +189,7 @@ mod tests {
             timeline
                 .import_preview
                 .as_ref()
-                .is_some_and(|preview| preview.label == "2 audios · pistas nuevas")
+                .is_some_and(|preview| preview.label == "2 audio files · new tracks")
         );
     }
 }

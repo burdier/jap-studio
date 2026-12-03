@@ -1,4 +1,4 @@
-//! Puntero inmersivo en GPU (particula-rs + fastrand). Nunca interviene en el tiempo musical.
+//! Immersive GPU cursor (particula-rs + fastrand). Never interferes with musical timing.
 use gpui::{Bounds, IntoElement, Pixels, Point, Styled, canvas, fill, point, px, rgba, size};
 use particula_rs::{NullParticleEmitter, Particle, ParticleSystem, VecParticleSystem};
 use std::time::{Duration, Instant};
@@ -37,11 +37,11 @@ impl CursorFxMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Fire => "Fueguito",
-            Self::Embers => "Chispas",
-            Self::NeonComet => "Cometa Neón",
-            Self::Starlight => "Polvo Estelar",
-            Self::Off => "Nativo",
+            Self::Fire => "Fire",
+            Self::Embers => "Sparks",
+            Self::NeonComet => "Neon Comet",
+            Self::Starlight => "Starlight",
+            Self::Off => "Native",
         }
     }
 

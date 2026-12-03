@@ -1,4 +1,4 @@
-//! Dispatcher compartido por Enter y clic para filas nativas, VST3 y Lua.
+//! Shared dispatcher for Enter and click on native, VST3, and Lua rows.
 use super::{DawApp, entry::PaletteEntry};
 use elevate::catalog::CatalogAction;
 use gpui::{Context, Window};
@@ -20,7 +20,7 @@ impl DawApp {
                     self.status_message = error;
                 }
             } else {
-                self.status_message = "Selecciona una pista para insertar el componente".into();
+                self.status_message = "Select a track to insert the component".into();
             }
         } else if entry.is_tool {
             self.palette.close();
@@ -33,7 +33,7 @@ impl DawApp {
             if let Some(target) = target {
                 self.load_vst_effect(plugin.clone(), target, cx);
             } else {
-                self.status_message = "Selecciona una pista para insertar el efecto".into();
+                self.status_message = "Select a track to insert the effect".into();
             }
         } else if let Some(bundle) = entry.bundle {
             let target = self
