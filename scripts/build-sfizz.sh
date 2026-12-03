@@ -16,8 +16,13 @@ fi
 git -C "$sampler_source" submodule update --init --recursive --depth 1
 cmake_extra=()
 if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
-    # sfizz 1.2.3's CMake matches `arm.*` and passes 32-bit ARM flags on macOS arm64.
-    cmake_extra+=(-DPROJECT_SYSTEM_PROCESSOR=aarch64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0)
+    # sfizz 1.2.3's CMake matches `arm.*` and passes 32-bit ARM flags on macOS arm64;
+    # AppleClang 17+ also rejects old `Base::template fn(...)` calls in bundled atomic_queue.
+    cmake_extra+=(
+        -DPROJECT_SYSTEM_PROCESSOR=aarch64
+        -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+        -DCMAKE_CXX_FLAGS="-Wno-missing-template-arg-list-after-template-kw"
+    )
 fi
 cmake -S "$sampler_source" -B "$sampler_build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$sampler_prefix" -DSFIZZ_JACK=OFF -DSFIZZ_RENDER=OFF \
