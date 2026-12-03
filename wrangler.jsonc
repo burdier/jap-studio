@@ -6,8 +6,8 @@
   "assets": {
     "directory": "./landing",
     "binding": "ASSETS",
-    // "/" runs through the Worker to redirect based on language (cloudflare/worker.js).
-    "run_worker_first": ["/"]
+    // "/" and "/docs/" run through the Worker to redirect based on language (cloudflare/worker.js).
+    "run_worker_first": ["/", "/docs", "/docs/"]
   },
   "routes": [
     {

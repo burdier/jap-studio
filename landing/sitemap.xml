@@ -71,6 +71,66 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/"/>
   </url>
   <url>
+    <loc>https://jap.sevenpitch.dev/docs/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/es/docs/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/pt/docs/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/fr/docs/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/"/>
+  </url>
+  <url>
+    <loc>https://jap.sevenpitch.dev/ja/docs/</loc>
+    <lastmod>2026-12-03</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/"/>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/"/>
+  </url>
+  <url>
     <loc>https://jap.sevenpitch.dev/manual-jap-studio.pdf</loc>
     <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
