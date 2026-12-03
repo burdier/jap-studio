@@ -19,7 +19,16 @@ cmake -S "$sampler_source" -B "$sampler_build" -DCMAKE_BUILD_TYPE=Release \
     -DSFIZZ_TESTS=OFF -DSFIZZ_SHARED=ON -DSFIZZ_GIT_SUBMODULE_CHECK=OFF
 cmake --build "$sampler_build" --target sfizz_shared -j "${HAY_BUILD_JOBS:-2}"
 mkdir -p "$sampler_prefix/lib" "$sampler_prefix/licenses"
-cp -a "$sampler_build"/library/lib/libsfizz.so* "$sampler_prefix/lib/"
+shopt -s nullglob
+shared_libs=(
+    "$sampler_build"/library/lib/libsfizz.so*
+    "$sampler_build"/library/lib/libsfizz*.dylib
+)
+if [[ ${#shared_libs[@]} -eq 0 ]]; then
+    echo "No built sfizz shared library found in $sampler_build/library/lib" >&2
+    exit 1
+fi
+cp -a "${shared_libs[@]}" "$sampler_prefix/lib/"
 cp "$sampler_source/LICENSE" "$sampler_prefix/licenses/sfizz.txt"
 cp "$sampler_source/README.md" "$sampler_prefix/licenses/README.md"
 echo "sfizz installed for Hay at $sampler_prefix"

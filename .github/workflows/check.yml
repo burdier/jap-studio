@@ -73,3 +73,44 @@ jobs:
         env:
           HAY_SFIZZ: ${{ github.workspace }}/.local/sfizz/lib/libsfizz.so
         run: bash scripts/check.sh
+
+  check-macos:
+    name: macOS Apple Silicon (Build + Tests)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native audio dependencies (Homebrew)
+        run: brew install cmake libsndfile libsoxr lame fluid-synth
+
+      - name: Install Rust stable with rustfmt and clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache sfizz shared library
+        id: cache-sfizz
+        uses: actions/cache@v4
+        with:
+          path: .local/sfizz
+          key: ${{ runner.os }}-${{ runner.arch }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
+
+      - name: Build sfizz shared library
+        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+        run: |
+          HAY_BUILD_JOBS=$(sysctl -n hw.ncpu) bash scripts/build-sfizz.sh
+          rm -rf .local/sfizz-source .local/sfizz-build
+
+      - name: Run Clippy guardrails
+        run: cargo clippy --bin daw-gpui --locked -- -A clippy::mut_from_ref
+
+      - name: Run scripts/check.sh
+        env:
+          HAY_SFIZZ: ${{ github.workspace }}/.local/sfizz/lib/libsfizz.dylib
+          DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib:${{ github.workspace }}/.local/sfizz/lib
+        run: bash scripts/check.sh

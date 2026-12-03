@@ -1,4 +1,4 @@
-name: Release (Linux + Windows + R2)
+name: Release (Linux + Windows + macOS + R2)
 
 on:
   push:
@@ -184,9 +184,120 @@ jobs:
           path: JapStudio-Windows-x64.zip
           retention-days: 14
 
+  build-macos:
+    name: macOS Apple Silicon (.app + .zip)
+    needs: [meta]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native audio and bundling dependencies
+        run: brew install cmake libsndfile libsoxr lame fluid-synth dylibbundler
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: "true"
+
+      - name: Cache sfizz shared library
+        id: cache-sfizz
+        uses: actions/cache@v4
+        with:
+          path: .local/sfizz
+          key: ${{ runner.os }}-${{ runner.arch }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
+
+      - name: Build sfizz shared library
+        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+        run: |
+          HAY_BUILD_JOBS=$(sysctl -n hw.ncpu) bash scripts/build-sfizz.sh
+          rm -rf .local/sfizz-source .local/sfizz-build
+
+      - name: Build release binary (ui + p2p)
+        run: cargo build --release --features ui,p2p --bin daw-gpui
+
+      - name: Package JapStudio.app bundle
+        run: |
+          APP="dist/JapStudio.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets/soundfonts" "$APP/Contents/Frameworks"
+
+          cp target/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
+          strip -x "$APP/Contents/MacOS/jap-studio-bin" || true
+          chmod 755 "$APP/Contents/MacOS/jap-studio-bin"
+
+          printf '%s\n' \
+            '#!/bin/sh' \
+            'DIR="$(cd "$(dirname "$0")" && pwd)"' \
+            'cd "$DIR/../Resources" || exit 1' \
+            'exec "$DIR/jap-studio-bin" "$@"' > "$APP/Contents/MacOS/jap-studio"
+          chmod 755 "$APP/Contents/MacOS/jap-studio"
+
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0">' \
+            '<dict>' \
+            '  <key>CFBundleDevelopmentRegion</key>' \
+            '  <string>en</string>' \
+            '  <key>CFBundleExecutable</key>' \
+            '  <string>jap-studio</string>' \
+            '  <key>CFBundleIdentifier</key>' \
+            '  <string>dev.sevenpitch.jap</string>' \
+            '  <key>CFBundleInfoDictionaryVersion</key>' \
+            '  <string>6.0</string>' \
+            '  <key>CFBundleName</key>' \
+            '  <string>Jap Studio</string>' \
+            '  <key>CFBundlePackageType</key>' \
+            '  <string>APPL</string>' \
+            '  <key>CFBundleShortVersionString</key>' \
+            "  <string>${{ needs.meta.outputs.version }}</string>" \
+            '  <key>CFBundleVersion</key>' \
+            "  <string>${{ needs.meta.outputs.version }}</string>" \
+            '  <key>LSMinimumSystemVersion</key>' \
+            '  <string>12.0</string>' \
+            '  <key>NSHighResolutionCapable</key>' \
+            '  <true/>' \
+            '</dict>' \
+            '</plist>' > "$APP/Contents/Info.plist"
+
+          cp -a assets/icons assets/scripts assets/textures assets/themes "$APP/Contents/Resources/assets/"
+          cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$APP/Contents/Resources/assets/soundfonts/"
+          cp README.md LICENSE "$APP/Contents/Resources/"
+
+          cp -a .local/sfizz/lib/libsfizz*.dylib "$APP/Contents/Frameworks/"
+          BREW_PREFIX="$(brew --prefix)"
+          for lib in libsndfile.1.dylib libsoxr.0.dylib libmp3lame.0.dylib libfluidsynth.3.dylib; do
+            if [[ -f "$BREW_PREFIX/lib/$lib" ]]; then
+              cp -L "$BREW_PREFIX/lib/$lib" "$APP/Contents/Frameworks/$lib"
+            fi
+          done
+          chmod u+w "$APP/Contents/Frameworks/"*.dylib
+
+          dylibbundler -b -cd -x "$APP/Contents/MacOS/jap-studio-bin" -d "$APP/Contents/Frameworks" -p "@executable_path/../Frameworks"
+          for fw_lib in "$APP/Contents/Frameworks/"*.dylib; do
+            dylibbundler -of -cd -b -x "$fw_lib" -d "$APP/Contents/Frameworks" -p "@loader_path" || true
+          done
+          chmod u+w "$APP/Contents/Frameworks/"*.dylib
+
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" "JapStudio-macOS-AppleSilicon.zip"
+          ls -lh JapStudio-macOS-AppleSilicon.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: JapStudio-macOS-AppleSilicon.zip
+          retention-days: 14
+
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
-    needs: [meta, build-linux, build-windows]
+    needs: [meta, build-linux, build-windows, build-macos]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -254,6 +365,9 @@ jobs:
           npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-Windows-x64.zip" \
             --file "release-assets/JapStudio-Windows-x64.zip" \
             --content-type "application/zip" --remote
+          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-macOS-AppleSilicon.zip" \
+            --file "release-assets/JapStudio-macOS-AppleSilicon.zip" \
+            --content-type "application/zip" --remote
 
           # If this is a versioned tag vX.Y.Z, also publish under /vX.Y.Z/
           if [[ "$IS_VERSIONED" == "true" ]]; then
@@ -262,5 +376,8 @@ jobs:
               --content-type "application/vnd.flatpak" --remote
             npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-Windows-x64.zip" \
               --file "release-assets/JapStudio-Windows-x64.zip" \
+              --content-type "application/zip" --remote
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-macOS-AppleSilicon.zip" \
+              --file "release-assets/JapStudio-macOS-AppleSilicon.zip" \
               --content-type "application/zip" --remote
           fi

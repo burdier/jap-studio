@@ -141,6 +141,13 @@ fn candidate_roots() -> Vec<PathBuf> {
         if !roots.contains(&beside) {
             roots.push(beside);
         }
+        #[cfg(target_os = "macos")]
+        {
+            let resources = directory.join("../Resources/assets/soundfonts");
+            if !roots.contains(&resources) {
+                roots.push(resources);
+            }
+        }
     }
     roots
 }
