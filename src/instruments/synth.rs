@@ -1,4 +1,4 @@
-//! Estado de ejecución de Hay Synth (sin GPUI). Reutiliza el reproductor común de instrumentos.
+//! Hay Synth runtime state (no GPUI). Reuses the shared instrument player.
 use crate::audio::piano::PianoPlayer;
 use elevate::{
     devices::{synth::SynthParams, utility_slot::UtilitySlot},
@@ -159,7 +159,7 @@ impl Synth {
         self.held.remove(&note)
     }
 
-    /// Libera el stream autónomo conservando `held` para transferir notas vivas a Play sin cortarlas.
+    /// Releases the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
     pub fn handoff_held_notes(&mut self) -> Vec<u8> {
         if self.held.is_empty() {
             return Vec::new();

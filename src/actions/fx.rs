@@ -1,12 +1,12 @@
-//! Parámetros FX reutilizados por los formularios y las invocaciones de texto.
+//! FX parameters reused by forms and text invocations.
 use super::{ActionParameter, ActionSpec, Argument, ParameterKind};
 pub(super) static RENAME: ActionSpec = ActionSpec {
     command: "fx.rename",
-    description: "Nombre del efecto o contenedor seleccionado.",
+    description: "Name of the selected effect or container.",
     parameters: &[ActionParameter {
         key: "name",
-        label: "Nombre",
-        hint: "Conserva la identidad y posición del nodo",
+        label: "Name",
+        hint: "Preserves the node's identity and position",
         kind: ParameterKind::Text,
         default: "FX",
         empty_value: None,
@@ -15,11 +15,11 @@ pub(super) static RENAME: ActionSpec = ActionSpec {
 };
 pub(super) static PARAMETERS: ActionSpec = ActionSpec {
     command: "fx.parameters",
-    description: "Parámetros de esta instancia de Hay Utility en la pista.",
+    description: "Parameters of this Hay Utility instance on the track.",
     parameters: &[ActionParameter {
         key: "gain",
-        label: "Ganancia",
-        hint: "0× silencia · 1× conserva el nivel · 2× duplica amplitud",
+        label: "Gain",
+        hint: "0× mutes · 1× preserves level · 2× doubles amplitude",
         kind: ParameterKind::Number {
             unit: "×",
             min: 0.0,

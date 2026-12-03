@@ -1,4 +1,4 @@
-//! Ejecución del patrón por frames, compartida por la voz live y la exportación.
+//! Frame-based pattern execution, shared by live voices and offline export.
 use super::SynthBackend;
 use elevate::musical::{
     scheduler::{EventKind, PreparedPattern},
@@ -36,7 +36,7 @@ pub(super) fn render_plan_segment(
     }
     *position = position.saturating_add(total as u64);
     if *position >= plan.length_frames() {
-        // Los Off exactamente en el final quedan fuera de la ventana semiabierta.
+        // NoteOffs landing right at the end fall outside the half-open window.
         if let Ok(end) = FrameWindow::new(plan.length_frames(), 1) {
             for event in plan
                 .events_in(end)
@@ -55,8 +55,8 @@ pub(super) fn render_plan_segment(
     false
 }
 
-/// Divide el bloque en los límites del ciclo. Una vuelta consume al menos un frame;
-/// el trabajo queda acotado por el tamaño del bloque, incluso con patrones diminutos.
+/// Splits the block at loop boundaries. Each pass consumes at least one frame;
+/// work remains bounded by block size, even for tiny patterns.
 pub(super) fn render_plan_block(
     synthesizer: &mut SynthBackend,
     plan: &PreparedPattern,

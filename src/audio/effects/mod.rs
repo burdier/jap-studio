@@ -1,4 +1,4 @@
-//! Plan FX inmutable publicado fuera de RT; instancias independientes por FxId.
+//! Immutable FX plan published outside RT; independent instances per FxId.
 mod component;
 mod convolver;
 mod crossover;
@@ -19,7 +19,7 @@ use std::{
     },
 };
 
-/// Vista de solo lectura de buses ya renderizados para sidechain sin reservas en RT.
+/// Read-only view of already-rendered buses for sidechain routing with zero RT allocations.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SidechainInputs<'a> {
     pub drums: Option<&'a [[f32; 2]]>,
@@ -59,8 +59,8 @@ pub(crate) struct Effect {
     pub name: String,
     pub tail_frames: u64,
 }
-// Solo process accede al motor mediante exclusión CAS sin espera; el editor tiene
-// su hilo propietario. UI jamás lee/escribe el procesador ni sus buffers.
+// Only process accesses the engine via wait-free CAS exclusion; the editor owns
+// its own thread. The UI never reads or writes the processor or its buffers.
 unsafe impl Send for Effect {}
 unsafe impl Sync for Effect {}
 impl Effect {
@@ -145,8 +145,8 @@ impl Effect {
         self.busy.store(false, Ordering::Release);
     }
 }
-// El rack publica el plan y la memoria de retardo correspondiente como una sola versión
-// por stream. Recompilar un fader conserva las muestras pendientes de esa rama.
+// The rack publishes the plan and its matching delay memory as a single version
+// per stream. Recompiling a fader preserves pending samples in that branch.
 struct StreamPlan {
     plan: Arc<Plan>,
     delays: convolver::StreamDsp,
@@ -230,7 +230,7 @@ impl Rack {
         stream
     }
 }
-/// Cada fuente recibe su ruta; nunca libera planes ni plugins durante process.
+/// Each source receives its own routing; never drops plans or plugins during process.
 pub(crate) struct Routing(Publication<Option<Arc<RackStream>>>);
 impl Routing {
     pub fn new() -> Self {

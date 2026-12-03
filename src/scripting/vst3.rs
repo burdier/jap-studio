@@ -1,4 +1,4 @@
-//! Una acción VST3 por script: Lua describe datos; el host valida y ejecuta por ID.
+//! One VST3 action per script: Lua describes data; the host validates and executes by ID.
 use crate::musical::{
     fx::{FxId, FxKind},
     track::{TrackDevice, TrackId, TrackSnapshot},
@@ -50,7 +50,7 @@ pub struct VstPlan {
 
 pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, String> {
     if source.len() > super::sandbox::MAX_SOURCE_BYTES {
-        return Err("El script Lua supera 256 KiB".into());
+        return Err("Lua script exceeds 256 KiB".into());
     }
     let lua = super::sandbox::new().map_err(|e| e.to_string())?;
     lua.globals()
@@ -65,16 +65,16 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
         .eval()
         .map_err(|e| format!("Lua VST3: {e}"))?;
     if row.metatable().is_some() {
-        return Err("La acción VST3 no admite metatabla".into());
+        return Err("VST3 action does not allow a metatable".into());
     }
     let op = string(&row, "op")?;
     let track = TrackId(positive(&row, "track")?);
-    let entry = snapshot.get(track).ok_or("La pista indicada no existe")?;
+    let entry = snapshot.get(track).ok_or("Specified track does not exist")?;
     let action = match op.as_str() {
         "instrument.load" => {
             keys(&row, &["op", "track", "path", "class"])?;
             if !entry.track.accepts_clips() {
-                return Err("El instrumento requiere una pista de audio o MIDI".into());
+                return Err("Instrument requires an audio or MIDI track".into());
             }
             VstAction::InstrumentLoad {
                 track,
@@ -85,7 +85,7 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
         "effect.load" => {
             keys(&row, &["op", "track", "path", "after"])?;
             if !entry.track.accepts_clips() {
-                return Err("El efecto requiere una pista de audio o MIDI".into());
+                return Err("Effect requires an audio or MIDI track".into());
             }
             let after = optional_fx(&row, "after")?;
             if after.is_some_and(|id| {
@@ -95,7 +95,7 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
                     .find(id)
                     .is_none_or(|node| node.children().is_some())
             }) {
-                return Err("La conexión requiere un efecto existente en esa pista".into());
+                return Err("Connection requires an existing effect on that track".into());
             }
             VstAction::EffectLoad {
                 track,
@@ -114,7 +114,7 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
                 .track
                 .chain
                 .find(fx)
-                .ok_or("El FX indicado no existe")?;
+                .ok_or("Specified FX does not exist")?;
             if !matches!(
                 &node.kind,
                 FxKind::Effect {
@@ -122,7 +122,7 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
                     ..
                 }
             ) {
-                return Err("La acción requiere un efecto VST3".into());
+                return Err("Action requires a VST3 effect".into());
             }
             match op.as_str() {
                 "effect.toggle" => VstAction::EffectToggle { track, fx },
@@ -133,7 +133,7 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
                         || name.len() > 128
                         || name.contains(['\n', '\r', '\0'])
                     {
-                        return Err("Nombre FX inválido".into());
+                        return Err("Invalid FX name".into());
                     }
                     VstAction::EffectRename { track, fx, name }
                 }
@@ -144,17 +144,17 @@ pub fn build_action(source: &str, snapshot: &TrackSnapshot) -> Result<VstPlan, S
             let value = integer(&row, "value")?;
             if op == "track.level" {
                 if !(0..=100).contains(&value) {
-                    return Err("Nivel fuera de rango (0–100)".into());
+                    return Err("Level out of range (0–100)".into());
                 }
                 VstAction::TrackLevel { track, value }
             } else {
                 if !(0..=100).contains(&value) {
-                    return Err("Pan fuera de rango (0–100)".into());
+                    return Err("Pan out of range (0–100)".into());
                 }
                 VstAction::TrackPan { track, value }
             }
         }
-        _ => return Err("Acción VST3 desconocida".into()),
+        _ => return Err("Unknown VST3 action".into()),
     };
     Ok(VstPlan {
         origin: snapshot.clone(),
@@ -171,7 +171,7 @@ fn string(row: &Table, key: &str) -> Result<String, String> {
             .to_str()
             .map(|s| s.to_string())
             .map_err(|e| e.to_string()),
-        _ => Err(format!("{key} debe ser texto")),
+        _ => Err(format!("{key} must be a string")),
     }
 }
 fn optional_string(row: &Table, key: &str) -> Result<Option<String>, String> {
@@ -183,8 +183,8 @@ fn optional_string(row: &Table, key: &str) -> Result<Option<String>, String> {
 }
 fn integer(row: &Table, key: &str) -> Result<i32, String> {
     match raw(row, key)? {
-        Value::Integer(value) => i32::try_from(value).map_err(|_| format!("{key} fuera de rango")),
-        _ => Err(format!("{key} debe ser entero")),
+        Value::Integer(value) => i32::try_from(value).map_err(|_| format!("{key} out of range")),
+        _ => Err(format!("{key} must be an integer")),
     }
 }
 fn positive(row: &Table, key: &str) -> Result<u32, String> {
@@ -192,7 +192,7 @@ fn positive(row: &Table, key: &str) -> Result<u32, String> {
     u32::try_from(value)
         .ok()
         .filter(|v| *v > 0)
-        .ok_or_else(|| format!("{key} debe ser entero positivo"))
+        .ok_or_else(|| format!("{key} must be a positive integer"))
 }
 fn optional_fx(row: &Table, key: &str) -> Result<Option<FxId>, String> {
     if matches!(raw(row, key)?, Value::Nil) {
@@ -204,7 +204,7 @@ fn optional_fx(row: &Table, key: &str) -> Result<Option<FxId>, String> {
 fn path(row: &Table) -> Result<String, String> {
     let path = string(row, "path")?;
     if path.trim().is_empty() || path.contains('\0') {
-        Err("Ruta VST3 inválida".into())
+        Err("Invalid VST3 path".into())
     } else {
         Ok(path)
     }
@@ -213,10 +213,10 @@ fn keys(row: &Table, allowed: &[&str]) -> Result<(), String> {
     for pair in row.clone().pairs::<Value, Value>() {
         let (key, _) = pair.map_err(|e| e.to_string())?;
         let Value::String(key) = key else {
-            return Err("Clave de acción no textual".into());
+            return Err("Non-string action key".into());
         };
         if !allowed.contains(&key.to_str().map_err(|e| e.to_string())?.as_ref()) {
-            return Err("Campo VST3 desconocido".into());
+            return Err("Unknown VST3 field".into());
         }
     }
     Ok(())

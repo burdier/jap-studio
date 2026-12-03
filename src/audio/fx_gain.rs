@@ -1,5 +1,5 @@
-//! Resultado preparado fuera del callback para las cadenas lineales de Utility actuales.
-//! Publicación escalar atómica: sin árboles, locks, reservas ni destrucciones en RT.
+//! Precomputed result outside the callback for current linear Utility chains.
+//! Atomic scalar publication: no trees, locks, allocations, or drops in RT.
 use std::sync::atomic::{AtomicU32, Ordering};
 pub(crate) struct FxGain(AtomicU32, super::effects::Routing);
 impl FxGain {

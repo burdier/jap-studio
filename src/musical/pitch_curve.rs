@@ -1,4 +1,4 @@
-//! Afinación relativa al inicio y final de una nota, en centésimas de semitono.
+//! Pitch tuning relative to a note's start and end, in hundredths of a semitone (cents).
 use super::model::{EditError, NoteId, Pattern};
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ pub struct PitchPoint {
     pub cents: i16,
 }
 
-/// 0 es el ataque y 65535 es el final de la nota. El ataque implícito vale 0.
+/// 0 is the attack and 65535 is the end of the note. The implicit attack value is 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PitchCurve(Arc<[PitchPoint]>);
 
@@ -60,7 +60,7 @@ impl PitchCurve {
         (f64::from(left.cents) + fraction * f64::from(next.cents - left.cents)).round() as i16
     }
 
-    /// Recortar una nota mantiene la afinación del instante que pasa a ser su ataque.
+    /// Trimming a note preserves the pitch at the instant that becomes its new attack.
     pub fn window(&self, offset: i64, length: i64, duration: i64) -> Self {
         if self.0.is_empty() || (offset == 0 && length == duration) {
             return self.clone();
@@ -87,7 +87,7 @@ impl PitchCurve {
         Self(points.into())
     }
 
-    /// Rampa lineal continua desde `from_cents` (ataque) hasta `to_cents` (final).
+    /// Continuous linear ramp from `from_cents` (attack) to `to_cents` (end).
     pub fn glide(from_cents: i16, to_cents: i16) -> Self {
         let from = from_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS);
         let to = to_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS);
@@ -101,7 +101,7 @@ impl PitchCurve {
         .unwrap_or_default()
     }
 
-    /// Scoop expresivo: ataca desplazado (`from_cents`) y resuelve a 0 en el primer 25%.
+    /// Expressive scoop: attacks offset (`from_cents`) and resolves to 0 in the first 25%.
     pub fn scoop(from_cents: i16) -> Self {
         let from = from_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS);
         Self::new(vec![
@@ -118,7 +118,7 @@ impl PitchCurve {
         .unwrap_or_default()
     }
 
-    /// Caída al final de la nota: sostiene afinación hasta el 65% y cae a `to_cents`.
+    /// Fall at the end of the note: holds pitch until 65% and drops to `to_cents`.
     pub fn fall(to_cents: i16) -> Self {
         let to = to_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS);
         Self::new(vec![
@@ -135,7 +135,7 @@ impl PitchCurve {
         .unwrap_or_default()
     }
 
-    /// Vibrato senoidal expresivo con retardo suave de entrada (15% inicial).
+    /// Expressive sinusoidal vibrato with a smooth onset delay (initial 15%).
     pub fn vibrato(depth_cents: i16, cycles: u8) -> Self {
         let depth = depth_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS) as f64;
         let cycles = cycles.clamp(1, 12);
@@ -166,7 +166,7 @@ impl PitchCurve {
         Self::new(points).unwrap_or_default()
     }
 
-    /// Desliza el tramo final de la nota (último 35%) hacia `delta_cents` (legato hacia siguiente nota).
+    /// Slides the tail of the note (last 35%) toward `delta_cents` (legato into the next note).
     pub fn tail_slide(delta_cents: i16) -> Self {
         let delta = delta_cents.clamp(-PITCH_RANGE_CENTS, PITCH_RANGE_CENTS);
         if delta == 0 {
@@ -186,7 +186,7 @@ impl PitchCurve {
         .unwrap_or_default()
     }
 
-    /// Ajusta cada punto de la curva al semitono entero más cercano (múltiplo de 100 cents).
+    /// Snaps each point on the curve to the nearest whole semitone (multiple of 100 cents).
     pub fn quantize_semitones(&self) -> Self {
         if self.0.is_empty() {
             return Self::default();
@@ -205,7 +205,7 @@ impl PitchCurve {
         Self::new(points).unwrap_or_else(|_| self.clone())
     }
 
-    /// Invierte verticalmente la dirección de todos los bends (`-cents`).
+    /// Vertically inverts the direction of all bends (`-cents`).
     pub fn invert(&self) -> Self {
         if self.0.is_empty() {
             return Self::default();

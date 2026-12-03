@@ -1,4 +1,4 @@
-//! Acciones de dispositivos; contratos independientes de CPAL y GPUI.
+//! Audio device actions; contracts independent of CPAL and GPUI.
 use super::{ActionParameter, ActionSpec, Argument, ParameterKind};
 const fn text(label: &'static str, hint: &'static str) -> ActionParameter {
     ActionParameter {
@@ -38,44 +38,44 @@ const fn number(
 pub static SPECS: &[ActionSpec] = &[
     ActionSpec {
         command: "audio.output",
-        description: "Seleccionar y guardar la salida común. Detiene la reproducción al aplicar.",
+        description: "Select and save the shared output device. Stops playback when applied.",
         parameters: &[text(
-            "Interfaz de salida",
-            "Número de :list device, ID, nombre exacto o default",
+            "Output interface",
+            "Number from :list device, ID, exact name, or default",
         )],
     },
     ActionSpec {
         command: "audio.input",
-        description: "Seleccionar entrada para el medidor. La grabación de audio a pistas aún no está implementada.",
+        description: "Select an input device for the meter. Recording audio to tracks is not implemented yet.",
         parameters: &[text(
-            "Interfaz de entrada",
-            "Número de :list device, ID, nombre exacto o default",
+            "Input interface",
+            "Number from :list device, ID, exact name, or default",
         )],
     },
     ActionSpec {
         command: "audio.driver",
-        description: "Cambiar el driver del borrador y consultar sus dispositivos. Usa audio.apply para guardar.",
-        parameters: &[text("Driver", "Nombre de un backend disponible o default")],
+        description: "Change the draft driver and query its devices. Use audio.apply to save.",
+        parameters: &[text("Driver", "Name of an available backend or default")],
     },
     ActionSpec {
         command: "audio.rate",
-        description: "Frecuencia común de reproducción. Se valida contra la interfaz.",
-        parameters: &[number("Frecuencia", "Hz · 0 = Auto", 0., 384000., "0")],
+        description: "Shared playback sample rate. Validated against the interface.",
+        parameters: &[number("Sample rate", "Hz · 0 = Auto", 0., 384000., "0")],
     },
     ActionSpec {
         command: "audio.buffer",
-        description: "Tamaño solicitado al driver. Un valor pequeño reduce latencia y aumenta carga; 0 usa Auto.",
+        description: "Buffer size requested from the driver. Smaller values reduce latency and increase load; 0 uses Auto.",
         parameters: &[number("Buffer", "samples", 0., 8192., "0")],
     },
     ActionSpec {
         command: "audio.output.channel",
-        description: "Primer canal físico de la pareja estéreo (1 selecciona 1/2, 3 selecciona 3/4).",
-        parameters: &[number("Primer canal", "canal físico", 1., 255., "1")],
+        description: "First physical channel of the stereo pair (1 selects 1/2, 3 selects 3/4).",
+        parameters: &[number("First channel", "physical channel", 1., 255., "1")],
     },
     ActionSpec {
         command: "audio.input.channel",
-        description: "Canal físico mono para el medidor de entrada.",
-        parameters: &[number("Canal", "canal físico", 1., 255., "1")],
+        description: "Mono physical channel for the input meter.",
+        parameters: &[number("Channel", "physical channel", 1., 255., "1")],
     },
 ];
 pub fn find(command: &str) -> Option<&'static ActionSpec> {

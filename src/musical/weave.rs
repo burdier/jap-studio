@@ -1,4 +1,4 @@
-//! Regla Tejer preparada: selección constante por NoteOn, sin Lua ni reservas al consultar.
+//! Prepared Weave rule: constant-time selection per NoteOn, no Lua or allocations on query.
 pub const MAX_STEPS: usize = 64;
 pub const MAX_BRANCHES: usize = 16;
 
@@ -8,7 +8,7 @@ pub struct WeaveRule {
 }
 
 impl WeaveRule {
-    /// Secuencia visible con ramas numeradas desde 1; vacío vuelve al automático.
+    /// Visible sequence with 1-based branch numbers; empty reverts to automatic.
     pub fn parse_steps(input: &str) -> Result<Option<Self>, String> {
         let input = input.trim();
         if input.is_empty() || input.eq_ignore_ascii_case("auto") {
@@ -19,23 +19,23 @@ impl WeaveRule {
             .filter(|part| !part.is_empty())
             .map(|part| {
                 let number = part.parse::<u8>().map_err(|_| {
-                    "Tejer: escribe números de rama separados por comas".to_string()
+                    "Weave: enter branch numbers separated by commas".to_string()
                 })?;
                 number
                     .checked_sub(1)
                     .filter(|step| usize::from(*step) < MAX_BRANCHES)
-                    .ok_or("Tejer: las ramas se numeran de 1 a 16".to_string())
+                    .ok_or("Weave: branches are numbered 1 to 16".to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
         Self::new(steps).map(Some)
     }
-    /// Los pasos internos son índices de rama con base cero.
+    /// Internal steps are zero-based branch indices.
     pub fn new(steps: Vec<u8>) -> Result<Self, String> {
         if steps.is_empty()
             || steps.len() > MAX_STEPS
             || steps.iter().any(|&step| usize::from(step) >= MAX_BRANCHES)
         {
-            return Err("Tejer requiere 1–64 pasos entre las primeras 16 ramas".into());
+            return Err("Weave requires 1–64 steps within the first 16 branches".into());
         }
         Ok(Self { steps })
     }

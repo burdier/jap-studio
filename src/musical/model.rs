@@ -1,4 +1,4 @@
-//! Datos editables: sin voces, muestras, dispositivos ni coordenadas de pantalla.
+//! Editable data: no voices, samples, devices, or screen coordinates.
 use super::time::Tick;
 use std::collections::HashSet;
 use std::fmt;
@@ -10,7 +10,7 @@ static NEXT_INSTRUMENT_ID: AtomicU32 = AtomicU32::new(1000);
 
 impl InstrumentId {
     pub fn reserve_restored(id: Self) -> Result<(), String> {
-        let next = id.0.checked_add(1).ok_or("ID de instrumento agotado")?;
+        let next = id.0.checked_add(1).ok_or("Instrument ID exhausted")?;
         NEXT_INSTRUMENT_ID.fetch_max(next, Ordering::Relaxed);
         Ok(())
     }
@@ -19,7 +19,7 @@ impl InstrumentId {
         Self(
             NEXT_INSTRUMENT_ID
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-                .expect("IDs de instrumento agotados"),
+                .expect("Instrument IDs exhausted"),
         )
     }
 }
@@ -49,18 +49,18 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::NotesBeyondEnd => "La longitud dejaría notas o controles fuera del clip; mueve o elimina esos eventos primero",
-            Self::InvalidLength => "El patrón debe tener longitud positiva",
-            Self::InvalidNote => "Nota inválida: revisar posición, duración, pitch y velocity",
-            Self::UnknownNote => "La nota no existe",
-            Self::IdsExhausted => "No quedan identificadores de nota",
+            Self::NotesBeyondEnd => "Length would leave notes or controls outside the clip; move or remove those events first",
+            Self::InvalidLength => "Pattern must have positive length",
+            Self::InvalidNote => "Invalid note: check position, duration, pitch, and velocity",
+            Self::UnknownNote => "Note does not exist",
+            Self::IdsExhausted => "No note identifiers remaining",
         })
     }
 }
 impl std::error::Error for EditError {}
 
-/// Un patrón admite varias notas en el mismo tick. Los IDs son locales y no se reutilizan.
-/// La edición puede reservar memoria; realizarla fuera del callback.
+/// A pattern allows multiple notes on the same tick. IDs are local and never reused.
+/// Editing may allocate; perform outside the audio callback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
     pub(super) automation: super::automation::Automation,
@@ -70,7 +70,7 @@ pub struct Pattern {
 }
 
 impl Pattern {
-    /// Restaura notas con sus IDs originales; conserva el siguiente ID libre.
+    /// Restores notes with their original IDs; preserves the next free ID.
     pub fn restore(length: Tick, notes: Vec<NoteEvent>) -> Result<Self, EditError> {
         let next_id = notes
             .iter()
@@ -131,7 +131,7 @@ impl Pattern {
             next_id: 1,
         })
     }
-    /// Cambia el final sin eliminar ni recortar notas o reutilizar sus IDs.
+    /// Changes the end without deleting or trimming notes or reusing their IDs.
     pub fn resize(&mut self, length: Tick) -> Result<(), EditError> {
         if length.0 <= 0 {
             return Err(EditError::InvalidLength);
@@ -159,8 +159,8 @@ impl Pattern {
         &self.notes
     }
 
-    /// Snapshot de reproducción con tonos sustituidos; conserva IDs, tiempos,
-    /// expresión, automatización y el siguiente ID libre del patrón editable.
+    /// Playback snapshot with substituted pitches; preserves IDs, timing,
+    /// expression, automation, and the next free ID of the editable pattern.
     pub fn with_note_pitches(&self, pitches: &[(NoteId, u8)]) -> Result<Self, EditError> {
         let mut copy = self.clone();
         for &(id, pitch) in pitches {
@@ -216,7 +216,7 @@ impl Pattern {
         self.next_id = next;
         Ok(id)
     }
-    /// Divide una nota conservando su primer ID y la expresión de ambos tramos.
+    /// Splits a note while preserving its original ID and expression on both halves.
     pub fn split_note(&mut self, id: NoteId, at: Tick) -> Result<NoteId, EditError> {
         let index = self
             .notes

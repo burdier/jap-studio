@@ -1,4 +1,4 @@
-//! LAME 3.100 (LGPL): float normalizado, CBR/VBR, flush y etiqueta de delay/padding.
+//! LAME 3.100 (LGPL): normalized float, CBR/VBR, flush, and delay/padding tag.
 use super::native::Library;
 use elevate::export::{ExportOptions, Mp3Mode};
 use libc::{c_int, c_void};
@@ -35,8 +35,8 @@ impl Writer {
         let library = candidates
             .iter()
             .find_map(|name| Library::open(name).ok())
-            .ok_or("No se encontró la biblioteca LAME (MP3) en el sistema")?;
-        // SAFETY: firmas de lame.h. Todos los símbolos se resuelven antes de crear el handle.
+            .ok_or("LAME (MP3) library not found on the system")?;
+        // SAFETY: signatures from lame.h. All symbols are resolved before creating the handle.
         unsafe {
             let init: unsafe extern "C" fn() -> *mut c_void = library.symbol(c"lame_init")?;
             let init_params: unsafe extern "C" fn(*mut c_void) -> c_int =
@@ -47,7 +47,7 @@ impl Writer {
             let close = library.symbol(c"lame_close")?;
             let handle = init();
             if handle.is_null() {
-                return Err("LAME: no se pudo crear el codificador".into());
+                return Err("LAME: failed to create encoder".into());
             }
             let channels = if options.mono { 1 } else { 2 };
             let writer = Self {
@@ -83,7 +83,7 @@ impl Writer {
                 }
             }
             if init_params(handle) < 0 {
-                return Err("LAME: parámetros incompatibles".into());
+                return Err("LAME: incompatible parameters".into());
             }
             Ok(writer)
         }
@@ -93,18 +93,18 @@ impl Writer {
         let set: unsafe extern "C" fn(*mut c_void, c_int) -> c_int =
             unsafe { self._library.symbol(name)? };
         if unsafe { set(self.handle, value) } < 0 {
-            return Err(format!("LAME rechazó {}={value}", name.to_string_lossy()));
+            return Err(format!("LAME rejected {}={value}", name.to_string_lossy()));
         }
         Ok(())
     }
 
     pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
         if samples.len() % self.channels != 0 {
-            return Err("Bloque MP3 incompleto".into());
+            return Err("Incomplete MP3 block".into());
         }
         let frames = samples.len() / self.channels;
         if frames > 4096 {
-            return Err("Bloque MP3 demasiado grande".into());
+            return Err("MP3 block too large".into());
         }
         self.left.clear();
         self.right.clear();
@@ -127,7 +127,7 @@ impl Writer {
 
     fn write_encoded(&mut self, count: c_int) -> Result<(), String> {
         if count < 0 {
-            return Err(format!("LAME: error de codificación {count}"));
+            return Err(format!("LAME: encoding error {count}"));
         }
         self.file
             .write_all(&self.output[..count as usize])
@@ -145,10 +145,10 @@ impl Writer {
         self.write_encoded(count)?;
         let size = unsafe { (self.tag)(self.handle, self.output.as_mut_ptr(), self.output.len()) };
         if size > self.output.len() {
-            return Err("Etiqueta LAME mayor que el buffer".into());
+            return Err("LAME tag larger than output buffer".into());
         }
         if size > 0 {
-            // No escribimos ID3 antes del audio: el frame reservado está en offset cero.
+            // We do not write ID3 before audio: the reserved frame sits at offset zero.
             self.file
                 .seek(SeekFrom::Start(0))
                 .map_err(|e| e.to_string())?;

@@ -1,4 +1,4 @@
-//! Instancia nativa de un grafo Lua validado; buffers y nodos se preparan fuera de RT.
+//! Native instance of a validated Lua graph; buffers and nodes are prepared off the RT thread.
 use super::Device;
 use crate::{
     ComponentError, ParameterId, ProcessSpec, StereoFrame,

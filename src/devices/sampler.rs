@@ -1,4 +1,4 @@
-//! Contrato headless del sampler / Simpler para drums. Unidades musicales; sin UI ni motor nativo.
+//! Headless contract for the drum sampler / Simpler. Musical units; no UI or native engine.
 use crate::{ParameterId, ParameterSpec, devices::filter::FilterMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,11 +14,11 @@ pub struct SamplerParams {
     pub looped: bool,
     pub filter: bool,
     pub filter_mode: FilterMode,
-    /// En `false` (modo Drum) cualquier nota MIDI dispara el golpe a su tono original.
+    /// When `false` (Drum mode), any MIDI note triggers the hit at its original pitch.
     pub keytrack: bool,
-    /// Invierte la reproducción del sample (`direction=reverse` en SFZ).
+    /// Reverses sample playback (`direction=reverse` in SFZ).
     pub reverse: bool,
-    /// Grupo de corte mutuo dentro de la instancia (choke de hi-hat / golpe único).
+    /// Mutual choke group within the instance (hi-hat choke / single hit).
     pub choke: bool,
 }
 
@@ -50,7 +50,7 @@ pub const EQ_MID_GAIN: usize = 24;
 pub const EQ_HIGH_FREQ: usize = 25;
 pub const EQ_HIGH_GAIN: usize = 26;
 
-/// Primer parámetro opcional para retrocompatibilidad con proyectos guardados antes del EQ 3 bandas.
+/// First optional parameter for backward compatibility with projects saved before the 3-band EQ.
 pub const FIRST_OPTIONAL_PARAM: usize = LOOP_END;
 
 const fn spec(
@@ -74,19 +74,19 @@ const fn spec(
 }
 
 pub const PARAMS: [ParameterSpec; 27] = [
-    spec(START, "start", "Inicio", "%", 0., 99.9, 0.),
-    spec(END, "end", "Final", "%", 0.1, 100., 100.),
+    spec(START, "start", "Start", "%", 0., 99.9, 0.),
+    spec(END, "end", "End", "%", 0.1, 100., 100.),
     spec(LOOP_START, "loop_start", "Loop", "%", 0., 99.9, 0.),
-    spec(TUNE, "tune", "Afinación", "st", -24., 24., 0.),
-    spec(ROOT, "root", "Nota raíz", "MIDI", 0., 127., 60.),
-    spec(VOICES, "voices", "Voces", "", 1., 128., 32.),
-    spec(CUTOFF, "cutoff", "Frecuencia", "Hz", 20., 20000., 20000.),
-    spec(RESONANCE, "resonance", "Resonancia", "dB", 0., 24., 0.),
+    spec(TUNE, "tune", "Tune", "st", -24., 24., 0.),
+    spec(ROOT, "root", "Root Note", "MIDI", 0., 127., 60.),
+    spec(VOICES, "voices", "Voices", "", 1., 128., 32.),
+    spec(CUTOFF, "cutoff", "Cutoff", "Hz", 20., 20000., 20000.),
+    spec(RESONANCE, "resonance", "Resonance", "dB", 0., 24., 0.),
     spec(ATTACK, "attack", "Attack", "ms", 0., 10000., 5.),
     spec(DECAY, "decay", "Decay", "ms", 0., 10000., 600.),
     spec(SUSTAIN, "sustain", "Sustain", "%", 0., 100., 100.),
     spec(RELEASE, "release", "Release", "ms", 1., 10000., 50.),
-    spec(GAIN, "gain", "Volumen", "dB", -60., 6., 0.),
+    spec(GAIN, "gain", "Volume", "dB", -60., 6., 0.),
     spec(PAN, "pan", "Pan", "%", -100., 100., 0.),
     spec(HOLD, "hold", "Hold", "ms", 0., 5000., 40.),
     spec(PITCH_ENV, "pitch_env", "Pitch Env", "st", -24., 24., 0.),
@@ -109,7 +109,7 @@ pub const PARAMS: [ParameterSpec; 27] = [
         4800.,
         0.,
     ),
-    spec(LOOP_END, "loop_end", "Loop Fin", "%", 0.1, 100., 100.),
+    spec(LOOP_END, "loop_end", "Loop End", "%", 0.1, 100., 100.),
     spec(LOOP_XFADE, "loop_xfade", "XFade", "%", 0., 20., 1.),
     spec(EQ_LOW_FREQ, "eq_low_freq", "Low Hz", "Hz", 30., 500., 120.),
     spec(EQ_LOW_GAIN, "eq_low_gain", "Low dB", "dB", -18., 18., 0.),
@@ -235,7 +235,7 @@ impl SamplerParams {
         }
     }
 
-    /// Configura el Simpler para programar baterías de un toque (1-Shot + AHD + Pitch fijo + Choke).
+    /// Configures Simpler for one-shot drum programming (1-Shot + AHD + Fixed Pitch + Choke).
     pub fn apply_drum_preset(&mut self) {
         self.mode = PlayMode::OneShot;
         self.looped = false;
@@ -252,7 +252,7 @@ impl SamplerParams {
     }
 }
 
-/// Parámetros en vivo (sin reconstruir voces) expuestos a automatización y LFO.
+/// Live parameters (without rebuilding voices) exposed to automation and LFO.
 pub const AUTOMATABLE_IDS: &[usize] = &[
     CUTOFF,
     RESONANCE,
@@ -274,7 +274,7 @@ pub const AUTOMATABLE_IDS: &[usize] = &[
     EQ_HIGH_GAIN,
 ];
 
-/// Traduce un valor normalizado `0.0..=1.0` de automatización/LFO al CC live del sampler (sin reservas RT).
+/// Translates a normalized `0.0..=1.0` automation/LFO value to the sampler's live CC (no RT allocations).
 pub fn live_control_normalized(id: usize, norm: f32) -> Option<(u8, f32)> {
     if !norm.is_finite() || id >= PARAMS.len() {
         return None;
@@ -301,12 +301,12 @@ pub fn live_control_normalized(id: usize, norm: f32) -> Option<(u8, f32)> {
     }
 }
 
-/// CC de alta resolución privados del instrumento SFZ. Los cambios no reconstruyen voces.
+/// Private high-resolution CCs for the SFZ instrument. Changes do not rebuild voices.
 pub fn live_control(params: &SamplerParams, id: usize) -> Option<(u8, f32)> {
     match id {
         TUNE | CUTOFF | RESONANCE | ATTACK | DECAY | SUSTAIN | RELEASE | GAIN | PAN | HOLD
         | PITCH_ENV | PITCH_DECAY => Some((80 + id as u8, params.fraction(id))),
-        // SFZ eqN_freq_oncc y eqN_gain_oncc son lineales sobre el rango del parámetro.
+        // SFZ eqN_freq_oncc and eqN_gain_oncc are linear across the parameter range.
         EQ_LOW_FREQ => Some((101, params.linear_fraction(id))),
         EQ_LOW_GAIN => Some((102, params.linear_fraction(id))),
         EQ_MID_FREQ => Some((103, params.linear_fraction(id))),

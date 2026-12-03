@@ -1,4 +1,4 @@
-//! Guarda la identidad y el contenido contra los que se preparó una edición Lua.
+//! Stores the identity and content against which a Lua edit was prepared.
 use crate::musical::{
     clip::{ClipId, MidiClip},
     model::Pattern,
@@ -23,7 +23,7 @@ impl MidiScriptTarget {
                 clip.id == self.id && !clip.props.locked && clip.pattern == self.pattern
             })
         {
-            return Err("Clip cambiado, bloqueado o en arrastre; resultado descartado".into());
+            return Err("Clip changed, locked, or being dragged; result discarded".into());
         }
         Ok(())
     }

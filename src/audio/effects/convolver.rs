@@ -1,5 +1,5 @@
-//! Motor de convolución FFT lock-free para IRs estéreo (reverbs, salas y gabinetes).
-//! Toda la preparación de kernels, resampling y buffers ocurre fuera del callback RT.
+//! Lock-free FFT convolution engine for stereo IRs (reverbs, rooms, and cabinets).
+//! All kernel preparation, resampling, and buffer allocation occur outside the RT callback.
 use super::{Plan, pdc::DelayBank};
 use elevate::musical::fx::{FxId, cabinet::CabinetImpulse};
 use fft_convolver::FFTConvolver;
@@ -23,7 +23,7 @@ pub(super) struct Cabinet {
     pub ir: Option<CabinetImpulse>,
 }
 
-/// Clave del kernel FFT: cambiar Mix o Gain NO recompila el convolver ni corta la cola.
+/// FFT kernel key: changing Mix or Gain does NOT recompile the convolver or cut the tail.
 #[derive(Clone, PartialEq)]
 struct KernelKey {
     model: usize,
@@ -84,7 +84,7 @@ impl Cabinet {
             let mut left = Vec::with_capacity(target_len);
             let mut right = Vec::with_capacity(target_len);
             for (i, frame) in resampled.into_iter().take(target_len).enumerate() {
-                // Fade suave en el último 12% si el usuario acortó el Decay
+                // Smooth fade over the last 12% if the user shortened Decay
                 let env = if decay < 0.995 {
                     let frac = i as f32 / target_len.max(1) as f32;
                     if frac > 0.85 {
@@ -103,12 +103,12 @@ impl Cabinet {
             self.synthesize_factory_ir(rate)
         };
 
-        // Aplicar tono (damping) en presets o IRs si se eligió Cálido / Natural
+        // Apply tone (damping) on presets or IRs if Warm / Natural was selected
         if self.ir.is_none() || self.mic != 0 {
             let cutoff = match self.mic {
-                0 => 16000.0, // Brillante
+                0 => 16000.0, // Bright
                 1 => 9500.0,  // Natural
-                _ => 4200.0,  // Cálido
+                _ => 4200.0,  // Warm
             };
             if cutoff < 15500.0 {
                 let a = (-std::f32::consts::TAU * cutoff / rate_f).exp();
@@ -122,7 +122,7 @@ impl Cabinet {
             }
         }
 
-        // Auto-normalización por energía RMS para evitar explosiones de volumen o IRs mudas
+        // RMS energy auto-normalization to prevent volume spikes or silent IRs
         let energy: f64 = stereo
             .iter()
             .flat_map(|ch| ch.iter())
@@ -143,7 +143,7 @@ impl Cabinet {
             }
         }
 
-        // Prepend pre-delay sin costo en RT
+        // Prepend pre-delay with zero RT cost
         if predelay > 0 {
             for ch in &mut stereo {
                 let mut padded = vec![0.0_f32; predelay + ch.len()];
@@ -155,12 +155,12 @@ impl Cabinet {
         stereo
     }
 
-    /// Genera IRs estéreo de convolución verdaderas (decorrelacionadas L/R) para Room, Hall, Plate y Cab.
+    /// Synthesizes true stereo convolution IRs (decorrelated L/R) for Room, Hall, Plate, and Cab.
     fn synthesize_factory_ir(&self, rate: u32) -> [Vec<f32>; 2] {
         let rate_f = rate.max(1) as f32;
         let decay = self.decay.clamp(0.1, 1.0);
         if self.model == 3 {
-            // Cab 4x12: resonancia de caja + reflexiones internas + rolloff real de cono
+            // Cab 4x12: enclosure resonance + internal reflections + realistic speaker cone rolloff
             let len = ((0.04 * rate_f * decay).round() as usize).max(64);
             let mut out = [vec![0.0; len], vec![0.0; len]];
             let hp = (-std::f32::consts::TAU * 78.0 / rate_f).exp();
@@ -178,7 +178,7 @@ impl Cabinet {
                     if i == echo2 {
                         x -= 0.14;
                     }
-                    // Resonancia de cabina amortiguada
+                    // Damped cabinet resonance
                     x += 0.12 * (res_w * i as f32).sin() * (-(i as f32) / (0.008 * rate_f)).exp();
                     b = hp * b + (1.0 - hp) * x;
                     let highpassed = x - b;
@@ -190,7 +190,7 @@ impl Cabinet {
             return out;
         }
 
-        // Room (0), Hall (1), Plate (2): convolución de reverberación estéreo real
+        // Room (0), Hall (1), Plate (2): true stereo reverb convolution
         let (base_secs, rt60_tau, er_gain, damp_start_hz, damp_end_hz) = match self.model {
             0 => (0.90_f32, 0.28_f32, 0.45_f32, 11000.0_f32, 2600.0_f32), // Room
             1 => (2.40_f32, 0.78_f32, 0.30_f32, 10000.0_f32, 1800.0_f32), // Hall
@@ -201,7 +201,7 @@ impl Cabinet {
         let attack = (0.012 * rate_f).max(1.0);
         let mut out = [vec![0.0_f32; len], vec![0.0_f32; len]];
 
-        // Reflexiones tempranas (Early Reflections) estéreo asimétricas
+        // Asymmetric stereo early reflections
         let er_taps: [(f32, f32, f32); 8] = [
             (0.007, 0.72, 0.40),
             (0.013, -0.45, 0.68),
@@ -220,7 +220,7 @@ impl Cabinet {
             }
         }
 
-        // Cola difusa estéreo decorrelacionada con amortiguamiento progresivo dependiente del tiempo
+        // Decorrelated stereo diffuse tail with progressive time-dependent damping
         for (ch_idx, buf) in out.iter_mut().enumerate() {
             let mut rng: u64 = if ch_idx == 0 {
                 0x9E37_79B9_7F4A_7C15 ^ (self.model as u64 * 0x10003)
@@ -231,7 +231,7 @@ impl Cabinet {
             let mut hp = 0.0_f32;
             let hp_a = (-std::f32::consts::TAU * 90.0 / rate_f).exp();
             for (i, sample) in buf.iter_mut().enumerate() {
-                // SplitMix64 determinista -> ruido gaussiano aproximado [-1, 1]
+                // Deterministic SplitMix64 -> approximate Gaussian noise [-1, 1]
                 rng = rng.wrapping_add(0x9E37_79B9_7F4A_7C15);
                 let mut z = rng;
                 z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -267,7 +267,7 @@ struct Instance {
     channels: UnsafeCell<[FFTConvolver<f32>; 2]>,
 }
 
-// Solo el callback RT que adquiere `busy` vía CAS accede a `channels`.
+// Only the RT callback that acquires `busy` via CAS accesses `channels`.
 unsafe impl Sync for Instance {}
 unsafe impl Send for Instance {}
 
@@ -301,7 +301,7 @@ impl StreamDsp {
                         })
                         .unwrap_or_else(|| {
                             let stereo = spec.build_stereo_ir(rate);
-                            // Partición de 512 para IRs largas (>1.5 s) para mantener CPU baja.
+                            // 512-sample partition for long IRs (>1.5 s) to keep CPU usage low.
                             let block_size = if stereo[0].len() > (rate as usize * 3 / 2) {
                                 512
                             } else {

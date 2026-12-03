@@ -21,7 +21,7 @@ pub(crate) enum Plan {
     Observe(Box<Plan>),
     Serial(Vec<Plan>),
     Parallel(Vec<Plan>),
-    // Bits bajos: corte en Hz. Bits altos: ambas ramas (0), graves (1), agudos (2).
+    // Low bits: cutoff in Hz. High bits: both bands (0), low band (1), high band (2).
     Crossover(FxId, AtomicU32, Vec<Plan>),
 }
 impl Plan {
@@ -135,7 +135,7 @@ impl Plan {
             _ => 0,
         }
     }
-    /// Preparación y retiro exclusivamente en el publicador, nunca en process.
+    /// Preparation and retirement run exclusively on the publisher, never in process.
     pub fn prepare_rate(&self, rate: u32) {
         match self {
             Self::Component(_, effect, _) => effect.prepare_rate(rate),
@@ -232,9 +232,9 @@ impl Plan {
                 );
             }
             Self::Analyzer(tap) => tap.capture(frames, rate),
-            // Las cadenas Utility conservan su salida escalar y su rampa existentes.
-            // Evaluar sus puntos de análisis sobre una copia evita aplicar la ganancia
-            // dos veces, incluso en el bloque donde la UI inserta/retira un Spectrum.
+            // Utility chains preserve their existing scalar output and ramp behavior.
+            // Evaluating analysis taps on a copy avoids applying gain twice, even in the
+            // block where the UI inserts or removes a Spectrum.
             Self::Observe(plan) => {
                 for (index, block) in frames.chunks(512).enumerate() {
                     let mut copy = [[0.; 2]; 512];
@@ -321,7 +321,7 @@ pub(crate) fn needs_rack(chain: &FxChain) -> bool {
     }
     chain.nodes().iter().any(visit)
 }
-/// Export aún no tiene un host VST3 offline; un tap transparente sí se puede omitir.
+/// Export does not yet have an offline VST3 host; a transparent tap can still be omitted.
 pub(crate) fn contains_vst(chain: &FxChain) -> bool {
     fn visit(node: &FxNode) -> bool {
         matches!(
@@ -348,13 +348,13 @@ pub(crate) fn contains_component(
     }
     chain.nodes().iter().any(|node| visit(node, components))
 }
-// 32 MiB de memoria estéreo como máximo por ruta, asignados fuera del callback.
+// At most 32 MiB of stereo delay memory per route, allocated outside the callback.
 const MAX_DELAY_FRAMES: u64 = 4 * 1024 * 1024;
 
 fn align_branches(branches: &[FxNode], plans: &mut [Plan]) -> Result<(), String> {
     let max = plans.iter().map(Plan::latency_samples).max().unwrap_or(0);
     if max > MAX_DELAY_FRAMES {
-        return Err("Latencia VST3 demasiado grande para compensar".into());
+        return Err("VST3 latency is too large to compensate".into());
     }
     for (branch, plan) in branches.iter().zip(plans) {
         let wait = (max - plan.latency_samples()) as usize;
@@ -382,7 +382,7 @@ pub(crate) fn compile(
         depth: usize,
     ) -> Result<Plan, String> {
         if depth > 16 {
-            return Err("Máximo 16 niveles de procesamiento FX".into());
+            return Err("Maximum of 16 FX processing nesting levels".into());
         }
         let processor = if !n.enabled {
             Plan::Gain(1.)
@@ -393,11 +393,11 @@ pub(crate) fn compile(
                     ..
                 } => {
                     let effect = effects.get(&n.id).ok_or_else(|| {
-                        format!("{}: vuelve a cargar este VST3 desde [+]", n.name)
+                        format!("{}: reload this VST3 from [+]", n.name)
                     })?;
                     if effect.rate != rate {
                         return Err(
-                            "La frecuencia de audio cambió; vuelve a cargar los efectos VST3"
+                            "Audio sample rate changed; reload VST3 effects"
                                 .into(),
                         );
                     }
@@ -410,7 +410,7 @@ pub(crate) fn compile(
                     use elevate::musical::fx::cabinet;
                     let model = parameters.get(&0).copied().unwrap_or(0.) as usize;
                     if model >= cabinet::MODELS.len() {
-                        return Err("Preset de convolver inválido".into());
+                        return Err("Invalid convolver preset".into());
                     }
                     let mic = cabinet::mic_index(parameters.get(&cabinet::MIC_PARAMETER))?;
                     let mix = cabinet::mix_value(
@@ -440,7 +440,7 @@ pub(crate) fn compile(
                 } if catalog_id == "hay.utility" => {
                     let gain = parameters.get(&0).copied().unwrap_or(1.);
                     if !gain.is_finite() || !(0. ..=2.).contains(&gain) {
-                        return Err("Ganancia Utility inválida".into());
+                        return Err("Invalid Utility gain".into());
                     }
                     Plan::UtilityGain(n.id, gain)
                 }
@@ -449,7 +449,7 @@ pub(crate) fn compile(
                     ..
                 } if catalog_id == elevate::devices::spectrum::ID => Plan::Analyzer(
                     taps.get(&TapPoint::Output(n.id))
-                        .ok_or("Spectrum sin captura preparada")?
+                        .ok_or("Spectrum has no prepared capture tap")?
                         .clone(),
                 ),
                 FxKind::Effect {
@@ -459,7 +459,7 @@ pub(crate) fn compile(
                     Plan::Component(n.id, components[&n.id].clone(), n.sidechain)
                 }
                 FxKind::Effect { .. } => {
-                    return Err(format!("{}: procesador no disponible", n.name));
+                    return Err(format!("{}: processor unavailable", n.name));
                 }
                 FxKind::SerialChain { children } => Plan::Serial(
                     children
@@ -521,7 +521,7 @@ pub(crate) fn compile(
     let mut storage = 0u64;
     plan.visit_delays(&mut |_, length| storage += length as u64);
     if storage > MAX_DELAY_FRAMES || plan.latency_samples() > MAX_DELAY_FRAMES {
-        return Err("La compensación de latencia supera la capacidad del rack".into());
+        return Err("Latency compensation exceeds rack capacity".into());
     }
     Ok(
         if !chain.bands().is_empty()
@@ -543,10 +543,10 @@ mod tests {
 
     #[test]
     fn delayed_parallel_branches_stay_aligned_across_blocks_and_republication() {
-        let clean = FxNode::new("Limpia", FxKind::SerialChain { children: vec![] });
-        let wet = FxNode::new("Procesada", FxKind::SerialChain { children: vec![] });
+        let clean = FxNode::new("Dry", FxKind::SerialChain { children: vec![] });
+        let wet = FxNode::new("Wet", FxKind::SerialChain { children: vec![] });
         let branches = [clean, wet];
-        // Dos procesadores consecutivos con un retardo conocido en la rama procesada.
+        // Two consecutive processors with a known delay on the wet branch.
         let make_plan = || {
             let mut plans = [
                 Plan::Gain(1.),

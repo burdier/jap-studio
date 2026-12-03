@@ -1,6 +1,6 @@
-//! Transient Shaper estéreo independiente de umbral (estilo SPL Transient Designer / Ableton).
-//! Detectores diferenciales de doble envolvente (Attack / Sustain), HPF en detector y Soft Clip.
-//! Cero asignaciones en RT; determinista en Play y Export offline.
+//! Threshold-independent stereo Transient Shaper (SPL Transient Designer / Ableton style).
+//! Differential dual-envelope detectors (Attack / Sustain), detector HPF, and Soft Clip.
+//! Zero RT allocations; deterministic in live Play and offline Export.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -73,7 +73,7 @@ const PARAMETERS: [ParameterSpec; 7] = [
         id: CLIP,
         key: "clip",
         name: "Soft Clip",
-        unit: "modo",
+        unit: "mode",
         min: 0.0,
         max: 1.0,
         default: 1.0,
@@ -112,7 +112,7 @@ pub struct TransientShaper {
     mix_pct: f32,
     soft_clip: bool,
     bypassed: bool,
-    // Envolventes en dominio lineal (cero ripple por cruces por cero, cero asignaciones RT).
+    // Linear-domain envelopes (zero zero-crossing ripple, zero RT allocations).
     env_fast: f32,
     env_med: f32,
     env_slow: f32,
@@ -152,15 +152,15 @@ impl TransientShaper {
             return;
         }
         let sr = self.sample_rate.max(8_000.0);
-        // Speed 0% = rápido/preciso (hats/perc), 50% = equilibrado, 100% = ancho/gordo (drum bus).
+        // Speed 0% = fast/tight (hats/perc), 50% = balanced, 100% = wide/fat (drum bus).
         let span = 0.45 + 1.15 * (self.speed_pct / 100.0).clamp(0.0, 1.0);
-        // Envolvente rápida: sigue el impacto inicial y la caída del golpe.
+        // Fast envelope: tracks initial impact and hit decay.
         let fast_atk = (-1.0 / (0.00035 * span * sr)).exp();
         let fast_rel = (-1.0 / (0.028 * span * sr)).exp();
-        // Envolvente media: ataque lento (se rezaga en el transiente) → fast/med aísla el ataque.
+        // Medium envelope: slow attack (lags behind the transient) → fast/med isolates the attack.
         let med_atk = (-1.0 / (0.018 * span * sr)).exp();
         let med_rel = (-1.0 / (0.045 * span * sr)).exp();
-        // Envolvente lenta: ataque rápido (captura el pico) + release largo → slow/fast aísla la cola.
+        // Slow envelope: fast attack (captures peak) + long release → slow/fast isolates the tail.
         let slow_atk = fast_atk;
         let slow_rel = (-1.0 / (0.340 * span * sr)).exp();
         let gain_smooth = (-1.0 / (0.0008 * sr)).exp();
@@ -217,9 +217,9 @@ impl TransientShaper {
             self.env_med = level + (self.env_med - level) * c_med;
             self.env_slow = level + (self.env_slow - level) * c_slow;
 
-            // Detectores diferenciales en dB (independientes del volumen absoluto de la pista):
-            // - Attack: fast > med durante los primeros ms del impacto.
-            // - Sustain: slow > fast durante la cola/cuerpo posterior al golpe.
+            // Differential detectors in dB (independent of absolute track level):
+            // - Attack: fast > med during the first milliseconds of impact.
+            // - Sustain: slow > fast during the tail/body after the hit.
             let atk_db_diff = if self.env_fast > self.env_med {
                 20.0 * (self.env_fast / self.env_med.max(FLOOR_LIN)).log10()
             } else {
@@ -234,7 +234,7 @@ impl TransientShaper {
                 0.0
             };
             let raw_sus = sus_db_diff.clamp(0.0, 24.0) / 7.5;
-            // Gate suave cerca del piso de ruido (-64 dBFS) para no subir hiss en silencio.
+            // Soft gate near the noise floor (-64 dBFS) to avoid boosting hiss during silence.
             let active_gate = ((self.env_fast - FLOOR_LIN) / (FLOOR_LIN * 6.0)).clamp(0.0, 1.0);
             let sus_amt = (raw_sus / (1.0 + 0.35 * raw_sus)).clamp(0.0, 1.0) * active_gate;
 
@@ -342,7 +342,7 @@ mod tests {
     use super::*;
 
     fn synthetic_drum_hit(sr: usize) -> Vec<StereoFrame> {
-        // Silencio corto (20 ms) + golpe percusivo con ataque fuerte y cola exponencial (220 ms).
+        // Short silence (20 ms) + percussive hit with sharp attack and exponential tail (220 ms).
         let silence = sr / 50;
         let body = sr / 4;
         let mut out = vec![[0.0, 0.0]; silence + body];
@@ -367,13 +367,13 @@ mod tests {
         let spec = ProcessSpec::new(sr as f64).unwrap();
         let dry = synthetic_drum_hit(sr);
         let hit_start = sr / 50;
-        let atk_window = hit_start..(hit_start + sr / 100); // primeros 10 ms
+        let atk_window = hit_start..(hit_start + sr / 100); // first 10 ms
         let tail_window = (hit_start + sr / 20)..(hit_start + sr / 6); // 50..166 ms
 
         let dry_atk = rms(&dry[atk_window.clone()]);
         let dry_tail = rms(&dry[tail_window.clone()]);
 
-        // +80% Attack debe dar más pegada inicial.
+        // +80% Attack should add initial punch.
         let mut punch = TransientShaper::new(spec);
         punch.set_parameter(ATTACK, 80.0).unwrap();
         punch.set_parameter(CLIP, 0.0).unwrap();
@@ -381,21 +381,21 @@ mod tests {
         punch.process(&mut boosted);
         assert!(
             rms(&boosted[atk_window.clone()]) > dry_atk * 1.35,
-            "Attack +80% debió reforzar el transiente inicial"
+            "Attack +80% should boost the initial transient"
         );
 
-        // -80% Sustain debe recortar la cola sin matar el impacto inicial.
+        // -80% Sustain should tighten the tail without killing the initial hit.
         let mut tight = TransientShaper::new(spec);
         tight.set_parameter(SUSTAIN, -80.0).unwrap();
         let mut tightened = dry.clone();
         tight.process(&mut tightened);
         assert!(
             rms(&tightened[tail_window]) < dry_tail * 0.72,
-            "Sustain -80% debió acortar la cola"
+            "Sustain -80% should shorten the tail"
         );
         assert!(
             rms(&tightened[atk_window]) > dry_atk * 0.90,
-            "Sustain -80% no debe apagar el ataque inicial"
+            "Sustain -80% should not attenuate the initial attack"
         );
     }
 

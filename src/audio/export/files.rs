@@ -1,4 +1,4 @@
-//! Archivos temporales en destino; publicación sin sobrescribir y limpieza de lotes fallidos.
+//! Temporary files at the destination; non-overwriting commit and cleanup of failed batches.
 use std::{
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
@@ -24,11 +24,11 @@ impl Batch {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         if path.try_exists().map_err(|e| e.to_string())? {
             return Err(format!(
-                "Ya existe {}; elige otro nombre o carpeta",
+                "{} already exists; choose another name or folder",
                 path.display()
             ));
         }
-        let parent = path.parent().ok_or("Destino sin carpeta")?;
+        let parent = path.parent().ok_or("Destination has no parent folder")?;
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         let temp = parent.join(format!(
             ".hay-export-{}-{}.part",
@@ -47,7 +47,7 @@ impl Batch {
 
     pub fn commit(mut self) -> Result<Vec<PathBuf>, String> {
         for (temp, final_path) in &self.staged {
-            // Mismo filesystem, sin ventana TOCTOU que pueda sobrescribir un archivo ajeno.
+            // Same filesystem, avoiding any TOCTOU window that could overwrite another file.
             fs::hard_link(temp, final_path)
                 .map_err(|e| format!("{}: {e}", final_path.display()))?;
             self.published.push(final_path.clone());

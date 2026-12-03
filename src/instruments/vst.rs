@@ -1,4 +1,4 @@
-//! Ejecución VST3 independiente de GPUI, con el mismo player MIDI del piano/sampler.
+//! GPUI-independent VST3 runtime, sharing the same MIDI player as the piano/sampler.
 use crate::audio::{
     device::AudioConfig,
     piano::{PianoPlayer, PreparedPiano},
@@ -67,7 +67,7 @@ impl VstInstrument {
         fx: f32,
         utility: UtilitySlot,
     ) -> Result<(), String> {
-        // Arranque transaccional: conservar la instancia anterior si abrir audio falla.
+        // Transactional startup: keep the previous instance if opening audio fails.
         let editor = prepared.vst_editor();
         let shared = prepared.vst_shared();
         let player = prepared.start(gain, utility, pan, fx)?;
@@ -89,7 +89,7 @@ impl VstInstrument {
     pub fn shared(&self) -> Result<std::sync::Arc<crate::audio::vst3::SharedInstrument>, String> {
         self.shared
             .clone()
-            .ok_or_else(|| format!("{}: vuelve a cargar el VST3", self.name))
+            .ok_or_else(|| format!("{}: reload the VST3", self.name))
     }
     pub fn midi(&mut self, status: u8, a: u8, b: u8) {
         if let Some(p) = &self.player {
@@ -141,8 +141,8 @@ impl VstInstrument {
         self.silence();
         self.player = None;
         self.shared = None;
-        // El propietario del plugin termina y libera COM en su propio hilo.
-        // Wine puede tardar en cerrar un diálogo: nunca esperarlo desde GPUI.
+        // The plugin owner terminates and releases COM on its own thread.
+        // Wine may take a while to close a dialog: never wait on it from GPUI.
         self.editor = None;
     }
     pub fn editor(&self) -> Option<&crate::audio::vst3::EditorHandle> {

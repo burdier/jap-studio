@@ -8,7 +8,7 @@ use super::{
 const GAIN: ParameterSpec = ParameterSpec {
     id: ParameterId(0),
     key: "gain",
-    name: "Ganancia",
+    name: "Gain",
     unit: "x",
     min: 0.0,
     max: 2.0,
@@ -45,7 +45,7 @@ impl Volume {
 
     fn build(specification: ProcessSpec, gain: f32) -> Self {
         let effective_gain = shared(gain);
-        // Un único suavizador alimenta ambos canales para conservar la imagen estéreo.
+        // A single smoother feeds both channels to preserve the stereo image.
         let smoothed_gain =
             var(&effective_gain) >> follow(Self::SMOOTHING_SECONDS) >> split::<U2>();
         let mut processor: Box<dyn AudioUnit> = Box::new(multipass::<U2>() * smoothed_gain);
@@ -118,7 +118,7 @@ impl Primitive for Volume {
 
     fn set_bypassed(&mut self, bypassed: bool) {
         self.bypassed = bypassed;
-        // Volver a ganancia unitaria mediante el mismo suavizado evita un salto al hacer bypass.
+        // Returning to unity gain via the same smoother avoids clicks when bypassing.
         self.effective_gain
             .set_value(if bypassed { 1.0 } else { self.gain });
     }

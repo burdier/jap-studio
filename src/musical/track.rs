@@ -1,5 +1,5 @@
-//! Pistas del proyecto. Sin voces, dispositivos ni coordenadas de pantalla.
-//! La asignación de instrumento es estado musical; la UI solo la presenta.
+//! Project tracks. No voices, devices, or screen coordinates.
+//! Instrument assignment is musical state; the UI only presents it.
 use super::{fx::FxChain, model::InstrumentId, weave::WeaveRule};
 use std::{
     borrow::Cow,
@@ -36,7 +36,7 @@ pub enum TrackKind {
     Group,
 }
 
-/// Distribución de las notas de un Hilo entre sus pistas hijas con instrumento.
+/// Distribution of a Thread's notes across its child tracks with instruments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HiloMode {
     Layer,
@@ -55,16 +55,16 @@ impl TrackKind {
             Self::Synth => "Synth",
             Self::Effect => "Return",
             Self::Audio => "Audio",
-            Self::Group => "Grupo",
+            Self::Group => "Group",
         }
     }
 }
 
-/// Envío auxiliar post-fader de una pista o grupo hacia un bus Return (`TrackKind::Effect`).
+/// Post-fader auxiliary send from a track or group to a Return bus (`TrackKind::Effect`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrackSend {
     pub target: TrackId,
-    /// Nivel 0–100 (100 = 0 dB unidad).
+    /// Level 0–100 (100 = 0 dB unity).
     pub amount: u8,
 }
 
@@ -79,24 +79,24 @@ pub struct Track {
     pub id: TrackId,
     pub name: Cow<'static, str>,
     pub kind: TrackKind,
-    /// ID de la instancia asignada; pistas distintas pueden usar el mismo tipo de instrumento.
+    /// Assigned instance ID; different tracks can use the same instrument type.
     pub instrument: Option<InstrumentId>,
-    /// Pista armada explícitamente para recibir MIDI en vivo (permite tocar varias a la vez).
+    /// Track explicitly armed to receive live MIDI (allows playing multiple tracks at once).
     pub midi_enabled: bool,
     pub muted: bool,
     pub solo: bool,
     pub parent: Option<TrackId>,
-    /// Solo los grupos pueden actuar como Hilo. Sus hijas son las ramas.
+    /// Only groups can act as a Thread. Their child tracks are the branches.
     pub hilo: Option<HiloMode>,
-    /// Secuencia de ramas para Tejer; `None` usa round robin automático.
+    /// Branch sequence for Weave; `None` uses automatic round-robin.
     pub weave_rule: Option<WeaveRule>,
-    /// Topología FX recursiva; datos de proyecto, sin instancias DSP.
+    /// Recursive FX topology; project data, no DSP instances.
     pub chain: FxChain,
-    /// Envíos post-fader hacia buses Return (`TrackKind::Effect`).
+    /// Post-fader sends to Return buses (`TrackKind::Effect`).
     pub sends: Vec<TrackSend>,
 }
 
-/// Identidad de plugin. La variante VST3 reserva el contrato; todavía no existe su host.
+/// Plugin identity. The VST3 variant reserves the contract; its host does not exist yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrackDevice {
     Hay { catalog_id: String },
@@ -142,9 +142,9 @@ impl Track {
             self.sends.push(TrackSend { target, amount });
         }
     }
-    /// Evita colisiones al volver a insertar pistas después de abrir un proyecto.
+    /// Prevents collisions when re-inserting tracks after opening a project.
     pub fn reserve_restored_id(id: TrackId) -> Result<(), String> {
-        let next = id.0.checked_add(1).ok_or("Se agotaron los IDs de pista")?;
+        let next = id.0.checked_add(1).ok_or("Track IDs exhausted")?;
         NEXT_TRACK_ID.fetch_max(next, Ordering::Relaxed);
         Ok(())
     }
@@ -189,8 +189,8 @@ const fn track(id: u32, name: &'static str, kind: TrackKind) -> Track {
     }
 }
 
-/// Asigna un instrumento a una pista y lo retira de cualquier otra.
-/// Devuelve la pista anterior cuando el instrumento se movió de sitio.
+/// Assigns an instrument to a track and removes it from any other track.
+/// Returns the previous track index when the instrument moved from elsewhere.
 pub fn assign_instrument(
     tracks: &mut [Track],
     index: usize,
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(DEMO_TRACKS.len(), TRACK_COUNT);
         let mut ids = HashSet::new();
         for track in DEMO_TRACKS {
-            assert!(ids.insert(track.id), "ID duplicado: {:?}", track.id);
+            assert!(ids.insert(track.id), "Duplicate ID: {:?}", track.id);
             assert!(track.instrument.is_none());
         }
     }

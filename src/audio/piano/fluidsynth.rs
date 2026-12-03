@@ -1,6 +1,6 @@
-//! Adaptador FFI aislado para `libfluidsynth` (carga dinámica multiplataforma).
-//! Si está disponible en el sistema, se usa como motor SoundFont C;
-//! si no está instalado, `audio/piano` cae automáticamente a `rustysynth` sin romper la compilación.
+//! Isolated FFI adapter for `libfluidsynth` (cross-platform dynamic loading).
+//! When available on the system, it is used as the C SoundFont engine;
+//! if not installed, `audio/piano` automatically falls back to `rustysynth` without breaking compilation.
 use crate::audio::dynlib::DynLib;
 use std::{
     ffi::{CStr, CString, c_char, c_double, c_float, c_int, c_uint, c_void},
@@ -10,7 +10,7 @@ use std::{
 
 mod voices;
 
-// Este límite también acota las listas de voces usadas para expresión por nota.
+// This limit also bounds the voice lists used for per-note expression.
 const MAX_VOICES: usize = 256;
 type FluidSettings = c_void;
 type FluidSynth = c_void;
@@ -105,9 +105,9 @@ fn api() -> Option<&'static FluidApi> {
             write_float: sym(&lib, c"fluid_synth_write_float")?,
             _lib: lib,
         };
-        // libfluidsynth inicializa tablas y moduladores globales por defecto en el primer
-        // new_fluid_synth() sin mutex interno. Precalentar una instancia vacía bajo OnceLock
-        // evita carreras cuando varios hilos crean instancias concurrentemente.
+        // libfluidsynth initializes default global tables and modulators on the first
+        // new_fluid_synth() without an internal mutex. Pre-warming an empty instance under OnceLock
+        // avoids data races when multiple threads create instances concurrently.
         let warmup_settings = (api.new_settings)();
         if !warmup_settings.is_null() {
             let warmup_synth = (api.new_synth)(warmup_settings);
@@ -143,13 +143,13 @@ impl FluidEngine {
         polyphony: usize,
         effects: bool,
     ) -> Result<Self, String> {
-        let api = api().ok_or("libfluidsynth.so.3 no está disponible")?;
+        let api = api().ok_or("libfluidsynth.so.3 is not available")?;
         let c_path = CString::new(sf2_path.to_string_lossy().as_bytes())
-            .map_err(|_| "Ruta SoundFont inválida para CString")?;
+            .map_err(|_| "Invalid SoundFont path for CString")?;
         unsafe {
             let settings = (api.new_settings)();
             if settings.is_null() {
-                return Err("new_fluid_settings devolvió NULL".into());
+                return Err("new_fluid_settings returned NULL".into());
             }
             if (api.settings_setnum)(
                 settings,
@@ -158,7 +158,7 @@ impl FluidEngine {
             ) < 0
             {
                 (api.delete_settings)(settings);
-                return Err(format!("FluidSynth no admite {sample_rate} Hz"));
+                return Err(format!("FluidSynth does not support {sample_rate} Hz"));
             }
             (api.settings_setint)(
                 settings,
@@ -179,13 +179,13 @@ impl FluidEngine {
             let synth = (api.new_synth)(settings);
             if synth.is_null() {
                 (api.delete_settings)(settings);
-                return Err("new_fluid_synth devolvió NULL".into());
+                return Err("new_fluid_synth returned NULL".into());
             }
             let sf_id = (api.sfload)(synth, c_path.as_ptr(), 0);
             if sf_id < 0 {
                 (api.delete_synth)(synth);
                 (api.delete_settings)(settings);
-                return Err(format!("FluidSynth no pudo cargar {}", sf2_path.display()));
+                return Err(format!("FluidSynth failed to load {}", sf2_path.display()));
             }
             (api.bank_select)(synth, 0, 0);
             (api.program_change)(synth, 0, 0);
@@ -286,12 +286,12 @@ impl FluidEngine {
                 1 => {
                     let raw = ((i32::from(coarse) << 7) | i32::from(fine)) - 8192;
                     let cents = (raw as f32 / 81.92).clamp(-100.0, 100.0);
-                    // GEN_FINETUNE = 51 en SoundFont 2.01
+                    // GEN_FINETUNE = 51 in SoundFont 2.01
                     (self.api.set_gen)(self.synth, channel, 51, cents);
                 }
                 2 => {
                     let semitones = (f32::from(coarse) - 64.0).clamp(-12.0, 12.0);
-                    // GEN_COARSETUNE = 52 en SoundFont 2.01
+                    // GEN_COARSETUNE = 52 in SoundFont 2.01
                     (self.api.set_gen)(self.synth, channel, 52, semitones);
                 }
                 _ => {}
@@ -346,12 +346,12 @@ mod tests {
             return;
         };
         let mut engine =
-            FluidEngine::new(&first.path, 48_000, 64, true).expect("FluidEngine debe iniciar");
+            FluidEngine::new(&first.path, 48_000, 64, true).expect("FluidEngine should initialize");
         engine.note_on(0, 60, 100);
         let mut left = [0.0_f32; 256];
         let mut right = [0.0_f32; 256];
         engine.render(&mut left, &mut right);
         let energy: f32 = left.iter().chain(right.iter()).map(|s| s.abs()).sum();
-        assert!(energy > 0.0, "FluidSynth debe sintetizar audio audible");
+        assert!(energy > 0.0, "FluidSynth should synthesize audible audio");
     }
 }

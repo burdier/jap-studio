@@ -1,4 +1,4 @@
-//! Snapshot de solo lectura lógica: cambiar esta tabla Lua no altera el proyecto.
+//! Logically read-only snapshot: mutating this Lua table does not alter the project.
 use crate::musical::{
     fx::{FxKind, FxNode},
     track::{HiloMode, TrackKind, TrackSnapshot},

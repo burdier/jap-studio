@@ -1,4 +1,4 @@
-//! ABI Xlib Linux. Conexión exclusiva del hilo del editor; biblioteca ya presente con GPUI.
+//! Linux Xlib ABI. Dedicated connection for the editor thread; library is already present via GPUI.
 use libc::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::{
     ffi::{CStr, CString},
@@ -7,7 +7,7 @@ use std::{
 };
 pub(super) type Display = c_void;
 
-// Fondo opaco para las visuales ARGB. Las de 24 bits usan solo el RGB.
+// Opaque background for ARGB visuals. 24-bit visuals use only the RGB channels.
 const EDITOR_BACKGROUND_PIXEL: c_ulong = 0xff20_2224;
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -99,7 +99,7 @@ impl X11 {
         unsafe {
             let library = libc::dlopen(c"libX11.so.6".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
             if library.is_null() {
-                return Err("No se encontró libX11 para el editor VST3".into());
+                return Err("libX11 was not found for the VST3 editor".into());
             }
             let result = Self::from_library(library, title, width, height);
             if result.is_err() {
@@ -145,7 +145,7 @@ impl X11 {
             ) -> c_int = symbol(library, c"XSetWMProtocols")?;
             let detectable: unsafe extern "C" fn(*mut Display, c_int, *mut c_int) -> c_int =
                 symbol(library, c"XkbSetDetectableAutoRepeat")?;
-            // Resolver todo antes de abrir recursos X11 para que los errores no filtren handles.
+            // Resolve all symbols before opening X11 resources so errors do not leak handles.
             let mut api = Self {
                 library,
                 display: ptr::null_mut(),
@@ -169,7 +169,7 @@ impl X11 {
             api.display = open(ptr::null());
             if api.display.is_null() {
                 std::mem::forget(api);
-                return Err("El editor VST3 requiere DISPLAY (X11/XWayland)".into());
+                return Err("The VST3 editor requires DISPLAY (X11/XWayland)".into());
             }
             detectable(api.display, 1, ptr::null_mut());
             api.window = create(
@@ -184,8 +184,8 @@ impl X11 {
                 EDITOR_BACKGROUND_PIXEL,
             );
             select(api.display, api.window, (1 << 17) | (1 << 21) | 1 | 2);
-            // Un grab pasivo sobre el host recibe Espacio aunque el foco esté
-            // dentro del editor hijo que el plugin crea para IPlugView.
+            // A passive grab on the host window receives Space even when focus is
+            // inside the child editor window the plugin creates for IPlugView.
             let space = (api.keysym_to_keycode)(api.display, 0x20);
             if space != 0 {
                 (api.grab_key)(api.display, i32::from(space), 1 << 15, api.window, 0, 1, 1);
@@ -211,7 +211,7 @@ impl X11 {
                 if code == 0 {
                     continue;
                 }
-                // Captura teclas musicales sin Ctrl/Alt/Shift; acepta Caps y Num Lock.
+                // Capture musical keys without Ctrl/Alt/Shift; allow Caps Lock and Num Lock.
                 for modifiers in [0, 2, 16, 18] {
                     if enabled {
                         (self.grab_key)(
@@ -255,8 +255,8 @@ impl X11 {
         }
     }
     pub fn focus(&self) {
-        // Esperar MapNotify: el gestor de ventanas puede diferir XMapRaised y
-        // XSetInputFocus sobre una ventana aún no visible provoca BadMatch.
+        // Wait for MapNotify: the window manager may defer XMapRaised, and
+        // calling XSetInputFocus on a not-yet-visible window triggers BadMatch.
         unsafe {
             (self.focus)(self.display, self.window, 2, 0);
             (self.flush)(self.display);
@@ -282,7 +282,7 @@ impl Drop for X11 {
 unsafe fn symbol<T: Copy>(library: *mut c_void, name: &CStr) -> Result<T, String> {
     let pointer = unsafe { libc::dlsym(library, name.as_ptr()) };
     if pointer.is_null() {
-        return Err(format!("X11: falta {}", name.to_string_lossy()));
+        return Err(format!("X11: missing {}", name.to_string_lossy()));
     }
     Ok(unsafe { std::mem::transmute_copy(&pointer) })
 }

@@ -1,5 +1,5 @@
-//! Núcleo musical headless. No depende de GPUI, CPAL ni de un instrumento.
-//! Modelo editable → plan preparado → eventos por ventana de frames.
+//! Headless musical core. Does not depend on GPUI, CPAL, or any instrument.
+//! Editable model → prepared plan → events per frame window.
 pub mod arp;
 pub mod arrangement_midi;
 pub mod automation;

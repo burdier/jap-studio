@@ -1,4 +1,4 @@
-//! Traducción MIDI y render por segmentos del scheduler existente.
+//! MIDI translation and rendering over segments of the existing scheduler.
 use super::{TransportContext, VstEngine, events};
 use std::ptr;
 use vst3::Steinberg::{Vst::*, kResultOk};
@@ -6,7 +6,7 @@ impl VstEngine {
     pub(crate) fn fix_export_latency(&mut self) {
         self.export_latency = Some(self.editor.latency_samples());
     }
-    /// El host acota colas infinitas y garantiza tiempo para releases de instrumentos.
+    /// The host bounds infinite tails and guarantees room for instrument releases.
     pub fn tail_frames(&self, rate: u32) -> u64 {
         self.effect_tail_frames(rate).max(u64::from(rate) * 2)
     }
@@ -183,7 +183,7 @@ impl VstEngine {
         self.changes.clear();
         self.frame = frame.saturating_add(len as i64);
     }
-    #[allow(dead_code)] // El diagnóstico vst3_probe usa la ruta local sin transporte.
+    #[allow(dead_code)] // The vst3_probe diagnostic uses the local transportless path.
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         self.render_timed(left, right, None);
     }

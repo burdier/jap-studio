@@ -1,10 +1,10 @@
-//! Compila una tabla Lua de pasos a una regla musical sin VM en audio.
+//! Compiles a Lua step table into a musical rule with no VM on the audio thread.
 use crate::musical::weave::{MAX_STEPS, WeaveRule};
 use mlua::{Value, chunk::ChunkMode};
 
 pub fn compile(source: &str) -> Result<WeaveRule, String> {
     if source.is_empty() || source.len() > 16 * 1024 {
-        return Err("Tejer: fuente Lua vacía o mayor de 16 KiB".into());
+        return Err("Weave: empty Lua source or larger than 16 KiB".into());
     }
     let lua = super::sandbox::new().map_err(|error| error.to_string())?;
     let descriptor: mlua::Table = lua
@@ -16,30 +16,30 @@ pub fn compile(source: &str) -> Result<WeaveRule, String> {
         let (key, _) = pair.map_err(|error| error.to_string())?;
         if !matches!(key, Value::String(ref text) if text.to_str().ok().as_deref() == Some("steps"))
         {
-            return Err("Tejer: solo se admite el campo steps".into());
+            return Err("Weave: only the steps field is allowed".into());
         }
     }
     let steps: mlua::Table = descriptor
         .raw_get("steps")
-        .map_err(|_| "Tejer: falta steps")?;
+        .map_err(|_| "Weave: missing steps")?;
     let len = steps.raw_len();
     if len == 0 || len > MAX_STEPS {
-        return Err("Tejer: se requieren 1–64 pasos".into());
+        return Err("Weave: requires 1–64 steps".into());
     }
     let mut indices = Vec::with_capacity(len);
     for index in 1..=len {
         let value: Value = steps.raw_get(index).map_err(|error| error.to_string())?;
         let Value::Integer(branch) = value else {
-            return Err("Tejer: los pasos deben ser enteros".into());
+            return Err("Weave: steps must be integers".into());
         };
         let zero_based = branch
             .checked_sub(1)
             .and_then(|value| u8::try_from(value).ok())
-            .ok_or("Tejer: rama fuera de 1–16")?;
+            .ok_or("Weave: branch out of 1–16 range")?;
         indices.push(zero_based);
     }
     if steps.pairs::<Value, Value>().count() != len {
-        return Err("Tejer: steps debe ser una lista densa".into());
+        return Err("Weave: steps must be a dense list".into());
     }
     WeaveRule::new(indices)
 }

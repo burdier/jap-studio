@@ -1,5 +1,5 @@
-//! Curvas de automatización por pista en el Arrangement (headless: sin GPUI ni CPAL).
-//! Los puntos se almacenan ordenados por tiempo musical (`beat`) con valores normalizados `0.0..=1.0`.
+//! Per-track automation curves in the Arrangement (headless: no GPUI or CPAL).
+//! Points are stored sorted by musical time (`beat`) with normalized `0.0..=1.0` values.
 use super::{
     fx::FxId,
     track::{TrackId, UNITY_LEVEL},
@@ -15,14 +15,14 @@ pub enum AutomationParam {
     #[default]
     Volume,
     Pan,
-    /// Envío post-fader hacia un bus Return (`TrackId` destino).
+    /// Post-fader send to a Return bus (target `TrackId`).
     Send(TrackId),
-    /// Parámetro normalizado `0.0..=1.0` de un efecto en el rack (Hay/Lua o VST3 FX).
+    /// Normalized `0.0..=1.0` parameter of a rack effect (Hay/Lua or VST3 FX).
     FxParam {
         fx: FxId,
         param: u32,
     },
-    /// Parámetro normalizado `0.0..=1.0` del instrumento VST3 de esta pista.
+    /// Normalized `0.0..=1.0` parameter of this track's VST3 instrument.
     InstrumentParam(u32),
 }
 
@@ -31,11 +31,11 @@ impl AutomationParam {
 
     pub fn label(self) -> String {
         match self {
-            Self::Volume => "Volumen".into(),
+            Self::Volume => "Volume".into(),
             Self::Pan => "Pan".into(),
-            Self::Send(target) => format!("Envío → R{}", target.0),
+            Self::Send(target) => format!("Send → R{}", target.0),
             Self::FxParam { fx, param } => format!("FX #{} · P{param}", fx.0),
-            Self::InstrumentParam(param) => format!("Instrumento · P{param}"),
+            Self::InstrumentParam(param) => format!("Instrument · P{param}"),
         }
     }
 
@@ -97,7 +97,7 @@ impl AutomationParam {
         }
     }
 
-    /// Convierte un valor normalizado `0.0..=1.0` a ganancia lineal (misma escala que `track_levels`).
+    /// Converts a normalized `0.0..=1.0` value to linear gain (same scale as `track_levels`).
     pub fn volume_to_gain(value: f32) -> f32 {
         let clamped = if value.is_finite() {
             value.clamp(0.0, 1.0)
@@ -107,7 +107,7 @@ impl AutomationParam {
         (clamped * 100.0 / UNITY_LEVEL as f32).clamp(0.0, 2.0)
     }
 
-    /// Convierte un valor normalizado `0.0..=1.0` a posición estéreo `-1.0..=1.0`.
+    /// Converts a normalized `0.0..=1.0` value to stereo position `-1.0..=1.0`.
     pub fn pan_to_position(value: f32) -> f32 {
         let clamped = if value.is_finite() {
             value.clamp(0.0, 1.0)
@@ -145,10 +145,10 @@ impl AutomationParam {
     }
 }
 
-/// Aplica tensión exponencial/logarítmica a `t ∈ [0, 1]`:
-/// - `curve == 0.0`: lineal exacto (`t`)
-/// - `curve > 0.0`: arranque rápido y meseta (`t^(2^(-3*curve))`)
-/// - `curve < 0.0`: arranque suave y aceleración final (`t^(2^(-3*curve))`)
+/// Applies exponential/logarithmic tension to `t ∈ [0, 1]`:
+/// - `curve == 0.0`: exact linear (`t`)
+/// - `curve > 0.0`: fast rise and plateau (`t^(2^(-3*curve))`)
+/// - `curve < 0.0`: slow start and late acceleration (`t^(2^(-3*curve))`)
 #[inline]
 pub fn shape_curve(t: f32, curve: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -164,7 +164,7 @@ pub fn shape_curve(t: f32, curve: f32) -> f32 {
 pub struct AutomationPoint {
     pub beat: f64,
     pub value: f32,
-    /// Tensión de curvatura del segmento que sale de este punto hacia el siguiente (`-1.0..=1.0`).
+    /// Curvature tension of the segment leaving this point toward the next (`-1.0..=1.0`).
     pub curve: f32,
 }
 
@@ -214,7 +214,7 @@ impl AutomationLane {
 
     pub fn restore(mut points: Vec<AutomationPoint>) -> Result<Self, String> {
         if points.len() > MAX_AUTOMATION_POINTS {
-            return Err("Demasiados puntos de automatización en una pista".into());
+            return Err("Too many automation points on a track".into());
         }
         for point in &mut points {
             if !point.beat.is_finite()
@@ -222,7 +222,7 @@ impl AutomationLane {
                 || !point.value.is_finite()
                 || !(0.0..=1.0).contains(&point.value)
             {
-                return Err("Punto de automatización inválido".into());
+                return Err("Invalid automation point".into());
             }
             point.curve = if point.curve.is_finite() {
                 point.curve.clamp(-1.0, 1.0)
@@ -245,8 +245,8 @@ impl AutomationLane {
         Ok(Self { points: deduped })
     }
 
-    /// Evaluación determinista y sin reservas (segura para el callback de audio RT).
-    /// Devuelve `None` si el carril no tiene puntos (se usa el valor estático de la pista).
+    /// Deterministic, allocation-free evaluation (safe for the RT audio callback).
+    /// Returns `None` if the lane has no points (the track's static value is used).
     pub fn evaluate(&self, beat: f64) -> Option<f32> {
         let first = self.points.first()?;
         if !beat.is_finite() || beat <= first.beat {
@@ -268,7 +268,7 @@ impl AutomationLane {
         Some(left.value + (right.value - left.value) * shaped)
     }
 
-    /// Inserta un punto o actualiza uno existente si cae en el mismo instante (`POINT_MERGE_EPS`).
+    /// Inserts a point or updates an existing one if it falls at the same instant (`POINT_MERGE_EPS`).
     pub fn upsert(&mut self, beat: f64, value: f32) -> usize {
         let point = AutomationPoint::new(beat, value);
         if let Some(existing) = self
@@ -288,8 +288,8 @@ impl AutomationLane {
         idx
     }
 
-    /// Graba un punto de automatización en vivo desde un controlador MIDI con reducción inteligente
-    /// de densidad (evita duplicados cercanos o mesetas redundantes manteniendo curvas suaves).
+    /// Records a live automation point from a MIDI controller with smart density
+    /// thinning (avoids near duplicates or redundant plateaus while keeping curves smooth).
     pub fn record_live(&mut self, beat: f64, value: f32) -> bool {
         const LIVE_THIN_BEATS: f64 = 0.04;
         const FLAT_VALUE_EPS: f32 = 0.004;
@@ -304,7 +304,7 @@ impl AutomationLane {
             return (prev_v - point.value).abs() >= 1e-4;
         }
         let idx = self.points.partition_point(|p| p.beat < point.beat);
-        // Si los dos puntos anteriores ya están en el mismo valor plano, deslizar el último punto.
+        // If the previous two points are already at the same flat value, slide the last point.
         if idx >= 2 {
             let p1 = self.points[idx - 1];
             let p2 = self.points[idx - 2];
@@ -323,7 +323,7 @@ impl AutomationLane {
         true
     }
 
-    /// Ajusta la tensión de curvatura (`-1.0..=1.0`) del segmento que parte del punto `index`.
+    /// Adjusts the curvature tension (`-1.0..=1.0`) of the segment starting at point `index`.
     pub fn set_segment_curve(&mut self, index: usize, curve: f32) -> bool {
         let Some(point) = self.points.get_mut(index) else {
             return false;
@@ -336,7 +336,7 @@ impl AutomationLane {
         true
     }
 
-    /// Mueve un punto preservando el orden cronológico y su curvatura, devolviendo su nuevo índice.
+    /// Moves a point while preserving chronological order and its curvature, returning its new index.
     pub fn move_point(&mut self, index: usize, beat: f64, value: f32) -> Option<usize> {
         if index >= self.points.len() {
             return None;
@@ -358,7 +358,7 @@ impl AutomationLane {
         }
     }
 
-    /// Desplaza puntos a partir de `from_beat` (útil al insertar/duplicar/eliminar tiempo).
+    /// Shifts points starting at `from_beat` (useful when inserting/duplicating/deleting time).
     pub fn shift_from(&mut self, from_beat: f64, delta_beats: f64) {
         for point in &mut self.points {
             if point.beat >= from_beat {
@@ -373,9 +373,9 @@ impl AutomationLane {
 pub struct TrackAutomation {
     pub volume: AutomationLane,
     pub pan: AutomationLane,
-    /// Carriles adicionales de automatización (envíos Return, parámetros FX y VST3).
+    /// Additional automation lanes (Return sends, FX parameters, and VST3 parameters).
     pub extra: BTreeMap<AutomationParam, AutomationLane>,
-    /// Rutas LFO compiladas para esta pista (evaluadas de forma determinista y sin reservas en RT).
+    /// Compiled LFO routes for this track (evaluated deterministically with zero RT allocations).
     pub modulation: super::modulation::TrackModulation,
 }
 
@@ -487,7 +487,7 @@ impl TrackAutomation {
         }
     }
 
-    /// Evalúa el nivel del envío post-fader hacia `target` (`0.0..=1.0`), sin asignaciones RT.
+    /// Evaluates the post-fader send level to `target` (`0.0..=1.0`), without RT allocations.
     pub fn evaluate_send(&self, target: TrackId, beat: f64, fallback_gain: f32) -> f32 {
         self.evaluate_send_modulated(target, beat, 120.0, fallback_gain)
     }
@@ -513,14 +513,14 @@ impl TrackAutomation {
         }
     }
 
-    /// Evalúa un parámetro de efecto concreto (`0.0..=1.0`) si tiene curva activa.
+    /// Evaluates a specific effect parameter (`0.0..=1.0`) if it has an active curve.
     pub fn evaluate_fx_param(&self, fx: FxId, param: u32, beat: f64) -> Option<f32> {
         self.extra
             .get(&AutomationParam::FxParam { fx, param })
             .and_then(|lane| lane.evaluate(beat))
     }
 
-    /// Evalúa un parámetro FX considerando tanto automatización como rutas LFO sobre `base_norm`.
+    /// Evaluates an FX parameter considering both automation and LFO routes over `base_norm`.
     pub fn evaluate_fx_param_modulated(
         &self,
         fx: FxId,
@@ -543,7 +543,7 @@ impl TrackAutomation {
         }
     }
 
-    /// Recolecta en un buffer de stack todos los parámetros automatizados o modulados de un FX VST3.
+    /// Collects all automated or modulated parameters of a VST3 FX into a stack buffer.
     pub fn collect_fx_params(&self, fx: FxId, beat: f64, out: &mut [(u32, f64)]) -> usize {
         self.collect_fx_params_modulated(fx, beat, 120.0, out)
     }
@@ -597,7 +597,7 @@ impl TrackAutomation {
         count
     }
 
-    /// Recolecta en un buffer de stack todos los parámetros automatizados o modulados del instrumento VST3.
+    /// Collects all automated or modulated parameters of the VST3 instrument into a stack buffer.
     pub fn collect_instrument_params(&self, beat: f64, out: &mut [(u32, f64)]) -> usize {
         self.collect_instrument_params_modulated(beat, 120.0, out)
     }
@@ -766,7 +766,7 @@ mod tests {
         let mut auto = TrackAutomation::default();
         let i0 = auto.volume.upsert(4.0, 0.75);
         let _i1 = auto.volume.upsert(1.0, 0.0);
-        // Al insertar en beat 1.0, el punto en 4.0 ahora está en índice 1.
+        // After inserting at beat 1.0, the point at 4.0 is now at index 1.
         assert_eq!(i0, 0);
         assert_eq!(auto.volume.points()[0].beat, 1.0);
         assert_eq!(auto.volume.points()[1].beat, 4.0);
@@ -775,7 +775,7 @@ mod tests {
         assert_eq!(moved, 0);
         assert_eq!(auto.volume.points()[0].beat, 0.5);
 
-        // Con audible = true evalúa la curva; con audible = false (mute) devuelve 0.0.
+        // With audible = true evaluates the curve; with audible = false (mute) returns 0.0.
         assert!(auto.evaluate_gain(0.5, 0.5, true) > 1.3);
         assert_eq!(auto.evaluate_gain(0.5, 0.5, false), 0.0);
 
@@ -831,12 +831,12 @@ mod tests {
     fn record_live_thins_dense_and_flat_controller_points() {
         let mut lane = AutomationLane::default();
         assert!(lane.record_live(1.00, 0.25));
-        // Punto dentro de la ventana de 0.04 beats actualiza en sitio en vez de duplicar.
+        // A point within the 0.04-beat window updates in place instead of duplicating.
         assert!(lane.record_live(1.01, 0.30));
         assert_eq!(lane.len(), 1);
         assert!((lane.points()[0].value - 0.30).abs() < 1e-6);
 
-        // Valores planos repetidos deslizan el último punto sin acumular puntos redundantes.
+        // Repeated flat values slide the last point without accumulating redundant points.
         assert!(lane.record_live(1.20, 0.80));
         assert!(lane.record_live(1.40, 0.80));
         assert!(lane.record_live(1.60, 0.80));

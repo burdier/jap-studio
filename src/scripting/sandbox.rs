@@ -1,4 +1,4 @@
-//! VM acotada compartida por scripts MIDI y lectura de paquetes, siempre fuera de RT.
+//! Bounded VM shared by MIDI scripts and package parsing, always outside RT.
 use mlua::{HookTriggers, Lua, LuaOptions, StdLib, VmState};
 use std::time::{Duration, Instant};
 
@@ -9,8 +9,8 @@ pub(super) fn new() -> mlua::Result<Lua> {
         StdLib::MATH | StdLib::STRING | StdLib::TABLE,
         LuaOptions::default(),
     )?;
-    // La biblioteca base se abre también con new_with. Retirar E/S, carga
-    // dinámica y capturas de error que podrían anular el límite del hook.
+    // The base library is also opened by new_with. Remove I/O, dynamic
+    // loading, and error handlers that could bypass the hook limit.
     for name in [
         "dofile", "loadfile", "load", "require", "pcall", "xpcall", "print", "warn",
     ] {
@@ -22,7 +22,7 @@ pub(super) fn new() -> mlua::Result<Lua> {
         HookTriggers::new().every_nth_instruction(1_000),
         move |_, _| {
             if Instant::now() >= deadline {
-                Err(mlua::Error::runtime("El script Lua excedió 250 ms"))
+                Err(mlua::Error::runtime("Lua script exceeded 250 ms"))
             } else {
                 Ok(VmState::Continue)
             }

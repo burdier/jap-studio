@@ -1,11 +1,11 @@
 use super::{ActionParameter, ActionSpec, Argument, ParameterKind};
 pub(super) static LOAD: ActionSpec = ActionSpec {
     command: "instrument.vst3.load",
-    description: "Carga una instancia VST3 en la pista seleccionada.",
+    description: "Load a VST3 instance on the selected track.",
     parameters: &[ActionParameter {
         key: "bundle",
-        label: "Bundle VST3",
-        hint: "Ruta Linux .vst3; para Windows selecciona el wrapper de yabridge",
+        label: "VST3 Bundle",
+        hint: "Linux .vst3 path; for Windows plugins, select the yabridge wrapper",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -15,11 +15,11 @@ pub(super) static LOAD: ActionSpec = ActionSpec {
 
 pub(super) static EFFECT: ActionSpec = ActionSpec {
     command: "fx.vst3.load",
-    description: "Inserta un efecto VST3 en la cadena de la pista seleccionada.",
+    description: "Insert a VST3 effect into the selected track's chain.",
     parameters: &[ActionParameter {
         key: "bundle",
-        label: "Bundle VST3",
-        hint: "Ruta .vst3 Linux o wrapper de yabridge",
+        label: "VST3 Bundle",
+        hint: "Linux .vst3 path or yabridge wrapper",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,

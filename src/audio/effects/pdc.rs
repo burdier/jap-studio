@@ -1,4 +1,4 @@
-//! Compensación entera en muestras. Cada ruta tiene su propia memoria de audio.
+//! Integer sample-accurate delay compensation. Each route owns its own audio memory.
 use super::Plan;
 use elevate::musical::fx::FxId;
 use std::{
@@ -44,7 +44,7 @@ pub(crate) struct DelayLine {
     busy: AtomicBool,
     ring: UnsafeCell<Ring>,
 }
-// El publicador solo lee length. Únicamente el callback que adquiere busy toca ring.
+// The publisher only reads length. Only the callback that acquires busy touches ring.
 unsafe impl Sync for DelayLine {}
 
 impl DelayLine {

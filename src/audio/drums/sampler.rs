@@ -1,4 +1,4 @@
-//! Sampler PCM nativo de batería: lectura en memoria sin glitches de bloque ni reservas en RT.
+//! Native PCM drum sampler: in-memory playback with no block-boundary glitches or RT allocations.
 use crate::audio::sampler::SampleAsset;
 use elevate::{
     StereoFrame,
@@ -35,7 +35,7 @@ enum EnvStage {
     ChokeFade,
 }
 
-/// Filtro SVF estéreo TPT (Cytomic) en línea: cero asignaciones y estable hasta Nyquist.
+/// Inline stereo TPT SVF filter (Cytomic): zero allocations and stable up to Nyquist.
 #[derive(Clone, Copy, Default)]
 struct SvfStereo {
     ic1eq: [f32; 2],
@@ -157,7 +157,7 @@ impl DrumSampler {
         rate: u32,
     ) -> Result<Self, String> {
         if layers.is_empty() {
-            return Err("Un instrumento necesita una muestra".into());
+            return Err("An instrument requires a sample".into());
         }
         let prepared = layers
             .into_iter()
@@ -249,7 +249,7 @@ impl DrumSampler {
         }
 
         let max_voices = (self.params.get(VOICES).round() as usize).clamp(1, MAX_VOICES);
-        // Al hacer choke permitimos una voz adicional temporal para el fade-out de 2.5 ms sin robarla.
+        // When choking, allow a temporary extra voice for the 2.5 ms fade-out without stealing it.
         let slot_limit = if self.params.choke {
             MAX_VOICES
         } else {
@@ -307,7 +307,7 @@ impl DrumSampler {
 
         let vel_norm = f32::from(velocity) / 127.0;
         let vel_track = (self.params.get(VEL_VOLUME) / 100.0).clamp(0.0, 1.0);
-        // Curva cuadrática suave estándar de sampler (como SFZ amp_veltrack): mantiene golpe sólido.
+        // Standard smooth quadratic sampler velocity curve (like SFZ amp_veltrack): preserves punchy hits.
         let vel_gain = (1.0 - vel_track) + vel_track * (vel_norm * vel_norm);
 
         let pitch_env_st = self.params.get(PITCH_ENV);
@@ -511,7 +511,7 @@ fn advance_envelope(voice: &mut Voice, hold_frames: u32, decay_frames: u32, sust
                 }
             } else {
                 let t = voice.stage_frames as f32 / total as f32;
-                // Curva exponencial suave para decaimiento percusivo natural.
+                // Smooth exponential curve for natural percussive decay.
                 let curve = (1.0 - t) * (1.0 - t);
                 voice.env = sustain + (1.0 - sustain) * curve;
             }
@@ -659,7 +659,7 @@ mod tests {
                 .unwrap();
         sampler.note_on(36, 127);
 
-        // Renderizar en bloques irregulares (igual que render_segment)
+        // Render in irregular block sizes (just like render_segment)
         let mut rendered = Vec::new();
         for &chunk in &[73usize, 183, 256, 111, 145, 256, 256, 256] {
             let mut buf = vec![[0.0; 2]; chunk];
@@ -703,7 +703,7 @@ mod tests {
         let mut blk = vec![[0.0; 2]; 512];
         sampler.render(&mut blk);
         let rms = (blk.iter().map(|f| f[0] * f[0]).sum::<f32>() / blk.len() as f32).sqrt();
-        // 8 kHz a través de un LP a 500 Hz debe atenuarse drásticamente (> 20 dB respecto a 0.35 RMS)
+        // 8 kHz through a 500 Hz LP must be heavily attenuated (> 20 dB relative to 0.35 RMS)
         assert!(rms < 0.03, "expected strong LP attenuation, got rms={rms}");
     }
 }

@@ -1,5 +1,5 @@
-//! Audición en vivo del kit de batería fuera de Play (pads MPC y roll con el transporte detenido).
-//! Reutiliza `PreparedKit` + `LiveDrums` sin asignaciones ni bloqueos en el callback CPAL.
+//! Live drum kit audition outside playback (MPC pads and piano roll while transport is stopped).
+//! Reuses `PreparedKit` + `LiveDrums` with no allocations or blocking in the CPAL callback.
 use super::{
     controls::DrumBlock,
     kit::PreparedKit,
@@ -79,7 +79,7 @@ impl DrumAudition {
                 preview_rx,
                 note_repeat,
             ),
-            other => Err(format!("Formato de salida no soportado: {other:?}")),
+            other => Err(format!("Unsupported output format: {other:?}")),
         }?;
         Ok(Self {
             _stream: stream,
@@ -147,10 +147,10 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
             |_| {},
             None,
         )
-        .map_err(|e| format!("Stream de audición de batería: {e}"))?;
+        .map_err(|e| format!("Drum audition stream: {e}"))?;
     stream
         .play()
-        .map_err(|e| format!("Inicio de audición de batería: {e}"))?;
+        .map_err(|e| format!("Drum audition startup: {e}"))?;
     Ok(stream)
 }
 
@@ -253,7 +253,7 @@ mod tests {
         );
         assert!(
             out.iter().any(|s| s.abs() > 1e-4),
-            "el pad disparado debe generar audio en el par estéreo 0..1"
+            "triggered pad should generate audio on stereo pair 0..1"
         );
     }
 }

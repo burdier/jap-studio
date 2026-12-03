@@ -1,4 +1,4 @@
-//! Preparación sin E/S: argumentos tipados y formularios ligados a una generación.
+//! I/O-free preparation: typed arguments and forms bound to a registry generation.
 use super::{Package, PackageError, PackagePhase, PackageRegistry};
 use crate::actions::{ActionSpec, OwnedActionSpec, ParameterValue, ParameterValues};
 use std::sync::Arc;
@@ -35,7 +35,7 @@ impl PackageForm {
             return Err(self.package.error(
                 PackagePhase::Stale,
                 "generation",
-                "El registro cambió; vuelve a abrir el formulario",
+                "Registry changed; reopen the form",
             ));
         }
         Ok(())
@@ -79,14 +79,14 @@ impl Package {
         }
     }
 
-    /// Una invocación explícita exige todos los valores, también en consumidores headless.
+    /// An explicit invocation requires all values, including for headless consumers.
     pub fn invoke(self: &Arc<Self>, arguments: &[String]) -> Result<ToolInvocation, PackageError> {
         if arguments.len() != self.descriptor.parameters.len() {
             return Err(self.error(
                 PackagePhase::Arguments,
                 "parameters",
                 format!(
-                    "Se esperaban {} valores; se recibieron {}",
+                    "Expected {} values; received {}",
                     self.descriptor.parameters.len(),
                     arguments.len()
                 ),
@@ -113,7 +113,7 @@ impl Package {
     ) -> Result<ToolInvocation, PackageError> {
         for key in values.keys() {
             if !self.descriptor.parameters.iter().any(|p| &p.key == key) {
-                return Err(self.error(PackagePhase::Arguments, key, "Parámetro desconocido"));
+                return Err(self.error(PackagePhase::Arguments, key, "Unknown parameter"));
             }
         }
         let mut checked = ParameterValues::new();
@@ -122,10 +122,10 @@ impl Package {
                 |message: String| self.error(PackagePhase::Arguments, &parameter.key, message);
             let value = values
                 .get(&parameter.key)
-                .ok_or_else(|| error("Falta el parámetro".into()))?;
+                .ok_or_else(|| error("Missing parameter".into()))?;
             let value = parameter.validate(value).map_err(error)?;
             if matches!(&value, ParameterValue::Text(text) if text.len() > 1024) {
-                return Err(error("El texto supera 1024 bytes UTF-8".into()));
+                return Err(error("Text exceeds 1024 UTF-8 bytes".into()));
             }
             checked.insert(parameter.key.clone(), value);
         }

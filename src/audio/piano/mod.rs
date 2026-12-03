@@ -1,4 +1,4 @@
-//! Adaptador SoundFont (`libfluidsynth` C por `dlopen` con respaldo `RustySynth`) → Volume → CPAL.
+//! SoundFont adapter (C `libfluidsynth` via `dlopen` with `RustySynth` fallback) → Volume → CPAL.
 mod backend;
 mod filter;
 mod fluidsynth;
@@ -51,7 +51,7 @@ enum NoteCommand {
         note: u8,
     },
     AllOff,
-    /// Mensaje MIDI de canal.
+    /// Channel MIDI message.
     Midi {
         command: u8,
         data1: u8,
@@ -69,7 +69,7 @@ enum NoteCommand {
     StopPlan,
 }
 
-/// Ajustes que RustySynth solo lee al crear el sintetizador.
+/// Settings that RustySynth only reads when creating the synthesizer.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PianoSettings {
     pub maximum_polyphony: usize,
@@ -220,7 +220,7 @@ impl PianoPlayer {
                 spectrum_tx,
                 state.clone(),
             ),
-            format => return Err(format!("Formato de salida no compatible: {format:?}")),
+            format => return Err(format!("Unsupported output format: {format:?}")),
         }?;
         stream.play().map_err(|error| error.to_string())?;
         Ok(Self {
@@ -309,7 +309,7 @@ impl PianoPlayer {
     pub fn set_filter(&self, settings: elevate::devices::filter::FilterSettings) {
         self.push(NoteCommand::Filter(settings));
     }
-    /// Compila `pattern` fuera del callback y ordena su reproducción sample-accurate.
+    /// Compiles `pattern` outside the callback and schedules sample-accurate playback.
     pub fn play_pattern(
         &self,
         pattern: &Pattern,

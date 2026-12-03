@@ -1,5 +1,5 @@
-//! Carga dinámica multiplataforma de módulos VST3 (Linux .so / yabridge, Windows .vst3, macOS).
-//! Nunca desde el callback RT.
+//! Cross-platform dynamic loading of VST3 modules (Linux .so / yabridge, Windows .vst3, macOS).
+//! Never called from the RT callback.
 use crate::audio::dynlib::{DynLib, close_raw, symbol_raw};
 use std::{
     collections::HashMap,
@@ -20,7 +20,7 @@ struct Loaded {
     factory: unsafe extern "C" fn() -> *mut IPluginFactory,
     exit: Option<unsafe extern "C" fn() -> bool>,
 }
-// ModuleEntry/Exit pertenecen al bundle. Un bounce puede solaparse con Play y con otros editores.
+// ModuleEntry/Exit belong to the bundle. An export bounce may overlap with playback and other editors.
 fn libraries() -> &'static Mutex<HashMap<PathBuf, Loaded>> {
     static TABLE: OnceLock<Mutex<HashMap<PathBuf, Loaded>>> = OnceLock::new();
     TABLE.get_or_init(Default::default)
@@ -37,15 +37,15 @@ fn resolve_vst3_binary(bundle: &Path) -> Result<PathBuf, String> {
                 std::env::split_paths(&path).any(|dir| dir.join("wine").is_file())
             })
         {
-            return Err("yabridge necesita Wine. En gpui-dev inicia Hay con bash scripts/run.sh para usar el Wine del sistema".into());
+            return Err("yabridge requires Wine. In gpui-dev, launch Hay with bash scripts/run.sh to use the host Wine".into());
         }
         if bundle.is_file() {
             return Err(
-                "Este archivo VST3 es de Windows; selecciona su bundle Linux en ~/.vst3/yabridge"
+                "This VST3 file is for Windows; select its Linux bundle under ~/.vst3/yabridge"
                     .into(),
             );
         }
-        let name = bundle.file_stem().ok_or("Bundle VST3 inválido")?;
+        let name = bundle.file_stem().ok_or("Invalid VST3 bundle")?;
         Ok(bundle
             .join("Contents")
             .join(format!("{}-linux", std::env::consts::ARCH))
@@ -56,7 +56,7 @@ fn resolve_vst3_binary(bundle: &Path) -> Result<PathBuf, String> {
         if bundle.is_file() {
             return Ok(bundle.to_path_buf());
         }
-        let name = bundle.file_stem().ok_or("Bundle VST3 inválido")?;
+        let name = bundle.file_stem().ok_or("Invalid VST3 bundle")?;
         let arch = match std::env::consts::ARCH {
             "x86_64" => "x86_64-win",
             "aarch64" => "arm64-win",
@@ -69,7 +69,7 @@ fn resolve_vst3_binary(bundle: &Path) -> Result<PathBuf, String> {
     }
     #[cfg(target_os = "macos")]
     {
-        let name = bundle.file_stem().ok_or("Bundle VST3 inválido")?;
+        let name = bundle.file_stem().ok_or("Invalid VST3 bundle")?;
         Ok(bundle
             .join("Contents")
             .join("MacOS")
@@ -78,7 +78,7 @@ fn resolve_vst3_binary(bundle: &Path) -> Result<PathBuf, String> {
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = bundle;
-        Err("Carga de módulos VST3 no soportada en esta plataforma".into())
+        Err("Loading VST3 modules is not supported on this platform".into())
     }
 }
 
@@ -91,7 +91,7 @@ impl Module {
         let mut libraries = libraries().lock().map_err(|e| e.to_string())?;
         if let Some(lib) = libraries.get_mut(&key) {
             let factory =
-                unsafe { ComPtr::from_raw((lib.factory)()) }.ok_or("VST3: fábrica vacía")?;
+                unsafe { ComPtr::from_raw((lib.factory)()) }.ok_or("VST3: empty factory")?;
             lib.users += 1;
             return Ok(Self {
                 factory: Some(factory),
@@ -111,7 +111,7 @@ impl Module {
                     symbol_raw(handle, c"ModuleEntry")?;
                 let exit: unsafe extern "C" fn() -> bool = symbol_raw(handle, c"ModuleExit")?;
                 if !entry(handle) {
-                    return Err("VST3: ModuleEntry falló".into());
+                    return Err("VST3: ModuleEntry failed".into());
                 }
                 Some(exit)
             };
@@ -121,7 +121,7 @@ impl Module {
                     symbol_raw::<unsafe extern "C" fn() -> bool>(handle, c"InitDll")
                 {
                     if !init_dll() {
-                        return Err("VST3: InitDll falló".into());
+                        return Err("VST3: InitDll failed".into());
                     }
                 }
                 symbol_raw::<unsafe extern "C" fn() -> bool>(handle, c"ExitDll").ok()
@@ -140,7 +140,7 @@ impl Module {
                 if let Some(exit_fn) = exit {
                     exit_fn();
                 }
-                return Err("VST3: fábrica vacía".into());
+                return Err("VST3: empty factory".into());
             };
             let raw_handle = lib.into_raw();
             libraries.insert(
@@ -166,14 +166,14 @@ impl Module {
             if result != kResultOk {
                 return Err(format!("VST3: createInstance ({result})"));
             }
-            ComPtr::from_raw(raw.cast()).ok_or("VST3: instancia vacía".into())
+            ComPtr::from_raw(raw.cast()).ok_or("VST3: empty instance".into())
         }
     }
     pub fn classes(&self) -> Result<Vec<ClassInfo>, String> {
         let factory = self.factory.as_ref().unwrap();
         let extended = factory
             .cast::<IPluginFactory2>()
-            .ok_or("VST3: fábrica sin metadatos de categoría")?;
+            .ok_or("VST3: factory has no category metadata")?;
         let mut result = Vec::new();
         unsafe {
             for index in 0..factory.countClasses().clamp(0, 4096) {
@@ -197,7 +197,7 @@ impl Module {
         self.classes()?
             .into_iter()
             .find(|c| c.instrument == instrument && id.is_none_or(|id| c.id() == id))
-            .ok_or("VST3: no contiene la clase solicitada o su tipo no coincide".into())
+            .ok_or("VST3: requested class not found or its type does not match".into())
     }
 }
 impl Drop for Module {

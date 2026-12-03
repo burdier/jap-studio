@@ -1,11 +1,11 @@
-//! Lectura de pistas y mezcla de sesión con identidad estable, sin vistas ni DSP.
+//! Reading session tracks and mix with stable identities, without views or DSP.
 use super::{Track, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrackMix {
-    /// Fader de 0 a 100; 75 representa unidad en el adaptador actual.
+    /// Fader from 0 to 100; 75 represents unity in the current adapter.
     pub level: i32,
-    /// Panorama de 0 a 100; 50 es el centro.
+    /// Pan from 0 to 100; 50 is center.
     pub pan: i32,
 }
 
@@ -17,7 +17,7 @@ pub struct TrackSnapshotEntry {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackSnapshot {
-    /// Revisión de la sesión capturada por el controlador.
+    /// Session revision captured by the controller.
     pub revision: u64,
     pub entries: Vec<TrackSnapshotEntry>,
 }
@@ -30,7 +30,7 @@ impl TrackSnapshot {
         revision: u64,
     ) -> Result<Self, String> {
         if tracks.len() != levels.len() || tracks.len() != pans.len() {
-            return Err("Pistas y controles de mezcla desalineados".into());
+            return Err("Tracks and mix controls misaligned".into());
         }
         let mut ids = std::collections::HashSet::new();
         let entries = tracks
@@ -38,10 +38,10 @@ impl TrackSnapshot {
             .zip(levels.iter().zip(pans))
             .map(|(track, (&level, &pan))| {
                 if !ids.insert(track.id) {
-                    return Err("ID de pista duplicado".into());
+                    return Err("Duplicate track ID".into());
                 }
                 if !(0..=100).contains(&level) || !(0..=100).contains(&pan) {
-                    return Err("Nivel o panorama fuera de rango".into());
+                    return Err("Level or pan out of range".into());
                 }
                 Ok(TrackSnapshotEntry {
                     track: track.clone(),

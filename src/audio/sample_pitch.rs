@@ -1,5 +1,5 @@
-//! Transposición offline con bloqueo de fase alrededor de los picos espectrales.
-//! El salto de análisis y el de síntesis son iguales para conservar los frames del clip.
+//! Offline pitch shifting with phase locking around spectral peaks.
+//! Analysis and synthesis hops are equal to preserve clip frame count.
 use elevate::StereoFrame;
 use realfft::{RealFftPlanner, num_complex::Complex32};
 use std::f32::consts::{PI, TAU};
@@ -10,7 +10,7 @@ pub(super) fn transpose(
     cents: i16,
 ) -> Result<Vec<StereoFrame>, String> {
     let ratio = 2f32.powf(f32::from(cents) / 1200.);
-    // ~60–95 ms para resolver graves; el relleno centrado compensa la latencia en los bordes.
+    // ~60–95 ms to resolve lows; centered zero-padding compensates for edge latency.
     let n = ((rate as usize / 14).next_power_of_two()).clamp(512, 8192);
     let hop = n / 8;
     let bins = n / 2 + 1;
@@ -31,7 +31,7 @@ pub(super) fn transpose(
     let mut shifts = vec![0isize; bins];
     let mut peaks = Vec::with_capacity(bins);
     let mut output = vec![[0.; 2]; input.len()];
-    // Hann² suma 3 con un salto de N/8, incluida la extensión por ceros de los extremos.
+    // Hann² sums to 3 with an N/8 hop, including zero-padding at both ends.
     let scale = 1. / (3. * n as f32);
     for end in (hop..input.len() + n).step_by(hop) {
         let start = end as isize - n as isize;
@@ -52,7 +52,7 @@ pub(super) fn transpose(
             let r = spectra[1][k];
             power[k] = l.norm_sqr() + r.norm_sqr();
             let cross = l * previous[0][k].conj() + r * previous[1][k].conj();
-            // Fase esperada reducida antes de restarla para mantener precisión en agudos.
+            // Expected phase wrapped before subtraction to preserve precision in high frequencies.
             let expected = TAU * (k % 8) as f32 / 8.;
             let deviation = if cross.norm_sqr() > 1e-20 {
                 (cross.arg() - expected + PI).rem_euclid(TAU) - PI

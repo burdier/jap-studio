@@ -1,4 +1,4 @@
-//! Enlaces de clips de percusión, proyección por pieza y plan absoluto del Arrangement.
+//! Drum clip links, per-piece projection, and absolute Arrangement plan.
 use super::{DrumKitId, DrumPattern, DrumPatternId, DrumSession};
 use crate::musical::{
     clip::MidiClip,
@@ -23,19 +23,19 @@ impl DrumClipTarget {
                 .iter()
                 .any(|piece| piece.id == self.piece)
         {
-            return Err("Clip de batería sin kit o pieza".into());
+            return Err("Drum clip missing kit or piece".into());
         }
         self.linked
             .then(|| {
                 session
                     .pattern(self.pattern)
-                    .ok_or_else(|| "Clip de batería sin patrón fuente".into())
+                    .ok_or_else(|| "Drum clip missing source pattern".into())
             })
             .transpose()
     }
 }
 
-/// Las notas proyectadas conservan identidad; su duración es la del patrón completo.
+/// Projected notes keep their identity; their duration spans the entire pattern.
 pub fn piece_pattern(pattern: &Pattern, piece: InstrumentId) -> Result<Pattern, String> {
     let notes = pattern
         .notes()
@@ -68,7 +68,7 @@ pub fn arrangement_pattern<'a>(
         }
         let clip_end = origin
             .checked_add(duration)
-            .ok_or("Posición MIDI fuera de rango")?;
+            .ok_or("MIDI position out of range")?;
         end = end.max(clip_end);
         if clip.props.muted || !audible(clip) {
             continue;
@@ -79,13 +79,13 @@ pub fn arrangement_pattern<'a>(
             event.id.0 = events.len() as u64 + 1;
             event.start.0 = origin
                 .checked_add(note.start.0)
-                .ok_or("Nota fuera de rango")?;
+                .ok_or("Note out of range")?;
             event.duration.0 = event.duration.0.min(clip_end - event.start.0);
             if event.duration.0 <= 0 {
                 continue;
             }
             if events.len() >= 32_768 {
-                return Err("Plan de batería excede 65536 eventos".into());
+                return Err("Drum plan exceeds 65536 events".into());
             }
             event.instrument = target.piece;
             event.pitch = (i16::from(event.pitch) + i16::from(clip.props.pitch_semitones))
@@ -104,7 +104,7 @@ pub fn arrangement_pattern<'a>(
 fn ticks(beat: f64) -> Result<i64, String> {
     let value = (beat * PPQ as f64).round();
     if !value.is_finite() || value < 0.0 || value >= i64::MAX as f64 {
-        return Err("Posición MIDI fuera de rango".into());
+        return Err("MIDI position out of range".into());
     }
     Ok(value as i64)
 }

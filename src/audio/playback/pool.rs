@@ -1,6 +1,6 @@
-//! Pool de hilos dedicado para audio RT: pre-creado en `Mix::prepare`, cero allocaciones
-//! ni mutex en el camino caliente, barrera estricta por worker (`wake_epoch`/`done_epoch`)
-//! y apagado limpio en `Drop`.
+//! Dedicated thread pool for RT audio: pre-created in `Mix::prepare`, zero allocations
+//! or mutexes on the hot path, strict per-worker barrier (`wake_epoch`/`done_epoch`),
+//! and clean shutdown in `Drop`.
 use std::{
     hint,
     sync::{
@@ -51,8 +51,8 @@ impl PoolShared {
         if slot_ptr.is_null() {
             return;
         }
-        // SAFETY: `execute` mantiene `JobSlot` vivo hasta que todos los workers despiertos
-        // publican `done_epoch == next_epoch`.
+        // SAFETY: `execute` keeps `JobSlot` alive until all woken workers
+        // publish `done_epoch == next_epoch`.
         let slot = unsafe { &*slot_ptr };
         loop {
             let idx = self.next_task.fetch_add(1, Ordering::Relaxed);
@@ -109,9 +109,9 @@ impl AudioPool {
         })
     }
 
-    /// Ejecuta `f(0..count)` en paralelo entre los workers y el hilo llamador.
-    /// Cero allocaciones, sin mutex; regresa solo cuando todos los workers despiertos
-    /// terminaron y salieron completamente de `run_tasks()`.
+    /// Runs `f(0..count)` in parallel across the workers and the calling thread.
+    /// Zero allocations, lock-free; returns only after every woken worker has
+    /// finished and completely exited `run_tasks()`.
     pub fn execute<F>(&self, count: usize, f: F)
     where
         F: Fn(usize) + Sync,
@@ -123,7 +123,7 @@ impl AudioPool {
             return;
         }
         fn trampoline<F: Fn(usize) + Sync>(data: *const (), idx: usize) {
-            // SAFETY: puntero válido durante toda la llamada a `execute`.
+            // SAFETY: pointer remains valid for the entire duration of `execute`.
             let f = unsafe { &*(data as *const F) };
             f(idx);
         }
@@ -147,10 +147,10 @@ impl AudioPool {
             self.workers[i].thread().unpark();
         }
 
-        // El hilo RT también roba tareas para no quedar ocioso.
+        // The RT thread also steals tasks so it never sits idle.
         self.shared.run_tasks();
 
-        // Barrera estricta: esperar a que cada worker despierto confirme haber salido de `run_tasks`.
+        // Strict barrier: wait for every woken worker to confirm it exited `run_tasks`.
         for i in 0..wake {
             while self.shared.gates[i].done_epoch.load(Ordering::Acquire) != next_epoch {
                 hint::spin_loop();

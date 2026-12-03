@@ -1,4 +1,4 @@
-//! Worker dueño del snapshot, instancias C y archivos. Memoria de salida acotada por bloque.
+//! Worker owning the snapshot, C instances, and files. Output memory is bounded per block.
 use super::{
     ExportJob, LoudnessSummary, Report, Snapshot, Stem, StemBuffers,
     files::{Batch, track_name},
@@ -71,10 +71,10 @@ pub(super) fn run(
 ) -> Result<Report, String> {
     options.validate()?;
     if options.tracks.iter().any(|&i| i >= snapshot.tracks.len()) {
-        return Err("Selección de pista fuera de rango".into());
+        return Err("Track selection out of range".into());
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Exportación cancelada".into());
+        return Err("Export cancelled".into());
     }
     let includes = |id| {
         snapshot
@@ -131,7 +131,7 @@ pub(super) fn run(
         }
     }
     if targets.is_empty() {
-        return Err("No hay material en las pistas elegidas".into());
+        return Err("No audio or MIDI content in the selected tracks".into());
     }
     if options.target == Target::Master {
         targets.clear();
@@ -143,7 +143,7 @@ pub(super) fn run(
         .collect();
     let mut batch = Batch::new();
     let mut outputs = Vec::new();
-    // Validar todos los destinos/codecs antes de renderizar y publicar cualquiera.
+    // Validate all destinations and codecs before rendering or publishing any file.
     for (name, _) in &targets {
         let mut encoders = Vec::new();
         for &format in &options.formats {
@@ -164,7 +164,7 @@ pub(super) fn run(
     let mut loudness = LoudnessSummary::default();
 
     if let Some(target_lufs) = options.normalize_lufs {
-        // Dos pasadas con archivo temporal raw f32: memoria acotada incluso en sesiones largas.
+        // Two-pass export using a temporary raw f32 file: bounded memory even for long sessions.
         let mut stages: Vec<(StageFile, ExportMeter)> = targets
             .iter()
             .map(|_| {
@@ -217,7 +217,7 @@ pub(super) fn run(
             let mut reader = stage.rewind_reader()?;
             loop {
                 if cancel.load(Ordering::Relaxed) {
-                    return Err("Exportación cancelada".into());
+                    return Err("Export cancelled".into());
                 }
                 let read = mastering::read_f32_chunk(&mut reader, &mut byte_buf, &mut chunk)?;
                 if read == 0 {
@@ -252,7 +252,7 @@ pub(super) fn run(
             }
         }
     } else {
-        // Una sola pasada en streaming: medición EBU R128 en vivo y limitador True Peak opcional.
+        // Single streaming pass: live EBU R128 metering and optional True Peak limiter.
         let mut pipelines: Vec<(ExportMeter, Option<TruePeakLimiter>)> = targets
             .iter()
             .map(|_| {
@@ -318,7 +318,7 @@ pub(super) fn run(
         }
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Exportación cancelada".into());
+        return Err("Export cancelled".into());
     }
     let paths = batch.commit()?;
     Ok(Report {

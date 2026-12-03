@@ -1,4 +1,4 @@
-//! Prueba de salida/entrada: stream independiente y temporal, sin archivos ni monitorización.
+//! Input/output probe: standalone temporary stream, no files or monitoring.
 use super::{
     device::AudioConfig,
     output::{StreamSetup, choose_input_config, choose_output_config},
@@ -39,7 +39,7 @@ impl DeviceProbe {
             SampleFormat::I16 => build::<i16>(&device, setup, input, state.clone()),
             SampleFormat::I32 => build::<i32>(&device, setup, input, state.clone()),
             SampleFormat::U16 => build::<u16>(&device, setup, input, state.clone()),
-            _ => Err("Formato no compatible para prueba".into()),
+            _ => Err("Unsupported format for device probe".into()),
         }?;
         stream.play().map_err(|e| e.to_string())?;
         Ok(Self {

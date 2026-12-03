@@ -32,7 +32,7 @@ impl LibraryTree {
         if !self.expanded.remove(path) {
             self.expanded.insert(path.to_owned());
         }
-        // Un segundo intento vuelve a leer una carpeta que antes no estaba disponible.
+        // A second attempt retries reading a folder that was previously unavailable.
         if matches!(self.directories.get(path), Some(Directory::Failed(_))) {
             self.directories.remove(path);
         }
@@ -45,7 +45,7 @@ impl LibraryTree {
         self.rebuild();
     }
 
-    /// Reserva las lecturas visibles que faltan. El adaptador decide cómo ejecutarlas.
+    /// Reserves missing visible directory reads. The adapter decides how to execute them.
     pub fn pending(&mut self) -> Vec<PathBuf> {
         let paths: std::collections::HashSet<_> = self
             .rows
@@ -78,7 +78,7 @@ impl LibraryTree {
 
     fn rebuild(&mut self) {
         let mut rows = Vec::new();
-        // Pila explícita: el tamaño de una biblioteca no consume la pila del hilo UI.
+        // Explicit stack: library depth does not consume the UI thread's call stack.
         let mut pending: Vec<_> = self
             .roots
             .iter()
@@ -90,11 +90,11 @@ impl LibraryTree {
                 entry.kind == EntryKind::Directory && self.expanded.contains(&entry.path);
             let status = if expanded {
                 match self.directories.get(&entry.path) {
-                    Some(Directory::Loading) => Some("Leyendo…".into()),
-                    Some(Directory::Failed(error)) => Some(format!("No disponible: {error}")),
+                    Some(Directory::Loading) => Some("Loading…".into()),
+                    Some(Directory::Failed(error)) => Some(format!("Unavailable: {error}")),
                     Some(Directory::Ready(entries)) => {
                         pending.extend(entries.iter().rev().cloned().map(|e| (e, depth + 1)));
-                        entries.is_empty().then(|| "Vacía".into())
+                        entries.is_empty().then(|| "Empty".into())
                     }
                     None => None,
                 }

@@ -1,4 +1,4 @@
-//! Contratos headless de argumentos. La UI recoge valores; el comando recibe los mismos datos.
+//! Headless argument contracts. The UI collects values; the command receives the same data.
 use std::collections::BTreeMap;
 mod audio;
 mod command;
@@ -16,7 +16,7 @@ pub enum ParameterKind<S = &'static str> {
         min: f64,
         min_exclusive: bool,
         max: f64,
-        /// Incremento de edición, no cuantiza el valor escrito.
+        /// Editing increment; does not quantize the entered value.
         step: f64,
         whole: bool,
     },
@@ -37,7 +37,7 @@ pub struct ActionParameter<S = &'static str> {
     pub hint: S,
     pub kind: ParameterKind<S>,
     pub default: S,
-    /// None exige un valor; Some traduce un campo vacío al valor del comando.
+    /// None requires a value; Some maps an empty field to the command value.
     pub empty_value: Option<S>,
     pub argument: Argument,
 }
@@ -62,14 +62,14 @@ pub struct ActionSpec<S = &'static str, P = &'static [ActionParameter]> {
 pub type OwnedActionSpec = ActionSpec<String, Vec<ActionParameter<String>>>;
 
 impl<S: AsRef<str>> ActionParameter<S> {
-    /// La misma validación para un control tipado y un argumento escrito.
+    /// Shared validation for a typed control and a written argument.
     pub fn validate(&self, value: &ParameterValue) -> Result<ParameterValue, String> {
         let raw = match (&self.kind, value) {
             (_, ParameterValue::Empty) => String::new(),
             (ParameterKind::Text, ParameterValue::Text(text)) => text.clone(),
             (ParameterKind::Number { .. }, ParameterValue::Number(number)) => number.to_string(),
             (ParameterKind::Bool, ParameterValue::Bool(boolean)) => boolean.to_string(),
-            _ => return Err(format!("{}: tipo de valor incorrecto", self.label.as_ref())),
+            _ => return Err(format!("{}: wrong value type", self.label.as_ref())),
         };
         self.parse(&raw)
     }
@@ -80,20 +80,20 @@ impl<S: AsRef<str>> ActionParameter<S> {
             return if self.empty_value.is_some() {
                 Ok(ParameterValue::Empty)
             } else {
-                Err(fail("completa este campo"))
+                Err(fail("fill in this field"))
             };
         }
         match &self.kind {
             ParameterKind::Text => {
                 if input.contains(['\n', '\r', '\0']) {
-                    return Err(fail("usa una sola línea de texto"));
+                    return Err(fail("use a single line of text"));
                 }
                 Ok(ParameterValue::Text(input.into()))
             }
             ParameterKind::Bool => match input {
                 "true" => Ok(ParameterValue::Bool(true)),
                 "false" => Ok(ParameterValue::Bool(false)),
-                _ => Err(fail("elige Sí o No")),
+                _ => Err(fail("choose Yes or No")),
             },
             ParameterKind::Number {
                 unit,
@@ -108,19 +108,19 @@ impl<S: AsRef<str>> ActionParameter<S> {
                     .trim()
                     .replace(',', ".")
                     .parse()
-                    .map_err(|_| fail(&format!("escribe un número en {unit}")))?;
+                    .map_err(|_| fail(&format!("enter a number in {unit}")))?;
                 if !number.is_finite() {
-                    return Err(fail("usa una cantidad finita"));
+                    return Err(fail("use a finite number"));
                 }
                 if number < *min || (*min_exclusive && number == *min) {
                     let relation = if *min_exclusive { ">" } else { "≥" };
-                    return Err(fail(&format!("debe ser {relation} {min} {unit}")));
+                    return Err(fail(&format!("must be {relation} {min} {unit}")));
                 }
                 if number > *max {
-                    return Err(fail(&format!("debe ser ≤ {max} {unit}")));
+                    return Err(fail(&format!("must be ≤ {max} {unit}")));
                 }
                 if *whole && number.fract() != 0.0 {
-                    return Err(fail(&format!("usa {unit} sin fracciones")));
+                    return Err(fail(&format!("use whole {unit} without fractions")));
                 }
                 Ok(ParameterValue::Number(number))
             }
@@ -129,7 +129,7 @@ impl<S: AsRef<str>> ActionParameter<S> {
 }
 
 impl<S: AsRef<str>, P: AsRef<[ActionParameter<S>]>> ActionSpec<S, P> {
-    /// Valida también llamadas headless; los consumidores no necesitan construir controles GPUI.
+    /// Also validates headless calls; consumers do not need to build GPUI controls.
     pub fn command_with<K: std::borrow::Borrow<str> + Ord>(
         &self,
         values: &ParameterValues<K>,
@@ -139,18 +139,18 @@ impl<S: AsRef<str>, P: AsRef<[ActionParameter<S>]>> ActionSpec<S, P> {
             .keys()
             .any(|key| !parameters.iter().any(|p| p.key.as_ref() == key.borrow()))
         {
-            return Err("Parámetro desconocido para esta acción".into());
+            return Err("Unknown parameter for this action".into());
         }
         let mut command = self.command.as_ref().to_string();
         for parameter in parameters {
             let value = values
                 .get(parameter.key.as_ref())
-                .ok_or_else(|| format!("Falta {}", parameter.label.as_ref()))?;
+                .ok_or_else(|| format!("Missing {}", parameter.label.as_ref()))?;
             let checked = parameter.validate(value)?;
             if let Argument::Switch { on, off } = parameter.argument {
                 let ParameterValue::Bool(enabled) = checked else {
                     return Err(format!(
-                        "{}: se esperaba un booleano",
+                        "{}: expected a boolean",
                         parameter.label.as_ref()
                     ));
                 };
@@ -177,12 +177,12 @@ impl<S: AsRef<str>, P: AsRef<[ActionParameter<S>]>> ActionSpec<S, P> {
     }
 }
 
-// Citas para el tokenizer de comandos de Hay; nunca se ejecuta mediante un shell.
+// Quoting for Hay's command tokenizer; never executed through a shell.
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\"'\"'"))
 }
 
-/// Registro compartido por catálogo, botones y futuros consumidores headless.
+/// Registry shared by the catalog, buttons, and future headless consumers.
 pub fn find(command: &str) -> Option<&'static ActionSpec> {
     match command {
         "instrument.vst3.load" => Some(&vst::LOAD),
@@ -218,11 +218,11 @@ pub fn find(command: &str) -> Option<&'static ActionSpec> {
 
 static TEMPO_SET: ActionSpec = ActionSpec {
     command: "tempo.set",
-    description: "Tempo constante del proyecto en BPM.",
+    description: "Constant project tempo in BPM.",
     parameters: &[ActionParameter {
         key: "bpm",
         label: "Tempo",
-        hint: "Pulsos por minuto (negras)",
+        hint: "Beats per minute (quarter notes)",
         kind: ParameterKind::Number {
             unit: "BPM",
             min: 1.0,
@@ -239,14 +239,14 @@ static TEMPO_SET: ActionSpec = ActionSpec {
 
 static METER_SET: ActionSpec = ActionSpec {
     command: "meter.set",
-    description: "Compás del proyecto; posiciones internas en negras.",
+    description: "Project time signature; internal positions are in quarter notes.",
     parameters: &[
         ActionParameter {
             key: "numerator",
-            label: "Pulsos por compás",
-            hint: "De 1 a 32",
+            label: "Beats per bar",
+            hint: "From 1 to 32",
             kind: ParameterKind::Number {
-                unit: "pulsos",
+                unit: "beats",
                 min: 1.0,
                 min_exclusive: false,
                 max: 32.0,
@@ -259,10 +259,10 @@ static METER_SET: ActionSpec = ActionSpec {
         },
         ActionParameter {
             key: "denominator",
-            label: "Figura del pulso",
-            hint: "1, 2, 4, 8 o 16",
+            label: "Beat unit",
+            hint: "1, 2, 4, 8, or 16",
             kind: ParameterKind::Number {
-                unit: "denominador",
+                unit: "denominator",
                 min: 1.0,
                 min_exclusive: false,
                 max: 16.0,
@@ -278,11 +278,11 @@ static METER_SET: ActionSpec = ActionSpec {
 
 static MIDI_SCRIPT: ActionSpec = ActionSpec {
     command: "midi.script",
-    description: "Ejecutar un script Lua sobre las notas del clip MIDI activo",
+    description: "Run a Lua script on the notes of the active MIDI clip",
     parameters: &[ActionParameter {
         key: "path",
-        label: "Archivo Lua",
-        hint: "Ruta a un archivo .lua (máximo 256 KiB)",
+        label: "Lua file",
+        hint: "Path to a .lua file (max 256 KiB)",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -292,11 +292,11 @@ static MIDI_SCRIPT: ActionSpec = ActionSpec {
 
 static TRACK_SCRIPT: ActionSpec = ActionSpec {
     command: "track.script",
-    description: "Ejecutar un archivo Lua que produzca un lote de pistas validado",
+    description: "Run a Lua file that produces a validated track batch",
     parameters: &[ActionParameter {
         key: "path",
-        label: "Archivo Lua de pistas",
-        hint: "Ruta a un archivo .lua (máximo 256 KiB)",
+        label: "Track Lua file",
+        hint: "Path to a .lua file (max 256 KiB)",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -306,11 +306,11 @@ static TRACK_SCRIPT: ActionSpec = ActionSpec {
 
 static VST3_SCRIPT: ActionSpec = ActionSpec {
     command: "vst3.script",
-    description: "Ejecutar una acción Lua VST3 validada por IDs de pista y FX",
+    description: "Run a VST3 Lua action validated by track and FX IDs",
     parameters: &[ActionParameter {
         key: "path",
-        label: "Archivo Lua VST3",
-        hint: "Ruta a un archivo .lua (máximo 256 KiB)",
+        label: "VST3 Lua file",
+        hint: "Path to a .lua file (max 256 KiB)",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -320,11 +320,11 @@ static VST3_SCRIPT: ActionSpec = ActionSpec {
 
 static FILE_IMPORT: ActionSpec = ActionSpec {
     command: "file.import",
-    description: "Inserta audio o MIDI en la pista activa, en el cursor del Arrangement.",
+    description: "Insert audio or MIDI on the active track at the Arrangement cursor.",
     parameters: &[ActionParameter {
         key: "path",
-        label: "Archivo",
-        hint: "Ruta completa de un archivo MIDI, WAV, FLAC, MP3, Ogg, AAC o M4A",
+        label: "File",
+        hint: "Full path to a MIDI, WAV, FLAC, MP3, Ogg, AAC, or M4A file",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -334,11 +334,11 @@ static FILE_IMPORT: ActionSpec = ActionSpec {
 
 static AUDIO_COLLECT: ActionSpec = ActionSpec {
     command: "audio.collect",
-    description: "Copia el audio del Arrangement a una carpeta nueva con metadata Loro relativa.",
+    description: "Copy Arrangement audio to a new folder with relative Loro metadata.",
     parameters: &[ActionParameter {
         key: "directory",
-        label: "Carpeta nueva",
-        hint: "Ruta de la carpeta que contendrá Audio/ y session.loro; no debe existir",
+        label: "New folder",
+        hint: "Path for the folder that will contain Audio/ and session.loro; must not already exist",
         kind: ParameterKind::Text,
         default: "",
         empty_value: None,
@@ -348,11 +348,11 @@ static AUDIO_COLLECT: ActionSpec = ActionSpec {
 
 static UTILITY_GAIN: ActionSpec = ActionSpec {
     command: "utility.gain",
-    description: "Ganancia de Hay Utility en la salida de audición. 1× conserva el nivel original.",
+    description: "Hay Utility gain on the audition output. 1× preserves the original level.",
     parameters: &[ActionParameter {
         key: "gain",
-        label: "Ganancia",
-        hint: "0× silencia · 1× nivel original · 2× doble amplitud",
+        label: "Gain",
+        hint: "0× mutes · 1× original level · 2× double amplitude",
         kind: ParameterKind::Number {
             unit: "×",
             min: 0.0,
@@ -369,13 +369,13 @@ static UTILITY_GAIN: ActionSpec = ActionSpec {
 
 static TRACK_RENAME: ActionSpec = ActionSpec {
     command: "track.rename",
-    description: "Nombre de la pista o grupo seleccionado.",
+    description: "Name of the selected track or group.",
     parameters: &[ActionParameter {
         key: "name",
-        label: "Nombre",
-        hint: "Un nombre para reconocer la pista",
+        label: "Name",
+        hint: "A name to identify the track",
         kind: ParameterKind::Text,
-        default: "Pista",
+        default: "Track",
         empty_value: None,
         argument: Argument::Positional,
     }],
@@ -383,11 +383,11 @@ static TRACK_RENAME: ActionSpec = ActionSpec {
 
 static HILO_RULE: ActionSpec = ActionSpec {
     command: "hilo.rule",
-    description: "Orden de ramas del Hilo. Escribe números desde 1, separados por comas; auto usa el reparto normal.",
+    description: "Branch order for the Thread. Enter 1-based numbers separated by commas; auto restores the normal distribution.",
     parameters: &[ActionParameter {
         key: "steps",
-        label: "Secuencia de ramas",
-        hint: "Ejemplo: 1,3,2 · auto para volver al reparto normal",
+        label: "Branch sequence",
+        hint: "Example: 1,3,2 · auto to restore the normal distribution",
         kind: ParameterKind::Text,
         default: "auto",
         empty_value: Some("auto"),
@@ -397,11 +397,11 @@ static HILO_RULE: ActionSpec = ActionSpec {
 
 static TRACK_HEIGHT: ActionSpec = ActionSpec {
     command: "track.height",
-    description: "Altura visual de las pistas seleccionadas. No modifica el audio.",
+    description: "Visual height of the selected tracks. Does not affect audio.",
     parameters: &[ActionParameter {
         key: "height",
-        label: "Altura",
-        hint: "32–240 px · las pistas compactas muestran los controles esenciales",
+        label: "Height",
+        hint: "32–240 px · compact tracks show essential controls",
         kind: ParameterKind::Number {
             unit: "px",
             min: 32.0,

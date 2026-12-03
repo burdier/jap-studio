@@ -1,4 +1,4 @@
-//! Secuencias de acordes en ticks: plan editable fuera del callback, reutilizable por el secuenciador.
+//! Chord sequences in ticks: editable plan outside the callback, reusable by the sequencer.
 use super::{
     midi::{MidiInputEvent, MidiMessage, MidiTarget, RoutedMidi},
     time::Tick,
@@ -7,9 +7,9 @@ use super::{
 const MINOR_SCALE_STEPS: [u8; 7] = [0, 2, 3, 5, 7, 8, 10];
 const MAJOR_SCALE_STEPS: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
 
-/// Mapea una nota MIDI entrante al grado (`0..=6`) de la escala activa y al desplazamiento
-/// de octava respecto a la octava central (`C4 = 60`). Si la nota no pertenece a la escala,
-/// se ajusta al grado inmediatamente inferior (*snap to scale*).
+/// Maps an incoming MIDI note to the degree (`0..=6`) of the active scale and the octave
+/// offset relative to the middle octave (`C4 = 60`). If the note is not in the scale,
+/// it snaps to the next lower degree (*snap to scale*).
 pub fn scale_degree_for_note(note: u8, scale_root: u8, scale_minor: bool) -> (u8, i8) {
     let root_pc = scale_root % 12;
     let steps = if scale_minor {
@@ -33,8 +33,8 @@ pub fn scale_degree_for_note(note: u8, scale_root: u8, scale_minor: bool) -> (u8
     (degree, octave_shift)
 }
 
-/// Expande notas individuales MIDI entrantes a acordes completos con conteo de referencias
-/// para soportar *legato* sin cortar notas compartidas ni dejar voces colgadas.
+/// Expands individual incoming MIDI notes into full chords with reference counting
+/// to support *legato* without cutting shared notes or leaving stuck voices.
 #[derive(Default)]
 pub struct MidiChordExpander {
     active: Vec<(u8, u8, Vec<u8>)>,
@@ -58,8 +58,8 @@ impl MidiChordExpander {
                     .iter()
                     .any(|(ch, _, notes)| *ch == channel && notes.contains(&pitch));
                 if already_held {
-                    // Cierra la voz compartida antes de re-atacar para mantener
-                    // paridad exacta 1:1 NoteOn/NoteOff en MidiServer e instrumentos.
+                    // Close the shared voice before re-triggering to keep
+                    // exact 1:1 NoteOn/NoteOff parity in MidiServer and instruments.
                     out.push(MidiInputEvent {
                         channel,
                         message: MidiMessage::NoteOff { note: pitch },
@@ -146,7 +146,7 @@ pub struct PlannedNote {
     pub pitch: u8,
 }
 
-/// Los huecos son silencios. `unit` es un compás o un tiempo del compás actual.
+/// Gaps are rests. `unit` is a bar or a beat of the current meter.
 pub fn plan_sequence(
     slots: &[Option<ChordStep>],
     origin: Tick,
@@ -154,24 +154,24 @@ pub fn plan_sequence(
     clip_end: Tick,
 ) -> Result<Vec<PlannedNote>, String> {
     if origin.0 < 0 || unit.0 <= 0 || clip_end.0 <= 0 {
-        return Err("Posición o unidad musical inválida".into());
+        return Err("Invalid musical position or unit".into());
     }
     let mut notes = Vec::new();
     for (index, slot) in slots.iter().enumerate() {
         let Some(slot) = slot else { continue };
         if slot.pitches.is_empty() || slot.pitches.iter().any(|&pitch| pitch > 127) {
-            return Err("El acorde no contiene voces MIDI válidas".into());
+            return Err("Chord contains no valid MIDI voices".into());
         }
         let offset = (index as i64)
             .checked_mul(unit.0)
-            .ok_or("La secuencia es demasiado larga")?;
+            .ok_or("Sequence is too long")?;
         let start = origin
             .0
             .checked_add(offset)
-            .ok_or("Posición MIDI agotada")?;
-        let end = start.checked_add(unit.0).ok_or("Posición MIDI agotada")?;
+            .ok_or("MIDI position overflow")?;
+        let end = start.checked_add(unit.0).ok_or("MIDI position overflow")?;
         if end > clip_end.0 {
-            return Err("La secuencia no cabe en el clip MIDI desde el cursor".into());
+            return Err("Sequence does not fit in the MIDI clip from the cursor".into());
         }
         let mut pitches = slot.pitches.clone();
         pitches.sort_unstable();
@@ -192,8 +192,8 @@ pub fn plan_sequence(
     Ok(notes)
 }
 
-/// Puente de audición: el mismo par NoteOn/NoteOff puede enviarse desde un pad
-/// o por el secuenciador cuando su transporte alcance los ticks del plan.
+/// Audition bridge: the same NoteOn/NoteOff pair can be sent from a pad
+/// or by the sequencer when its transport reaches the plan ticks.
 #[derive(Default)]
 pub struct ChordAudition {
     held: Vec<(MidiTarget, u8)>,
@@ -292,11 +292,11 @@ mod tests {
 
     #[test]
     fn scale_degree_mapping_and_legato_expander_preserve_shared_notes() {
-        // En Do mayor: C4 -> grado 0 (oct 0), F4 -> grado 3 (oct 0), C#4 -> snap a grado 0.
+        // In C major: C4 -> degree 0 (oct 0), F4 -> degree 3 (oct 0), C#4 -> snap to degree 0.
         assert_eq!(scale_degree_for_note(60, 0, false), (0, 0));
         assert_eq!(scale_degree_for_note(65, 0, false), (3, 0));
         assert_eq!(scale_degree_for_note(61, 0, false), (0, 0));
-        // En La menor (root = 9): A4 (69) -> grado 0 (i), C5 (72) -> grado 2 (III).
+        // In A minor (root = 9): A4 (69) -> degree 0 (i), C5 (72) -> degree 2 (III).
         assert_eq!(scale_degree_for_note(69, 9, true), (0, 0));
         assert_eq!(scale_degree_for_note(72, 9, true).0, 2);
 
@@ -322,19 +322,19 @@ mod tests {
             }
         }
 
-        // Pulsa Cmaj (60, 64, 67) y luego Am (57, 60, 64) en legato: comparten 60 y 64.
+        // Press Cmaj (60, 64, 67) then Am (57, 60, 64) in legato: they share 60 and 64.
         let on1 = exp.expand_note_on(0, 60, 100, &[60, 64, 67]);
         assert_eq!(on1.len(), 3);
         apply(&mut server, &mut synth_held, on1);
         assert_eq!(synth_held.len(), 3);
 
         let on2 = exp.expand_note_on(0, 57, 110, &[57, 60, 64]);
-        // 57 nuevo + Off/On para 60 + Off/On para 64 => mantiene paridad 1:1 en MidiServer.
+        // New 57 + Off/On for 60 + Off/On for 64 => preserves 1:1 parity in MidiServer.
         assert_eq!(on2.len(), 5);
         apply(&mut server, &mut synth_held, on2);
         assert_eq!(synth_held.len(), 4);
 
-        // Al soltar 60, solo debe apagar 67 (60 y 64 siguen sostenidas por 57).
+        // Releasing 60 must only turn off 67 (60 and 64 are still held by 57).
         let off1 = exp.expand_note_off(0, 60);
         assert_eq!(
             off1,
@@ -347,18 +347,18 @@ mod tests {
         assert_eq!(synth_held.len(), 3);
         assert!(!synth_held.contains(&67));
 
-        // Al soltar 57, apaga las 3 restantes (57, 60, 64) sin dejar NINGUNA colgada en MidiServer.
+        // Releasing 57 turns off the remaining 3 (57, 60, 64) with NONE stuck in MidiServer.
         let off2 = exp.expand_note_off(0, 57);
         assert_eq!(off2.len(), 3);
         apply(&mut server, &mut synth_held, off2);
         assert!(!exp.is_active());
         assert!(
             synth_held.is_empty(),
-            "no deben quedar notas colgadas tras soltar acordes en legato: {synth_held:?}"
+            "no stuck notes should remain after releasing chords in legato: {synth_held:?}"
         );
         assert!(
             server.release_all().is_empty(),
-            "MidiServer no debe conservar dueños fantasma tras soltar acordes"
+            "MidiServer should not retain phantom owners after releasing chords"
         );
     }
 }

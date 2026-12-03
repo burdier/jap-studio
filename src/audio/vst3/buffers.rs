@@ -1,4 +1,4 @@
-//! Buffers de todos los buses, reservados antes de procesar; solo salida principal activa.
+//! Buffers for all buses, allocated before processing; only main output is active.
 use vst3::{
     ComPtr,
     Steinberg::{Vst::*, kResultOk},
@@ -25,7 +25,7 @@ impl Buffers {
         for direction in 0..=1 {
             let count = unsafe { component.getBusCount(0, direction) };
             if !(0..=16).contains(&count) {
-                return Err("VST3: cantidad de buses no compatible".into());
+                return Err("VST3: unsupported bus count".into());
             }
             for index in 0..count {
                 let mut info: BusInfo = unsafe { std::mem::zeroed() };
@@ -34,14 +34,14 @@ impl Buffers {
                     "getBusInfo",
                 )?;
                 if !(1..=64).contains(&info.channelCount) {
-                    return Err("VST3: número de canales no compatible".into());
+                    return Err("VST3: unsupported channel count".into());
                 }
                 if (direction == 1 || effect)
                     && index == 0
                     && info.channelCount != 2
                     && !(effect && info.channelCount == 1)
                 {
-                    return Err("VST3: salida principal no estéreo".into());
+                    return Err("VST3: main output is not stereo".into());
                 }
                 let mut samples: Vec<_> = (0..info.channelCount)
                     .map(|_| Box::new([0.; 512]))
@@ -70,15 +70,15 @@ impl Buffers {
                 let result =
                     unsafe { component.activateBus(0, direction, index, u8::from(active)) };
                 if active && !is_sidechain && result != kResultOk {
-                    return Err("VST3: no se pudo activar la salida principal".into());
+                    return Err("VST3: could not activate main output".into());
                 }
             }
         }
         if effect && buffers.inputs.is_empty() {
-            return Err("VST3: el efecto no tiene entrada de audio".into());
+            return Err("VST3: effect has no audio input".into());
         }
         if buffers.outputs.is_empty() {
-            return Err("VST3 sin salida de audio".into());
+            return Err("VST3 has no audio output".into());
         }
         Ok(buffers)
     }
@@ -140,7 +140,7 @@ impl Buffers {
         let bus = &self.output_samples[0];
         right.copy_from_slice(&bus.get(1).unwrap_or(&bus[0])[..right.len()]);
     }
-    /// Copia directamente a frames estéreo entrelazados en una sola pasada y valida finitud.
+    /// Copies directly into interleaved stereo frames in a single pass and checks finiteness.
     pub fn copy_output_interleaved(&self, frames: &mut [[f32; 2]]) -> bool {
         let bus = &self.output_samples[0];
         let left = &bus[0];

@@ -1,4 +1,4 @@
-//! Eventos de control MIDI discretos en tiempo musical, independientes de las notas.
+//! Discrete MIDI control events in musical time, independent of notes.
 use super::{model::Pattern, time::Tick};
 use std::collections::HashSet;
 
@@ -84,7 +84,7 @@ impl Automation {
         let mut ids = HashSet::new();
         let mut locations = HashSet::new();
         if next_id == 0 || next_id > i64::MAX as u64 || points.len() > 65_536 {
-            return Err("Demasiados controles o IDs agotados".into());
+            return Err("Too many controls or IDs exhausted".into());
         }
         for point in &points {
             if point.id == 0
@@ -95,7 +95,7 @@ impl Automation {
                 || point.at >= length
                 || !point.lane.valid(point.value)
             {
-                return Err("Evento de control MIDI inválido".into());
+                return Err("Invalid MIDI control event".into());
             }
         }
         points.sort_by_key(|point| (point.at, point.lane));
@@ -109,7 +109,7 @@ impl Automation {
         length: Tick,
     ) -> Result<u64, String> {
         if at.0 < 0 || at >= length || !lane.valid(value) {
-            return Err("Control MIDI fuera de rango".into());
+            return Err("MIDI control out of range".into());
         }
         let index = match self
             .points
@@ -122,7 +122,7 @@ impl Automation {
             Err(index) => index,
         };
         if self.points.len() >= 65_536 || self.next_id >= i64::MAX as u64 {
-            return Err("Límite de controles MIDI alcanzado".into());
+            return Err("MIDI control limit reached".into());
         }
         let id = self.next_id;
         self.next_id += 1;
@@ -142,7 +142,7 @@ impl Automation {
         self.points.retain(|point| point.id != id);
         self.points.len() != len
     }
-    /// Copia una ventana y persigue el último valor anterior de cada controlador.
+    /// Copies a window and chases the last preceding value of each controller.
     pub fn window(&self, start: Tick, length: Tick) -> Self {
         let mut result = Self::default();
         for point in &self.points {
@@ -173,7 +173,7 @@ impl Pattern {
         self.automation = Automation::restore(points, next_id, self.length())?;
         Ok(())
     }
-    /// Reconstruye notas conservando los controles, usados también por drag y Lua.
+    /// Rebuilds notes while preserving controls, also used by drag and Lua.
     pub fn with_notes(
         &self,
         notes: Vec<super::model::NoteEvent>,

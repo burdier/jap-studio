@@ -1,4 +1,4 @@
-//! Descubrimiento y capacidades: ejecutar en worker, nunca durante render/RT.
+//! Discovery and capabilities: run on a worker thread, never during render/RT.
 use super::AudioConfig;
 use cpal::{
     DeviceDirection, SupportedBufferSize, SupportedStreamConfigRange,
@@ -35,7 +35,7 @@ impl DeviceInfo {
             self.name.clone()
         } else {
             format!(
-                "Salida {} · canales {} / {}",
+                "Output {} · channels {} / {}",
                 first / 2 + 1,
                 first + 1,
                 first + 2
@@ -66,12 +66,12 @@ impl DeviceInfo {
     pub fn status(&self, input: bool) -> String {
         if let Some(error) = self.error(input) {
             if error.to_lowercase().contains("busy") {
-                "Ocupada · vuelve a actualizar cuando esté libre".into()
+                "Busy · refresh again when available".into()
             } else {
-                format!("No se pudieron consultar capacidades: {error}")
+                format!("Could not query capabilities: {error}")
             }
         } else {
-            format!("{} canales", self.channels(input))
+            format!("{} channels", self.channels(input))
         }
     }
 
@@ -156,15 +156,15 @@ impl DeviceInventory {
         } else {
             match matches.as_slice() {
                 [device] => device,
-                [] => return Err("Interfaz no encontrada; usa :list device".into()),
-                _ => return Err("Nombre ambiguo: usa el número o ID de :list device".into()),
+                [] => return Err("Audio interface not found; use :list device".into()),
+                _ => return Err("Ambiguous name: use the number or ID from :list device".into()),
             }
         };
         if !device.supports(input) {
             return Err(if input {
-                "Esta interfaz no ofrece entrada"
+                "This interface does not provide input"
             } else {
-                "Esta interfaz no ofrece salida"
+                "This interface does not provide output"
             }
             .into());
         }
@@ -209,8 +209,8 @@ pub(crate) fn scan(config: &AudioConfig) -> Result<DeviceInventory, String> {
         });
     }
     let mut devices = super::aliases::consolidate(devices);
-    // CPAL también enumera los nodos internos de un split ALSA de PipeWire.
-    // Conservar las salidas nombradas; un nodo elegido explícitamente sigue visible.
+    // CPAL also enumerates the internal nodes of a PipeWire ALSA split.
+    // Keep named outputs; an explicitly chosen node remains visible.
     let split_parents: Vec<_> = devices
         .iter()
         .filter(|d| {

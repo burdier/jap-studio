@@ -1,4 +1,4 @@
-//! Cambios de parámetros a offset cero por segmento musical; sin asignaciones RT.
+//! Parameter changes at zero offset per musical segment; no RT allocations.
 #![allow(non_snake_case)]
 use std::{cell::Cell, ptr};
 use vst3::{

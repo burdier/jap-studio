@@ -1,4 +1,4 @@
-//! Descubrimiento por archivos; no carga código del plugin ni abre Wine.
+//! File-based discovery; does not load plugin code or launch Wine.
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -19,22 +19,22 @@ impl InstalledInstrument {
             "{} vst3 {} {}",
             self.name,
             if self.instrument {
-                "instrumento"
+                "instrument"
             } else {
-                "efecto"
+                "effect"
             },
             if self.bridged {
                 "yabridge wine"
             } else {
-                "nativo"
+                "native"
             }
         );
         super::normalize(&description).contains(&super::normalize(query))
     }
 }
 
-/// Enumera bundles candidatos sin ejecutar código. El adaptador de audio consulta
-/// la fábrica en un proceso separado antes de ofrecer sus clases en el catálogo.
+/// Enumerates candidate bundles without executing code. The audio adapter queries
+/// the factory in a separate process before exposing its classes in the catalog.
 pub fn discover_instruments() -> Vec<InstalledInstrument> {
     let roots = crate::paths::AppPaths::effective_paths(crate::paths::PathGroup::Vst3);
     let mut seen = HashSet::new();

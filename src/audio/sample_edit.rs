@@ -1,4 +1,4 @@
-//! Preparación del PCM editado fuera de RT. La pista y la exportación reciben el mismo recurso.
+//! Non-RT preparation of edited PCM. Playback tracks and export share the same resource.
 use super::{AudioClip, AudioFile};
 use elevate::musical::sample_edit::{Bell, Process, SampleEdit};
 use std::{f64::consts::TAU, sync::Arc};
@@ -12,7 +12,7 @@ impl AudioClip {
         self.processing.original.as_ref().unwrap_or(&self.file)
     }
 }
-// Biquad de campana RBJ. La curva dibujada usa los mismos coeficientes que el audio.
+// RBJ peaking bell biquad. The drawn curve uses the same coefficients as the audio.
 pub(crate) struct Coefficients {
     b: [f64; 3],
     a: [f64; 2],
@@ -88,7 +88,7 @@ impl Processing {
         for range in &edit.ranges {
             let part = frames
                 .get_mut(range.first..range.end)
-                .ok_or("La selección excede la duración de la fuente")?;
+                .ok_or("Selection exceeds source duration")?;
             match range.op {
                 Process::ChordStart | Process::ChordNext => {
                     part.reverse();

@@ -1,4 +1,4 @@
-//! Ediciones estructurales de pistas. Un nivel de grupos, orden estable e IDs no reutilizados.
+//! Structural track edits. Single group nesting level, stable ordering, and non-reused IDs.
 use super::{HiloMode, Track, TrackId, TrackKind, validate_track_structure};
 
 #[derive(Clone, Copy)]
@@ -30,7 +30,7 @@ pub fn edit_tracks(
     let mut duplicates = Vec::new();
     match edit {
         TrackEdit::Insert => {
-            let track = Track::new("Nueva pista", TrackKind::Audio);
+            let track = Track::new("New Track", TrackKind::Audio);
             let mut at = (cursor + 1).min(output.len());
             if let Some(current) = tracks.get(cursor) {
                 let block_group = (current.kind == TrackKind::Group && current.hilo.is_none())
@@ -78,8 +78,8 @@ pub fn edit_tracks(
                 let mut copy = original.clone();
                 copy.id = Track::new("", original.kind).id;
                 duplicates.push((copy.id, original.id));
-                copy.name = format!("{} copia", original.name).into();
-                // La única instancia de instrumento sigue asignada a su pista original.
+                copy.name = format!("{} copy", original.name).into();
+                // The single instrument instance remains assigned to its original track.
                 copy.instrument = None;
                 if copy.kind == TrackKind::Group {
                     copy.hilo = None;
@@ -111,13 +111,13 @@ pub fn edit_tracks(
                 .cloned()
                 .collect();
             if members.len() < 2 {
-                return Err("Selecciona al menos dos pistas con Ctrl+clic o Shift+clic".into());
+                return Err("Select at least two tracks with Ctrl+click or Shift+click".into());
             }
             let position = tracks
                 .iter()
                 .position(|t| selected.contains(&t.id))
                 .unwrap_or(0);
-            let group = Track::new("Grupo", TrackKind::Group);
+            let group = Track::new("Group", TrackKind::Group);
             let id = group.id;
             output.retain(|t| !selected.contains(&t.id));
             let position = position.min(output.len());
@@ -138,9 +138,9 @@ pub fn edit_tracks(
                 .map(|t| t.id)
                 .collect();
             if member_ids.len() < 2 {
-                return Err("Selecciona al menos dos pistas con Ctrl+clic o Shift+clic".into());
+                return Err("Select at least two tracks with Ctrl+click or Shift+click".into());
             }
-            let mut group = Track::new("Tejer", TrackKind::Group);
+            let mut group = Track::new("Weave", TrackKind::Group);
             group.hilo = Some(HiloMode::RoundRobin);
             let id = group.id;
             for t in &mut output {
@@ -176,11 +176,11 @@ pub fn edit_tracks(
         TrackEdit::Move { target, after } => {
             let source = tracks
                 .get(cursor)
-                .ok_or("La pista que se quiere mover ya no existe")?;
+                .ok_or("Track to move no longer exists")?;
             let destination = tracks
                 .iter()
                 .find(|track| track.id == target)
-                .ok_or("La pista de destino ya no existe")?;
+                .ok_or("Target track no longer exists")?;
             let folder_parent = |track: &Track| {
                 track.parent.filter(|parent| {
                     tracks
@@ -189,23 +189,23 @@ pub fn edit_tracks(
                 })
             };
             if folder_parent(source) != folder_parent(destination) {
-                return Err("Mueve pistas dentro del mismo grupo o nivel".into());
+                return Err("Move tracks within the same group or level".into());
             }
             if source.id != target {
                 let source_index = output
                     .iter()
                     .position(|track| track.id == source.id)
-                    .expect("pista de origen presente");
+                    .expect("source track present");
                 let moved = output.remove(source_index);
                 let destination_index = output
                     .iter()
                     .position(|track| track.id == target)
-                    .expect("pista de destino presente");
+                    .expect("target track present");
                 output.insert(destination_index + usize::from(after), moved);
             }
         }
     }
-    // Mantener contiguos los hijos de grupos carpeta; las ramas de Tejer/Hilo conservan su posición.
+    // Keep folder group children contiguous; Weave/Thread branches preserve their position.
     let folder_child = |track: &Track| {
         track.parent.is_some_and(|parent| {
             output
@@ -242,7 +242,7 @@ pub fn edit_tracks(
     Ok((ordered, sources))
 }
 
-/// Una secuencia local sigue a la identidad de la rama al borrar una hija.
+/// A local sequence follows the branch identity when a child track is deleted.
 fn remap_removed_weave_steps(before: &[Track], after: &mut [Track]) -> Result<(), String> {
     for index in 0..after.len() {
         let group = &after[index];

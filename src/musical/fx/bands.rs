@@ -21,10 +21,10 @@ impl FxNode {
             )
         };
         Self::new(
-            "Tejer EQ",
+            "Weave EQ",
             FxKind::Crossover {
                 hz,
-                branches: vec![branch("Graves"), branch("Agudos")],
+                branches: vec![branch("Lows"), branch("Highs")],
             },
         )
     }
@@ -96,7 +96,7 @@ fn validate_cuts(
                     .iter()
                     .all(|b| matches!(b.kind, FxKind::SerialChain { .. }))
             {
-                return Err("Tejer EQ requiere dos cadenas y un corte dentro de la banda".into());
+                return Err("Weave EQ requires two chains and a crossover frequency inside the band".into());
             }
             validate_cuts(branches[0].children().unwrap_or_default(), low, hz, preview)?;
             validate_cuts(

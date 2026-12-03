@@ -1,18 +1,18 @@
-//! Modelo headless de Hay Synth: Espacio + Cuerpo + Intención/Toque + Voice Lab estilo Vital.
-//! Sin GPUI ni CPAL; serializable en proyectos `.loro`, P2P y presets JSON.
+//! Headless model for Hay Synth: Space + Body + Intent/Touch + Vital-style Voice Lab.
+//! No GPUI or CPAL; serializable in `.loro` projects, P2P, and JSON presets.
 use std::sync::Arc;
 
 pub const CUSTOM_WT_FRAMES: usize = 8;
 pub const CUSTOM_WT_SIZE: usize = 256;
 pub const CUSTOM_WT_MIPS: usize = 6;
 
-/// Wavetable custom Hi-Fi de 8 frames × 256 muestras con 6 mip-maps band-limited
-/// (armónicos recortados por octava vía DFT fuera del callback RT: 0 aliasing en RT).
+/// Hi-Fi custom wavetable of 8 frames × 256 samples with 6 band-limited mipmaps
+/// (harmonics trimmed per octave via DFT outside the RT callback: zero aliasing on RT).
 #[derive(Clone, Debug)]
 pub struct CustomWavetable {
     pub name: String,
     pub frames: [[f32; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
-    /// Mip-maps precomputados `[mip][frame][sample]` (máx. armónicos: 96, 48, 24, 12, 6, 3).
+    /// Precomputed mipmaps `[mip][frame][sample]` (max harmonics: 96, 48, 24, 12, 6, 3).
     pub mips: Box<[[[f32; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES]; CUSTOM_WT_MIPS]>,
 }
 
@@ -22,7 +22,7 @@ impl PartialEq for CustomWavetable {
     }
 }
 
-/// Construye 6 niveles mip-map band-limited (recorte espectral exacto) desde 8 frames de 256 muestras.
+/// Builds 6 band-limited mipmap levels (exact spectral cutoff) from 8 frames of 256 samples.
 pub fn build_bandlimited_mips(
     frames: &[[f32; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
 ) -> Box<[[[f32; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES]; CUSTOM_WT_MIPS]> {
@@ -32,7 +32,7 @@ pub fn build_bandlimited_mips(
     let inv_n = 2.0 / n as f32;
     let tau = std::f32::consts::TAU;
 
-    // Precomputar tabla trigonométrica para DFT rápido y exacto (fuera de RT).
+    // Precompute trigonometric table for fast, exact DFT (off the RT thread).
     let mut cos_tbl = vec![0.0_f32; n];
     let mut sin_tbl = vec![0.0_f32; n];
     for i in 0..n {
@@ -42,7 +42,7 @@ pub fn build_bandlimited_mips(
     }
 
     for (fi, frame) in frames.iter().enumerate() {
-        // Análisis espectral hasta armónico 96 (excluye DC k=0).
+        // Spectral analysis up to harmonic 96 (excludes DC k=0).
         let mut re = [0.0_f32; 97];
         let mut im = [0.0_f32; 97];
         for k in 1..=96 {
@@ -57,7 +57,7 @@ pub fn build_bandlimited_mips(
             re[k] = r * inv_n;
             im[k] = im_acc * inv_n;
         }
-        // Síntesis por nivel mip con ventana suave en el borde de corte (evita Gibbs ringing).
+        // Per-mipmap synthesis with a smooth roll-off window at the cutoff edge (avoids Gibbs ringing).
         for (mi, &max_h) in MAX_HARM.iter().enumerate() {
             let dst = &mut mips[mi][fi];
             let mut peak = 1e-5_f32;
@@ -93,7 +93,7 @@ impl CustomWavetable {
         Self { name, frames, mips }
     }
 
-    /// Codifica de forma compacta en `i16` little-endian (4 KB por tabla) para `.loro` y P2P.
+    /// Compactly encodes as little-endian `i16` (4 KB per table) for `.loro` and P2P.
     pub fn to_i16_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(CUSTOM_WT_FRAMES * CUSTOM_WT_SIZE * 2);
         for frame in &self.frames {
@@ -164,11 +164,11 @@ impl SynthEngineKind {
         match self {
             Self::Sub808 => "Punch / Grit",
             Self::Analog => "Wave / Saw",
-            Self::Pluck => "Posición",
-            Self::FmBell => "Ratio FM",
-            Self::Vocal => "Vocal A–U",
+            Self::Pluck => "Position",
+            Self::FmBell => "FM Ratio",
+            Self::Vocal => "Vowel A–U",
             Self::FoldAcid => "Fold / Res",
-            Self::Texture => "Aire / Grano",
+            Self::Texture => "Air / Grain",
             Self::Wavetable => "WT Frame",
         }
     }
@@ -572,7 +572,7 @@ pub const MATRIX_SLOTS: usize = 12;
 pub struct ModSlot {
     pub source: ModSource,
     pub target: ModTarget,
-    /// Cantidad bipolar `-1.0..=1.0`.
+    /// Bipolar amount `-1.0..=1.0`.
     pub amount: f32,
 }
 
@@ -580,53 +580,53 @@ pub struct ModSlot {
 pub struct VoiceParams {
     // ── OSC A (Wavetable / Unison / Warp) ──
     pub osc_a_table: WavetableKind,
-    /// 0.0..1.0 nivel de OSC A.
+    /// 0.0..1.0 OSC A level.
     pub osc_a_level: f32,
-    /// 1..=7 voces de unison en OSC A.
+    /// 1..=7 unison voices on OSC A.
     pub osc_a_unison: u8,
-    /// 0.0..1.0 desafinación de unison (hasta ~45 cents).
+    /// 0.0..1.0 unison detune (up to ~45 cents).
     pub osc_a_detune: f32,
-    /// 0.0..1.0 dispersión estéreo del unison.
+    /// 0.0..1.0 unison stereo spread.
     pub osc_a_spread: f32,
     pub osc_a_warp_mode: WarpMode,
-    /// 0.0..1.0 intensidad del warp (Sync / Bend / Fold / FM B→A / RM).
+    /// 0.0..1.0 warp intensity (Sync / Bend / Fold / FM B→A / RM).
     pub osc_a_warp: f32,
-    /// Semitonos `-24..=24`.
+    /// Semitones `-24..=24`.
     pub osc_a_semi: i8,
 
-    // ── OSC B (Wavetable independiente + FM source) ──
+    // ── OSC B (Independent wavetable + FM source) ──
     pub osc_b_table: WavetableKind,
-    /// 0.0..1.0 nivel de salida audible de OSC B (0 = apagado o solo modulador FM).
+    /// 0.0..1.0 audible output level of OSC B (0 = off or FM modulator only).
     pub osc_b_level: f32,
-    /// 0.0..1.0 posición de frame en la tabla de OSC B.
+    /// 0.0..1.0 frame position in OSC B's wavetable.
     pub osc_b_pos: f32,
-    /// Semitonos `-24..=24`.
+    /// Semitones `-24..=24`.
     pub osc_b_semi: i8,
     /// Fine tuning `-1.0..=1.0` (±50 cents).
     pub osc_b_fine: f32,
-    /// 1..=7 voces de unison en OSC B.
+    /// 1..=7 unison voices on OSC B.
     pub osc_b_unison: u8,
     pub osc_b_detune: f32,
 
     // ── SUB + NOISE ──
     pub sub_level: f32,
-    /// -2 o -1 octava (0 = -1 oct, 1 = -2 oct).
+    /// -2 or -1 octave (0 = -1 oct, 1 = -2 oct).
     pub sub_octave: u8,
     pub noise_level: f32,
-    /// 0.0 = oscuro/vinilo, 0.5 = aire neutro, 1.0 = brillante/hiss.
+    /// 0.0 = dark/vinyl, 0.5 = neutral air, 1.0 = bright/hiss.
     pub noise_color: f32,
 
     // ── FILTER (TPT SVF 12/24 dB) ──
     pub filter_kind: FilterKind,
-    /// 0.0..1.0 resonancia adicional sobre el motor base.
+    /// 0.0..1.0 extra resonance on top of the base engine.
     pub filter_res: f32,
-    /// 0.0..1.0 drive analógico pre-filtro.
+    /// 0.0..1.0 analog pre-filter drive.
     pub filter_drive: f32,
-    /// 0.0..1.0 seguimiento de nota (keytrack).
+    /// 0.0..1.0 note keytracking.
     pub filter_keytrack: f32,
 
     // ── ENVELOPES (Amp override + ENV 2 Mod + ENV 3 Punch) ──
-    /// Si true, `env1_*` gobiernan directamente el ADSR de amplitud; si false, manda `Mode + Time`.
+    /// If true, `env1_*` directly drive the amp ADSR; if false, `Mode + Time` take precedence.
     pub env1_override: bool,
     pub env1_attack: f32,
     pub env1_decay: f32,
@@ -642,7 +642,7 @@ pub struct VoiceParams {
 
     // ── LFO 1 & LFO 2 ──
     pub lfo1_shape: LfoShape,
-    /// 0.0..1.0 (0.05 Hz .. 18 Hz o divisiones de BPM cuando sync=true).
+    /// 0.0..1.0 (0.05 Hz .. 18 Hz or BPM divisions when sync=true).
     pub lfo1_rate: f32,
     pub lfo1_sync: bool,
     pub lfo1_retrigger: bool,
@@ -652,14 +652,14 @@ pub struct VoiceParams {
     pub lfo2_sync: bool,
     pub lfo2_retrigger: bool,
 
-    // ── FX INTERNOS (Chorus + Distortion) ──
+    // ── INTERNAL FX (Chorus + Distortion) ──
     pub chorus_mix: f32,
     pub chorus_rate: f32,
     pub dist_mode: DistMode,
     pub dist_drive: f32,
     pub dist_mix: f32,
 
-    // ── MOD MATRIX (12 ranuras) ──
+    // ── MOD MATRIX (12 slots) ──
     pub matrix: [ModSlot; MATRIX_SLOTS],
 }
 
@@ -782,29 +782,29 @@ impl VoiceParams {
 pub struct SynthParams {
     pub engine: SynthEngineKind,
     pub room: RoomKind,
-    /// 0.0 = en el pecho (cerca/seco), 1.0 = lejos en el espacio.
+    /// 0.0 = right in the chest (close/dry), 1.0 = far back in space.
     pub distance: f32,
-    /// Carácter propio de cada motor (o Frame de Wavetable en modo Wavetable).
+    /// Engine-specific character (or Wavetable Frame in Wavetable mode).
     pub shape: f32,
-    /// 0.0 = oscuro/suave, 1.0 = brillante/abierto (Cutoff base).
+    /// 0.0 = dark/soft, 1.0 = bright/open (base Cutoff).
     pub tone: f32,
-    /// 0.0 = fino/mono, 1.0 = denso/estéreo.
+    /// 0.0 = thin/mono, 1.0 = dense/stereo.
     pub body: f32,
-    /// 0.0 = estático, 1.0 = movimiento orgánico/drift.
+    /// 0.0 = static, 1.0 = organic movement/drift.
     pub motion: f32,
     pub mode: EnvelopeMode,
-    /// 0.0 = corto/rápido, 1.0 = largo/sostenido.
+    /// 0.0 = short/fast, 1.0 = long/sustained.
     pub time: f32,
-    /// Sensibilidad a la velocidad (acopla ataque, brillo, drive y espacio).
+    /// Velocity sensitivity (couples attack, brightness, drive, and space).
     pub touch: f32,
-    /// Continuidad / portamento entre notas ligadas.
+    /// Legato continuity / portamento between connected notes.
     pub glide: f32,
-    /// Nivel de salida (0.0..1.0).
+    /// Output level (0.0..1.0).
     pub gain: f32,
     pub preset_name: String,
-    /// Capa de diseño sonoro estilo Vital (OSC A/B, Unison, Warp, Filtro 12/24dB, Envs, LFOs, FX, Matrix).
+    /// Vital-style sound design layer (OSC A/B, Unison, Warp, 12/24 dB Filter, Envs, LFOs, FX, Matrix).
     pub voice: VoiceParams,
-    /// Wavetables reales decodificadas desde `.vital` (si `Some`, reemplazan la tabla fija de OSC A/B).
+    /// Real wavetables decoded from `.vital` (when `Some`, they replace the built-in OSC A/B tables).
     pub custom_wt_a: Option<Arc<CustomWavetable>>,
     pub custom_wt_b: Option<Arc<CustomWavetable>>,
 }
@@ -816,7 +816,7 @@ impl Default for SynthParams {
 }
 
 impl SynthParams {
-    /// Punto de partida limpio y neutro (para el botón Reset / diseñar desde cero).
+    /// Clean, neutral starting point (for the Reset button / designing from scratch).
     pub fn init_clean() -> Self {
         Self {
             engine: SynthEngineKind::Analog,
@@ -839,7 +839,7 @@ impl SynthParams {
     }
 }
 
-/// Índices de control en vivo para actualización sin bloqueos hacia el motor RT.
+/// Live control indices for lock-free updates to the RT engine.
 pub mod cc {
     pub const ENGINE: u8 = 200;
     pub const ROOM: u8 = 201;
@@ -855,7 +855,7 @@ pub mod cc {
     pub const GAIN: u8 = 211;
 }
 
-/// IDs `u16` completos para enviar parámetros de Voice Lab + Mod Matrix sin bloqueos al hilo RT.
+/// Full `u16` IDs for sending Voice Lab + Mod Matrix parameters lock-free to the RT thread.
 pub mod param {
     // Stage (0..11)
     pub const ENGINE: u16 = 0;
@@ -931,7 +931,7 @@ pub mod param {
     pub const DIST_DRIVE: u16 = 83;
     pub const DIST_MIX: u16 = 84;
 
-    // MATRIX: slot `i` (0..12) usa `200 + i*3 + {0: source, 1: target, 2: amount}`
+    // MATRIX: slot `i` (0..12) uses `200 + i*3 + {0: source, 1: target, 2: amount}`
     pub const MATRIX_BASE: u16 = 200;
     pub const fn matrix_source(slot: usize) -> u16 {
         MATRIX_BASE + (slot as u16) * 3
@@ -951,7 +951,7 @@ pub struct SynthParamSpec {
     pub group: &'static str,
 }
 
-/// Parámetros continuos de Hay Synth expuestos a automatización y LFO.
+/// Continuous Hay Synth parameters exposed to automation and LFO.
 pub const AUTOMATABLE_PARAMS: &[SynthParamSpec] = &[
     SynthParamSpec {
         id: param::TONE,
@@ -1188,7 +1188,7 @@ impl SynthParams {
         ]
     }
 
-    /// Aplica un valor normalizado `0.0..=1.0` (automatización/LFO) escalado al rango real del parámetro.
+    /// Applies a normalized `0.0..=1.0` value (automation/LFO) scaled to the parameter's actual range.
     pub fn set_param_normalized(&mut self, id: u16, norm: f32) {
         if !norm.is_finite() {
             return;
@@ -1554,7 +1554,7 @@ impl FactoryPreset {
     }
 }
 
-/// 21 presets de fábrica calibrados cubriendo los 7 cuerpos sonoros.
+/// 21 calibrated factory presets covering the 7 sound bodies.
 pub const FACTORY_PRESETS: &[FactoryPreset] = &[
     // --- Sub / 808 ---
     FactoryPreset {
@@ -1913,7 +1913,7 @@ pub fn find_factory_preset(name: &str) -> Option<&'static FactoryPreset> {
         })
 }
 
-/// 7 presets avanzados estilo Vital (Wavetable + OSC B + Unison + Warp + Filtro 24 dB + Matrix).
+/// 7 advanced Vital-style presets (Wavetable + OSC B + Unison + Warp + 24 dB Filter + Matrix).
 pub fn vital_factory_presets() -> Vec<(&'static str, &'static str, SynthParams)> {
     let mut out = Vec::with_capacity(7);
 
@@ -2061,9 +2061,9 @@ pub fn vital_factory_presets() -> Vec<(&'static str, &'static str, SynthParams)>
                 osc_a_warp_mode: WarpMode::FmFromB,
                 osc_a_warp: 0.52,
                 osc_b_table: WavetableKind::BasicShapes,
-                osc_b_level: 0.0, // Modulador FM puro hacia A
+                osc_b_level: 0.0, // Pure FM modulator into A
                 osc_b_pos: 0.0,
-                osc_b_semi: 19, // 5ª + octava (ratio 3:1 cristalino)
+                osc_b_semi: 19, // 5th + octave (crystalline 3:1 ratio)
                 noise_level: 0.12,
                 noise_color: 0.82,
                 filter_kind: FilterKind::Lp12,

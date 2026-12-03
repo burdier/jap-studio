@@ -1,5 +1,5 @@
-//! Estado de ejecución del piano/sintetizador SoundFont: bancos, presets, voces y ratón.
-//! No importa GPUI. La vista consulta este objeto; el audio vive en `audio/piano`.
+//! Runtime state for the SoundFont piano/synth: banks, presets, voices, and mouse input.
+//! Does not import GPUI. The view queries this object; audio lives in `audio/piano`.
 mod loading;
 mod persistence;
 use super::piano_params::{self, Applies, Control, ParamId, PianoParams};
@@ -16,12 +16,12 @@ use loading::{Loading, PendingPlayback};
 use std::collections::HashSet;
 
 const ENTRY_ID: &str = "instrument.piano";
-/// Rango visible: C3–B5. Las teclas del ordenador tocan desde C4 (o según octava Z/X).
+/// Visible range: C3–B5. Computer keys play starting from C4 (or according to Z/X octave).
 const FIRST_NOTE: u8 = 48;
 const LAST_NOTE: u8 = 83;
 
-/// Sintetizador SoundFont del prototipo. Carga cualquier banco `.sf2` descubierto en
-/// `assets/soundfonts/` y expone sus presets y créditos del autor.
+/// Prototype SoundFont synthesizer. Loads any `.sf2` bank discovered under
+/// `assets/soundfonts/` and exposes its presets and author credits.
 pub(crate) struct Piano {
     id: InstrumentId,
     player: Option<PianoPlayer>,
@@ -84,13 +84,13 @@ impl Piano {
         }
     }
 
-    /// Identidad estable de esta instancia.
+    /// Stable identity of this instance.
     pub fn id(&self) -> InstrumentId {
         self.id
     }
 
     pub fn descriptor(&self) -> &'static CatalogEntry {
-        catalog::find(ENTRY_ID).expect("el catálogo debe declarar instrument.piano")
+        catalog::find(ENTRY_ID).expect("catalog must declare instrument.piano")
     }
 
     pub fn active_name(&self) -> &str {
@@ -125,7 +125,7 @@ impl Piano {
 
     pub fn select_bank(&mut self, index: usize) -> Result<(), String> {
         if index >= self.banks.len() {
-            return Err("Banco fuera de rango".into());
+            return Err("Bank out of range".into());
         }
         if self.bank_index != index {
             self.stop();
@@ -141,7 +141,7 @@ impl Piano {
     pub fn step_bank(&mut self, delta: isize) -> Result<(), String> {
         if self.banks.is_empty() {
             self.request_resources();
-            return Err("Preparando la lista de bancos SoundFont…".into());
+            return Err("Preparing the SoundFont bank list…".into());
         }
         let len = self.banks.len() as isize;
         let next = (self.bank_index as isize + delta).rem_euclid(len) as usize;
@@ -176,7 +176,7 @@ impl Piano {
         self.held.contains(&note)
     }
 
-    /// Estado visual de una nota cuya voz pertenece al transporte compartido.
+    /// Visual state of a note whose voice belongs to the shared transport.
     pub fn note_on_shared(&mut self, note: u8) -> bool {
         note <= 127 && self.held.insert(note)
     }
@@ -184,7 +184,7 @@ impl Piano {
         self.held.remove(&note)
     }
 
-    /// Libera el stream autónomo conservando `held` para transferir notas vivas a Play sin cortarlas.
+    /// Releases the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
     pub fn handoff_held_notes(&mut self) -> Vec<u8> {
         if matches!(self.loading.pending, Some(PendingPlayback::Notes { .. })) {
             self.loading.pending = None;
@@ -209,8 +209,8 @@ impl Piano {
         self.params.get(id)
     }
 
-    /// Aplica un parámetro. `true` si exige reabrir el sintetizador (se hace en el
-    /// siguiente note-on y corta las notas que suenen ahora).
+    /// Applies a parameter. Returns `true` if the synthesizer must be reopened (happens on the
+    /// next note-on and cuts off currently sounding notes).
     pub fn set_param(&mut self, id: ParamId, value: f32) -> bool {
         let changed = self.params.get(id) != value;
         let value = self.params.set(id, value);
@@ -259,7 +259,7 @@ impl Piano {
         self.player.as_ref().map(|player| player.sample_rate)
     }
 
-    /// Datos propios: el worker construye voces nuevas sin leer estado vivo ni abrir CPAL.
+    /// Owned data: the worker builds fresh voices without reading live state or opening CPAL.
     pub fn export_snapshot(&self) -> Result<crate::audio::piano::PianoSnapshot, String> {
         let banks = if self.banks.is_empty() {
             discover_soundfonts()
@@ -268,7 +268,7 @@ impl Piano {
         };
         let bank = banks
             .get(self.bank_index)
-            .ok_or("No hay SoundFont para exportar MIDI")?;
+            .ok_or("No SoundFont available to export MIDI")?;
         let mut midi = Vec::new();
         if let Some(preset) = self.presets.get(self.preset_index) {
             midi.extend([(0xB0, 0x00, preset.bank), (0xC0, preset.patch, 0)]);
@@ -294,7 +294,7 @@ impl Piano {
         })
     }
 
-    /// Abre el dispositivo en la primera nota. Devuelve si la orden se aceptó.
+    /// Opens the device on the first note. Returns whether the request was accepted.
     fn ensure_started(&mut self, gain: f32, utility: UtilitySlot) -> Result<bool, String> {
         if self.player.is_some() {
             return Ok(true);

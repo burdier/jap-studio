@@ -1,4 +1,4 @@
-//! Copias de metadatos para formularios con vida útil independiente del registro.
+//! Owned metadata copies for forms with lifetimes independent of the registry.
 use super::{ActionParameter, ActionSpec, OwnedActionSpec, ParameterKind};
 
 impl<S: AsRef<str>> ActionParameter<S> {

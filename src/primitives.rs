@@ -98,10 +98,10 @@ impl fmt::Display for PrimitiveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidSampleRate(rate) => {
-                write!(formatter, "Frecuencia de muestreo inválida: {rate}")
+                write!(formatter, "Invalid sample rate: {rate}")
             }
             Self::UnknownParameter(parameter) => {
-                write!(formatter, "Parámetro desconocido: {}", parameter.0)
+                write!(formatter, "Unknown parameter: {}", parameter.0)
             }
             Self::InvalidValue {
                 parameter,
@@ -110,7 +110,7 @@ impl fmt::Display for PrimitiveError {
                 max,
             } => write!(
                 formatter,
-                "Valor {value} inválido para el parámetro {}; se espera un número finito entre {min} y {max}",
+                "Invalid value {value} for parameter {}; expected a finite number between {min} and {max}",
                 parameter.0
             ),
         }
@@ -125,7 +125,7 @@ pub trait Primitive: Send {
     fn set_parameter(&mut self, parameter: ParameterId, value: f32) -> Result<(), PrimitiveError>;
     fn prepare(&mut self, specification: ProcessSpec);
     fn process(&mut self, frames: &mut [StereoFrame]);
-    /// Procesa el bloque entregando una señal auxiliar de sidechain si el nodo la recibe.
+    /// Processes the block with an auxiliary sidechain signal if the node receives one.
     fn process_sidechain(
         &mut self,
         frames: &mut [StereoFrame],
@@ -133,13 +133,13 @@ pub trait Primitive: Send {
     ) {
         self.process(frames);
     }
-    /// Reducción de ganancia actual en dB positivos (para medidores GR de Compresor/Limiter).
+    /// Current gain reduction in positive dB (for Compressor/Limiter GR meters).
     fn gain_reduction_db(&self) -> f32 {
         0.0
     }
-    /// Actualiza el tempo del transporte (BPM) para efectos sincronizados al compás.
+    /// Updates the transport tempo (BPM) for tempo-synced effects.
     fn set_tempo_bpm(&mut self, _bpm: f64) {}
-    /// Entrega la posición musical (`beat`) del inicio del bloque actual para sincronía exacta de fase.
+    /// Provides the musical position (`beat`) at the start of the current block for exact phase sync.
     fn set_transport_beat(&mut self, _beat: Option<f64>) {}
     fn reset(&mut self);
     fn is_bypassed(&self) -> bool;

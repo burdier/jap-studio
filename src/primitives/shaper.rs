@@ -1,8 +1,8 @@
-//! Hay Shaper: Volume Shaper / Sidechain Ducking sincronizado al compás del DAW.
-//! 5 formas rítmicas (4x4 Pump, Tight Kick, Deep Duck, Trance Gate, Reverse Swell),
-//! tensión de curva (-100..+100%), suavizado anti-clic, desplazamiento de fase y
-//! crossover LR4 opcional (`Split Hz`) para ducking quirúrgico solo de graves.
-//! Cero reservas en RT, sin subnormales, determinista en Play RT y Export offline.
+//! Hay Shaper: DAW beat-synced Volume Shaper / Sidechain Ducking.
+//! 5 rhythmic shapes (4x4 Pump, Tight Kick, Deep Duck, Trance Gate, Reverse Swell),
+//! curve tension (-100..+100%), de-click smoothing, phase offset, and
+//! optional LR4 crossover (`Split Hz`) for surgical low-end-only ducking.
+//! Zero RT allocations, denormal-free, deterministic in live Play and offline Export.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -23,14 +23,14 @@ pub const SHAPE_DEEP: u8 = 2;
 pub const SHAPE_GATE: u8 = 3;
 pub const SHAPE_SWELL: u8 = 4;
 
-/// Divisiones musicales del ciclo del shaper (`1/16` .. `2c`).
+/// Musical cycle divisions for the shaper (`1/16` .. `2 bars`).
 pub const SHAPER_RATES: [(&str, f64); 6] = [
     ("1/16", 0.25),
     ("1/8", 0.5),
     ("1/4", 1.0),
     ("1/2", 2.0),
-    ("1c", 4.0),
-    ("2c", 8.0),
+    ("1 bar", 4.0),
+    ("2 bars", 8.0),
 ];
 
 pub fn rate_beats(index: u8) -> f64 {
@@ -45,18 +45,18 @@ pub fn rate_label(index: u8) -> &'static str {
         .map_or("1/4", |&(l, _)| l)
 }
 
-/// Evalúa la envolvente normalizada `0.0..=1.0` (0 = duck total, 1 = ganancia unidad)
-/// para la fase `phase ∈ [0, 1)`, forma `shape` (`0..=4`) y curvatura `curve_pct` (`-100..=100`).
-/// Compartida entre el motor DSP RT y la visualización interactiva de la UI.
+/// Evaluates the normalized envelope `0.0..=1.0` (0 = full duck, 1 = unity gain)
+/// for phase `phase ∈ [0, 1)`, shape `shape` (`0..=4`), and curvature `curve_pct` (`-100..=100`).
+/// Shared between the RT DSP engine and the interactive UI curve display.
 #[inline]
 pub fn evaluate_shape(phase: f32, shape: u8, curve_pct: f32) -> f32 {
     let p = phase.rem_euclid(1.0);
     let c = (curve_pct / 100.0).clamp(-1.0, 1.0);
-    // Exponente suave: c > 0 hace recuperación más rápida/convexa; c < 0 más profunda/cóncava.
+    // Smooth exponent: c > 0 yields faster/convex recovery; c < 0 yields deeper/concave recovery.
     let exp = 2.0_f32.powf(-c * 2.2);
     match shape {
         SHAPE_TIGHT => {
-            // Duck corto y agresivo (primer 38% del pulso), resto a ganancia unidad.
+            // Short, aggressive duck (first 38% of the beat), remainder at unity gain.
             if p >= 0.38 {
                 1.0
             } else {
@@ -64,7 +64,7 @@ pub fn evaluate_shape(phase: f32, shape: u8, curve_pct: f32) -> f32 {
             }
         }
         SHAPE_DEEP => {
-            // Mantiene el piso 18% del ciclo y bombea de vuelta hasta el 96%.
+            // Holds the floor for 18% of the cycle and pumps back up through 96%.
             if p <= 0.18 {
                 0.0
             } else if p >= 0.96 {
@@ -74,12 +74,12 @@ pub fn evaluate_shape(phase: f32, shape: u8, curve_pct: f32) -> f32 {
             }
         }
         SHAPE_GATE => {
-            // Compuerta rítmica con ancho modulado por Curve (25%..80% duty cycle).
+            // Rhythmic gate with pulse width modulated by Curve (25%..80% duty cycle).
             let duty = (0.52 + c * 0.28).clamp(0.18, 0.85);
             if p < duty { 1.0 } else { 0.0 }
         }
         SHAPE_SWELL => {
-            // Crece suavemente hacia el final del pulso y cae limpio justo antes del siguiente golpe.
+            // Swells smoothly toward the end of the beat and drops cleanly just before the next hit.
             if p <= 0.90 {
                 (p / 0.90).powf(exp * 1.4).clamp(0.0, 1.0)
             } else {
@@ -87,9 +87,9 @@ pub fn evaluate_shape(phase: f32, shape: u8, curve_pct: f32) -> f32 {
             }
         }
         _ => {
-            // SHAPE_PUMP: sidechain 4x4 clásico con caída en t=0 y subida musical.
+            // SHAPE_PUMP: classic 4x4 sidechain with dip at t=0 and musical rise.
             if p >= 0.97 {
-                // Micro-rampa descendente al final del ciclo para evitar saltos bruscos al volver a 0.
+                // Tiny downward ramp at the end of the cycle to prevent sharp jumps wrapping back to 0.
                 let tail = (1.0 - (p - 0.97) / 0.03).clamp(0.0, 1.0);
                 tail
             } else {
@@ -103,8 +103,8 @@ const PARAMETERS: [ParameterSpec; 8] = [
     ParameterSpec {
         id: SHAPE,
         key: "shape",
-        name: "Forma",
-        unit: "tipo",
+        name: "Shape",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 0.0,
@@ -112,8 +112,8 @@ const PARAMETERS: [ParameterSpec; 8] = [
     ParameterSpec {
         id: RATE,
         key: "rate",
-        name: "Ritmo",
-        unit: "tipo",
+        name: "Rate",
+        unit: "type",
         min: 0.0,
         max: 5.0,
         default: 2.0,
@@ -130,7 +130,7 @@ const PARAMETERS: [ParameterSpec; 8] = [
     ParameterSpec {
         id: CURVE,
         key: "curve",
-        name: "Curva",
+        name: "Curve",
         unit: "%",
         min: -100.0,
         max: 100.0,
@@ -148,7 +148,7 @@ const PARAMETERS: [ParameterSpec; 8] = [
     ParameterSpec {
         id: PHASE,
         key: "phase",
-        name: "Fase",
+        name: "Phase",
         unit: "%",
         min: -50.0,
         max: 50.0,
@@ -157,7 +157,7 @@ const PARAMETERS: [ParameterSpec; 8] = [
     ParameterSpec {
         id: SPLIT_HZ,
         key: "split_hz",
-        name: "Solo graves",
+        name: "Low Only",
         unit: "Hz",
         min: 20.0,
         max: 2000.0,
@@ -255,7 +255,7 @@ pub struct Shaper {
     split_hz: f32,
     mix_pct: f32,
 
-    // Estado DSP (cero asignaciones RT)
+    // DSP state (zero RT allocations)
     env_gain: f32,
     smooth_wet: f32,
     lp1: Biquad2,
@@ -473,29 +473,29 @@ mod tests {
     fn shaper_ducks_on_downbeat_and_recovers_by_end_of_beat() {
         let spec = ProcessSpec::new(48_000.0).unwrap();
         let mut shaper = Shaper::new(spec);
-        shaper.set_tempo_bpm(120.0); // 1 beat = 0.5 s = 24000 muestras
+        shaper.set_tempo_bpm(120.0); // 1 beat = 0.5 s = 24000 samples
         shaper.set_parameter(DEPTH, 100.0).unwrap();
         shaper.set_parameter(SMOOTH, 1.0).unwrap();
 
-        // Bloque justo al inicio del compás (beat 0.0): debe atenuar fuertemente.
+        // Block right at the start of the bar (beat 0.0): must attenuate strongly.
         shaper.set_transport_beat(Some(0.0));
         let mut downbeat = vec![[0.8_f32, 0.8_f32]; 1024];
         shaper.process(&mut downbeat);
         let tail_downbeat = downbeat[900][0].abs();
         assert!(
             tail_downbeat < 0.25,
-            "El inicio del beat debió duckear fuerte, obtuvo {tail_downbeat}"
+            "Start of beat should duck strongly, got {tail_downbeat}"
         );
         assert!(shaper.gain_reduction_db() > 10.0);
 
-        // Bloque al 85% del beat: debe haber recuperado cerca de ganancia unidad.
+        // Block at 85% of the beat: should have recovered near unity gain.
         shaper.set_transport_beat(Some(0.85));
         let mut recovery = vec![[0.8_f32, 0.8_f32]; 1024];
         shaper.process(&mut recovery);
         let tail_recovery = recovery[900][0].abs();
         assert!(
             tail_recovery > 0.65,
-            "Al 85% del beat debió recuperar señal, obtuvo {tail_recovery}"
+            "At 85% of the beat signal should recover, got {tail_recovery}"
         );
     }
 
@@ -510,7 +510,7 @@ mod tests {
         shaper.set_parameter(SMOOTH, 1.0).unwrap();
         shaper.set_transport_beat(Some(0.0));
 
-        // 60 Hz (bajo el corte) vs 4 kHz (sobre el corte) dentro de la ventana ducked (0..0.18 beat = 4320 muestras).
+        // 60 Hz (below crossover) vs 4 kHz (above crossover) within the ducked window (0..0.18 beat = 4320 samples).
         let mut sub: Vec<StereoFrame> = (0..3200)
             .map(|i| {
                 let s = 0.7 * (std::f32::consts::TAU * 60.0 * i as f32 / 48_000.0).sin();
@@ -533,11 +533,11 @@ mod tests {
 
         assert!(
             sub_rms < 0.08,
-            "60 Hz debió ser duckeado bajo 250 Hz, RMS={sub_rms}"
+            "60 Hz should be ducked below 250 Hz, RMS={sub_rms}"
         );
         assert!(
             hi_rms > 0.42,
-            "4 kHz debió pasar casi intacto sobre 250 Hz, RMS={hi_rms}"
+            "4 kHz should pass nearly untouched above 250 Hz, RMS={hi_rms}"
         );
     }
 
@@ -572,7 +572,7 @@ mod tests {
             .fold(0.0_f32, f32::max);
         assert!(
             diff < 1e-5,
-            "Shaper varió con el tamaño de bloque: {diff:e}"
+            "Shaper varied with block size: {diff:e}"
         );
     }
 }

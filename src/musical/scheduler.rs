@@ -1,5 +1,5 @@
-//! Plan inmutable preparado fuera del callback; consulta sin asignaciones por bloque.
-//! Una vuelta a tempo constante; el reproductor segmenta bloques en los límites del loop.
+//! Immutable plan prepared outside the callback; allocation-free block queries.
+//! Single constant-tempo cycle; the player segments blocks at loop boundaries.
 use super::{
     clip::ClipId,
     model::{InstrumentId, NoteId, Pattern},
@@ -48,8 +48,8 @@ pub struct PreparedPattern {
 }
 
 impl PreparedPattern {
-    /// Los eventos se cuantizan una vez a frames. Duración mínima: un frame.
-    /// Recompilar fuera del hilo de audio si cambian notas, BPM o sample rate.
+    /// Events are quantized to frames once. Minimum duration: one frame.
+    /// Recompile outside the audio thread if notes, BPM, or sample rate change.
     pub fn compile(pattern: &Pattern, time_base: TimeBase) -> Result<Self, TimeError> {
         let length_frames = time_base.frame_at(pattern.length())?.max(1);
         let mut events = Vec::with_capacity(pattern.notes().len() * 2);
@@ -131,7 +131,7 @@ impl PreparedPattern {
                 },
             });
         }
-        // Off antes de Control y On en un retrigger. Las rampas empiezan tras su On.
+        // Off before Control and On on a retrigger. Ramps start after their On.
         events.sort_by_key(|item| (item.frame, item.event.kind, item.event.note));
         Ok(Self {
             events,
@@ -142,7 +142,7 @@ impl PreparedPattern {
     pub fn time_base(&self) -> TimeBase {
         self.time_base
     }
-    /// Duración de una vuelta. Nunca es cero, incluso con patrones de un tick.
+    /// Duration of one loop cycle. Never zero, even for one-tick patterns.
     pub fn length_frames(&self) -> u64 {
         self.length_frames
     }
@@ -150,13 +150,13 @@ impl PreparedPattern {
         self.events.len()
     }
 
-    /// Iteración durante la preparación, antes de publicar el plan al audio.
+    /// Iteration during preparation, before publishing the plan to audio.
     pub fn all_events(&self) -> impl Iterator<Item = (u64, ScheduledEvent)> + '_ {
         self.events.iter().map(|item| (item.frame, item.event))
     }
 
-    /// Consulta O(log N + eventos del bloque), sin mutar el plan ni reservar memoria.
-    /// Seek no reconstruye notas sostenidas; el host debe liberar voces antes de saltar.
+    /// O(log N + block events) query, without mutating the plan or allocating memory.
+    /// Seek does not reconstruct held notes; the host must release voices before jumping.
     pub fn events_in(&self, window: FrameWindow) -> impl Iterator<Item = ScheduledEvent> + '_ {
         let start = self
             .events

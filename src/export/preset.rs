@@ -1,4 +1,4 @@
-//! Representación textual de preferencias, compatible con el comando de exportación.
+//! Textual representation of preferences, compatible with the export command.
 use super::{BitDepth, ExportOptions, Mp3Mode, Target};
 
 impl ExportOptions {
@@ -7,14 +7,14 @@ impl ExportOptions {
         let directory = self
             .directory
             .to_str()
-            .ok_or("La carpeta debe ser texto UTF-8")?;
+            .ok_or("Folder path must be UTF-8 text")?;
         if self.name.contains(['\n', '\r', '\0'])
             || directory.contains(['\n', '\r', '\0'])
             || directory.trim().is_empty()
         {
-            return Err("Nombre y carpeta deben ser texto válido de una línea".into());
+            return Err("Name and folder must be valid single-line text".into());
         }
-        // El tokenizer admite segmentos contiguos con distintos tipos de comillas.
+        // The tokenizer supports adjacent segments with different quote types.
         let quote = |s: &str| format!("'{}'", s.replace('\'', "'\"'\"'"));
         let formats = self
             .formats

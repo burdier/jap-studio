@@ -1,4 +1,4 @@
-//! Frame y run loop VST3 Linux; todos los callbacks se ejecutan en el hilo del editor.
+//! Linux VST3 frame and run loop; all callbacks run on the editor thread.
 #![allow(non_snake_case)]
 use super::x11::X11;
 use std::{

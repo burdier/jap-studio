@@ -1,6 +1,6 @@
-//! Eco estéreo estilo Ableton Live Echo: Stereo / Ping-Pong / Mid-Side, filtro HP/LP en
-//! el bucle de feedback, saturación cálida de cinta (`drive`) y modulación sutil (`wobble`).
-//! Sin reservas ni bloqueos en `process`; buffers preasignados al construir.
+//! Ableton Live Echo-style stereo delay: Stereo / Ping-Pong / Mid-Side, HP/LP filter in
+//! the feedback loop, warm tape saturation (`drive`), and subtle modulation (`wobble`).
+//! No allocations or locks in `process`; buffers are preallocated on construction.
 use crate::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -23,7 +23,7 @@ pub const MODE_STEREO: u8 = 0;
 pub const MODE_PING_PONG: u8 = 1;
 pub const MODE_MID_SIDE: u8 = 2;
 
-/// Divisiones musicales estilo Ableton Echo (`1/16` .. `1/1`).
+/// Ableton Echo-style musical divisions (`1/16` .. `1/1`).
 pub const ECHO_DIVISIONS: [(&str, f64); 9] = [
     ("1/16", 0.25),
     ("1/8T", 1.0 / 3.0),
@@ -50,15 +50,15 @@ pub fn division_label(index: u8) -> &'static str {
         .map_or("1/8.", |&(l, _)| l)
 }
 
-/// Hasta 2.0 s a 192 kHz (384 000 muestras por canal), preasignado fuera de RT.
+/// Up to 2.0 s at 192 kHz (384,000 samples per channel), preallocated off the RT thread.
 const MAX_DELAY_SAMPLES: usize = 384_000;
 
 const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: MODE,
         key: "mode",
-        name: "Modo",
-        unit: "tipo",
+        name: "Mode",
+        unit: "type",
         min: 0.0,
         max: 2.0,
         default: 0.0,
@@ -66,7 +66,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: TIME_L,
         key: "time_l",
-        name: "Tiempo L",
+        name: "Time L",
         unit: "ms",
         min: 1.0,
         max: 2000.0,
@@ -75,7 +75,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: TIME_R,
         key: "time_r",
-        name: "Tiempo R",
+        name: "Time R",
         unit: "ms",
         min: 1.0,
         max: 2000.0,
@@ -93,7 +93,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: HP_HZ,
         key: "hp",
-        name: "Filtro HP",
+        name: "HP Filter",
         unit: "Hz",
         min: 20.0,
         max: 4000.0,
@@ -102,7 +102,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: LP_HZ,
         key: "lp",
-        name: "Filtro LP",
+        name: "LP Filter",
         unit: "Hz",
         min: 500.0,
         max: 20000.0,
@@ -139,7 +139,7 @@ const PARAMETERS: &[ParameterSpec] = &[
         id: SYNC,
         key: "sync",
         name: "Tempo",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -147,8 +147,8 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: DIV_L,
         key: "div_l",
-        name: "División L",
-        unit: "tipo",
+        name: "Division L",
+        unit: "type",
         min: 0.0,
         max: 8.0,
         default: 3.0,
@@ -156,8 +156,8 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: DIV_R,
         key: "div_r",
-        name: "División R",
-        unit: "tipo",
+        name: "Division R",
+        unit: "type",
         min: 0.0,
         max: 8.0,
         default: 3.0,
@@ -181,7 +181,7 @@ pub struct Echo {
     div_l: u8,
     div_r: u8,
 
-    // Estado interno preasignado
+    // Preallocated internal state
     buf_l: Box<[f32]>,
     buf_r: Box<[f32]>,
     write_pos: usize,
@@ -376,7 +376,7 @@ impl Primitive for Echo {
             let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
             let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
 
-            // Filtro HP + LP + Drive dentro del lazo de retroalimentación (timbre analógico).
+            // HP + LP filter + Drive inside the feedback loop (analog tone).
             let mut proc = [tap_l, tap_r];
             for ch in 0..2 {
                 let hp = hp_alpha * (self.hp_prev_out[ch] + proc[ch] - self.hp_prev_in[ch]);
@@ -395,7 +395,7 @@ impl Primitive for Echo {
 
             let (write_l, write_r, out_l, out_r) = match self.mode {
                 MODE_PING_PONG => {
-                    // Entrada sumada a mono en L y rebote cruzado L <-> R.
+                    // Input summed to mono into L with cross-channel L <-> R bounce.
                     let mono = 0.5 * (in_l + in_r);
                     let wl = mono + proc[1] * fb;
                     let wr = proc[0] * fb;
@@ -411,7 +411,7 @@ impl Primitive for Echo {
                     (wl, wr, ol, or)
                 }
                 _ => {
-                    // Stereo independiente L / R
+                    // Independent L / R stereo
                     let wl = in_l + proc[0] * fb;
                     let wr = in_r + proc[1] * fb;
                     (wl, wr, proc[0], proc[1])
@@ -469,8 +469,8 @@ mod tests {
         let spec = ProcessSpec::new(48_000.0).unwrap();
         let mut echo = Echo::new(spec);
         echo.set_parameter(MODE, f32::from(MODE_PING_PONG)).unwrap();
-        echo.set_parameter(TIME_L, 10.0).unwrap(); // 480 muestras
-        echo.set_parameter(TIME_R, 10.0).unwrap(); // 480 muestras
+        echo.set_parameter(TIME_L, 10.0).unwrap(); // 480 samples
+        echo.set_parameter(TIME_R, 10.0).unwrap(); // 480 samples
         echo.set_parameter(FEEDBACK, 60.0).unwrap();
         echo.set_parameter(WOBBLE, 0.0).unwrap();
         echo.set_parameter(MIX, 100.0).unwrap();
@@ -480,7 +480,7 @@ mod tests {
         frames[0] = [1.0, 1.0];
         echo.process(&mut frames);
 
-        // Primer eco (~480) aparece en L, segundo (~960) aparece en R.
+        // First echo (~480) appears on L, second (~960) appears on R.
         let l1 = frames[475..486]
             .iter()
             .map(|f| f[0].abs())
@@ -493,12 +493,12 @@ mod tests {
             .iter()
             .map(|f| f[1].abs())
             .fold(0.0_f32, f32::max);
-        assert!(l1 > 0.25, "primer eco ping-pong en L esperado, obt {l1}");
+        assert!(l1 > 0.25, "expected first ping-pong echo on L, got {l1}");
         assert!(
             r1 < 0.02,
-            "R debe permanecer casi en silencio en tap 1, obt {r1}"
+            "R should remain nearly silent on tap 1, got {r1}"
         );
-        assert!(r2 > 0.10, "segundo eco ping-pong en R esperado, obt {r2}");
+        assert!(r2 > 0.10, "expected second ping-pong echo on R, got {r2}");
     }
 
     #[test]
@@ -510,7 +510,7 @@ mod tests {
         echo.set_parameter(DIV_R, 0.0).unwrap();
         echo.set_parameter(WOBBLE, 0.0).unwrap();
         echo.set_parameter(MIX, 100.0).unwrap();
-        // A 300 BPM, 1/16 = 0.25 * 60000 / 300 = 50 ms = 2400 muestras @ 48 kHz.
+        // At 300 BPM, 1/16 = 0.25 * 60000 / 300 = 50 ms = 2400 samples @ 48 kHz.
         echo.set_tempo_bpm(300.0);
         echo.reset();
 
@@ -524,7 +524,7 @@ mod tests {
             .fold(0.0_f32, f32::max);
         assert!(
             peak_at_50ms > 0.25,
-            "eco Sync 1/16 @ 300 BPM esperado en muestra 2400, obt {peak_at_50ms}"
+            "expected Sync 1/16 @ 300 BPM echo at sample 2400, got {peak_at_50ms}"
         );
     }
 }

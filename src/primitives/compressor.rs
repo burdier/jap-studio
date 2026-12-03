@@ -1,5 +1,5 @@
-//! Compresor estéreo estilo Ableton Live (Peak/RMS, Soft Knee, Dry/Wet y Sidechain con HPF).
-//! Cero asignaciones en RT; determinista en Play y Export offline.
+//! Ableton Live-style stereo compressor (Peak/RMS, Soft Knee, Dry/Wet, and Sidechain with HPF).
+//! Zero RT allocations; deterministic in live Play and offline Export.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -83,8 +83,8 @@ const PARAMETERS: [ParameterSpec; 10] = [
     ParameterSpec {
         id: MODE,
         key: "mode",
-        name: "Modo",
-        unit: "tipo",
+        name: "Mode",
+        unit: "type",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -129,7 +129,7 @@ pub struct Compressor {
     sc_gain_db: f32,
     sc_hp_hz: f32,
     bypassed: bool,
-    // Estado DSP (cero asignaciones en RT)
+    // DSP state (zero RT allocations)
     env_db: f32,
     rms_sq: f32,
     hp_prev_in: [f32; 2],
@@ -162,7 +162,7 @@ impl Compressor {
         }
     }
 
-    /// Curva de transferencia estática Input dB → Output dB (soft knee cuadrática estilo Ableton).
+    /// Static transfer curve Input dB → Output dB (Ableton-style quadratic soft knee).
     pub fn transfer_db(input_db: f32, threshold_db: f32, ratio: f32, knee_db: f32) -> f32 {
         let r = ratio.max(1.0);
         let w = knee_db.max(0.0);
@@ -353,20 +353,20 @@ mod tests {
         comp.set_parameter(RELEASE, 50.0).unwrap();
         comp.set_parameter(KNEE, 0.0).unwrap();
 
-        // Sin sidechain: señal constante a -6 dBFS (amp 0.5) se comprime claramente.
+        // Without sidechain: steady signal at -6 dBFS (amp 0.5) compresses clearly.
         let mut audio = vec![[0.5, 0.5]; 2048];
         comp.process(&mut audio);
-        assert!(audio[2047][0] < 0.22, "debió comprimir: {}", audio[2047][0]);
+        assert!(audio[2047][0] < 0.22, "expected compression: {}", audio[2047][0]);
         assert!(comp.gain_reduction_db() > 8.0);
 
-        // Con sidechain externo: audio suave (-30 dB, amp 0.03) + kick fuerte en sidechain (0.9).
+        // With external sidechain: quiet audio (-30 dB, amp 0.03) + strong kick in sidechain (0.9).
         comp.reset();
         let mut bass = vec![[0.03, 0.03]; 2048];
         let kick = vec![[0.9, 0.9]; 2048];
         comp.process_sidechain(&mut bass, Some(&kick));
         assert!(
             bass[2047][0] < 0.01,
-            "el sidechain del kick debió agachar el bajo: {}",
+            "kick sidechain should duck the bass: {}",
             bass[2047][0]
         );
     }

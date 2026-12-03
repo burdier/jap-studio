@@ -1,4 +1,4 @@
-//! Sesión geométrica de empuje: Lua compilado una vez por gesto, sin controles ni DSP.
+//! Geometric note-push session: Lua compiled once per gesture, no controls or DSP.
 use crate::musical::{
     model::{NoteEvent, NoteId, Pattern},
     time::Tick,
@@ -32,7 +32,7 @@ pub struct NotePush {
 impl NotePush {
     pub fn new(pattern: &Pattern, selected: &[NoteId]) -> Result<Self, String> {
         if pattern.notes().len() > super::output::MAX_NOTES || selected.is_empty() {
-            return Err("Empuje: selecciona notas (máximo 16384 en el clip)".into());
+            return Err("Push: select notes (max 16384 in clip)".into());
         }
         let selected: HashSet<_> = selected.iter().copied().collect();
         let mut neighbors = vec![Vec::new(); 128];
@@ -47,8 +47,8 @@ impl NotePush {
             }
         }
         let deadline = Rc::new(Cell::new(Instant::now() + Duration::from_millis(12)));
-        // Camino rápido O(1): si no existen notas vecinas sin seleccionar (p.ej. Ctrl+A),
-        // no hace falta arrancar una VM Lua ni serializar tablas de notas.
+        // O(1) fast path: if there are no unselected neighbor notes (e.g., Ctrl+A),
+        // there is no need to spin up a Lua VM or serialize note tables.
         let lua_state = if has_neighbors {
             let lua = Lua::new_with(StdLib::MATH | StdLib::TABLE, LuaOptions::default())
                 .map_err(|e| e.to_string())?;
@@ -65,7 +65,7 @@ impl NotePush {
                 move |_, _| {
                     if Instant::now() >= budget.get() {
                         Err(mlua::Error::runtime(
-                            "Empuje Lua excedió el presupuesto del gesto",
+                            "Lua push exceeded the gesture budget",
                         ))
                     } else {
                         Ok(VmState::Continue)
@@ -108,7 +108,7 @@ impl NotePush {
 
     pub fn project(&mut self, delta: f64, pitch: i32, resize: bool) -> Result<&PushEdit, String> {
         if !delta.is_finite() || !(-127..=127).contains(&pitch) {
-            return Err("Empuje: geometría inválida".into());
+            return Err("Push: invalid geometry".into());
         }
         if self.last == Some((delta, pitch, resize)) {
             return Ok(&self.result);
@@ -136,7 +136,7 @@ impl NotePush {
             };
             return Ok(&self.result);
         }
-        // Solo cargar vecinas al entrar en otro tono; CC y demás filas nunca cruzan a Lua.
+        // Only load neighbors when entering another pitch; CC and other rows never cross into Lua.
         let rows = if self.loaded_pitch != Some(pitch) {
             let indices: Vec<_> = self
                 .lanes
@@ -170,7 +170,7 @@ impl NotePush {
             || allowed > delta.max(0.0)
             || changes.raw_len() > self.notes.len()
         {
-            return Err("Empuje Lua devolvió un desplazamiento inválido".into());
+            return Err("Lua push returned an invalid offset".into());
         }
         let mut result = PushEdit {
             delta: allowed,
@@ -184,7 +184,7 @@ impl NotePush {
             let note = index
                 .checked_sub(1)
                 .and_then(|i| self.notes.get(i))
-                .ok_or("Índice de empuje inválido")?;
+                .ok_or("Invalid push index")?;
             if self.selected.contains(&note.id)
                 || !start.is_finite()
                 || !end.is_finite()
@@ -193,7 +193,7 @@ impl NotePush {
                 || end - start < 1.0
                 || result.neighbors.insert(note.id, (start, end)).is_some()
             {
-                return Err("Empuje Lua devolvió un recorte inválido".into());
+                return Err("Lua push returned an invalid trim".into());
             }
         }
         self.last = Some((delta, pitch, resize));
@@ -202,7 +202,7 @@ impl NotePush {
         Ok(&self.result)
     }
 
-    /// Confirmación única. Conserva expresión, IDs, controles y selección del clip.
+    /// Single commit. Preserves expression, IDs, controls, and clip selection.
     pub fn commit(
         &mut self,
         original: &Pattern,
@@ -211,7 +211,7 @@ impl NotePush {
         resize: bool,
     ) -> Result<Pattern, String> {
         if original.notes() != self.notes {
-            return Err("El clip cambió durante el empuje".into());
+            return Err("Clip changed during push".into());
         }
         self.project(delta.round(), pitch, resize)?;
         let mut notes = self.notes.clone();

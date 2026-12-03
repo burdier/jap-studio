@@ -1,4 +1,4 @@
-//! Apertura, inicialización y cierre de una instancia VST3.
+//! Opening, initialization, and teardown of a VST3 instance.
 use super::{
     VstEngine, buffers,
     editor::{self, Edit, Handler, session::Session},
@@ -41,7 +41,7 @@ impl Session {
         let component = module.create::<IComponent>(&cid)?;
         let processor = component
             .cast::<IAudioProcessor>()
-            .ok_or("VST3 sin procesador")?;
+            .ok_or("VST3 has no processor")?;
         let host = ComWrapper::new(host::Host)
             .to_com_ptr::<IHostApplication>()
             .unwrap();
@@ -136,15 +136,15 @@ impl Session {
             }
             let input = BusDirections_::kInput as i32;
             self.buffers = buffers::Buffers::prepare(&self.component, !self.instrument)?;
-            check(self.processor.canProcessSampleSize(0), "procesamiento f32")?;
+            check(self.processor.canProcessSampleSize(0), "f32 processing")?;
             let event = MediaTypes_::kEvent as i32;
             if self.instrument && self.component.getBusCount(event, input) < 1 {
-                return Err("VST3 sin entrada MIDI".into());
+                return Err("VST3 has no MIDI input".into());
             }
             if self.component.getBusCount(event, input) > 0 {
                 check(
                     self.component.activateBus(event, input, 0, 1),
-                    "activar MIDI",
+                    "activate MIDI",
                 )?;
             }
             let mut setup = ProcessSetup {
@@ -177,10 +177,10 @@ impl Session {
     pub(super) fn reactivate_latency(&mut self) -> Result<u32, String> {
         unsafe {
             if self.processing {
-                check(self.processor.setProcessing(0), "suspender DSP")?;
+                check(self.processor.setProcessing(0), "suspend DSP")?;
                 self.processing = false;
             }
-            check(self.component.setActive(0), "desactivar DSP")?;
+            check(self.component.setActive(0), "deactivate DSP")?;
             self.active = false;
             self.activate()?;
             Ok(self.processor.getLatencySamples())
@@ -191,7 +191,7 @@ pub(super) fn check(result: tresult, operation: &str) -> Result<(), String> {
     if result == kResultOk {
         Ok(())
     } else {
-        Err(format!("VST3: {operation} falló ({result})"))
+        Err(format!("VST3: {operation} failed ({result})"))
     }
 }
 impl Drop for Session {

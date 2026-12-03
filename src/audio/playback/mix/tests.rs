@@ -344,7 +344,7 @@ fn mismatched_vst_rate_rejects_preparation_before_opening_a_stream() {
 }
 
 #[test]
-#[ignore = "requiere HAY_VST3_TEST_BUNDLE y un VST3 instalado"]
+#[ignore = "requires HAY_VST3_TEST_BUNDLE and an installed VST3"]
 fn two_real_vst_instruments_share_one_mix_with_wav() {
     use crate::audio::{
         piano::VoiceSource,
@@ -357,7 +357,7 @@ fn two_real_vst_instruments_share_one_mix_with_wav() {
         track::{Track, TrackKind},
     };
     let bundle = std::env::var_os("HAY_VST3_TEST_BUNDLE")
-        .expect("HAY_VST3_TEST_BUNDLE debe apuntar al instrumento .vst3");
+        .expect("HAY_VST3_TEST_BUNDLE must point to the .vst3 instrument");
     crate::audio::vst3::environment::configure().unwrap();
     let bundle = std::path::Path::new(&bundle);
     let mut inputs = Vec::new();
@@ -372,7 +372,7 @@ fn two_real_vst_instruments_share_one_mix_with_wav() {
         pattern
             .add_note(id, Tick(0), Tick(PPQ / 2), pitch, 100)
             .unwrap();
-        let midi = MidiClip::new("nota", index, 0., pattern);
+        let midi = MidiClip::new("note", index, 0., pattern);
         let mut input = track(track_state.id.0, vec![]);
         input.pan = pan;
         input.midi = Some(MidiTrackInput {
@@ -403,7 +403,7 @@ fn two_real_vst_instruments_share_one_mix_with_wav() {
             peaks[1] = peaks[1].max((frame[1] - 0.02).abs());
         }
     }
-    assert!(peaks[0] > 0.01 && peaks[1] > 0.01, "picos VST3: {peaks:?}");
+    assert!(peaks[0] > 0.01 && peaks[1] > 0.01, "VST3 peaks: {peaks:?}");
     drop(mix);
     let editors: Vec<_> = shared.iter().map(|vst| vst.editor.clone()).collect();
     for vst in &shared {
@@ -430,7 +430,7 @@ fn wav_and_midi_on_one_track_reach_the_same_bus() {
     pattern
         .add_note(InstrumentId(41), Tick(0), Tick(10), 60, 100)
         .unwrap();
-    let midi = MidiClip::new("nota", 0, 0.0, pattern);
+    let midi = MidiClip::new("note", 0, 0.0, pattern);
     let source = VoiceSource::Piano(PianoSnapshot {
         path: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("assets/soundfonts/UprightPianoKW-20220221.sf2"),
@@ -597,7 +597,7 @@ fn two_sampler_instances_with_different_samples_mix_with_wav() {
             index,
             track: musical_track,
             instrument,
-            clips: vec![MidiClip::new("nota", index, 0.0, pattern)],
+            clips: vec![MidiClip::new("note", index, 0.0, pattern)],
             source: VoiceSource::Sampler(SamplerSnapshot {
                 asset: sample(hz),
                 params: SamplerParams::default(),
@@ -634,13 +634,13 @@ fn layer_hilo_sums_two_soundfonts_and_wav_with_independent_branch_levels() {
         time::{PPQ, Tick},
         track::{HiloMode, Track, TrackKind},
     };
-    let group = Track::new("Hilo", TrackKind::Group);
+    let group = Track::new("Thread", TrackKind::Group);
     let ids = [InstrumentId(101), InstrumentId(102)];
     let mut pattern = Pattern::new(Tick(PPQ)).unwrap();
     pattern
         .add_note(ids[0], Tick(0), Tick(PPQ / 2), 60, 100)
         .unwrap();
-    let group_clip = MidiClip::new("capa", 0, 0.0, pattern);
+    let group_clip = MidiClip::new("layer", 0, 0.0, pattern);
     let make_branch = |index: usize, instrument: InstrumentId, pan: f32| {
         let mut musical_track = Track::new("Piano", TrackKind::Synth);
         musical_track.parent = Some(group.id);
@@ -723,7 +723,7 @@ fn round_robin_group_clip_alternates_audible_branches_on_play() {
         time::{PPQ, Tick},
         track::{HiloMode, Track, TrackKind},
     };
-    let group = Track::new("Hilo", TrackKind::Group);
+    let group = Track::new("Thread", TrackKind::Group);
     let ids = [InstrumentId(151), InstrumentId(152)];
     let mut pattern = Pattern::new(Tick(2 * PPQ)).unwrap();
     for (index, pitch) in [60, 64].into_iter().enumerate() {
@@ -731,7 +731,7 @@ fn round_robin_group_clip_alternates_audible_branches_on_play() {
             .add_note(ids[0], Tick(index as i64 * PPQ), Tick(PPQ / 4), pitch, 100)
             .unwrap();
     }
-    let group_clip = MidiClip::new("Tejer", 0, 0.0, pattern);
+    let group_clip = MidiClip::new("Weave", 0, 0.0, pattern);
     let inputs: Vec<_> = ids
         .into_iter()
         .enumerate()
@@ -784,7 +784,7 @@ fn round_robin_group_clip_alternates_audible_branches_on_play() {
     let mut second = [[0.0; 2]; 2048];
     mix.render(24_000, &mut second);
     assert!(second.iter().any(|frame| frame[1].abs() > 0.001));
-    // Retirar la voz derecha durante su nota conserva su release, sin cortar el bus común.
+    // Retiring the right voice mid-note preserves its release without cutting the shared bus.
     let mut removed = [false; MAX_TRACKS];
     removed[1] = true;
     assert_eq!(mix.begin_retirements(&removed), 480_000);
@@ -793,8 +793,8 @@ fn round_robin_group_clip_alternates_audible_branches_on_play() {
     assert!(tail.iter().any(|frame| frame[1].abs() > 0.0001));
     assert_eq!(mix.begin_retirements(&removed), 480_000 - 1024);
 
-    // Una vuelta del loop sigue tocando la rama izquierda. La derecha no se reactiva
-    // al llegar a su próximo NoteOn del clip ni al recibir MIDI directo.
+    // A loop wrap keeps playing the left branch. The right branch does not reactivate
+    // on its next clip NoteOn or on direct live MIDI.
     mix.render(0, &mut first);
     assert!(first.iter().any(|frame| frame[0].abs() > 0.001));
     mix.live_midi(
@@ -861,11 +861,11 @@ fn drums_and_wav_use_the_same_frame_clock() {
 fn track_automation_ramps_volume_and_pan_across_blocks() {
     use elevate::musical::track_automation::TrackAutomation;
     let mut auto = TrackAutomation::default();
-    // 120 BPM @ 48 kHz => 24 000 frames por negra.
-    // Volumen de 0.0 (en beat 0) a 0.75 (unidad 1.0x en beat 2).
+    // 120 BPM @ 48 kHz => 24,000 frames per quarter note.
+    // Volume from 0.0 (at beat 0) to 0.75 (unity 1.0x at beat 2).
     auto.volume.upsert(0.0, 0.0);
     auto.volume.upsert(2.0, 0.75);
-    // Pan de izquierda total (0.0 => -1.0) en beat 0 a derecha total (1.0 => +1.0) en beat 2.
+    // Pan from hard left (0.0 => -1.0) at beat 0 to hard right (1.0 => +1.0) at beat 2.
     auto.pan.upsert(0.0, 0.0);
     auto.pan.upsert(2.0, 1.0);
 
@@ -880,24 +880,24 @@ fn track_automation_ramps_volume_and_pan_across_blocks() {
     )
     .unwrap();
 
-    // En beat 0 el volumen automatizado es 0.0 (tras suavizado del primer bloque converge a ~0).
+    // At beat 0 automated volume is 0.0 (after first-block smoothing it converges to ~0).
     let mut at_start = vec![[0.0; 2]; 1024];
     mix.render(0, &mut at_start);
     let tail_start = at_start[1023];
     assert!(tail_start[0].abs() < 0.05 && tail_start[1].abs() < 0.05);
 
-    // En beat 2 (frame 48_000) el volumen es 1.0x y el pan es derecha total (+1.0 => L=0, R=0.5).
+    // At beat 2 (frame 48_000) volume is 1.0x and pan is hard right (+1.0 => L=0, R=0.5).
     let mut at_end = vec![[0.0; 2]; 1024];
     mix.render(48_000, &mut at_end);
     let tail_end = at_end[1023];
     assert!(
         tail_end[0].abs() < 1e-4,
-        "canal L debe estar silenciado con pan R: {:?}",
+        "L channel should be muted with R pan: {:?}",
         tail_end
     );
     assert!(
         (tail_end[1] - 0.5).abs() < 0.02,
-        "canal R debe estar cerca de 0.5 con volumen 0 dB y pan R: {:?}",
+        "R channel should be near 0.5 at 0 dB volume and R pan: {:?}",
         tail_end
     );
 }
@@ -908,7 +908,7 @@ fn track_automation_modulates_return_sends_and_lua_fx_parameters() {
         fx::FxId,
         track_automation::{AutomationParam, TrackAutomation},
     };
-    // 1. Envío Return automatizado desde 0% estático: beat 0 -> 0.0, beat 2 -> 1.0.
+    // 1. Automated Return send starting from 0% static: beat 0 -> 0.0, beat 2 -> 1.0.
     let mut source = track(1, vec![clip([0.4, 0.4], 0.0, 96_000)]);
     let mut auto = TrackAutomation::default();
     auto.lane_mut(AutomationParam::Send(TrackId(2)))
@@ -933,18 +933,18 @@ fn track_automation_modulates_return_sends_and_lua_fx_parameters() {
     mix.render(0, &mut start);
     assert!(
         (start[511][0] - 0.4).abs() < 0.02,
-        "en beat 0 el envío automatizado es 0%: {:?}",
+        "at beat 0 automated send is 0%: {:?}",
         start[511]
     );
     let mut end = vec![[0.0; 2]; 512];
     mix.render(48_000, &mut end);
     assert!(
         (end[511][0] - 0.6).abs() < 0.02,
-        "en beat 2 el envío es 100% hacia Return 0.5x => 0.4 + 0.2 = 0.6: {:?}",
+        "at beat 2 send is 100% into 0.5x Return => 0.4 + 0.2 = 0.6: {:?}",
         end[511]
     );
 
-    // 2. Parámetro de componente Lua/Hay automatizado en el rack FX.
+    // 2. Automated Lua/Hay component parameter in the FX rack.
     let descriptor = Arc::new(
         elevate::scripting::audio_components::parse(include_str!(
             "../../../../assets/scripts/components/audio/double_volume.lua"
@@ -982,14 +982,14 @@ fn track_automation_modulates_return_sends_and_lua_fx_parameters() {
     fx_mix.render(0, &mut fx_start);
     assert!(
         fx_start[2047][0].abs() < 0.05,
-        "en beat 0 el parámetro FX automatizado atenúa a ~0: {:?}",
+        "at beat 0 automated FX parameter attenuates to ~0: {:?}",
         fx_start[2047]
     );
     let mut fx_end = vec![[0.0; 2]; 2048];
     fx_mix.render(48_000, &mut fx_end);
     assert!(
         fx_end[2047][0] > 0.35,
-        "en beat 2 el parámetro FX automatizado sube la ganancia: {:?}",
+        "at beat 2 automated FX parameter raises gain: {:?}",
         fx_end[2047]
     );
 }
@@ -1054,7 +1054,7 @@ fn send_return_routes_track_post_fader_through_return_fx_into_master() {
     let mut ret = track(2, vec![]);
     ret.is_return = true;
     ret.rack = Some(Rack::new(Plan::Gain(2.0), 0));
-    ret.pan = 1.0; // 100% derecha
+    ret.pan = 1.0; // 100% right
 
     let mut mix = Mix::prepare(
         vec![source, ret],
@@ -1065,26 +1065,26 @@ fn send_return_routes_track_post_fader_through_return_fx_into_master() {
     )
     .unwrap();
 
-    // Pista 1 post-fader = [0.25, 0.25].
-    // Envío 0.5 → Return 2 recibe [0.125, 0.125], FX 2.0x → [0.25, 0.25], pan R → [0.0, 0.25].
-    // Suma en master = [0.25, 0.50].
+    // Track 1 post-fader = [0.25, 0.25].
+    // Send 0.5 → Return 2 receives [0.125, 0.125], FX 2.0x → [0.25, 0.25], pan R → [0.0, 0.25].
+    // Master sum = [0.25, 0.50].
     let mut out = vec![[0.0; 2]; 512];
     mix.render(0, &mut out);
     let tail = out[511];
     assert!(
         (tail[0] - 0.25).abs() < 1e-4 && (tail[1] - 0.50).abs() < 1e-4,
-        "esperado [0.25, 0.50], obtenido {:?}",
+        "expected [0.25, 0.50], got {:?}",
         tail
     );
 
-    // Actualizar envíos en vivo sin bloqueos (quitar envío a 0%) → solo queda la señal seca.
+    // Lock-free live send update (clear send to 0%) → only dry signal remains.
     mix.tracks[0].control.sends.publish(Vec::new());
     let mut dry_only = vec![[0.0; 2]; 512];
     mix.render(512, &mut dry_only);
     let tail_dry = dry_only[511];
     assert!(
         (tail_dry[0] - 0.25).abs() < 1e-4 && (tail_dry[1] - 0.25).abs() < 1e-4,
-        "esperado solo señal seca [0.25, 0.25], obtenido {:?}",
+        "expected dry signal only [0.25, 0.25], got {:?}",
         tail_dry
     );
 }
@@ -1102,15 +1102,15 @@ fn sidechain_compressor_ducks_target_track_from_source_track() {
     let comp = ComponentEffect::prepare(descriptor, 48_000).unwrap();
     comp.set(0, -24.0).unwrap(); // Threshold -24 dB
     comp.set(1, 10.0).unwrap(); // Ratio 10:1
-    comp.set(2, 0.5).unwrap(); // Attack rápido 0.5 ms
+    comp.set(2, 0.5).unwrap(); // Fast attack 0.5 ms
     comp.set(3, 50.0).unwrap(); // Release 50 ms
     comp.set(4, 0.0).unwrap(); // Hard knee
     comp.set(6, 100.0).unwrap(); // 100% wet
 
-    // Pista 1 (Kick / Key): señal fuerte en los primeros 4096 frames, luego silencio.
+    // Track 1 (Kick / Key): strong signal for the first 4096 frames, then silence.
     let key = track(1, vec![clip([0.9, 0.9], 0.0, 4096)]);
-    // Pista 2 (Bajo): señal suave constante (-26 dB ~ 0.05) por debajo del umbral interno,
-    // así que solo puede comprimirse si recibe realmente el sidechain de la Pista 1.
+    // Track 2 (Bass): steady quiet signal (-26 dB ~ 0.05) below the internal threshold,
+    // so it can only compress if it actually receives Track 1's sidechain.
     let mut bass = track(2, vec![clip([0.05, 0.05], 0.0, 16_384)]);
     bass.rack = Some(Rack::new(
         Plan::Component(
@@ -1130,7 +1130,7 @@ fn sidechain_compressor_ducks_target_track_from_source_track() {
     )
     .unwrap();
 
-    // Durante el golpe del Kick (Pista 1), el Bajo (Pista 2) debe atenuarse fuertemente.
+    // During the Kick hit (Track 1), Bass (Track 2) must be strongly attenuated.
     let mut stems = StemBuffers::from([
         (Stem::Track(TrackId(1)), [[0.0; 2]; 256]),
         (Stem::Track(TrackId(2)), [[0.0; 2]; 256]),
@@ -1150,14 +1150,14 @@ fn sidechain_compressor_ducks_target_track_from_source_track() {
     let gr_while_key = comp.gain_reduction_db();
     assert!(
         ducked < 0.02,
-        "bajo debía comprimirse por sidechain (< 0.02), obtenido {ducked}"
+        "bass should compress via sidechain (< 0.02), got {ducked}"
     );
     assert!(
         gr_while_key > 6.0,
-        "medidor GR debía reportar reducción > 6 dB, obtenido {gr_while_key}"
+        "GR meter should report > 6 dB reduction, got {gr_while_key}"
     );
 
-    // Cuando la Pista 1 deja de sonar (frame >= 4096), el Bajo se recupera cerca de 0.05.
+    // Once Track 1 stops sounding (frame >= 4096), Bass recovers back near 0.05.
     for block_idx in 16..48 {
         mix.render_block(
             block_idx * 256,
@@ -1171,7 +1171,7 @@ fn sidechain_compressor_ducks_target_track_from_source_track() {
     let recovered = stems[&Stem::Track(TrackId(2))][255][0].abs();
     assert!(
         recovered > 0.04,
-        "bajo debía recuperarse sin key (> 0.04), obtenido {recovered}"
+        "bass should recover without key (> 0.04), got {recovered}"
     );
 }
 
@@ -1190,7 +1190,7 @@ fn lfo_modulation_drives_pan_and_filter_cutoff_deterministically_in_mix() {
             LfoRate::Sync(LfoDivision::Quarter),
         )
         .unwrap();
-    // Square LFO a 1/4: primera mitad del beat = +1.0 (pan derecha), segunda mitad = -1.0 (izquierda).
+    // Square LFO at 1/4: first half of beat = +1.0 (pan right), second half = -1.0 (pan left).
     matrix
         .add_route(lfo, TrackId(1), AutomationParam::Pan, 0.5)
         .unwrap();
@@ -1205,26 +1205,26 @@ fn lfo_modulation_drives_pan_and_filter_cutoff_deterministically_in_mix() {
         vec![source],
         None,
         48_000,
-        120.0, // 1 beat = 24,000 frames; medio beat = 12,000 frames
+        120.0, // 1 beat = 24,000 frames; half beat = 12,000 frames
         elevate::musical::time::Meter::default(),
     )
     .unwrap();
 
-    // En frame 0 (beat 0.0 -> LFO = +1.0 -> pan = +1.0 derecha): canal izquierdo atenuado, derecho intacto.
+    // At frame 0 (beat 0.0 -> LFO = +1.0 -> pan = +1.0 right): left channel attenuated, right intact.
     let mut first_half = [[0.0_f32; 2]; 256];
     mix.render_block(0, &mut first_half, None, None, false, None);
     assert!(
         first_half[255][1] > first_half[255][0] + 0.3,
-        "primera mitad del beat debía panear a la derecha, obt {:?}",
+        "first half of beat should pan right, got {:?}",
         first_half[255]
     );
 
-    // En frame 14_000 (beat ~0.58 -> LFO = -1.0 -> pan = -1.0 izquierda): canal izquierdo intacto, derecho atenuado.
+    // At frame 14_000 (beat ~0.58 -> LFO = -1.0 -> pan = -1.0 left): left channel intact, right attenuated.
     let mut second_half = [[0.0_f32; 2]; 256];
     mix.render_block(14_000, &mut second_half, None, None, false, None);
     assert!(
         second_half[255][0] > second_half[255][1] + 0.3,
-        "segunda mitad del beat debía panear a la izquierda, obt {:?}",
+        "second half of beat should pan left, got {:?}",
         second_half[255]
     );
 }

@@ -1,4 +1,4 @@
-//! ABI C de sfizz 1.2.x. La biblioteca y sus símbolos viven tanto como el motor.
+//! sfizz 1.2.x C ABI. The library and its symbols live as long as the engine.
 use crate::audio::dynlib::DynLib;
 use std::{
     ffi::{CStr, CString, c_char, c_void},
@@ -25,7 +25,7 @@ pub(super) struct Api {
     pub bend: unsafe extern "C" fn(*mut Synth, i32, i32),
     pub render: unsafe extern "C" fn(*mut Synth, *mut *mut f32, i32, i32),
 }
-// Solo contiene funciones inmutables y un DynLib; el synth tiene dueño exclusivo.
+// Only holds immutable function pointers and a DynLib; the synth has a single exclusive owner.
 unsafe impl Send for Api {}
 unsafe impl Sync for Api {}
 impl Api {
@@ -66,12 +66,12 @@ impl Api {
             };
             return unsafe { Self::from_lib(lib) }.map(Arc::new);
         }
-        Err("sfizz no está instalado. Configura HAY_SFIZZ con la biblioteca compartida".into())
+        Err("sfizz is not installed. Set HAY_SFIZZ to the shared library path".into())
     }
     unsafe fn from_lib(lib: DynLib) -> Result<Self, String> {
         unsafe fn sym<T: Copy>(lib: &DynLib, name: &CStr) -> Result<T, String> {
             unsafe { lib.symbol(name) }
-                .map_err(|_| format!("sfizz: falta {}", name.to_string_lossy()))
+                .map_err(|_| format!("sfizz: missing {}", name.to_string_lossy()))
         }
         unsafe {
             Ok(Self {

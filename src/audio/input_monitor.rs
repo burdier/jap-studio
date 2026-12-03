@@ -1,7 +1,7 @@
-//! Monitoreo de entrada en tiempo real (estilo Ableton `Off | Auto | In`):
-//! captura la interfaz de entrada configurada, la pasa por un ring buffer lock-free (`rtrb`)
-//! con control adaptativo de deriva, procesa el Rack FX vivo de la pista y la envía a la salida
-//! con protección anti-clipping (`soft_ceiling`) y cero reservas en RT.
+//! Real-time input monitoring (Ableton-style `Off | Auto | In`):
+//! captures from the configured input interface, passes through a lock-free ring buffer (`rtrb`)
+//! with adaptive drift control, processes the track's live FX rack, and routes to output
+//! with anti-clipping protection (`soft_ceiling`) and zero RT allocations.
 use super::{
     device::AudioConfig,
     effects::Rack,
@@ -22,14 +22,14 @@ use std::sync::{
 const RING_CAPACITY_FRAMES: usize = 8192;
 const RT_BLOCK_MAX: usize = 512;
 
-/// Modo de monitoreo estilo Ableton Live.
+/// Ableton Live-style monitoring mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MonitorMode {
-    /// Entrada silenciada.
+    /// Input muted.
     Off,
-    /// Escucha siempre la entrada en vivo a través de los FX de la pista (incluso en Play/Stop).
+    /// Always monitor live input through track FX (during both Play and Stop).
     In,
-    /// Escucha en vivo en Stop o durante grabación; se silencia durante reproducción normal.
+    /// Monitor live input while stopped or recording; muted during normal playback.
     Auto,
 }
 
@@ -51,7 +51,7 @@ impl MonitorMode {
     }
 }
 
-/// Desglose de latencia de monitorización en vivo (buffer E/S + ring + PDC del rack FX).
+/// Breakdown of live monitoring latency (I/O buffer + ring buffer + FX rack PDC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct MonitorLatency {
     pub sample_rate: u32,
@@ -122,7 +122,7 @@ impl MonitorShared {
     }
 }
 
-/// Estado RT de la salida del monitor, reutilizable en pruebas unitarias sin hardware.
+/// RT output state of the input monitor, reusable in hardware-free unit tests.
 pub(crate) struct MonitorProcessor {
     consumer: Consumer<[f32; 2]>,
     fx: PreparedFxGain,
@@ -144,15 +144,15 @@ impl MonitorProcessor {
         }
     }
 
-    /// Drena el ring buffer aplicando control de deriva, procesa FX + volumen + pan y entrega
-    /// `frames` listos para escribir en la salida (sin asignaciones ni bloqueos).
+    /// Drains the ring buffer with drift control, processes FX + volume + pan, and outputs
+    /// `frames` ready to write to the audio device (no allocations or blocking).
     pub fn render(&mut self, shared: &MonitorShared, frames: &mut [[f32; 2]]) {
         let len = frames.len();
         if len == 0 {
             return;
         }
-        // Control adaptativo de deriva de reloj entre entrada y salida:
-        // evita que la latencia crezca por encima de ~4 bloques (~15-20 ms @ 48 kHz).
+        // Adaptive clock-drift control between input and output:
+        // prevents latency from growing above ~4 blocks (~15-20 ms @ 48 kHz).
         let max_queued = (len * 4).max(2048);
         let target_queued = (len * 2).max(512);
         let available = self.consumer.slots();
@@ -172,14 +172,14 @@ impl MonitorProcessor {
                 self.last_frame = sample;
                 *frame = sample;
             } else {
-                // Underrun suave hacia silencio (evita chasquidos digitales).
+                // Smooth underrun decay toward silence (prevents digital clicks).
                 self.last_frame[0] *= 0.92;
                 self.last_frame[1] *= 0.92;
                 *frame = self.last_frame;
             }
         }
 
-        // Procesar toda la cadena FX en vivo de la pista monitoreada.
+        // Process the entire live FX chain of the monitored track.
         self.fx
             .process_timed_automated(&shared.fx, frames, None, None);
 
@@ -220,7 +220,7 @@ pub(crate) struct InputMonitor {
 }
 
 impl InputMonitor {
-    /// Abre streams CPAL de entrada y salida conectados mediante ring buffer lock-free.
+    /// Opens CPAL input and output streams connected via a lock-free ring buffer.
     pub fn start(
         config: &AudioConfig,
         stereo: bool,
@@ -234,7 +234,7 @@ impl InputMonitor {
         let input_device_name = in_device
             .description()
             .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Entrada predeterminada".into());
+            .unwrap_or_else(|_| "Default input".into());
 
         let in_setup = choose_input_config(&in_device, config)?;
         let out_setup = choose_output_config(&out_device, config)?;
@@ -301,7 +301,7 @@ impl InputMonitor {
                 producer,
                 shared.clone(),
             ),
-            _ => Err("Formato de entrada no compatible para monitoreo".into()),
+            _ => Err("Unsupported input format for monitoring".into()),
         }?;
 
         let processor = MonitorProcessor::new(consumer, &shared, output_rate);
@@ -338,15 +338,15 @@ impl InputMonitor {
                 processor,
                 shared.clone(),
             ),
-            _ => Err("Formato de salida no compatible para monitoreo".into()),
+            _ => Err("Unsupported output format for monitoring".into()),
         }?;
 
         input_stream
             .play()
-            .map_err(|e| format!("No se pudo iniciar la entrada de monitoreo: {e}"))?;
+            .map_err(|e| format!("Failed to start monitoring input: {e}"))?;
         output_stream
             .play()
-            .map_err(|e| format!("No se pudo iniciar la salida de monitoreo: {e}"))?;
+            .map_err(|e| format!("Failed to start monitoring output: {e}"))?;
 
         Ok(Self {
             _input_stream: input_stream,
@@ -441,12 +441,12 @@ where
                 shared.in_peak.store(smoothed.to_bits(), Ordering::Relaxed);
             },
             move |err| {
-                eprintln!("Error en entrada de monitoreo: {err}");
+                eprintln!("Monitoring input error: {err}");
                 err_shared.failed.store(true, Ordering::Relaxed);
             },
             None,
         )
-        .map_err(|e| format!("No se pudo abrir la entrada para monitoreo: {e}"))
+        .map_err(|e| format!("Failed to open monitoring input: {e}"))
 }
 
 fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
@@ -476,12 +476,12 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
                 }
             },
             move |err| {
-                eprintln!("Error en salida de monitoreo: {err}");
+                eprintln!("Monitoring output error: {err}");
                 err_shared.failed.store(true, Ordering::Relaxed);
             },
             None,
         )
-        .map_err(|e| format!("No se pudo abrir la salida para monitoreo: {e}"))
+        .map_err(|e| format!("Failed to open monitoring output: {e}"))
 }
 
 #[cfg(test)]
@@ -495,7 +495,7 @@ mod tests {
         let (mut tx, rx) = RingBuffer::<[f32; 2]>::new(4096);
         let shared = MonitorShared::new(false);
 
-        // Conectar Hay Echo (10 ms, 100% wet) al rack en vivo del monitor.
+        // Connect Hay Echo (10 ms, 100% wet) to the monitor's live rack.
         let desc = Arc::new(
             elevate::scripting::audio_components::parse(include_str!(
                 "../../assets/scripts/components/audio/echo.lua"
@@ -505,7 +505,7 @@ mod tests {
         let echo = ComponentEffect::prepare(desc, 48_000).unwrap();
         echo.set(1, 10.0).unwrap();
         echo.set(2, 10.0).unwrap();
-        echo.set(7, 0.0).unwrap(); // sin wobble
+        echo.set(7, 0.0).unwrap(); // no wobble
         echo.set(8, 100.0).unwrap(); // 100% wet
         let rack = Rack::new(Plan::Component(FxId(501), echo, None), 0);
         shared.fx.set_rack(Some(rack), 48_000);
@@ -513,7 +513,7 @@ mod tests {
 
         let mut proc = MonitorProcessor::new(rx, &shared, 48_000);
 
-        // Estabilizar la rampa del tiempo de retardo y la compuerta anti-click (~120 ms).
+        // Let the delay-time ramp and anti-click gate settle (~120 ms).
         let mut warmup = [[0.0_f32; 2]; 256];
         for _ in 0..24 {
             for _ in 0..256 {
@@ -522,7 +522,7 @@ mod tests {
             proc.render(&shared, &mut warmup);
         }
 
-        // Inyectar impulso + silencio en el ring buffer
+        // Inject impulse + silence into the ring buffer
         tx.push([1.0, 1.0]).unwrap();
         for _ in 1..1024 {
             tx.push([0.0, 0.0]).unwrap();
@@ -532,17 +532,17 @@ mod tests {
             proc.render(&shared, chunk);
         }
 
-        // Debe aparecer el eco procesado en ~480 muestras, atenuado por el fader (0.5).
+        // Processed echo should appear around ~480 samples, attenuated by the fader (0.5).
         let echo_peak = out[475..490]
             .iter()
             .map(|f| f[0].abs())
             .fold(0.0_f32, f32::max);
         assert!(
             echo_peak > 0.12 && echo_peak < 0.65,
-            "esperado eco live a través del rack del monitor, obt {echo_peak}"
+            "expected live echo through monitor rack, got {echo_peak}"
         );
 
-        // Al desactivar active (ej. pista muteada o modo Auto en Play), se silencia suavemente.
+        // When active is disabled (e.g. track muted or Auto mode during Play), it fades smoothly to silence.
         shared.active.store(false, Ordering::Release);
         for _ in 0..512 {
             tx.push([0.8, 0.8]).unwrap();
@@ -552,7 +552,7 @@ mod tests {
         proc.render(&shared, &mut muted_out[256..]);
         assert!(
             muted_out[511][0].abs() < 1e-3,
-            "monitor desactivado debía silenciarse, obt {:?}",
+            "disabled monitor should fade to silence, got {:?}",
             muted_out[511]
         );
     }

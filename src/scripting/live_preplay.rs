@@ -1,12 +1,12 @@
-//! Alcance revisado PR-08: Lua transforma el snapshot MIDI antes de Play.
+//! Revised PR-08 scope: Lua transforms the MIDI snapshot before Play.
 use super::{live::LiveEvent, live_notes::LiveNoteProcessor};
 use crate::musical::{
     midi::MidiMessage,
     model::{NoteId, Pattern},
 };
 
-/// Procesa eventos en orden musical. Los bloques de un evento son sintéticos:
-/// el patrón original conserva ticks y duración; Lua solo decide el tono.
+/// Processes events in musical order. Single-event blocks are synthetic:
+/// the original pattern preserves ticks and duration; Lua only decides pitch.
 pub fn transform_pattern(pattern: &Pattern, source: &str) -> Result<Pattern, String> {
     let mut processor = LiveNoteProcessor::prepare(source)?;
     let mut events = Vec::with_capacity(pattern.notes().len() * 2);
@@ -16,10 +16,10 @@ pub fn transform_pattern(pattern: &Pattern, source: &str) -> Result<Pattern, Str
             .start
             .0
             .checked_add(note.duration.0)
-            .ok_or("Lua pre-Play: tiempo de nota agotado")?;
+            .ok_or("Lua pre-Play: note time overflow")?;
         events.push((end, true, note.id, note.pitch, note.velocity));
     }
-    // En una frontera compartida se libera antes de pulsar la siguiente nota.
+    // At a shared boundary, release before pressing the next note.
     events.sort_by_key(|event| (event.0, event.1));
     let mut pitches = Vec::<(NoteId, u8)>::with_capacity(pattern.notes().len());
     for (_, off, id, pitch, velocity) in events {
@@ -48,13 +48,13 @@ pub fn transform_pattern(pattern: &Pattern, source: &str) -> Result<Pattern, Str
                 },
             ] = block.events
             else {
-                return Err("Lua pre-Play: salida de nota inválida".into());
+                return Err("Lua pre-Play: invalid note output".into());
             };
             pitches.push((id, *note));
         }
     }
     if processor.active_count() != 0 {
-        return Err("Lua pre-Play: quedaron notas sin liberar".into());
+        return Err("Lua pre-Play: unreleased notes remaining".into());
     }
     pattern
         .with_note_pitches(&pitches)

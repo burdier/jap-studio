@@ -1,4 +1,4 @@
-//! Una instancia VST3 cambia entre audición y Arrangement sin duplicar su estado.
+//! A single VST3 instance switches between audition and Arrangement without duplicating state.
 use super::{EditorHandle, TransportContext, VstEngine};
 use std::{
     cell::UnsafeCell,
@@ -28,8 +28,8 @@ pub(crate) struct SharedInstrument {
     pub editor: EditorHandle,
 }
 
-// Cada acceso al procesador obtiene busy mediante CAS; los dos callbacks nunca
-// ejecutan el mismo objeto COM a la vez. El editor vive en su hilo propietario.
+// Every processor access acquires `busy` via CAS; the two callbacks never
+// execute the same COM object concurrently. The editor lives on its owning thread.
 unsafe impl Send for SharedInstrument {}
 unsafe impl Sync for SharedInstrument {}
 
@@ -61,7 +61,7 @@ impl SharedInstrument {
                 Ordering::AcqRel,
                 Ordering::Acquire,
             )
-            .map_err(|_| "Instancia VST3 ocupada por otra reproducción".to_string())?;
+            .map_err(|_| "VST3 instance is busy in another playback".to_string())?;
         self.reset.store(true, Ordering::Release);
         Ok(())
     }

@@ -1,5 +1,5 @@
-//! Mapeo MIDI en tiempo real (`MidiMapper`) y sistema `MIDI Learn` por IDs estables.
-//! Cumple los principios #4 (Mapping real) y #5 (Acciones) sin depender de GPUI ni CPAL.
+//! Real-time MIDI mapping (`MidiMapper`) and `MIDI Learn` system by stable IDs.
+//! Satisfies principles #4 (Real mapping) and #5 (Actions) without depending on GPUI or CPAL.
 use super::{fx::FxId, midi::MidiMessage, model::InstrumentId, track::TrackId};
 use std::collections::HashSet;
 
@@ -13,7 +13,7 @@ impl MidiSource {
     pub fn label(self) -> String {
         match self {
             Self::Cc(cc) => format!("CC{cc}"),
-            Self::Note(note) => format!("Nota {note}"),
+            Self::Note(note) => format!("Note {note}"),
         }
     }
 }
@@ -39,15 +39,15 @@ pub enum MidiBindTarget {
         target: TrackId,
     },
     MasterGain,
-    /// Índice dentro de `piano_params::SPECS`.
+    /// Index into `piano_params::SPECS`.
     InstrumentParam(u8),
-    /// Parámetro de efecto en rack (FX Lua/Hay o VST3 FX) por identidad estable.
+    /// Rack effect parameter (Lua/Hay FX or VST3 FX) by stable identity.
     FxParam {
         track: TrackId,
         fx: FxId,
         param: u32,
     },
-    /// Parámetro de un instrumento VST3 por identidad estable.
+    /// VST3 instrument parameter by stable identity.
     VstInstrumentParam {
         instrument: InstrumentId,
         param: u32,
@@ -58,18 +58,18 @@ pub enum MidiBindTarget {
 impl MidiBindTarget {
     pub fn label(self) -> String {
         match self {
-            Self::TrackVolume(id) => format!("Pista #{} · Volumen", id.0),
-            Self::TrackPan(id) => format!("Pista #{} · Pan", id.0),
+            Self::TrackVolume(id) => format!("Track #{} · Volume", id.0),
+            Self::TrackPan(id) => format!("Track #{} · Pan", id.0),
             Self::TrackSend { track, target } => {
-                format!("Pista #{} · Envío → #{}", track.0, target.0)
+                format!("Track #{} · Send → #{}", track.0, target.0)
             }
             Self::MasterGain => "Master Volume".into(),
-            Self::InstrumentParam(idx) => format!("Parámetro #{idx}"),
+            Self::InstrumentParam(idx) => format!("Parameter #{idx}"),
             Self::FxParam { fx, param, .. } => format!("FX #{} · Param #{param}", fx.0),
             Self::VstInstrumentParam { instrument, param } => {
                 format!("VST3 #{} · Param #{param}", instrument.0)
             }
-            Self::Action(action) => format!("Acción {action:?}"),
+            Self::Action(action) => format!("Action {action:?}"),
         }
     }
 }
@@ -84,7 +84,7 @@ pub struct MidiBinding {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MappedEffect {
-    /// Fracción normalizada `0.0..=1.0` lista para aplicar al parámetro destino.
+    /// Normalized fraction `0.0..=1.0` ready to apply to the target parameter.
     SetNormalized {
         target: MidiBindTarget,
         fraction: f32,
@@ -118,8 +118,8 @@ impl MidiMapper {
         }
     }
 
-    /// Elimina enlaces huérfanos cuando se borra una pista, un FX o un instrumento.
-    /// Al usar IDs estables, reordenar o insertar pistas preserva todos los enlaces intactos.
+    /// Removes orphaned bindings when a track, FX, or instrument is deleted.
+    /// Because stable IDs are used, reordering or inserting tracks preserves all bindings intact.
     pub fn prune_orphans(
         &mut self,
         valid_tracks: &HashSet<TrackId>,
@@ -153,7 +153,7 @@ impl MidiMapper {
     }
 
     pub fn new() -> Self {
-        // Mapeos MIDI 1.0 estándar hacia los parámetros del instrumento (según orden en SPECS):
+        // Standard MIDI 1.0 mappings to instrument parameters (ordered per SPECS):
         // 1=Volume(CC7), 2=Expression(CC11), 3=Pan(CC10), 4=Modulation(CC1),
         // 5=ReverbSend(CC91), 6=ChorusSend(CC93), 7=Sustain(CC64)
         let defaults = [(7, 1), (11, 2), (10, 3), (1, 4), (91, 5), (93, 6), (64, 7)];
@@ -193,7 +193,7 @@ impl MidiMapper {
         self.armed_target
     }
 
-    /// Selecciona un control (perilla, slider o botón) para aprender el siguiente CC/nota MIDI.
+    /// Selects a control (knob, slider, or button) to learn the next MIDI CC/note.
     pub fn arm_target(&mut self, target: MidiBindTarget) {
         self.learn_mode = true;
         self.armed_target = Some(target);
@@ -264,8 +264,8 @@ impl MidiMapper {
         *self = Self::new();
     }
 
-    /// Evalúa un mensaje MIDI entrante. Si hay un destino armado en modo Learn,
-    /// vincula el origen al destino; si no, dispara todos los destinos mapeados (1 a N).
+    /// Evaluates an incoming MIDI message. If a target is armed in Learn mode,
+    /// binds the source to the target; otherwise, triggers all mapped targets (1-to-N).
     pub fn process(&mut self, message: MidiMessage) -> Vec<MappedEffect> {
         let (source, raw_fraction, is_trigger) = match message {
             MidiMessage::ControlChange { cc, value } => (
@@ -370,7 +370,7 @@ mod tests {
 
         assert_eq!(mapper.source_for(fx_target), Some(MidiSource::Cc(14)));
         assert_eq!(mapper.source_for(vst_target), Some(MidiSource::Cc(15)));
-        // El bus Return #2 fue eliminado -> su envío huérfano se limpia automáticamente.
+        // Return bus #2 was deleted -> its orphaned send is cleaned up automatically.
         assert_eq!(mapper.source_for(send_target), None);
     }
 
@@ -381,7 +381,7 @@ mod tests {
         mapper.bind(MidiSource::Cc(20), target);
         assert!(mapper.set_range(0, 0.2, 0.8));
 
-        // Entrada 0 -> 0.2; entrada 127 -> 0.8
+        // Input 0 -> 0.2; input 127 -> 0.8
         assert_eq!(
             mapper.process(MidiMessage::ControlChange { cc: 20, value: 0 }),
             vec![MappedEffect::SetNormalized {
@@ -397,7 +397,7 @@ mod tests {
             }]
         );
 
-        // Invertir rango: 0.8 -> 0.2
+        // Invert range: 0.8 -> 0.2
         assert!(mapper.invert_range(0));
         match mapper.process(MidiMessage::ControlChange { cc: 20, value: 0 })[0] {
             MappedEffect::SetNormalized {
@@ -407,7 +407,7 @@ mod tests {
                 assert_eq!(t, target);
                 assert!((fraction - 0.8).abs() < 1e-5);
             }
-            other => panic!("esperado SetNormalized, obtuvo {other:?}"),
+            other => panic!("expected SetNormalized, got {other:?}"),
         }
         match mapper.process(MidiMessage::ControlChange { cc: 20, value: 127 })[0] {
             MappedEffect::SetNormalized {
@@ -417,7 +417,7 @@ mod tests {
                 assert_eq!(t, target);
                 assert!((fraction - 0.2).abs() < 1e-5);
             }
-            other => panic!("esperado SetNormalized, obtuvo {other:?}"),
+            other => panic!("expected SetNormalized, got {other:?}"),
         }
 
         assert!(mapper.remove_at(0).is_some());

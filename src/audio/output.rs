@@ -1,4 +1,4 @@
-//! Negociación y ruteo compartidos. Consultar dispositivos siempre fuera del callback.
+//! Shared stream negotiation and channel routing. Always query devices outside the callback.
 use super::device::AudioConfig;
 use cpal::{BufferSize, SampleFormat, SupportedBufferSize, traits::DeviceTrait};
 
@@ -48,7 +48,7 @@ fn choose_config(
     };
     let needed = first
         .checked_add(if input { 1 } else { 2 })
-        .ok_or("Canales fuera de rango")?;
+        .ok_or("Channels out of range")?;
     let ranges: Vec<cpal::SupportedStreamConfigRange> = if input {
         device
             .supported_input_configs()
@@ -78,7 +78,7 @@ fn choose_config(
         })
         .collect();
     choices.sort_by_key(|r| (r.channels(), r.sample_format() != SampleFormat::F32));
-    let range = choices.first().ok_or_else(|| format!("La {} no admite {} Hz, canal {} y el buffer elegido. Prueba Auto o revisa sus capacidades.", if input { "entrada" } else { "salida" }, rate, needed))?;
+    let range = choices.first().ok_or_else(|| format!("The {} does not support {} Hz, channel {}, and the chosen buffer size. Try Auto or check its capabilities.", if input { "input" } else { "output" }, rate, needed))?;
     let supported = range.clone().with_sample_rate(rate);
     let format = supported.sample_format();
     let mut config = supported.config();
@@ -92,8 +92,8 @@ fn choose_config(
     })
 }
 
-/// Techo suave transparente por encima de -0.5 dBFS: evita recorte digital duro
-/// sin alterar la señal por debajo de ±0.94.
+/// Transparent soft ceiling above -0.5 dBFS: prevents hard digital clipping
+/// without altering the signal below ±0.94.
 #[inline]
 fn soft_ceiling(sample: f32) -> f32 {
     if !sample.is_finite() {
@@ -109,8 +109,8 @@ fn soft_ceiling(sample: f32) -> f32 {
     }
 }
 
-/// Distribuye el master estéreo a la pareja elegida; silencia las demás salidas.
-/// Sin reservas, conversión y ruteo acotados por el bloque recibido.
+/// Routes the stereo master to the chosen output pair; mutes all other outputs.
+/// Allocation-free; conversion and routing are bounded by the received block.
 pub(super) fn write_stereo<T: cpal::SizedSample + cpal::FromSample<f32>>(
     output: &mut [T],
     frames: &[[f32; 2]],

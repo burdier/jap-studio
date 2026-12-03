@@ -1,6 +1,6 @@
-//! Host VST3 de instrumentos estéreo; wrapper Linux nativo o yabridge.
-//! El dueño es exclusivo: preparación fuera de RT, process en el callback, cierre
-//! después de parar el stream. Los objetos COM se liberan antes del módulo.
+//! Stereo VST3 instrument host; native Linux or yabridge wrapper.
+//! Exclusive ownership: non-RT preparation, process in the callback, teardown
+//! after stopping the stream. COM objects are released before unloading the module.
 mod buffers;
 mod context;
 pub(crate) use context::TransportContext;
@@ -47,13 +47,13 @@ pub(crate) struct VstEngine {
     frame: i64,
     buffers: buffers::Buffers,
 }
-// Se transfiere únicamente el procesador al stream. El controlador y su editor
-// permanecen en el hilo propietario; los cambios cruzan por una cola SPSC.
+// Only the processor is transferred to the audio stream. The controller and its editor
+// remain on the owning thread; parameter changes cross over an SPSC queue.
 unsafe impl Send for VstEngine {}
 
 impl Drop for VstEngine {
     fn drop(&mut self) {
-        // Liberar la referencia RT ANTES de permitir al hilo propietario descargar el módulo.
+        // Release the RT reference BEFORE allowing the owning thread to unload the module.
         self.processor.take();
         self.editor.shutdown();
     }

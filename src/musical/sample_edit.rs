@@ -1,4 +1,4 @@
-//! Ediciones no destructivas por instancia. Los rangos usan frames de la fuente original.
+//! Non-destructive per-instance edits. Ranges use frames from the original source.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bell {
     pub hz: f64,
@@ -32,14 +32,14 @@ pub struct RangeEdit {
     pub end: usize,
     pub op: Process,
 }
-/// La referencia une dos instancias del Arrangement; el PCM original sigue compartido.
+/// Reference joining two Arrangement instances; the original PCM remains shared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Crossfade {
     pub from: super::clip::ClipId,
     pub center: u8,
 }
 
-/// Intervalo en microsegundos de la fuente, compartido por las dos mitades al dividir.
+/// Source interval in microseconds, shared by both halves when split.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClipFade {
     pub start_us: i64,
@@ -58,16 +58,16 @@ impl ClipFade {
         t / (t + tension * (1. - t))
     }
 }
-/// Algoritmo de Warp (estiramiento temporal) estilo Ableton Live por clip de audio.
+/// Ableton Live-style Warp (time-stretching) algorithm per audio clip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WarpMode {
     #[default]
     Off,
-    /// Cambia velocidad y tono juntos (como vinilo/cinta; cero artefactos).
+    /// Changes speed and pitch together (like vinyl/tape; zero artifacts).
     RePitch,
-    /// Preserva los golpes (transientes) y estira/acorta entre ellos (ideal para baterías).
+    /// Preserves hits (transients) and stretches/compresses between them (ideal for drums).
     Beats,
-    /// Phase Vocoder con bloqueo de fase estéreo (mantiene tono en acordes/voces).
+    /// Phase Vocoder with stereo phase locking (preserves pitch on chords/vocals).
     Complex,
 }
 
@@ -101,13 +101,13 @@ impl WarpMode {
     }
 }
 
-/// Configuración de Warp no destructivo por instancia de clip.
+/// Non-destructive Warp settings per clip instance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WarpSettings {
     pub mode: WarpMode,
-    /// BPM original del archivo de audio (`20..=300`).
+    /// Original BPM of the audio file (`20..=300`).
     pub original_bpm: f32,
-    /// Multiplicador de velocidad (`0.5` = :2 mitad, `1.0` = normal, `2.0` = ×2 doble).
+    /// Speed multiplier (`0.5` = :2 half, `1.0` = normal, `2.0` = ×2 double).
     pub rate: f32,
 }
 
@@ -122,7 +122,7 @@ impl Default for WarpSettings {
 }
 
 impl WarpSettings {
-    /// Factor de duración resultante (`> 1.0` alarga el clip, `< 1.0` lo acorta).
+    /// Resulting duration factor (`> 1.0` lengthens the clip, `< 1.0` shortens it).
     pub fn stretch_factor(self, project_bpm: f64) -> f64 {
         if self.mode == WarpMode::Off {
             return 1.0;
@@ -142,7 +142,7 @@ impl WarpSettings {
 pub struct SampleEdit {
     pub fades: [ClipFade; 2],
     pub crossfade: Option<Crossfade>,
-    /// Fragmentos consecutivos de un cruce comparten su curva hasta separarlos.
+    /// Consecutive fragments of a crossfade share its curve until separated.
     pub crossfade_root: Option<super::clip::ClipId>,
     pub bell: Bell,
     pub fine_cents: i8,
@@ -182,7 +182,7 @@ impl SampleEdit {
                 .iter()
                 .any(|r| r.first >= r.end || r.end > i64::MAX as usize)
         {
-            return Err("Edición de muestra inválida".into());
+            return Err("Invalid sample edit".into());
         }
         Ok(())
     }

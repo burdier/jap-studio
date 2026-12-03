@@ -1,8 +1,8 @@
-//! Modulación LFO headless (sin GPUI ni CPAL) según `docs/VISUAL_MODULATION.md`.
+//! Headless LFO modulation (no GPUI or CPAL) per `docs/VISUAL_MODULATION.md`.
 //!
-//! Cada fuente LFO tiene identidad estable (`ModSourceId`) y se evalúa de forma pura y
-//! determinista a partir del tiempo musical (`beat`) y el tempo (`bpm`), garantizando
-//! resultados idénticos en reproducción RT, seek, loop y exportación offline sin asignaciones.
+//! Each LFO source has a stable identity (`ModSourceId`) and is evaluated purely and
+//! deterministically from musical time (`beat`) and tempo (`bpm`), guaranteeing
+//! identical results across RT playback, seek, loop, and offline export with zero allocations.
 use super::{track::TrackId, track_automation::AutomationParam};
 use std::f64::consts::TAU;
 
@@ -46,11 +46,11 @@ impl LfoShape {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Sine => "Seno",
-            Self::Triangle => "Triángulo",
-            Self::SawUp => "Sierra ↑",
-            Self::SawDown => "Sierra ↓",
-            Self::Square => "Cuadrada",
+            Self::Sine => "Sine",
+            Self::Triangle => "Triangle",
+            Self::SawUp => "Saw ↑",
+            Self::SawDown => "Saw ↓",
+            Self::Square => "Square",
             Self::SampleAndHold => "S&H",
         }
     }
@@ -69,7 +69,7 @@ impl LfoShape {
         }
     }
 
-    /// Evalúa la forma de onda en el rango bipolar `[-1.0, 1.0]` para el número de ciclo `cycles`.
+    /// Evaluates the waveform in the bipolar range `[-1.0, 1.0]` for cycle count `cycles`.
     #[inline]
     pub fn sample(self, cycles: f64) -> f32 {
         let cycle_index = cycles.floor() as i64;
@@ -96,7 +96,7 @@ impl LfoShape {
                 }
             }
             Self::SampleAndHold => {
-                // Hash determinista (SplitMix64) por índice de ciclo: idéntico en Play, Seek y Export.
+                // Deterministic hash (SplitMix64) per cycle index: identical in Play, Seek, and Export.
                 let mut x = (cycle_index as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
                 x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
                 x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -284,7 +284,7 @@ pub struct LfoSpec {
     pub name: String,
     pub shape: LfoShape,
     pub rate: LfoRate,
-    /// Desfase inicial normalizado `0.0..1.0`.
+    /// Initial normalized phase offset `0.0..1.0`.
     pub phase: f32,
     pub polarity: LfoPolarity,
     pub enabled: bool,
@@ -303,7 +303,7 @@ impl LfoSpec {
         }
     }
 
-    /// Evalúa la señal de control en `[-1.0, 1.0]` (bipolar) o `[0.0, 1.0]` (unipolar).
+    /// Evaluates the control signal in `[-1.0, 1.0]` (bipolar) or `[0.0, 1.0]` (unipolar).
     #[inline]
     pub fn evaluate(&self, beat: f64, bpm: f64) -> f32 {
         if !self.enabled {
@@ -329,12 +329,12 @@ pub struct ModRoute {
     pub source: ModSourceId,
     pub track: TrackId,
     pub param: AutomationParam,
-    /// Profundidad bipolar normalizada `-1.0..=1.0`.
+    /// Normalized bipolar depth `-1.0..=1.0`.
     pub depth: f32,
     pub enabled: bool,
 }
 
-/// Ruta precompilada por pista para evaluación RT sin asignaciones ni búsquedas en tablas.
+/// Precompiled per-track route for RT evaluation without allocations or table lookups.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledModRoute {
     pub shape: LfoShape,
@@ -377,7 +377,7 @@ impl TrackModulation {
         self.routes.iter().any(|r| r.param == param)
     }
 
-    /// Suma los aportes de todos los LFOs que apuntan a `param` en dominio normalizado `[-1.0, 1.0]`.
+    /// Sums contributions from all LFOs targeting `param` in normalized `[-1.0, 1.0]` domain.
     #[inline]
     pub fn offset_for(&self, param: AutomationParam, beat: f64, bpm: f64) -> f32 {
         let mut sum = 0.0_f32;
@@ -389,7 +389,7 @@ impl TrackModulation {
         sum.clamp(-1.0, 1.0)
     }
 
-    /// Aplica modulación normalizada sobre un valor base `0.0..=1.0`.
+    /// Applies normalized modulation to a `0.0..=1.0` base value.
     #[inline]
     pub fn modulate_normalized(
         &self,
@@ -403,7 +403,7 @@ impl TrackModulation {
     }
 }
 
-/// Suma `delta` sobre un valor base normalizado `0.0..=1.0`, respetando límites.
+/// Adds `delta` to a `0.0..=1.0` normalized base value, clamping to bounds.
 #[inline]
 pub fn apply_normalized(base: f32, delta: f32) -> f32 {
     let b = if base.is_finite() { base } else { 0.5 };
@@ -411,7 +411,7 @@ pub fn apply_normalized(base: f32, delta: f32) -> f32 {
     (b + d).clamp(0.0, 1.0)
 }
 
-/// Convierte un valor normalizado modulado a escala logarítmica (ideal para cutoff / frecuencia).
+/// Converts a modulated normalized value to a logarithmic scale (ideal for cutoff / frequency).
 #[inline]
 pub fn apply_log_range(base_norm: f32, delta: f32, min_val: f32, max_val: f32) -> f32 {
     let norm = apply_normalized(base_norm, delta);
@@ -452,7 +452,7 @@ impl ModulationMatrix {
         rate: LfoRate,
     ) -> Result<ModSourceId, String> {
         if self.lfos.len() >= MAX_LFOS {
-            return Err(format!("Límite de {MAX_LFOS} LFOs alcanzado"));
+            return Err(format!("Limit of {MAX_LFOS} LFOs reached"));
         }
         let id = self.next_lfo_id();
         let label = name.unwrap_or_else(|| format!("LFO {}", id.0));
@@ -486,12 +486,12 @@ impl ModulationMatrix {
         depth: f32,
     ) -> Result<u32, String> {
         if self.lfo(source).is_none() {
-            return Err(format!("LFO #{} no existe", source.0));
+            return Err(format!("LFO #{} does not exist", source.0));
         }
         let clamped_depth = if depth.is_finite() {
             depth.clamp(-1.0, 1.0)
         } else {
-            return Err("Profundidad de modulación inválida".into());
+            return Err("Invalid modulation depth".into());
         };
         if let Some(existing) = self
             .routes
@@ -504,7 +504,7 @@ impl ModulationMatrix {
         }
         if self.routes.len() >= MAX_MOD_ROUTES {
             return Err(format!(
-                "Límite de {MAX_MOD_ROUTES} rutas de modulación alcanzado"
+                "Limit of {MAX_MOD_ROUTES} modulation routes reached"
             ));
         }
         let id = self.next_route_id();
@@ -541,7 +541,7 @@ impl ModulationMatrix {
             .count()
     }
 
-    /// Compila el snapshot plano de rutas activas para `track` (publicación lock-free al motor RT).
+    /// Compiles the flat snapshot of active routes for `track` (lock-free publication to the RT engine).
     pub fn compile_for_track(&self, track: TrackId) -> TrackModulation {
         let mut routes = Vec::new();
         for route in &self.routes {
@@ -564,7 +564,7 @@ impl ModulationMatrix {
         TrackModulation { routes }
     }
 
-    /// Genera `count` muestras de un ciclo completo del LFO para previsualización en la UI.
+    /// Generates `count` samples of one full LFO cycle for UI preview.
     pub fn preview_cycle(&self, source: ModSourceId, count: usize) -> Vec<f32> {
         let Some(lfo) = self.lfo(source) else {
             return Vec::new();
@@ -597,7 +597,7 @@ mod tests {
         assert!((spec.evaluate(0.25, 120.0) - 1.0).abs() < 1e-5);
         assert!((spec.evaluate(0.75, 120.0) + 1.0).abs() < 1e-5);
 
-        // 2 Hz a 120 BPM (0.5 s por beat) = 1 ciclo completo por beat.
+        // 2 Hz at 120 BPM (0.5 s per beat) = 1 full cycle per beat.
         spec.rate = LfoRate::hz(2.0);
         assert!((spec.evaluate(0.25, 120.0) - 1.0).abs() < 1e-5);
         assert!((spec.evaluate(0.75, 120.0) + 1.0).abs() < 1e-5);

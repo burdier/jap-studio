@@ -1,5 +1,5 @@
-//! Motor DSP polifónico en tiempo real de Hay Synth (Stage + Voice Lab estilo Vital + Mod Matrix).
-//! 0 asignaciones en render, 0 bloqueos, 0 dependencias externas.
+//! Real-time polyphonic DSP engine for Hay Synth (Stage + Vital-style Voice Lab + Mod Matrix).
+//! 0 allocations in render, 0 locks, 0 external dependencies.
 use elevate::devices::synth::{
     CUSTOM_WT_MIPS, CustomWavetable, DistMode, EnvelopeMode, FilterKind, LfoShape, ModSource,
     ModTarget, RoomKind, SynthEngineKind, SynthParams, WarpMode, WavetableKind,
@@ -16,7 +16,7 @@ const WT_FRAMES: usize = 8;
 const WT_SIZE: usize = 256;
 const CHORUS_BUF: usize = 2048;
 
-/// Banco Hi-Fi de 8 wavetables × 6 mip-maps band-limited × 8 frames × 256 muestras.
+/// Hi-Fi bank of 8 wavetables × 6 band-limited mip-maps × 8 frames × 256 samples.
 struct WavetableBank {
     mips: Vec<Box<[[[f32; WT_SIZE]; WT_FRAMES]; CUSTOM_WT_MIPS]>>,
 }
@@ -78,7 +78,7 @@ impl WavetableBank {
             build_additive(&mut data[0][f], &amps);
         }
 
-        // 1: AnalogWarm (armónicos tipo Moog/Juno con rolloff cálido)
+        // 1: AnalogWarm (Moog/Juno-style harmonics with warm rolloff)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let mut amps = Vec::new();
@@ -91,7 +91,7 @@ impl WavetableBank {
             build_additive(&mut data[1][f], &amps);
         }
 
-        // 2: DigitalGlass (parciales cristalinos y brillantes)
+        // 2: DigitalGlass (crystalline, bright partials)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let mut amps = Vec::new();
@@ -104,7 +104,7 @@ impl WavetableBank {
             build_additive(&mut data[2][f], &amps);
         }
 
-        // 3: VocalFormant (espectro aditivo de formantes A -> E -> I -> O -> U)
+        // 3: VocalFormant (additive formant spectrum A -> E -> I -> O -> U)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let (f1, f2, f3) = vowel_formants(pos);
@@ -121,7 +121,7 @@ impl WavetableBank {
             build_additive(&mut data[3][f], &amps);
         }
 
-        // 4: GrowlBass (Reese / Dubstep formantes agresivos + muescas)
+        // 4: GrowlBass (Reese / Dubstep aggressive formants + notches)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let mut amps = Vec::new();
@@ -136,7 +136,7 @@ impl WavetableBank {
             build_additive(&mut data[4][f], &amps);
         }
 
-        // 5: OrganBell (drawbars -> campana aditiva)
+        // 5: OrganBell (drawbars -> additive bell)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let mut amps = Vec::new();
@@ -157,7 +157,7 @@ impl WavetableBank {
             build_additive(&mut data[5][f], &amps);
         }
 
-        // 6: PluckString (cuerda tensa con armónicos nítidos)
+        // 6: PluckString (taut string with crisp harmonics)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let pick = 0.14 + pos * 0.34;
@@ -173,7 +173,7 @@ impl WavetableBank {
             build_additive(&mut data[6][f], &amps);
         }
 
-        // 7: HarshFold (wavefolder pre-horneado por frames)
+        // 7: HarshFold (pre-baked wavefolder per frame)
         for f in 0..WT_FRAMES {
             let pos = f as f32 / (WT_FRAMES - 1) as f32;
             let fold = 1.2 + pos * 4.5;
@@ -208,7 +208,7 @@ impl WavetableBank {
     }
 }
 
-/// Índices precalculados de mip-map y frame para compartirlos entre todas las voces de unísono.
+/// Precomputed mip-map and frame indices shared across all unison voices.
 #[derive(Clone, Copy)]
 struct MipSelector {
     m0: usize,
@@ -244,7 +244,7 @@ impl MipSelector {
     }
 }
 
-/// Interpolación cúbica Catmull-Rom de 4 puntos (Hi-Fi, elimina ruido de cuantización lineal).
+/// 4-point Catmull-Rom cubic interpolation (Hi-Fi, eliminates linear quantization noise).
 #[inline]
 fn cubic_read(table: &[f32; WT_SIZE], phase: f32) -> f32 {
     let p = phase.fract();
@@ -265,7 +265,7 @@ fn cubic_read(table: &[f32; WT_SIZE], phase: f32) -> f32 {
     ((a0 * t + a1) * t + a2) * t + y1
 }
 
-/// Muestreo band-limited rápido con selector precalculado (salta interpolación redundante).
+/// Fast band-limited sampling with a precomputed selector (skips redundant interpolation).
 #[inline]
 fn sample_mip_prepared(
     mips: &[[[f32; WT_SIZE]; WT_FRAMES]; CUSTOM_WT_MIPS],
@@ -301,11 +301,11 @@ enum EnvStage {
     Decay,
     Sustain,
     Release,
-    /// Micro-fade anti-click de 6 ms al robar/reemplazar una voz en MIDI rápido.
+    /// 6 ms anti-click micro-fade when stealing/replacing a voice during fast MIDI passages.
     StealFade,
 }
 
-/// Coeficientes compartidos L/R del filtro TPT SVF (calcula `tan` una sola vez por par estéreo).
+/// Shared L/R TPT SVF filter coefficients (computes `tan` only once per stereo pair).
 #[derive(Clone, Copy)]
 struct SvfCoeffs {
     k: f32,
@@ -327,7 +327,7 @@ impl SvfCoeffs {
     }
 }
 
-/// Filtro TPT SVF mono (pasa-bajos, pasa-banda, pasa-altos, notch) estable a cualquier frecuencia.
+/// Mono TPT SVF filter (lowpass, bandpass, highpass, notch), stable at any frequency.
 #[derive(Clone, Copy, Default)]
 struct Svf {
     ic1eq: f32,
@@ -359,7 +359,7 @@ impl Svf {
     }
 }
 
-/// Chorus estéreo preasignado (0 allocs en RT).
+/// Pre-allocated stereo chorus (0 allocations in RT).
 struct ChorusUnit {
     buf_l: Box<[f32; CHORUS_BUF]>,
     buf_r: Box<[f32; CHORUS_BUF]>,
@@ -646,7 +646,7 @@ impl Voice {
     }
 }
 
-/// Motor de Espacio estéreo pre-asignado (4 comb + 2 allpass por canal, 0 alloc en RT).
+/// Pre-allocated stereo Space engine (4 comb + 2 allpass per channel, 0 allocs in RT).
 struct SpaceUnit {
     comb_l: [Vec<f32>; 4],
     comb_r: [Vec<f32>; 4],
@@ -733,7 +733,7 @@ impl SpaceUnit {
             let yr = self.comb_r[i][ir];
             self.comb_lp_l[i] = yl * (1.0 - damp) + self.comb_lp_l[i] * damp;
             self.comb_lp_r[i] = yr * (1.0 - damp) + self.comb_lp_r[i] * damp;
-            // Protección suave en realimentación: evita que acordes densos saturen la sala.
+            // Soft feedback protection: prevents dense chords from saturating the room.
             self.comb_l[i][il] =
                 ((mono_in * 0.45 + in_l * 0.20) + self.comb_lp_l[i] * fb).clamp(-2.5, 2.5);
             self.comb_r[i][ir] =
@@ -891,8 +891,8 @@ impl NativeSynthEngine {
         let target = midi_to_hz(note);
         self.sustained_notes[usize::from(note.min(127))] = false;
 
-        // Legato verdadero en modo mono: si una nota está aún sostenida con glide activo,
-        // deslizar su frecuencia sin reiniciar fases ni envolvente (cero clicks).
+        // True legato in mono mode: if a note is still held with glide active,
+        // slide its frequency without resetting phases or envelope (zero clicks).
         if mono_mode && self.params.glide > 0.02 {
             if let Some(legato_v) = self
                 .voices
@@ -908,8 +908,8 @@ impl NativeSynthEngine {
             }
         }
 
-        // En modo mono o re-disparo de la misma nota, enviar voces previas a micro-fade de 6 ms
-        // en lugar de cortarlas en seco sobre la misma muestra.
+        // In mono mode or when retriggering the same note, send previous voices to a 6 ms micro-fade
+        // instead of cutting them abruptly on the same sample.
         for v in &mut self.voices {
             if v.active && (mono_mode || v.note == note) && v.stage != EnvStage::StealFade {
                 v.stage = EnvStage::StealFade;
@@ -917,7 +917,7 @@ impl NativeSynthEngine {
             }
         }
 
-        // Elegir voz libre primero; si todas están activas, robar la de menor amplitud en StealFade/Release.
+        // Prefer a free voice first; if all are active, steal the quietest voice in StealFade/Release.
         let slot = if let Some(idx) = self.voices.iter().position(|v| !v.active) {
             idx
         } else if let Some(idx) = self
@@ -956,7 +956,7 @@ impl NativeSynthEngine {
         );
     }
 
-    /// Ejecuta un evento programado con expresión MPE completa por voz (pitch, slide Y, pressure Z, pan).
+    /// Executes a scheduled event with full per-voice MPE expression (pitch, slide Y, pressure Z, pan).
     pub fn scheduled_mpe(&mut self, event: elevate::musical::scheduler::ScheduledEvent) {
         use elevate::musical::scheduler::EventKind;
         let key = (event.clip.map(|c| c.value()), event.note.0);
@@ -964,7 +964,7 @@ impl NativeSynthEngine {
             EventKind::NoteOn { velocity } => {
                 let pan = f32::from(event.expression.pan) / 64.0;
                 self.note_on(event.pitch, velocity, pan);
-                // Etiqueta la voz recién disparada con su identidad y expresión MPE.
+                // Tag the newly triggered voice with its identity and MPE expression.
                 if let Some(voice) = self
                     .voices
                     .iter_mut()
@@ -1079,7 +1079,7 @@ impl NativeSynthEngine {
             0x90 if data2 > 0 => self.note_on(data1, data2, 0.0),
             0x80 | 0x90 => self.note_off(data1),
             0xa0 => {
-                // Polyphonic Key Pressure (Aftertouch por nota MPE)
+                // Polyphonic Key Pressure (per-note MPE aftertouch)
                 let pressure = (f32::from(data2) / 127.0).clamp(0.0, 1.0);
                 for v in &mut self.voices {
                     if v.active && v.note == data1 {
@@ -1088,7 +1088,7 @@ impl NativeSynthEngine {
                 }
             }
             0xd0 => {
-                // Channel Pressure (Aftertouch global / MPE)
+                // Channel Pressure (global / MPE aftertouch)
                 let pressure = (f32::from(data1) / 127.0).clamp(0.0, 1.0);
                 for v in &mut self.voices {
                     if v.active {
@@ -1120,7 +1120,7 @@ impl NativeSynthEngine {
                     }
                 }
                 120 | 123 => self.all_off(),
-                // CC 102..=113: control Stage en vivo durante Play del Arrangement.
+                // CC 102..=113: live Stage control during Arrangement playback.
                 102 => self.control(cc::ENGINE, f32::from(data2.min(7))),
                 103 => self.control(cc::ROOM, f32::from(data2.min(3))),
                 104 => self.control(cc::DISTANCE, f32::from(data2) / 127.0),
@@ -1151,7 +1151,7 @@ impl NativeSynthEngine {
         let params = &self.params;
         let vp = &params.voice;
 
-        // Tiempos de ENV 1 (o Mode+Time si env1_override == false).
+        // ENV 1 timings (or Mode+Time when env1_override == false).
         let time = params.time;
         let (base_attack_s, decay_s, sustain_lvl, release_s, is_hit) = if vp.env1_override {
             (
@@ -1195,7 +1195,7 @@ impl NativeSynthEngine {
         let rel_mul = (-inv_sr / release_s.max(0.02)).exp();
         let pitch_dec_mul = (-inv_sr / 0.042).exp();
         let timbre_dec_mul = (-inv_sr / (0.10 + time * 0.85)).exp();
-        let steal_fade_dec = inv_sr / 0.006; // micro-fade lineal de 6 ms anti-click
+        let steal_fade_dec = inv_sr / 0.006; // 6 ms linear anti-click micro-fade
 
         let osc_a_base_ratio = 2.0_f32.powf(f32::from(vp.osc_a_semi) / 12.0);
         let osc_b_base_ratio =
@@ -1229,7 +1229,7 @@ impl NativeSynthEngine {
                     continue;
                 }
 
-                // ── ENV 1 (Amp) con ataque mínimo 3.5 ms y micro-fade StealFade ──
+                // ── ENV 1 (Amp) with 3.5 ms minimum attack and StealFade micro-fade ──
                 let vel_eff = 1.0 - params.touch + params.touch * v.velocity;
                 let atk_s = (base_attack_s * (1.25 - 0.65 * vel_eff)).max(0.0035);
                 let atk_inc = inv_sr / atk_s;
@@ -1306,7 +1306,7 @@ impl NativeSynthEngine {
                     }
                 }
 
-                // ── ENV 3 (Pitch / Punch) y envolventes rápidas ──
+                // ── ENV 3 (Pitch / Punch) and fast envelopes ──
                 v.env3 *= env3_dec_mul;
                 v.pitch_env *= pitch_dec_mul;
                 v.timbre_env *= timbre_dec_mul;
@@ -1319,7 +1319,7 @@ impl NativeSynthEngine {
                 let lfo1_val = eval_lfo(vp.lfo1_shape, v.lfo1_phase, v.lfo1_sh);
                 let lfo2_val = eval_lfo(vp.lfo2_shape, v.lfo2_phase, v.lfo2_sh);
 
-                // ── Evaluación de la Mod Matrix (12 ranuras) ──
+                // ── Mod Matrix evaluation (12 slots) ──
                 let key_norm = ((f32::from(v.note) - 60.0) / 36.0).clamp(-1.0, 1.0);
                 let mut m = ModAccum::default();
                 for slot in &vp.matrix {
@@ -1372,7 +1372,7 @@ impl NativeSynthEngine {
                     }
                 }
 
-                // Avanzar LFO 1 y LFO 2 (con modulación de rate posible desde la Matrix).
+                // Advance LFO 1 and LFO 2 (with optional rate modulation from the Matrix).
                 let lfo1_hz = lfo_rate_hz(
                     (vp.lfo1_rate + m.lfo1_rate).clamp(0.0, 1.0),
                     vp.lfo1_sync,
@@ -1401,7 +1401,7 @@ impl NativeSynthEngine {
                 bus_out_mod += m.out_gain;
                 bus_mod_voices += 1;
 
-                // ── Rampa MPE de pitch por voz (exacta por muestra) ──
+                // ── Per-voice MPE pitch ramp (sample-accurate) ──
                 if let Some(mut ramp) = v.mpe_ramp {
                     let frac = (ramp.elapsed as f32 / ramp.duration.max(1) as f32).clamp(0.0, 1.0);
                     v.mpe_cents = ramp.from_cents + frac * (ramp.to_cents - ramp.from_cents);
@@ -1414,7 +1414,7 @@ impl NativeSynthEngine {
                     }
                 }
 
-                // Frecuencias efectivas con pitch bend + MPE por voz + drift + semitonos + Matrix pitch (±24 st).
+                // Effective frequencies with pitch bend + per-voice MPE + drift + semitones + Matrix pitch (±24 st).
                 let mpe_ratio = if v.mpe_cents.abs() < 1e-3 {
                     1.0
                 } else {
@@ -1437,7 +1437,7 @@ impl NativeSynthEngine {
                     || (params.engine == SynthEngineKind::Wavetable
                         && matches!(vp.osc_a_warp_mode, WarpMode::FmFromB | WarpMode::RingMod));
 
-                // ── OSC B (Wavetable band-limited Hi-Fi + fuente FM/RM para OSC A) ──
+                // ── OSC B (Hi-Fi band-limited wavetable + FM/RM source for OSC A) ──
                 let (mut ob_l, mut ob_r, mut ob_mono) = (0.0_f32, 0.0_f32, 0.0_f32);
                 if need_osc_b {
                     let b_ratio = if m.osc_b_pitch.abs() < 1e-4 {
@@ -1476,7 +1476,7 @@ impl NativeSynthEngine {
                     ob_r *= norm_b;
                 }
 
-                // ── OSC A (7 motores originales + 8º motor Wavetable estilo Vital) ──
+                // ── OSC A (7 original engines + 8th Vital-style Wavetable engine) ──
                 let (mut sl, mut sr_ch) = match params.engine {
                     SynthEngineKind::Sub808 => {
                         let drop_semi = shape_eff * 18.0 * v.pitch_env;
@@ -1664,13 +1664,13 @@ impl NativeSynthEngine {
                 sl *= osc_a_lvl;
                 sr_ch *= osc_a_lvl;
 
-                // Sumar OSC B audible con headroom limpio
+                // Sum audible OSC B with clean headroom
                 if osc_b_lvl > 0.001 {
                     sl += ob_l * osc_b_lvl * 0.48;
                     sr_ch += ob_r * osc_b_lvl * 0.48;
                 }
 
-                // Sumar SUB dedicado (-1 o -2 oct)
+                // Sum dedicated SUB (-1 or -2 oct)
                 let sub_lvl = (vp.sub_level + m.sub_level).clamp(0.0, 1.5);
                 if sub_lvl > 0.001 {
                     let sub_div = if vp.sub_octave == 0 { 0.5 } else { 0.25 };
@@ -1680,7 +1680,7 @@ impl NativeSynthEngine {
                     sr_ch += sub_sig;
                 }
 
-                // Sumar NOISE / AIR dedicado
+                // Sum dedicated NOISE / AIR
                 let noise_lvl = (vp.noise_level + m.noise_level).clamp(0.0, 1.5);
                 if noise_lvl > 0.001 {
                     let raw_n = v.next_noise();
@@ -1696,7 +1696,7 @@ impl NativeSynthEngine {
                     sr_ch += n_sig * noise_lvl * 0.22;
                 }
 
-                // ── Filtro TPT SVF Hi-Fi (suavizado anti-zipper + compensación de Q) ──
+                // ── Hi-Fi TPT SVF Filter (anti-zipper smoothing + Q compensation) ──
                 let pre_drive = (vp.filter_drive + m.filter_drive).clamp(0.0, 1.0);
                 if pre_drive > 0.005 {
                     let g = 1.0 + pre_drive * 2.4;
@@ -1764,7 +1764,7 @@ impl NativeSynthEngine {
                     }
                 }
 
-                // Calor analógico suave sin aplastar dinámicas.
+                // Gentle analog warmth without crushing dynamics.
                 let drive = 1.0 + vel_eff * (0.10 + params.body * 0.20);
                 sl = soft_sat(sl * drive);
                 sr_ch = soft_sat(sr_ch * drive);
@@ -1777,7 +1777,7 @@ impl NativeSynthEngine {
                 sum_r += sr_ch * amp * pan_r;
             }
 
-            // DC blocker 18 Hz antes de FX para que el reverb nunca acumule offset.
+            // 18 Hz DC blocker before FX so reverb never accumulates an offset.
             let y_l = sum_l - self.dc_x_l + dc_r * self.dc_y_l;
             self.dc_x_l = sum_l;
             self.dc_y_l = y_l;
@@ -1793,7 +1793,7 @@ impl NativeSynthEngine {
                 0.0
             };
 
-            // ── Bus FX 1: Distortion (compensada en ganancia) ──
+            // ── Bus FX 1: Distortion (gain-compensated) ──
             let dist_drive = (vp.dist_drive + bus_dist_mod * inv_v).clamp(0.0, 1.0);
             let dist_mix = vp.dist_mix.clamp(0.0, 1.0);
             if dist_mix > 0.001 && dist_drive > 0.001 {
@@ -1801,14 +1801,14 @@ impl NativeSynthEngine {
                 sum_r = apply_distortion(sum_r, vp.dist_mode, dist_drive, dist_mix);
             }
 
-            // ── Bus FX 2: Stereo Chorus (suavizado anti-click) ──
+            // ── Bus FX 2: Stereo Chorus (anti-click smoothing) ──
             let chorus_target = (vp.chorus_mix + bus_chorus_mod * inv_v).clamp(0.0, 1.0);
             self.chorus_mix_smooth += (chorus_target - self.chorus_mix_smooth) * bus_smooth_a;
             let (ch_l, ch_r) =
                 self.chorus
                     .process(sum_l, sum_r, self.chorus_mix_smooth, vp.chorus_rate, sr);
 
-            // ── Bus FX 3: Espacio (Room + Distance suavizado + absorción de aire) ──
+            // ── Bus FX 3: Space (Room + smoothed Distance + air absorption) ──
             let dist_target = (params.distance + bus_dist_space_mod * inv_v).clamp(0.0, 1.0);
             self.distance_smooth += (dist_target - self.distance_smooth) * bus_smooth_a;
             let (out_l, out_r) =
@@ -1845,7 +1845,7 @@ fn eval_lfo(shape: LfoShape, phase: f32, sh: f32) -> f32 {
 #[inline]
 fn lfo_rate_hz(rate: f32, sync: bool, bpm: f32) -> f32 {
     if sync {
-        // Divisiones musicales: 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32
+        // Musical divisions: 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32
         const MULT: [f32; 8] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
         let idx = ((rate * 7.0).round() as usize).min(7);
         (bpm / 60.0) * MULT[idx]
@@ -1854,7 +1854,7 @@ fn lfo_rate_hz(rate: f32, sync: bool, bpm: f32) -> f32 {
     }
 }
 
-/// Saturación suave transparente: completamente lineal debajo de 0.72.
+/// Transparent soft saturation: completely linear below 0.72.
 #[inline]
 fn soft_sat(x: f32) -> f32 {
     let a = x.abs();
@@ -1865,7 +1865,7 @@ fn soft_sat(x: f32) -> f32 {
     }
 }
 
-/// Limitador de salida Hi-Fi transparente: cero coloración hasta 0.80, techo seguro en 0.96.
+/// Transparent Hi-Fi output limiter: zero coloration up to 0.80, safe ceiling at 0.96.
 #[inline]
 fn soft_limit(x: f32) -> f32 {
     let a = x.abs();
@@ -1915,7 +1915,7 @@ fn polyblep_saw(phase: f32, dt: f32) -> f32 {
     2.0 * phase - 1.0 - polyblep(phase, dt)
 }
 
-/// Interpolación continua de formantes vocales A -> E -> I -> O -> U.
+/// Continuous interpolation of vocal formants A -> E -> I -> O -> U.
 #[inline]
 fn vowel_formants(shape: f32) -> (f32, f32, f32) {
     const TABLE: [(f32, f32, f32); 5] = [
@@ -2041,7 +2041,7 @@ mod tests {
             let mut l = vec![0.0; 8192];
             let mut r = vec![0.0; 8192];
             engine.render(&mut l, &mut r);
-            // Energía de alta frecuencia aproximada por diferencias consecutivas.
+            // Approximate high-frequency energy via consecutive differences.
             l.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>() / l.len() as f32
         };
 
@@ -2052,7 +2052,7 @@ mod tests {
 
     #[test]
     fn polyphonic_chord_with_custom_saw_wavetable_renders_hifi_without_clipping() {
-        // Sierra cruda con salto brusco -> los 6 mip-maps DFT deben eliminar aliasing y evitar clipping en acordes.
+        // Raw saw with hard discontinuity -> the 6 DFT mip-maps should eliminate aliasing and prevent chord clipping.
         let mut raw_frames = [[0.0_f32; 256]; 8];
         for frame in &mut raw_frames {
             for (i, s) in frame.iter_mut().enumerate() {
@@ -2062,7 +2062,7 @@ mod tests {
         let mut params = vital_factory_presets()[0].2.clone(); // 7x unison + OSC B + Sub + Chorus
         params.custom_wt_a = Some(Arc::new(CustomWavetable::new("Raw Saw".into(), raw_frames)));
         let mut engine = NativeSynthEngine::new(params, 48_000);
-        // Acorde de 4 notas en registro medio-alto
+        // 4-note chord in mid-high register
         for note in [60, 64, 67, 72] {
             engine.note_on(note, 115, 0.0);
         }
@@ -2173,7 +2173,7 @@ mod tests {
                 decoded_total += 1;
             }
             let mut engine = NativeSynthEngine::new(params, 48_000);
-            // Nota C4 (60): estos Reese traen transpose -24/-12, así que C4 suena en C2 (65 Hz).
+            // Note C4 (60): these Reese patches carry -24/-12 transpose, so C4 sounds at C2 (65 Hz).
             engine.note_on(60, 110, 0.0);
             let mut l = vec![0.0; 24_000];
             let mut r = vec![0.0; 24_000];
@@ -2219,11 +2219,11 @@ mod tests {
     #[test]
     fn midi_rapid_notes_chords_and_mono_retrigger_have_zero_clicks_and_fast_cpu() {
         let sr = 48_000u32;
-        // 1. Prueba de estrés MIDI realista: re-disparos rápidos, legato mono, cambios de nota y acordes.
+        // 1. Realistic MIDI stress test: rapid retriggers, mono legato, pitch changes, and chords.
         let mut mono_reese = vital_factory_presets()[1].2.clone(); // Reese Growl (mono/glide + unison + dist + LP24)
         mono_reese.glide = 0.55;
         mono_reese.voice.env1_override = true;
-        mono_reese.voice.env1_attack = 0.0; // Peor caso: ataque 0 en preset
+        mono_reese.voice.env1_attack = 0.0; // Worst case: zero attack in preset
         let mut engine = NativeSynthEngine::new(mono_reese, sr);
 
         let block = 128usize;
@@ -2239,7 +2239,7 @@ mod tests {
         for (step_idx, &note) in seq.iter().enumerate() {
             engine.note_on(note, 118, 0.0);
             for b in 0..16 {
-                // Alternar staccato (note_off en medio) y legato (sin note_off hasta la siguiente)
+                // Alternate staccato (mid-step note_off) and legato (no note_off until the next note)
                 if step_idx % 2 == 0 && b == 10 {
                     engine.note_off(note);
                 }
@@ -2263,7 +2263,7 @@ mod tests {
             "Click/discontinuity detected in rapid MIDI: max_step={max_step:.4}"
         );
 
-        // 2. Benchmark CPU en acorde denso de 6 voces × 7 unison + OSC B + Sub + Chorus + Space (1 segundo = 48k samples).
+        // 2. CPU benchmark on a dense 6-voice × 7-unison + OSC B + Sub + Chorus + Space chord (1 second = 48k samples).
         let heavy = vital_factory_presets()[0].2.clone();
         let mut poly = NativeSynthEngine::new(heavy, sr);
         for note in [48, 55, 60, 64, 67, 72] {
@@ -2288,8 +2288,8 @@ mod tests {
             poly_peak < 0.96,
             "Clipping in 6-voice chord: peak={poly_peak}"
         );
-        // El umbral estricto de tiempo de pared (<250 ms por 1 s de audio) aplica en release;
-        // en debug (opt-level = 0) el mismo bucle de 6 voces × 7 unison supera ~750 ms incluso aislado.
+        // Strict wall-clock threshold (<250 ms per 1 s of audio) applies in release builds;
+        // in debug (opt-level = 0) the same 6-voice × 7-unison loop exceeds ~750 ms even in isolation.
         #[cfg(not(debug_assertions))]
         assert!(
             elapsed_ms < 250.0,

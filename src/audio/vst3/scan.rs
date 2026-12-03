@@ -1,4 +1,4 @@
-//! Consulta de fábricas fuera del proceso de UI. El catálogo solo enumera archivos.
+//! Out-of-process factory probing outside the UI process. The catalog only enumerates files.
 use super::module::Module;
 use elevate::catalog::plugins::{InstalledInstrument, discover_instruments};
 use std::{
@@ -15,7 +15,7 @@ pub(crate) fn worker() -> bool {
     }
     let result = args
         .next()
-        .ok_or("Falta bundle".to_owned())
+        .ok_or("Missing bundle".to_owned())
         .and_then(|path| {
             let module = Module::open(std::path::Path::new(&path))?;
             for class in module.classes()? {
@@ -35,7 +35,7 @@ pub(crate) fn worker() -> bool {
 }
 
 pub(crate) fn discover() -> Vec<InstalledInstrument> {
-    // La caché evita arrancar Wine cada vez que se abre [+]. Se invalida por mtime.
+    // Cache avoids starting Wine every time [+] is opened. Invalidated by mtime.
     type Cache = std::collections::HashMap<
         PathBuf,
         (Option<std::time::SystemTime>, Vec<InstalledInstrument>),
@@ -67,7 +67,7 @@ pub(crate) fn discover() -> Vec<InstalledInstrument> {
                 }
                 result.extend(entries);
             }
-            Err(error) => eprintln!("Escaneo {}: {error}", candidate.bundle.display()),
+            Err(error) => eprintln!("Scan {}: {error}", candidate.bundle.display()),
         }
     }
     result
@@ -98,14 +98,14 @@ pub(crate) fn inspect(candidate: &InstalledInstrument) -> Result<Vec<InstalledIn
         loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 if !status.success() {
-                    return Err(format!("Proceso de escaneo terminó con {status}"));
+                    return Err(format!("Scan process exited with {status}"));
                 }
                 break;
             }
             if start.elapsed() > Duration::from_secs(30) {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Tiempo de escaneo agotado".into());
+                return Err("Scan timed out".into());
             }
             std::thread::sleep(Duration::from_millis(50));
         }

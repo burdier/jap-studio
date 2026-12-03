@@ -1,10 +1,10 @@
-//! Metrónomo sample-accurate y pre-cuenta (count-in) en el hilo de audio.
-//! Sin GPUI, sin reservas en el callback y sin contaminar la medición LUFS del máster.
+//! Sample-accurate metronome and count-in on the audio thread.
+//! No GPUI, no callback allocations, and excluded from master LUFS metering.
 use elevate::{StereoFrame, musical::time::Meter};
 use std::f32::consts::TAU;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-/// Estado compartido lock-free entre la interfaz y el callback de audio.
+/// Lock-free state shared between the UI and the audio callback.
 pub(crate) struct MetronomeControl {
     enabled: AtomicBool,
     gain_bits: AtomicU32,
@@ -112,20 +112,20 @@ impl MetronomeControl {
     }
 }
 
-/// Generador RT de clic tipo woodblock de estudio + seguimiento exacto de pulsos.
+/// RT studio woodblock click generator + exact beat pulse tracking.
 pub(crate) struct MetronomeSynth {
     sample_rate: f32,
     frames_per_pulse: f64,
     pulses_per_bar: u64,
-    /// Pre-cuenta pendiente antes de arrancar el reloj del Arrangement.
+    /// Pending count-in before starting the Arrangement clock.
     count_in_total_frames: u64,
     count_in_total_pulses: u64,
     count_in_elapsed: u64,
     last_count_in_pulse: Option<u64>,
-    /// Último índice de pulso disparado en el reloj del Arrangement.
+    /// Last pulse index triggered on the Arrangement clock.
     last_transport_pulse: Option<u64>,
     last_transport_frame: Option<u64>,
-    /// Estado de la voz activa del woodblock (cero allocaciones).
+    /// Active woodblock voice state (zero allocations).
     voice_sample: u32,
     voice_len: u32,
     voice_accent: bool,
@@ -169,7 +169,7 @@ impl MetronomeSynth {
         self.count_in_elapsed < self.count_in_total_frames
     }
 
-    /// Actualiza el espaciado de pulsos en vivo sin reiniciar el stream de audio.
+    /// Updates pulse spacing live without restarting the audio stream.
     pub fn set_bpm(&mut self, bpm: f64, meter: Meter) {
         if !bpm.is_finite() || bpm <= 0.0 {
             return;
@@ -180,8 +180,8 @@ impl MetronomeSynth {
         self.last_transport_pulse = None;
     }
 
-    /// Consume la porción del bloque correspondiente a pre-cuenta y devuelve cuántos frames ocupó.
-    /// Durante la pre-cuenta el clic suena aunque el metrónomo normal esté apagado.
+    /// Consumes the count-in portion of the block and returns how many frames it occupied.
+    /// During count-in, the click sounds even if the regular metronome is disabled.
     pub fn render_count_in(
         &mut self,
         output: &mut [StereoFrame],
@@ -216,7 +216,7 @@ impl MetronomeSynth {
         count
     }
 
-    /// Suma el clic del metrónomo sobre un segmento contiguo del reloj del Arrangement `[start_frame, start_frame + frames.len())`.
+    /// Sums the metronome click over a contiguous Arrangement clock segment `[start_frame, start_frame + frames.len())`.
     pub fn mix_segment(
         &mut self,
         start_frame: u64,
@@ -233,7 +233,7 @@ impl MetronomeSynth {
             let at = start_frame.saturating_add(offset as u64);
             let pulse = (at as f64 / self.frames_per_pulse).floor() as u64;
             let should_trigger = if offset == 0 && jumped {
-                // Tras un seek o salto de loop, disparar solo si aterrizamos al borde de un pulso
+                // After a seek or loop wrap, trigger only if we land on a pulse boundary
                 let pulse_start = (pulse as f64 * self.frames_per_pulse).round() as u64;
                 at.abs_diff(pulse_start) <= 1
             } else {
@@ -333,7 +333,7 @@ mod tests {
         let mut accents = Vec::new();
         let mut last_seq = 0;
 
-        // 2 compases exactos de 3/4 a 120 BPM = 6 negras = [0, 144 000) frames
+        // 2 exact bars of 3/4 at 120 BPM = 6 quarter notes = [0, 144_000) frames
         for start in (0..144_000u64).step_by(256) {
             let len = (144_000 - start).min(256) as usize;
             block[..len].fill([0.0; 2]);

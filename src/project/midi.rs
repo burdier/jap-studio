@@ -1,4 +1,4 @@
-//! Clips y notas MIDI persistidos por ID; las referencias a pistas usan TrackId.
+//! MIDI clips and notes persisted by ID; track references use TrackId.
 use super::{
     ProjectTrack,
     track::{read_bool, read_i64, read_string},
@@ -22,11 +22,11 @@ pub(super) fn write_clips(
     let mut ids = HashSet::new();
     for clip in clips {
         if !ids.insert(clip.id.value()) {
-            return Err("ID de clip MIDI duplicado".into());
+            return Err("Duplicate MIDI clip ID".into());
         }
-        let track = tracks.get(clip.track).ok_or("Carril MIDI inexistente")?;
+        let track = tracks.get(clip.track).ok_or("MIDI track lane does not exist")?;
         if track.kind == TrackKind::Group && track.hilo.is_none() {
-            return Err("Un grupo sin Hilo no admite clips MIDI".into());
+            return Err("A group without a Thread does not allow MIDI clips".into());
         }
         validate_clip(clip)?;
         if let Some(target) = clip.hilo_target
@@ -34,7 +34,7 @@ pub(super) fn write_clips(
                 .iter()
                 .any(|candidate| candidate.id == target && candidate.hilo.is_some())
         {
-            return Err("Hilo de destino MIDI inexistente".into());
+            return Err("Target MIDI Thread does not exist".into());
         }
     }
     let order = doc.get_movable_list(CLIP_ORDER);
@@ -85,20 +85,20 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
     let mut clips = Vec::with_capacity(order.len());
     let mut ids = HashSet::new();
     for index in 0..order.len() {
-        let id = order_id(&order, index).ok_or("ID de clip MIDI inválido")?;
+        let id = order_id(&order, index).ok_or("Invalid MIDI clip ID")?;
         if !ids.insert(id) {
-            return Err("ID de clip MIDI duplicado".into());
+            return Err("Duplicate MIDI clip ID".into());
         }
         let map = doc.get_map(clip_key(id));
         let track_id = u32::try_from(read_i64(&map, "track")?)
             .map(TrackId)
-            .map_err(|_| "TrackId MIDI inválido")?;
+            .map_err(|_| "Invalid MIDI TrackId")?;
         let track = tracks
             .iter()
             .position(|track| {
                 track.id == track_id && (track.kind != TrackKind::Group || track.hilo.is_some())
             })
-            .ok_or("Pista del clip MIDI inexistente")?;
+            .ok_or("MIDI clip track does not exist")?;
         let (pattern, muted_notes) = super::pattern::read(doc, "midi", id, &map)?;
         let trim_len = read_f64(&map, "trim_len")?;
         let color = read_i64(&map, "color")?;
@@ -112,12 +112,12 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
             } else {
                 let target = u32::try_from(read_i64(&map, "hilo_target")?)
                     .map(TrackId)
-                    .map_err(|_| "TrackId de Hilo inválido")?;
+                    .map_err(|_| "Invalid Thread TrackId")?;
                 if !tracks
                     .iter()
                     .any(|candidate| candidate.id == target && candidate.hilo.is_some())
                 {
-                    return Err("Hilo de destino MIDI inexistente".into());
+                    return Err("Target MIDI Thread does not exist".into());
                 }
                 Some(target)
             },
@@ -127,7 +127,7 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
             channel: if map.get("channel").is_none() {
                 1
             } else {
-                u8::try_from(read_i64(&map, "channel")?).map_err(|_| "Canal MIDI inválido")?
+                u8::try_from(read_i64(&map, "channel")?).map_err(|_| "Invalid MIDI channel")?
             },
             props: ClipProps {
                 muted: read_bool(&map, "muted")?,
@@ -135,10 +135,10 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 looped: read_bool(&map, "looped")?,
                 gain_db: read_f64(&map, "gain_db")? as f32,
                 pitch_semitones: i8::try_from(read_i64(&map, "pitch")?)
-                    .map_err(|_| "Afinación MIDI inválida")?,
+                    .map_err(|_| "Invalid MIDI pitch")?,
                 color_index: match color {
                     -1 => None,
-                    value => Some(u8::try_from(value).map_err(|_| "Color MIDI inválido")?),
+                    value => Some(u8::try_from(value).map_err(|_| "Invalid MIDI color")?),
                 },
             },
             muted_notes,
@@ -179,7 +179,7 @@ fn read_drum_target(map: &LoroMap) -> Result<Option<DrumClipTarget>, String> {
         return Ok(None);
     }
     let id =
-        |key| u32::try_from(read_i64(map, key)?).map_err(|_| "ID de batería inválido".to_string());
+        |key| u32::try_from(read_i64(map, key)?).map_err(|_| "Invalid drum ID".to_string());
     Ok(Some(DrumClipTarget {
         kit: DrumKitId(id("drum_kit")?),
         piece: InstrumentId(id("drum_piece")?),
@@ -202,7 +202,7 @@ fn validate_clip(clip: &MidiClip) -> Result<(), String> {
         || !clip.props.gain_db.is_finite()
         || clip.pattern.next_id() > i64::MAX as u64
     {
-        return Err("Propiedades de clip MIDI inválidas".into());
+        return Err("Invalid MIDI clip properties".into());
     }
     if let Some(target) = clip.drum_target
         && (clip.hilo_target.is_some()
@@ -215,7 +215,7 @@ fn validate_clip(clip: &MidiClip) -> Result<(), String> {
                 .any(|note| note.instrument != target.piece)
             || (target.linked && !clip.muted_notes.is_empty()))
     {
-        return Err("Destino de clip de batería inválido".into());
+        return Err("Invalid drum clip target".into());
     }
     Pattern::restore_with_next_id(
         clip.pattern.length(),
@@ -228,7 +228,7 @@ fn validate_clip(clip: &MidiClip) -> Result<(), String> {
         .iter()
         .all(|id| clip.notes().iter().any(|note| note.id == *id))
     {
-        return Err("Nota silenciada inexistente".into());
+        return Err("Muted note does not exist".into());
     }
     Ok(())
 }
@@ -236,7 +236,7 @@ fn validate_clip(clip: &MidiClip) -> Result<(), String> {
 pub(super) fn reconcile_order(order: &LoroMovableList, desired: &[u64]) -> Result<(), String> {
     let keep: HashSet<_> = desired.iter().copied().collect();
     if keep.len() != desired.len() {
-        return Err("IDs duplicados".into());
+        return Err("Duplicate IDs".into());
     }
     for index in (0..order.len()).rev() {
         if !order_id(order, index).is_some_and(|id| keep.contains(&id)) {
@@ -245,7 +245,7 @@ pub(super) fn reconcile_order(order: &LoroMovableList, desired: &[u64]) -> Resul
     }
     for &id in desired {
         if id == 0 || id >= i64::MAX as u64 {
-            return Err("ID fuera de rango".into());
+            return Err("ID out of range".into());
         }
         if !(0..order.len()).any(|index| order_id(order, index) == Some(id)) {
             order.insert(order.len(), id as i64).map_err(err)?;
@@ -254,7 +254,7 @@ pub(super) fn reconcile_order(order: &LoroMovableList, desired: &[u64]) -> Resul
     for (target, &id) in desired.iter().enumerate() {
         let source = (target..order.len())
             .find(|&index| order_id(order, index) == Some(id))
-            .ok_or("Orden incompleto")?;
+            .ok_or("Incomplete order")?;
         if source != target {
             order.mov(source, target).map_err(err)?;
         }
@@ -266,7 +266,7 @@ pub(super) fn read_f64(map: &LoroMap, key: &str) -> Result<f64, String> {
     map.get(key)
         .and_then(|value| value.get_deep_value().to_json_value().as_f64())
         .filter(|value| value.is_finite())
-        .ok_or_else(|| format!("{key} MIDI inválido"))
+        .ok_or_else(|| format!("Invalid MIDI {key}"))
 }
 pub(super) fn order_id(order: &LoroMovableList, index: usize) -> Option<u64> {
     order

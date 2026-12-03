@@ -1,5 +1,5 @@
-//! Limiter lookahead estéreo estilo Ableton Live (Gain, Ceiling, Release, Lookahead 1.5/3/6 ms).
-//! Cero asignaciones en RT; buffer circular prealocado y medidor de Gain Reduction.
+//! Ableton Live-style stereo lookahead limiter (Gain, Ceiling, Release, Lookahead 1.5/3/6 ms).
+//! Zero RT allocations; preallocated ring buffer and Gain Reduction meter.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -10,7 +10,7 @@ pub const CEILING: ParameterId = ParameterId(1);
 pub const RELEASE: ParameterId = ParameterId(2);
 pub const LOOKAHEAD: ParameterId = ParameterId(3);
 
-/// Soporta hasta 6 ms a 192 kHz (~1152 frames) con holgura fija en heap preparado fuera de RT.
+/// Supports up to 6 ms at 192 kHz (~1152 frames) with fixed heap headroom prepared off the RT thread.
 const MAX_LOOKAHEAD: usize = 2048;
 
 const PARAMETERS: [ParameterSpec; 4] = [
@@ -45,7 +45,7 @@ const PARAMETERS: [ParameterSpec; 4] = [
         id: LOOKAHEAD,
         key: "lookahead",
         name: "Lookahead",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 2.0,
         default: 1.0,
@@ -66,7 +66,7 @@ pub struct Limiter {
     release_ms: f32,
     lookahead_mode: u8,
     bypassed: bool,
-    // Buffer circular prealocado para el lookahead
+    // Preallocated ring buffer for lookahead
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
     peaks: Box<[f32; MAX_LOOKAHEAD]>,
     write_pos: usize,
@@ -83,7 +83,7 @@ impl Limiter {
             gain_db: 0.0,
             ceiling_db: -0.3,
             release_ms: 100.0,
-            lookahead_mode: 1, // 3.0 ms por defecto como Ableton
+            lookahead_mode: 1, // 3.0 ms default like Ableton
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             peaks: Box::new([0.0; MAX_LOOKAHEAD]),
@@ -159,7 +159,7 @@ impl Primitive for Limiter {
             self.delay[self.write_pos] = driven;
             self.peaks[self.write_pos] = peak;
 
-            // Máximo pico dentro de la ventana de lookahead (acotada a ~72..288 muestras @ 48kHz).
+            // Maximum peak inside the lookahead window (bounded to ~72..288 samples @ 48 kHz).
             let mut win_peak = peak;
             for k in 1..lookahead {
                 let idx = (self.write_pos + MAX_LOOKAHEAD - k) % MAX_LOOKAHEAD;
@@ -250,11 +250,11 @@ mod tests {
                 .iter()
                 .flatten()
                 .all(|&s| s.abs() <= ceiling_lin + 1e-4),
-            "el limiter no debe superar el techo"
+            "limiter must not exceed the ceiling"
         );
         assert!(
             lim.gain_reduction_db() > 6.0,
-            "debió reportar GR > 6 dB, obtuvo {:.2}",
+            "expected GR > 6 dB, got {:.2}",
             lim.gain_reduction_db()
         );
     }

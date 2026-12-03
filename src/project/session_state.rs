@@ -1,4 +1,4 @@
-//! Tiempo y mezcla editables, separados por campo para fusionar cambios independientes.
+//! Editable timing and mix state, separated by field so independent changes merge cleanly.
 use super::{ProjectDoc, order_id, read_bool, read_i64, read_string};
 use crate::devices::utility_slot::UtilityState;
 use crate::musical::{
@@ -27,10 +27,10 @@ impl ProjectDoc {
         for key in map.keys() {
             let tick = key
                 .parse::<i64>()
-                .map_err(|_| "Posición de marcador inválida")?;
+                .map_err(|_| "Invalid marker position")?;
             let label = read_string(&map, &key)?;
             if tick < 0 || label.trim().is_empty() {
-                return Err("Marcador inválido".into());
+                return Err("Invalid marker".into());
             }
             markers.insert(tick, label);
         }
@@ -40,9 +40,9 @@ impl ProjectDoc {
                 [LoroValue::I64(start), LoroValue::I64(end)] if *start >= 0 && start < end => {
                     Some((*start, *end))
                 }
-                _ => return Err("Región de loop inválida".into()),
+                _ => return Err("Invalid loop region".into()),
             },
-            _ => return Err("Región de loop inválida".into()),
+            _ => return Err("Invalid loop region".into()),
         };
         Ok(ArrangementNavigation {
             markers,
@@ -63,7 +63,7 @@ impl ProjectDoc {
                 .loop_region
                 .is_some_and(|(start, end)| start < 0 || start >= end)
         {
-            return Err("Marcador o región de loop inválidos".into());
+            return Err("Invalid marker or loop region".into());
         }
         let previous = self.arrangement_navigation()?;
         let map = self.doc.get_map("arrangement_markers");
@@ -127,13 +127,13 @@ impl ProjectDoc {
         let meter = if meta.get("meter").is_some() {
             let label = read_string(&meta, "meter")?;
             let (numerator, denominator) =
-                label.split_once('/').ok_or("Compás de sesión inválido")?;
+                label.split_once('/').ok_or("Invalid session time signature")?;
             let numerator = numerator
                 .parse::<u8>()
-                .map_err(|_| "Numerador de compás inválido")?;
+                .map_err(|_| "Invalid time signature numerator")?;
             let denominator = denominator
                 .parse::<u8>()
-                .map_err(|_| "Denominador de compás inválido")?;
+                .map_err(|_| "Invalid time signature denominator")?;
             Meter::new(numerator, denominator).map_err(|error| error.to_string())?
         } else {
             Meter::default()
@@ -143,7 +143,7 @@ impl ProjectDoc {
 
     pub fn set_track_mix(&self, id: TrackId, mix: TrackMix) -> Result<(), String> {
         if !(0..=100).contains(&mix.level) || !(0..=100).contains(&mix.pan) {
-            return Err("Nivel o panorama fuera de rango".into());
+            return Err("Level or pan out of range".into());
         }
         self.require_track(id)?;
         self.set_track_level(id, mix.level)?;
@@ -152,7 +152,7 @@ impl ProjectDoc {
 
     pub fn set_track_level(&self, id: TrackId, level: i32) -> Result<(), String> {
         if !(0..=100).contains(&level) {
-            return Err("Nivel de pista fuera de rango".into());
+            return Err("Track level out of range".into());
         }
         self.require_track(id)?;
         self.doc
@@ -164,7 +164,7 @@ impl ProjectDoc {
 
     pub fn set_track_pan(&self, id: TrackId, pan: i32) -> Result<(), String> {
         if !(0..=100).contains(&pan) {
-            return Err("Panorama de pista fuera de rango".into());
+            return Err("Track pan out of range".into());
         }
         self.require_track(id)?;
         self.doc
@@ -178,24 +178,24 @@ impl ProjectDoc {
         self.require_track(id)?;
         let map = self.doc.get_map(format!("track:{}", id.0));
         let level = if map.get("level").is_some() {
-            i32::try_from(read_i64(&map, "level")?).map_err(|_| "Nivel de pista fuera de rango")?
+            i32::try_from(read_i64(&map, "level")?).map_err(|_| "Track level out of range")?
         } else {
             DEFAULT_LEVEL
         };
         let pan = if map.get("pan").is_some() {
-            i32::try_from(read_i64(&map, "pan")?).map_err(|_| "Panorama de pista fuera de rango")?
+            i32::try_from(read_i64(&map, "pan")?).map_err(|_| "Track pan out of range")?
         } else {
             DEFAULT_PAN
         };
         if !(0..=100).contains(&level) || !(0..=100).contains(&pan) {
-            return Err("Nivel o panorama fuera de rango".into());
+            return Err("Level or pan out of range".into());
         }
         Ok(TrackMix { level, pan })
     }
 
     pub fn set_master_utility(&self, state: UtilityState) -> Result<(), String> {
         if !state.gain.is_finite() || !(0.0..=2.0).contains(&state.gain) {
-            return Err("Ganancia de Utility fuera de rango".into());
+            return Err("Utility gain out of range".into());
         }
         let map = self.doc.get_map("master_utility");
         map.insert("inserted", state.inserted)
@@ -216,10 +216,10 @@ impl ProjectDoc {
         let bypassed = read_bool(&map, "bypassed")?;
         let gain = match map.get("gain") {
             Some(loro::ValueOrContainer::Value(loro::LoroValue::Double(v))) => v as f32,
-            _ => return Err("Ganancia de Utility inválida".into()),
+            _ => return Err("Invalid Utility gain".into()),
         };
         if !gain.is_finite() || !(0.0..=2.0).contains(&gain) {
-            return Err("Ganancia de Utility fuera de rango".into());
+            return Err("Utility gain out of range".into());
         }
         Ok(UtilityState {
             inserted,
@@ -252,10 +252,10 @@ impl ProjectDoc {
                 continue;
             };
             let Some(Value(LoroValue::List(values))) = map.get(&key) else {
-                return Err("Curva de automatización inválida".into());
+                return Err("Invalid automation curve".into());
             };
             if values.len() % 2 != 0 {
-                return Err("Puntos de automatización incompletos".into());
+                return Err("Incomplete automation points".into());
             }
             let curves_opt = match curves_map.get(&key) {
                 Some(Value(LoroValue::List(list))) if list.len() == values.len() / 2 => Some(list),
@@ -264,7 +264,7 @@ impl ProjectDoc {
             let mut points = Vec::with_capacity(values.len() / 2);
             for (idx, pair) in values.chunks_exact(2).enumerate() {
                 let (LoroValue::Double(beat), LoroValue::Double(val)) = (&pair[0], &pair[1]) else {
-                    return Err("Valor de automatización inválido".into());
+                    return Err("Invalid automation value".into());
                 };
                 let curve = curves_opt
                     .as_ref()
@@ -540,7 +540,7 @@ impl ProjectDoc {
                 continue;
             };
             let Some(Value(LoroValue::List(values))) = map.get(&key) else {
-                return Err("Enlace MIDI Learn inválido".into());
+                return Err("Invalid MIDI Learn binding".into());
             };
             let [
                 LoroValue::String(kind),
@@ -549,13 +549,13 @@ impl ProjectDoc {
                 LoroValue::Double(max),
             ] = values.as_slice()
             else {
-                return Err("Formato de enlace MIDI Learn inválido".into());
+                return Err("Invalid MIDI Learn binding format".into());
             };
-            let num = u8::try_from(*num).map_err(|_| "Número MIDI fuera de rango")?;
+            let num = u8::try_from(*num).map_err(|_| "MIDI number out of range")?;
             let source = match kind.as_str() {
                 "cc" => MidiSource::Cc(num),
                 "note" => MidiSource::Note(num),
-                _ => return Err("Origen MIDI Learn desconocido".into()),
+                _ => return Err("Unknown MIDI Learn source".into()),
             };
             bindings.push(MidiBinding {
                 source,
@@ -610,7 +610,7 @@ impl ProjectDoc {
         if (0..order.len()).any(|index| order_id(&order, index) == Some(id)) {
             Ok(())
         } else {
-            Err("Pista inexistente en el documento".into())
+            Err("Track does not exist in document".into())
         }
     }
 }

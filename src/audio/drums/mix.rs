@@ -1,4 +1,4 @@
-//! Percusión en el reloj y la salida comunes. Las notas usan offsets del scheduler.
+//! Percussion on the shared clock and output. Notes use scheduler offsets.
 use super::{
     controls::DrumBlock,
     kit::PreparedKit,
@@ -19,7 +19,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
 };
 
-/// Control lock-free para MPC Note Repeat gobernado por frames del motor RT (cero timers UI).
+/// Lock-free control for MPC Note Repeat driven by RT engine frames (zero UI timers).
 #[derive(Default)]
 pub(crate) struct NoteRepeatControl {
     active: AtomicBool,
@@ -67,8 +67,8 @@ pub(super) struct NoteRepeatClock {
 }
 
 impl NoteRepeatClock {
-    /// Avanza el reloj de Note Repeat `frames` muestras y devuelve los offsets dentro del bloque
-    /// donde debe dispararse un golpe repetido (máximo 8 por bloque de 256).
+    /// Advances the Note Repeat clock by `frames` samples and returns the in-block offsets
+    /// where a repeated hit should fire (up to 8 per 256-frame block).
     pub fn collect(
         &mut self,
         ctrl: &NoteRepeatControl,
@@ -83,7 +83,7 @@ impl NoteRepeatClock {
         let interval = ctrl.interval_frames.load(Ordering::Relaxed).max(64);
         if generation != self.last_gen {
             self.last_gen = generation;
-            // El primer golpe ya se disparó inmediatamente al pulsar; el siguiente llega tras `interval`.
+            // The first hit already fired immediately on press; the next arrives after `interval`.
             self.until_next = interval;
         }
         let piece = InstrumentId(ctrl.piece.load(Ordering::Relaxed));
@@ -253,7 +253,7 @@ impl PreparedDrums {
             let frame = at.saturating_add(written as u64);
             let local = frame % length;
             let count = ((frames - written) as u64).min(length - local) as usize;
-            // Entrega NoteOff al cerrar una vuelta antes de los NoteOn de la siguiente.
+            // Deliver NoteOff at the end of a cycle before the NoteOns of the next cycle.
             if local == 0
                 && frame > 0
                 && let Ok(boundary) = FrameWindow::new(length, 1)

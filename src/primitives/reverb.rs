@@ -1,6 +1,6 @@
-//! Reverb algorítmica estéreo estilo Ableton Live Reverb: Pre-Delay, difusión allpass,
-//! red FDN Hadamard de 8 canales con modulación sutil, filtros Low/High Cut, Damping
-//! de agudos y modo Freeze infinito. Cero reservas ni bloqueos en RT.
+//! Ableton Live Reverb-style stereo algorithmic reverb: Pre-Delay, allpass diffusion,
+//! 8-channel Hadamard FDN network with subtle modulation, Low/High Cut filters, HF Damping,
+//! and infinite Freeze mode. Zero allocations or locks on RT.
 use crate::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -19,7 +19,7 @@ pub const SYNC: ParameterId = ParameterId(9);
 pub const PRE_DIV: ParameterId = ParameterId(10);
 pub const DECAY_DIV: ParameterId = ParameterId(11);
 
-/// Divisiones de Pre-Delay sincronizadas al BPM (`Off` .. `1/8`).
+/// BPM-synced Pre-Delay divisions (`Off` .. `1/8`).
 pub const REVERB_PRE_DIVISIONS: [(&str, f64); 5] = [
     ("Off", 0.0),
     ("1/64", 0.0625),
@@ -28,14 +28,14 @@ pub const REVERB_PRE_DIVISIONS: [(&str, f64); 5] = [
     ("1/8", 0.5),
 ];
 
-/// Divisiones de Decay sincronizadas al BPM (`1/4` .. `8c`).
+/// BPM-synced Decay divisions (`1/4` .. `8 bars`).
 pub const REVERB_DECAY_DIVISIONS: [(&str, f64); 6] = [
     ("1/4", 1.0),
     ("1/2", 2.0),
-    ("1c", 4.0),
-    ("2c", 8.0),
-    ("4c", 16.0),
-    ("8c", 32.0),
+    ("1 bar", 4.0),
+    ("2 bars", 8.0),
+    ("4 bars", 16.0),
+    ("8 bars", 32.0),
 ];
 
 pub fn predelay_sync_ms(index: u8, bpm: f64) -> f32 {
@@ -63,12 +63,12 @@ pub fn predelay_div_label(index: u8) -> &'static str {
 pub fn decay_div_label(index: u8) -> &'static str {
     REVERB_DECAY_DIVISIONS
         .get(usize::from(index))
-        .map_or("1c", |&(l, _)| l)
+        .map_or("1 bar", |&(l, _)| l)
 }
 
 const MAX_PREDELAY_SAMPLES: usize = 48_000; // 250 ms @ 192 kHz
 const FDN_CHANNELS: usize = 8;
-/// Longitudes primas base (para 48 kHz) escaladas por `Size` y `sample_rate`.
+/// Base prime delay lengths (at 48 kHz) scaled by `Size` and `sample_rate`.
 const BASE_FDN_LENGTHS_48K: [usize; FDN_CHANNELS] =
     [1499, 1789, 2111, 2437, 2791, 3163, 3557, 3967];
 const MAX_FDN_LEN: usize = 20_000;
@@ -80,7 +80,7 @@ const PARAMETERS: &[ParameterSpec] = &[
         id: FREEZE,
         key: "freeze",
         name: "Freeze",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -106,7 +106,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: SIZE_PCT,
         key: "size",
-        name: "Tamaño",
+        name: "Size",
         unit: "%",
         min: 10.0,
         max: 100.0,
@@ -115,7 +115,7 @@ const PARAMETERS: &[ParameterSpec] = &[
     ParameterSpec {
         id: DIFFUSION_PCT,
         key: "diffusion",
-        name: "Difusión",
+        name: "Diffusion",
         unit: "%",
         min: 0.0,
         max: 100.0,
@@ -161,7 +161,7 @@ const PARAMETERS: &[ParameterSpec] = &[
         id: SYNC,
         key: "sync",
         name: "Tempo",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -170,7 +170,7 @@ const PARAMETERS: &[ParameterSpec] = &[
         id: PRE_DIV,
         key: "pre_div",
         name: "Pre-Delay Sync",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 4.0,
         default: 2.0,
@@ -179,7 +179,7 @@ const PARAMETERS: &[ParameterSpec] = &[
         id: DECAY_DIV,
         key: "decay_div",
         name: "Decay Sync",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 5.0,
         default: 2.0,
@@ -203,17 +203,17 @@ pub struct Reverb {
     pre_div: u8,
     decay_div: u8,
 
-    // Pre-delay estéreo
+    // Stereo pre-delay
     pre_l: Box<[f32]>,
     pre_r: Box<[f32]>,
     pre_pos: usize,
 
-    // Filtros de entrada (Low Cut + High Cut)
+    // Input filters (Low Cut + High Cut)
     in_hp_prev_in: [f32; 2],
     in_hp_prev_out: [f32; 2],
     in_lp_state: [f32; 2],
 
-    // 2 difusores allpass por canal
+    // 2 allpass diffusers per channel
     diff1_l: Box<[f32]>,
     diff1_r: Box<[f32]>,
     diff2_l: Box<[f32]>,
@@ -221,7 +221,7 @@ pub struct Reverb {
     diff1_pos: usize,
     diff2_pos: usize,
 
-    // Red FDN de 8 líneas con damping individual
+    // 8-line FDN network with per-line damping
     fdn_bufs: Vec<Box<[f32]>>,
     fdn_pos: [usize; FDN_CHANNELS],
     fdn_damp: [f32; FDN_CHANNELS],
@@ -276,7 +276,7 @@ impl Reverb {
         }
     }
 
-    /// Matriz ortogonal Hadamard 8x8 normalizada (factor 1/sqrt(8) ≈ 0.35355338).
+    /// Normalized orthogonal 8x8 Hadamard matrix (factor 1/sqrt(8) ≈ 0.35355338).
     #[inline]
     fn hadamard8(x: &mut [f32; 8]) {
         for step in [1usize, 2, 4] {
@@ -417,7 +417,7 @@ impl Primitive for Reverb {
             (self.damp_pct / 100.0).clamp(0.0, 0.92) * 0.72
         };
 
-        // Longitudes y ganancias RT60 exactas por cada canal de la FDN
+        // Exact RT60 delay lengths and gains per FDN channel
         let mut fdn_delays = [0usize; FDN_CHANNELS];
         let mut fdn_gains = [0.0f32; FDN_CHANNELS];
         let decay = eff_decay_s.max(0.2);
@@ -428,7 +428,7 @@ impl Primitive for Reverb {
             fdn_gains[ch] = if self.freeze {
                 1.0
             } else {
-                // Ganancia por vuelta para alcanzar -60 dB en `decay` segundos.
+                // Per-pass gain to reach -60 dB in `decay` seconds.
                 10.0_f32
                     .powf((-3.0 * d as f32) / (decay * sr))
                     .clamp(0.0, 0.996)
@@ -452,7 +452,7 @@ impl Primitive for Reverb {
             let mut sig = [self.pre_l[pre_read], self.pre_r[pre_read]];
             self.pre_pos = (self.pre_pos + 1) % MAX_PREDELAY_SAMPLES;
 
-            // 2. Filtros de entrada (Low Cut + High Cut)
+            // 2. Input filters (Low Cut + High Cut)
             for ch in 0..2 {
                 let hp = hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
                 let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
@@ -464,7 +464,7 @@ impl Primitive for Reverb {
                 sig[ch] = if freeze { 0.0 } else { lp };
             }
 
-            // 3. Difusión allpass en 2 etapas
+            // 3. 2-stage allpass diffusion
             let d_l = Self::allpass(&mut self.diff1_l, self.diff1_pos, diff_d1, diff_g, sig[0]);
             let d_r = Self::allpass(
                 &mut self.diff1_r,
@@ -478,7 +478,7 @@ impl Primitive for Reverb {
             self.diff1_pos = (self.diff1_pos + 1) % DIFF_LEN_1;
             self.diff2_pos = (self.diff2_pos + 1) % DIFF_LEN_2;
 
-            // 4. Lectura FDN con modulación sutil (evita timbres metálicos)
+            // 4. FDN readout with subtle modulation (avoids metallic ringing)
             self.lfo_phase += lfo_inc;
             if self.lfo_phase >= std::f32::consts::TAU {
                 self.lfo_phase -= std::f32::consts::TAU;
@@ -498,14 +498,14 @@ impl Primitive for Reverb {
                 let idx1 = (pos + MAX_FDN_LEN - int_d - 1) % MAX_FDN_LEN;
                 let raw = self.fdn_bufs[ch][idx0]
                     + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac;
-                // Damping HF por línea
+                // Per-line HF damping
                 let damped = raw * (1.0 - damp_coeff) + self.fdn_damp[ch] * damp_coeff;
                 let damped = if damped.abs() < 1e-24 { 0.0 } else { damped };
                 self.fdn_damp[ch] = damped;
                 taps[ch] = damped * fdn_gains[ch];
             }
 
-            // 5. Mezcla ortogonal Hadamard + inyección estéreo balanceada
+            // 5. Orthogonal Hadamard mixing + balanced stereo injection
             let mut mixed = taps;
             Self::hadamard8(&mut mixed);
 
@@ -522,7 +522,7 @@ impl Primitive for Reverb {
                 self.fdn_pos[ch] = (pos + 1) % MAX_FDN_LEN;
             }
 
-            // 6. Salida estéreo descorrelacionada (ganancia musical equilibrada para Dry/Wet)
+            // 6. Decorrelated stereo output (musically balanced gain for Dry/Wet)
             let out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
             let out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
 
@@ -576,7 +576,7 @@ mod tests {
         rev.set_parameter(MIX_PCT, 100.0).unwrap();
         rev.reset();
 
-        // Impulso corto
+        // Short impulse
         let mut block = vec![[0.0; 2]; 16_000];
         for f in block.iter_mut().take(64) {
             *f = [0.8, 0.8];
@@ -589,14 +589,14 @@ mod tests {
             (block[8000..12000].iter().map(|f| f[1] * f[1]).sum::<f32>() / 4000.0).sqrt();
         assert!(
             tail_rms_l > 0.02,
-            "cola L esperada > 0.02, obt {tail_rms_l}"
+            "expected L tail > 0.02, got {tail_rms_l}"
         );
         assert!(
             tail_rms_r > 0.02,
-            "cola R esperada > 0.02, obt {tail_rms_r}"
+            "expected R tail > 0.02, got {tail_rms_r}"
         );
 
-        // Activar Freeze: tras 2 segundos de silencio en entrada, la energía se sostiene.
+        // Enable Freeze: after 2 seconds of silent input, energy is sustained.
         rev.set_parameter(FREEZE, 1.0).unwrap();
         let mut frozen = vec![[0.0; 2]; 48_000];
         rev.process(&mut frozen);
@@ -608,16 +608,16 @@ mod tests {
             .sqrt();
         assert!(
             frozen_rms > 0.015,
-            "Freeze debía sostener la cola sin decaer, obt {frozen_rms}"
+            "Freeze should sustain the tail without decaying, got {frozen_rms}"
         );
     }
 
     #[test]
     fn reverb_sync_scales_predelay_and_decay_with_daw_bpm() {
-        // A 120 BPM: Pre 1/16 = 125 ms, Decay 1c (4 beats) = 2.0 s.
+        // At 120 BPM: Pre 1/16 = 125 ms, Decay 1 bar (4 beats) = 2.0 s.
         assert!((predelay_sync_ms(3, 120.0) - 125.0).abs() < 0.1);
         assert!((decay_sync_s(2, 120.0) - 2.0).abs() < 0.01);
-        // Al doblar a 240 BPM, ambos tiempos se dividen exactamente a la mitad.
+        // Doubling to 240 BPM halves both times exactly.
         assert!((predelay_sync_ms(3, 240.0) - 62.5).abs() < 0.1);
         assert!((decay_sync_s(2, 240.0) - 1.0).abs() < 0.01);
     }

@@ -1,5 +1,5 @@
-//! Reproductor común para SoundFont y sfizz; tiempos musicales compartidos.
-//! Recursos preparados antes de abrir el stream; cola `rtrb` sin bloqueos.
+//! Common player for SoundFont and sfizz; shared musical timing.
+//! Resources are prepared before opening the stream; lock-free `rtrb` queue.
 use super::{InstrumentState, NoteCommand, SynthBackend, voice::PreparedVoices};
 use cpal::{FromSample, SizedSample, traits::DeviceTrait};
 use elevate::musical::model::InstrumentId;
@@ -38,11 +38,11 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
         None
     };
     let mut voices = PreparedVoices::new();
-    // ID local de la ruta exclusiva actual; PR-05 conectará los IDs reales de las pistas.
+    // Local ID for the current exclusive path; PR-05 will connect real track IDs.
     let preview_id = InstrumentId(0);
     voices
         .insert(preview_id, synthesizer, state.clone())
-        .map_err(|_| "Instancia duplicada")?;
+        .map_err(|_| "Duplicate instance")?;
     let error_state = state.clone();
     device
         .build_output_stream(
@@ -59,8 +59,8 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                     }
                 }
                 if preview_vst.as_ref().is_some_and(|vst| vst.in_arrangement()) {
-                    // Consumir StopPlan/AllOff para limpiar el estado de audición,
-                    // sin procesar el VST3 ni la cadena FX desde este stream.
+                    // Consume StopPlan/AllOff to clear audition state
+                    // without processing the VST3 or FX chain from this stream.
                     output.fill(T::from_sample(0.0));
                     return;
                 }
@@ -90,7 +90,7 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                 }
             },
             move |error| {
-                eprintln!("Error de salida del piano: {error}");
+                eprintln!("Piano output error: {error}");
                 error_state.failed.store(true, Ordering::Relaxed);
             },
             None,

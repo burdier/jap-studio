@@ -1,4 +1,4 @@
-//! Decodifica fuera de RT y prepara WAV float para sfizz, incluidos los codecs de Symphonia.
+//! Decodes outside RT and prepares float WAV for sfizz, including Symphonia codecs.
 use crate::audio::AudioFile;
 use std::{
     fs::{File, OpenOptions},
@@ -46,14 +46,14 @@ impl SampleAsset {
     pub fn load(path: &Path) -> Result<Arc<Self>, String> {
         let file = AudioFile::decode(path)?;
         if file.frames.is_empty() {
-            return Err("El sample está vacío".into());
+            return Err("Sample is empty".into());
         }
         let bytes = file
             .frames
             .len()
             .checked_mul(8)
             .filter(|n| *n <= (u32::MAX - 36) as usize)
-            .ok_or("Sample demasiado grande para WAV")? as u32;
+            .ok_or("Sample is too large for WAV")? as u32;
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let wave = std::env::temp_dir().join(format!(
             "hay-sampler-{}-{}.wav",

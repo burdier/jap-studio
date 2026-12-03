@@ -1,5 +1,5 @@
 use crate::actions::tokenize;
-// Parser común: conserva mayúsculas/rutas, admite comillas y rechaza opciones ignoradas.
+// Shared parser: preserves case/paths, supports quotes, and rejects ignored options.
 use super::{BitDepth, ExportOptions, Format, Mp3Mode, Target};
 
 impl ExportOptions {
@@ -7,14 +7,14 @@ impl ExportOptions {
         Self::parse_with_defaults(command, &Self::default())
     }
 
-    /// Los argumentos explícitos sustituyen solo las preferencias indicadas.
+    /// Explicit arguments override only the specified preferences.
     pub fn parse_with_defaults(command: &str, defaults: &Self) -> Result<Self, String> {
         let tokens = tokenize(command.trim().trim_start_matches(':'))?;
         if !tokens
             .first()
             .is_some_and(|s| s.eq_ignore_ascii_case("export"))
         {
-            return Err("Se esperaba export".into());
+            return Err("Expected export".into());
         }
         let mut options = defaults.clone();
         let mut args = tokens.iter().skip(1);
@@ -29,7 +29,7 @@ impl ExportOptions {
                     Target::Individuals
                 };
                 if target.is_some_and(|old| old != selected) {
-                    return Err("Elige -master o -individuals en cada exportación".into());
+                    return Err("Choose either -master or -individuals for each export".into());
                 }
                 target = Some(selected);
                 options.target = selected;
@@ -41,12 +41,12 @@ impl ExportOptions {
             }
             let value = args
                 .next()
-                .ok_or_else(|| format!("Falta el valor de {arg}"))?;
+                .ok_or_else(|| format!("Missing value for {arg}"))?;
             match flag.as_str() {
                 "-n" => {
                     let (name, suffix) = value
                         .rsplit_once('.')
-                        .ok_or("Usa -n nombre.wav o nombre.[mp3,wave]")?;
+                        .ok_or("Use -n name.wav or name.[mp3,wave]")?;
                     let suffix = suffix
                         .strip_prefix('[')
                         .and_then(|s| s.strip_suffix(']'))
@@ -58,7 +58,7 @@ impl ExportOptions {
                             "aif" | "aiff" => Format::Aiff,
                             "flac" => Format::Flac,
                             "mp3" => Format::Mp3,
-                            other => return Err(format!("Formato desconocido: {other}")),
+                            other => return Err(format!("Unknown format: {other}")),
                         };
                         if !formats.contains(&format) {
                             formats.push(format);
@@ -69,7 +69,7 @@ impl ExportOptions {
                 }
                 "-out" => options.directory = value.into(),
                 "-sr" => {
-                    options.sample_rate = value.parse().map_err(|_| "Usa -sr 48000 (Hz enteros)")?
+                    options.sample_rate = value.parse().map_err(|_| "Use -sr 48000 (integer Hz)")?
                 }
                 "-bits" => {
                     options.bits = match value.to_ascii_lowercase().as_str() {
@@ -77,12 +77,12 @@ impl ExportOptions {
                         "24" => BitDepth::Int24,
                         "32" => BitDepth::Int32,
                         "32f" => BitDepth::Float32,
-                        _ => return Err("Profundidad: 16, 24, 32 o 32f".into()),
+                        _ => return Err("Bit depth: 16, 24, 32, or 32f".into()),
                     }
                 }
                 "-bitrate" | "-vbr" => {
                     if mp3_mode {
-                        return Err("Elige -bitrate (CBR) o -vbr, una sola vez".into());
+                        return Err("Choose either -bitrate (CBR) or -vbr, once".into());
                     }
                     mp3_mode = true;
                     options.mp3 = if flag == "-vbr" {
@@ -91,7 +91,7 @@ impl ExportOptions {
                         Mp3Mode::Cbr(
                             value
                                 .parse()
-                                .map_err(|_| "Bitrate en kbps: por ejemplo 320")?,
+                                .map_err(|_| "Bitrate in kbps: for example 320")?,
                         )
                     };
                 }
@@ -109,7 +109,7 @@ impl ExportOptions {
                         "on" => Some(true),
                         "off" => Some(false),
                         "auto" => None,
-                        _ => return Err("Usa -master-fx on|off|auto".into()),
+                        _ => return Err("Use -master-fx on|off|auto".into()),
                     }
                 }
                 "-lufs" => {
@@ -136,13 +136,13 @@ impl ExportOptions {
                             .parse::<usize>()
                             .ok()
                             .and_then(|n| n.checked_sub(1))
-                            .ok_or("Pistas numeradas desde 1: -tracks 1,3")?;
+                            .ok_or("Tracks are 1-based: -tracks 1,3")?;
                         if !options.tracks.contains(&index) {
                             options.tracks.push(index);
                         }
                     }
                 }
-                _ => return Err(format!("Opción desconocida: {arg}; consulta :export.help")),
+                _ => return Err(format!("Unknown option: {arg}; see :export.help")),
             }
         }
         options.validate()?;
@@ -153,5 +153,5 @@ impl ExportOptions {
 fn number(value: &str) -> Result<f64, String> {
     value
         .parse()
-        .map_err(|_| format!("Número inválido: {value}"))
+        .map_err(|_| format!("Invalid number: {value}"))
 }

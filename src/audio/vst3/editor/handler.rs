@@ -1,4 +1,4 @@
-//! Contrato estándar editor → procesador; no define controles ni mapeos específicos.
+//! Standard editor → processor contract; does not define plugin-specific controls or mappings.
 #![allow(non_snake_case)]
 use std::sync::{
     Mutex,
@@ -35,8 +35,8 @@ impl Handler {
     pub(super) fn last_touched(&self) -> Option<(u64, ParamID, f64)> {
         self.edits.lock().ok().and_then(|q| q.last_touched)
     }
-    /// Envía un cambio originado en el host (MIDI Learn, automatización o resync) al procesador RT
-    /// sin sobrescribir el último parámetro tocado manualmente en la ventana del plugin.
+    /// Sends a host-originated change (MIDI Learn, automation, or resync) to the RT processor
+    /// without overwriting the last parameter manually touched in the plugin window.
     pub(super) fn push_host_edit(&self, id: ParamID, value: f64) -> bool {
         if !value.is_finite() {
             return false;

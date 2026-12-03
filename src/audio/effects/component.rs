@@ -1,4 +1,4 @@
-//! Instancia de componente Lua preparada fuera de RT y compartida con un plan FX.
+//! Lua component instance prepared outside RT and shared with an FX plan.
 use elevate::{
     ParameterId, ProcessSpec,
     devices::{Device, audio_component::AudioComponentDevice},
@@ -15,7 +15,7 @@ use std::{
 struct PreparedComponent {
     processor: UnsafeCell<AudioComponentDevice>,
 }
-// El CAS de ComponentEffect serializa escritores; preparación publica por RCU.
+// ComponentEffect's CAS serializes writers; preparation publishes via RCU.
 unsafe impl Send for PreparedComponent {}
 unsafe impl Sync for PreparedComponent {}
 
@@ -32,7 +32,7 @@ pub(crate) struct ComponentEffect {
     busy: AtomicBool,
 }
 
-// process es el único escritor del procesador; la UI solo publica valores atómicos.
+// process is the sole writer to the processor; the UI only publishes atomic values.
 unsafe impl Send for ComponentEffect {}
 unsafe impl Sync for ComponentEffect {}
 
@@ -87,14 +87,14 @@ impl ComponentEffect {
         if self.processor.read(|p| p.contains_key(&rate)) {
             return;
         }
-        // rate proviene de una configuración CPAL válida; el descriptor ya se validó.
-        let spec = ProcessSpec::new(rate as f64).expect("Frecuencia de salida válida");
+        // rate comes from a valid CPAL configuration; the descriptor was already validated.
+        let spec = ProcessSpec::new(rate as f64).expect("Valid output sample rate");
         let mut processor = AudioComponentDevice::new(self.descriptor.clone(), spec)
-            .expect("Descriptor preparado previamente");
+            .expect("Previously prepared descriptor");
         for (id, value) in &self.controls {
             processor
                 .set_parameter(*id, f32::from_bits(value.load(Ordering::Acquire)))
-                .expect("Control validado");
+                .expect("Validated control");
         }
         use elevate::devices::Device;
         processor.reset();
@@ -112,15 +112,15 @@ impl ComponentEffect {
             .controls
             .iter()
             .find(|(id, _)| id.0 == parameter)
-            .ok_or("Control inexistente")?;
+            .ok_or("Control does not exist")?;
         let spec = self
             .descriptor
             .controls
             .iter()
             .find(|c| c.id == parameter)
-            .ok_or("Control inexistente")?;
+            .ok_or("Control does not exist")?;
         if !spec.accepts(value) {
-            return Err("Valor de control fuera de rango".into());
+            return Err("Control value out of range".into());
         }
         control.1.store(value.to_bits(), Ordering::Release);
         Ok(())
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(effect.sample_rate(), 96000);
         assert_eq!(actual, expected);
         let cancelled = Routing::new();
-        cancelled.set(Some(rack.clone()), 44100); // preparación cancelada de otra salida
+        cancelled.set(Some(rack.clone()), 44100); // cancelled preparation for another output
         effect.set(0, 800.).unwrap();
         native.set_parameter(ParameterId(0), 800.).unwrap();
         rack.publish(Plan::Component(id, effect.clone(), None));
@@ -230,8 +230,8 @@ mod tests {
         native.process(&mut expected);
         routing.process(&mut actual);
         assert_eq!(actual, expected);
-        // Insertar otro FX debe prepararlo para la salida activa, aunque un worker
-        // cancelado haya sido el último en registrar una frecuencia en este rack.
+        // Inserting another FX must prepare it for the active output, even if a cancelled
+        // worker was the last one to register a sample rate on this rack.
         let fresh = ComponentEffect::prepare(effect.descriptor().clone(), 48000).unwrap();
         fresh.set(0, 800.).unwrap();
         rack.publish(Plan::Component(id, fresh.clone(), None));

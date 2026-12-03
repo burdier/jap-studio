@@ -1,4 +1,4 @@
-//! Kit y sesión de percusión editables. Las notas y los tiempos son los del secuenciador común.
+//! Editable drum kit and session. Notes and timing use the shared sequencer.
 mod arrangement;
 mod kit;
 pub use arrangement::{DrumClipTarget, arrangement_pattern, piece_pattern};
@@ -24,7 +24,7 @@ pub struct DrumPattern {
     pub notes: Pattern,
     pub meter: Meter,
     pub grid: NoteGrid,
-    /// Swing / Groove por patrón (`0..=75%`), retrasa los pasos impares de la rejilla.
+    /// Per-pattern Swing / Groove (`0..=75%`), delays odd steps on the grid.
     pub swing: u8,
 }
 
@@ -39,8 +39,8 @@ impl DrumPattern {
         ((self.notes.length().0 - 1) / self.grid.ticks().0 + 1) as usize
     }
 
-    /// Devuelve el patrón con el swing aplicado sobre los pasos impares de `self.grid`.
-    /// Si `swing == 0`, presta el patrón original sin copiar.
+    /// Returns the pattern with swing applied to odd steps of `self.grid`.
+    /// If `swing == 0`, borrows the original pattern without copying.
     pub fn swung_notes(&self) -> Result<Cow<'_, Pattern>, String> {
         if self.swing == 0 || self.notes.notes().is_empty() {
             return Ok(Cow::Borrowed(&self.notes));
@@ -92,7 +92,7 @@ pub struct DrumSession {
     pub source: DrumPlaybackSource,
 }
 
-// La vista de pasos instancia sus celdas. Limita el tamaño antes de dibujar.
+// The step view instantiates its cells. Cap the size before rendering.
 const MAX_PATTERN_TICKS: i64 = 128 * 4 * PPQ;
 
 impl Default for DrumSession {
@@ -102,7 +102,7 @@ impl Default for DrumSession {
             kit: DrumKit::default(),
             patterns: vec![DrumPattern {
                 id,
-                name: "Patrón 1".into(),
+                name: "Pattern 1".into(),
                 notes: Pattern::new(Tick(Meter::default().ticks_per_bar())).unwrap(),
                 meter: Meter::default(),
                 grid: NoteGrid::default(),
@@ -122,32 +122,32 @@ impl DrumSession {
     }
 
     pub fn active_pattern(&self) -> &DrumPattern {
-        self.pattern(self.active).expect("patrón activo de batería")
+        self.pattern(self.active).expect("active drum pattern")
     }
 
     pub fn active_pattern_mut(&mut self) -> &mut DrumPattern {
         self.patterns
             .iter_mut()
             .find(|pattern| pattern.id == self.active)
-            .expect("patrón activo de batería")
+            .expect("active drum pattern")
     }
 
     pub fn select(&mut self, id: DrumPatternId) -> Result<(), String> {
-        self.pattern(id).ok_or("Patrón de batería inexistente")?;
+        self.pattern(id).ok_or("Nonexistent drum pattern")?;
         self.active = id;
         Ok(())
     }
 
     pub fn resize_active(&mut self, length: Tick) -> Result<(), String> {
         if length.0 > MAX_PATTERN_TICKS {
-            return Err("El patrón supera la capacidad de la vista de pasos".into());
+            return Err("Pattern exceeds step view capacity".into());
         }
         if self
             .song
             .iter()
             .any(|cell| cell.pattern == self.active && cell.at.0.checked_add(length.0).is_none())
         {
-            return Err("El patrón supera el final permitido de Canción".into());
+            return Err("Pattern exceeds the allowed end of Song".into());
         }
         self.active_pattern_mut()
             .notes
@@ -155,7 +155,7 @@ impl DrumSession {
             .map_err(|error| error.to_string())
     }
 
-    /// Reagrupa la regla del patrón conservando sus notas y su duración en ticks.
+    /// Regroups the pattern ruler while preserving its notes and length in ticks.
     pub fn set_active_meter(&mut self, meter: Meter) {
         self.active_pattern_mut().meter = meter;
     }
@@ -170,7 +170,7 @@ impl DrumSession {
         self.insert_pattern(self.active_pattern().notes.clone())
     }
 
-    /// Elimina una pieza del kit y limpia sus notas en todos los patrones de la sesión.
+    /// Removes a kit piece and clears its notes across all patterns in the session.
     pub fn remove_piece(
         &mut self,
         lane: usize,
@@ -199,17 +199,17 @@ impl DrumSession {
         Ok(removed_id)
     }
 
-    /// Elimina un patrón de la sesión y sus ocurrencias en Canción.
-    /// Siempre conserva al menos un patrón activo.
+    /// Deletes a pattern from the session and its occurrences in Song.
+    /// Always keeps at least one active pattern.
     pub fn delete_pattern(&mut self, id: DrumPatternId) -> Result<(), String> {
         if self.patterns.len() <= 1 {
-            return Err("Debe existir al menos un patrón".into());
+            return Err("At least one pattern must exist".into());
         }
         let index = self
             .patterns
             .iter()
             .position(|pattern| pattern.id == id)
-            .ok_or("Patrón de batería inexistente")?;
+            .ok_or("Nonexistent drum pattern")?;
         self.patterns.remove(index);
         self.song.retain(|cell| cell.pattern != id);
         if self.active == id {
@@ -219,7 +219,7 @@ impl DrumSession {
         Ok(())
     }
 
-    /// Vacía todas las notas del patrón activo conservando duración, rejilla y swing.
+    /// Clears all notes from the active pattern while preserving length, grid, and swing.
     pub fn clear_active_pattern(&mut self) -> Result<(), String> {
         let pattern = &mut self.active_pattern_mut().notes;
         *pattern = pattern
@@ -233,13 +233,13 @@ impl DrumSession {
         let next = self
             .next_pattern_id
             .checked_add(1)
-            .ok_or("IDs de patrón agotados")?;
+            .ok_or("Pattern IDs exhausted")?;
         let DrumPattern {
             meter, grid, swing, ..
         } = *self.active_pattern();
         self.patterns.push(DrumPattern {
             id,
-            name: format!("Patrón {}", id.0),
+            name: format!("Pattern {}", id.0),
             notes,
             meter,
             grid,
@@ -275,13 +275,13 @@ impl DrumSession {
     fn song_cell_end(&self, cell: DrumSongCell) -> Result<Tick, String> {
         let pattern = self
             .pattern(cell.pattern)
-            .ok_or("Patrón de Canción inexistente")?;
+            .ok_or("Nonexistent Song pattern")?;
         cell.at
             .0
             .checked_add(pattern.notes.length().0)
             .filter(|_| cell.at.0 >= 0)
             .map(Tick)
-            .ok_or_else(|| "Posición de Canción inválida".into())
+            .ok_or_else(|| "Invalid Song position".into())
     }
 
     pub fn playback_length(&self) -> Result<Option<Tick>, String> {
@@ -289,27 +289,27 @@ impl DrumSession {
             DrumPlaybackSource::Pattern => Ok(Some(self.active_pattern().notes.length())),
             DrumPlaybackSource::Arrangement => Ok(None),
             DrumPlaybackSource::Song if self.song.is_empty() => {
-                Err("Añade un patrón a Canción antes de reproducirla".into())
+                Err("Add a pattern to Song before playing it".into())
             }
             DrumPlaybackSource::Song => self.song_end().map(Some),
         }
     }
 
-    /// Patrón temporal para la audición. Las ocurrencias mantienen su vínculo editable.
+    /// Temporary pattern for auditioning. Occurrences preserve their editable link.
     pub fn playback_pattern(&self) -> Result<Option<Cow<'_, Pattern>>, String> {
         match self.source {
             DrumPlaybackSource::Pattern => self.active_pattern().swung_notes().map(Some),
             DrumPlaybackSource::Arrangement => Ok(None),
             DrumPlaybackSource::Song => {
                 if self.song.is_empty() {
-                    return Err("Añade un patrón a Canción antes de reproducirla".into());
+                    return Err("Add a pattern to Song before playing it".into());
                 }
                 let length = self.song_end()?;
                 let mut notes = Vec::new();
                 for cell in &self.song {
                     let pattern = self
                         .pattern(cell.pattern)
-                        .ok_or("Patrón de Canción inexistente")?;
+                        .ok_or("Nonexistent Song pattern")?;
                     let swung = pattern.swung_notes()?;
                     for note in swung.notes() {
                         let mut copy = note.clone();
@@ -342,15 +342,15 @@ impl DrumSession {
                     .iter()
                     .any(|note| !pieces.contains(&note.instrument))
             {
-                return Err("Patrón de batería inválido".into());
+                return Err("Invalid drum pattern".into());
             }
         }
         self.pattern(self.active)
-            .ok_or("Patrón de batería activo inexistente")?;
+            .ok_or("Active drum pattern does not exist")?;
         self.song_end()?;
         for pair in self.song.windows(2) {
             if (pair[0].at, pair[0].pattern) >= (pair[1].at, pair[1].pattern) {
-                return Err("Ocurrencias de batería duplicadas o desordenadas".into());
+                return Err("Duplicate or out-of-order drum occurrences".into());
             }
         }
         Ok(())

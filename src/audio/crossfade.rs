@@ -1,4 +1,4 @@
-//! Coeficientes de cruce compartidos por Play, exportación y medición de picos.
+//! Crossfade gain ramps shared by playback, export, and peak metering.
 use super::AudioClip;
 use elevate::musical::clip::ClipId;
 use std::collections::HashMap;
@@ -114,7 +114,7 @@ pub(crate) fn prepare<'a>(
             .or_default()
             .push(c);
     }
-    // Solo unen la curva los fragmentos que aún son contiguos tanto en el arreglo como en la fuente.
+    // Only pieces that remain contiguous in both the arrangement and the source join the curve.
     let mut extents = HashMap::new();
     for pieces in families.values_mut() {
         pieces.sort_unstable_by_key(|c| (span(c).0, c.id.value()));
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn edge_fade_in_and_out_attenuate_trimmed_clip_accurately() {
         // 120 BPM => 1 beat = 0.5 s = 500 frames @ 1000 Hz.
-        // Clip empieza en beat 2 (frame 1000), trim_start = 0.25 s (250_000 us), dura 1.0 s (1000 frames).
+        // Clip starts at beat 2 (frame 1000), trim_start = 0.25 s (250_000 us), duration = 1.0 s (1000 frames).
         let mut clip = make_clip(10, 2.0, 0.25, 1.0);
         clip.processing.edit.fades = [
             ClipFade {
@@ -244,11 +244,11 @@ mod tests {
         let ramps = &map[&clip.id];
         assert_eq!(ramps.len(), 2);
         let gain_at = |frame: u64| ramps.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
-        assert!(gain_at(1000) < 0.01, "inicio debe partir de 0");
-        assert!((gain_at(1100) - 0.5).abs() < 0.02, "mitad de fade in ~0.5");
-        assert!((gain_at(1500) - 1.0).abs() < 0.001, "cuerpo sin atenuación");
-        assert!((gain_at(1900) - 0.5).abs() < 0.02, "mitad de fade out ~0.5");
-        assert!(gain_at(1999) < 0.01, "final debe llegar a 0");
+        assert!(gain_at(1000) < 0.01, "start should begin at 0");
+        assert!((gain_at(1100) - 0.5).abs() < 0.02, "mid fade-in ~0.5");
+        assert!((gain_at(1500) - 1.0).abs() < 0.001, "body without attenuation");
+        assert!((gain_at(1900) - 0.5).abs() < 0.02, "mid fade-out ~0.5");
+        assert!(gain_at(1999) < 0.01, "end should reach 0");
     }
 
     #[test]
@@ -267,7 +267,7 @@ mod tests {
             let gb = rb.iter().fold(1.0_f32, |g, r| g * r.gain(frame));
             assert!(
                 (ga + gb - 1.0).abs() < 0.02,
-                "en frame {frame}: ga={ga}, gb={gb} deben sumar 1.0"
+                "at frame {frame}: ga={ga}, gb={gb} must sum to 1.0"
             );
         }
     }

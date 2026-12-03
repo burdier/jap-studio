@@ -1,4 +1,4 @@
-//! Convolver portátil: IR estéreo PCM16 (hasta 10 s) + presets de espacio/cabina y parámetros.
+//! Portable convolver: stereo PCM16 IR (up to 10 s) + space/cabinet presets and parameters.
 use std::sync::Arc;
 
 pub const ID: &str = "hey.convolver";
@@ -11,7 +11,7 @@ pub const GAIN_PARAMETER: u32 = 3;
 pub const PREDELAY_PARAMETER: u32 = 4;
 pub const DECAY_PARAMETER: u32 = 5;
 
-pub const MIC_POSITIONS: [&str; 3] = ["Brillante", "Natural", "Cálido"];
+pub const MIC_POSITIONS: [&str; 3] = ["Bright", "Natural", "Warm"];
 
 pub fn mic_index(value: Option<&f32>) -> Result<usize, String> {
     let value = value.copied().unwrap_or(1.);
@@ -19,7 +19,7 @@ pub fn mic_index(value: Option<&f32>) -> Result<usize, String> {
         .iter()
         .enumerate()
         .position(|(index, _)| index as f32 == value)
-        .ok_or_else(|| "Tono de convolución inválido".to_owned())
+        .ok_or_else(|| "Invalid convolution tone".to_owned())
 }
 
 pub fn mix_value(value: Option<&f32>, has_ir: bool, model: usize) -> f32 {
@@ -55,7 +55,7 @@ impl CabinetImpulse {
             || pcm.len() > rate as usize * 4 * MAX_IR_SECONDS
         {
             return Err(format!(
-                "IR inválida: usa un WAV de hasta {MAX_IR_SECONDS} s entre 8 y 192 kHz"
+                "Invalid IR: use a WAV up to {MAX_IR_SECONDS} s between 8 and 192 kHz"
             ));
         }
         Ok(Self {

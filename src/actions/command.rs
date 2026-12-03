@@ -1,4 +1,4 @@
-//! Tokenización común de argumentos, sin shell ni evaluación de código.
+//! Shared argument tokenization, with no shell or code evaluation.
 pub fn tokenize(input: &str) -> Result<Vec<String>, String> {
     let mut tokens = Vec::new();
     let mut token = String::new();
@@ -28,7 +28,7 @@ pub fn tokenize(input: &str) -> Result<Vec<String>, String> {
         }
     }
     if quote.is_some() || bracket {
-        return Err("Comillas o lista de formatos sin cerrar".into());
+        return Err("Unclosed quotes or format list".into());
     }
     if !token.is_empty() {
         tokens.push(token);

@@ -1,4 +1,4 @@
-//! Desactivación de la instancia y drenaje de notas por sus destinos originales.
+//! Instance deactivation and draining of held notes to their original destinations.
 use super::{LiveEvent, LiveNoteProcessor};
 use crate::musical::midi::MidiMessage;
 
@@ -8,8 +8,8 @@ pub struct SafeBlock<'a> {
 }
 
 impl LiveNoteProcessor {
-    /// Ante fallo devuelve solo liberaciones de notas ya publicadas. Los nuevos
-    /// NoteOn se descartan hasta preparar otra instancia; el error queda para UI.
+    /// On failure, returns only releases for already-published notes. New NoteOn
+    /// events are dropped until another instance is prepared; the error is kept for the UI.
     pub fn process_or_disable(&mut self, input: &[LiveEvent], frames: u32) -> SafeBlock<'_> {
         if self.disabled {
             return SafeBlock {
@@ -33,9 +33,9 @@ impl LiveNoteProcessor {
         }
     }
 
-    /// Stop, seek o retiro de una ruta: liberar antes de descartar la instancia.
+    /// Stop, seek, or route removal: release held notes before discarding the instance.
     pub fn stop_and_release(&mut self) -> &[LiveEvent] {
-        self.disable_with("Lua live: instancia detenida".into());
+        self.disable_with("Lua live: instance stopped".into());
         &self.output
     }
 
@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn failure_releases_previous_destinations_and_drops_later_notes() {
         let source = "local calls = 0; return function(kind, ch, a, b, offset) \
-            calls = calls + 1; if calls == 2 then error('fallo deliberado') end \
+            calls = calls + 1; if calls == 2 then error('deliberate failure') end \
             if kind == 1 then a = a + 7 end; return kind, ch, a, b, offset end";
         let mut processor = LiveNoteProcessor::prepare(source).unwrap();
         let first = processor.process_or_disable(&[on(1, 60)], 64);
@@ -97,7 +97,7 @@ mod tests {
         assert_eq!(failed.events.len(), 1);
         assert_eq!(failed.events[0].message, MidiMessage::NoteOff { note: 67 });
         assert_eq!(failed.events[0].note_id, Some(NoteId(1)));
-        assert!(failed.error.unwrap().contains("fallo deliberado"));
+        assert!(failed.error.unwrap().contains("deliberate failure"));
         assert!(processor.is_disabled());
         assert!(
             processor

@@ -1,4 +1,4 @@
-//! Solicita los estados al pulsar Exportar y reconstruye la cadena en el worker.
+//! Captures plugin states when Export is triggered and rebuilds the chain on the worker thread.
 use crate::audio::{
     TrackInput,
     analyzer::tap::{Tap, TapPoint},
@@ -46,7 +46,7 @@ impl Plugins {
         let mut plugins = Vec::new();
         for input in inputs {
             let Some(track) = tracks.iter().find(|t| t.id == input.id) else {
-                return Err("Pista de exportación inexistente".into());
+                return Err("Export track does not exist".into());
             };
             let synth = match input.midi.as_ref().map(|m| &m.source) {
                 Some(VoiceSource::Vst(shared)) => Some(shared.editor.capture()?),
@@ -102,11 +102,11 @@ impl Plugins {
             let input = inputs
                 .iter_mut()
                 .find(|i| i.id == track.id)
-                .ok_or("Pista de exportación inexistente")?;
+                .ok_or("Export track does not exist")?;
             if let Some(state) = track.synth {
                 let vst = SharedInstrument::new(restore(state, rate, cancel)?, rate);
                 vst.enter_arrangement()?;
-                input.midi.as_mut().ok_or("Falta la fuente MIDI")?.source = VoiceSource::Vst(vst);
+                input.midi.as_mut().ok_or("Missing MIDI source")?.source = VoiceSource::Vst(vst);
             }
             if let Some(chain) = track.chain {
                 let mut effects = BTreeMap::new();
@@ -173,7 +173,7 @@ impl TrackPlugins {
             } => {
                 let effect = effects
                     .get(&node.id)
-                    .ok_or_else(|| format!("{}: falta la instancia VST3", node.name))?;
+                    .ok_or_else(|| format!("{}: missing VST3 instance", node.name))?;
                 self.effects
                     .push((node.id, effect.clone(), effect.editor.capture()?));
             }
@@ -203,7 +203,7 @@ fn restore(reply: PendingState, rate: u32, cancel: &AtomicBool) -> Result<VstEng
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Exportación cancelada".into());
+            return Err("Export cancelled".into());
         }
         match reply.recv_timeout(Duration::from_millis(100)) {
             Ok(state) => {
@@ -214,7 +214,7 @@ fn restore(reply: PendingState, rate: u32, cancel: &AtomicBool) -> Result<VstEng
             Err(mpsc::RecvTimeoutError::Timeout) if started.elapsed() < Duration::from_secs(30) => {
                 continue;
             }
-            Err(e) => return Err(format!("VST3: no se pudo obtener el estado ({e})")),
+            Err(e) => return Err(format!("VST3: failed to capture state ({e})")),
         }
     }
 }

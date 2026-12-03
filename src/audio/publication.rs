@@ -1,4 +1,4 @@
-//! RCU pequeño: lectores acotados sin locks; publicación y destrucción solo en el escritor.
+//! Small RCU: bounded lock-free readers; publishing and reclamation only on the writer.
 use std::sync::{
     Mutex,
     atomic::{AtomicPtr, AtomicUsize, Ordering::SeqCst},
@@ -8,7 +8,7 @@ pub(crate) struct Publication<T> {
     readers: AtomicUsize,
     retired: Mutex<Vec<Box<T>>>,
 }
-// Todos los accesos al contenido son compartidos; publicación serializada por retired.
+// All content accesses are shared; publishing is serialized by `retired`.
 unsafe impl<T: Send + Sync> Send for Publication<T> {}
 unsafe impl<T: Send + Sync> Sync for Publication<T> {}
 impl<T> Publication<T> {
@@ -28,8 +28,8 @@ impl<T> Publication<T> {
             }
         }
         let _guard = Guard(&self.readers);
-        // SeqCst: un lector del puntero anterior es visible antes de que el escritor
-        // compruebe readers; un lector posterior solo obtiene el puntero nuevo.
+        // SeqCst: a reader of the previous pointer is visible before the writer
+        // checks `readers`; a later reader only observes the new pointer.
         f(unsafe { &*self.current.load(SeqCst) })
     }
     pub fn publish(&self, value: T) {

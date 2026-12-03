@@ -1,4 +1,4 @@
-//! Ventana original devuelta por createView("editor"), sin reconstruir controles.
+//! Native window returned by createView("editor"), without rebuilding plugin controls.
 #[cfg(target_os = "linux")]
 mod platform {
     use super::super::{
@@ -26,10 +26,10 @@ mod platform {
         pub fn open(controller: &ComPtr<IEditController>, name: &str) -> Result<Self, String> {
             unsafe {
                 let view = ComPtr::from_raw(controller.createView(c"editor".as_ptr()))
-                    .ok_or("Este plugin no ofrece un editor gráfico")?;
+                    .ok_or("This plugin does not provide a graphical editor")?;
                 super::super::super::check(
                     view.isPlatformTypeSupported(c"X11EmbedWindowID".as_ptr()),
-                    "editor X11/XWayland",
+                    "X11/XWayland editor",
                 )?;
                 let mut rect = ViewRect {
                     left: 0,
@@ -37,10 +37,10 @@ mod platform {
                     right: 800,
                     bottom: 600,
                 };
-                super::super::super::check(view.getSize(&mut rect), "tamaño del editor")?;
+                super::super::super::check(view.getSize(&mut rect), "editor size")?;
                 let size = (rect.right - rect.left, rect.bottom - rect.top);
                 if !valid(size) {
-                    return Err("El plugin devolvió un tamaño de editor inválido".into());
+                    return Err("Plugin returned an invalid editor size".into());
                 }
                 let x11 = X11::open(
                     &format!("{name} — Jap Studio"),
@@ -68,7 +68,7 @@ mod platform {
                     window
                         .view
                         .attached(window.x11.window as *mut _, c"X11EmbedWindowID".as_ptr()),
-                    "abrir editor original",
+                    "attach native editor",
                 )?;
                 window.attached = true;
                 window.x11.raise();
@@ -85,7 +85,7 @@ mod platform {
             }
         }
 
-        /// false solicita cerrar solo la ventana; el instrumento continúa procesando audio.
+        /// Returning false closes only the window; the instrument keeps processing audio.
         pub fn tick(&mut self, handle: &EditorHandle) -> bool {
             let midi = handle.midi_enabled.load(Ordering::Acquire);
             if midi != self.midi_enabled {
@@ -209,8 +209,8 @@ mod platform {
                 }
                 self.view.setFrame(ptr::null_mut());
             }
-            // El plugin puede retener el frame. La ventana se destruye al cerrar
-            // la vista aunque el frame viva más tiempo.
+            // The plugin may retain the frame. Destroy the window when closing
+            // the view even if the frame lives longer.
             self.x11.close_window();
         }
     }
@@ -225,7 +225,7 @@ mod platform {
 
     impl Window {
         pub fn open(_controller: &ComPtr<IEditController>, _name: &str) -> Result<Self, String> {
-            Err("El editor gráfico VST3 nativo aún está en preparación para esta plataforma; el audio y los parámetros siguen activos".into())
+            Err("The native VST3 graphical editor is not yet supported on this platform; audio and parameters remain active".into())
         }
 
         pub fn raise(&self) {}

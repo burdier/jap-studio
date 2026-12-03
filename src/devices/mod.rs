@@ -1,4 +1,4 @@
-//! Dispositivos internos: descriptor/fábrica públicos, DSP preparado fuera del callback.
+//! Built-in devices: public descriptor/factory, DSP prepared outside the audio callback.
 pub mod audio_component;
 pub mod filter;
 pub mod fx_gain;
@@ -25,7 +25,7 @@ pub struct DeviceDescriptor {
     pub id: &'static str,
     pub name: &'static str,
     pub parameters: &'static [ParameterSpec],
-    /// Solo construir/preparar desde el hilo de control.
+    /// Only construct/prepare from the control thread.
     pub create: fn(ProcessSpec) -> Result<Box<dyn Device>, ComponentError>,
 }
 

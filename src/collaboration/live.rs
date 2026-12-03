@@ -1,4 +1,4 @@
-//! Sesión Iroh de dos pares con operaciones Loro agrupadas por revisión.
+//! Two-peer Iroh session with Loro operations grouped by revision.
 use super::{Invitation, MAX_UPDATES, Result, Route, bind_endpoint, receive_updates, send_updates};
 use iroh::{
     Endpoint, SecretKey,
@@ -124,9 +124,9 @@ impl Room {
                         })
                     });
                 let message = match result {
-                    Ok(Ok(())) => "Sesión compartida cerrada".into(),
-                    Ok(Err(error)) => format!("Colaboración: {error}"),
-                    Err(error) => format!("Colaboración: {error}"),
+                    Ok(Ok(())) => "Shared session closed".into(),
+                    Ok(Err(error)) => format!("Collaboration: {error}"),
+                    Err(error) => format!("Collaboration: {error}"),
                 };
                 let _ = events.blocking_send(Event::Ended(message));
             })?;
@@ -143,21 +143,21 @@ impl Room {
         if matches!(&packet, Packet::Changes { base, bytes }
             if base.len() > MAX_FRONTIERS || bytes.len() > MAX_UPDATES)
         {
-            return Err("El cambio supera el tamaño permitido por la sesión".into());
+            return Err("Change exceeds the size allowed by the session".into());
         }
         if matches!(&packet, Packet::ForceSync(bytes) if bytes.len() > MAX_UPDATES) {
-            return Err("La sincronización supera 16 MiB de operaciones Loro".into());
+            return Err("Sync exceeds 16 MiB of Loro operations".into());
         }
         if matches!(&packet, Packet::Asset(asset)
             if asset.key.is_empty()
                 || asset.key.len() > MAX_ASSET_KEY
                 || asset.bytes.len() > MAX_ASSET_BYTES)
         {
-            return Err("El archivo de audio supera 32 MiB o tiene ruta inválida".into());
+            return Err("Audio file exceeds 32 MiB or has an invalid path".into());
         }
         self.outgoing
             .try_send(packet)
-            .map_err(|_| "Se interrumpió el envío de cambios".into())
+            .map_err(|_| "Sending changes was interrupted".into())
     }
 }
 
@@ -170,7 +170,7 @@ async fn session(
     let (endpoint, connection, mut send, mut recv) =
         tokio::time::timeout(Duration::from_secs(120), connect(origin, start, events))
             .await
-            .map_err(|_| "Se agotó el tiempo de la invitación")??;
+            .map_err(|_| "Invitation timed out")??;
     let result = exchange(&mut send, &mut recv, incoming, events).await;
     let disconnected = connection.close_reason().is_some();
     endpoint.close().await;
@@ -187,15 +187,15 @@ async fn connect(
 ) -> Result<(Endpoint, Connection, SendStream, RecvStream)> {
     let (endpoint, connection, send, recv) = match start {
         Start::Share { updates, assets } => {
-            let origin = origin.ok_or("Falta origen de sesión")?;
+            let origin = origin.ok_or("Missing session origin")?;
             if updates.len() > MAX_UPDATES {
-                return Err("El proyecto supera 16 MiB de operaciones Loro".into());
+                return Err("Project exceeds 16 MiB of Loro operations".into());
             }
             if assets.len() > MAX_INITIAL_ASSETS {
-                return Err("El proyecto supera el máximo de archivos de audio iniciales".into());
+                return Err("Project exceeds the maximum number of initial audio files".into());
             }
             let endpoint = bind_endpoint(Route::Auto, None, false, PROTOCOL).await?;
-            // Publicar la ruta de relay cuando esté disponible y conservar acceso local sin Internet.
+            // Publish the relay route when available and preserve local access without Internet.
             let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.online()).await;
             let mut addr = endpoint.addr();
             for bound in endpoint
@@ -218,12 +218,12 @@ async fn connect(
                     invite.encode()?
                 )))
                 .await?;
-            let connection = endpoint.accept().await.ok_or("Se cerró la sesión")?.await?;
+            let connection = endpoint.accept().await.ok_or("Session closed")?.await?;
             let (mut send, mut recv) = connection.accept_bi().await?;
             let mut supplied = [0; 32];
             recv.read_exact(&mut supplied).await?;
             if supplied != token {
-                return Err("La invitación no autoriza esta conexión".into());
+                return Err("Invitation does not authorize this connection".into());
             }
             send.write_all(&(assets.len() as u32).to_be_bytes()).await?;
             for asset in &assets {
@@ -236,9 +236,9 @@ async fn connect(
             let code = code
                 .trim()
                 .strip_prefix(INVITE_PREFIX)
-                .ok_or("Copia una invitación de sesión de Jap Studio")?;
+                .ok_or("Copy a Jap Studio session invitation")?;
             let invite = Invitation::decode(code)?;
-            // El origen viaja en el token: permite unirse sin tener una copia .loro previa.
+            // The origin travels in the token, allowing peers to join without a prior .loro copy.
             events.send(Event::Origin(invite.origin)).await?;
             let endpoint = bind_endpoint(
                 Route::Auto,
@@ -254,7 +254,7 @@ async fn connect(
             recv.read_exact(&mut count_buf).await?;
             let count = u32::from_be_bytes(count_buf) as usize;
             if count > MAX_INITIAL_ASSETS {
-                return Err("Demasiados archivos de audio iniciales".into());
+                return Err("Too many initial audio files".into());
             }
             for _ in 0..count {
                 let asset = receive_asset(&mut recv).await?;
@@ -265,7 +265,7 @@ async fn connect(
             (endpoint, connection, send, recv)
         }
     };
-    // El mismo stream permanece abierto para cambios posteriores en ambas direcciones.
+    // The same stream stays open for subsequent changes in both directions.
     events.send(Event::Connected).await?;
     Ok((endpoint, connection, send, recv))
 }
@@ -276,7 +276,7 @@ async fn exchange(
     mut incoming: mpsc::Receiver<Packet>,
     events: &mpsc::Sender<Event>,
 ) -> Result<()> {
-    // read_exact puede quedar a mitad de un mensaje. Mantener una sola lectura hasta terminarla.
+    // read_exact can be left partway through a message. Keep a single read running until finished.
     let reader = async {
         loop {
             let mut length = [0; 2];
@@ -287,7 +287,7 @@ async fn exchange(
                 recv.read_exact(&mut n).await?;
                 let n = usize::from(u16::from_be_bytes(n));
                 if n == 0 || n > 2048 {
-                    return Err("Presencia inválida".into());
+                    return Err("Invalid presence".into());
                 }
                 let mut data = vec![0; n];
                 recv.read_exact(&mut data).await?;
@@ -295,7 +295,7 @@ async fn exchange(
                 presence.alias = display_text(&presence.alias, 36);
                 presence.activity = display_text(&presence.activity, 96);
                 if presence.alias.is_empty() {
-                    return Err("Nombre de colaborador vacío".into());
+                    return Err("Empty collaborator name".into());
                 }
                 events
                     .send(Event::Packet(Packet::Presence(presence)))
@@ -313,7 +313,7 @@ async fn exchange(
                 continue;
             }
             if length > MAX_FRONTIERS {
-                return Err("Versión de colaboración inválida".into());
+                return Err("Invalid collaboration version".into());
             }
             let mut base = vec![0; length];
             recv.read_exact(&mut base).await?;
@@ -357,7 +357,7 @@ async fn send_asset(send: &mut SendStream, asset: &SharedAsset) -> Result<()> {
         || asset.key.len() > MAX_ASSET_KEY
         || asset.bytes.len() > MAX_ASSET_BYTES
     {
-        return Err("Archivo de audio inválido o demasiado grande para P2P".into());
+        return Err("Audio file is invalid or too large for P2P".into());
     }
     let key_bytes = asset.key.as_bytes();
     send.write_all(&(key_bytes.len() as u16).to_be_bytes())
@@ -374,7 +374,7 @@ async fn receive_asset(recv: &mut RecvStream) -> Result<SharedAsset> {
     recv.read_exact(&mut klen).await?;
     let klen = usize::from(u16::from_be_bytes(klen));
     if klen == 0 || klen > MAX_ASSET_KEY {
-        return Err("Clave de archivo de audio inválida".into());
+        return Err("Invalid audio file key".into());
     }
     let mut key_buf = vec![0; klen];
     recv.read_exact(&mut key_buf).await?;
@@ -383,7 +383,7 @@ async fn receive_asset(recv: &mut RecvStream) -> Result<SharedAsset> {
     recv.read_exact(&mut blen).await?;
     let blen = u32::from_be_bytes(blen) as usize;
     if blen > MAX_ASSET_BYTES {
-        return Err("Archivo de audio recibido supera 32 MiB".into());
+        return Err("Received audio file exceeds 32 MiB".into());
     }
     let mut bytes = vec![0; blen];
     recv.read_exact(&mut bytes).await?;

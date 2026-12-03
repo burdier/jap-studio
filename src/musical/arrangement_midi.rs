@@ -1,4 +1,4 @@
-//! Plan absoluto de clips MIDI de varias pistas; no conoce dispositivos ni UI.
+//! Absolute MIDI clip plan across multiple tracks; unaware of devices or UI.
 use super::{
     clip::MidiClip,
     model::InstrumentId,
@@ -25,8 +25,8 @@ struct AtFrame {
     routed: ArrangementEvent,
 }
 
-/// Todos los eventos ordenados una vez fuera del callback. La consulta de un bloque
-/// solo busca e itera; el transporte común aporta la posición absoluta.
+/// All events sorted once outside the callback. Block queries only binary-search
+/// and iterate; the shared transport provides the absolute position.
 pub struct PreparedMidiArrangement {
     events: Vec<AtFrame>,
     end_frame: u64,
@@ -53,10 +53,10 @@ impl PreparedMidiArrangement {
         self.conventional_channels.get(&id).copied().unwrap_or(0)
     }
 
-    /// Une planes ya compilados fuera del callback; conserva el orden de los eventos.
+    /// Merges already-compiled plans outside the callback; preserves event order.
     pub fn append(&mut self, mut other: Self) -> Result<(), String> {
         if self.events.len() + other.events.len() > 65_536 {
-            return Err("Plan MIDI excede 65536 eventos".into());
+            return Err("MIDI plan exceeds 65536 events".into());
         }
         self.end_frame = self.end_frame.max(other.end_frame);
         self.events.append(&mut other.events);
@@ -73,8 +73,8 @@ impl PreparedMidiArrangement {
         });
         Ok(())
     }
-    /// Prepara una pista conservando su TrackId, aunque el Arrangement la sitúe
-    /// en cualquier índice. La copia y el remapeo ocurren fuera del callback.
+    /// Prepares a track while preserving its TrackId, regardless of its index in the
+    /// Arrangement. Copying and remapping happen outside the callback.
     pub fn compile_track(
         clips: &[MidiClip],
         track: &Track,
@@ -102,7 +102,7 @@ impl PreparedMidiArrangement {
         bpm: f64,
     ) -> Result<Self, String> {
         if clips.len() > 4096 || tracks.len() > 256 {
-            return Err("Plan MIDI excede 256 pistas o 4096 clips".into());
+            return Err("MIDI plan exceeds 256 tracks or 4096 clips".into());
         }
         let base = TimeBase::new(rate, bpm).map_err(|e| e.to_string())?;
         let mut events = Vec::new();
@@ -113,7 +113,7 @@ impl PreparedMidiArrangement {
             }
             let track = tracks
                 .get(clip.track)
-                .ok_or("Clip MIDI en pista inexistente")?;
+                .ok_or("MIDI clip on nonexistent track")?;
             let Some(instrument) = track.instrument else {
                 continue;
             };
@@ -122,15 +122,15 @@ impl PreparedMidiArrangement {
                 .map_err(|e| e.to_string())?;
             let end = start
                 .checked_add(pattern.length_frames())
-                .ok_or("Clip MIDI fuera de rango")?;
+                .ok_or("MIDI clip out of range")?;
             end_frame = end_frame.max(end.saturating_add(1));
             for (local, mut event) in pattern.all_events() {
                 if events.len() >= 65_536 {
-                    return Err("Plan MIDI excede 65536 eventos".into());
+                    return Err("MIDI plan exceeds 65536 events".into());
                 }
                 let frame = start
                     .checked_add(local)
-                    .ok_or("Evento MIDI fuera de rango")?;
+                    .ok_or("MIDI event out of range")?;
                 event.clip = Some(clip.id);
                 event.pitch = (i16::from(event.pitch) + i16::from(clip.props.pitch_semitones))
                     .clamp(0, 127) as u8;
@@ -160,7 +160,7 @@ impl PreparedMidiArrangement {
         self.end_frame
     }
 
-    /// Offset relativo al bloque, siempre menor que su longitud.
+    /// Offset relative to the block, always less than its length.
     pub fn events_in(&self, window: FrameWindow) -> impl Iterator<Item = ArrangementEvent> + '_ {
         let start = self
             .events
@@ -179,7 +179,7 @@ impl PreparedMidiArrangement {
 fn beat_frame(beat: f64, rate: u32, bpm: f64) -> Result<u64, String> {
     let frame = beat * f64::from(rate) * 60.0 / bpm;
     if !beat.is_finite() || beat < 0.0 || !frame.is_finite() || frame >= u64::MAX as f64 {
-        return Err("Posición MIDI fuera de rango".into());
+        return Err("MIDI position out of range".into());
     }
     Ok(frame.round() as u64)
 }

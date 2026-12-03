@@ -1,5 +1,5 @@
-//! Un slot de salida provisional: snapshot coherente y DSP preasignado.
-//! Insertar/retirar cambia a ganancia unitaria suavizada, sin construir/destruir en RT.
+//! Provisional output slot: coherent snapshot and preallocated DSP.
+//! Inserting/removing transitions smoothly to unity gain without constructing/destroying on the RT thread.
 use super::{
     Device,
     utility::{DESCRIPTOR, Utility},
@@ -76,7 +76,7 @@ impl UtilitySlot {
         Ok(())
     }
 
-    /// Un único escritor (control/UI). Los clones entregados al audio solo leen.
+    /// Single writer (control/UI). Clones handed to the audio thread are read-only.
     pub fn apply(&self, action: UtilityAction) -> Result<UtilityState, PrimitiveError> {
         let mut state = self.state();
         match action {
@@ -101,7 +101,7 @@ impl UtilitySlot {
     }
 
     pub fn prepare(&self, spec: ProcessSpec) -> Result<PreparedUtility, ComponentError> {
-        let descriptor = super::find(DESCRIPTOR.id).expect("Utility registrado");
+        let descriptor = super::find(DESCRIPTOR.id).expect("Utility must be registered");
         let state = self.state();
         let mut device = (descriptor.create)(spec)?;
         device.set_parameter(Utility::GAIN, state.gain)?;
@@ -122,11 +122,11 @@ pub struct PreparedUtility {
 }
 
 impl PreparedUtility {
-    /// Trabajo acotado por bloque; sin asignaciones ni bloqueos.
+    /// Bounded work per block; no allocations or locks.
     pub fn process(&mut self, frames: &mut [StereoFrame]) {
         let state = self.slot.state();
         if self.last != Some(state) {
-            // El slot solo publica valores validados y el mapeo es fijo.
+            // The slot only publishes validated values and the mapping is fixed.
             let _ = self.device.set_parameter(Utility::GAIN, state.gain);
             let _ = self.device.set_bypassed(!state.inserted || state.bypassed);
             self.last = Some(state);

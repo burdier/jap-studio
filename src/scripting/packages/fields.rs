@@ -1,4 +1,4 @@
-//! Lectura cruda y estricta: ninguna conversión Lua ni resolución de __index.
+//! Raw, strict reading: no Lua conversions and no __index resolution.
 use super::{PackageError, PackagePhase};
 use mlua::{Table, Value};
 use std::path::Path;
@@ -40,16 +40,16 @@ impl Fields<'_> {
 
     pub fn check(&self, allowed: &[&str]) -> Result<(), PackageError> {
         if self.table.metatable().is_some() {
-            return Err(self.error("", "No se admiten metatablas"));
+            return Err(self.error("", "Metatables are not allowed"));
         }
         for pair in self.table.pairs::<Value, Value>() {
             let (key, _) = pair.map_err(|e| self.error("", e))?;
             let Value::String(key) = key else {
-                return Err(self.error("", "Los campos deben tener claves de texto"));
+                return Err(self.error("", "Fields must have string keys"));
             };
             let key = key.to_str().map_err(|e| self.error("", e))?;
             if !allowed.contains(&key.as_ref()) {
-                return Err(self.error(&key, "Campo desconocido"));
+                return Err(self.error(&key, "Unknown field"));
             }
         }
         Ok(())
@@ -65,7 +65,7 @@ impl Fields<'_> {
             return Ok(String::new());
         }
         let Value::String(value) = value else {
-            return Err(self.error(key, "Se esperaba texto UTF-8"));
+            return Err(self.error(key, "Expected UTF-8 string"));
         };
         let value = value.to_str().map_err(|e| self.error(key, e))?;
         if value.len() > max
@@ -75,7 +75,7 @@ impl Fields<'_> {
         {
             return Err(self.error(
                 key,
-                format!("Texto inválido (máximo {max} bytes, una línea)"),
+                format!("Invalid string (max {max} bytes, single line)"),
             ));
         }
         Ok(value.to_string())
@@ -85,10 +85,10 @@ impl Fields<'_> {
         let number = match self.get(key)? {
             Value::Integer(value) => value as f64,
             Value::Number(value) => value,
-            _ => return Err(self.error(key, "Se esperaba un número")),
+            _ => return Err(self.error(key, "Expected a number")),
         };
         if !number.is_finite() {
-            return Err(self.error(key, "Se esperaba un número finito"));
+            return Err(self.error(key, "Expected a finite number"));
         }
         Ok(number)
     }
@@ -97,7 +97,7 @@ impl Fields<'_> {
         match self.get(key)? {
             Value::Boolean(value) => Ok(value),
             Value::Nil if optional => Ok(false),
-            _ => Err(self.error(key, "Se esperaba un booleano")),
+            _ => Err(self.error(key, "Expected a boolean")),
         }
     }
 }

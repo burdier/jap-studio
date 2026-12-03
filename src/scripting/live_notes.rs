@@ -1,4 +1,4 @@
-//! Correspondencia acotada de notas originales y transformadas, fuera de audio RT.
+//! Bounded mapping between original and transformed notes, outside RT audio.
 use super::live::{LiveEvent, LiveProcessor, MAX_EVENTS_PER_BLOCK};
 use crate::musical::{midi::MidiMessage, model::NoteId};
 mod safety;
@@ -14,8 +14,8 @@ struct ActiveNote {
     output_pitch: u8,
 }
 
-/// Lua decide la transformación; Rust conserva a qué nota debe volver cada
-/// liberación. Una instancia mantiene su propio estado y su propio script.
+/// Lua decides the transformation; Rust tracks which note each release must
+/// return to. Each instance maintains its own state and its own script.
 pub struct LiveNoteProcessor {
     lua: LiveProcessor,
     active: Vec<ActiveNote>,
@@ -37,15 +37,15 @@ impl LiveNoteProcessor {
         })
     }
 
-    /// Publica el bloque completo o conserva la propiedad anterior sin cambios.
-    /// Aún se ejecuta fuera del callback hasta auditar asignaciones/GC de `mlua`.
+    /// Publishes the entire block or keeps previous ownership unchanged.
+    /// Still runs outside the callback until `mlua` allocations/GC are audited.
     pub fn process_block(
         &mut self,
         input: &[LiveEvent],
         frames: u32,
     ) -> Result<&[LiveEvent], String> {
         if self.disabled {
-            return Err("Lua live: instancia desactivada".into());
+            return Err("Lua live: instance disabled".into());
         }
         self.output.clear();
         let transformed = self.lua.process_block(input, frames)?;
@@ -83,14 +83,14 @@ fn project(
                 },
             ) => {
                 if source.offset != mapped.offset || velocity == 0 {
-                    return Err("Lua live: NoteOn cambió de offset o tiene velocidad cero".into());
+                    return Err("Lua live: NoteOn changed offset or has zero velocity".into());
                 }
                 if active.len() == MAX_ACTIVE_NOTES
                     || source
                         .note_id
                         .is_some_and(|id| active.iter().any(|n| n.id == Some(id)))
                 {
-                    return Err("Lua live: demasiadas notas activas o NoteId repetido".into());
+                    return Err("Lua live: too many active notes or duplicate NoteId".into());
                 }
                 active.push(ActiveNote {
                     id: source.note_id,
@@ -109,7 +109,7 @@ fn project(
                             && n.source_channel == source.channel
                             && n.source_pitch == source_pitch
                     })
-                    .ok_or("Lua live: NoteOff sin NoteOn correspondiente")?;
+                    .ok_or("Lua live: NoteOff without matching NoteOn")?;
                 let owner = active.remove(index);
                 output.push(LiveEvent {
                     offset: source.offset,
@@ -132,7 +132,7 @@ fn project(
                 | MidiMessage::PitchBend { .. }
                 | MidiMessage::ProgramChange { .. },
             ) => output.push(mapped),
-            _ => return Err("Lua live: transformación incompatible con el tipo de evento".into()),
+            _ => return Err("Lua live: transformation incompatible with event kind".into()),
         }
     }
     Ok(())

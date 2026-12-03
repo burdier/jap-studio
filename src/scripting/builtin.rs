@@ -1,4 +1,4 @@
-//! Herramientas de notas integradas: mismo Lua, entrada reducida y controles intactos.
+//! Built-in note tools: same Lua scripts, reduced input, and controls untouched.
 use super::{
     MidiEdit,
     actions::{MidiOptions, MidiTool},
@@ -8,8 +8,8 @@ use super::{
 use crate::musical::model::{NoteId, Pattern};
 use std::collections::HashSet;
 
-/// Los scripts integrados solo editan notas seleccionadas y no consultan controles.
-/// Los scripts de archivo conservan la API completa mediante `edit_midi`.
+/// Built-in scripts only edit selected notes and do not inspect controls.
+/// File-based scripts retain the full API via `edit_midi`.
 pub fn edit_builtin(
     tool: MidiTool,
     pattern: &Pattern,
@@ -17,7 +17,7 @@ pub fn edit_builtin(
     options: MidiOptions,
 ) -> Result<MidiEdit, String> {
     if pattern.notes().len() > MAX_NOTES {
-        return Err("Demasiadas notas".into());
+        return Err("Too many notes".into());
     }
     let ids: HashSet<_> = selected.iter().copied().collect();
     let affected = |id: &NoteId| ids.is_empty() || ids.contains(id);
@@ -27,10 +27,10 @@ pub fn edit_builtin(
         .filter(|n| affected(&n.id))
         .cloned()
         .collect();
-    // Mantener el contador del patrón completo: los cortes nunca reutilizan IDs omitidos.
+    // Preserve the full pattern's counter: splits never reuse omitted IDs.
     let input = Pattern::restore_with_next_id(pattern.length(), notes, pattern.next_id())
         .map_err(|e| e.to_string())?;
-    // Sin controles y sin notas omitidas no hay contexto que reconstruir.
+    // With no controls and no omitted notes, there is no context to rebuild.
     if input.notes().len() == pattern.notes().len() && pattern.controls().points().is_empty() {
         return edit_midi(tool.source(), pattern, &[], options);
     }
@@ -39,9 +39,9 @@ pub fn edit_builtin(
     Ok(edit)
 }
 
-/// Solo el script conocido de subdivisión puede ejecutarse dentro del evento UI.
-/// El coste se acota ANTES de Lua por tamaño de entrada, controles y cortes producidos.
-/// No aplica esta vía rápida a código de usuario ni a otras herramientas.
+/// Only the known subdivision script may run inline within the UI event.
+/// Cost is bounded BEFORE Lua by input size, controls, and produced splits.
+/// This fast path does not apply to user code or other tools.
 pub fn inline_subdivision(pattern: &Pattern, selected: &[NoteId], options: MidiOptions) -> bool {
     if selected.is_empty()
         || selected.len() > 16
@@ -58,7 +58,7 @@ pub fn inline_subdivision(pattern: &Pattern, selected: &[NoteId], options: MidiO
         .filter(|note| selected.contains(&note.id))
     {
         let end = note.start.0 + note.duration.0;
-        // Cantidad de fronteras interiores. No iterar sobre todas ellas para decidir.
+        // Number of interior boundaries. Do not iterate over all of them to decide.
         segments += (end - 1) / step - note.start.0 / step + 1;
         if segments > 128 {
             return false;

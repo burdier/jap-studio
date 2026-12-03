@@ -1,4 +1,4 @@
-//! Ediciones transaccionales: rechazan ciclos y destinos obsoletos sin perder nodos.
+//! Transactional edits: reject cycles and stale targets without losing nodes.
 use super::{BranchMix, FxChain, FxId, FxKind, FxNode};
 
 #[derive(Clone, Copy, Debug)]
@@ -32,12 +32,12 @@ impl FxChain {
                 Some(id)
             }
             FxEdit::Remove(id) => {
-                take(&mut next.nodes, id).ok_or("FX inexistente")?;
+                take(&mut next.nodes, id).ok_or("Nonexistent FX")?;
                 None
             }
             FxEdit::Duplicate(id) => {
-                let mut node = next.find(id).ok_or("FX inexistente")?.duplicate();
-                node.name.push_str(" copia");
+                let mut node = next.find(id).ok_or("Nonexistent FX")?.duplicate();
+                node.name.push_str(" copy");
                 let new_id = node.id;
                 insert(&mut next.nodes, node, FxPlacement::After(id))?;
                 Some(new_id)
@@ -47,20 +47,20 @@ impl FxChain {
                     FxPlacement::Inside(id) => id,
                     FxPlacement::Before(id) | FxPlacement::After(id) => Some(id),
                 };
-                let node = next.find(id).ok_or("FX inexistente")?;
+                let node = next.find(id).ok_or("Nonexistent FX")?;
                 if target.is_some_and(|target| node.find(target).is_some()) {
                     return Err(
-                        "No puedes mover un contenedor dentro de sí mismo o de sus hijos".into(),
+                        "Cannot move a container inside itself or its children".into(),
                     );
                 }
-                let node = take(&mut next.nodes, id).ok_or("FX inexistente")?;
+                let node = take(&mut next.nodes, id).ok_or("Nonexistent FX")?;
                 insert(&mut next.nodes, node, place)?;
                 Some(id)
             }
             FxEdit::Rename(id, name) => {
                 let name = name.trim();
                 if name.is_empty() || name.contains(['\n', '\r', '\0']) {
-                    return Err("Escribe un nombre de una sola línea".into());
+                    return Err("Enter a single-line name".into());
                 }
                 next.node_mut(id)?.name = name.into();
                 Some(id)
@@ -72,12 +72,12 @@ impl FxChain {
                     parameters,
                 } = &mut node.kind
                 else {
-                    return Err("Selecciona Hey Convolver".into());
+                    return Err("Select Hey Convolver".into());
                 };
                 if catalog_id != super::cabinet::ID
                     || (model as usize) >= super::cabinet::MODELS.len()
                 {
-                    return Err("Preset de convolver inválido".into());
+                    return Err("Invalid convolver preset".into());
                 }
                 node.cabinet_ir = ir;
                 parameters.insert(0, model as f32);
@@ -115,14 +115,14 @@ impl FxChain {
                     }
                     other => {
                         node.kind = other;
-                        return Err("Solo los contenedores admiten modo Serie / Paralelo".into());
+                        return Err("Only containers support Serial / Parallel mode".into());
                     }
                 }
                 Some(id)
             }
             FxEdit::Parameter(id, parameter, value) => {
                 if !value.is_finite() {
-                    return Err("El parámetro debe ser finito".into());
+                    return Err("Parameter must be finite".into());
                 }
                 match &mut next.node_mut(id)?.kind {
                     FxKind::Crossover { hz, .. }
@@ -133,14 +133,14 @@ impl FxChain {
                     FxKind::Effect { parameters, .. } => {
                         parameters.insert(parameter, value);
                     }
-                    _ => return Err("Parámetro fuera de rango".into()),
+                    _ => return Err("Parameter out of range".into()),
                 }
                 Some(id)
             }
             FxEdit::Sidechain(id, source) => {
                 let node = next.node_mut(id)?;
                 if !matches!(node.kind, FxKind::Effect { .. }) {
-                    return Err("Solo los efectos admiten entrada de sidechain".into());
+                    return Err("Only effects support sidechain input".into());
                 }
                 node.sidechain = source;
                 Some(id)
@@ -154,19 +154,19 @@ impl FxChain {
     }
     fn branch_mut(&mut self, parent: FxId, id: FxId) -> Result<&mut BranchMix, String> {
         let FxKind::ParallelChain { branches } = &mut self.node_mut(parent)?.kind else {
-            return Err("Selecciona un paralelo".into());
+            return Err("Select a parallel chain".into());
         };
         branches
             .iter_mut()
             .find(|n| n.id == id)
             .map(|n| &mut n.branch_mix)
-            .ok_or_else(|| "La rama ya no está en este paralelo".into())
+            .ok_or_else(|| "Branch is no longer in this parallel chain".into())
     }
     fn node_mut(&mut self, id: FxId) -> Result<&mut FxNode, String> {
         self.nodes
             .iter_mut()
             .find_map(|node| node.find_mut(id))
-            .ok_or_else(|| "FX inexistente".into())
+            .ok_or_else(|| "Nonexistent FX".into())
     }
 }
 pub(super) fn validate(
@@ -175,20 +175,20 @@ pub(super) fn validate(
     ids: &mut std::collections::HashSet<FxId>,
 ) -> Result<(), String> {
     if depth > 32 {
-        return Err("Máximo 32 niveles de FX".into());
+        return Err("Maximum 32 FX levels".into());
     }
     if depth == 0 {
         super::bands::validate(nodes, 0, 24000)?;
     }
     for node in nodes {
         if !(BranchMix::MIN..=BranchMix::MAX).contains(&node.branch_mix.db10) {
-            return Err("Nivel de rama fuera de rango".into());
+            return Err("Branch level out of range".into());
         }
         if !ids.insert(node.id) {
-            return Err("Identidad FX duplicada".into());
+            return Err("Duplicate FX identity".into());
         }
         if ids.len() > 256 {
-            return Err("Máximo 256 nodos FX por pista".into());
+            return Err("Maximum 256 FX nodes per track".into());
         }
         if let Some(children) = node.children() {
             validate(children, depth + 1, ids)?;
@@ -211,14 +211,14 @@ fn insert(nodes: &mut Vec<FxNode>, node: FxNode, place: FxPlacement) -> Result<(
             let parent = nodes
                 .iter_mut()
                 .find_map(|node| node.find_mut(id))
-                .ok_or("Contenedor inexistente")?;
+                .ok_or("Nonexistent container")?;
             parent
                 .children_mut()
-                .ok_or("Un efecto no admite hijos")?
+                .ok_or("An effect cannot contain children")?
                 .push(node);
         }
         FxPlacement::Before(id) | FxPlacement::After(id) => {
-            let siblings = siblings(nodes, id).ok_or("Destino inexistente")?;
+            let siblings = siblings(nodes, id).ok_or("Nonexistent target")?;
             let index = siblings.iter().position(|node| node.id == id).unwrap();
             siblings.insert(
                 index + usize::from(matches!(place, FxPlacement::After(_))),
@@ -259,7 +259,7 @@ mod tests {
     fn set_parallel_toggles_container_preserving_children_and_ids() {
         let mut chain = FxChain::new();
         let container = FxNode::new(
-            "Contenedor",
+            "Container",
             FxKind::SerialChain {
                 children: Vec::new(),
             },
@@ -268,7 +268,7 @@ mod tests {
         chain
             .apply(FxEdit::Insert(container, FxPlacement::Inside(None)))
             .unwrap();
-        let fx_a = dummy_fx("Filtro");
+        let fx_a = dummy_fx("Filter");
         let fx_a_id = fx_a.id;
         let fx_b = dummy_fx("Reverb");
         let fx_b_id = fx_b.id;
@@ -302,13 +302,13 @@ mod tests {
             .collect();
         assert_eq!(children, vec![fx_a_id, fx_b_id]);
 
-        // Ahora los hijos directos admiten ajuste de nivel/solo en modo paralelo.
+        // Direct children now accept level/solo adjustments in parallel mode.
         chain
             .apply(FxEdit::BranchLevel(container_id, fx_a_id, -60))
             .unwrap();
         assert_eq!(chain.find(fx_a_id).unwrap().branch_mix.db10, -60);
 
-        // Volver a Serie conserva los hijos y sus IDs intactos.
+        // Switching back to Serial keeps children and their IDs intact.
         chain
             .apply(FxEdit::SetParallel(container_id, false))
             .unwrap();
@@ -326,7 +326,7 @@ mod tests {
             .collect();
         assert_eq!(children, vec![fx_a_id, fx_b_id]);
 
-        // Un efecto hoja rechaza SetParallel.
+        // A leaf effect rejects SetParallel.
         assert!(chain.apply(FxEdit::SetParallel(fx_a_id, true)).is_err());
     }
 }

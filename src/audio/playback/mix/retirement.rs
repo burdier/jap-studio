@@ -1,4 +1,4 @@
-//! La cola se cuenta en frames de salida, incluso cuando el transporte vuelve al inicio del loop.
+//! The tail is counted in output frames, even when transport wraps back to loop start.
 const MAX_TAIL_SECONDS: u64 = 10;
 const FADE_FRAMES: u64 = 256;
 
@@ -44,7 +44,7 @@ mod tests {
             assert!(state.begin(48));
             let mut output = [[1.0; 2]; 512];
             for window in output.chunks_mut(size) {
-                assert!(!state.begin(48), "no reinicia una cola ya solicitada");
+                assert!(!state.begin(48), "does not restart an already requested tail");
                 state.finish_block(window);
             }
             assert_eq!(state.remaining(), Some(0));

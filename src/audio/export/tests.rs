@@ -1,4 +1,4 @@
-//! Integración real de render, codecs C y decodificación independiente (sin ventana/CPAL).
+//! Real integration of rendering, C codecs, and independent decoding (headless, no CPAL).
 use super::*;
 use crate::audio::{
     AudioClip, AudioFile, HiloBranchInput, MidiTrackInput,
@@ -52,9 +52,9 @@ fn clip(frames: Vec<[f32; 2]>, rate: u32) -> AudioClip {
     AudioClip {
         processing: Default::default(),
         id: elevate::musical::clip::ClipId::fresh(),
-        name: "Fuente".into(),
+        name: "Source".into(),
         file: Arc::new(AudioFile {
-            name: "Fuente".into(),
+            name: "Source".into(),
             source_path: None,
             sample_rate: rate,
             frames,
@@ -70,7 +70,7 @@ fn clip(frames: Vec<[f32; 2]>, rate: u32) -> AudioClip {
     }
 }
 fn snapshot(audio: Vec<AudioClip>) -> Snapshot {
-    let tracks = ["Uno", "Dos"]
+    let tracks = ["One", "Two"]
         .map(|name| (Track::new(name, TrackKind::Audio).id, name.to_string()))
         .to_vec();
     let inputs = tracks
@@ -181,7 +181,7 @@ fn overlap_trim_gain_pan_and_utility_match_stems_and_master() {
     assert_eq!(&tail[..480], &cropped);
     assert!(
         tail[480..].iter().all(|f| *f == [0.0; 2]),
-        "la cola no debe incluir más audio del Arrangement"
+        "tail must not include additional Arrangement audio"
     );
 }
 
@@ -222,13 +222,13 @@ fn real_codecs_round_trip_mono_resampled_audio_with_exact_pcm_duration() {
                 })
                 .sum::<f32>()
                 / 4300.0;
-            assert!(error < 0.001, "remuestreo/latencia {error}");
+            assert!(error < 0.001, "resampling/latency {error}");
         }
         assert!(decoded.frames.iter().any(|f| f[0].abs() > 0.2));
         assert!(decoded.frames.iter().all(|f| f[0] == f[1]));
     }
     let bytes = fs::read(&report.paths[0]).unwrap();
-    assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 1); // canales fmt WAV
+    assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 1); // WAV fmt channels
     assert!(
         !fs::read_dir(&temp.0).unwrap().any(|e| e
             .unwrap()
@@ -291,7 +291,7 @@ fn collisions_cancellation_and_codec_errors_leave_no_partial_exports() {
         &AtomicBool::new(true),
         &AtomicU32::new(0),
     );
-    assert!(result.unwrap_err().contains("cancelada"));
+    assert!(result.unwrap_err().contains("cancelled"));
     assert_eq!(fs::read_dir(&temp.0).unwrap().count(), 1);
     assert!(native::Library::open(c"libhay_does_not_exist.so").is_err());
 }
@@ -349,7 +349,7 @@ fn midi_offline_uses_soundfont_settings_and_preserves_pre_roll_for_cropped_expor
     let energy = |frames: &[[f32; 2]]| frames.iter().flatten().map(|x| x * x).sum::<f32>();
     assert!(
         energy(&filtered) < energy(&all) * 0.1,
-        "el filtro del snapshot debe procesar el SoundFont exportado"
+        "snapshot filter must process the exported SoundFont"
     );
     let VoiceSource::Piano(piano) = &mut snap.inputs[0].midi.as_mut().unwrap().source else {
         unreachable!()
@@ -360,14 +360,14 @@ fn midi_offline_uses_soundfont_settings_and_preserves_pre_roll_for_cropped_expor
         .iter()
         .flatten()
         .fold(0.0_f32, |peak, x| peak.max(x.abs()));
-    assert!(peak < 1e-7, "master cero: pico {peak}");
+    assert!(peak < 1e-7, "zero master: peak {peak}");
 }
 
 #[test]
 fn hilo_export_routes_two_pianos_to_master_and_branch_stems() {
     let temp = Temp::new();
     let make = || {
-        let mut group = Track::new("Hilo", TrackKind::Group);
+        let mut group = Track::new("Thread", TrackKind::Group);
         group.hilo = Some(HiloMode::RoundRobin);
         let instruments = [InstrumentId(71), InstrumentId(72)];
         let branches: Vec<_> = instruments
@@ -404,11 +404,11 @@ fn hilo_export_routes_two_pianos_to_master_and_branch_stems() {
         };
         let mut snap = snapshot(Vec::new());
         snap.tracks = vec![
-            (group.id, "Hilo".into()),
+            (group.id, "Thread".into()),
             (branches[0].id, "A".into()),
             (branches[1].id, "B".into()),
         ];
-        let clip = MidiClip::new("Notas", 0, 0.0, pattern);
+        let clip = MidiClip::new("Notes", 0, 0.0, pattern);
         snap.inputs = branches
             .into_iter()
             .enumerate()
@@ -452,8 +452,8 @@ fn hilo_export_routes_two_pianos_to_master_and_branch_stems() {
     let mut routed = make();
     let target = routed.tracks[0].0;
     routed.tracks.push((
-        Track::new("Secuencia", TrackKind::Synth).id,
-        "Secuencia".into(),
+        Track::new("Sequence", TrackKind::Synth).id,
+        "Sequence".into(),
     ));
     for input in &mut routed.inputs {
         let clip = &mut input.midi.as_mut().unwrap().hilo.as_mut().unwrap().clips[0];
@@ -520,7 +520,7 @@ fn master_fx_processes_master_mix_and_respects_master_fx_flag() {
 fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() {
     let temp = Temp::new();
     let sr = 48_000u32;
-    let total_frames = sr as usize; // 1.0 s exacta
+    let total_frames = sr as usize; // exact 1.0 s
     let make_sine = |amp: f32| -> Snapshot {
         let frames: Vec<[f32; 2]> = (0..total_frames)
             .map(|i| {
@@ -531,7 +531,7 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
         snapshot(vec![clip(frames, sr)])
     };
 
-    // 1. Normalización LUFS en 2 pasadas desde señal suave (~-26 LUFS) a -14 LUFS
+    // 1. Two-pass LUFS normalization from quiet signal (~-26 LUFS) to -14 LUFS
     let norm = run(
         make_sine(0.08),
         temp.options("export -n Norm.wav -bits 32f -lufs -14"),
@@ -540,20 +540,20 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
     assert_eq!(
         norm_audio.frames.len(),
         total_frames,
-        "la normalización en 2 pasadas debe conservar la duración exacta"
+        "two-pass normalization must preserve exact duration"
     );
-    let lufs = norm.loudness.integrated_lufs.expect("LUFS medido");
+    let lufs = norm.loudness.integrated_lufs.expect("measured LUFS");
     assert!(
         (lufs - (-14.0)).abs() < 0.25,
-        "esperado ~-14.0 LUFS, medido {lufs:.2}"
+        "expected ~-14.0 LUFS, measured {lufs:.2}"
     );
     assert!(
         norm.loudness.applied_gain_db > 5.0,
-        "debió aplicar ganancia positiva, obtuvo {:.2} dB",
+        "should have applied positive gain, got {:.2} dB",
         norm.loudness.applied_gain_db
     );
 
-    // 2. Limitador True Peak en 1 pasada sobre señal caliente (amp = 1.6 -> > +4 dBTP)
+    // 2. Single-pass True Peak limiter on hot signal (amp = 1.6 -> > +4 dBTP)
     let lim = run(
         make_sine(1.6),
         temp.options("export -n Lim.wav -bits 32f -tp -1"),
@@ -562,24 +562,24 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
     assert_eq!(
         lim_audio.frames.len(),
         total_frames,
-        "el limitador lookahead debe compensar su latencia sin perder frames"
+        "lookahead limiter must compensate its latency without losing frames"
     );
     assert_eq!(
         lim.overs, 0,
-        "el limitador True Peak debe evitar overs >0 dBFS"
+        "True Peak limiter must prevent overs >0 dBFS"
     );
-    let tp = lim.loudness.true_peak_dbtp.expect("True Peak medido");
+    let tp = lim.loudness.true_peak_dbtp.expect("measured True Peak");
     assert!(
         tp <= -0.95,
-        "True Peak debe respetar el techo de -1.0 dBTP, medido {tp:.2} dBTP"
+        "True Peak must stay under the -1.0 dBTP ceiling, measured {tp:.2} dBTP"
     );
     assert!(
         lim.loudness.max_gain_reduction_db > 3.0,
-        "debió registrar reducción de ganancia real, obtuvo {:.2} dB",
+        "should have recorded real gain reduction, got {:.2} dB",
         lim.loudness.max_gain_reduction_db
     );
 
-    // 3. Combinado: normalización LUFS + techo True Peak (-9 LUFS / -1 dBTP)
+    // 3. Combined: LUFS normalization + True Peak ceiling (-9 LUFS / -1 dBTP)
     let combo = run(
         make_sine(0.1),
         temp.options("export -n Combo.wav -bits 32f -lufs -9 -tp -1"),
@@ -587,9 +587,9 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
     let combo_audio = AudioFile::decode(&combo.paths[0]).unwrap();
     assert_eq!(combo_audio.frames.len(), total_frames);
     assert_eq!(combo.overs, 0);
-    let combo_tp = combo.loudness.true_peak_dbtp.expect("True Peak medido");
+    let combo_tp = combo.loudness.true_peak_dbtp.expect("measured True Peak");
     assert!(
         combo_tp <= -0.95,
-        "True Peak combinado debe mantenerse <= -1 dBTP, medido {combo_tp:.2}"
+        "combined True Peak must remain <= -1 dBTP, measured {combo_tp:.2}"
     );
 }

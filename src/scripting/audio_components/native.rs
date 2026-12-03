@@ -1,4 +1,4 @@
-//! Lista explícita de primitivas admitidas en descriptores; no carga plugins.
+//! Explicit list of primitives allowed in descriptors; does not load plugins.
 use super::*;
 use crate::{
     PrimitiveInfo,
@@ -78,7 +78,7 @@ pub(super) fn parse_node(
         "elevate.spatial.utility_pro" if version == 2 => NativeKind::UtilityPro,
         _ => {
             return Err(format!(
-                "{path}.primitive: primitiva desconocida o versión incompatible"
+                "{path}.primitive: unknown primitive or incompatible version"
             ));
         }
     };
@@ -109,7 +109,7 @@ pub(super) fn parse_node(
         };
         let value = raw as f32;
         if value < spec.min || value > spec.max {
-            return Err(format!("{path}.{}: fuera de rango", spec.key));
+            return Err(format!("{path}.{}: out of range", spec.key));
         }
         spec.validate(value).map_err(|e| format!("{path}: {e}"))?;
         if kind == NativeKind::Filter {
@@ -127,32 +127,32 @@ pub(super) fn choices(row: &Table, kind: &str, version: i64) -> Result<Vec<Strin
         return Ok(Vec::new());
     }
     if kind != "choice" || version != 2 {
-        return Err("kind requiere number o choice (v2)".into());
+        return Err("kind requires number or choice (v2)".into());
     }
     let t = table(row, "choices")?;
     let n = t.raw_len();
     if !(2..=16).contains(&n) {
-        return Err("choices requiere 2..16 etiquetas".into());
+        return Err("choices requires 2..16 labels".into());
     }
     let mut result = Vec::new();
     let mut count = 0;
     for pair in t.clone().pairs::<Value, Value>() {
         let (key, _) = pair.map_err(|e| e.to_string())?;
         if !matches!(key, Value::Integer(i) if i >= 1 && i as usize <= n) {
-            return Err("choices disperso".into());
+            return Err("sparse choices".into());
         }
         count += 1;
     }
     if count != n {
-        return Err("choices disperso".into());
+        return Err("sparse choices".into());
     }
     for i in 1..=n {
         let value = match t.raw_get::<Value>(i).map_err(|e| e.to_string())? {
             Value::String(s) => s.to_str().map_err(|e| e.to_string())?.to_string(),
-            _ => return Err("choices requiere etiquetas textuales".into()),
+            _ => return Err("choices requires string labels".into()),
         };
         if value.trim().is_empty() || value.len() > 64 || value.contains(['\0', '\r', '\n']) {
-            return Err("Etiqueta choice inválida".into());
+            return Err("Invalid choice label".into());
         }
         result.push(value);
     }

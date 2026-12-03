@@ -1,4 +1,4 @@
-//! Objetos estándar de mensajes VST3 para el intercambio entre controlador y editor.
+//! Standard VST3 message objects for communication between controller and editor.
 #![allow(non_snake_case)]
 use std::{
     collections::HashMap,

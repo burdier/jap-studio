@@ -1,4 +1,4 @@
-//! Documento CRDT del proyecto. Solo datos editables; audio decodificado y vistas viven fuera.
+//! Project CRDT document. Editable data only; decoded audio and views live outside.
 use crate::musical::track::{HiloMode, Track, TrackId, TrackKind, TrackSend};
 use crate::musical::weave::WeaveRule;
 use loro::{CommitOptions, ExportMode, Frontiers, ID, LoroDoc};
@@ -69,15 +69,15 @@ pub struct ProjectDoc {
     doc: LoroDoc,
 }
 
-/// Entrada persistente del historial CRDT almacenada en el `OpLog` de Loro.
+/// Persistent CRDT history entry stored in Loro's `OpLog`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectCommit {
-    /// Frontera Loro codificada al final de este commit (para `checkout_commit`).
+    /// Encoded Loro frontier at the end of this commit (for `checkout_commit`).
     pub frontiers: Vec<u8>,
     pub message: String,
-    /// Marca de tiempo Unix (segundos) guardada dentro del commit Loro.
+    /// Unix timestamp (seconds) stored inside the Loro commit.
     pub timestamp: i64,
-    /// Número de operaciones CRDT contenidas en este commit.
+    /// Number of CRDT operations contained in this commit.
     pub ops: usize,
 }
 
@@ -116,7 +116,7 @@ impl ProjectDoc {
         meta.insert(
             "next_clip_id",
             i64::try_from(crate::musical::clip::ClipId::next_id())
-                .map_err(|_| "ID de clip agotado")?,
+                .map_err(|_| "Clip ID exhausted")?,
         )
         .map_err(|e| e.to_string())?;
         Ok(project)
@@ -126,13 +126,13 @@ impl ProjectDoc {
         read_string(&self.doc.get_map("project"), "name")
     }
 
-    /// El autor del campo de esquema identifica el origen de las copias de esta versión.
+    /// The author of the schema field identifies the origin of copies of this version.
     #[cfg(feature = "p2p")]
     pub fn collaboration_origin(&self) -> Result<u64, String> {
         self.doc
             .get_map("project")
             .get_last_editor("schema")
-            .ok_or_else(|| "El proyecto no tiene un origen de colaboración".into())
+            .ok_or_else(|| "Project has no collaboration origin".into())
     }
 
     #[cfg(feature = "p2p")]
@@ -149,7 +149,7 @@ impl ProjectDoc {
             .map_err(|error| error.to_string())
     }
 
-    /// Prepara una transacción local sin alterar el documento publicado.
+    /// Prepares a local transaction without modifying the published document.
     #[cfg(feature = "p2p")]
     pub fn collaboration_fork(&self) -> Self {
         Self {
@@ -183,7 +183,7 @@ impl ProjectDoc {
         Ok(project)
     }
 
-    /// Captura pistas, FX y clips MIDI; los WAV se añaden con `reconcile_audio_clips`.
+    /// Captures tracks, FX, and MIDI clips; WAV clips are added with `reconcile_audio_clips`.
     pub fn from_session(
         name: &str,
         tracks: &[Track],
@@ -194,8 +194,8 @@ impl ProjectDoc {
         Ok(project)
     }
 
-    /// Captura el estado musical y los controles de mezcla editables de la sesión.
-    /// Esta captura aún no incluye clips WAV ni estado de instrumentos o plugins.
+    /// Captures the musical state and editable mix controls of the session.
+    /// This snapshot does not yet include WAV clips or instrument/plugin state.
     pub fn from_session_state(
         name: &str,
         tracks: &[Track],
@@ -214,8 +214,8 @@ impl ProjectDoc {
         Ok(project)
     }
 
-    /// Sincroniza la estructura de pistas existente sin recrear las entradas de la lista CRDT.
-    /// La metadata de clips de audio se reconcilia por separado.
+    /// Synchronizes the existing track structure without recreating CRDT list entries.
+    /// Audio clip metadata is reconciled separately.
     pub fn reconcile_tracks(&self, tracks: &[Track]) -> Result<(), String> {
         let desired: Vec<_> = tracks.iter().map(ProjectTrack::from).collect();
         validate_tracks(&desired)?;
@@ -235,7 +235,7 @@ impl ProjectDoc {
         for (target, track) in desired.iter().enumerate() {
             let source = (target..order.len())
                 .find(|&index| order_id(&order, index) == Some(track.id))
-                .ok_or("Falta una pista en el orden")?;
+                .ok_or("Missing track in order")?;
             if source != target {
                 order
                     .mov(source, target)
@@ -245,7 +245,7 @@ impl ProjectDoc {
         Ok(())
     }
 
-    /// Actualiza campos individuales: el orden y los demás campos conservan su identidad CRDT.
+    /// Updates individual fields so track order and other fields preserve their CRDT identity.
     pub fn upsert_track(&self, track: &ProjectTrack) -> Result<(), String> {
         let key = track.id.0.to_string();
         let order = self.doc.get_movable_list("track_order");
@@ -323,7 +323,7 @@ impl ProjectDoc {
     pub fn move_track(&self, from: usize, to: usize) -> Result<(), String> {
         let order = self.doc.get_movable_list("track_order");
         if from >= order.len() || to >= order.len() {
-            return Err("Pista fuera de rango".into());
+            return Err("Track out of range".into());
         }
         order.mov(from, to).map_err(|e| e.to_string())
     }
@@ -340,7 +340,7 @@ impl ProjectDoc {
         let order = self.doc.get_movable_list("track_order");
         let mut tracks = Vec::with_capacity(order.len());
         for index in 0..order.len() {
-            let id = order_id(&order, index).ok_or("ID de pista inválido")?;
+            let id = order_id(&order, index).ok_or("Invalid track ID")?;
             let map = self.doc.get_map(format!("track:{}", id.0));
             tracks.push(ProjectTrack {
                 id,
@@ -356,7 +356,7 @@ impl ProjectDoc {
                     -1 => None,
                     0 => Some(HiloMode::Layer),
                     1 => Some(HiloMode::RoundRobin),
-                    _ => return Err("Modo de Hilo inválido".into()),
+                    _ => return Err("Invalid Thread mode".into()),
                 },
                 weave_rule: if map.get("weave_steps").is_some() {
                     WeaveRule::parse_steps(&read_string(&map, "weave_steps")?)?
@@ -371,13 +371,13 @@ impl ProjectDoc {
                     for part in raw.split(',').filter(|s| !s.is_empty()) {
                         let (target, amount) = part
                             .split_once(':')
-                            .ok_or_else(|| "Envío auxiliar inválido".to_string())?;
+                            .ok_or_else(|| "Invalid aux send".to_string())?;
                         let target = target
                             .parse::<u32>()
-                            .map_err(|_| "ID de destino de envío inválido".to_string())?;
+                            .map_err(|_| "Invalid send target ID".to_string())?;
                         let amount = amount
                             .parse::<u8>()
-                            .map_err(|_| "Nivel de envío inválido".to_string())?;
+                            .map_err(|_| "Invalid send level".to_string())?;
                         if amount > 0 {
                             parsed.push(TrackSend {
                                 target: TrackId(target),
@@ -397,13 +397,13 @@ impl ProjectDoc {
 
     pub fn fx_chain(&self, track: TrackId) -> Result<crate::musical::fx::FxChain, String> {
         if !self.tracks()?.iter().any(|entry| entry.id == track) {
-            return Err("Pista inexistente".into());
+            return Err("Track does not exist".into());
         }
         fx::read_chain(&self.doc, track)
     }
 
-    /// Sustituye el conjunto visible de clips conservando el ID de cada clip y nota.
-    /// Se llama después de reconciliar pistas para resolver carriles por TrackId.
+    /// Replaces the visible set of clips while preserving each clip's and note's ID.
+    /// Called after reconciling tracks so lanes can be resolved by TrackId.
     pub fn reconcile_midi_clips(
         &self,
         clips: &[crate::musical::clip::MidiClip],
@@ -417,7 +417,7 @@ impl ProjectDoc {
             .iter()
             .any(|clip| audio_ids.contains(&clip.id.value()))
         {
-            return Err("ID compartido entre clips MIDI y audio".into());
+            return Err("Shared ID between MIDI and audio clips".into());
         }
         midi::write_clips(&self.doc, &self.tracks()?, clips)?;
         self.persist_next_clip_id()
@@ -435,7 +435,7 @@ impl ProjectDoc {
         if clips.iter().any(|clip| clip.drum_target.is_some()) {
             let session = self
                 .drum_session()?
-                .ok_or("Falta el kit de los clips de batería")?;
+                .ok_or("Missing drum kit for drum clips")?;
             for clip in &mut clips {
                 clip.refresh_drum_link(&session)?;
             }
@@ -443,7 +443,7 @@ impl ProjectDoc {
         Ok(clips)
     }
 
-    /// Guarda referencias a archivos y edición de clips WAV, sin muestras decodificadas.
+    /// Stores file references and WAV clip edits, without decoded samples.
     pub fn reconcile_audio_clips(&self, clips: &[ProjectAudioClip]) -> Result<(), String> {
         let midi_ids: HashSet<_> = self
             .midi_clips()?
@@ -451,14 +451,14 @@ impl ProjectDoc {
             .map(|clip| clip.id.value())
             .collect();
         if clips.iter().any(|clip| midi_ids.contains(&clip.id.value())) {
-            return Err("ID compartido entre clips MIDI y audio".into());
+            return Err("Shared ID between MIDI and audio clips".into());
         }
         audio::write_clips(&self.doc, &self.tracks()?, clips)?;
         self.persist_next_clip_id()
     }
 
-    /// Reconcilia ambas colecciones tras un cambio de pistas o de kit.
-    /// Los clips obsoletos pueden referir a pistas ya eliminadas.
+    /// Reconciles both collections after a track or drum kit change.
+    /// Stale clips may refer to tracks that have already been deleted.
     pub fn reconcile_session_clips(
         &self,
         midi: &[crate::musical::clip::MidiClip],
@@ -466,7 +466,7 @@ impl ProjectDoc {
     ) -> Result<(), String> {
         let midi_ids: HashSet<_> = midi.iter().map(|clip| clip.id).collect();
         if audio.iter().any(|clip| midi_ids.contains(&clip.id)) {
-            return Err("ID compartido entre clips MIDI y audio".into());
+            return Err("Shared ID between MIDI and audio clips".into());
         }
         let tracks = self.tracks()?;
         midi::write_clips(&self.doc, &tracks, midi)?;
@@ -477,11 +477,11 @@ impl ProjectDoc {
     fn persist_next_clip_id(&self) -> Result<(), String> {
         let meta = self.doc.get_map("project");
         let next = crate::musical::clip::ClipId::next_id().max(
-            u64::try_from(read_i64(&meta, "next_clip_id")?).map_err(|_| "ID de clip inválido")?,
+            u64::try_from(read_i64(&meta, "next_clip_id")?).map_err(|_| "Invalid clip ID")?,
         );
         meta.insert(
             "next_clip_id",
-            i64::try_from(next).map_err(|_| "ID de clip agotado")?,
+            i64::try_from(next).map_err(|_| "Clip ID exhausted")?,
         )
         .map_err(|error| error.to_string())
     }
@@ -490,7 +490,7 @@ impl ProjectDoc {
         audio::read_clips(&self.doc, &self.tracks()?)
     }
 
-    /// Reconstruye una sesión musical sin recursos de audio externo ni estado visual.
+    /// Rebuilds a musical session without external audio resources or visual state.
     pub fn materialize_midi_session(
         &self,
     ) -> Result<(Vec<Track>, Vec<crate::musical::clip::MidiClip>), String> {
@@ -531,7 +531,7 @@ impl ProjectDoc {
             .map_err(|e| e.to_string())
     }
 
-    /// Actualizaciones Loro que otro documento puede importar. Aún no hay transporte de red.
+    /// Loro updates that another document can import. No network transport yet.
     pub fn all_updates(&self) -> Result<Vec<u8>, String> {
         self.validate()?;
         self.doc
@@ -539,7 +539,7 @@ impl ProjectDoc {
             .map_err(|e| e.to_string())
     }
 
-    /// Importa en una copia y publica el resultado solo si el esquema sigue siendo válido.
+    /// Imports into a copy and publishes the result only if the schema remains valid.
     pub fn merge(&mut self, bytes: &[u8]) -> Result<(), String> {
         let candidate = Self::import(&self.snapshot()?)?;
         let imported = candidate
@@ -547,7 +547,7 @@ impl ProjectDoc {
             .import(bytes)
             .map_err(|error| error.to_string())?;
         if imported.pending.is_some() {
-            return Err("Faltan operaciones anteriores del proyecto".into());
+            return Err("Missing earlier project operations".into());
         }
         candidate.validate()?;
         *self = candidate;
@@ -564,7 +564,7 @@ impl ProjectDoc {
 
     fn validate(&self) -> Result<(), String> {
         if read_i64(&self.doc.get_map("project"), "schema")? != SCHEMA {
-            return Err("Versión de proyecto no compatible".into());
+            return Err("Unsupported project version".into());
         }
         self.name()?;
         self.timing()?;
@@ -576,7 +576,7 @@ impl ProjectDoc {
         self.drum_session()?;
         crate::musical::clip::ClipId::reserve_next_id(
             u64::try_from(read_i64(&self.doc.get_map("project"), "next_clip_id")?)
-                .map_err(|_| "ID de clip inválido")?,
+                .map_err(|_| "Invalid clip ID")?,
         )?;
         for track in self.tracks()? {
             fx::read_chain(&self.doc, track.id)?;
@@ -592,12 +592,12 @@ impl ProjectDoc {
             .iter()
             .any(|clip| midi_ids.contains(&clip.id.value()))
         {
-            return Err("ID compartido entre clips MIDI y audio".into());
+            return Err("Shared ID between MIDI and audio clips".into());
         }
         Ok(())
     }
 
-    /// Escritura atómica: una exportación fallida nunca sustituye el archivo anterior.
+    /// Atomic write: a failed export never overwrites the previous file.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let bytes = self.snapshot()?;
         let mut temporary = None;
@@ -618,7 +618,7 @@ impl ProjectDoc {
                 Err(error) => return Err(error.to_string()),
             }
         }
-        let (temporary, mut file) = temporary.ok_or("No se pudo reservar archivo temporal")?;
+        let (temporary, mut file) = temporary.ok_or("Could not reserve temporary file")?;
         let result = file
             .write_all(&bytes)
             .and_then(|_| file.sync_all())
@@ -634,8 +634,8 @@ impl ProjectDoc {
         Self::import(&bytes)
     }
 
-    /// Consolida las ediciones pendientes como un commit Loro etiquetado y persistente.
-    /// Si no hubo cambios reales en el documento, Loro omite el commit sin ensuciar el historial.
+    /// Commits pending edits as a labeled, persistent Loro commit.
+    /// If there were no actual changes to the document, Loro skips the commit without cluttering history.
     pub fn commit_change(&self, message: &str, timestamp_secs: i64) {
         self.doc.commit_with(
             CommitOptions::new()
@@ -644,14 +644,14 @@ impl ProjectDoc {
         );
     }
 
-    /// Devuelve la frontera Loro actual codificada tras consolidar cambios pendientes.
+    /// Returns the encoded current Loro frontier after committing pending changes.
     pub fn latest_frontiers(&self) -> Vec<u8> {
         self.doc.commit();
         self.doc.oplog_frontiers().encode()
     }
 
-    /// Recorre el `OpLog` de Loro y devuelve el historial cronológico (del más antiguo al actual).
-    /// Conserva mensajes y timestamps persistidos dentro del archivo `.loro`.
+    /// Walks Loro's `OpLog` and returns chronological history (from oldest to latest).
+    /// Preserves messages and timestamps persisted inside the `.loro` file.
     pub fn history_commits(&self, limit: usize) -> Vec<ProjectCommit> {
         self.doc.commit();
         let tip = self.doc.oplog_frontiers();
@@ -681,8 +681,8 @@ impl ProjectDoc {
             }
         });
 
-        // Filtrar solo commits etiquetados cuando el proyecto ya usa commits con mensaje;
-        // si es un archivo `.loro` antiguo sin mensajes, exponer el último estado válido.
+        // Filter to labeled commits only when the project already uses commit messages;
+        // for older `.loro` files without messages, expose the latest valid state.
         let has_labeled = raw.iter().any(|(_, msg, _, _)| msg.is_some());
         let mut commits: Vec<ProjectCommit> = if has_labeled {
             raw.into_iter()
@@ -701,26 +701,26 @@ impl ProjectDoc {
                 .take(1)
                 .map(|(frontiers, _, timestamp, ops)| ProjectCommit {
                     frontiers,
-                    message: "Estado guardado".into(),
+                    message: "Saved state".into(),
                     timestamp,
                     ops,
                 })
                 .collect()
         };
-        // `travel_change_ancestors` recorre de más reciente a más antiguo; invertir a cronológico.
+        // `travel_change_ancestors` walks newest-to-oldest; reverse to chronological order.
         commits.reverse();
         commits
     }
 
-    /// Time-travel Loro: crea una vista aislada del documento en la frontera indicada
-    /// sin alterar ni truncar el historial completo.
+    /// Loro time-travel: creates an isolated view of the document at the given frontier
+    /// without altering or truncating the full history.
     pub fn checkout_commit(&self, frontiers: &[u8]) -> Result<Self, String> {
         let decoded =
-            Frontiers::decode(frontiers).map_err(|e| format!("Frontera Loro inválida: {e}"))?;
+            Frontiers::decode(frontiers).map_err(|e| format!("Invalid Loro frontier: {e}"))?;
         let forked = self
             .doc
             .fork_at(&decoded)
-            .map_err(|e| format!("Loro checkout fallido: {e}"))?;
+            .map_err(|e| format!("Loro checkout failed: {e}"))?;
         let project = Self { doc: forked };
         project.validate()?;
         Ok(project)
@@ -741,27 +741,27 @@ mod history_tests {
         doc.set_timing(Tempo::new(120.0).unwrap(), Meter::default())
             .unwrap();
         doc.reconcile_tracks(&[]).unwrap();
-        doc.commit_change("Inicio de sesión", 1_700_000_000);
+        doc.commit_change("Session start", 1_700_000_000);
 
         let t1 = Track::new("Piano", TrackKind::Synth);
         doc.reconcile_tracks(std::slice::from_ref(&t1)).unwrap();
-        doc.commit_change("Añadir pista «Piano»", 1_700_000_010);
+        doc.commit_change("Add track «Piano»", 1_700_000_010);
 
         doc.set_timing(Tempo::new(138.0).unwrap(), Meter::default())
             .unwrap();
         doc.commit_change("Tempo → 138.0 BPM", 1_700_000_020);
 
-        // Simular cierre y reapertura desde bytes `.loro`
+        // Simulate closing and reopening from `.loro` bytes
         let bytes = doc.snapshot().unwrap();
         let reopened = ProjectDoc::import(&bytes).unwrap();
         let commits = reopened.history_commits(64);
         assert_eq!(commits.len(), 3);
-        assert_eq!(commits[0].message, "Inicio de sesión");
-        assert_eq!(commits[1].message, "Añadir pista «Piano»");
+        assert_eq!(commits[0].message, "Session start");
+        assert_eq!(commits[1].message, "Add track «Piano»");
         assert_eq!(commits[2].message, "Tempo → 138.0 BPM");
         assert_eq!(commits[2].timestamp, 1_700_000_020);
 
-        // Time-travel a cada punto exacto del historial Loro
+        // Time-travel to each exact point in the Loro history
         let at0 = reopened.checkout_commit(&commits[0].frontiers).unwrap();
         assert!(at0.tracks().unwrap().is_empty());
         assert_eq!(at0.timing().unwrap().0.bpm(), 120.0);

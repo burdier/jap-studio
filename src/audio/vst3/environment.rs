@@ -1,4 +1,4 @@
-//! Preparación del lanzador antes de crear hilos (exclusivo Linux/Wine/X11).
+//! Launcher environment setup before spawning threads (Linux/Wine/X11 only).
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn configure() -> Result<(), String> {
     Ok(())
@@ -7,7 +7,7 @@ pub(crate) fn configure() -> Result<(), String> {
 #[cfg(target_os = "linux")]
 use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 
-/// Llamar únicamente desde el arranque, antes de GPUI/CPAL o cualquier worker.
+/// Call only during startup, before GPUI/CPAL or any worker threads are spawned.
 #[cfg(target_os = "linux")]
 pub(crate) fn configure() -> Result<(), String> {
     configure_webkit_x11();
@@ -21,7 +21,7 @@ pub(crate) fn configure() -> Result<(), String> {
     let cache = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
-        .ok_or("No se encontró la carpeta de caché para el lanzador Wine")?
+        .ok_or("Could not find cache directory for the Wine launcher")?
         .join("hay-daw/runtime");
     std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
     let path = cache.join("wine-host.sh");
@@ -39,7 +39,7 @@ pub(crate) fn configure() -> Result<(), String> {
         let _ = std::fs::remove_file(&temporary);
     }
     result.map_err(|e| e.to_string())?;
-    // Este punto precede a application(), que crea los hilos de GPUI.
+    // This point runs before application(), which spawns GPUI threads.
     unsafe {
         std::env::set_var("WINELOADER", path);
         std::env::set_var("YABRIDGE_NO_WATCHDOG", "1");
@@ -48,9 +48,9 @@ pub(crate) fn configure() -> Result<(), String> {
 }
 #[cfg(target_os = "linux")]
 fn configure_webkit_x11() {
-    // En sesiones Wayland o con GPU NVIDIA/híbrida, el renderer DMA-BUF de WebKitGTK
-    // falla al asignar buffers GBM en ventanas X11 embebidas (ej. plugins calfNXT),
-    // dejando el editor completamente negro aunque la interfaz haya cargado.
+    // Under Wayland or NVIDIA/hybrid GPUs, WebKitGTK's DMA-BUF renderer fails
+    // to allocate GBM buffers in embedded X11 windows (e.g., calfNXT plugins),
+    // leaving the editor completely black even though the UI loaded.
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some() {
         return;
     }
@@ -58,7 +58,7 @@ fn configure_webkit_x11() {
         || std::env::var_os("__NV_PRIME_RENDER_OFFLOAD").is_some()
         || std::path::Path::new("/proc/driver/nvidia/version").exists();
     if needs_fix {
-        // SAFETY: configure() corre en main antes de crear hilos (GPUI/CPAL/workers).
+        // SAFETY: configure() runs in main before creating any threads (GPUI/CPAL/workers).
         unsafe {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         }

@@ -1,4 +1,4 @@
-//! Intercambio de dos copias de una sesión fuera de la UI y del motor.
+//! Exchange between two copies of a session outside the UI and audio engine.
 pub(crate) mod live;
 mod probe;
 
@@ -38,7 +38,7 @@ impl Route {
             Some("auto") => Ok(Self::Auto),
             Some("direct") => Ok(Self::Direct),
             Some("relay") => Ok(Self::Relay),
-            _ => Err("Usa auto, direct o relay".into()),
+            _ => Err("Use auto, direct, or relay".into()),
         }
     }
 }
@@ -54,11 +54,11 @@ struct Invitation {
 impl Invitation {
     fn decode(text: &str) -> Result<Self> {
         if text.len() > MAX_INVITE {
-            return Err("Invitación demasiado larga".into());
+            return Err("Invitation too long".into());
         }
         let encoded = text
             .strip_prefix("hay1-")
-            .ok_or("Invitación de Jap Studio inválida")?;
+            .ok_or("Invalid Jap Studio invitation")?;
         Ok(serde_json::from_slice(&URL_SAFE_NO_PAD.decode(encoded)?)?)
     }
 
@@ -71,7 +71,7 @@ impl Invitation {
 }
 
 pub(super) fn run(args: Vec<OsString>) -> Result<()> {
-    let usage = "Uso: --collab share <copia.loro> [auto|direct|relay] [URL] | join <copia.loro> <invitación> | probe <carpeta> <direct|relay> [URL]";
+    let usage = "Usage: --collab share <copy.loro> [auto|direct|relay] [URL] | join <copy.loro> <invitation> | probe <folder> <direct|relay> [URL]";
     let [command, path, rest @ ..] = args.as_slice() else {
         return Err(usage.into());
     };
@@ -104,7 +104,7 @@ pub(super) fn run(args: Vec<OsString>) -> Result<()> {
             }
         })
         .await
-        .map_err(|_| "Se agotó el tiempo de conexión de Jap Studio")?
+        .map_err(|_| "Jap Studio connection timed out")?
     })
 }
 
@@ -115,14 +115,14 @@ fn route_args(args: &[OsString]) -> Result<(Route, Option<RelayUrl>)> {
         [route, url] => {
             let route = Route::parse(route)?;
             if route == Route::Direct {
-                return Err("Una conexión directa no usa URL de relay".into());
+                return Err("A direct connection does not use a relay URL".into());
             }
             Ok((
                 route,
-                Some(url.to_str().ok_or("URL de relay inválida")?.parse()?),
+                Some(url.to_str().ok_or("Invalid relay URL")?.parse()?),
             ))
         }
-        _ => Err("Indica el modo de conexión y, opcionalmente, una URL de relay".into()),
+        _ => Err("Specify the connection mode and, optionally, a relay URL".into()),
     }
 }
 
@@ -158,7 +158,7 @@ async fn share(mut session: Session, route: Route, relay: Option<RelayUrl>) -> R
     let endpoint = endpoint(route, relay, true).await?;
     let mut addr = endpoint.addr();
     if route == Route::Direct {
-        // La dirección local también sirve cuando no hay una interfaz externa activa.
+        // The local address also works when no external interface is active.
         for bound in endpoint
             .bound_sockets()
             .into_iter()
@@ -180,13 +180,13 @@ async fn share(mut session: Session, route: Route, relay: Option<RelayUrl>) -> R
     let connection = endpoint
         .accept()
         .await
-        .ok_or("Se cerró el endpoint")?
+        .ok_or("Endpoint closed")?
         .await?;
     let (mut send, mut recv) = connection.accept_bi().await?;
     let mut supplied = [0; 32];
     recv.read_exact(&mut supplied).await?;
     if supplied != token {
-        return Err("La invitación no autoriza esta conexión".into());
+        return Err("Invitation does not authorize this connection".into());
     }
     let original_updates = session.updates()?;
     session.merge(&receive_updates(&mut recv).await?)?;
@@ -198,7 +198,7 @@ async fn share(mut session: Session, route: Route, relay: Option<RelayUrl>) -> R
     send.write_all(&SAVED).await?;
     send.finish()?;
     if send.stopped().await?.is_some() {
-        return Err("El invitado interrumpió la confirmación del guardado".into());
+        return Err("Guest interrupted the save confirmation".into());
     }
     endpoint.close().await;
     Ok(())
@@ -206,7 +206,7 @@ async fn share(mut session: Session, route: Route, relay: Option<RelayUrl>) -> R
 
 async fn join(mut session: Session, invitation: Invitation) -> Result<()> {
     if session.origin != invitation.origin {
-        return Err("Abre una copia del mismo proyecto para unirte".into());
+        return Err("Open a copy of the same project to join".into());
     }
     let route = invitation.route;
     let endpoint = endpoint(route, invitation.addr.relay_urls().next().cloned(), false).await?;
@@ -238,7 +238,7 @@ async fn receive_updates(recv: &mut RecvStream) -> Result<Vec<u8>> {
     recv.read_exact(&mut size).await?;
     let size = u32::from_be_bytes(size) as usize;
     if size == 0 || size > MAX_UPDATES {
-        return Err("Tamaño de actualización fuera del límite de colaboración".into());
+        return Err("Update size exceeds the collaboration limit".into());
     }
     let mut updates = vec![0; size];
     recv.read_exact(&mut updates).await?;
@@ -249,7 +249,7 @@ async fn read_saved(recv: &mut RecvStream) -> Result<()> {
     let mut status = [0; 1];
     recv.read_exact(&mut status).await?;
     if status != SAVED {
-        return Err("El otro equipo no confirmó el guardado".into());
+        return Err("The other peer did not confirm saving".into());
     }
     Ok(())
 }
@@ -259,16 +259,16 @@ async fn show_path(connection: &Connection, expected: Route) -> Result<()> {
     let path = paths
         .wait_any(|path| path.is_selected())
         .await
-        .ok_or("Iroh no informó la ruta activa")?;
+        .ok_or("Iroh did not report the active route")?;
     let route = if path.is_ip() {
         Route::Direct
     } else if path.is_relay() {
         Route::Relay
     } else {
-        return Err("Iroh informó una ruta desconocida".into());
+        return Err("Iroh reported an unknown route".into());
     };
     if expected != Route::Auto && route != expected {
-        return Err(format!("Se esperaba {expected:?} y se obtuvo {route:?}").into());
+        return Err(format!("Expected {expected:?}, got {route:?}").into());
     }
     println!("HAY_SYNC {:?} {}", route, connection.remote_id());
     Ok(())
@@ -297,14 +297,14 @@ impl Session {
     fn updates(&self) -> Result<Vec<u8>> {
         let updates = self.document.all_updates()?;
         if updates.len() > MAX_UPDATES {
-            return Err("El historial del proyecto supera el límite de 16 MiB".into());
+            return Err("Project history exceeds the 16 MiB limit".into());
         }
         Ok(updates)
     }
 
     fn merge(&mut self, updates: &[u8]) -> Result<()> {
         if ProjectDoc::import(updates)?.collaboration_origin()? != self.origin {
-            return Err("La actualización pertenece a otro proyecto".into());
+            return Err("Update belongs to a different project".into());
         }
         self.document.merge(updates)?;
         Ok(())
@@ -313,7 +313,7 @@ impl Session {
     fn save(&self) -> Result<()> {
         if fs::read(&self.path)? != self.original {
             return Err(
-                "La copia local cambió en disco durante el intercambio. Repite la sincronización"
+                "Local copy changed on disk during the exchange. Repeat the sync"
                     .into(),
             );
         }

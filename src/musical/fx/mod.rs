@@ -1,4 +1,4 @@
-//! Topología editable por pista. Identidades estables; sin UI, DSP ni dispositivos abiertos.
+//! Editable per-track topology. Stable identities; no UI, DSP, or open devices.
 mod bands;
 pub mod cabinet;
 mod edit;
@@ -33,13 +33,13 @@ pub enum FxKind {
     SerialChain {
         children: Vec<FxNode>,
     },
-    /// Cada nodo es una rama: un efecto simple o una cadena, posiblemente anidada.
-    /// Las ramas reciben la misma entrada y sus salidas se suman sin normalizar.
+    /// Each node is a branch: a single effect or a chain, possibly nested.
+    /// Branches receive the same input and their outputs are summed without normalization.
     ParallelChain {
         branches: Vec<FxNode>,
     },
 }
-/// Nivel posterior a los FX de una rama, en décimas de dB; el mínimo equivale a silencio.
+/// Post-FX level of a branch, in tenths of a dB; minimum equals silence.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BranchMix {
     pub db10: i16,
@@ -56,7 +56,7 @@ impl BranchMix {
         10f32.powf(f32::from(self.db10) / 200.)
     }
 }
-/// Fuente externa de detección (sidechain) para compresores nativos y efectos VST3.
+/// External detection source (sidechain) for native compressors and VST3 effects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SidechainSource {
     Track(super::track::TrackId),
@@ -140,12 +140,12 @@ impl Default for FxChain {
     }
 }
 impl FxChain {
-    /// Reconstruye una cadena persistida y reserva sus IDs para futuras inserciones.
+    /// Restores a persisted chain and reserves its IDs for future insertions.
     pub fn restore(nodes: Vec<FxNode>) -> Result<Self, String> {
         let mut ids = std::collections::HashSet::new();
         edit::validate(&nodes, 0, &mut ids)?;
         if let Some(max) = ids.iter().map(|id| id.0).max() {
-            let next = max.checked_add(1).ok_or("Se agotaron los IDs de FX")?;
+            let next = max.checked_add(1).ok_or("FX IDs exhausted")?;
             NEXT_FX_ID.fetch_max(next, Ordering::Relaxed);
         }
         Ok(Self { nodes, revision: 0 })

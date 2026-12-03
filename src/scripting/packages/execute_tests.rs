@@ -7,11 +7,11 @@ use std::{path::Path, sync::Arc};
 
 #[test]
 fn changed_metadata_rejects_execution_before_calling_run() {
-    let source = "return {api_version=1,id='user.unstable',name='Nuevo',description='Cambio',parameters={},run=function() error('no debe ejecutarse') end}";
+    let source = "return {api_version=1,id='user.unstable',name='New',description='Changed',parameters={},run=function() error('must not execute') end}";
     let path = Path::new("unstable.lua");
     let mut metadata = descriptor::read(source, path, false).unwrap();
-    // Simula la diferencia que produce un descriptor no determinista al reevaluarlo.
-    metadata.name = "Nombre registrado".into();
+    // Simulates the mismatch produced by a non-deterministic descriptor upon re-evaluation.
+    metadata.name = "Registered name".into();
     let package = Arc::new(Package {
         path: path.into(),
         source: source.into(),

@@ -1,4 +1,4 @@
-//! Herramientas Lua fuera del hilo de audio: copia de notas -> patrón validado.
+//! Lua tools outside the audio thread: note copy -> validated pattern.
 pub mod actions;
 mod builtin;
 pub use builtin::{edit_builtin, inline_subdivision};
@@ -26,9 +26,9 @@ use actions::MidiOptions;
 use mlua::chunk::ChunkMode;
 pub use output::MidiEdit;
 
-/// API v1: `notes` contiene identidad, instrumento, tiempo, pitch, expresión y selección.
-/// `start`, `duration` y `length` se miden en ticks; `ppq` indica ticks por negra.
-/// Compatibilidad para consumidores que solo necesitan el patrón transformado.
+/// API v1: `notes` holds identity, instrument, timing, pitch, expression, and selection.
+/// `start`, `duration`, and `length` are measured in ticks; `ppq` is ticks per quarter note.
+/// Compatibility wrapper for consumers that only need the transformed pattern.
 pub fn transform_midi(
     source: &str,
     pattern: &Pattern,
@@ -37,8 +37,8 @@ pub fn transform_midi(
     edit_midi(source, pattern, selected, MidiOptions::default()).map(|edit| edit.pattern)
 }
 
-/// Además de editar notas, `note.cuts` solicita cortes absolutos en ticks.
-/// Rust asigna identidades y limita el resultado; Lua nunca recibe el clip mutable.
+/// In addition to editing notes, `note.cuts` requests absolute cuts in ticks.
+/// Rust assigns identities and bounds the result; Lua never receives the mutable clip.
 pub fn edit_midi(
     source: &str,
     pattern: &Pattern,
@@ -46,10 +46,10 @@ pub fn edit_midi(
     options: MidiOptions,
 ) -> Result<MidiEdit, String> {
     if pattern.notes().len() > output::MAX_NOTES || options.amount > 100 {
-        return Err("Demasiadas notas o intensidad fuera de 0–100".into());
+        return Err("Too many notes or intensity outside 0–100".into());
     }
     if source.len() > sandbox::MAX_SOURCE_BYTES {
-        return Err("El script Lua supera 256 KiB".into());
+        return Err("Lua script exceeds 256 KiB".into());
     }
     let lua = sandbox::new().map_err(|error| error.to_string())?;
     let globals = lua.globals();

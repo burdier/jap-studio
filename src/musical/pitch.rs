@@ -1,4 +1,4 @@
-//! Nombres de altura MIDI para presentación. Sin audio ni widgets.
+//! MIDI pitch names for display. No audio or widgets.
 const NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];

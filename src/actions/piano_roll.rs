@@ -1,4 +1,4 @@
-//! Parámetros musicales compartidos por comandos, catálogo y formulario del piano roll.
+//! Musical parameters shared by commands, the catalog, and the piano roll form.
 use super::{ActionParameter, ActionSpec, Argument, ParameterKind};
 
 const fn number(
@@ -47,24 +47,24 @@ const fn text(
 pub static SPECS: &[ActionSpec] = &[
     ActionSpec {
         command: "midi.lane.select",
-        description: "Seleccionar un carril por su nombre estable; no modifica el contenido musical.",
+        description: "Select a lane by its stable name; does not modify musical content.",
         parameters: &[text(
             "lane",
-            "Carril",
+            "Lane",
             "velocity, release_velocity, pan, probability, pitch, pressure, cc1, cc2, cc4, cc7, cc10, cc11, cc64, cc71, cc74",
             "velocity",
         )],
     },
     ActionSpec {
         command: "midi.cc",
-        description: "Inserta o actualiza un controlador MIDI en una posición musical del patrón (origen 0).",
+        description: "Insert or update a MIDI controller at a musical position in the pattern (0-based).",
         parameters: &[
-            number("controller", "Controlador CC", "CC", 0.0, 127.0, "1", true),
-            number("value", "Valor", "MIDI", 0.0, 127.0, "0", true),
+            number("controller", "CC controller", "CC", 0.0, 127.0, "1", true),
+            number("value", "Value", "MIDI", 0.0, 127.0, "0", true),
             number(
                 "beat",
-                "Posición",
-                "negras desde inicio del patrón",
+                "Position",
+                "beats from pattern start",
                 0.0,
                 131072.0,
                 "0",
@@ -74,12 +74,12 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.pitch",
-        description: "Pitch bend del canal; 0 centra el tono. El rango audible depende del instrumento.",
+        description: "Channel pitch bend; 0 centers the pitch. Audible range depends on the instrument.",
         parameters: &[
             number(
                 "value",
                 "Pitch bend",
-                "MIDI firmado",
+                "signed MIDI",
                 -8192.0,
                 8191.0,
                 "0",
@@ -87,8 +87,8 @@ pub static SPECS: &[ActionSpec] = &[
             ),
             number(
                 "beat",
-                "Posición",
-                "negras desde inicio del patrón",
+                "Position",
+                "beats from pattern start",
                 0.0,
                 131072.0,
                 "0",
@@ -98,13 +98,13 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.pressure",
-        description: "Presión de canal; el instrumento decide cómo responde al aftertouch.",
+        description: "Channel pressure; the instrument decides how to respond to aftertouch.",
         parameters: &[
-            number("value", "Presión", "MIDI", 0.0, 127.0, "0", true),
+            number("value", "Pressure", "MIDI", 0.0, 127.0, "0", true),
             number(
                 "beat",
-                "Posición",
-                "negras desde inicio del patrón",
+                "Position",
+                "beats from pattern start",
                 0.0,
                 131072.0,
                 "0",
@@ -114,11 +114,11 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.clip.channel",
-        description: "Canal de salida MIDI del clip (1–16). El sampler sfizz recibe todos los canales en su misma instancia.",
+        description: "MIDI output channel for the clip (1–16). The sfizz sampler receives all channels on its single instance.",
         parameters: &[number(
             "channel",
-            "Canal MIDI",
-            "canal",
+            "MIDI channel",
+            "channel",
             1.0,
             16.0,
             "1",
@@ -127,28 +127,28 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.clip.rename",
-        description: "Nombre del clip MIDI activo.",
+        description: "Name of the active MIDI clip.",
         parameters: &[text(
             "name",
-            "Nombre",
-            "Nombre mostrado en Arrangement y piano roll",
-            "Clip MIDI",
+            "Name",
+            "Name shown in the Arrangement and piano roll",
+            "MIDI Clip",
         )],
     },
     ActionSpec {
         command: "midi.clip.length",
-        description: "Longitud del patrón en compases del proyecto. No elimina notas: rechaza un final anterior a las notas existentes.",
+        description: "Pattern length in project bars. Does not delete notes: rejects an end earlier than existing notes.",
         parameters: &[number(
-            "bars", "Longitud", "compases", 0.0625, 4096.0, "4", false,
+            "bars", "Length", "bars", 0.0625, 4096.0, "4", false,
         )],
     },
     ActionSpec {
         command: "midi.draw.length",
-        description: "Duración de las nuevas notas; independiente de la rejilla.",
+        description: "Duration of new notes; independent of the grid.",
         parameters: &[number(
             "division",
-            "Figura 1/",
-            "denominador musical: 1, 2, 4, 8, 16, 32, 64, 128",
+            "Note value 1/",
+            "musical denominator: 1, 2, 4, 8, 16, 32, 64, 128",
             1.0,
             128.0,
             "8",
@@ -157,11 +157,11 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.grid",
-        description: "Resolución del snap y del cursor; no modifica las notas existentes.",
+        description: "Snap and cursor resolution; does not modify existing notes.",
         parameters: &[number(
             "division",
-            "Rejilla 1/",
-            "denominador musical: 1, 2, 4, 8, 16, 32, 64, 128",
+            "Grid 1/",
+            "musical denominator: 1, 2, 4, 8, 16, 32, 64, 128",
             1.0,
             128.0,
             "16",
@@ -170,30 +170,30 @@ pub static SPECS: &[ActionSpec] = &[
     },
     ActionSpec {
         command: "midi.scale.root",
-        description: "Tónica para el resaltado y el ajuste de notas a escala.",
+        description: "Root note for scale highlighting and note snapping.",
         parameters: &[text(
             "root",
-            "Tónica",
-            "C, C#, D, D#, E, F, F#, G, G#, A, A#, B (también bemoles)",
+            "Root",
+            "C, C#, D, D#, E, F, F#, G, G#, A, A#, B (flats also accepted)",
             "C",
         )],
     },
     ActionSpec {
         command: "midi.scale.mode",
-        description: "Escala para el resaltado y el ajuste de notas.",
+        description: "Scale for highlighting and note snapping.",
         parameters: &[text(
             "mode",
-            "Escala",
-            "major o minor (mayor o menor natural)",
+            "Scale",
+            "major or minor (major or natural minor)",
             "minor",
         )],
     },
     ActionSpec {
         command: "midi.humanize.amount",
-        description: "Cantidad usada por el botón H. Cambiarla no transforma notas hasta ejecutar Humanize.",
+        description: "Amount used by the H button. Changing it does not transform notes until Humanize is run.",
         parameters: &[number(
             "amount",
-            "Humanización",
+            "Humanization",
             "%",
             0.0,
             100.0,

@@ -1,4 +1,4 @@
-//! Transforma únicamente snapshots del worker; jamás el clip editable ni RT.
+//! Transforms only worker snapshots; never the editable clip or RT state.
 use crate::audio::TrackInput;
 use elevate::scripting::live_preplay::transform_pattern;
 

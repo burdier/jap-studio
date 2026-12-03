@@ -1,4 +1,4 @@
-//! Audición de archivos de biblioteca por frames, sin reloj ni pistas del proyecto.
+//! Frame-accurate audition of library audio files, independent of project clock and tracks.
 use super::{
     AudioFile,
     device::AudioConfig,
@@ -27,7 +27,7 @@ pub(crate) struct PreparedSamplePreview {
 }
 
 pub(crate) struct SamplePreview {
-    // Cerrar el stream antes de liberar la última referencia al PCM.
+    // Close the stream before dropping the last reference to the PCM buffer.
     _stream: cpal::Stream,
     _frames: Arc<Vec<StereoFrame>>,
     state: Arc<PreviewState>,
@@ -83,7 +83,7 @@ impl PreparedSamplePreview {
         clip.drum_target = None;
         clip.props.muted = false;
         if clip.playback_pattern().notes().is_empty() {
-            return Err("El tramo del clip MIDI está vacío".into());
+            return Err("MIDI clip segment is empty".into());
         }
         let plan =
             PreparedMidiArrangement::compile_track(&[clip.clone()], &track, clip.track, rate, bpm)?;
@@ -101,7 +101,7 @@ impl PreparedSamplePreview {
         for (i, block) in frames.chunks_mut(256).enumerate() {
             voice.render_timed(&plan, i as u64 * 256, block, None);
         }
-        // Evita un corte brusco si una frase larga alcanza el límite de preescucha.
+        // Avoid an abrupt cut if a long phrase hits the preview duration limit.
         for (i, frame) in frames
             .iter_mut()
             .rev()
@@ -126,7 +126,7 @@ impl PreparedSamplePreview {
         looping: bool,
     ) -> Result<Self, String> {
         if frames.is_empty() {
-            return Err("Selección vacía".into());
+            return Err("Empty selection".into());
         }
         let device = audio.device(false)?;
         let setup = choose_output_config(&device, audio)?;
@@ -167,7 +167,7 @@ impl PreparedSamplePreview {
             SampleFormat::U16 => {
                 build_stream::<u16>(&self.device, &self.setup, frames.clone(), state.clone())
             }
-            _ => return Err("Formato de salida no compatible".into()),
+            _ => return Err("Unsupported output format".into()),
         }?;
         stream.play().map_err(|error| error.to_string())?;
         Ok(SamplePreview {
@@ -200,7 +200,7 @@ impl SamplePreview {
 
     pub fn finished(&self) -> Result<bool, String> {
         if self.state.failed.load(Relaxed) {
-            return Err("Falló la salida de preescucha".into());
+            return Err("Preview output failed".into());
         }
         Ok(self.state.playback.load(Relaxed) == FINISHED)
     }
@@ -266,14 +266,14 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
                 }
                 state.position.store(at, Relaxed);
                 if playback_end.is_some_and(|end| timing.callback >= end) {
-                    // El final de este bloque no invalida un reinicio pedido mientras se renderiza.
+                    // The end of this block does not invalidate a rewind requested while rendering.
                     let _ = state
                         .playback
                         .compare_exchange(PLAYING, FINISHED, Relaxed, Relaxed);
                 }
             },
             move |error| {
-                eprintln!("Error de salida de preescucha: {error}");
+                eprintln!("Preview output error: {error}");
                 failed.failed.store(true, Relaxed);
             },
             None,

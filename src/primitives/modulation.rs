@@ -1,5 +1,5 @@
-//! Hay Mod: Chorus, Flanger y Phaser estéreo 3-en-1 con Tempo Sync, fase L/R en cuadratura,
-//! feedback bipolar y damping analógico. Cero asignaciones RT, sin subnormales, invariante a bloques.
+//! Hay Mod: 3-in-1 stereo Chorus, Flanger, and Phaser with Tempo Sync, quadrature L/R phase,
+//! bipolar feedback, and analog damping. Zero RT allocations, denormal-free, block-size invariant.
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -19,11 +19,11 @@ pub const MODE_CHORUS: u8 = 0;
 pub const MODE_FLANGER: u8 = 1;
 pub const MODE_PHASER: u8 = 2;
 
-/// Divisiones musicales para modo Tempo Sync (`4c` .. `1/16`).
+/// Musical divisions for Tempo Sync mode (`4 bars` .. `1/32`).
 pub const MOD_DIVISIONS: [(&str, f64); 8] = [
-    ("4c", 16.0),
-    ("2c", 8.0),
-    ("1c", 4.0),
+    ("4 bars", 16.0),
+    ("2 bars", 8.0),
+    ("1 bar", 4.0),
     ("1/2", 2.0),
     ("1/4", 1.0),
     ("1/8", 0.5),
@@ -40,10 +40,10 @@ pub fn division_beats(index: u8) -> f64 {
 pub fn division_label(index: u8) -> &'static str {
     MOD_DIVISIONS
         .get(usize::from(index))
-        .map_or("1c", |&(l, _)| l)
+        .map_or("1 bar", |&(l, _)| l)
 }
 
-/// 50 ms a 192 kHz = 9600 muestras (suficiente para Chorus + Flanger a cualquier SR).
+/// 50 ms at 192 kHz = 9600 samples (sufficient for Chorus + Flanger at any SR).
 const MAX_MOD_DELAY: usize = 12_288;
 const PHASER_STAGES: usize = 6;
 
@@ -51,8 +51,8 @@ const PARAMETERS: [ParameterSpec; 9] = [
     ParameterSpec {
         id: MODE,
         key: "mode",
-        name: "Modo",
-        unit: "tipo",
+        name: "Mode",
+        unit: "type",
         min: 0.0,
         max: 2.0,
         default: 0.0,
@@ -61,7 +61,7 @@ const PARAMETERS: [ParameterSpec; 9] = [
         id: SYNC,
         key: "sync",
         name: "Tempo",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 1.0,
         default: 0.0,
@@ -79,7 +79,7 @@ const PARAMETERS: [ParameterSpec; 9] = [
         id: RATE_DIV,
         key: "rate_div",
         name: "Sync",
-        unit: "tipo",
+        unit: "type",
         min: 0.0,
         max: 7.0,
         default: 2.0,
@@ -114,7 +114,7 @@ const PARAMETERS: [ParameterSpec; 9] = [
     ParameterSpec {
         id: WARMTH,
         key: "warmth",
-        name: "Calidez",
+        name: "Warmth",
         unit: "%",
         min: 0.0,
         max: 100.0,
@@ -178,7 +178,7 @@ pub struct ModulationFx {
     warmth_pct: f32,
     mix_pct: f32,
 
-    // Estado DSP preasignado
+    // Preallocated DSP state
     buf_l: Box<[f32]>,
     buf_r: Box<[f32]>,
     write_pos: usize,
@@ -312,7 +312,7 @@ impl Primitive for ModulationFx {
         let target_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let smooth = (-1.0 / (0.005 * sr)).exp();
 
-        // Warmth LP cutoff (18 kHz a 0% -> 2.8 kHz a 100%).
+        // Warmth LP cutoff (18 kHz at 0% -> 2.8 kHz at 100%).
         let lp_hz =
             18_000.0 * (2_800.0_f32 / 18_000.0).powf((self.warmth_pct / 100.0).clamp(0.0, 1.0));
         let lp_a = (-std::f32::consts::TAU * (lp_hz / sr).clamp(1e-4, 0.45)).exp();
@@ -341,7 +341,7 @@ impl Primitive for ModulationFx {
 
             let (raw_wl, raw_wr) = match self.mode {
                 MODE_PHASER => {
-                    // Barrido exponencial de 140 Hz a 5.5 kHz en 6 etapas all-pass 1er orden.
+                    // Exponential sweep from 140 Hz to 5.5 kHz across 6 1st-order all-pass stages.
                     let min_f = 140.0_f32;
                     let max_f = (5_500.0_f32).min(sr * 0.4);
                     let f_l = min_f * (max_f / min_f).powf(lfo_l * self.smooth_depth);
@@ -376,7 +376,7 @@ impl Primitive for ModulationFx {
                     (tap_l, tap_r)
                 }
                 _ => {
-                    // MODE_CHORUS: retardo musical 7..22 ms con feedback suave.
+                    // MODE_CHORUS: musical 7..22 ms delay with gentle feedback.
                     let base_ms = 7.0_f32;
                     let span_ms = 14.0 * self.smooth_depth;
                     let dl = ((base_ms + lfo_l * span_ms) * 0.001 * sr).clamp(1.0, max_d);
@@ -460,7 +460,7 @@ mod tests {
             let side_energy: f32 = buf[1024..].iter().map(|f| (f[0] - f[1]).powi(2)).sum();
             assert!(
                 side_energy > 0.01,
-                "Modo {mode} debió crear apertura estéreo (L != R)"
+                "Mode {mode} should create stereo width (L != R)"
             );
         }
     }

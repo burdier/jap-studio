@@ -1,4 +1,4 @@
-//! Propiedades por nota: datos musicales y decisiones reproducibles, sin DSP ni UI.
+//! Per-note properties: musical data and reproducible decisions, without DSP or UI.
 use super::model::{EditError, NoteEvent, NoteId, Pattern};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -6,9 +6,9 @@ pub struct NoteExpression {
     pub release_velocity: u8,
     pub probability: u8,
     pub pan: i8,
-    /// Eje Y MPE (CC 74 / Slide / Timbre por nota, 0..=127, neutro = 64).
+    /// MPE Y-axis (CC 74 / Slide / per-note Timbre, 0..=127, neutral = 64).
     pub slide: u8,
-    /// Eje Z MPE (Presión / Aftertouch por nota, 0..=127, neutro = 0).
+    /// MPE Z-axis (per-note Pressure / Aftertouch, 0..=127, neutral = 0).
     pub pressure: u8,
 }
 impl Default for NoteExpression {
@@ -30,7 +30,7 @@ impl NoteExpression {
             && self.slide <= 127
             && self.pressure <= 127
     }
-    /// La misma decisión para On y Off. Cada vuelta cambia el sorteo sin guardar voces.
+    /// Same decision for On and Off. Each cycle changes the roll without storing voices.
     pub fn plays(self, note: NoteId, cycle: u64) -> bool {
         if self.probability == 100 {
             return true;

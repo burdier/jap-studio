@@ -1,4 +1,4 @@
-//! Estado inmutable del bloque de percusión y picos observables desde el mixer.
+//! Immutable drum block state and peak meters observable from the mixer.
 use elevate::{
     StereoFrame,
     devices::sampler::SamplerParams,
@@ -116,7 +116,7 @@ fn pan(mix: DrumMix) -> f32 {
     (mix.fader.pan as f32 - 50.0) / 50.0
 }
 
-/// El sampler nativo actualiza parámetros, filtro y modo en vivo; solo recarga al cambiar capas.
+/// The native sampler updates parameters, filter, and mode live; it only reloads when layers change.
 pub(super) fn same_voice_config(a: &DrumKit, b: &DrumKit) -> bool {
     a.id == b.id
         && a.pieces.len() == b.pieces.len()

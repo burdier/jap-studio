@@ -1,4 +1,4 @@
-//! Contrato de exportación headless. El render y los codecs viven en audio/export.
+//! Headless export contract. Rendering and codecs live in audio/export.
 pub mod action;
 mod command;
 mod preset;
@@ -49,7 +49,7 @@ pub struct ExportOptions {
     pub name: String,
     pub formats: Vec<Format>,
     pub target: Target,
-    /// Índices de pista base cero. Vacío significa todas.
+    /// Zero-based track indices. Empty means all tracks.
     pub tracks: Vec<usize>,
     pub directory: PathBuf,
     pub sample_rate: u32,
@@ -59,11 +59,11 @@ pub struct ExportOptions {
     pub start_beat: f64,
     pub length_beats: Option<f64>,
     pub tail_seconds: f64,
-    /// None: Utility solo en master. Some: decisión explícita del usuario.
+    /// None: Utility on master only. Some: explicit user choice.
     pub master_fx: Option<bool>,
-    /// Sonoridad integrada objetivo en LUFS (EBU R128). `None` desactiva la normalización.
+    /// Target integrated loudness in LUFS (EBU R128). `None` disables normalization.
     pub normalize_lufs: Option<f64>,
-    /// Techo del limitador True Peak en dBTP. `None` desactiva el limitador.
+    /// True Peak limiter ceiling in dBTP. `None` disables the limiter.
     pub true_peak_limit_db: Option<f64>,
 }
 
@@ -103,13 +103,13 @@ impl ExportOptions {
             || matches!(self.name.as_str(), "." | "..")
             || self.name.contains(['/', '\\', '\0'])
         {
-            return Err("Nombre inválido; usa -out para elegir la carpeta".into());
+            return Err("Invalid name; use -out to choose the folder".into());
         }
         if self.formats.is_empty() {
-            return Err("Elige al menos un formato".into());
+            return Err("Choose at least one format".into());
         }
         if !(8_000..=384_000).contains(&self.sample_rate) {
-            return Err("Frecuencia admitida: 8000–384000 Hz".into());
+            return Err("Supported sample rate: 8000–384000 Hz".into());
         }
         if !self.start_beat.is_finite()
             || self.start_beat < 0.0
@@ -119,12 +119,12 @@ impl ExportOptions {
                 .length_beats
                 .is_some_and(|n| !n.is_finite() || n <= 0.0)
         {
-            return Err("Rango inválido: inicio/cola ≥ 0 y longitud > 0, valores finitos".into());
+            return Err("Invalid range: start/tail ≥ 0 and length > 0, finite values".into());
         }
         if self.formats.contains(&Format::Flac)
             && !matches!(self.bits, BitDepth::Int16 | BitDepth::Int24)
         {
-            return Err("FLAC en este backend admite -bits 16 o 24".into());
+            return Err("FLAC in this backend supports -bits 16 or 24".into());
         }
         if self.formats.contains(&Format::Mp3) {
             if ![
@@ -132,10 +132,10 @@ impl ExportOptions {
             ]
             .contains(&self.sample_rate)
             {
-                return Err("MP3 requiere 8/11.025/12/16/22.05/24/32/44.1/48 kHz; exporta PCM a mayor frecuencia por separado".into());
+                return Err("MP3 requires 8/11.025/12/16/22.05/24/32/44.1/48 kHz; export higher-rate PCM separately".into());
             }
             match self.mp3 {
-                Mp3Mode::Vbr(q) if q > 9 => return Err("VBR: calidad 0 (mejor) a 9".into()),
+                Mp3Mode::Vbr(q) if q > 9 => return Err("VBR: quality 0 (best) to 9".into()),
                 Mp3Mode::Cbr(kbps) => {
                     let rates: &[u16] = if self.sample_rate >= 32_000 {
                         &[
@@ -148,7 +148,7 @@ impl ExportOptions {
                     };
                     if !rates.contains(&kbps) {
                         return Err(format!(
-                            "Bitrate incompatible con {} Hz; válidos: {rates:?}",
+                            "Bitrate incompatible with {} Hz; valid: {rates:?}",
                             self.sample_rate
                         ));
                     }
@@ -160,13 +160,13 @@ impl ExportOptions {
             .normalize_lufs
             .is_some_and(|lufs| !lufs.is_finite() || !(-40.0..=-1.0).contains(&lufs))
         {
-            return Err("Objetivo LUFS admitido: -40 a -1 LUFS".into());
+            return Err("Supported LUFS target: -40 to -1 LUFS".into());
         }
         if self
             .true_peak_limit_db
             .is_some_and(|tp| !tp.is_finite() || !(-12.0..=0.0).contains(&tp))
         {
-            return Err("Techo True Peak admitido: -12 a 0 dBTP".into());
+            return Err("Supported True Peak ceiling: -12 to 0 dBTP".into());
         }
         Ok(())
     }

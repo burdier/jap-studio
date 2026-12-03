@@ -1,4 +1,4 @@
-//! Copia acotada, sin espera, desde cualquier punto del plan FX. Nunca modifica audio.
+//! Bounded, wait-free copy from any point in the FX plan. Never modifies audio.
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
     cell::UnsafeCell,
@@ -38,8 +38,8 @@ pub(crate) struct Tap {
     active: AtomicBool,
     pub dropped: AtomicU64,
 }
-// El productor solo se toca dentro del CAS; el consumidor pertenece al hilo visual.
-// Ante dos fuentes simultáneas se omite la captura, nunca se espera ni altera la señal.
+// The producer is only touched inside the CAS; the consumer belongs to the UI thread.
+// If two sources contend simultaneously, capture is skipped—never waits or alters the signal.
 unsafe impl Send for Tap {}
 unsafe impl Sync for Tap {}
 impl Tap {

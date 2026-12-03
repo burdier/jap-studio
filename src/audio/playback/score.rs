@@ -1,4 +1,4 @@
-//! Contenido musical inmutable. Las voces, los FX y el reloj permanecen en el stream.
+//! Immutable musical content. Voices, FX, and the clock remain on the stream.
 use super::{ClipSource, TrackInput, mix::MidiTrackInput};
 use crate::audio::export::resample;
 use elevate::{
@@ -61,7 +61,7 @@ impl Score {
         if inputs.len() > super::MAX_TRACKS
             || inputs.iter().map(|t| t.clips.len()).sum::<usize>() > 4096
         {
-            return Err("La mezcla admite hasta 256 pistas y 4096 clips".into());
+            return Err("Mix supports up to 256 tracks and 4096 clips".into());
         }
         let mut result = Self {
             lanes: HashMap::new(),
@@ -118,7 +118,7 @@ impl Score {
                 lane_end = lane_end.max(plan.end_frame().saturating_add(tail));
             }
             if lane_end > 0 {
-                // También hay que vaciar las últimas muestras que aún atraviesan el rack.
+                // Also drain the final samples still passing through the rack.
                 let drain = longest
                     .saturating_add(input.rack.as_ref().map_or(0, |rack| rack.tail_frames()))
                     .saturating_add(
@@ -165,7 +165,7 @@ impl AudioEdits {
         }
         if let Ok(next) = self.next.pop() {
             let old = mix.replace_score(next, at);
-            // Único productor. El consumidor solo puede liberar más espacio.
+            // Single producer. The consumer can only free up more space.
             let _ = self.retired.push(old);
         }
     }
@@ -201,7 +201,7 @@ impl Edits {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => return Ok(()),
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    Err("Se interrumpió la preparación del arreglo".into())
+                    Err("Arrangement preparation was interrupted".into())
                 }
             };
             self.task = None;
@@ -209,7 +209,7 @@ impl Edits {
                 let score = result?;
                 self.send
                     .push(score.clone())
-                    .map_err(|_| "Cola de arreglos llena")?;
+                    .map_err(|_| "Arrangement queue is full")?;
                 self.current = score;
             }
         }

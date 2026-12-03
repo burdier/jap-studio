@@ -1,4 +1,4 @@
-//! Referencias editables a clips de audio; las muestras y el decodificador quedan fuera de Loro.
+//! Editable references to audio clips; samples and the decoder stay outside Loro.
 use super::{
     ProjectDoc, ProjectTrack, midi,
     track::{read_bool, read_i64, read_string},
@@ -20,7 +20,7 @@ const CLIP_ORDER: &str = "audio_order";
 pub struct ProjectAudioClip {
     pub id: ClipId,
     pub track: TrackId,
-    /// Ruta del archivo original, guardada como UTF-8; puede ser absoluta o relativa.
+    /// Path to the original file, stored as UTF-8; may be absolute or relative.
     pub source: String,
     pub edit: SampleEdit,
     pub name: String,
@@ -31,10 +31,10 @@ pub struct ProjectAudioClip {
 }
 
 impl ProjectDoc {
-    /// Mueve una instancia sin reescribir sus demás campos CRDT.
+    /// Moves an instance without rewriting its other CRDT fields.
     pub fn set_audio_clip_start(&self, id: ClipId, beat: f64) -> Result<(), String> {
         if !beat.is_finite() || beat < 0.0 {
-            return Err("Posición de audio inválida".into());
+            return Err("Invalid audio position".into());
         }
         self.require_audio_clip(id)?;
         self.doc
@@ -44,10 +44,10 @@ impl ProjectDoc {
         Ok(())
     }
 
-    /// Ajusta la ganancia sin reescribir posición, recorte o ruta.
+    /// Adjusts gain without rewriting position, trim, or path.
     pub fn set_audio_clip_gain(&self, id: ClipId, gain_db: f32) -> Result<(), String> {
         if !gain_db.is_finite() {
-            return Err("Ganancia de audio inválida".into());
+            return Err("Invalid audio gain".into());
         }
         self.require_audio_clip(id)?;
         self.doc
@@ -61,7 +61,7 @@ impl ProjectDoc {
         if self.audio_clips()?.iter().any(|clip| clip.id == id) {
             Ok(())
         } else {
-            Err("Clip de audio inexistente".into())
+            Err("Audio clip does not exist".into())
         }
     }
 }
@@ -74,7 +74,7 @@ pub(super) fn write_clips(
     let mut ids = HashSet::new();
     for clip in clips {
         if !ids.insert(clip.id.value()) {
-            return Err("ID de clip de audio duplicado".into());
+            return Err("Duplicate audio clip ID".into());
         }
         validate_clip(clip, tracks)?;
     }
@@ -114,9 +114,9 @@ pub(super) fn read_clips(
     let mut clips = Vec::with_capacity(order.len());
     let mut ids = HashSet::new();
     for index in 0..order.len() {
-        let id = midi::order_id(&order, index).ok_or("ID de clip de audio inválido")?;
+        let id = midi::order_id(&order, index).ok_or("Invalid audio clip ID")?;
         if !ids.insert(id) {
-            return Err("ID de clip de audio duplicado".into());
+            return Err("Duplicate audio clip ID".into());
         }
         let map = doc.get_map(format!("audio:{id}"));
         let trim_len = midi::read_f64(&map, "trim_len")?;
@@ -124,7 +124,7 @@ pub(super) fn read_clips(
         let clip = ProjectAudioClip {
             id: ClipId::restore(id)?,
             track: TrackId(
-                u32::try_from(read_i64(&map, "track")?).map_err(|_| "TrackId de audio inválido")?,
+                u32::try_from(read_i64(&map, "track")?).map_err(|_| "Invalid audio TrackId")?,
             ),
             source: read_string(&map, "source")?,
             name: read_string(&map, "name")?,
@@ -151,10 +151,10 @@ fn read_props(map: &LoroMap, color: i64) -> Result<ClipProps, String> {
         looped: read_bool(map, "looped")?,
         gain_db: midi::read_f64(map, "gain_db")? as f32,
         pitch_semitones: i8::try_from(read_i64(map, "pitch")?)
-            .map_err(|_| "Afinación de audio inválida")?,
+            .map_err(|_| "Invalid audio pitch")?,
         color_index: match color {
             -1 => None,
-            value => Some(u8::try_from(value).map_err(|_| "Color de audio inválido")?),
+            value => Some(u8::try_from(value).map_err(|_| "Invalid audio color")?),
         },
     })
 }
@@ -177,7 +177,7 @@ fn validate_clip(clip: &ProjectAudioClip, tracks: &[ProjectTrack]) -> Result<(),
             track.id == clip.track && (track.kind != TrackKind::Group || track.hilo.is_some())
         })
     {
-        return Err("Propiedades de clip de audio inválidas".into());
+        return Err("Invalid audio clip properties".into());
     }
     Ok(())
 }
@@ -281,13 +281,13 @@ fn read_edit(map: &LoroMap) -> Result<SampleEdit, String> {
     };
     let d = Bell::default();
     if !(0..=SampleEdit::LIMIT as i64).contains(&count) {
-        return Err("Demasiadas ediciones de muestra".into());
+        return Err("Too many sample edits".into());
     }
     let mut ranges = Vec::with_capacity(count as usize);
     for i in 0..count {
         let frame = |part: &str| {
             usize::try_from(read_i64(map, &format!("range_{i}_{part}"))?)
-                .map_err(|_| "Frame de audio inválido".to_string())
+                .map_err(|_| "Invalid audio frame".to_string())
         };
         ranges.push(RangeEdit {
             first: frame("start")?,
@@ -300,21 +300,21 @@ fn read_edit(map: &LoroMap) -> Result<SampleEdit, String> {
                 4 => Process::Silence,
                 5 => Process::ChordStart,
                 6 => Process::ChordNext,
-                _ => return Err("Operación de audio desconocida".into()),
+                _ => return Err("Unknown audio operation".into()),
             },
         });
     }
     let fine_cents = if map.get("fine_cents").is_some() {
-        i8::try_from(read_i64(map, "fine_cents")?).map_err(|_| "Afinación fina inválida")?
+        i8::try_from(read_i64(map, "fine_cents")?).map_err(|_| "Invalid fine tuning")?
     } else {
         0
     };
     let crossfade = if map.get("crossfade").is_some() {
         let value = read_string(map, "crossfade")?;
-        let (id, center) = value.split_once(':').ok_or("Cruce de audio inválido")?;
+        let (id, center) = value.split_once(':').ok_or("Invalid audio crossfade")?;
         Some(Crossfade {
-            from: ClipId::restore(id.parse().map_err(|_| "ID de cruce inválido")?)?,
-            center: center.parse().map_err(|_| "Centro de cruce inválido")?,
+            from: ClipId::restore(id.parse().map_err(|_| "Invalid crossfade ID")?)?,
+            center: center.parse().map_err(|_| "Invalid crossfade center")?,
         })
     } else {
         None
@@ -333,17 +333,17 @@ fn read_edit(map: &LoroMap) -> Result<SampleEdit, String> {
         let (Some(start), Some(end), Some(bend), None) =
             (parts.next(), parts.next(), parts.next(), parts.next())
         else {
-            return Err("Fundido inválido".into());
+            return Err("Invalid fade".into());
         };
         Ok(ClipFade {
-            start_us: start.parse().map_err(|_| "Inicio de fundido inválido")?,
-            end_us: end.parse().map_err(|_| "Fin de fundido inválido")?,
-            bend: bend.parse().map_err(|_| "Curva de fundido inválida")?,
+            start_us: start.parse().map_err(|_| "Invalid fade start")?,
+            end_us: end.parse().map_err(|_| "Invalid fade end")?,
+            bend: bend.parse().map_err(|_| "Invalid fade curve")?,
         })
     };
     let default_warp = WarpSettings::default();
     let warp_mode = if map.get("warp_mode").is_some() {
-        WarpMode::from_code(read_i64(map, "warp_mode")?).ok_or("Modo Warp inválido")?
+        WarpMode::from_code(read_i64(map, "warp_mode")?).ok_or("Invalid Warp mode")?
     } else {
         default_warp.mode
     };

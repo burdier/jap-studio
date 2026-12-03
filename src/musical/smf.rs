@@ -1,5 +1,5 @@
-//! Importador de archivos Standard MIDI File (`.mid` / `.midi`) mediante `midly`.
-//! Sin GPUI ni CPAL: convierte cualquier pista/archivo `.mid` en un `MidiClip` con ticks `PPQ=960`.
+//! Standard MIDI File (`.mid` / `.midi`) importer using `midly`.
+//! No GPUI or CPAL: converts any `.mid` track/file into a `MidiClip` at `PPQ=960`.
 use super::{
     automation::ControlLane,
     clip::{CapturedNote, MidiClip},
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 const MIN_NOTE_TICKS: i64 = 60;
 
-/// Parsea los bytes de un archivo `.mid` y construye un `MidiClip` normalizado en `PPQ = 960`.
+/// Parses `.mid` file bytes and builds a `MidiClip` normalized to `PPQ = 960`.
 pub fn parse_smf_to_clip(
     bytes: &[u8],
     name: impl Into<String>,
@@ -37,7 +37,7 @@ pub fn parse_smf_to_clip_with_meter(
     instrument: InstrumentId,
     meter: Meter,
 ) -> Result<MidiClip, String> {
-    let smf = Smf::parse(bytes).map_err(|err| format!("Archivo MIDI inválido: {err}"))?;
+    let smf = Smf::parse(bytes).map_err(|err| format!("Invalid MIDI file: {err}"))?;
     let file_ppq = match smf.header.timing {
         Timing::Metrical(ticks_per_beat) => i64::from(ticks_per_beat.as_int()).max(1),
         Timing::Timecode(fps, sub) => (i64::from(fps.as_int()) * i64::from(sub)).max(1),
@@ -103,7 +103,7 @@ pub fn parse_smf_to_clip_with_meter(
     }
 
     if collected.is_empty() && controls.is_empty() {
-        return Err("El archivo MIDI no contiene notas ni controles".into());
+        return Err("MIDI file contains no notes or controls".into());
     }
 
     let min_start = collected

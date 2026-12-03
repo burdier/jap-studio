@@ -1,4 +1,4 @@
-//! Validación de topología estéreo acíclica.
+//! Acyclic stereo topology validation.
 use std::collections::{HashMap, VecDeque};
 pub(super) fn validate_graph(count: usize, edges: &[(usize, usize)]) -> Result<Vec<usize>, String> {
     let input = count;
@@ -21,7 +21,7 @@ pub(super) fn validate_graph(count: usize, edges: &[(usize, usize)]) -> Result<V
         }
     }
     if order.len() != count + 2 || order.last() != Some(&output) {
-        return Err("graph: ciclo o salida inaccesible".into());
+        return Err("graph: cycle or unreachable output".into());
     }
     let mut reaches_output = vec![false; count + 2];
     reaches_output[output] = true;
@@ -29,7 +29,7 @@ pub(super) fn validate_graph(count: usize, edges: &[(usize, usize)]) -> Result<V
         reaches_output[node] = forward[node].iter().any(|&next| reaches_output[next]);
     }
     if (0..count).any(|node| !reaches_output[node]) {
-        return Err("graph: nodo sin camino a output".into());
+        return Err("graph: node has no path to output".into());
     }
     Ok(order)
 }
@@ -45,6 +45,6 @@ pub(super) fn endpoint(
         _ => indices
             .get(name)
             .copied()
-            .ok_or_else(|| format!("graph: referencia {name} desconocida")),
+            .ok_or_else(|| format!("graph: unknown reference {name}")),
     }
 }

@@ -1,4 +1,4 @@
-//! Resolución de mezcla por pista, compartida por controles UI y preparación de audio.
+//! Per-track mix resolution, shared by UI controls and audio preparation.
 use super::{Track, has_solo};
 pub const UNITY_LEVEL: i32 = 75;
 #[derive(Debug, Clone, Copy)]

@@ -1,5 +1,5 @@
-//! Importador nativo de presets `.fxp` (formato VST2 chunk `CcnK`/`FPCh`/`XfsX`) hacia `SynthParams`.
-//! Headless, 0 dependencias externas (incluye inflador Zlib / RFC 1951 DEFLATE en Rust puro) y 0 unsafe.
+//! Native importer for `.fxp` presets (VST2 chunk format `CcnK`/`FPCh`/`XfsX`) into `SynthParams`.
+//! Headless, 0 external dependencies (includes a pure-Rust Zlib / RFC 1951 DEFLATE inflater) and 0 unsafe.
 use super::synth::{
     CUSTOM_WT_FRAMES, CUSTOM_WT_SIZE, CustomWavetable, DistMode, EnvelopeMode, FilterKind,
     LfoShape, ModSlot, ModSource, ModTarget, RoomKind, SynthEngineKind, SynthParams, VoiceParams,
@@ -9,7 +9,7 @@ use super::vital_import::VitalImportSummary;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Comprueba rápidamente si los primeros bytes corresponden a un preset `.fxp` de sintetizador wavetable (`CcnK` + `FPCh` + `XfsX`).
+/// Quickly checks whether the leading bytes correspond to a wavetable synth `.fxp` preset (`CcnK` + `FPCh` + `XfsX`).
 pub fn is_serum_fxp_header(bytes: &[u8]) -> bool {
     bytes.len() >= 64
         && &bytes[0..4] == b"CcnK"
@@ -19,7 +19,7 @@ pub fn is_serum_fxp_header(bytes: &[u8]) -> bool {
 
 pub fn load_serum_fxp_file(path: &Path) -> Result<(SynthParams, VitalImportSummary), String> {
     let bytes =
-        std::fs::read(path).map_err(|e| format!("No se pudo leer {}: {e}", path.display()))?;
+        std::fs::read(path).map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
     let fallback = path
         .file_stem()
         .unwrap_or_default()
@@ -28,14 +28,14 @@ pub fn load_serum_fxp_file(path: &Path) -> Result<(SynthParams, VitalImportSumma
     parse_serum_fxp_bytes(&bytes, &fallback)
 }
 
-/// Parsea un archivo `.fxp` (`XfsX`), descomprime sus bloques Zlib (estado + wavetables `f32[2048]`)
-/// y construye un `SynthParams` Hi-Fi listo para tocar.
+/// Parses an `.fxp` (`XfsX`) file, decompresses its Zlib blocks (state + `f32[2048]` wavetables),
+/// and builds a playable Hi-Fi `SynthParams`.
 pub fn parse_serum_fxp_bytes(
     bytes: &[u8],
     fallback_name: &str,
 ) -> Result<(SynthParams, VitalImportSummary), String> {
     if !is_serum_fxp_header(bytes) {
-        return Err("El archivo .fxp no corresponde a un preset compatible (XfsX)".into());
+        return Err("The .fxp file is not a compatible preset (XfsX)".into());
     }
     let hdr_name = read_c_string(&bytes[28..56]);
     let chunk_size = u32::from_be_bytes([bytes[56], bytes[57], bytes[58], bytes[59]]) as usize;
@@ -43,9 +43,9 @@ pub fn parse_serum_fxp_bytes(
     let chunk = &bytes[60..chunk_end];
 
     let (part0, consumed0) = inflate_zlib(chunk)
-        .map_err(|e| format!("No se pudo descomprimir bloque de estado .fxp: {e}"))?;
+        .map_err(|e| format!("Failed to decompress .fxp state block: {e}"))?;
 
-    // Stream Zlib #2 opcional: contiene las wavetables custom embebidas en f32[2048] LE.
+    // Optional Zlib stream #2: contains embedded custom wavetables as f32[2048] LE.
     let part1 = if consumed0 + 6 < chunk.len() {
         let rest = &chunk[consumed0..];
         let z_off = find_zlib_header(rest);
@@ -57,7 +57,7 @@ pub fn parse_serum_fxp_bytes(
         Vec::new()
     };
 
-    // Metadatos del bloque descomprimido.
+    // Metadata from the decompressed block.
     let body_name = read_c_string_at(&part0, 18_802, 46);
     let style_raw = read_c_string_at(&part0, 18_896, 64);
     let wt_a_name = clean_wt_label(&read_wt_slot_name(&part0, 15_368, 512), "Serum WT A");
@@ -77,11 +77,11 @@ pub fn parse_serum_fxp_bytes(
         "FXP".to_owned()
     };
 
-    // Decodificar wavetables reales f32[2048] de `part1` (si vienen embebidas).
+    // Decode actual f32[2048] wavetables from `part1` (if embedded).
     let (custom_wt_a, custom_wt_b) = extract_fxp_wavetables(&part1, &wt_a_name, &wt_b_name);
     let decoded_wts = u8::from(custom_wt_a.is_some()) + u8::from(custom_wt_b.is_some());
 
-    // Leer parámetros float32 normalizados del bloque 14400..15360 (240 parámetros).
+    // Read normalized float32 parameters from block 14400..15360 (240 parameters).
     let get_p = |idx: usize, def: f32| -> f32 {
         let off = 14_400 + idx * 4;
         if off + 4 <= part0.len() {
@@ -100,7 +100,7 @@ pub fn parse_serum_fxp_bytes(
     let is_pad = low.contains("pad") || low.contains("swell") || low.contains("atmos");
     let is_pluck = low.contains("pluck") || low.contains("bell") || low.contains("arp");
 
-    // Parámetros musicales calibrados con headroom Hi-Fi.
+    // Musical parameters calibrated with Hi-Fi headroom.
     let p_bright = get_p(63, 0.55).clamp(0.0, 1.0);
     let p_sec_mix = get_p(64, 0.30).clamp(0.0, 1.0);
     let p_pos_a = get_p(71, 0.25).clamp(0.0, 1.0);
@@ -138,7 +138,7 @@ pub fn parse_serum_fxp_bytes(
     voice.osc_b_unison = if has_osc_b { 3 } else { 1 };
     voice.osc_b_detune = 0.20;
 
-    // Sub limpio para bajos y noise/aire si el preset trae noise sample.
+    // Clean sub for basses and noise/air if the preset includes a noise sample.
     voice.sub_level = if is_bass { 0.44 } else { 0.0 };
     voice.sub_octave = 0;
     if !noise_name.is_empty() || low.contains("noise") || low.contains("vinyl") {
@@ -150,7 +150,7 @@ pub fn parse_serum_fxp_bytes(
         voice.noise_color = 0.58;
     }
 
-    // Filtro TPT SVF
+    // TPT SVF filter
     voice.filter_kind = if is_bass {
         FilterKind::Lp24
     } else {
@@ -160,7 +160,7 @@ pub fn parse_serum_fxp_bytes(
     voice.filter_drive = (p_dist_hint * 0.42).clamp(0.0, 0.45);
     voice.filter_keytrack = 0.35;
 
-    // Envolvente principal + ENV 2 de movimiento de filtro
+    // Main envelope + ENV 2 for filter movement
     voice.env1_override = true;
     voice.env1_attack = if is_pad {
         (0.32 + p_atk_hint * 0.4).clamp(0.25, 0.75)
@@ -184,7 +184,7 @@ pub fn parse_serum_fxp_bytes(
     voice.env2_sustain = if is_bass { 0.25 } else { 0.10 };
     voice.env2_release = 0.35;
 
-    // LFO 1 orgánico para movimiento de wavetable y filtro (característico en Serum)
+    // Organic LFO 1 for wavetable and filter movement (signature Serum motion)
     voice.lfo1_shape = LfoShape::Sine;
     voice.lfo1_rate = if is_bass { 0.26 } else { 0.22 };
     voice.lfo1_sync = true;
@@ -198,7 +198,7 @@ pub fn parse_serum_fxp_bytes(
         voice.dist_mix = 0.38;
     }
 
-    // Rutas de Mod Matrix para dar vida y movimiento inmediato.
+    // Mod Matrix routings for immediate life and movement.
     let mut mapped_mods = 0usize;
     voice.matrix[0] = ModSlot {
         source: ModSource::Lfo1,
@@ -323,7 +323,7 @@ fn extract_fxp_wavetables(
                 }
                 *out_s = acc * 0.125;
             }
-            // Eliminar DC y normalizar suavemente.
+            // Remove DC offset and normalize smoothly.
             let mean = dst.iter().sum::<f32>() / CUSTOM_WT_SIZE as f32;
             let mut peak = 1e-5_f32;
             for s in dst.iter_mut() {
@@ -341,7 +341,7 @@ fn extract_fxp_wavetables(
     };
 
     if total_frames > 256 {
-        // Dos wavetables custom concatenadas: los primeros 256 frames son OSC A y el resto OSC B.
+        // Two concatenated custom wavetables: the first 256 frames are OSC A and the rest OSC B.
         let wt_a = build_wt(&part1[..256 * FRAME_BYTES], 256, wt_a_name);
         let b_frames = (total_frames - 256).min(256);
         let wt_b = build_wt(
@@ -398,7 +398,7 @@ fn read_c_string_at(buf: &[u8], off: usize, max_len: usize) -> String {
     read_c_string(&buf[off..end])
 }
 
-/// En los slots de 512 bytes de Serum suele haber `carpeta\0nombre.wav\0` o `nombre.wav\0`.
+/// Serum's 512-byte slots typically hold `folder\0name.wav\0` or `name.wav\0`.
 fn read_wt_slot_name(buf: &[u8], off: usize, len: usize) -> String {
     if off >= buf.len() {
         return String::new();
@@ -451,7 +451,7 @@ fn find_zlib_header(data: &[u8]) -> Option<usize> {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Inflador Zlib / RFC 1951 DEFLATE puro (0 dependencias externas, 0 unsafe)
+// Pure-Rust Zlib / RFC 1951 DEFLATE inflater (0 external dependencies, 0 unsafe)
 // ──────────────────────────────────────────────────────────────────────────────
 
 struct BitReader<'a> {
@@ -487,7 +487,7 @@ impl<'a> BitReader<'a> {
         }
         self.fill(n);
         if self.bit_cnt < n {
-            return Err("Fin inesperado en flujo DEFLATE".into());
+            return Err("Unexpected end of DEFLATE stream".into());
         }
         let val = (self.bit_buf & ((1u64 << n) - 1)) as u32;
         self.bit_buf >>= n;
@@ -516,7 +516,7 @@ impl HuffTable {
         let mut counts = [0u16; 16];
         for &len in lengths {
             if len > 15 {
-                return Err("Longitud Huffman inválida".into());
+                return Err("Invalid Huffman code length".into());
             }
             if len > 0 {
                 counts[usize::from(len)] += 1;
@@ -554,25 +554,25 @@ impl HuffTable {
             first = (first + count) << 1;
             code <<= 1;
         }
-        Err("Símbolo Huffman inválido".into())
+        Err("Invalid Huffman symbol".into())
     }
 }
 
 pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
     if input.len() < 6 {
-        return Err("Flujo Zlib demasiado corto".into());
+        return Err("Zlib stream too short".into());
     }
     let cmf = input[0];
     let flg = input[1];
     if (cmf & 0x0f) != 8 || ((u16::from(cmf) * 256 + u16::from(flg)) % 31) != 0 {
-        return Err("Cabecera Zlib inválida".into());
+        return Err("Invalid Zlib header".into());
     }
     let mut start = 2usize;
     if (flg & 0x20) != 0 {
         start += 4;
     }
     if start >= input.len() {
-        return Err("Cabecera Zlib truncada".into());
+        return Err("Truncated Zlib header".into());
     }
 
     let mut br = BitReader::new(&input[start..]);
@@ -606,7 +606,7 @@ pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
                 let len = br.read_bits(16)? as usize;
                 let nlen = br.read_bits(16)? as usize;
                 if (len ^ 0xffff) != nlen {
-                    return Err("Bloque DEFLATE sin compresión corrupto".into());
+                    return Err("Corrupt uncompressed DEFLATE block".into());
                 }
                 for _ in 0..len {
                     out.push(br.read_bits(8)? as u8);
@@ -639,7 +639,7 @@ pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
                             16 => {
                                 let prev = *lengths
                                     .last()
-                                    .ok_or("Código Huffman 16 sin longitud previa")?;
+                                    .ok_or("Huffman code 16 with no previous length")?;
                                 let rep = br.read_bits(2)? as usize + 3;
                                 lengths.resize((lengths.len() + rep).min(total), prev);
                             }
@@ -651,7 +651,7 @@ pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
                                 let rep = br.read_bits(7)? as usize + 11;
                                 lengths.resize((lengths.len() + rep).min(total), 0);
                             }
-                            _ => return Err("Código de longitud Huffman inválido".into()),
+                            _ => return Err("Invalid Huffman length code".into()),
                         }
                     }
                     (
@@ -671,11 +671,11 @@ pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
                         let length = LEN_BASE[li] + br.read_bits(LEN_EXTRA[li])? as usize;
                         let di = dist_table.decode(&mut br)? as usize;
                         if di >= 30 {
-                            return Err("Distancia DEFLATE inválida".into());
+                            return Err("Invalid DEFLATE distance".into());
                         }
                         let dist = DIST_BASE[di] + br.read_bits(DIST_EXTRA[di])? as usize;
                         if dist == 0 || dist > out.len() {
-                            return Err("Distancia LZ77 fuera de rango".into());
+                            return Err("LZ77 distance out of range".into());
                         }
                         out.reserve(length);
                         for _ in 0..length {
@@ -683,15 +683,15 @@ pub(crate) fn inflate_zlib(input: &[u8]) -> Result<(Vec<u8>, usize), String> {
                             out.push(b);
                         }
                     } else {
-                        return Err("Símbolo literal DEFLATE inválido".into());
+                        return Err("Invalid DEFLATE literal symbol".into());
                     }
-                    // Límite de seguridad (32 MB) contra archivos malformados.
+                    // Safety limit (32 MB) against malformed files.
                     if out.len() > 32 * 1024 * 1024 {
-                        return Err("Preset .fxp excede límite de memoria (32 MB)".into());
+                        return Err("Preset .fxp exceeds memory limit (32 MB)".into());
                     }
                 }
             }
-            _ => return Err("Tipo de bloque DEFLATE reservado".into()),
+            _ => return Err("Reserved DEFLATE block type".into()),
         }
         if bfinal != 0 {
             break;

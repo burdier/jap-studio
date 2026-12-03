@@ -1,4 +1,4 @@
-//! Procesador musical Lua preparado por instancia. Aún no se invoca desde audio RT.
+//! Per-instance prepared Lua musical processor. Not yet invoked from RT audio.
 use crate::musical::{midi::MidiMessage, model::NoteId};
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, VmState, chunk::ChunkMode};
 use std::{
@@ -14,21 +14,21 @@ const MAX_VM_BYTES: usize = 2 * 1024 * 1024;
 const MAX_PREPARATION: Duration = Duration::from_millis(250);
 const MAX_EVALUATION: Duration = Duration::from_millis(2);
 
-/// Canal MIDI 0–15 y posición relativa al bloque. El host conserva la identidad
-/// de las notas y decide cómo emparejar sus liberaciones antes de publicar audio.
+/// MIDI channel 0–15 and block-relative offset. The host retains note identity
+/// and decides how to match releases before publishing audio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiveEvent {
     pub offset: u32,
     pub channel: u8,
     pub message: MidiMessage,
-    /// Identidad estable del clip; `None` para MIDI físico sin ID propio.
+    /// Stable clip identity; `None` for physical MIDI without its own ID.
     pub note_id: Option<NoteId>,
 }
 
-/// La función Lua recibe `(tipo, canal, dato1, dato2, offset)` y devuelve cinco
-/// enteros con el mismo formato. Tipos: 1=NoteOn, 2=NoteOff, 3=CC,
-/// 4=PitchBend, 5=ProgramChange, 6=AllNotesOff. Un evento entra y uno sale;
-/// la expansión y la política de propiedad de notas pertenecen a otros commits.
+/// The Lua function receives `(kind, channel, data1, data2, offset)` and returns five
+/// integers in the same format. Kinds: 1=NoteOn, 2=NoteOff, 3=CC,
+/// 4=PitchBend, 5=ProgramChange, 6=AllNotesOff. One event in, one event out;
+/// expansion and note-ownership policy belong to other commits.
 pub struct LiveProcessor {
     _lua: Lua,
     process: Function,
@@ -39,7 +39,7 @@ pub struct LiveProcessor {
 impl LiveProcessor {
     pub fn prepare(source: &str) -> Result<Self, String> {
         if source.is_empty() || source.len() > MAX_SOURCE_BYTES {
-            return Err("Lua live: fuente vacía o mayor de 64 KiB".into());
+            return Err("Lua live: empty source or larger than 64 KiB".into());
         }
         let lua = Lua::new_with(StdLib::MATH, LuaOptions::default())
             .map_err(|error| error.to_string())?;
@@ -66,7 +66,7 @@ impl LiveProcessor {
             HookTriggers::new().every_nth_instruction(1_000),
             move |_, _| {
                 if Instant::now() >= limit.get() {
-                    Err(mlua::Error::runtime("Lua live: presupuesto excedido"))
+                    Err(mlua::Error::runtime("Lua live: budget exceeded"))
                 } else {
                     Ok(VmState::Continue)
                 }
@@ -78,7 +78,7 @@ impl LiveProcessor {
             .set_mode(ChunkMode::Text)
             .eval()
             .map_err(|error| error.to_string())?;
-        // Se retiene la VM: `Function` pertenece a esta instancia y nunca a otra.
+        // Keep the VM alive: `Function` belongs to this instance and never another.
         Ok(Self {
             _lua: lua,
             process,
@@ -87,22 +87,22 @@ impl LiveProcessor {
         })
     }
 
-    /// Solo para un hilo no RT hasta completar auditoría y medición de `mlua`.
-    /// En fallo no publica un bloque parcial; el llamador conserva la entrada.
+    /// For non-RT thread use only until `mlua` auditing and measurements are complete.
+    /// On failure, does not publish a partial block; the caller keeps the input.
     pub fn process_block(
         &mut self,
         input: &[LiveEvent],
         frames: u32,
     ) -> Result<&[LiveEvent], String> {
         if frames == 0 || frames > MAX_BLOCK_FRAMES || input.len() > MAX_EVENTS_PER_BLOCK {
-            return Err("Lua live: tamaño de bloque o número de eventos inválido".into());
+            return Err("Lua live: invalid block size or event count".into());
         }
         self.output.clear();
         self.deadline.set(Instant::now() + MAX_EVALUATION);
         for event in input {
             if Instant::now() >= self.deadline.get() {
                 self.output.clear();
-                return Err("Lua live: presupuesto excedido".into());
+                return Err("Lua live: budget exceeded".into());
             }
             let args = encode(*event, frames)?;
             let result: (i64, i64, i64, i64, i64) = self.process.call(args).map_err(|error| {
@@ -118,7 +118,7 @@ impl LiveProcessor {
         }
         if Instant::now() >= self.deadline.get() {
             self.output.clear();
-            return Err("Lua live: presupuesto excedido".into());
+            return Err("Lua live: budget exceeded".into());
         }
         Ok(&self.output)
     }
@@ -126,7 +126,7 @@ impl LiveProcessor {
 
 fn encode(event: LiveEvent, frames: u32) -> Result<(i64, i64, i64, i64, i64), String> {
     if event.offset >= frames || event.channel > 15 {
-        return Err("Lua live: evento de entrada fuera del bloque".into());
+        return Err("Lua live: input event outside block".into());
     }
     let (kind, a, b) = match event.message {
         MidiMessage::NoteOn { note, velocity } if note <= 127 && velocity <= 127 => {
@@ -141,7 +141,7 @@ fn encode(event: LiveEvent, frames: u32) -> Result<(i64, i64, i64, i64, i64), St
         }
         MidiMessage::ProgramChange { program } if program <= 127 => (5, i64::from(program), 0),
         MidiMessage::AllNotesOff => (6, 0, 0),
-        _ => return Err("Lua live: mensaje MIDI inválido".into()),
+        _ => return Err("Lua live: invalid MIDI message".into()),
     };
     Ok((
         kind,
@@ -159,16 +159,16 @@ fn decode(
     let channel = u8::try_from(channel)
         .ok()
         .filter(|&v| v <= 15)
-        .ok_or("Lua live: canal inválido")?;
+        .ok_or("Lua live: invalid channel")?;
     let offset = u32::try_from(offset)
         .ok()
         .filter(|&v| v < frames)
-        .ok_or("Lua live: offset inválido")?;
+        .ok_or("Lua live: invalid offset")?;
     let midi_byte = |v| {
         u8::try_from(v)
             .ok()
             .filter(|&v| v <= 127)
-            .ok_or("Lua live: dato MIDI inválido")
+            .ok_or("Lua live: invalid MIDI data")
     };
     let message = match kind {
         1 => MidiMessage::NoteOn {
@@ -186,13 +186,13 @@ fn decode(
             bend: i16::try_from(a)
                 .ok()
                 .filter(|&v| (-8192..=8191).contains(&v))
-                .ok_or("Lua live: bend inválido")?,
+                .ok_or("Lua live: invalid bend")?,
         },
         5 => MidiMessage::ProgramChange {
             program: midi_byte(a)?,
         },
         6 => MidiMessage::AllNotesOff,
-        _ => return Err("Lua live: tipo de evento inválido".into()),
+        _ => return Err("Lua live: invalid event kind".into()),
     };
     Ok(LiveEvent {
         offset,

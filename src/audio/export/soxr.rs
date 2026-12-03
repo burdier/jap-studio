@@ -1,4 +1,4 @@
-//! libsoxr 0.1 (LGPL-2.1-or-later). Conversión offline VHQ de fuentes en memoria.
+//! libsoxr 0.1 (LGPL-2.1-or-later). Offline VHQ resampling of in-memory sources.
 use super::native::Library;
 use elevate::StereoFrame;
 use libc::{c_char, c_ulong, c_void};
@@ -20,7 +20,7 @@ pub(crate) fn resample(
     to: u32,
 ) -> Result<Vec<StereoFrame>, String> {
     if from == 0 || to == 0 {
-        return Err("Frecuencia de fuente inválida".into());
+        return Err("Invalid source sample rate".into());
     }
     #[cfg(target_os = "linux")]
     let candidates: &[&CStr] = &[c"libsoxr.so.0", c"libsoxr.so"];
@@ -33,16 +33,16 @@ pub(crate) fn resample(
     let library = candidates
         .iter()
         .find_map(|name| Library::open(name).ok())
-        .ok_or("No se encontró la biblioteca libsoxr en el sistema")?;
+        .ok_or("libsoxr library was not found on the system")?;
     let length = (input.len() as u128 * to as u128).div_ceil(from as u128);
-    let length = usize::try_from(length).map_err(|_| "Audio demasiado largo")?;
-    let capacity = length.checked_add(32).ok_or("Audio demasiado largo")?;
+    let length = usize::try_from(length).map_err(|_| "Audio is too long")?;
+    let capacity = length.checked_add(32).ok_or("Audio is too long")?;
     let mut output = Vec::new();
     output
         .try_reserve_exact(capacity)
         .map_err(|e| e.to_string())?;
     output.resize(capacity, [0.0; 2]);
-    // SAFETY: ABI de soxr.h. [f32; 2] es estéreo interleaved contiguo; tamaños en frames.
+    // SAFETY: soxr.h ABI. [f32; 2] is contiguous interleaved stereo; lengths are in frames.
     unsafe {
         let quality: unsafe extern "C" fn(c_ulong, c_ulong) -> Quality =
             library.symbol(c"soxr_quality_spec")?;
@@ -60,7 +60,7 @@ pub(crate) fn resample(
             *const Quality,
             *const c_void,
         ) -> *const c_char = library.symbol(c"soxr_oneshot")?;
-        let quality = quality(6, 0); // SOXR_VHQ; lineal, sin dither en float.
+        let quality = quality(6, 0); // SOXR_VHQ; linear phase, no dither in float.
         let (mut consumed, mut produced) = (0, 0);
         let error = convert(
             from as f64,
@@ -80,7 +80,7 @@ pub(crate) fn resample(
             return Err(CStr::from_ptr(error).to_string_lossy().into_owned());
         }
         if consumed != input.len() {
-            return Err("libsoxr no consumió toda la fuente".into());
+            return Err("libsoxr did not consume the entire source".into());
         }
         output.truncate(produced);
     }

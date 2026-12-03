@@ -1,4 +1,4 @@
-//! Descriptores Lua de efectos estéreo; lectura y validación siempre fuera de audio.
+//! Lua stereo effect descriptors; parsing and validation always run outside the audio thread.
 use crate::scripting::sandbox;
 use mlua::{Table, Value, chunk::ChunkMode};
 use std::collections::{HashMap, HashSet};
@@ -70,7 +70,7 @@ impl AudioControl {
 
 pub fn parse(source: &str) -> Result<AudioComponent, String> {
     if source.len() > sandbox::MAX_SOURCE_BYTES {
-        return Err("Componente Lua supera 256 KiB".into());
+        return Err("Lua component exceeds 256 KiB".into());
     }
     let lua = sandbox::new().map_err(|e| e.to_string())?;
     let value: Value = lua
@@ -96,11 +96,11 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
     )?;
     let version = integer(&root, "api_version")?;
     if ![1, 2].contains(&version) || string(&root, "kind")? != "audio_component" {
-        return Err("Se requiere api_version=1 o 2 y kind=audio_component".into());
+        return Err("Requires api_version=1 or 2 and kind=audio_component".into());
     }
     let id = string(&root, "id")?;
     if id.len() < 3 || id.len() > 64 || !id.contains('.') || !id.split('.').all(identifier) {
-        return Err("id de componente inválido".into());
+        return Err("Invalid component id".into());
     }
     let name = label(&root, "name", 128)?;
     let description = label(&root, "description", 512)?;
@@ -110,7 +110,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         let port = table(&ports, key)?;
         fields(&port, &["kind", "channels"], key)?;
         if string(&port, "kind")? != "audio" || integer(&port, "channels")? != 2 {
-            return Err(format!("ports.{key}: se requiere audio estéreo"));
+            return Err(format!("ports.{key}: stereo audio required"));
         }
     }
     let graph = table(&root, "graph")?;
@@ -127,7 +127,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             || matches!(node_id.as_str(), "input" | "output")
             || indices.insert(node_id.clone(), index).is_some()
         {
-            return Err(format!("{path}.id: ID inválido o duplicado"));
+            return Err(format!("{path}.id: invalid or duplicate ID"));
         }
         nodes.push(native::parse_node(&row, node_id, version, &path)?);
     }
@@ -146,7 +146,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             || source == destination
             || !seen_edges.insert((source, destination))
         {
-            return Err(format!("{path}: conexión inválida o duplicada"));
+            return Err(format!("{path}: invalid or duplicate connection"));
         }
         edges.push((source, destination));
     }
@@ -173,14 +173,14 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             || !identifier(&key)
             || !keys.insert(key.clone())
         {
-            return Err(format!("{path}: ID o clave inválidos o duplicados"));
+            return Err(format!("{path}: invalid or duplicate ID or key"));
         }
         let kind = string(&row, "kind")?;
         let choices = native::choices(&row, &kind, version)?;
         let logarithmic = match row.raw_get::<Value>("scale").map_err(|e| e.to_string())? {
             Value::Nil => false,
             Value::String(s) if version == 2 && s.to_str().is_ok_and(|s| s == "log") => true,
-            _ => return Err(format!("{path}.scale: solo log en v2")),
+            _ => return Err(format!("{path}.scale: only log is allowed in v2")),
         };
         let unit = label(&row, "unit", 32)?;
         let label = label(&row, "label", 128)?;
@@ -202,7 +202,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             || step as f32 <= 0.0
             || step > f32::MAX as f64
         {
-            return Err(format!("{path}: rango de control inválido"));
+            return Err(format!("{path}: invalid control range"));
         }
         let target_rows = array(&table(&row, "targets")?, 1, 32, &format!("{path}.targets"))?;
         let mut targets = Vec::with_capacity(target_rows.len());
@@ -214,7 +214,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             )?;
             let node = string(&target, "node")?;
             let Some(&node_index) = indices.get(&node) else {
-                return Err(format!("{path}: nodo destino desconocido"));
+                return Err(format!("{path}: unknown target node"));
             };
             let parameter = string(&target, "parameter")?;
             let spec = nodes[node_index]
@@ -222,7 +222,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
                 .parameters
                 .iter()
                 .find(|s| s.key == parameter)
-                .ok_or_else(|| format!("{path}: parámetro desconocido"))?;
+                .ok_or_else(|| format!("{path}: unknown parameter"))?;
             if (min as f32) < spec.min
                 || (max as f32) > spec.max
                 || !destinations.insert((node_index, spec.id))
@@ -232,7 +232,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
                     && !(3..=crate::primitives::filter::MODE_COUNT).contains(&choices.len()))
             {
                 return Err(format!(
-                    "{path}: destino repetido, rango inválido o valor inicial distinto"
+                    "{path}: duplicate target, invalid range, or mismatched initial value"
                 ));
             }
             targets.push((node_index, spec.id));
@@ -260,13 +260,13 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             let id = s.to_str().map_err(|e| e.to_string())?;
             let index = *indices
                 .get(id.as_ref())
-                .ok_or("response_node desconocido")?;
+                .ok_or("Unknown response_node")?;
             if nodes[index].kind != NativeKind::Filter {
-                return Err("response_node requiere filtro".into());
+                return Err("response_node requires a filter".into());
             }
             Some(index)
         }
-        _ => return Err("response_node requiere ID textual y v2".into()),
+        _ => return Err("response_node requires a string ID and v2".into()),
     };
     Ok(AudioComponent {
         id,
@@ -363,7 +363,7 @@ mod tests {
             crate::devices::Device::process(&mut dev, &mut frames);
             assert!(
                 frames.iter().flatten().all(|v| v.is_finite()),
-                "{expected_id} produjo muestras no finitas"
+                "{expected_id} produced non-finite samples"
             );
         }
     }
@@ -371,8 +371,8 @@ mod tests {
     #[test]
     fn graph_cycles_and_unknown_targets_reject_the_whole_descriptor() {
         let cycle = EXAMPLE.replace("to = \"output\"", "to = \"first\"");
-        assert!(parse(&cycle).unwrap_err().contains("ciclo"));
+        assert!(parse(&cycle).unwrap_err().contains("cycle"));
         let unknown = EXAMPLE.replace("node = \"second\"", "node = \"missing\"");
-        assert!(parse(&unknown).unwrap_err().contains("desconocido"));
+        assert!(parse(&unknown).unwrap_err().contains("unknown"));
     }
 }

@@ -1,4 +1,4 @@
-//! Adaptación del Transport musical existente a seek y segmentos de loop.
+//! Adapter over the existing musical Transport for seek and loop segments.
 use elevate::{StereoFrame, musical::time::Transport};
 #[derive(Clone, Copy, Default)]
 pub(super) struct Request {
@@ -77,7 +77,7 @@ impl Cursor {
             let window = self
                 .clock
                 .advance(count as u32)
-                .expect("Segmento validado dentro del límite")
+                .expect("Segment validated within limit")
                 .unwrap();
             source(window.start(), &mut output[written..written + count]);
             written += count;
@@ -92,7 +92,7 @@ impl Cursor {
     }
 }
 
-/// Renderiza la salida residual sin avanzar el marcador del transporte.
+/// Renders residual tail output without advancing the transport playhead.
 pub(super) struct StopTail {
     start: u64,
     elapsed: u64,
@@ -158,7 +158,7 @@ impl StopTail {
 pub(crate) fn beat_frame(beat: f64, rate: u32, beats_per_second: f64) -> Result<u64, String> {
     let frame = beat / beats_per_second * rate as f64;
     if !beat.is_finite() || beat < 0. || !frame.is_finite() || frame >= u64::MAX as f64 {
-        return Err("Posición fuera de rango".into());
+        return Err("Position out of range".into());
     }
     Ok(frame.round() as u64)
 }
@@ -172,7 +172,7 @@ pub(super) fn loop_frames(
             let start = beat_frame(a, rate, beats)?;
             let end = beat_frame(b, rate, beats)?;
             if start >= end {
-                return Err("Loop requiere inicio < fin y al menos un frame".into());
+                return Err("Loop requires start < end and at least one frame".into());
             }
             Ok((start, end))
         })

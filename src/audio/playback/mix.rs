@@ -1,4 +1,4 @@
-//! Suma por pista y master: recursos preparados y trabajo acotado por bloque.
+//! Per-track and master summing: prepared resources and bounded work per block.
 mod retirement;
 use retirement::Retirement;
 
@@ -266,8 +266,8 @@ impl PreparedTrack {
     }
 }
 
-/// Acumula los envíos post-fader de `track` hacia los buses Return, evaluando curvas de
-/// automatización `Send(return_id)` sin asignaciones RT (incluso si el nivel estático es 0%).
+/// Accumulates post-fader sends from `track` into Return buses, evaluating
+/// `Send(return_id)` automation curves with zero RT allocations (even if static level is 0%).
 fn accumulate_sends(
     track: &PreparedTrack,
     bus: &[StereoFrame],
@@ -328,7 +328,7 @@ impl MasterDelays {
         let (longest, input, output) = compensation(latencies, parents);
         if input.iter().chain(&output).copied().sum::<u64>() > 16 * 1024 * 1024 {
             return Err(
-                "La compensación entre pistas supera la memoria disponible para retardos".into(),
+                "Cross-track latency compensation exceeds available delay memory".into(),
             );
         }
         fn lines(latencies: Vec<u64>, previous: Option<&[DelayLine]>) -> Vec<DelayLine> {
@@ -357,7 +357,7 @@ impl MasterDelays {
     }
 }
 
-/// Alinea las pistas hijas en la entrada de su grupo y los grupos en el máster.
+/// Aligns child tracks at their group input and groups at the master bus.
 pub(super) fn compensation(
     latencies: &[u64],
     parents: &[Option<usize>],
@@ -402,7 +402,7 @@ pub(super) fn track_parents(inputs: &[TrackInput]) -> Result<Vec<Option<usize>>,
                     inputs
                         .iter()
                         .position(|candidate| candidate.id == parent && candidate.parent.is_none())
-                        .ok_or_else(|| "Falta el bus de una pista".to_owned())
+                        .ok_or_else(|| "Missing parent bus for a track".to_owned())
                 })
                 .transpose()
         })
@@ -511,7 +511,7 @@ impl Mix {
             || inputs.len() > MAX_TRACKS
             || inputs.iter().map(|t| t.clips.len()).sum::<usize>() > 4096
         {
-            return Err("Mezcla requiere una fuente, hasta 256 pistas y 4096 clips".into());
+            return Err("Mix requires at least one source, up to 256 tracks, and 4096 clips".into());
         }
         let timing = TransportContext::new(0, rate, bpm, meter, None)?;
         let score = Arc::new(score::Score::prepare(&inputs, rate, bpm, None)?);
@@ -553,7 +553,7 @@ impl Mix {
                 && let VoiceSource::Vst(shared) = &source.source
             {
                 if vsts.iter().any(|other| Arc::ptr_eq(other, shared)) {
-                    return Err("Una instancia VST3 no puede alimentar dos pistas a la vez".into());
+                    return Err("A single VST3 instance cannot feed two tracks at once".into());
                 }
                 vsts.push(shared.clone());
             }
@@ -563,7 +563,7 @@ impl Mix {
                 .is_some_and(|rack| rack.rate != 0 && rack.rate != rate)
             {
                 return Err(
-                    "La salida cambió de frecuencia; recarga los efectos VST3 antes de reproducir"
+                    "Output sample rate changed; reload the VST3 effects before playing"
                         .into(),
                 );
             }
@@ -703,13 +703,13 @@ impl Mix {
                 }
             }
         }
-        // La edición puede acortar el último clip mientras el cursor lo recorre.
-        // Conserva el tramo que ya se estaba reproduciendo hasta su fin natural.
+        // An edit may shorten the last clip while the cursor is traversing it.
+        // Keep the span already playing until its natural end.
         self.end = self.end.max(next.end);
         std::mem::replace(&mut self.score, next)
     }
 
-    /// Sobrescribe sin limitar amplitud; protección solo al escribir el master físico.
+    /// Overwrites without limiting amplitude; clipping protection happens only when writing the physical master.
     #[cfg(test)]
     pub fn render(&mut self, position: u64, output: &mut [StereoFrame]) {
         self.render_timed(position, output, None);
@@ -880,8 +880,8 @@ impl Mix {
             };
 
         self.delays.read(|delays| {
-            // Fase 1a: pistas hoja seguras para paralelo; las que NO consumen sidechain de
-            // otra pista se renderizan primero para entregar su bloque actual con latencia 0.
+            // Phase 1a: parallel-safe leaf tracks; tracks that do NOT consume sidechain from
+            // another track render first so they deliver their current block with 0 latency.
             let mut leaf_sources = [0usize; MAX_TRACKS];
             let mut src_count = 0usize;
             let mut leaf_consumers = [0usize; MAX_TRACKS];
@@ -910,7 +910,7 @@ impl Mix {
                     let ptr = SyncTrackPtr(tracks.as_mut_ptr());
                     pool.execute(src_slice.len(), |slot| {
                         let index = src_slice[slot];
-                        // SAFETY: `src_slice` contiene índices únicos < `tracks.len()`.
+                        // SAFETY: `src_slice` contains unique indices < `tracks.len()`.
                         let track = unsafe { ptr.get_mut(index) };
                         track.render_into_bus(index, score, delays, None, Some(sc), params);
                     });
@@ -936,7 +936,7 @@ impl Mix {
                     let ptr = SyncTrackPtr(tracks.as_mut_ptr());
                     pool.execute(cons_slice.len(), |slot| {
                         let index = cons_slice[slot];
-                        // SAFETY: `cons_slice` contiene índices únicos < `tracks.len()`.
+                        // SAFETY: `cons_slice` contains unique indices < `tracks.len()`.
                         let track = unsafe { ptr.get_mut(index) };
                         track.render_into_bus(index, score, delays, None, Some(sc), params);
                     });
@@ -949,7 +949,7 @@ impl Mix {
                     copy_bus(index, tracks, sidechain_buses);
                 }
             }
-            // Fase 1b: pistas hoja con motores C con estado compartido global (ej. FluidSynth).
+            // Phase 1b: leaf tracks using C engines with shared global state (e.g. FluidSynth).
             for &index in leaf_serial {
                 let sc = super::super::effects::SidechainInputs {
                     drums: drum_sc,
@@ -962,7 +962,7 @@ impl Mix {
             }
             let block_beat =
                 params.time.frame as f64 / f64::from(params.rate) * (params.bpm / 60.0);
-            // Suma determinista de pistas hoja a su grupo o al máster en orden fijo.
+            // Deterministic sum of leaf tracks into their group or master in fixed order.
             for &index in leaf_order {
                 let track = &tracks[index];
                 let frames = track.rendered_frames;
@@ -1000,7 +1000,7 @@ impl Mix {
                 }
             }
 
-            // Fase 2: buses de grupo (ya recibieron todas sus pistas hijas).
+            // Phase 2: group buses (have already received all their child tracks).
             {
                 let sc = super::super::effects::SidechainInputs {
                     drums: drum_sc,
@@ -1015,7 +1015,7 @@ impl Mix {
                     let group_in: &[Option<Box<[StereoFrame; 256]>>] = group_audio.as_slice();
                     pool.execute(group_order.len(), |slot| {
                         let index = group_order[slot];
-                        // SAFETY: `group_order` contiene índices únicos < `tracks.len()`.
+                        // SAFETY: `group_order` contains unique indices < `tracks.len()`.
                         let track = unsafe { ptr.get_mut(index) };
                         track.render_into_bus(
                             index,
@@ -1042,7 +1042,7 @@ impl Mix {
             for &index in group_order {
                 copy_bus(index, tracks, sidechain_buses);
             }
-            // Suma determinista de grupos al máster en orden fijo.
+            // Deterministic sum of groups into the master bus in fixed order.
             for &index in group_order {
                 let track = &tracks[index];
                 let frames = track.rendered_frames;
@@ -1077,7 +1077,7 @@ impl Mix {
                 }
             }
 
-            // Fase 3: buses Return / Aux (reciben los envíos post-fader de pistas y grupos).
+            // Phase 3: Return / Aux buses (receive post-fader sends from tracks and groups).
             {
                 let sc = super::super::effects::SidechainInputs {
                     drums: drum_sc,
@@ -1092,7 +1092,7 @@ impl Mix {
                     let ret_in: &[Option<Box<[StereoFrame; 256]>>] = return_audio.as_slice();
                     pool.execute(return_order.len(), |slot| {
                         let index = return_order[slot];
-                        // SAFETY: `return_order` contiene índices únicos < `tracks.len()`.
+                        // SAFETY: `return_order` contains unique indices < `tracks.len()`.
                         let track = unsafe { ptr.get_mut(index) };
                         track.render_into_bus(
                             index,
@@ -1119,7 +1119,7 @@ impl Mix {
             for &index in return_order {
                 copy_bus(index, tracks, sidechain_buses);
             }
-            // Suma determinista de buses Return al máster en orden fijo.
+            // Deterministic sum of Return buses into the master bus in fixed order.
             for &index in return_order {
                 let track = &tracks[index];
                 let frames = track.rendered_frames;

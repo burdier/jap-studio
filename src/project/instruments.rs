@@ -1,4 +1,4 @@
-//! Estado editable del piano. Los motores y buffers nunca entran en el documento.
+//! Editable piano state. Engines and buffers never enter the document.
 use super::{ProjectDoc, read_i64, read_string};
 use crate::musical::model::InstrumentId;
 
@@ -15,17 +15,17 @@ impl ProjectDoc {
         let mut ids = std::collections::HashSet::new();
         for piano in pianos {
             if !ids.insert(piano.id) || piano.id.0 == u32::MAX {
-                return Err("ID de piano duplicado o agotado".into());
+                return Err("Duplicate or exhausted piano ID".into());
             }
             if piano.parameters.is_empty()
                 || piano.parameters.len() > 256
                 || piano.parameters.iter().any(|v| !v.is_finite())
             {
-                return Err("Parámetros de piano inválidos".into());
+                return Err("Invalid piano parameters".into());
             }
         }
         let order = self.doc.get_list("piano_ids");
-        // Reemplazar IDs idénticos en dos ramas crea dos inserciones al fusionarlas.
+        // Replacing identical IDs on two branches creates duplicate insertions when merged.
         let same_order = order.len() == pianos.len()
             && pianos.iter().enumerate().all(|(i, piano)| {
                 matches!(order.get(i), Some(loro::ValueOrContainer::Value(loro::LoroValue::I64(id)))
@@ -62,37 +62,37 @@ impl ProjectDoc {
         for index in 0..order.len() {
             let Some(loro::ValueOrContainer::Value(loro::LoroValue::I64(id))) = order.get(index)
             else {
-                return Err("ID de piano inválido".into());
+                return Err("Invalid piano ID".into());
             };
-            let id = InstrumentId(u32::try_from(id).map_err(|_| "ID de piano inválido")?);
+            let id = InstrumentId(u32::try_from(id).map_err(|_| "Invalid piano ID")?);
             if result.iter().any(|p: &ProjectPiano| p.id == id) {
-                return Err("Piano duplicado".into());
+                return Err("Duplicate piano".into());
             }
             let map = self.doc.get_map(format!("piano:{}", id.0));
             if read_i64(&map, "version")? != 1 {
-                return Err("Versión de piano no compatible".into());
+                return Err("Unsupported piano version".into());
             }
             let count = read_i64(&map, "parameter_count")?;
             if !(1..=256).contains(&count) {
-                return Err("Cantidad de parámetros inválida".into());
+                return Err("Invalid parameter count".into());
             }
             let mut parameters = Vec::new();
             for index in 0..count {
                 let Some(loro::ValueOrContainer::Value(loro::LoroValue::Double(value))) =
                     map.get(&format!("parameter:{index}"))
                 else {
-                    return Err("Parámetro de piano inválido".into());
+                    return Err("Invalid piano parameter".into());
                 };
                 let value = value as f32;
                 if !value.is_finite() {
-                    return Err("Parámetro de piano no finito".into());
+                    return Err("Non-finite piano parameter".into());
                 }
                 parameters.push(value);
             }
             result.push(ProjectPiano {
                 id,
                 source: read_string(&map, "source")?,
-                preset: u32::try_from(read_i64(&map, "preset")?).map_err(|_| "Preset inválido")?,
+                preset: u32::try_from(read_i64(&map, "preset")?).map_err(|_| "Invalid preset")?,
                 parameters,
             });
         }
@@ -117,7 +117,7 @@ impl ProjectDoc {
         let mut ids = std::collections::HashSet::new();
         for sampler in samplers {
             if !ids.insert(sampler.id) || sampler.source.is_empty() {
-                return Err("Estado de Hay Sampler inválido".into());
+                return Err("Invalid Hay Sampler state".into());
             }
             let map = self.doc.get_map(format!("sampler:{}", sampler.id.0));
             map.insert("source", sampler.source.as_str())
@@ -176,7 +176,7 @@ impl ProjectDoc {
                 0 => FilterMode::LowPass,
                 1 => FilterMode::HighPass,
                 2 => FilterMode::BandPass,
-                _ => return Err("Modo de filtro de Hay Sampler inválido".into()),
+                _ => return Err("Invalid Hay Sampler filter mode".into()),
             };
             for (i, spec) in PARAMS.iter().enumerate() {
                 let value = match map.get(spec.key) {
@@ -185,12 +185,12 @@ impl ProjectDoc {
                     }
                     None if i >= crate::devices::sampler::FIRST_OPTIONAL_PARAM => spec.default,
                     _ => {
-                        return Err(format!("Falta {} en el estado de Hay Sampler", spec.key));
+                        return Err(format!("Missing {} in Hay Sampler state", spec.key));
                     }
                 };
                 if !(spec.min..=spec.max).contains(&value) {
                     return Err(format!(
-                        "Parámetro de Hay Sampler fuera de rango: {}",
+                        "Hay Sampler parameter out of range: {}",
                         spec.key
                     ));
                 }
@@ -221,10 +221,10 @@ impl ProjectDoc {
         let mut ids = std::collections::HashSet::new();
         for vst in vsts {
             if !ids.insert(vst.id) || vst.id.0 == u32::MAX {
-                return Err("ID de instrumento VST3 duplicado o agotado".into());
+                return Err("Duplicate or exhausted VST3 instrument ID".into());
             }
             if vst.bundle.is_empty() && vst.class_id.is_empty() {
-                return Err("Instrumento VST3 sin ruta ni clase".into());
+                return Err("VST3 instrument missing path and class".into());
             }
         }
         let order = self.doc.get_list("vst_ids");
@@ -269,19 +269,19 @@ impl ProjectDoc {
         for index in 0..order.len() {
             let Some(loro::ValueOrContainer::Value(loro::LoroValue::I64(id))) = order.get(index)
             else {
-                return Err("ID de instrumento VST3 inválido".into());
+                return Err("Invalid VST3 instrument ID".into());
             };
             let id =
-                InstrumentId(u32::try_from(id).map_err(|_| "ID de instrumento VST3 inválido")?);
+                InstrumentId(u32::try_from(id).map_err(|_| "Invalid VST3 instrument ID")?);
             if result.iter().any(|v: &ProjectVstInstrument| v.id == id) {
-                return Err("Instrumento VST3 duplicado".into());
+                return Err("Duplicate VST3 instrument".into());
             }
             let map = self.doc.get_map(format!("vst_inst:{}", id.0));
             let preset_bytes = map
                 .get("preset")
                 .map(|v| v.get_deep_value())
                 .and_then(|v| v.as_binary().map(|b| b.to_vec()))
-                .ok_or("Falta el estado del instrumento VST3")?;
+                .ok_or("Missing VST3 instrument state")?;
             let preset = crate::musical::fx::VstPreset::new(preset_bytes)?;
             result.push(ProjectVstInstrument {
                 id,
@@ -311,12 +311,12 @@ impl ProjectDoc {
         let mut ids = std::collections::HashSet::new();
         for synth in synths {
             if !ids.insert(synth.id) || synth.id.0 == u32::MAX {
-                return Err("Estado de Hay Synth inválido".into());
+                return Err("Invalid Hay Synth state".into());
             }
             let p = &synth.params;
             for (_, v) in p.all_param_pairs() {
                 if !v.is_finite() {
-                    return Err("Parámetro de Hay Synth no finito".into());
+                    return Err("Non-finite Hay Synth parameter".into());
                 }
             }
             let map = self.doc.get_map(format!("synth:{}", synth.id.0));
@@ -343,7 +343,7 @@ impl ProjectDoc {
                 map.insert(key, f64::from(value))
                     .map_err(|e| e.to_string())?;
             }
-            // Capa Voice Lab + Mod Matrix: pares `p:<id>` estables y compactos.
+            // Voice Lab + Mod Matrix layer: stable and compact `p:<id>` pairs.
             for (pid, val) in p.all_param_pairs() {
                 if pid >= 20 {
                     map.insert(&format!("p:{pid}"), f64::from(val))
@@ -382,19 +382,19 @@ impl ProjectDoc {
             }
             let ver = read_i64(&map, "version")?;
             if ver != 1 && ver != 2 {
-                return Err("Versión de Hay Synth no compatible".into());
+                return Err("Unsupported Hay Synth version".into());
             }
             let read_f = |key: &str, default: f32| -> Result<f32, String> {
                 match map.get(key) {
                     Some(loro::ValueOrContainer::Value(loro::LoroValue::Double(v))) => {
                         let v = v as f32;
                         if !v.is_finite() {
-                            return Err(format!("Parámetro de Hay Synth inválido: {key}"));
+                            return Err(format!("Invalid Hay Synth parameter: {key}"));
                         }
                         Ok(v.clamp(0.0, 1.0))
                     }
                     None => Ok(default),
-                    _ => Err(format!("Parámetro de Hay Synth inválido: {key}")),
+                    _ => Err(format!("Invalid Hay Synth parameter: {key}")),
                 }
             };
             let engine = SynthEngineKind::from_u8(read_i64(&map, "engine")?.clamp(0, 7) as u8);
