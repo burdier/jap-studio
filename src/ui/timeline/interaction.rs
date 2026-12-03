@@ -1,5 +1,7 @@
 //! Picking, arrastre y scroll. Mismo viewport que utiliza paint.rs.
-use super::{ClipHover, DragKind, Timeline, TimelineArea, clip_frame::ClipEdge, trim::EDGE_PX};
+use super::{
+    ClipDrag, ClipHover, DragKind, Timeline, TimelineArea, clip_frame::ClipEdge, trim::EDGE_PX,
+};
 use crate::ui::navigation::{Navigation, pinch_factor, scroll_navigation};
 use gpui::{PinchEvent, Pixels, Point, ScrollEvent, px};
 
@@ -20,8 +22,8 @@ impl Timeline {
             (drag.kind, "Recortando")
         } else if let Some(drag) = self.slip_drag {
             (drag.kind, "Desplazando contenido")
-        } else if let Some((_, _, moved, kind)) = self.clip_drag {
-            (kind, if moved { "Moviendo" } else { "Selección" })
+        } else if let Some(drag) = self.clip_drag {
+            (drag.kind, if drag.moved { "Moviendo" } else { "Selección" })
         } else if self.focused_audio.is_some() {
             let id = self.focused_audio?;
             let c = self
@@ -114,14 +116,24 @@ impl Timeline {
                 && !self.selected_audio.is_empty()
             {
                 if self.start_group_drag(midi_clip.start_beat, midi_clip.track) {
-                    self.clip_drag = Some((position, grab_offset, false, DragKind::Midi));
+                    self.clip_drag = Some(ClipDrag {
+                        pointer_origin: position,
+                        grab_offset,
+                        moved: false,
+                        kind: DragKind::Midi,
+                    });
                     self.clip_drag_origin = Some(orig);
                 }
                 return false;
             }
             let targets = self.midi_edit_targets();
             if self.begin_midi_gesture(&targets) {
-                self.clip_drag = Some((position, grab_offset, false, DragKind::Midi));
+                self.clip_drag = Some(ClipDrag {
+                    pointer_origin: position,
+                    grab_offset,
+                    moved: false,
+                    kind: DragKind::Midi,
+                });
                 self.clip_drag_origin = Some(orig);
                 return false;
             }
@@ -142,12 +154,22 @@ impl Timeline {
             let orig = (clip.start_beat, clip.track);
             if total_selected > 1 && self.selected_audio.contains(&clip.id) {
                 if self.start_group_drag(clip.start_beat, clip.track) {
-                    self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
+                    self.clip_drag = Some(ClipDrag {
+                        pointer_origin: position,
+                        grab_offset,
+                        moved: false,
+                        kind: DragKind::Audio,
+                    });
                     self.clip_drag_origin = Some(orig);
                 }
                 return false;
             }
-            self.clip_drag = Some((position, grab_offset, false, DragKind::Audio));
+            self.clip_drag = Some(ClipDrag {
+                pointer_origin: position,
+                grab_offset,
+                moved: false,
+                kind: DragKind::Audio,
+            });
             self.clip_drag_origin = Some(orig);
         }
         false
@@ -227,18 +249,18 @@ impl Timeline {
         dest_index: Option<usize>,
         tracks: &[elevate::musical::track::Track],
     ) -> bool {
-        let Some((origin, offset, moved, kind)) = self.clip_drag else {
+        let Some(mut drag) = self.clip_drag else {
             return false;
         };
-        if !moved
-            && (position.x - origin.x).abs() < px(3.0)
-            && (position.y - origin.y).abs() < px(3.0)
+        if !drag.moved
+            && (position.x - drag.pointer_origin.x).abs() < px(3.0)
+            && (position.y - drag.pointer_origin.y).abs() < px(3.0)
         {
             return false;
         }
         let bounds = self.lanes_bounds.get();
         let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
-        let raw_anchor = self.magnet_start((beat - offset).max(0.0));
+        let raw_anchor = self.magnet_start((beat - drag.grab_offset).max(0.0));
         let group = self.group_drag.as_ref().unwrap();
         let min_start = group
             .audio
@@ -294,7 +316,8 @@ impl Timeline {
             }
         }
         self.edit_beat = (self.group_drag.as_ref().unwrap().anchor_beat + delta_beat).max(0.0);
-        self.clip_drag = Some((origin, offset, true, kind));
+        drag.moved = true;
+        self.clip_drag = Some(drag);
         true
     }
 
@@ -341,23 +364,26 @@ impl Timeline {
                         .apply_group_drag(position, None, tracks)
                         .then_some(index);
                 }
-                if let Some((origin, offset, moved, DragKind::Midi)) = self.clip_drag
+                if let Some(mut drag) = self.clip_drag
+                    && drag.kind == DragKind::Midi
                     && self
                         .midi_gesture
                         .as_ref()
                         .is_some_and(|gesture| gesture.clips.len() > 1)
                 {
-                    if !moved
-                        && (position.x - origin.x).abs() < px(3.0)
-                        && (position.y - origin.y).abs() < px(3.0)
+                    if !drag.moved
+                        && (position.x - drag.pointer_origin.x).abs() < px(3.0)
+                        && (position.y - drag.pointer_origin.y).abs() < px(3.0)
                     {
                         return None;
                     }
                     let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
                     let anchor_track = self.midi_clip.as_ref()?.track;
-                    let result = self.move_midi_group(beat - offset, anchor_track, tracks);
+                    let result =
+                        self.move_midi_group(beat - drag.grab_offset, anchor_track, tracks);
                     if result.is_some() {
-                        self.clip_drag = Some((origin, offset, true, DragKind::Midi));
+                        drag.moved = true;
+                        self.clip_drag = Some(drag);
                     }
                     return result;
                 }
@@ -368,22 +394,24 @@ impl Timeline {
                     .apply_group_drag(position, Some(index), tracks)
                     .then_some(index);
             }
-            if let Some((origin, offset, moved, DragKind::Midi)) = self.clip_drag
+            if let Some(mut drag) = self.clip_drag
+                && drag.kind == DragKind::Midi
                 && self
                     .midi_gesture
                     .as_ref()
                     .is_some_and(|gesture| gesture.clips.len() > 1)
             {
-                if !moved
-                    && (position.x - origin.x).abs() < px(3.0)
-                    && (position.y - origin.y).abs() < px(3.0)
+                if !drag.moved
+                    && (position.x - drag.pointer_origin.x).abs() < px(3.0)
+                    && (position.y - drag.pointer_origin.y).abs() < px(3.0)
                 {
                     return None;
                 }
                 let beat = self.viewport.beat_at(f64::from(position.x - bounds.left()));
-                let result = self.move_midi_group(beat - offset, index, tracks);
+                let result = self.move_midi_group(beat - drag.grab_offset, index, tracks);
                 if result.is_some() {
-                    self.clip_drag = Some((origin, offset, true, DragKind::Midi));
+                    drag.moved = true;
+                    self.clip_drag = Some(drag);
                 }
                 return result;
             }
@@ -412,15 +440,18 @@ impl Timeline {
         if self.trim_drag.is_some() {
             return self.apply_trim(position);
         }
-        let (origin, grab_offset, moved, kind) = self.clip_drag?;
+        let mut drag = self.clip_drag?;
         if track_count == 0
-            || (!moved
-                && (position.x - origin.x).abs() < px(3.0)
-                && (position.y - origin.y).abs() < px(3.0))
+            || (!drag.moved
+                && (position.x - drag.pointer_origin.x).abs() < px(3.0)
+                && (position.y - drag.pointer_origin.y).abs() < px(3.0))
         {
             return None;
         }
-        self.clip_drag = Some((origin, grab_offset, true, kind));
+        drag.moved = true;
+        self.clip_drag = Some(drag);
+        let grab_offset = drag.grab_offset;
+        let kind = drag.kind;
         let bounds = self.lanes_bounds.get();
         let beat = self
             .viewport
@@ -465,16 +496,16 @@ impl Timeline {
         start
     }
     pub(in crate::ui) fn clip_moved(&self) -> bool {
-        self.clip_drag.is_some_and(|(_, _, moved, _)| moved)
+        self.clip_drag.is_some_and(|drag| drag.moved)
             || self.trim_drag.is_some()
             || self.slip_drag.is_some()
     }
     pub(in crate::ui) fn is_dragging_clip(&self) -> bool {
-        self.clip_drag.is_some_and(|(_, _, moved, _)| moved) || self.slip_drag.is_some()
+        self.clip_drag.is_some_and(|drag| drag.moved) || self.slip_drag.is_some()
     }
     pub(in crate::ui) fn active_clip_drag_kind(&self) -> Option<DragKind> {
         self.clip_drag
-            .and_then(|(_, _, moved, kind)| moved.then_some(kind))
+            .and_then(|drag| drag.moved.then_some(drag.kind))
     }
     pub(in crate::ui) fn pending_extract(&self) -> Option<super::PendingClipExtract> {
         self.pending_extract
@@ -494,7 +525,7 @@ impl Timeline {
                 group.midi.iter().map(|(id, _, _)| *id).collect(),
             );
         }
-        match self.clip_drag.map(|(_, _, _, kind)| kind) {
+        match self.clip_drag.map(|drag| drag.kind) {
             Some(DragKind::Audio) => (self.clip.iter().map(|c| c.id).collect(), Vec::new()),
             Some(DragKind::Midi) => (Vec::new(), self.midi_edit_targets()),
             None => (Vec::new(), Vec::new()),
@@ -503,9 +534,10 @@ impl Timeline {
     /// Devuelve el clip arrastrado a su posición original (útil al soltarlo en el Sampler).
     pub(in crate::ui) fn restore_clip_drag_origin(&mut self) {
         self.pending_extract = None;
-        let Some((_, _, _, kind)) = self.clip_drag else {
+        let Some(drag) = self.clip_drag else {
             return;
         };
+        let kind = drag.kind;
         if let Some(group) = self.group_drag.take() {
             for (id, start, trk) in group.audio {
                 if let Some(c) = self
@@ -549,7 +581,7 @@ impl Timeline {
         let slip = self.finish_slip_selection();
         let edited = self.commit_midi_gesture();
         let selected = self.finish_midi_box();
-        if self.clip_drag.is_some_and(|(_, _, moved, _)| moved) {
+        if self.clip_drag.is_some_and(|drag| drag.moved) {
             self.snap_guide.release();
         } else {
             self.snap_guide.land(None);

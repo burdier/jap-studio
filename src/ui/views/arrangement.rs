@@ -680,7 +680,11 @@ impl DawApp {
                     let pending_bar = this
                         .timeline
                         .hit_clip_bar(event.position, this.ds.track_header_height)
-                        .map(|hit| (hit, event.position, window.viewport_size()));
+                        .map(|hit| crate::ui::timeline::PendingBarHit {
+                            hit,
+                            position: event.position,
+                            viewport: window.viewport_size(),
+                        });
                     let midi_hit = this
                         .timeline
                         .activate_midi_clip_at(event.position, this.ds.track_header_height);

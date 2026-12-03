@@ -357,9 +357,9 @@ impl DawApp {
             self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, only_grouped);
             return true;
         }
-        if !moved && let Some((hit, pos, viewport)) = pending_bar {
+        if !moved && let Some(bar) = pending_bar {
             self.timeline.sample_editor.pending = None;
-            self.handle_clip_bar_hit(hit, pos, viewport);
+            self.handle_clip_bar_hit(bar.hit, bar.position, bar.viewport);
             return true;
         }
         if !moved && let Some((kind, id)) = pending_narrow {

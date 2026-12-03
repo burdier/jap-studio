@@ -84,6 +84,21 @@ pub(crate) enum ClipBarHit {
     Loop(DragKind),
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct PendingBarHit {
+    pub hit: ClipBarHit,
+    pub position: Point<Pixels>,
+    pub viewport: gpui::Size<Pixels>,
+}
+
+#[derive(Clone, Copy)]
+struct ClipDrag {
+    pointer_origin: Point<Pixels>,
+    grab_offset: f64,
+    moved: bool,
+    kind: DragKind,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum PendingClipExtract {
     FromGroup(elevate::musical::track::TrackId),
@@ -122,11 +137,11 @@ pub(crate) struct Timeline {
     pub(crate) meter: Meter,
     pub(crate) tempo_drag: Option<crate::ui::timing::TempoDrag>,
     pub(crate) layout: Option<crate::ui::track_layout::TrackLayout>,
-    clip_drag: Option<(Point<Pixels>, f64, bool, DragKind)>,
+    clip_drag: Option<ClipDrag>,
     clip_drag_origin: Option<(f64, usize)>,
     group_drag: Option<GroupDrag>,
     pending_extract: Option<PendingClipExtract>,
-    pub(in crate::ui) pending_clip_bar: Option<(ClipBarHit, Point<Pixels>, gpui::Size<Pixels>)>,
+    pub(in crate::ui) pending_clip_bar: Option<PendingBarHit>,
     pub(in crate::ui) pending_narrow_selection: Option<(DragKind, elevate::musical::clip::ClipId)>,
     trim_drag: Option<trim::TrimDrag>,
     fade_drag: Option<fades::FadeDrag>,
