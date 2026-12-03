@@ -1,4 +1,7 @@
 //! Estado de navegación del Arrangement. El canvas está en paint.rs.
+#![deny(clippy::type_complexity)]
+#![deny(clippy::fn_params_excessive_bools)]
+#![warn(clippy::too_many_lines)]
 mod appearance;
 mod audio_clips;
 mod automation;

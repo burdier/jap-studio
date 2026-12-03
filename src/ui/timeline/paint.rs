@@ -637,17 +637,18 @@ impl Timeline {
                             ));
                         }
                     }
-                    if lanes && let Some((beat, rows, over)) = &peak_marker {
-                        let x = viewport.x_at(*beat);
+                    if lanes && let Some(marker) = &peak_marker {
+                        let x = viewport.x_at(marker.beat);
                         if (0.0..width).contains(&x) {
-                            for &(track, id) in rows {
+                            let over = marker.over;
+                            for &(track, id) in &marker.rows {
                                 if let Some(row) = layout.clip_row(track, id) {
                                     let left = bounds.left() + px(x as f32);
                                     let top = bounds.top()
                                         + px(row.top
                                             + super::clip_frame::title_height(&design)
                                             + 2.);
-                                    let color = if *over { design.danger } else { design.warning };
+                                    let color = if over { design.danger } else { design.warning };
                                     window.paint_quad(fill(
                                         Bounds::new(
                                             point(left, top),

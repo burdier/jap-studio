@@ -1,4 +1,7 @@
 //! Operaciones comunes a clips de audio y MIDI, independientes de su menú.
+#![deny(clippy::type_complexity)]
+#![deny(clippy::fn_params_excessive_bools)]
+#![warn(clippy::too_many_lines)]
 use super::{DawApp, timeline::DragKind};
 use elevate::musical::clip::ClipProps;
 

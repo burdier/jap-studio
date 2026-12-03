@@ -1,4 +1,7 @@
 //! Portapapeles, duplicado, borrado múltiple y separación a pista nueva para clips Audio y MIDI.
+#![deny(clippy::type_complexity)]
+#![deny(clippy::fn_params_excessive_bools)]
+#![warn(clippy::too_many_lines)]
 use super::{DawApp, timeline::DragKind};
 use elevate::musical::{
     clip::ClipId,
