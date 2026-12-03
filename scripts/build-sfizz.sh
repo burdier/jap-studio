@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ejecutar en un entorno con git, CMake, make y compilador C/C++. No instala globalmente.
+# Run in an environment with git, CMake, make, and a C/C++ compiler. Does not install globally.
 set -euo pipefail
 sampler_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 sampler_prefix="$sampler_root/.local/sfizz"
@@ -10,7 +10,7 @@ if [[ ! -d "$sampler_source/.git" ]]; then
     git clone --depth 1 --branch 1.2.3 https://github.com/sfztools/sfizz.git "$sampler_source"
 fi
 if [[ "$(git -C "$sampler_source" rev-parse HEAD)" != "$sampler_revision" ]]; then
-    echo 'La copia de sfizz no corresponde a la revisión fijada; usa una carpeta limpia.' >&2
+    echo 'The sfizz checkout does not match the pinned revision; use a clean directory.' >&2
     exit 1
 fi
 git -C "$sampler_source" submodule update --init --recursive --depth 1
@@ -22,4 +22,4 @@ mkdir -p "$sampler_prefix/lib" "$sampler_prefix/licenses"
 cp -a "$sampler_build"/library/lib/libsfizz.so* "$sampler_prefix/lib/"
 cp "$sampler_source/LICENSE" "$sampler_prefix/licenses/sfizz.txt"
 cp "$sampler_source/README.md" "$sampler_prefix/licenses/README.md"
-echo "sfizz instalado para Hay en $sampler_prefix"
+echo "sfizz installed for Hay at $sampler_prefix"

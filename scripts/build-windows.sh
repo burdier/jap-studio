@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compila Jap Studio para Windows x64 MSVC desde Linux usando cargo-xwin
-# y genera dist/JapStudio-Windows-x64.zip listo para copiar y abrir en Windows.
+# Cross-compiles Jap Studio for Windows x64 MSVC from Linux using cargo-xwin
+# and produces dist/JapStudio-Windows-x64.zip ready to copy and open on Windows.
 
 export XWIN_ACCEPT_LICENSE=yes
 cargo xwin build --profile windows-cross --target x86_64-pc-windows-msvc --features ui,p2p

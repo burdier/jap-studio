@@ -1,8 +1,8 @@
--- Hay Erosion: modulación de fase por Seno FM, Ruido y Ruido Estéreo para textura y crujido.
+-- Hay Erosion: phase modulation with Sine FM, Noise, and Wide Noise for texture and grit.
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.erosion",
     name = "Hay Erosion",
-    description = "Degradador de fase con Sine FM, Ruido y Ruido Estéreo para snares, hats, bajos y risers.",
+    description = "Phase degrader with Sine FM, Noise, and Wide Noise for snares, hats, basses, and risers.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -14,14 +14,14 @@ return {
         edges = { { from = "input", to = "ero" }, { from = "ero", to = "output" } },
     },
     controls = {
-        { id = 0, key = "mode", label = "Modo", kind = "choice",
+        { id = 0, key = "mode", label = "Mode", kind = "choice",
           choices = { "Sine FM", "Noise", "Wide Noise" },
           min = 0, max = 2, default = 1, step = 1, unit = "tipo",
           targets = { { node = "ero", parameter = "mode" } } },
-        { id = 1, key = "freq", label = "Frecuencia", kind = "number", scale = "log",
+        { id = 1, key = "freq", label = "Frequency", kind = "number", scale = "log",
           min = 200, max = 18000, default = 3500, step = 10, unit = "Hz",
           targets = { { node = "ero", parameter = "freq" } } },
-        { id = 2, key = "width", label = "Ancho Q", kind = "number", scale = "log",
+        { id = 2, key = "width", label = "Width Q", kind = "number", scale = "log",
           min = 0.2, max = 8.0, default = 1.5, step = 0.1, unit = "Q",
           targets = { { node = "ero", parameter = "width" } } },
         { id = 3, key = "amount", label = "Amount", kind = "number",

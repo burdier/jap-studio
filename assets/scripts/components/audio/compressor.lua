@@ -1,7 +1,7 @@
--- Compresor estéreo estilo Ableton Live (Peak/RMS, Soft Knee, Dry/Wet y Sidechain).
+-- Ableton Live-style stereo compressor (Peak/RMS, Soft Knee, Dry/Wet, and Sidechain).
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.compressor",
-    name = "Hay Comp", description = "Compresor estéreo estilo Ableton con Peak/RMS, Soft Knee, Dry/Wet y Sidechain.",
+    name = "Hay Comp", description = "Ableton-style stereo compressor with Peak/RMS, Soft Knee, Dry/Wet, and Sidechain.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -35,7 +35,7 @@ return {
         { id = 6, key = "mix", label = "Dry/Wet", kind = "number",
           min = 0, max = 100, default = 100, step = 1, unit = "%",
           targets = { { node = "comp", parameter = "mix" } } },
-        { id = 7, key = "mode", label = "Modo", kind = "choice",
+        { id = 7, key = "mode", label = "Mode", kind = "choice",
           choices = { "Peak", "RMS" },
           min = 0, max = 1, default = 0, step = 1, unit = "tipo",
           targets = { { node = "comp", parameter = "mode" } } },

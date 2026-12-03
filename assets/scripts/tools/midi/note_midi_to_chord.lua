@@ -1,8 +1,8 @@
 return {
     api_version = 1,
     id = "hay.midi.note_midi_to_chord",
-    name = "Fundamentales MIDI a acordes",
-    description = "Añade terceras y quintas diatónicas según la escala activa del piano roll.",
+    name = "MIDI roots to chords",
+    description = "Adds diatonic thirds and fifths based on the active piano roll scale.",
     parameters = {},
     run = function(context, _params)
         local function in_scale(pitch)
@@ -20,7 +20,7 @@ return {
                     end
                 end
             end
-            error("No hay suficientes tonos de la escala sobre esta fundamental")
+            error("Not enough scale tones above this root")
         end
 
         local function note_key(instrument, start, duration, pitch)
@@ -35,7 +35,7 @@ return {
         for _, root in ipairs(context.notes) do
             if root.selected then
                 if not in_scale(root.pitch) then
-                    error("La fundamental seleccionada no pertenece a la escala activa")
+                    error("The selected root does not belong to the active scale")
                 end
 
                 local third = scale_step_above(root.pitch, 2)

@@ -1,5 +1,5 @@
--- Hay Acent · Creciente: velocity de 48 a 112 en orden temporal.
--- Los acordes cuentan como un ataque. Un único ataque recibe 112.
+-- Hay Acent · Crescendo: velocity from 48 to 112 in chronological order.
+-- Chords count as a single onset. A single onset receives 112.
 local selected = {}
 for _, note in ipairs(notes) do
     if note.selected then selected[#selected + 1] = note end

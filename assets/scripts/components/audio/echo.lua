@@ -1,7 +1,7 @@
--- Eco estéreo estilo Ableton Live Echo (Stereo, Ping Pong, Mid/Side, Time/Sync, filtro, Drive y Wobble).
+-- Ableton Live Echo-style stereo echo (Stereo, Ping Pong, Mid/Side, Time/Sync, filter, Drive, and Wobble).
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.echo",
-    name = "Hay Echo", description = "Delay estéreo / Ping-Pong / Mid-Side estilo Ableton con Tempo Sync, filtro, Drive y Wobble.",
+    name = "Hay Echo", description = "Ableton-style Stereo / Ping-Pong / Mid-Side delay with Tempo Sync, filter, Drive, and Wobble.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -15,7 +15,7 @@ return {
         edges = { { from = "input", to = "echo" }, { from = "echo", to = "output" } },
     },
     controls = {
-        { id = 0, key = "mode", label = "Modo", kind = "choice",
+        { id = 0, key = "mode", label = "Mode", kind = "choice",
           choices = { "Stereo", "Ping Pong", "Mid/Side" },
           min = 0, max = 2, default = 0, step = 1, unit = "tipo",
           targets = { { node = "echo", parameter = "mode" } } },
@@ -31,19 +31,19 @@ return {
           choices = { "1/16", "1/8T", "1/8", "1/8.", "1/4T", "1/4", "1/4.", "1/2", "1/1" },
           min = 0, max = 8, default = 3, step = 1, unit = "tipo",
           targets = { { node = "echo", parameter = "div_r" } } },
-        { id = 1, key = "time_l", label = "Tiempo L", kind = "number", scale = "log",
+        { id = 1, key = "time_l", label = "Time L", kind = "number", scale = "log",
           min = 1, max = 2000, default = 375, step = 1, unit = "ms",
           targets = { { node = "echo", parameter = "time_l" } } },
-        { id = 2, key = "time_r", label = "Tiempo R", kind = "number", scale = "log",
+        { id = 2, key = "time_r", label = "Time R", kind = "number", scale = "log",
           min = 1, max = 2000, default = 375, step = 1, unit = "ms",
           targets = { { node = "echo", parameter = "time_r" } } },
         { id = 3, key = "feedback", label = "Feedback", kind = "number",
           min = 0, max = 95, default = 42, step = 1, unit = "%",
           targets = { { node = "echo", parameter = "feedback" } } },
-        { id = 4, key = "hp", label = "Filtro HP", kind = "number", scale = "log",
+        { id = 4, key = "hp", label = "HP Filter", kind = "number", scale = "log",
           min = 20, max = 4000, default = 120, step = 5, unit = "Hz",
           targets = { { node = "echo", parameter = "hp" } } },
-        { id = 5, key = "lp", label = "Filtro LP", kind = "number", scale = "log",
+        { id = 5, key = "lp", label = "LP Filter", kind = "number", scale = "log",
           min = 500, max = 20000, default = 6500, step = 25, unit = "Hz",
           targets = { { node = "echo", parameter = "lp" } } },
         { id = 6, key = "drive", label = "Drive", kind = "number",

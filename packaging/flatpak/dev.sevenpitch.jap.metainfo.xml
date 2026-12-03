@@ -29,7 +29,7 @@
       <li>Hay Synth native wavetable synthesizer supporting .vital, .vitalbank, and .fxp presets</li>
       <li>Click-free PCM Drums Sampler and 4x4 MPC Pads with 16 Levels, Note Repeat RT, and transient Chop</li>
       <li>Native FX rack (Hay EQ, Comp with real Sidechain, Limiter, Echo, Reverb, Filter, Spectrum) plus VST3 hosting</li>
-      <li>Acoustic Explorer (offline DSP analysis), Piano Roll with MPE pitch curves, and Lua Tejer routing</li>
+      <li>Acoustic Explorer (offline DSP analysis), Piano Roll with MPE pitch curves, and Lua Weave routing</li>
       <li>Live P2P collaboration over Loro CRDT and Iroh QUIC plus built-in MCP server for AI tools</li>
     </ul>
   </description>

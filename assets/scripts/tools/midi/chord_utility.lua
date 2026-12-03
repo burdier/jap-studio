@@ -1,24 +1,24 @@
--- Hay Chord Utility · Motor armónico y de voicings embebido en Lua (inspirado en music.lua + Ableton Chord).
--- Soporta armonización diatónica según la escala activa del Piano Roll y diccionario cromático de cifrado,
--- con inversiones (-2..3), disposiciones (close, open, drop2, drop3), doblaje de bajo (-1 octava) y rasgueo (strum).
+-- Hay Chord Utility · Embedded Lua harmony and voicing engine (inspired by music.lua + Ableton Chord).
+-- Supports diatonic harmonization based on the active Piano Roll scale and a chromatic chord symbol dictionary,
+-- with inversions (-2..3), voicings (close, open, drop2, drop3), bass doubling (-1 octave), and strum.
 
 return {
     api_version = 1,
     id = "hay.midi.chord_utility",
-    name = "Chord Utility · generador de acordes y voicings",
-    description = "Construye acordes diatónicos o por cifrado con inversiones, voicings (close/open/drop2/drop3), bajo y strum.",
+    name = "Chord Utility · chord and voicing generator",
+    description = "Builds diatonic or chord-symbol harmonies with inversions, voicings (close/open/drop2/drop3), bass, and strum.",
     parameters = {
         {
             key = "quality",
-            label = "Calidad / modo",
+            label = "Quality / mode",
             hint = "scale, scale7, scale9, scale_sus2, scale_sus4, scale_add9, maj, min, 7, maj7, m7, m7b5, dim, dim7, aug, sus2, sus4, 6, m6, add9, madd9, 9, maj9, m9, power",
             kind = "text",
             default = "scale",
         },
         {
             key = "inversion",
-            label = "Inversión",
-            hint = "0 = fundamental; 1..3 = sube voces graves +12 st; -1..-2 = baja voces agudas -12 st",
+            label = "Inversion",
+            hint = "0 = root position; 1..3 = raise lowest voices +12 st; -1..-2 = lower highest voices -12 st",
             kind = "number",
             default = 0,
             min = -2,
@@ -29,22 +29,22 @@ return {
         },
         {
             key = "voicing",
-            label = "Voicing / disposición",
-            hint = "close (cerrado), open (abre la 2ª voz +12 st), drop2 (baja 2ª voz aguda -12 st), drop3 (baja 3ª voz aguda -12 st)",
+            label = "Voicing / spread",
+            hint = "close (tight), open (raises 2nd voice +12 st), drop2 (lowers 2nd highest voice -12 st), drop3 (lowers 3rd highest voice -12 st)",
             kind = "text",
             default = "close",
         },
         {
             key = "bass_octave",
-            label = "Bajo (-1 octava)",
-            hint = "Añade la fundamental una octava abajo (-12 semitonos)",
+            label = "Bass (-1 octave)",
+            hint = "Adds the root one octave below (-12 semitones)",
             kind = "bool",
             default = false,
         },
         {
             key = "strum_ticks",
-            label = "Strum (rasgueo)",
-            hint = "Desfase en ticks entre voces (>0 grave a agudo, <0 agudo a grave)",
+            label = "Strum",
+            hint = "Tick offset between voices (>0 low to high, <0 high to low)",
             kind = "number",
             default = 0,
             min = -240,
@@ -107,14 +107,14 @@ return {
 
         if not CHROMATIC_SPECS[quality] and not DIATONIC_DEGREES[quality] then
             error(
-                "Calidad desconocida '"
+                "Unknown quality '"
                     .. params.quality
-                    .. "'. Usa scale, scale7, scale9, maj, min, 7, maj7, m7, m7b5, dim, dim7, aug, sus2, sus4, 6, m6, add9, 9, maj9, m9 o power"
+                    .. "'. Use scale, scale7, scale9, maj, min, 7, maj7, m7, m7b5, dim, dim7, aug, sus2, sus4, 6, m6, add9, 9, maj9, m9, or power"
             )
         end
 
         if voicing ~= "close" and voicing ~= "open" and voicing ~= "drop2" and voicing ~= "drop3" then
-            error("Voicing desconocido '" .. params.voicing .. "'. Usa close, open, drop2 o drop3")
+            error("Unknown voicing '" .. params.voicing .. "'. Use close, open, drop2, or drop3")
         end
 
         local function in_scale(pitch)
@@ -150,7 +150,7 @@ return {
                     end
                 end
             end
-            error("El acorde diatónico supera el límite MIDI superior (127)")
+            error("Diatonic chord exceeds the upper MIDI limit (127)")
         end
 
         local function build_base_pitches(root_pitch)
@@ -166,7 +166,7 @@ return {
                 for _, semitones in ipairs(intervals) do
                     local target = root_pitch + semitones
                     if target < 0 or target > 127 then
-                        error("El acorde generado sale del rango MIDI (0–127)")
+                        error("Generated chord falls outside the MIDI range (0–127)")
                     end
                     pitches[#pitches + 1] = target
                 end
@@ -183,7 +183,7 @@ return {
                 for _ = 1, inv do
                     local lowest = table.remove(out, 1)
                     if lowest + 12 > 127 then
-                        error("La inversión supera el límite MIDI superior (127)")
+                        error("Inversion exceeds the upper MIDI limit (127)")
                     end
                     out[#out + 1] = lowest + 12
                     table.sort(out)
@@ -192,7 +192,7 @@ return {
                 for _ = 1, -inv do
                     local highest = table.remove(out, #out)
                     if highest - 12 < 0 then
-                        error("La inversión baja del límite MIDI inferior (0)")
+                        error("Inversion falls below the lower MIDI limit (0)")
                     end
                     table.insert(out, 1, highest - 12)
                     table.sort(out)

@@ -1,8 +1,8 @@
--- Saturador / Clipper estéreo con oversampling 2x, 5 modos, Bias, Tone y DC Blocker.
+-- Stereo saturator / clipper with 2x oversampling, 5 modes, Bias, Tone, and DC Blocker.
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.saturator",
     name = "Hay Saturator",
-    description = "Saturador y clipper estéreo con 5 modos (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) y oversampling 2x.",
+    description = "Stereo saturator and clipper with 5 modes (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) and 2x oversampling.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -15,7 +15,7 @@ return {
         edges = { { from = "input", to = "sat" }, { from = "sat", to = "output" } },
     },
     controls = {
-        { id = 5, key = "mode", label = "Modo", kind = "choice",
+        { id = 5, key = "mode", label = "Mode", kind = "choice",
           choices = { "Soft Sine", "Warm Tape", "Hard Clip", "Wavefold", "Bitcrush" },
           min = 0, max = 4, default = 0, step = 1, unit = "tipo",
           targets = { { node = "sat", parameter = "mode" } } },

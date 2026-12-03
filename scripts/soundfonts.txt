@@ -1,5 +1,5 @@
-# Bancos SF2 de FreePats (https://freepats.zenvoid.org/). Una URL por línea.
-# Los tamaños comprimidos suman ~1,6 GB; descomprimidos ocupan más. Ver assets/soundfonts/freepats/.
+# FreePats SF2 soundfont banks (https://freepats.zenvoid.org/). One URL per line.
+# Compressed archives total ~1.6 GB; extracted size is larger. See assets/soundfonts/freepats/.
 https://github.com/freepats/bagpipe/releases/download/2026-08-06/Bagpipe-SF2-20260806.7z
 https://freepats.zenvoid.org/Organ/ChurchOrganEmulation/ChurchOrganEmulation-SF2-20190924.tar.xz
 https://freepats.zenvoid.org/Reed/Clarinet1/Clarinet-SF2-20190818.tar.xz

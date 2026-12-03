@@ -1,8 +1,8 @@
--- Hay Mod: Chorus, Flanger y Phaser estéreo 3-en-1 con Tempo Sync y fase en cuadratura.
+-- Hay Mod: 3-in-1 stereo Chorus, Flanger, and Phaser with Tempo Sync and quadrature phase.
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.modulation",
     name = "Hay Mod",
-    description = "Modulación estéreo 3-en-1 (Chorus, Flanger y Phaser) con Tempo Sync, Feedback bipolar, Stereo y Calidez.",
+    description = "3-in-1 stereo modulation (Chorus, Flanger, and Phaser) with Tempo Sync, bipolar Feedback, Stereo, and Warmth.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -15,7 +15,7 @@ return {
         edges = { { from = "input", to = "modfx" }, { from = "modfx", to = "output" } },
     },
     controls = {
-        { id = 0, key = "mode", label = "Modo", kind = "choice",
+        { id = 0, key = "mode", label = "Mode", kind = "choice",
           choices = { "Chorus", "Flanger", "Phaser" },
           min = 0, max = 2, default = 0, step = 1, unit = "tipo",
           targets = { { node = "modfx", parameter = "mode" } } },
@@ -24,7 +24,7 @@ return {
           min = 0, max = 1, default = 0, step = 1, unit = "tipo",
           targets = { { node = "modfx", parameter = "sync" } } },
         { id = 3, key = "rate_div", label = "Sync", kind = "choice",
-          choices = { "4c", "2c", "1c", "1/2", "1/4", "1/8", "1/16", "1/32" },
+          choices = { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32" },
           min = 0, max = 7, default = 2, step = 1, unit = "tipo",
           targets = { { node = "modfx", parameter = "rate_div" } } },
         { id = 2, key = "rate_hz", label = "Rate", kind = "number", scale = "log",
@@ -39,7 +39,7 @@ return {
         { id = 6, key = "stereo", label = "Stereo", kind = "number",
           min = 0, max = 180, default = 90, step = 1, unit = "°",
           targets = { { node = "modfx", parameter = "stereo" } } },
-        { id = 7, key = "warmth", label = "Calidez", kind = "number",
+        { id = 7, key = "warmth", label = "Warmth", kind = "number",
           min = 0, max = 100, default = 25, step = 1, unit = "%",
           targets = { { node = "modfx", parameter = "warmth" } } },
         { id = 8, key = "mix", label = "Dry/Wet", kind = "number",

@@ -8,7 +8,7 @@ sdk-extensions:
 command: daw-gpui
 
 finish-args:
-  # Gráficos y Ventanas (GPUI / Wayland / Vulkan)
+  # Graphics and Windowing (GPUI / Wayland / Vulkan)
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
@@ -18,7 +18,7 @@ finish-args:
   - --socket=pulseaudio
   - --filesystem=xdg-run/pipewire-0
 
-  # Acceso a archivos del usuario para samples, soundfonts y proyectos
+  # User file access for samples, soundfonts, and projects
   - --filesystem=xdg-music:ro
   - --filesystem=xdg-documents:rw
   - --filesystem=home:ro
@@ -30,7 +30,7 @@ build-options:
     RUST_BACKTRACE: '1'
 
 modules:
-  # Módulo 1: Motor C++ Sampler (sfizz 1.2.3)
+  # Module 1: C++ Sampler Engine (sfizz 1.2.3)
   - name: sfizz
     buildsystem: cmake-ninja
     config-opts:
@@ -46,22 +46,22 @@ modules:
         tag: 1.2.3
         commit: 4e70dc0bef53b41f2853ed46e26f5911114c92d0
 
-  # Módulo 2: Elevate DAW (Rust + GPUI)
+  # Module 2: Elevate DAW (Rust + GPUI)
   - name: daw-gpui
     buildsystem: simple
     build-commands:
-      # Compilación offline con los crates pre-descargados por Flatpak
+      # Offline build using crates pre-downloaded by Flatpak
       - cargo build --release --locked --bin daw-gpui
       
-      # Instalación del binario
+      # Install binary
       - install -Dm755 target/release/daw-gpui /app/bin/daw-gpui
       
-      # Instalación de metadatos del escritorio e iconos
+      # Install desktop metadata and icons
       - install -Dm644 packaging/flatpak/io.github.YIAN6557.Elevate.desktop /app/share/applications/io.github.YIAN6557.Elevate.desktop
       - install -Dm644 packaging/flatpak/io.github.YIAN6557.Elevate.metainfo.xml /app/share/metainfo/io.github.YIAN6557.Elevate.metainfo.xml
       - install -Dm644 packaging/flatpak/io.github.YIAN6557.Elevate.svg /app/share/icons/hicolor/scalable/apps/io.github.YIAN6557.Elevate.svg
       
-      # Copia de assets internos (temas, scripts, soundfonts por defecto)
+      # Copy internal assets (themes, scripts, default soundfonts)
       - mkdir -p /app/share/daw-gpui
       - cp -r assets /app/share/daw-gpui/
     sources:

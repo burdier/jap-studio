@@ -1,4 +1,4 @@
--- Ajusta cada nota a la nota más cercana de la escala/tónica del piano roll.
+-- Snaps each note to the nearest pitch in the piano roll's active scale/root.
 local function allowed(pitch)
     local interval = (pitch - scale_root) % 12
     return ((scale_intervals >> interval) & 1) == 1

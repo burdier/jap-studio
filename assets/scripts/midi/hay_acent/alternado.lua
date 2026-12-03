@@ -1,5 +1,5 @@
--- Hay Acent · Alternado: 112–72, por ataque seleccionado.
--- Las notas simultáneas reciben el mismo acento. Solo cambia velocity.
+-- Hay Acent · Alternating: 112–72, per selected onset.
+-- Simultaneous notes receive the same accent. Only velocity changes.
 local selected = {}
 for _, note in ipairs(notes) do
     if note.selected then selected[#selected + 1] = note end

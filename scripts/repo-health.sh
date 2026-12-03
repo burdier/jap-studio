@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Diagnóstico rápido de salud del repositorio: fronteras arquitectónicas,
-# presupuestos de tamaño por capa (descontando tests) y paridad de idiomas.
+# Quick repository health check: architectural boundaries,
+# per-layer size budgets (excluding tests), and locale parity.
 #
-# Uso:
-#   bash scripts/repo-health.sh               # reporte completo (fronteras + presupuestos + locales)
-#   bash scripts/repo-health.sh --top         # incluye lista de archivos prioritarios para dividir
-#   bash scripts/repo-health.sh --changed     # evalúa solo archivos tocados en git status/diff
-#   bash scripts/repo-health.sh --boundaries  # solo fronteras y paridad i18n (rápido para CI/check.sh)
+# Usage:
+#   bash scripts/repo-health.sh               # full report (boundaries + budgets + locales)
+#   bash scripts/repo-health.sh --top         # include list of priority files to split
+#   bash scripts/repo-health.sh --changed     # check only files touched in git status/diff
+#   bash scripts/repo-health.sh --boundaries  # boundaries and i18n parity only (fast for CI/check.sh)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +24,7 @@ ONLY_BOUNDARIES = "--boundaries" in args
 SHOW_TOP = "--top" in args
 ONLY_CHANGED = "--changed" in args
 
-# Reglas estrictas de frontera: (ruta_base, lista de (etiqueta, regex sobre código sin strings/comentarios))
+# Strict boundary rules: (base_path, list of (label, regex on code stripped of strings/comments))
 BOUNDARY_RULES = [
     (
         "src/musical",
@@ -94,25 +94,25 @@ BOUNDARY_RULES = [
     ),
 ]
 
-# Presupuesto de líneas de producción (sin contar #[cfg(test)] ni *tests.rs) por capa:
-# (id, nombre_legible, prefijos, extensiones, objetivo_max, tope_dividir)
+# Production line budgets (excluding #[cfg(test)] and *tests.rs) per layer:
+# (id, display_name, prefixes, extensions, ideal_max, split_cap)
 LAYERS = [
-    ("lua-core", "Scripts Lua (FX / MIDI / Pistas / Hilos)", ["assets/scripts/components/", "assets/scripts/midi/", "assets/scripts/tracks/", "assets/scripts/hilos/"], (".lua",), 80, 150),
-    ("lua-tools", "Herramientas Lua interactivas", ["assets/scripts/tools/"], (".lua",), 200, 320),
-    ("audio-rt", "Motor de audio RT (src/audio)", ["src/audio/", "src/audio.rs"], (".rs",), 300, 450),
-    ("instruments", "Estado de instrumentos (src/instruments)", ["src/instruments/", "src/instruments.rs"], (".rs",), 300, 450),
-    ("primitives", "Primitivos DSP (src/primitives)", ["src/primitives/", "src/primitives.rs", "src/component.rs"], (".rs",), 400, 550),
-    ("devices", "Dispositivos DSP (src/devices)", ["src/devices/", "src/devices.rs"], (".rs",), 400, 550),
-    ("musical", "Dominio musical headless (src/musical)", ["src/musical/", "src/musical.rs"], (".rs",), 350, 450),
-    ("project", "Persistencia CRDT y P2P (project/collab)", ["src/project/", "src/project.rs", "src/collaboration/"], (".rs",), 350, 450),
-    ("host-core", "Scripting Rust, Explorer y Catálogo", ["src/scripting/", "src/scripting.rs", "src/explorer/", "src/catalog/", "src/catalog.rs", "src/actions/", "src/actions.rs", "src/paths.rs", "src/mcp.rs"], (".rs",), 250, 350),
-    ("ui-views", "Vistas declarativas GPUI (src/ui/views)", ["src/ui/views/"], (".rs",), 500, 700),
-    ("ui-ctrl", "Controladores y componentes UI (src/ui)", ["src/ui/"], (".rs",), 400, 550),
+    ("lua-core", "Lua scripts (FX / MIDI / Tracks / Threads)", ["assets/scripts/components/", "assets/scripts/midi/", "assets/scripts/tracks/", "assets/scripts/hilos/"], (".lua",), 80, 150),
+    ("lua-tools", "Interactive Lua tools", ["assets/scripts/tools/"], (".lua",), 200, 320),
+    ("audio-rt", "RT audio engine (src/audio)", ["src/audio/", "src/audio.rs"], (".rs",), 300, 450),
+    ("instruments", "Instrument state (src/instruments)", ["src/instruments/", "src/instruments.rs"], (".rs",), 300, 450),
+    ("primitives", "DSP primitives (src/primitives)", ["src/primitives/", "src/primitives.rs", "src/component.rs"], (".rs",), 400, 550),
+    ("devices", "DSP devices (src/devices)", ["src/devices/", "src/devices.rs"], (".rs",), 400, 550),
+    ("musical", "Headless musical domain (src/musical)", ["src/musical/", "src/musical.rs"], (".rs",), 350, 450),
+    ("project", "CRDT persistence & P2P (project/collab)", ["src/project/", "src/project.rs", "src/collaboration/"], (".rs",), 350, 450),
+    ("host-core", "Rust scripting, Explorer & Catalog", ["src/scripting/", "src/scripting.rs", "src/explorer/", "src/catalog/", "src/catalog.rs", "src/actions/", "src/actions.rs", "src/paths.rs", "src/mcp.rs"], (".rs",), 250, 350),
+    ("ui-views", "Declarative GPUI views (src/ui/views)", ["src/ui/views/"], (".rs",), 500, 700),
+    ("ui-ctrl", "UI controllers & components (src/ui)", ["src/ui/"], (".rs",), 400, 550),
 ]
 
 
 def strip_rust_comments_and_strings(text: str) -> list[str]:
-    """Elimina comentarios y cadenas literales preservando el número de línea."""
+    """Strip comments and string literals while preserving line numbers."""
     out = []
     i = 0
     n = len(text)
@@ -204,7 +204,7 @@ def check_boundaries() -> list[str]:
             for idx, line in enumerate(cleaned, 1):
                 for lbl, rx in compiled:
                     if rx.search(line):
-                        violations.append(f"{path}:{idx}: import/uso prohibido de `{lbl}` -> {line.strip()[:80]}")
+                        violations.append(f"{path}:{idx}: forbidden import/use of `{lbl}` -> {line.strip()[:80]}")
     internal_timeline_rx = re.compile(r"\bother_audio_clips\b")
     for path in iter_rs_files("src/ui"):
         norm = path.replace("\\", "/")
@@ -215,7 +215,7 @@ def check_boundaries() -> list[str]:
         for idx, line in enumerate(strip_rust_comments_and_strings(raw), 1):
             if internal_timeline_rx.search(line):
                 violations.append(
-                    f"{path}:{idx}: acceso directo prohibido a `other_audio_clips` fuera de `src/ui/timeline/` -> {line.strip()[:80]}"
+                    f"{path}:{idx}: forbidden direct access to `other_audio_clips` outside `src/ui/timeline/` -> {line.strip()[:80]}"
                 )
     return violations
 
@@ -238,26 +238,26 @@ def check_locales() -> list[str]:
     if not os.path.isdir(loc_dir):
         return issues
     files = sorted(f for f in os.listdir(loc_dir) if f.endswith(".json"))
-    if "es.json" not in files:
+    if "en.json" not in files:
         return issues
-    with open(os.path.join(loc_dir, "es.json"), "r", encoding="utf-8") as f:
+    with open(os.path.join(loc_dir, "en.json"), "r", encoding="utf-8") as f:
         base_keys = flatten_keys(json.load(f))
     for fn in files:
-        if fn == "es.json":
+        if fn == "en.json":
             continue
         p = os.path.join(loc_dir, fn)
         try:
             with open(p, "r", encoding="utf-8") as f:
                 keys = flatten_keys(json.load(f))
         except Exception as exc:
-            issues.append(f"{p}: JSON inválido ({exc})")
+            issues.append(f"{p}: invalid JSON ({exc})")
             continue
         missing = sorted(base_keys - keys)
         extra = sorted(keys - base_keys)
         if missing:
-            issues.append(f"{p}: faltan {len(missing)} claves respecto a es.json (ej. {', '.join(missing[:3])})")
+            issues.append(f"{p}: missing {len(missing)} keys relative to en.json (e.g., {', '.join(missing[:3])})")
         if extra:
-            issues.append(f"{p}: sobran {len(extra)} claves respecto a es.json (ej. {', '.join(extra[:3])})")
+            issues.append(f"{p}: {len(extra)} extra keys relative to en.json (e.g., {', '.join(extra[:3])})")
     return issues
 
 
@@ -335,20 +335,20 @@ violations = check_boundaries()
 locale_issues = check_locales()
 
 if violations:
-    print("❌ Fronteras arquitectónicas rotas:")
+    print("❌ Architectural boundary violations:")
     for v in violations:
         print(f"   - {v}")
     exit_code = 1
 else:
-    print("✅ Fronteras arquitectónicas: 0 violaciones (musical/primitives/devices/audio/instruments/scripting/explorer/catalog)")
+    print("✅ Architectural boundaries: 0 violations (musical/primitives/devices/audio/instruments/scripting/explorer/catalog)")
 
 if locale_issues:
-    print("❌ Paridad de idiomas (assets/locales/*.json):")
+    print("❌ Locale parity (assets/locales/*.json):")
     for issue in locale_issues:
         print(f"   - {issue}")
     exit_code = 1
 else:
-    print("✅ Paridad de idiomas: 100% alineados con es.json")
+    print("✅ Locale parity: 100% aligned with en.json")
 
 if ONLY_BOUNDARIES:
     sys.exit(exit_code)
@@ -358,23 +358,23 @@ changed = get_changed_files() if ONLY_CHANGED else None
 buckets = collect_layer_files(changed)
 
 if ONLY_CHANGED:
-    print("📏 Presupuesto por capa en archivos modificados (líneas de producción, excluyendo #[cfg(test)]):")
+    print("📏 Per-layer budget on modified files (production lines, excluding #[cfg(test)]):")
     any_over = False
     for lid, name, _, _, ideal, soft_max in LAYERS:
         items = sorted(buckets[lid], reverse=True)
         for prod, tst, path in items:
-            tag = "OK" if prod <= ideal else ("AVISO" if prod <= soft_max else "EXCEDE")
+            tag = "OK" if prod <= ideal else ("WARN" if prod <= soft_max else "OVER")
             if prod > soft_max:
                 any_over = True
             if tag != "OK" or SHOW_TOP:
                 tst_note = f" (+{tst} test)" if tst else ""
-                print(f"   [{tag:6s}] {prod:4d} LOC{tst_note:12s} | tope {soft_max:3d} | {path}")
+                print(f"   [{tag:6s}] {prod:4d} LOC{tst_note:12s} | cap {soft_max:3d} | {path}")
     if not any_over:
-        print("   Ningún archivo modificado supera el tope sugerido de su capa.")
+        print("   No modified files exceed their layer's suggested cap.")
 else:
-    print("📏 Presupuesto por capa (líneas de producción sin #[cfg(test)] ni *tests.rs):")
-    print(f"{'Capa':44s} | {'Arch':>4s} | {'Med':>4s} | {'Ideal':>5s} | {'Tope':>4s} | {'>Tope':>5s}")
-    print("-" * 82)
+    print("📏 Per-layer budget (production lines excluding #[cfg(test)] and *tests.rs):")
+    print(f"{'Layer':44s} | {'Files':>5s} | {'Med':>4s} | {'Ideal':>5s} | {'Cap':>4s} | {'>Cap':>5s}")
+    print("-" * 83)
     for lid, name, _, _, ideal, soft_max in LAYERS:
         items = sorted(buckets[lid], reverse=True)
         if not items:
@@ -382,14 +382,14 @@ else:
         prods = [p for p, _, _ in items]
         med = prods[len(prods) // 2]
         over = sum(1 for p in prods if p > soft_max)
-        print(f"{name:44s} | {len(items):4d} | {med:4d} | ≤{ideal:4d} | {soft_max:4d} | {over:5d}")
+        print(f"{name:44s} | {len(items):5d} | {med:4d} | ≤{ideal:4d} | {soft_max:4d} | {over:5d}")
     if SHOW_TOP:
-        print("\n🔎 Archivos heredados que superan el tope sugerido (candidatos a dividir al tocarlos):")
+        print("\n🔎 Legacy files exceeding the suggested cap (candidates to split when touched):")
         for lid, name, _, _, _, soft_max in LAYERS:
             over_items = [(p, t, path) for p, t, path in sorted(buckets[lid], reverse=True) if p > soft_max]
             if not over_items:
                 continue
-            print(f"\n  {name} (tope {soft_max} LOC prod):")
+            print(f"\n  {name} (cap {soft_max} prod LOC):")
             for prod, tst, path in over_items[:6]:
                 tst_note = f" (+{tst} test)" if tst else ""
                 print(f"    {prod:4d} LOC{tst_note:12s}  {path}")

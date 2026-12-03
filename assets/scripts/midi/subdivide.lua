@@ -1,5 +1,5 @@
--- Cortes absolutos sobre la rejilla del patrón; conserva ambos extremos.
--- Rust valida los cortes, crea IDs nuevos y propaga selección y silencio.
+-- Absolute cuts on the pattern grid; preserves both ends.
+-- Rust validates the cuts, assigns new IDs, and propagates selection and mute state.
 for _, note in ipairs(notes) do
     if note.selected then
         note.cuts = {}

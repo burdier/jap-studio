@@ -1,80 +1,80 @@
-# Empaquetado Flatpak y Despliegue en Flathub (Bazzite Store) para Elevate
+# Flatpak Packaging and Flathub Deployment (Bazzite Store) for Elevate
 
-Este directorio contiene todos los metadatos y manifiestos necesarios para compilar **Elevate** en Flatpak y desplegarlo en **Flathub** (la tienda oficial utilizada por Bazzite y SteamOS).
-
----
-
-## Estructura de archivos
-
-- `io.github.YIAN6557.Elevate.desktop`: Archivo de integración de escritorio (menú de aplicaciones).
-- `io.github.YIAN6557.Elevate.metainfo.xml`: Metadatos AppStream (título, descripción, categorías, lanzamientos para la tienda).
-- `io.github.YIAN6557.Elevate.svg`: Icono Release, con la zanahoria coral sobre fondo transparente.
-- `../../assets/icons/hay-app-icon-dev.svg`: Icono Dev, con marco y fondo de desarrollo.
-- `../../assets/icons/hay-app-icon-release.svg`: Icono Release independiente del paquete.
-- `io.github.YIAN6557.Elevate.yml`: Manifiesto Flatpak principal con la configuración de permisos (Wayland, Vulkan, Audio PipeWire/PulseAudio) y módulos (`sfizz` + `daw-gpui`).
-- `flatpak-cargo-generator.py`: Herramienta oficial de Flatpak para generar dependencias Rust para el sandbox offline.
-- `generate-cargo-sources.sh`: Script automatizado para generar `cargo-sources.json` sin alterar el sistema.
+This directory contains all metadata and manifests required to build **Elevate** as a Flatpak and deploy it to **Flathub** (the official store used by Bazzite and SteamOS).
 
 ---
 
-## 1. Requisitos previos en Bazzite
+## File Structure
 
-En el sistema host Bazzite, instala el SDK y la extensión de Rust para Flatpak:
+- `io.github.YIAN6557.Elevate.desktop`: Desktop entry file (application menu integration).
+- `io.github.YIAN6557.Elevate.metainfo.xml`: AppStream metadata (title, description, categories, and store releases).
+- `io.github.YIAN6557.Elevate.svg`: Release icon featuring the coral carrot on a transparent background.
+- `../../assets/icons/hay-app-icon-dev.svg`: Dev icon with development frame and background.
+- `../../assets/icons/hay-app-icon-release.svg`: Standalone Release icon outside the package.
+- `io.github.YIAN6557.Elevate.yml`: Main Flatpak manifest configuring permissions (Wayland, Vulkan, PipeWire/PulseAudio audio) and modules (`sfizz` + `daw-gpui`).
+- `flatpak-cargo-generator.py`: Official Flatpak tool for generating Rust dependencies for the offline sandbox.
+- `generate-cargo-sources.sh`: Automated script to generate `cargo-sources.json` without modifying the host system.
+
+---
+
+## 1. Prerequisites on Bazzite
+
+On the Bazzite host system, install the Flatpak SDK and Rust extension:
 
 ```bash
-# 1. Instalar runtime y SDK Freedesktop 26.08
+# 1. Install Freedesktop 26.08 runtime and SDK
 flatpak install flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
 
-# 2. Instalar la extensión Rust estable
+# 2. Install the stable Rust extension
 flatpak install flathub org.freedesktop.Sdk.Extension.rust-stable//26.08
 ```
 
-Para la herramienta `flatpak-builder`, puedes instalarla en tu contenedor de desarrollo Distrobox (`gpui-dev`):
+For `flatpak-builder`, you can install it inside your Distrobox development container (`gpui-dev`):
 ```bash
 distrobox enter gpui-dev -- sudo dnf install -y flatpak-builder
 ```
-O directamente vía Flatpak en el host:
+Or directly via Flatpak on the host:
 ```bash
 flatpak install flathub org.flatpak.Builder
 ```
 
 ---
 
-## 2. Compilación y Prueba Local
+## 2. Local Build and Testing
 
-1. **Generar el manifiesto de dependencias offline:**
+1. **Generate the offline dependency manifest:**
    ```bash
    cd packaging/flatpak
    ./generate-cargo-sources.sh
    ```
-   Esto creará `cargo-sources.json` a partir del `Cargo.lock` actual.
+   This creates `cargo-sources.json` from the current `Cargo.lock`.
 
-2. **Compilar e instalar la app para el usuario actual:**
+2. **Build and install the app for the current user:**
    ```bash
    flatpak-builder --user --install --force-clean build-dir io.github.YIAN6557.Elevate.yml
    ```
 
-3. **Ejecutar Elevate desde Flatpak:**
+3. **Run Elevate via Flatpak:**
    ```bash
    flatpak run io.github.YIAN6557.Elevate
    ```
 
 ---
 
-## 3. Publicación en Flathub (Disponible en la Store de Bazzite)
+## 3. Publishing on Flathub (Available in the Bazzite Store)
 
-Cuando el repositorio esté publicado en GitHub:
+Once the repository is published on GitHub:
 
-1. **Ajustar el Application ID (si cambia el usuario o nombre):**
-   - Si tu usuario de GitHub es diferente a `YIAN6557`, renombra los archivos cambiando el prefijo:
-     `io.github.<tu-usuario>.Elevate.*`
-2. **Hacer Fork de Flathub:**
-   - Ve a [github.com/flathub/flathub](https://github.com/flathub/flathub) y haz clic en **Fork**.
-3. **Crear rama con el App ID:**
+1. **Adjust the Application ID (if your username or app name changes):**
+   - If your GitHub username differs from `YIAN6557`, rename the files by updating the prefix:
+     `io.github.<your-username>.Elevate.*`
+2. **Fork Flathub:**
+   - Go to [github.com/flathub/flathub](https://github.com/flathub/flathub) and click **Fork**.
+3. **Create a branch named after the App ID:**
    ```bash
-   git checkout -b new-pr/io.github.<tu-usuario>.Elevate
+   git checkout -b new-pr/io.github.<your-username>.Elevate
    ```
-4. **Subir los archivos:**
-   Copia el archivo `.yml`, el `.metainfo.xml` y el `cargo-sources.json` a la rama y haz commit.
-5. **Abrir Pull Request:**
-   Envía el PR a `flathub/flathub`. El bot de Flathub compilará y validará la app automáticamente en x86_64 y ARM64. Una vez aprobado y fusionado, ¡aparecerá en la tienda de Bazzite!
+4. **Add the files:**
+   Copy the `.yml`, `.metainfo.xml`, and `cargo-sources.json` files into the branch and commit them.
+5. **Open a Pull Request:**
+   Submit the PR to `flathub/flathub`. The Flathub bot will automatically build and validate the app on x86_64 and ARM64. Once approved and merged, it will appear in the Bazzite Store!

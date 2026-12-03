@@ -1,8 +1,8 @@
--- Hay Utility Pro: Gain (dB), Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.
+-- Hay Utility Pro: Gain (dB), Mid/Side Width (0-200%), LR4 Bass Mono, Balance, L/R Phase, and DC Filter.
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.utility_pro",
     name = "Hay Utility Pro",
-    description = "Utilidad de mezcla y club: Gain en dB, Width Mid/Side (0-200%), Bass Mono LR4, Balance, Fase L/R y DC Filter.",
+    description = "Mixing and club utility: Gain in dB, Mid/Side Width (0-200%), LR4 Bass Mono, Balance, L/R Phase, and DC Filter.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -19,7 +19,7 @@ return {
           choices = { "Stereo Full", "Bass Mono" },
           min = 0, max = 1, default = 0, step = 1, unit = "modo",
           targets = { { node = "util", parameter = "bass_mono" } } },
-        { id = 5, key = "phase", label = "Fase", kind = "choice",
+        { id = 5, key = "phase", label = "Phase", kind = "choice",
           choices = { "Normal", "Inv L", "Inv R", "Inv L+R" },
           min = 0, max = 3, default = 0, step = 1, unit = "modo",
           targets = { { node = "util", parameter = "phase" } } },

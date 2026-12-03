@@ -24,15 +24,15 @@ for arg in "$@"; do
 done
 
 if [[ ! -x "$BIN_SRC" ]]; then
-  echo "Error: no se encontró el binario release en $BIN_SRC" >&2
-  echo "Compílalo primero con: cargo build --release --features ui,p2p" >&2
+  echo "Error: release binary not found at $BIN_SRC" >&2
+  echo "Build it first with: cargo build --release --features ui,p2p" >&2
   exit 1
 fi
 
 mkdir -p "$DIST_DIR"
 rm -rf "$BUILD_DIR" "$REPO_DIR" "$BUNDLE_PATH"
 
-echo "==> Inicializando sandbox Flatpak ($APP_ID · $RUNTIME//$RUNTIME_VER)..."
+echo "==> Initializing Flatpak sandbox ($APP_ID · $RUNTIME//$RUNTIME_VER)..."
 flatpak build-init "$BUILD_DIR" "$APP_ID" "$SDK" "$RUNTIME" "$RUNTIME_VER"
 
 FILES="$BUILD_DIR/files"
@@ -45,7 +45,7 @@ mkdir -p \
   "$FILES/share/metainfo" \
   "$FILES/share/icons/hicolor/128x128/apps"
 
-echo "==> Copiando binario (stripped), libsfizz y assets..."
+echo "==> Copying binary (stripped), libsfizz, and assets..."
 cp "$BIN_SRC" "$APP_SHARE/hay-daw"
 chmod 755 "$APP_SHARE/hay-daw"
 if command -v strip >/dev/null 2>&1; then
@@ -62,9 +62,9 @@ cp -a "$ROOT_DIR/assets/icons" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/scripts" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/textures" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/themes" "$APP_SHARE/assets/"
-# Incluir el piano principal CC0 y el pack esencial de FreePats (pianos, bajos,
-# órganos, acústica, percusión GM, arpa, kalimba, vientos, pads), omitiendo solo
-# los bancos masivos (>150 MB c/u: EGuitarFSBS-* y MuldjordKit) salvo con --full.
+# Include the main CC0 upright piano and the essential FreePats pack (pianos, basses,
+# organs, acoustic guitar, GM percussion, harp, kalimba, winds, pads), omitting only
+# the massive banks (>150 MB each: EGuitarFSBS-* and MuldjordKit) unless --full is passed.
 cp -a "$ROOT_DIR/assets/soundfonts/UprightPianoKW-20220221.sf2" "$APP_SHARE/assets/soundfonts/"
 cp -a "$ROOT_DIR/assets/soundfonts/cc0.txt" "$APP_SHARE/assets/soundfonts/"
 cp -a "$ROOT_DIR/assets/soundfonts/readme.txt" "$APP_SHARE/assets/soundfonts/"
@@ -88,10 +88,10 @@ fi
 install -m 755 "$ROOT_DIR/packaging/flatpak/jap-studio-launcher.sh" "$FILES/bin/jap-studio"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.desktop" "$FILES/share/applications/${APP_ID}.desktop"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.metainfo.xml" "$FILES/share/metainfo/${APP_ID}.metainfo.xml"
-# El PNG exporta el icono en runners con la instalación mínima de Flatpak.
+# The PNG exports the icon on runners with the minimal Flatpak installation.
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.png" "$FILES/share/icons/hicolor/128x128/apps/${APP_ID}.png"
 
-echo "==> Finalizando permisos del sandbox..."
+echo "==> Finalizing sandbox permissions..."
 flatpak build-finish "$BUILD_DIR" \
   --command=jap-studio \
   --share=ipc \
@@ -106,11 +106,11 @@ flatpak build-finish "$BUILD_DIR" \
   --filesystem=~/.vst3:ro \
   --filesystem=~/.clap:ro
 
-echo "==> Exportando repositorio OSTree y generando bundle único..."
+echo "==> Exporting OSTree repository and generating single-file bundle..."
 flatpak build-export "$REPO_DIR" "$BUILD_DIR"
 flatpak build-bundle "$REPO_DIR" "$BUNDLE_PATH" "$APP_ID" \
   --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
 rm -rf "$BUILD_DIR" "$REPO_DIR"
 ls -lh "$BUNDLE_PATH"
-echo "✅ Bundle Flatpak listo: $BUNDLE_PATH"
+echo "✅ Flatpak bundle ready: $BUNDLE_PATH"
