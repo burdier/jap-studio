@@ -1,13 +1,13 @@
-// Idiomas publicados por scripts/i18n-landing.py: "/" es español (x-default) y el
-// resto vive en /<lang>/. Solo "/" pasa por aquí (assets.run_worker_first en wrangler.jsonc).
-const LANGS = ["es", "en", "pt", "fr", "ja"];
+// Languages published by scripts/i18n-landing.py: "/" is English (x-default) and the
+// rest live under /<lang>/. Only "/" goes through here (assets.run_worker_first in wrangler.jsonc).
+const LANGS = ["en", "es", "pt", "fr", "ja"];
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|lighthouse/i;
 
-// Cookie elegida en el selector > (los bots se quedan en español) > Accept-Language.
+// Cookie chosen in the switcher > (bots stay on English) > Accept-Language.
 function preferredLang(request) {
   const saved = /(?:^|;\s*)jap_lang=([a-z]{2})/.exec(request.headers.get("Cookie") || "");
   if (saved && LANGS.includes(saved[1])) return saved[1];
-  if (BOT.test(request.headers.get("User-Agent") || "")) return "es";
+  if (BOT.test(request.headers.get("User-Agent") || "")) return "en";
   const ranked = (request.headers.get("Accept-Language") || "")
     .split(",")
     .map((part, i) => {
@@ -17,7 +17,7 @@ function preferredLang(request) {
     })
     .filter(x => x.q > 0 && LANGS.includes(x.lang))
     .sort((a, b) => b.q - a.q || a.i - b.i);
-  return ranked.length ? ranked[0].lang : "es";
+  return ranked.length ? ranked[0].lang : "en";
 }
 
 export default {
@@ -27,7 +27,7 @@ export default {
     const isRoot = path === "/" && (request.method === "GET" || request.method === "HEAD");
     if (isRoot) {
       const lang = preferredLang(request);
-      if (lang !== "es") {
+      if (lang !== "en") {
         return new Response(null, {
           status: 302,
           headers: {
@@ -47,7 +47,7 @@ export default {
     } else if (path.endsWith(".pdf")) {
       headers.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
     } else if (isRoot) {
-      headers.set("Content-Language", "es");
+      headers.set("Content-Language", "en");
       headers.set("Vary", "Accept-Language, Cookie");
       headers.set("Cache-Control", "private, max-age=300");
     } else if (path.endsWith("/") || path.endsWith(".html")) {

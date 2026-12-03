@@ -1,6 +1,6 @@
 {
- "6ced8b105e9f": {
-  "src": "Jap Studio v0.9.0 — DAW open source en Rust + GPUI para Linux y Windows",
+ "0a66eb93842e": {
+  "src": "Jap Studio v0.9.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
   "t": "Jap Studio v0.9.0 — Rust + GPUI製のオープンソースDAW（Linux・Windows対応）"
  },
  "4b10c69b0a7d": {
@@ -11,16 +11,16 @@
   "src": "v0.9.0",
   "t": "v0.9.0"
  },
- "07a35859b579": {
-  "src": "Boceto",
+ "32fd056d3d4b": {
+  "src": "Sketch",
   "t": "スケッチ"
  },
- "b8c4aad69bc9": {
-  "src": "Novedades y módulos",
+ "28dcf624cdaa": {
+  "src": "What's new & modules",
   "t": "新機能とモジュール"
  },
- "8b98cb1da3fc": {
-  "src": "Descargar",
+ "a479c9c34e87": {
+  "src": "Download",
   "t": "ダウンロード"
  },
  "ff3595e70396": {
@@ -31,48 +31,48 @@
   "src": "GitHub ↗",
   "t": "GitHub ↗"
  },
- "57ef50bd79fe": {
-  "src": "☕ Café",
+ "83f08f19ada8": {
+  "src": "☕ Coffee",
   "t": "☕ コーヒー"
  },
- "36c9b4bb25e9": {
-  "src": "Oscuro",
+ "ae1ef0143294": {
+  "src": "Dark",
   "t": "ダーク"
  },
- "3714cd474547": {
-  "src": "<b0>Jap Studio</b0> · presentación interactiva",
+ "a7eec4874946": {
+  "src": "<b0>Jap Studio</b0> · interactive presentation",
   "t": "<b0>Jap Studio</b0> · インタラクティブ紹介"
  },
- "ee2fc658dcde": {
-  "src": "Todos los efectos de sonido de este video se editaron dentro del propio DAW",
+ "efe81652dc7e": {
+  "src": "Every sound effect in this video was edited inside the DAW itself",
   "t": "この動画の効果音はすべてDAW内で編集しました"
  },
- "5e3821a35b36": {
-  "src": "🔊 Activar sonido · SFX hechos en Jap Studio",
+ "9ad50ed1fb04": {
+  "src": "🔊 Turn on sound · SFX made in Jap Studio",
   "t": "🔊 サウンドをオン · 効果音はJap Studio製"
  },
- "106d06489ad5": {
-  "src": "Pulsa <b0>Esc</b0> para volver al cuaderno en cualquier momento.",
+ "9ff46e84a682": {
+  "src": "Press <b0>Esc</b0> to return to the notebook at any time.",
   "t": "いつでも<b0>Esc</b0>でノートに戻れます。"
  },
- "f2539c354d67": {
-  "src": "🔊 Activar sonido",
+ "c4caae33fc06": {
+  "src": "🔊 Turn on sound",
   "t": "🔊 サウンドをオン"
  },
- "65d5f76d6f18": {
-  "src": "Volver al cuaderno →",
+ "7e117d2ae2bb": {
+  "src": "Back to the notebook →",
   "t": "ノートに戻る →"
  },
- "7659e76399ea": {
-  "src": "cuaderno interactivo · Jap Studio (Hay / Elevate) · open source GPL-3.0",
+ "903ec02eed46": {
+  "src": "interactive notebook · Jap Studio (Hay / Elevate) · open source GPL-3.0",
   "t": "インタラクティブノート · Jap Studio（Hay / Elevate）· オープンソース GPL-3.0"
  },
- "df8a6a53d2d4": {
-  "src": "Un DAW donde no tienes que <span0>saltar de pantalla</span0>",
+ "27533463c598": {
+  "src": "A DAW where you never have to <span0>switch screens</span0>",
   "t": "<span0>画面を行き来しなくていい</span0>DAW"
  },
- "864a623d5a9f": {
-  "src": "Arrangement con <b0>Warp</b0> y <b1>Audio → MIDI</b1>, Piano roll y <b2>Hay Synth</b2> con <b3>MPE polifónico</b3> ({{4}} / {{5}}), <b6>Pads MPC 4×4</b6> sin clics, FX con <b7>sidechain</b7> y <b8>LFO</b8>, VST3, <b9>5 idiomas</b9>, <b10>3 perfiles de atajos</b10>, colaboración <b11>P2P</b11> e IA vía <b12>MCP</b12> — todo en un solo lienzo.",
+ "a3cf40faa039": {
+  "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
   "t": "<b0>Warp</b0>と<b1>Audio → MIDI</b1>対応のArrangement、Piano roll、<b3>ポリフォニックMPE</b3>対応の<b2>Hay Synth</b2>（{{4}} / {{5}}）、クリックノイズのない<b6>MPC 4×4パッド</b6>、<b7>サイドチェイン</b7>と<b8>LFO</b8>対応のFX、VST3、<b9>5言語</b9>、<b10>3つのショートカットプロファイル</b10>、<b11>P2P</b11>コラボ、<b12>MCP</b12>経由のAI — すべてひとつのキャンバスに。"
  },
  "c67617a457ce": {
@@ -83,460 +83,460 @@
   "src": "↓ Windows x64",
   "t": "↓ Windows x64"
  },
- "bf90947386be": {
-  "src": "📖 Manual de uso (PDF)",
+ "2d17d05be9fe": {
+  "src": "📖 User manual (PDF)",
   "t": "📖 ユーザーマニュアル（PDF）"
  },
- "9d3b20b11d21": {
-  "src": "▶ Ver video (1 min)",
+ "22754f1ef39e": {
+  "src": "▶ Watch video (1 min)",
   "t": "▶ 動画を見る（1分）"
  },
  "fddd8c591eb4": {
   "src": "Rust + GPUI",
   "t": "Rust + GPUI"
  },
- "fa4c85a5495b": {
-  "src": "MPE Polifónico",
+ "4e88573c2a23": {
+  "src": "Polyphonic MPE",
   "t": "ポリフォニックMPE"
  },
  "169f74f8cc1c": {
   "src": "ES · EN · PT · FR · JA",
   "t": "ES · EN · PT · FR · JA"
  },
- "125bbc818a01": {
-  "src": "Atajos Jap / Ableton / FL",
+ "ba171b09ef62": {
+  "src": "Jap / Ableton / FL shortcuts",
   "t": "ショートカット Jap / Ableton / FL"
  },
  "89da8e233458": {
   "src": "P2P Loro + Iroh",
   "t": "P2P Loro + Iroh"
  },
- "fd9db9869f4c": {
-  "src": "MCP · 22 tools IA",
+ "96a09fee2042": {
+  "src": "MCP · 22 AI tools",
   "t": "MCP · AIツール22種"
  },
- "3a191152d0d4": {
-  "src": "↓ Haz clic en cualquier módulo del boceto: la zanahoria salta hasta él y la nota te muestra su dibujo.",
+ "86ff3c42912f": {
+  "src": "↓ Click any module in the sketch: the carrot hops over to it and the note shows you its drawing.",
   "t": "↓ スケッチのモジュールをクリックすると、ニンジンがそこへジャンプし、ノートにその図が表示されます。"
  },
- "4f2d5df03a1f": {
-  "src": "Todo en tres pestañas",
+ "27037d2fc0bc": {
+  "src": "Everything in three tabs",
   "t": "すべてを3つのタブに"
  },
- "5fc76e6ac824": {
-  "src": "✨ Novedades v0.9.0 y flujo",
+ "98dda27eaa3b": {
+  "src": "✨ What's new in v0.9.0 & workflow",
   "t": "✨ v0.9.0の新機能とワークフロー"
  },
- "fb2b01a48d80": {
-  "src": "✎ Los 12 módulos",
+ "38be4d83e40e": {
+  "src": "✎ The 12 modules",
   "t": "✎ 12のモジュール"
  },
- "5129c5ffe37f": {
-  "src": "⚡ P2P en vivo e IA (MCP)",
+ "12a7ae45b513": {
+  "src": "⚡ Live P2P & AI (MCP)",
   "t": "⚡ ライブP2PとAI（MCP）"
  },
- "6d3686ac352b": {
-  "src": "Lo de siempre vs En Jap Studio",
+ "36f64c4a9093": {
+  "src": "The usual way vs. Jap Studio",
   "t": "これまで vs Jap Studio"
  },
- "75f5c702e2a2": {
-  "src": "Comprar un sinte aparte para abrir presets .vital o .fxp",
+ "c42ebbefc283": {
+  "src": "Buying a separate synth just to open .vital or .fxp presets",
   "t": ".vitalや.fxpのプリセットを開くために別のシンセを購入"
  },
- "503ef875fa73": {
-  "src": "<b0>Hay Synth</b0> nativo importa {{1}}, {{2}} y {{3}} con <b4>MPE polifónico</b4>",
+ "4fae2c2efde3": {
+  "src": "Native <b0>Hay Synth</b0> imports {{1}}, {{2}} and {{3}} with <b4>polyphonic MPE</b4>",
   "t": "ネイティブの<b0>Hay Synth</b0>が{{1}}・{{2}}・{{3}}を<b4>ポリフォニックMPE</b4>付きでインポート"
  },
- "19a74409f633": {
-  "src": "Salir a otra app para ver espectro, sidechain o transcribir audio",
+ "13ebdf0359ce": {
+  "src": "Jumping to another app to view the spectrum, sidechain or transcribe audio",
   "t": "スペクトラム表示やサイドチェイン、オーディオの採譜のために別アプリへ移動"
  },
- "821c40d4902f": {
-  "src": "<b0>Spectrum</b0>, <b1>Comp + sidechain</b1>, <b2>LFO</b2>, <b3>Warp</b3> y <b4>Audio → MIDI</b4> integrados",
+ "ac561215f110": {
+  "src": "<b0>Spectrum</b0>, <b1>Comp + sidechain</b1>, <b2>LFO</b2>, <b3>Warp</b3> and <b4>Audio → MIDI</b4> built in",
   "t": "<b0>Spectrum</b0>、<b1>Comp + サイドチェイン</b1>、<b2>LFO</b2>、<b3>Warp</b3>、<b4>Audio → MIDI</b4>を内蔵"
  },
- "1a5d16ab0a89": {
-  "src": "Elegir samples a ciegas por nombre de archivo",
+ "81c85b5de624": {
+  "src": "Picking samples blindly by file name",
   "t": "ファイル名だけを頼りに手探りでサンプル選び"
  },
- "2e5b3c0ba844": {
-  "src": "El <b0>Explorer acústico</b0> mide transiente, brillo, 4 bandas y nota al instante",
+ "e7b86fffb96b": {
+  "src": "The <b0>acoustic Explorer</b0> measures transient, brightness, 4 bands and pitch instantly",
   "t": "<b0>音響Explorer</b0>がトランジェント、明るさ、4バンド、音程を瞬時に測定"
  },
- "0717af9d83a4": {
-  "src": "Mandar un ZIP gigante para colaborar o copiar MIDI desde una IA",
+ "3060b7ff607f": {
+  "src": "Sending a giant ZIP to collaborate, or copying MIDI from an AI",
   "t": "共同制作のために巨大なZIPを送ったり、AIからMIDIをコピーしたり"
  },
- "12e1b2751ba1": {
-  "src": "<b0>P2P Loro + Iroh</b0> por token y servidor <b1>MCP</b1> nativo (22 herramientas)",
+ "cb280f9c0160": {
+  "src": "<b0>P2P Loro + Iroh</b0> via token and a native <b1>MCP</b1> server (22 tools)",
   "t": "トークンで繋がる<b0>P2P Loro + Iroh</b0>とネイティブ<b1>MCP</b1>サーバー（ツール22種）"
  },
- "4cafe0641ebd": {
-  "src": "Instalar 20 dependencias y pelear con atajos fijos",
+ "d0893daf6cdd": {
+  "src": "Installing 20 dependencies and fighting fixed shortcuts",
   "t": "20個の依存関係をインストールし、固定ショートカットと格闘"
  },
- "11eee369844d": {
-  "src": "Un solo {{0}} / {{1}}, <b2>5 idiomas</b2> y perfiles <b3>Jap / Ableton / FL</b3>",
+ "e160f8601ecb": {
+  "src": "A single {{0}} / {{1}}, <b2>5 languages</b2> and <b3>Jap / Ableton / FL</b3> profiles",
   "t": "{{0}} / {{1}}ひとつだけ、<b2>5言語</b2>、<b3>Jap / Ableton / FL</b3>プロファイル"
  },
- "2a80d31aa4ae": {
-  "src": "MPE polifónico (v0.9.0)",
+ "712509c090c0": {
+  "src": "Polyphonic MPE (v0.9.0)",
   "t": "ポリフォニックMPE（v0.9.0）"
  },
- "55885504966e": {
-  "src": "Curvas de pitch {{0}}, <b1>Scoop</b1>, <b2>Fall</b2>, <b3>Vibrato</b3>, <b4>Legato Slide</b4>, <b5>Slide Y</b5> y <b6>Pressure Z</b6> por nota en Piano Roll, <b7>Hay Synth</b7> y VST3.",
+ "c1d9230bcc21": {
+  "src": "Per-note {{0}} pitch curves, <b1>Scoop</b1>, <b2>Fall</b2>, <b3>Vibrato</b3>, <b4>Legato Slide</b4>, <b5>Slide Y</b5> and <b6>Pressure Z</b6> in the Piano Roll, <b7>Hay Synth</b7> and VST3.",
   "t": "ノートごとのピッチカーブ{{0}}、<b1>Scoop</b1>、<b2>Fall</b2>、<b3>Vibrato</b3>、<b4>Legato Slide</b4>、<b5>Slide Y</b5>、<b6>Pressure Z</b6>をPiano Roll、<b7>Hay Synth</b7>、VST3で。"
  },
- "2496f5ccb710": {
-  "src": "5 idiomas y fuente global",
+ "48e20aafb5b8": {
+  "src": "5 languages & global font size",
   "t": "5言語とグローバルフォント"
  },
- "1bea39676f6a": {
-  "src": "Interfaz completa en <b0>ES, EN, PT, FR y JA</b0> (locales JSON estándar), tamaño de fuente ajustable en vivo ({{1}}) y 4 temas (<b2>Cuaderno Claro/Oscuro</b2>).",
+ "e73c6ece1021": {
+  "src": "Full interface in <b0>ES, EN, PT, FR and JA</b0> (standard JSON locales), live-adjustable font size ({{1}}) and 4 themes (<b2>Notebook Light/Dark</b2>).",
   "t": "<b0>ES・EN・PT・FR・JA</b0>の完全なUI（標準JSONロケール）、ライブで変更できるフォントサイズ（{{1}}）、4つのテーマ（<b2>ノート ライト/ダーク</b2>）。"
  },
- "6b7b3ff2d84a": {
-  "src": "Motor RT + LFO lock-free",
+ "2e0c8b3e160e": {
+  "src": "RT engine + lock-free LFO",
   "t": "RTエンジン + ロックフリーLFO"
  },
- "73caa97960dc": {
-  "src": "Mezcla multipista con PDC, <b0>LFO</b0> en tiempo real, lectura de latencia de monitoreo en vivo, <b1>MPC 4×4</b1> estable sin clics y clic derecho en {{2}} para limpiar el búfer.",
+ "8e558ecda250": {
+  "src": "Multitrack mixing with PDC, real-time <b0>LFO</b0>, live monitoring latency readout, stable click-free <b1>MPC 4×4</b1> and right-click on {{2}} to clear the buffer.",
   "t": "PDC付きマルチトラックミックス、リアルタイム<b0>LFO</b0>、モニタリングレイテンシーのライブ表示、クリックノイズのない安定した<b1>MPC 4×4</b1>、{{2}}の右クリックでバッファをクリア。"
  },
- "fe87643593b1": {
-  "src": "Perfiles de atajos y acciones",
+ "bfea90cbe47c": {
+  "src": "Shortcut profiles & actions",
   "t": "ショートカットプロファイルとアクション"
  },
- "d76c8301a4c2": {
-  "src": "Cambia entre atajos <b0>Jap Studio</b0>, <b1>Ableton</b1> o <b2>FL Studio</b2> al vuelo. Teclado, ratón, barra {{3}}, Lua y MCP llaman al mismo controlador.",
+ "731eae929da9": {
+  "src": "Switch between <b0>Jap Studio</b0>, <b1>Ableton</b1> or <b2>FL Studio</b2> shortcuts on the fly. Keyboard, mouse, the {{3}} bar, Lua and MCP all call the same controller.",
   "t": "<b0>Jap Studio</b0>、<b1>Ableton</b1>、<b2>FL Studio</b2>のショートカットをその場で切り替え。キーボード、マウス、{{3}}バー、Lua、MCPが同じコントローラーを呼び出します。"
  },
- "79f760a8fc13": {
-  "src": "Exportación EBU R128",
+ "04631dd20df6": {
+  "src": "EBU R128 export",
   "t": "EBU R128書き出し"
  },
- "4d22930eb171": {
-  "src": "Medición <b0>LUFS-I</b0> y <b1>True Peak 4×</b1>, stems alineados, Freeze/Unfreeze a WAV 32-bit y renderizado nativo sin dependencias externas.",
+ "c4fc23af5f74": {
+  "src": "<b0>LUFS-I</b0> and <b1>4× True Peak</b1> metering, aligned stems, Freeze/Unfreeze to 32-bit WAV and native rendering with no external dependencies.",
   "t": "<b0>LUFS-I</b0>と<b1>True Peak 4×</b1>の測定、揃ったステム、32-bit WAVへのFreeze/Unfreeze、外部依存なしのネイティブレンダリング。"
  },
- "bb7d649dea6e": {
-  "src": "Un solo archivo {{0}}",
+ "0653ea99e167": {
+  "src": "A single {{0}} file",
   "t": "{{0}}ファイルひとつ"
  },
- "53e280f9edfb": {
-  "src": "Guarda pistas, Drums, FX, wavetables, curvas MPE y automatización en un CRDT listo para colaborar P2P sin cuentas ni servidores.",
+ "92c0e6887af8": {
+  "src": "Saves tracks, Drums, FX, wavetables, MPE curves and automation in a CRDT ready for P2P collaboration — no accounts, no servers.",
   "t": "トラック、Drums、FX、ウェーブテーブル、MPEカーブ、オートメーションをCRDTに保存。アカウントもサーバーも不要でP2Pコラボの準備完了。"
  },
- "ccd407c364d9": {
-  "src": "Colaboración P2P en vivo (Loro + Iroh)",
+ "935578aa4f92": {
+  "src": "Live P2P collaboration (Loro + Iroh)",
   "t": "ライブP2Pコラボ（Loro + Iroh）"
  },
- "b2ae54f755f7": {
-  "src": "Activada por defecto sin cuentas ni servidor central: abre <b0>Archivo → Compartir sesión</b0> para copiar tu token {{1}} y tu colega entra por <b2>Archivo → Unirse</b2>.",
+ "b3f0c271c1cb": {
+  "src": "On by default, no accounts or central server: open <b0>File → Share session</b0> to copy your {{1}} token, and your bandmate joins via <b2>File → Join</b2>.",
   "t": "デフォルトで有効、アカウントも中央サーバーも不要：<b0>ファイル → セッションを共有</b0>で{{1}}トークンをコピーし、相手は<b2>ファイル → 参加</b2>から入室。"
  },
- "3e2ea078e297": {
-  "src": "Sincroniza pistas, MIDI, curvas MPE, Drums y FX, transfiere automáticamente WAVs y wavetables custom (content-addressed) y aplica bypass elegante si falta un VST3.",
+ "0a4a15e9d9b2": {
+  "src": "Syncs tracks, MIDI, MPE curves, Drums and FX, automatically transfers custom WAVs and wavetables (content-addressed) and gracefully bypasses any missing VST3.",
   "t": "トラック、MIDI、MPEカーブ、Drums、FXを同期し、WAVやカスタムウェーブテーブルを自動転送（コンテンツアドレス方式）、VST3がない場合もスマートにバイパス。"
  },
- "10202081910e": {
-  "src": "IA nativa en vivo (MCP · 22 herramientas)",
+ "25405068b444": {
+  "src": "Native live AI (MCP · 22 tools)",
   "t": "ネイティブAIをライブで（MCP · ツール22種）"
  },
- "cea4b377fe07": {
-  "src": "Con Jap Studio abierto, <b0>Gemini CLI</b0> o <b1>Claude</b1> analizan tus samples con el Explorer acústico, arman kits, escriben MIDI/Drums, ajustan FX y exportan audio (Unix en Linux, TCP en Windows).",
+ "a9872d530796": {
+  "src": "With Jap Studio open, <b0>Gemini CLI</b0> or <b1>Claude</b1> analyze your samples with the acoustic Explorer, build kits, write MIDI/Drums, tweak FX and export audio (Unix socket on Linux, TCP on Windows).",
   "t": "Jap Studioを開いたまま、<b0>Gemini CLI</b0>や<b1>Claude</b1>が音響Explorerでサンプルを分析し、キットを組み、MIDI/Drumsを書き、FXを調整し、オーディオを書き出します（LinuxはUnix、WindowsはTCP）。"
  },
- "a1528dbae7b5": {
-  "src": "Copiar MCP Linux",
+ "5def3620657b": {
+  "src": "Copy MCP Linux",
   "t": "MCP Linuxをコピー"
  },
- "4cccc6ba887e": {
-  "src": "Copiar MCP Windows",
+ "bf60742c246e": {
+  "src": "Copy MCP Windows",
   "t": "MCP Windowsをコピー"
  },
- "e98d9475801d": {
-  "src": "Descarga Jap Studio",
+ "1e28f496e732": {
+  "src": "Download Jap Studio",
   "t": "Jap Studioをダウンロード"
  },
- "b5dd59ef8ef9": {
-  "src": "Todas las releases en GitHub ↗",
+ "3b234cee67fc": {
+  "src": "All releases on GitHub ↗",
   "t": "GitHubの全リリース ↗"
  },
- "676edff6e476": {
-  "src": "Linux · Flatpak único",
+ "9a0917c65e2d": {
+  "src": "Linux · Single Flatpak",
   "t": "Linux · 単一Flatpak"
  },
- "26fc5ea10410": {
-  "src": "Un solo {{0}} con binario release, {{1}}, <b2>23 bancos SoundFont</b2>, P2P y MCP integrados (PipeWire / ALSA).",
+ "adf9ac020fbd": {
+  "src": "A single {{0}} with the release binary, {{1}}, <b2>23 SoundFont banks</b2>, P2P and MCP built in (PipeWire / ALSA).",
   "t": "{{0}}ひとつにリリースバイナリ、{{1}}、<b2>SoundFontバンク23種</b2>、P2PとMCPを同梱（PipeWire / ALSA）。"
  },
- "6e2d169b9803": {
-  "src": "↓ Descargar .flatpak",
+ "bff9d59165fc": {
+  "src": "↓ Download .flatpak",
   "t": "↓ .flatpakをダウンロード"
  },
- "002455e0e238": {
-  "src": "Copiar comandos",
+ "4080d7dd667e": {
+  "src": "Copy commands",
   "t": "コマンドをコピー"
  },
  "79e8ec30be10": {
   "src": "Windows x64 · Portable (.zip)",
   "t": "Windows x64 · ポータブル（.zip）"
  },
- "8c797274e9f9": {
-  "src": "Descomprime {{0}} y abre {{1}}. Incluye audio <b2>WASAPI</b2>, exportación WAV nativa, P2P y MCP por TCP local.",
+ "4562d8163d16": {
+  "src": "Unzip {{0}} and open {{1}}. Includes <b2>WASAPI</b2> audio, native WAV export, P2P and MCP over local TCP.",
   "t": "{{0}}を解凍して{{1}}を起動。<b2>WASAPI</b2>オーディオ、ネイティブWAV書き出し、P2P、ローカルTCP経由のMCPを搭載。"
  },
- "a19bf9e17c26": {
-  "src": "↓ Descargar Windows x64 (.zip)",
+ "3b2abde046ab": {
+  "src": "↓ Download Windows x64 (.zip)",
   "t": "↓ Windows x64をダウンロード（.zip）"
  },
- "3c295e61d558": {
-  "src": "Copiar build",
+ "196a48ec42af": {
+  "src": "Copy build",
   "t": "ビルドをコピー"
  },
- "4a1c0e9b1997": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Hecho con grafito, DSP sin bloqueos y zanahorias. ✎",
+ "04a1f8ad72fb": {
+  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
   "t": "Jap Studio v0.9.0（Hay / Elevate）— Rust + GPUI製のオープンソースDAW。黒鉛とロックフリーDSPとニンジンでできています。✎"
  },
- "4221b805463d": {
-  "src": "Código fuente (GPL-3.0)",
+ "6f3a34c22fcb": {
+  "src": "Source code (GPL-3.0)",
   "t": "ソースコード（GPL-3.0）"
  },
- "ddfa396153fc": {
-  "src": "☕ Regalar un café",
+ "08ef87e2bbf4": {
+  "src": "☕ Buy me a coffee",
   "t": "☕ コーヒーをおごる"
  },
- "6b94c754ea79": {
-  "src": "Transporte y comandos",
+ "06febd4f0c53": {
+  "src": "Transport & commands",
   "t": "トランスポートとコマンド"
  },
- "83bc425b25fa": {
-  "src": "teclado, ratón y texto: la misma operación",
+ "be68ef41a5c6": {
+  "src": "keyboard, mouse and text: the same operation",
   "t": "キーボード、マウス、テキスト：同じ操作"
  },
- "64d3c2cb2b28": {
-  "src": "todo se puede escribir",
+ "083dc51dfce9": {
+  "src": "you can type everything",
   "t": "すべて入力できる"
  },
- "c1a8fc6761b8": {
-  "src": "¡Escribe o haz clic, da igual!",
+ "003c67ac35f1": {
+  "src": "Type or click, it's all the same!",
   "t": "入力でもクリックでも、どっちでもOK！"
  },
- "cdf11e5b4000": {
-  "src": "El buscador [+]",
+ "184357196451": {
+  "src": "The [+] browser",
   "t": "[+] 検索"
  },
- "e384f941236d": {
-  "src": "un solo punto de entrada",
+ "89ea47c04604": {
+  "src": "a single entry point",
   "t": "入口はひとつだけ"
  },
- "c4eae68abad7": {
-  "src": "Abracadabra: aquí aparece todo.",
+ "d138e1188ffb": {
+  "src": "Abracadabra: everything shows up here.",
   "t": "アブラカダブラ：ここに全部出てくるよ。"
  },
- "081cd3016c79": {
-  "src": "Tejer y Lua",
+ "7f25336d106a": {
+  "src": "Weave & Lua",
   "t": "TejerとLua"
  },
- "1c948b8d0dce": {
-  "src": "reglas que reparten tus notas",
+ "20b32c22a897": {
+  "src": "rules that distribute your notes",
   "t": "ノートを振り分けるルール"
  },
- "accd673a1553": {
-  "src": "tejer notas",
+ "6c9125c9a621": {
+  "src": "weave notes",
   "t": "ノートを織る"
  },
- "44b354eecc11": {
-  "src": "¡Un hilo, muchas ramas!",
+ "3d6150a74d33": {
+  "src": "One thread, many branches!",
   "t": "1本の糸から、たくさんの枝へ！"
  },
  "d9b949cc8611": {
   "src": "Arrangement",
   "t": "Arrangement"
  },
- "53a5c6d15f2e": {
-  "src": "pistas, clips, Warp y Audio → MIDI",
+ "722493ee1160": {
+  "src": "tracks, clips, Warp and Audio → MIDI",
   "t": "トラック、クリップ、Warp、Audio → MIDI"
  },
- "9df1be3289aa": {
-  "src": "la línea de tiempo",
+ "5f925eae7263": {
+  "src": "the timeline",
   "t": "タイムライン"
  },
- "9c0a4631334c": {
-  "src": "Yo corro por la línea de tiempo.",
+ "538f59e3489a": {
+  "src": "I run along the timeline.",
   "t": "ぼくはタイムラインを走るよ。"
  },
- "3e751da64f6e": {
-  "src": "Piano roll, MPE y Hay Chord",
+ "b652179c727a": {
+  "src": "Piano roll, MPE & Hay Chord",
   "t": "Piano roll、MPE、Hay Chord"
  },
- "77275341ddc6": {
-  "src": "curvas ±48 st, Slide Y, Pressure Z y acordes",
+ "a3f8678e8cff": {
+  "src": "±48 st curves, Slide Y, Pressure Z and chords",
   "t": "±48 stカーブ、Slide Y、Pressure Z、コード"
  },
- "a6ab3bed4d2b": {
-  "src": "notas + MPE",
+ "ec0c779d2c62": {
+  "src": "notes + MPE",
   "t": "ノート + MPE"
  },
- "2ffbdee84d74": {
-  "src": "Cada nota con su propia curva MPE.",
+ "b106ee996e53": {
+  "src": "Every note gets its own MPE curve.",
   "t": "ノートごとに専用のMPEカーブ。"
  },
- "de1b5c80b108": {
-  "src": "Sampler y MPC Chop",
+ "3b58ef700005": {
+  "src": "Sampler & MPC Chop",
   "t": "サンプラーとMPC Chop"
  },
- "803916c4a41b": {
-  "src": "Hay Sampler + cortes por transientes",
+ "45a3c1023775": {
+  "src": "Hay Sampler + transient slicing",
   "t": "Hay Sampler + トランジェントでスライス"
  },
- "245a99ecd2d4": {
-  "src": "samples y chop",
+ "44100a349f75": {
+  "src": "samples & chop",
   "t": "サンプルとチョップ"
  },
- "c8cf4665d554": {
-  "src": "¡Tijeretazo y directo a los pads!",
+ "1b93cba1ef16": {
+  "src": "Snip, snip — straight to the pads!",
   "t": "チョキッと切ってパッドへ直行！"
  },
- "fe3323ea08de": {
-  "src": "FX nativos, LFO y VST3",
+ "f8a709d67f55": {
+  "src": "Native FX, LFO & VST3",
   "t": "ネイティブFX、LFO、VST3"
  },
- "6e0773c23536": {
-  "src": "Sidechain real, modulación y plugins externos",
+ "2bf69dc91db3": {
+  "src": "Real sidechain, modulation and external plugins",
   "t": "本物のサイドチェイン、モジュレーション、外部プラグイン"
  },
- "45c21c0abba9": {
-  "src": "¡Todos a bordo del tren FX!",
+ "a4923fea5c1e": {
+  "src": "All aboard the FX train!",
   "t": "FX列車に全員乗車！"
  },
  "9620cf280328": {
   "src": "Spectrum",
   "t": "Spectrum"
  },
- "1b3ae160c8cd": {
-  "src": "ver la señal antes y después",
+ "24db90a2b4df": {
+  "src": "see the signal before and after",
   "t": "処理前と処理後の信号を見る"
  },
- "2b76fb16a6d9": {
-  "src": "ver el sonido",
+ "efd042b531bc": {
+  "src": "see the sound",
   "t": "音を見る"
  },
- "45f0f61748db": {
-  "src": "Mira lo que suena.",
+ "a59524fff9ec": {
+  "src": "See what's playing.",
   "t": "鳴っている音を見てみよう。"
  },
- "0f9d94b51376": {
-  "src": "Sesión compartida (P2P)",
+ "618c125e0bbb": {
+  "src": "Shared session (P2P)",
   "t": "共有セッション（P2P）"
  },
- "85107a229075": {
-  "src": "colaboración en vivo sin servidores",
+ "cbc64fd19d00": {
+  "src": "live collaboration, no servers",
   "t": "サーバー不要のライブコラボ"
  },
- "fd4e5b9ee82d": {
-  "src": "dos ventanas, una sesión",
+ "70db72fb0ed3": {
+  "src": "two windows, one session",
   "t": "2つのウィンドウ、1つのセッション"
  },
- "5eeb285b1064": {
-  "src": "Lo que tocas, tu amigo lo oye.",
+ "0a2bea799c38": {
+  "src": "What you play, your friend hears.",
   "t": "きみが弾けば、友だちに聞こえる。"
  },
  "0b681456bf6b": {
   "src": "Hay Synth (MPE + Voice Lab)",
   "t": "Hay Synth（MPE + Voice Lab）"
  },
- "653b86e98462": {
-  "src": "wavetable Hi-Fi, MPE por voz y .vital / .fxp",
+ "464bf6a2d937": {
+  "src": "Hi-Fi wavetable, per-voice MPE and .vital / .fxp",
   "t": "Hi-Fiウェーブテーブル、ボイスごとのMPE、.vital / .fxp"
  },
  "6b89d730d12f": {
   "src": "Hay Synth · MPE",
   "t": "Hay Synth · MPE"
  },
- "9dac0762e47b": {
-  "src": "¡Vital, Serum y MPE polifónico nativos!",
+ "027cb463daef": {
+  "src": "Native Vital, Serum and polyphonic MPE!",
   "t": "Vital、Serum、ポリフォニックMPEにネイティブ対応！"
  },
- "428ec651c289": {
-  "src": "Drums PCM y Pads MPC 4×4",
+ "bc77d85f56a5": {
+  "src": "PCM Drums & MPC 4×4 Pads",
   "t": "Drums PCMとMPC 4×4パッド"
  },
- "3a080a227f13": {
-  "src": "sampler sin clics, 16 Levels y Note Repeat RT",
+ "55ffc07201ed": {
+  "src": "click-free sampler, 16 Levels and Note Repeat RT",
   "t": "クリックノイズのないサンプラー、16 Levels、Note Repeat RT"
  },
  "a195b54260ae": {
   "src": "MPC 4×4 + timing",
   "t": "MPC 4×4 + タイミング"
  },
- "43e964108fa4": {
-  "src": "¡A darle a los pads sin un solo clic!",
+ "e7f49004abed": {
+  "src": "Hit the pads without a single click!",
   "t": "ノイズなしでパッドを叩きまくれ！"
  },
- "a6bbd80169bf": {
-  "src": "IA nativa (MCP) y Explorer",
+ "c30fe58adcaa": {
+  "src": "Native AI (MCP) & Explorer",
   "t": "ネイティブAI（MCP）とExplorer"
  },
- "6e7d530a7954": {
-  "src": "analizador acústico DSP y 22 tools en vivo",
+ "c8bad6b9976b": {
+  "src": "DSP acoustic analyzer and 22 live tools",
   "t": "DSP音響アナライザーとライブツール22種"
  },
- "69d638f75175": {
-  "src": "MCP + analizador DSP",
+ "9bf7e7eca6d5": {
+  "src": "MCP + DSP analyzer",
   "t": "MCP + DSPアナライザー"
  },
- "8e883b446afe": {
-  "src": "¡Ahora la IA sí sabe cómo suenan tus samples!",
+ "11fcb6c159c7": {
+  "src": "Now the AI actually knows how your samples sound!",
   "t": "これでAIもきみのサンプルの音がわかる！"
  },
- "a31822a446da": {
-  "src": "<p0>Transporte, visor MIDI en vivo, captura retroactiva {{1}} (<b2>clic derecho</b2> limpia el búfer) y línea de comandos {{3}}.</p0> <ul4> <li5><b6>BPM en tiempo real</b6>, Tap Tempo ({{7}}) y <b8>Monitoreo</b8> con latencia medida en vivo ({{9}}).</li5> <li10>3 perfiles de atajos (<b11>Jap / Ableton / FL</b11>), <b12>Espacio</b12> y <b13>Mayús+Espacio</b13> para retomar la parada.</li10> </ul4>",
+ "59335bf581e7": {
+  "src": "<p0>Transport, live MIDI viewer, retroactive capture {{1}} (<b2>right-click</b2> clears the buffer) and a {{3}} command line.</p0> <ul4> <li5><b6>Real-time BPM</b6>, Tap Tempo ({{7}}) and <b8>Monitoring</b8> with live-measured latency ({{9}}).</li5> <li10>3 shortcut profiles (<b11>Jap / Ableton / FL</b11>), <b12>Space</b12> and <b13>Shift+Space</b13> to resume from where you stopped.</li10> </ul4>",
   "t": "<p0>トランスポート、ライブMIDIビューア、レトロスペクティブ録音{{1}}（<b2>右クリック</b2>でバッファをクリア）、コマンドライン{{3}}。</p0> <ul4> <li5><b6>リアルタイムBPM</b6>、タップテンポ（{{7}}）、ライブで測定したレイテンシー付きの<b8>モニタリング</b8>（{{9}}）。</li5> <li10>3つのショートカットプロファイル（<b11>Jap / Ableton / FL</b11>）、<b12>Space</b12>と<b13>Shift+Space</b13>で停止位置から再開。</li10> </ul4>"
  },
- "ce80275812a2": {
-  "src": "<p0>{{1}} reúne instrumentos, FX nativos, VST3 y comandos sin perderte en menús.</p0> <ul2> <li3>Categoría <b4>Hey</b4>: <b5>Hay Synth</b5> ({{6}} / {{7}}), <b8>Hay Piano</b8> (23 SoundFonts), <b9>Hay Sampler</b9>, <b10>Drums / MPC</b10> y FX nativos.</li3> <li11>Configuración de <b12>5 idiomas</b12>, tamaño de fuente global, temas <b13>Cuaderno Claro/Oscuro</b13> y pestaña <b14>Rutas</b14>.</li11> </ul2>",
+ "a841ca5c8a57": {
+  "src": "<p0>{{1}} brings together instruments, native FX, VST3 and commands without getting lost in menus.</p0> <ul2> <li3><b4>Hey</b4> category: <b5>Hay Synth</b5> ({{6}} / {{7}}), <b8>Hay Piano</b8> (23 SoundFonts), <b9>Hay Sampler</b9>, <b10>Drums / MPC</b10> and native FX.</li3> <li11>Settings for <b12>5 languages</b12>, global font size, <b13>Notebook Light/Dark</b13> themes and a <b14>Paths</b14> tab.</li11> </ul2>",
   "t": "<p0>{{1}}は楽器、ネイティブFX、VST3、コマンドをまとめ、メニューで迷わせません。</p0> <ul2> <li3><b4>Hey</b4>カテゴリ：<b5>Hay Synth</b5>（{{6}} / {{7}}）、<b8>Hay Piano</b8>（SoundFont 23種）、<b9>Hay Sampler</b9>、<b10>Drums / MPC</b10>、ネイティブFX。</li3> <li11><b12>5言語</b12>の設定、グローバルフォントサイズ、<b13>ノート ライト/ダーク</b13>テーマ、<b14>パス</b14>タブ。</li11> </ul2>"
  },
- "f23ce510bd77": {
-  "src": "<p0><b1>Tejer</b1> agrupa instrumentos en un <b2>Hilo</b2> y reparte notas entre 2 y 16 ramas con secuencias editables o scripts <b3>Lua</b3>.</p0> <ul4> <li5>Actúa en vivo y sobre clips; el NoteOff vuelve siempre a la rama exacta.</li5> <li6>Lua prepara el plan fuera del callback de audio (0 impacto RT).</li6> </ul4>",
+ "897f9f55d80c": {
+  "src": "<p0><b1>Weave</b1> groups instruments into a <b2>Thread</b2> and distributes notes across 2 to 16 branches with editable sequences or <b3>Lua</b3> scripts.</p0> <ul4> <li5>Works live and on clips; the NoteOff always returns to the exact branch.</li5> <li6>Lua prepares the plan outside the audio callback (zero RT impact).</li6> </ul4>",
   "t": "<p0><b1>Tejer</b1>は楽器を<b2>Hilo</b2>にまとめ、編集可能なシーケンスや<b3>Lua</b3>スクリプトで2〜16本のブランチにノートを振り分けます。</p0> <ul4> <li5>ライブ演奏にもクリップにも対応。NoteOffは必ず正しいブランチに戻ります。</li5> <li6>Luaはオーディオコールバックの外でプランを準備（RTへの影響ゼロ）。</li6> </ul4>"
  },
- "501f39b92f8c": {
-  "src": "<p0>Pistas, grupos (<b1>Hilos</b1>) y buses <b2>Send / Return</b2> con clips MIDI y de audio en mezcla multipista real.</p0> <ul3> <li4><b5>Warp por clip</b5> ({{6}}), <b7>Audio → MIDI polifónico</b7> (Basic Pitch) y <b8>Freeze</b8> WAV 32-bit.</li4> <li9>Filas <b10>Z</b10> plegables con crossfades, lectura de nota/cents en onda y ganancia en vivo ({{11}}).</li9> </ul3>",
+ "689f6daa2775": {
+  "src": "<p0>Tracks, groups (<b1>Threads</b1>) and <b2>Send / Return</b2> buses with MIDI and audio clips in real multitrack mixing.</p0> <ul3> <li4><b5>Per-clip Warp</b5> ({{6}}), <b7>polyphonic Audio → MIDI</b7> (Basic Pitch) and 32-bit WAV <b8>Freeze</b8>.</li4> <li9>Collapsible <b10>Z</b10> rows with crossfades, note/cents readout on the waveform and live gain ({{11}}).</li9> </ul3>",
   "t": "<p0>トラック、グループ（<b1>Hilo</b1>）、<b2>Send / Return</b2>バス、MIDIとオーディオのクリップを本物のマルチトラックミックスで。</p0> <ul3> <li4><b5>クリップごとのWarp</b5>（{{6}}）、<b7>ポリフォニックAudio → MIDI</b7>（Basic Pitch）、32-bit WAVの<b8>Freeze</b8>。</li4> <li9>クロスフェード付きの折りたたみ式<b10>Z</b10>行、波形上のノート/セント表示、ライブゲイン（{{11}}）。</li9> </ul3>"
  },
- "321a6b78e569": {
-  "src": "<p0>Abre cualquier clip sin salir del lienzo con <b1>MPE polifónico completo</b1> y <b2>Hay Chord</b2>.</p0> <ul3> <li4><b5>Herramientas MPE:</b5> curvas de pitch {{6}}, generadores en un clic ({{7}}, {{8}}, {{9}}, {{10}}) y carriles <b11>Slide Y</b11> y <b12>Pressure Z</b12>.</li4> <li13><b14>Hay Chord:</b14> pads de acordes configurables, recuperación de MIDI tocado y afinación por clip {{15}}.</li13> </ul3>",
+ "a16fb8d83788": {
+  "src": "<p0>Open any clip without leaving the canvas, with <b1>full polyphonic MPE</b1> and <b2>Hay Chord</b2>.</p0> <ul3> <li4><b5>MPE tools:</b5> {{6}} pitch curves, one-click generators ({{7}}, {{8}}, {{9}}, {{10}}) and <b11>Slide Y</b11> and <b12>Pressure Z</b12> lanes.</li4> <li13><b14>Hay Chord:</b14> configurable chord pads, recovery of played MIDI and per-clip tuning {{15}}.</li13> </ul3>",
   "t": "<p0>キャンバスを離れずにどのクリップも開け、<b1>フル機能のポリフォニックMPE</b1>と<b2>Hay Chord</b2>が使えます。</p0> <ul3> <li4><b5>MPEツール：</b5>ピッチカーブ{{6}}、ワンクリックジェネレーター（{{7}}、{{8}}、{{9}}、{{10}}）、<b11>Slide Y</b11>と<b12>Pressure Z</b12>のレーン。</li4> <li13><b14>Hay Chord：</b14>カスタマイズ可能なコードパッド、演奏したMIDIの復元、クリップごとのチューニング{{15}}。</li13> </ul3>"
  },
- "ddfa2766af4b": {
-  "src": "<p0><b1>Hay Sampler</b1> ({{2}} o {{3}}): suelta cualquier audio y empieza a tocar.</p0> <ul4> <li5>Modos <b6>Classic</b6>, <b7>Loop</b7> y <b8>1-Shot</b8>, filtro LP/HP/BP, AHD/ADSR y nota raíz automática.</li5> <li9><b10>✂ MPC Chop:</b10> divide por transientes o en 4/8/16 cortes directos a los pads con <b11>Choke</b11>.</li9> </ul4>",
+ "5dbde661ce7d": {
+  "src": "<p0><b1>Hay Sampler</b1> ({{2}} or {{3}}): drop in any audio and start playing.</p0> <ul4> <li5><b6>Classic</b6>, <b7>Loop</b7> and <b8>1-Shot</b8> modes, LP/HP/BP filter, AHD/ADSR and automatic root note.</li5> <li9><b10>✂ MPC Chop:</b10> slice by transients or into 4/8/16 slices straight to the pads with <b11>Choke</b11>.</li9> </ul4>",
   "t": "<p0><b1>Hay Sampler</b1>（{{2}}または{{3}}）：オーディオをドロップしてすぐ演奏。</p0> <ul4> <li5><b6>Classic</b6>・<b7>Loop</b7>・<b8>1-Shot</b8>モード、LP/HP/BPフィルター、AHD/ADSR、ルートノート自動検出。</li5> <li9><b10>✂ MPC Chop：</b10>トランジェントまたは4/8/16分割でスライスし、<b11>Choke</b11>付きでパッドへ直接配置。</li9> </ul4>"
  },
- "69aa5b4ebf0a": {
-  "src": "<p0>Cadena <b1>Track FX</b1> en serie o paralelo con <b2>PDC</b2>, modulación <b3>LFO lock-free</b3> y VST3.</p0> <ul4> <li5><b6>FX nativos:</b6> Hay Comp (<b7>sidechain real</b7>), Limiter, Echo/Reverb (<b8>Time | Sync</b8>), Filter, Utility y <b9>Tejer EQ</b9>.</li5> <li10>VST3 en Linux (nativos o yabridge) y Windows con editor original y MIDI Learn.</li10> </ul4>",
+ "13c4925657a7": {
+  "src": "<p0><b1>Track FX</b1> chain in series or parallel with <b2>PDC</b2>, <b3>lock-free LFO</b3> modulation and VST3.</p0> <ul4> <li5><b6>Native FX:</b6> Hay Comp (<b7>real sidechain</b7>), Limiter, Echo/Reverb (<b8>Time | Sync</b8>), Filter, Utility and <b9>Weave EQ</b9>.</li5> <li10>VST3 on Linux (native or yabridge) and Windows with the original editor and MIDI Learn.</li10> </ul4>",
   "t": "<p0><b2>PDC</b2>付きの直列・並列<b1>Track FX</b1>チェーン、<b3>ロックフリーLFO</b3>モジュレーション、VST3。</p0> <ul4> <li5><b6>ネイティブFX：</b6>Hay Comp（<b7>本物のサイドチェイン</b7>）、Limiter、Echo/Reverb（<b8>Time | Sync</b8>）、Filter、Utility、<b9>Tejer EQ</b9>。</li5> <li10>Linux（ネイティブまたはyabridge）とWindowsでVST3に対応、オリジナルエディターとMIDI Learnも利用可能。</li10> </ul4>"
  },
- "7803de934705": {
-  "src": "<p0>Un analizador como nodo más de la cadena ({{1}}).</p0> <ul2> <li3>Espectro, forma de onda, espectrogramas log/lineal y nivel estéreo con {{4}}.</li3> </ul2>",
+ "fb14fbf48a29": {
+  "src": "<p0>An analyzer as just another node in the chain ({{1}}).</p0> <ul2> <li3>Spectrum, waveform, log/linear spectrograms and stereo level with {{4}}.</li3> </ul2>",
   "t": "<p0>チェーンのノードのひとつとして使えるアナライザー（{{1}}）。</p0> <ul2> <li3>スペクトラム、波形、対数/リニアのスペクトログラム、ステレオレベルを{{4}}で。</li3> </ul2>"
  },
- "3cc1b13dfdcb": {
-  "src": "<p0><b1>Archivo → Compartir sesión</b1> copia un token {{2}} para colaborar en vivo mediante <b3>Loro CRDT + Iroh QUIC</b3>.</p0> <ul4> <li5>Envío automático de WAVs y wavetables custom por P2P, ForceSync y bypass elegante de VST3.</li5> </ul4>",
+ "578126d49b62": {
+  "src": "<p0><b1>File → Share session</b1> copies a {{2}} token to collaborate live via <b3>Loro CRDT + Iroh QUIC</b3>.</p0> <ul4> <li5>Automatic P2P transfer of custom WAVs and wavetables, ForceSync and graceful VST3 bypass.</li5> </ul4>",
   "t": "<p0><b1>ファイル → セッションを共有</b1>で{{2}}トークンをコピーし、<b3>Loro CRDT + Iroh QUIC</b3>でライブコラボ。</p0> <ul4> <li5>WAVやカスタムウェーブテーブルをP2Pで自動送信、ForceSync、VST3のスマートなバイパス。</li5> </ul4>"
  },
- "2ab5510a74b9": {
-  "src": "<p0>Sintetizador <b1>Hi-Fi band-limited</b1> con <b2>MPE polifónico por voz</b2> (Pitch Ramp ±48 st, Slide Y, Pressure Z) y <b3>Mod Matrix de 12 slots</b3>.</p0> <ul4> <li5>Importa presets y bancos {{6}} / {{7}} y {{8}} (Serum) persistidos en {{9}} y P2P.</li5> <li10>Disponible directo en la categoría <b11>Hey</b11> de {{12}} o con {{13}}, con osciloscopio y ADSR en vivo.</li10> </ul4>",
+ "5a8a189dbc44": {
+  "src": "<p0><b1>Hi-Fi band-limited</b1> synthesizer with <b2>per-voice polyphonic MPE</b2> (Pitch Ramp ±48 st, Slide Y, Pressure Z) and a <b3>12-slot Mod Matrix</b3>.</p0> <ul4> <li5>Imports {{6}} / {{7}} and {{8}} (Serum) presets and banks, saved in {{9}} and over P2P.</li5> <li10>Available right in the <b11>Hey</b11> category of {{12}} or with {{13}}, with a live oscilloscope and ADSR.</li10> </ul4>",
   "t": "<p0><b2>ボイスごとのポリフォニックMPE</b2>（Pitch Ramp ±48 st、Slide Y、Pressure Z）と<b3>12スロットのMod Matrix</b3>を備えた<b1>Hi-Fiバンドリミテッド</b1>シンセサイザー。</p0> <ul4> <li5>{{6}} / {{7}}と{{8}}（Serum）のプリセットやバンクをインポートし、{{9}}とP2Pで保持。</li5> <li10>{{12}}の<b11>Hey</b11>カテゴリまたは{{13}}から直接利用でき、オシロスコープとADSRをライブ表示。</li10> </ul4>"
  },
- "192ae575f927": {
-  "src": "<p0>Secuenciador de percusión con <b1>motor PCM nativo sin clics</b1> y dos vistas: <b2>Pasos</b2> y <b3>Pads MPC 4×4</b3>.</p0> <ul4> <li5>Bancos A–D, QWERTY 4×4 ({{6}}), <b7>16 Levels</b7>, <b8>Note Repeat RT</b8> y <b9>Overdub</b9>.</li5> <li10>Timing offset visual, swing ({{11}}), kits {{12}} y audición estable en PipeWire/ALSA.</li10> </ul4>",
+ "947606215fbf": {
+  "src": "<p0>Drum sequencer with a <b1>click-free native PCM engine</b1> and two views: <b2>Steps</b2> and <b3>MPC 4×4 Pads</b3>.</p0> <ul4> <li5>Banks A–D, QWERTY 4×4 ({{6}}), <b7>16 Levels</b7>, <b8>Note Repeat RT</b8> and <b9>Overdub</b9>.</li5> <li10>Visual timing offset, swing ({{11}}), {{12}} kits and stable auditioning on PipeWire/ALSA.</li10> </ul4>",
   "t": "<p0><b1>クリックノイズのないネイティブPCMエンジン</b1>を搭載したドラムシーケンサー。<b2>ステップ</b2>と<b3>MPC 4×4パッド</b3>の2つのビュー。</p0> <ul4> <li5>バンクA–D、QWERTY 4×4（{{6}}）、<b7>16 Levels</b7>、<b8>Note Repeat RT</b8>、<b9>Overdub</b9>。</li5> <li10>視覚的なタイミングオフセット、スウィング（{{11}}）、{{12}}キット、PipeWire/ALSAでの安定した試聴。</li10> </ul4>"
  },
- "4ab23a1ef1f3": {
-  "src": "<p0><b1>Servidor MCP integrado</b1> ({{2}}, 22 herramientas) y <b3>Explorer acústico</b3> offline (0% impacto RT).</p0> <ul4> <li5>Mide transiente, ataque, decay, brillo, 4 bandas (<b6>Sub / Grv / Med / Agd</b6>) y tono fundamental.</li5> <li7>Gemini CLI o Claude navegan tu biblioteca, arman kits, escriben MIDI/Drums y ajustan FX en vivo.</li7> </ul4>",
+ "4afe8c548ce9": {
+  "src": "<p0><b1>Built-in MCP server</b1> ({{2}}, 22 tools) and offline <b3>acoustic Explorer</b3> (0% RT impact).</p0> <ul4> <li5>Measures transient, attack, decay, brightness, 4 bands (<b6>Sub / Low / Mid / High</b6>) and fundamental pitch.</li5> <li7>Gemini CLI or Claude browse your library, build kits, write MIDI/Drums and tweak FX live.</li7> </ul4>",
   "t": "<p0><b1>内蔵MCPサーバー</b1>（{{2}}、ツール22種）とオフラインの<b3>音響Explorer</b3>（RTへの影響0%）。</p0> <ul4> <li5>トランジェント、アタック、ディケイ、明るさ、4バンド（<b6>Sub / Grv / Med / Agd</b6>）、基本音程を測定。</li5> <li7>Gemini CLIやClaudeがライブラリを探索し、キットを組み、MIDI/Drumsを書き、FXをライブで調整。</li7> </ul4>"
  },
  "9d96654b59d4": {
@@ -551,48 +551,44 @@
   "src": ":fx.spectrum",
   "t": ":fx.spectrum"
  },
- "03818898cede": {
-  "src": "✓ listo",
+ "f4dbde6e7ff6": {
+  "src": "✓ done",
   "t": "✓ 完了"
  },
- "aa01b7ef7146": {
-  "src": "teclado",
+ "384a8a9f6c47": {
+  "src": "keyboard",
   "t": "キーボード"
  },
- "2d83f9e54cc1": {
-  "src": "ratón",
+ "9e05e6832caf": {
+  "src": "mouse",
   "t": "マウス"
  },
- "1fa2fa503a3f": {
-  "src": "ACCIÓN",
-  "t": "アクション"
- },
- "f5bad3791c24": {
-  "src": "¡misma operación!",
+ "346175d7af57": {
+  "src": "same operation!",
   "t": "同じ操作！"
  },
- "f0e0f13a51f8": {
-  "src": "buscar instrumento, efecto, acción…",
+ "a4f7357eb068": {
+  "src": "search instrument, effect, action…",
   "t": "楽器、エフェクト、アクションを検索…"
  },
- "06e56c081a56": {
-  "src": "¡tachán!",
+ "b22ba583f553": {
+  "src": "ta-da!",
   "t": "じゃじゃーん！"
  },
  "b0832074630e": {
   "src": "Lua",
   "t": "Lua"
  },
- "ea47e4a56214": {
-  "src": "Lua dirige",
+ "29d47ac5daef": {
+  "src": "Lua leads",
   "t": "Luaが指揮"
  },
- "ae9b68009d04": {
-  "src": "fila Z",
+ "f5137d25c382": {
+  "src": "Z row",
   "t": "Z行"
  },
- "c3ac57c5be6b": {
-  "src": "¡Play!",
+ "f6cccde63997": {
+  "src": "Play!",
   "t": "Play！"
  },
  "cc18b6e3eb0c": {
@@ -603,24 +599,24 @@
   "src": "Slide Y · Z",
   "t": "Slide Y · Z"
  },
- "a60a5ac5d025": {
-  "src": "±48 semitonos",
+ "add26255d7b5": {
+  "src": "±48 semitones",
   "t": "±48半音"
  },
- "a239459495aa": {
-  "src": "filtro · ADSR · salida",
+ "229d940a6a8b": {
+  "src": "filter · ADSR · out",
   "t": "フィルター · ADSR · 出力"
  },
- "63f10d08837e": {
-  "src": "inicio",
+ "2b020927d3c6": {
+  "src": "start",
   "t": "開始"
  },
- "d594c2cc0a53": {
-  "src": "final",
+ "7a92f3d26362": {
+  "src": "end",
   "t": "終了"
  },
- "6ec062f1b178": {
-  "src": "¡1-Shot!",
+ "3e4688f383e7": {
+  "src": "1-Shot!",
   "t": "1-Shot！"
  },
  "99ae6c8c59d3": {
@@ -631,12 +627,12 @@
   "src": "Hay Comp",
   "t": "Hay Comp"
  },
- "bd757e1a5722": {
-  "src": "¡chu chu!",
+ "bafc03b2ac6e": {
+  "src": "choo choo!",
   "t": "シュッシュッ！"
  },
- "2c602d2a7285": {
-  "src": "todo en la misma pista",
+ "cbc5586bafcd": {
+  "src": "all on the same track",
   "t": "すべて同じトラックで"
  },
  "9d51f9911940": {
@@ -647,24 +643,24 @@
   "src": "20 kHz",
   "t": "20 kHz"
  },
- "389a7ab64665": {
-  "src": "¿qué suena aquí?",
+ "a68aeafee24b": {
+  "src": "what's playing here?",
   "t": "ここで何が鳴ってる？"
  },
- "044e993fbe3c": {
-  "src": "tú",
+ "8af56de68279": {
+  "src": "you",
   "t": "きみ"
  },
- "5edf31da3f42": {
-  "src": "ella",
+ "999400659233": {
+  "src": "her",
   "t": "彼女"
  },
- "37a7d31de83d": {
-  "src": "¡do-re-mi!",
+ "202fe1527bcd": {
+  "src": "do-re-mi!",
   "t": "ド・レ・ミ！"
  },
- "ec40061c7d66": {
-  "src": "¡sigo tu sesión!",
+ "38b46605dde0": {
+  "src": "I'm following your session!",
   "t": "セッションについてくよ！"
  },
  "a34a2da872a9": {
@@ -707,16 +703,16 @@
   "src": "0 aliasing · RT",
   "t": "0 aliasing · RT"
  },
- "a1bdd054a78d": {
-  "src": "Drums · Pasos | MPC 4×4",
+ "2c9e7f73fb00": {
+  "src": "Drums · Steps | MPC 4×4",
   "t": "Drums · ステップ | MPC 4×4"
  },
  "aaf86f99a12b": {
   "src": "16 Levels · Note Repeat",
   "t": "16 Levels · Note Repeat"
  },
- "827012dcf474": {
-  "src": "PCM bit-exacto · .haykit",
+ "cd2d6c7dbc60": {
+  "src": "bit-exact PCM · .haykit",
   "t": "PCMビット完全一致 · .haykit"
  },
  "cf5b327c1996": {
@@ -743,24 +739,24 @@
   "src": "swing",
   "t": "スウィング"
  },
- "f592b358b504": {
-  "src": "PCM nativo · 0 clics",
+ "083f2292f186": {
+  "src": "native PCM · 0 clicks",
   "t": "ネイティブPCM · ノイズ0"
  },
- "2cadc111ae24": {
-  "src": "Explorer acústico ⇄ MCP (22)",
+ "32d35d07a9f1": {
+  "src": "Acoustic Explorer ⇄ MCP (22)",
   "t": "音響Explorer ⇄ MCP (22)"
  },
  "6bbe41f07dff": {
   "src": "808.wav · C1",
   "t": "808.wav · C1"
  },
- "d18797b561c2": {
-  "src": "suave · oscuro",
+ "a83b5b2491eb": {
+  "src": "soft · dark",
   "t": "ソフト · ダーク"
  },
- "53269b3ead7d": {
-  "src": "IA (--mcp)",
+ "f15ee4052add": {
+  "src": "AI (--mcp)",
   "t": "AI (--mcp)"
  },
  "930e5890872c": {
@@ -779,12 +775,12 @@
   "src": "Unix / TCP · 0%",
   "t": "Unix / TCP · 0%"
  },
- "0d7706d8556a": {
-  "src": "ojos acústicos + control en vivo",
+ "90188ead3639": {
+  "src": "acoustic ears + live control",
   "t": "音を聴く目 + ライブ操作"
  },
- "e4209e7b8bcf": {
-  "src": "MCP · IA",
+ "45bdbddea437": {
+  "src": "MCP · AI",
   "t": "MCP · AI"
  },
  "8791d4b7b0a7": {
@@ -799,248 +795,248 @@
   "src": "punchy · 2ms · C1",
   "t": "punchy · 2ms · C1"
  },
- "0c01aa65e1d5": {
-  "src": "0% impacto RT",
+ "b21e294bcea6": {
+  "src": "0% RT impact",
   "t": "RTへの影響0%"
  },
- "98212e9caf52": {
-  "src": "elige samples con criterio musical",
+ "3e97510cd4ed": {
+  "src": "pick samples with a musical ear",
   "t": "音楽的な基準でサンプルを選ぶ"
  },
- "ccdc9ad9513e": {
-  "src": "← aquí vive tu música",
+ "53f97f740611": {
+  "src": "← your music lives here",
   "t": "← ここにきみの音楽が住んでる"
  },
- "0bb727a18923": {
-  "src": "↓ ¡haz clic en cualquier módulo!",
+ "db1f7383ecb8": {
+  "src": "↓ click any module!",
   "t": "↓ どのモジュールでもクリック！"
  },
- "0e417d9d1e7f": {
-  "src": "teclado o ratón: da igual",
+ "7f3da92d3a8f": {
+  "src": "keyboard or mouse: your call",
   "t": "キーボードでもマウスでもOK"
  },
- "bdcbd0b4018a": {
-  "src": "↓ v0.9.0: MPE polifónico, 5 idiomas, MPC 4×4 e IA",
+ "f2ab0024f1f1": {
+  "src": "↓ v0.9.0: polyphonic MPE, 5 languages, MPC 4×4 & AI",
   "t": "↓ v0.9.0：ポリフォニックMPE、5言語、MPC 4×4、AI"
  },
- "0470e52fa7c6": {
-  "src": "pista {n}",
+ "9e8e508863e6": {
+  "src": "track {n}",
   "t": "トラック {n}"
  },
- "2ed57602de7b": {
-  "src": "filtro",
+ "4bb4ca75941b": {
+  "src": "filter",
   "t": "フィルター"
  },
- "90ff8e152919": {
-  "src": "Espacio",
+ "6d8c9b124d52": {
+  "src": "Space",
   "t": "スペース"
  },
- "d01eb3d168c3": {
-  "src": "Cuerpo",
+ "718a7e8a582e": {
+  "src": "Body",
   "t": "ボディ"
  },
- "f2e7fbd3db3d": {
-  "src": "Intención",
+ "9c6e80ee3276": {
+  "src": "Intent",
   "t": "意図"
  },
- "d02230529f3a": {
-  "src": "¡Auch, no me aprietes!",
+ "8c649086f34b": {
+  "src": "Ouch, don't squeeze me!",
   "t": "いたた、ぎゅってしないで！"
  },
- "178bccfe5dfd": {
-  "src": "Soy 100% grafito y vitaminas.",
+ "3cdb19cca1de": {
+  "src": "I'm 100% graphite and vitamins.",
   "t": "ぼくは100%黒鉛とビタミンでできてるよ。"
  },
- "a063cfe2b7fb": {
-  "src": "¿Probaste el MPE en Hay Synth?",
+ "f3d971f7629f": {
+  "src": "Have you tried MPE in Hay Synth?",
   "t": "Hay SynthのMPE、もう試した？"
  },
- "e9888f452b00": {
-  "src": "¿Ya probaste Tejer?",
+ "9e14a68fa015": {
+  "src": "Have you tried Weave yet?",
   "t": "Tejerはもう試した？"
  },
- "710eca7e3fe9": {
-  "src": "Zanahoria con latencia cero.",
+ "7095e4e3aad9": {
+  "src": "Zero-latency carrot.",
   "t": "レイテンシーゼロのニンジンだよ。"
  },
- "70367f2dd62a": {
-  "src": "Dibujo de {title}",
+ "c368446a60c9": {
+  "src": "Drawing of {title}",
   "t": "{title}のスケッチ"
  },
- "126479caba0e": {
-  "src": "← anterior",
+ "9f27a42ecf5a": {
+  "src": "← previous",
   "t": "← 前へ"
  },
- "0063543d2071": {
-  "src": "siguiente →",
+ "4850030199d8": {
+  "src": "next →",
   "t": "次へ →"
  },
- "829b3539c475": {
-  "src": "Recorrido: {seen} de {total} módulos en esta misma hoja.",
+ "7a34b1870445": {
+  "src": "Tour: {seen} of {total} modules on this same page.",
   "t": "ツアー：このページで{total}モジュール中{seen}個を見ました。"
  },
- "ed3210cf714f": {
-  "src": "✓ Copiado",
+ "434cfa1ac418": {
+  "src": "✓ Copied",
   "t": "✓ コピーしました"
  },
- "e7f2814e6dd1": {
-  "src": "Cambiar a modo claro",
+ "fc4509124987": {
+  "src": "Switch to light mode",
   "t": "ライトモードに切り替え"
  },
- "79b3b71b9cd3": {
-  "src": "Cambiar a modo oscuro",
+ "c29220f9585c": {
+  "src": "Switch to dark mode",
   "t": "ダークモードに切り替え"
  },
- "21f72c3cc4b9": {
-  "src": "Claro",
+ "a36ef8aba229": {
+  "src": "Light",
   "t": "ライト"
  },
- "8e041d5d9822": {
-  "src": "🔇 Silenciar",
+ "4830d0602d7a": {
+  "src": "🔇 Mute",
   "t": "🔇 ミュート"
  },
- "19471d1743b9": {
-  "src": "<h20>Elige un módulo</h20> <p1>todo vive en esta hoja</p1> <p2>Cada recuadro del dibujo es una parte real del DAW. Haz clic en cualquiera para ver su boceto animado y detalles.</p2> <p3>Usa <b4>Tab</b4>, <b5>Enter</b5> o las flechas <b6>← / →</b6> para recorrer los 12 módulos sin hacer scroll.</p3> <div7> <button8>empezar por el 1 →</button8> <button9>ver Hay Synth MPE</button9> </div7>",
+ "d6bbb3ab8b23": {
+  "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
   "t": "<h20>モジュールを選ぼう</h20> <p1>すべてがこの1ページに</p1> <p2>図の各ボックスはDAWの実際のパーツです。どれかをクリックすると、アニメーション付きのスケッチと詳細が見られます。</p2> <p3><b4>Tab</b4>、<b5>Enter</b5>、または矢印キー<b6>← / →</b6>で、スクロールせずに12のモジュールを巡れます。</p3> <div7> <button8>1番から始める →</button8> <button9>Hay Synth MPEを見る</button9> </div7>"
  },
- "c73f9e21a3c9": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate): DAW open source en Rust + GPUI en un solo lienzo. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P Loro+Iroh e IA MCP. Linux y Windows.",
+ "9cbacc0b43e1": {
+  "src": "Jap Studio v0.9.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
   "t": "Jap Studio v0.9.0（Hay / Elevate）：Rust + GPUI製、ひとつのキャンバスで完結するオープンソースDAW。ポリフォニックMPE対応Hay Synth（.vital/.fxp）、5言語、3つのショートカットプロファイル、MPC 4×4パッド、VST3、サイドチェイン対応FX、P2P Loro+Iroh、MCPによるAI連携。Linux・Windows対応。"
  },
- "99b30f7984d1": {
-  "src": "Jap Studio v0.9.0 — Un DAW donde no tienes que saltar de pantalla",
+ "e437854dacd0": {
+  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens",
   "t": "Jap Studio v0.9.0 — 画面を行き来しなくていいDAW"
  },
- "24850d0e6930": {
-  "src": "DAW open source en Rust + GPUI para Linux y Windows. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P en vivo e IA MCP.",
+ "156c70b0ed7c": {
+  "src": "Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
   "t": "Rust + GPUI製、Linux・Windows対応の無料オープンソースDAW。ポリフォニックMPE対応Hay Synth（.vital/.fxp）、5言語、3つのショートカットプロファイル、MPC 4×4パッド、VST3、サイドチェイン対応FX、ライブP2P、MCPによるAI連携で音楽制作を。"
  },
- "096374c6e495": {
-  "src": "Jap Studio v0.9.0 — Un DAW donde no tienes que saltar de pantalla. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P e IA MCP.",
+ "afb500ea0e54": {
+  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
   "t": "Jap Studio v0.9.0 — 画面を行き来しなくていいDAW。Rust + GPUI、Linux Flatpak、Windows x64、Hay Synth MPE、P2P、MCPによるAI。"
  },
- "9d712a7d555d": {
-  "src": "Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI",
+ "1291c569947b": {
+  "src": "Jap Studio v0.9.0 — An open source DAW in Rust + GPUI",
   "t": "Jap Studio v0.9.0 — Rust + GPUI製のオープンソースDAW"
  },
- "da77fc666bac": {
-  "src": "Arrangement, Piano roll con MPE polifónico, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 idiomas, VST3, FX con sidechain, P2P en vivo e IA MCP en un solo lienzo.",
+ "aa3ef8c49643": {
+  "src": "Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.",
   "t": "Arrangement、ポリフォニックMPE対応Piano roll、Hay Synth（.vital/.fxp）、MPC 4×4パッド、5言語、VST3、サイドチェイン対応FX、ライブP2P、MCPによるAIをひとつのキャンバスに。"
  },
- "f024d9bbb3db": {
-  "src": "Cuaderno interactivo de Jap Studio v0.9.0 — DAW open source en Rust + GPUI para Linux y Windows",
+ "0f4e40878674": {
+  "src": "Jap Studio v0.9.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
   "t": "Jap Studio v0.9.0のインタラクティブノート — Rust + GPUI製、Linux・Windows対応のオープンソースDAW"
  },
- "c3815f2eb4af": {
-  "src": "Navegación principal",
+ "efd197f3fce4": {
+  "src": "Main navigation",
   "t": "メインナビゲーション"
  },
- "0c951afe5b7f": {
-  "src": "Apoya el desarrollo de Jap Studio en PayPal",
+ "7697853334ef": {
+  "src": "Support Jap Studio development on PayPal",
   "t": "PayPalでJap Studioの開発を支援"
  },
- "6a2e3d81488f": {
-  "src": "Cambiar entre modo claro y oscuro",
+ "df62b27c7038": {
+  "src": "Toggle light and dark mode",
   "t": "ライト／ダークモードを切り替え"
  },
- "7c943d835581": {
-  "src": "Video de presentación de Jap Studio",
+ "ffdd35ee55aa": {
+  "src": "Jap Studio presentation video",
   "t": "Jap Studioの紹介動画"
  },
- "b071a2de11be": {
-  "src": "Resumen técnico",
+ "14b5d1335629": {
+  "src": "Technical overview",
   "t": "技術概要"
  },
- "684fb626c5c2": {
-  "src": "Boceto interactivo del DAW",
+ "d48bdbd0c98c": {
+  "src": "Interactive DAW sketch",
   "t": "DAWのインタラクティブスケッチ"
  },
- "834b2a9854e5": {
-  "src": "Zanahoria guía",
+ "96fab40fdffd": {
+  "src": "Guide carrot",
   "t": "案内役のニンジン"
  },
- "1fccdf36751d": {
-  "src": "Explorar Jap Studio",
+ "fe120a7ff1ba": {
+  "src": "Explore Jap Studio",
   "t": "Jap Studioを探索"
  },
- "4b26b0f59db8": {
-  "src": "DAW open source en Rust + GPUI que reúne Arrangement, Piano roll con MPE polifónico, Hay Synth wavetable (.vital/.fxp), Pads MPC 4×4 sin clics, 5 idiomas, 3 perfiles de atajos, FX nativos con sidechain y LFO, VST3, Explorer acústico, colaboración P2P (Loro + Iroh) y servidor MCP nativo en un solo lienzo.",
+ "38f64bfb9317": {
+  "src": "Open source DAW in Rust + GPUI that brings together Arrangement, Piano roll with polyphonic MPE, Hay Synth wavetable (.vital/.fxp), click-free MPC 4×4 pads, 5 languages, 3 shortcut profiles, native FX with sidechain and LFO, VST3, acoustic Explorer, P2P collaboration (Loro + Iroh) and a native MCP server on a single canvas.",
   "t": "Rust + GPUI製のオープンソースDAW。Arrangement、ポリフォニックMPE対応Piano roll、ウェーブテーブルシンセHay Synth（.vital/.fxp）、クリックノイズのないMPC 4×4パッド、5言語、3つのショートカットプロファイル、サイドチェインとLFO対応のネイティブFX、VST3、音響Explorer、P2Pコラボ（Loro + Iroh）、ネイティブMCPサーバーをひとつのキャンバスに集約。"
  },
- "55c7f9be8d8f": {
-  "src": "Arrangement con Warp y Audio a MIDI",
+ "c08ef4c700b2": {
+  "src": "Arrangement with Warp and Audio to MIDI",
   "t": "WarpとAudio to MIDI対応のArrangement"
  },
- "b5d84b63e7df": {
-  "src": "Piano roll con MPE polifónico (curvas ±48 st, Slide Y, Pressure Z) y Hay Chord",
+ "90a70afe2846": {
+  "src": "Piano roll with polyphonic MPE (±48 st curves, Slide Y, Pressure Z) and Hay Chord",
   "t": "ポリフォニックMPE（±48 stカーブ、Slide Y、Pressure Z）対応のPiano rollとHay Chord"
  },
- "18b3fb0dd123": {
-  "src": "Hay Synth wavetable con MPE polifónico e importación de presets .vital y .fxp",
+ "55f94f7deb87": {
+  "src": "Hay Synth wavetable with polyphonic MPE and .vital and .fxp preset import",
   "t": "ポリフォニックMPE対応、.vital・.fxpプリセットをインポートできるウェーブテーブルシンセHay Synth"
  },
- "b503b2fd3a75": {
-  "src": "Drums PCM nativos y Pads MPC 4×4 con 16 Levels y Note Repeat RT",
+ "2f09e2c5826e": {
+  "src": "Native PCM Drums and MPC 4×4 pads with 16 Levels and Note Repeat RT",
   "t": "ネイティブPCMのDrumsと、16 Levels・Note Repeat RT搭載のMPC 4×4パッド"
  },
- "b7c8b3621aab": {
-  "src": "FX nativos con sidechain real, LFO lock-free, Spectrum y plugins VST3",
+ "9575e7c544dc": {
+  "src": "Native FX with real sidechain, lock-free LFO, Spectrum and VST3 plugins",
   "t": "本物のサイドチェイン対応ネイティブFX、ロックフリーLFO、Spectrum、VST3プラグイン"
  },
- "f4ec8737d79a": {
-  "src": "5 idiomas (ES/EN/PT/FR/JA), 3 perfiles de atajos (Jap/Ableton/FL) y tamaño de fuente global",
+ "1373ed8ca313": {
+  "src": "5 languages (ES/EN/PT/FR/JA), 3 shortcut profiles (Jap/Ableton/FL) and global font size",
   "t": "5言語（ES/EN/PT/FR/JA）、3つのショートカットプロファイル（Jap/Ableton/FL）、グローバルフォントサイズ"
  },
- "7de1dc0b9fe3": {
-  "src": "Explorer con analizador acústico DSP offline",
+ "84f028eb4d4b": {
+  "src": "Explorer with offline DSP acoustic analyzer",
   "t": "オフラインDSP音響アナライザー搭載のExplorer"
  },
- "45e6ce923d6c": {
-  "src": "Colaboración P2P en vivo con Loro CRDT e Iroh",
+ "1282132428ae": {
+  "src": "Live P2P collaboration with Loro CRDT and Iroh",
   "t": "Loro CRDTとIrohによるライブP2Pコラボ"
  },
- "9c1a07d357c0": {
-  "src": "Servidor MCP nativo con 22 herramientas para agentes de IA",
+ "d18bc96b6248": {
+  "src": "Native MCP server with 22 tools for AI agents",
   "t": "AIエージェント向けツール22種を備えたネイティブMCPサーバー"
  },
- "84f9be1326bd": {
-  "src": "Jap Studio v0.9.0 — Presentación (con efectos de sonido hechos dentro del DAW)",
+ "2e046be1f898": {
+  "src": "Jap Studio v0.9.0 — Presentation (with sound effects made inside the DAW)",
   "t": "Jap Studio v0.9.0 — 紹介動画（効果音はDAW内で制作）"
  },
- "564e462da7df": {
-  "src": "Recorrido interactivo por los 12 componentes de Jap Studio (Rust + GPUI) con efectos de sonido diseñados, editados y mezclados dentro del propio DAW.",
+ "033af7dbe078": {
+  "src": "Interactive tour of the 12 components of Jap Studio (Rust + GPUI) with sound effects designed, edited and mixed inside the DAW itself.",
   "t": "Jap Studio（Rust + GPUI）の12のコンポーネントを巡るインタラクティブツアー。効果音はすべてDAW内でデザイン・編集・ミックスしました。"
  },
- "f8da9f076bf6": {
-  "src": "¿En qué sistemas operativos funciona Jap Studio?",
+ "40f905f6dd82": {
+  "src": "What operating systems does Jap Studio run on?",
   "t": "Jap StudioはどのOSで動きますか？"
  },
- "16fa450d3165": {
-  "src": "Jap Studio funciona en Linux (mediante un paquete único .flatpak con PipeWire/ALSA y 23 bancos SoundFont) y en Windows x64 (paquete portable .zip con audio WASAPI y exportación WAV nativa).",
+ "c94797aa0a0f": {
+  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks) and on Windows x64 (portable .zip package with WASAPI audio and native WAV export).",
   "t": "Jap StudioはLinux（PipeWire/ALSAとSoundFontバンク23種を同梱した単一の.flatpakパッケージ）とWindows x64（WASAPIオーディオとネイティブWAV書き出しを備えたポータブル.zipパッケージ）で動作します。"
  },
- "df605acf2dd9": {
-  "src": "¿Jap Studio soporta MPE, plugins VST3 y presets de Vital o Serum?",
+ "d661f1d2857a": {
+  "src": "Does Jap Studio support MPE, VST3 plugins and Vital or Serum presets?",
   "t": "Jap StudioはMPE、VST3プラグイン、VitalやSerumのプリセットに対応していますか？"
  },
- "3599081f2eb4": {
-  "src": "Sí. Incluye Hay Synth con motor MPE polifónico (curvas de pitch ±48 st, Slide Y y Pressure Z) e importación de presets .vital, .vitalbank y .fxp (Serum), además de plugins VST3 y FX nativos con sidechain real.",
+ "f74ed04b7df7": {
+  "src": "Yes. It includes Hay Synth with a polyphonic MPE engine (±48 st pitch curves, Slide Y and Pressure Z) and import of .vital, .vitalbank and .fxp (Serum) presets, plus VST3 plugins and native FX with real sidechain.",
   "t": "はい。ポリフォニックMPEエンジン（±48 stのピッチカーブ、Slide Y、Pressure Z）を搭載したHay Synthを内蔵し、.vital、.vitalbank、.fxp（Serum）プリセットをインポートできます。さらにVST3プラグインと、本物のサイドチェインに対応したネイティブFXも利用できます。"
  },
- "a2cce2fdd2a3": {
-  "src": "¿Cómo funciona la colaboración P2P en vivo de Jap Studio?",
+ "582c7fc9a7c0": {
+  "src": "How does live P2P collaboration work in Jap Studio?",
   "t": "Jap StudioのライブP2Pコラボはどのように機能しますか？"
  },
- "c12057ccb46f": {
-  "src": "Mediante Loro CRDT e Iroh QUIC: abres Archivo → Compartir sesión para copiar un token hay-live:... y otra persona se conecta por Archivo → Unirse sin cuentas ni servidores centrales.",
+ "9c562f258dda": {
+  "src": "Through Loro CRDT and Iroh QUIC: open File → Share session to copy a hay-live:... token, and someone else connects via File → Join — no accounts or central servers.",
   "t": "Loro CRDTとIroh QUICを使います。ファイル → セッションを共有でhay-live:...トークンをコピーすれば、相手はファイル → 参加から接続できます。アカウントも中央サーバーも不要です。"
  },
- "4a7f14ea5f01": {
-  "src": "¿Cómo se integra la IA mediante MCP en Jap Studio?",
+ "d10ffa6e82e7": {
+  "src": "How does Jap Studio integrate AI through MCP?",
   "t": "Jap StudioではMCPでAIをどのように連携できますか？"
  },
- "7f127e7e654c": {
-  "src": "Jap Studio incluye un servidor MCP nativo (--mcp) con 22 herramientas que permiten a Gemini CLI o Claude analizar tus samples, crear pistas, escribir MIDI o Drums, ajustar FX y exportar audio.",
+ "ce083b9f3f36": {
+  "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
   "t": "Jap StudioはネイティブMCPサーバー（--mcp）とツール22種を内蔵しており、Gemini CLIやClaudeがサンプルの分析、トラック作成、MIDIやDrumsの入力、FX調整、オーディオ書き出しを行えます。"
  }
 }
