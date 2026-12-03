@@ -34,6 +34,9 @@
 14. Compile and publish drum edits outside the callback. A new note plan preserves
     the clock and currently sounding voices.
 15. Update the file map and status docs whenever a boundary or capability changes.
+16. **Protect existing tests:** avoid modifying or deleting existing tests. Agents may only
+    create new tests; before modifying or removing an existing test, ask the user for explicit
+    permission and explain why you want to change it.
 
 ## Refactoring
 
@@ -68,6 +71,9 @@ From the repository root: `bash scripts/repo-health.sh --changed` (boundaries an
 and `distrobox enter gpui-dev -- bash scripts/check.sh`.
 For a localized change, run the targeted commands from the guide first.
 The temporary MVP test suite is enabled; do not add tests that merely repeat the implementation.
+Do not modify or delete existing tests on your own: only create new tests, and if a change
+requires updating an existing test, ask the user for explicit permission first, explaining
+exactly which test and why.
 
 This directory is a Git repository. Make small commits and check `git status` before
 broad changes. For large changes, work on a branch and open a PR following `CONTRIBUTING.md`.
