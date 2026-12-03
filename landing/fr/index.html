@@ -76,7 +76,7 @@
       "codeRepository": "https://github.com/burdier/jap-studio",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Digital Audio Workstation",
-      "operatingSystem": "Linux, Windows",
+      "operatingSystem": "Linux, Windows, macOS",
       "softwareVersion": "0.9.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
       "screenshot": "https://jap.sevenpitch.dev/og-image.png",
@@ -121,7 +121,7 @@
           "name": "Sur quels systèmes d'exploitation fonctionne Jap Studio ?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et 23 banques SoundFont) et sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif)."
+            "text": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et 23 banques SoundFont), sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif) et sous macOS Apple Silicon (paquet .app en .zip avec CoreAudio, Metal, sfizz et bibliothèques audio incluses)."
           }
         },
         {
@@ -438,7 +438,9 @@
 
   /* Tab 3 & Downloads */
   .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
   @media(max-width:780px){.two-col{grid-template-columns:1fr}}
+  @media(max-width:960px){.three-col{grid-template-columns:1fr}}
   .install-box{
     background:var(--surface-install);padding:15px 18px;border:1.5px solid var(--graphite);
     border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
@@ -571,6 +573,7 @@
     <div class="cta-row">
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Linux Flatpak</a>
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
       <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manuel d'utilisation (PDF)</a>
       <button type="button" class="btn" id="replayIntro">▶ Voir la vidéo (1 min)</button>
     </div>
@@ -724,7 +727,7 @@ jap-studio.exe --mcp</code></pre>
         <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases" target="_blank" rel="noopener noreferrer">Toutes les releases sur GitHub ↗</a>
       </div>
     </div>
-    <div class="two-col">
+    <div class="three-col">
       <div class="install-box">
         <h3>Linux · Flatpak unique</h3>
         <p>Un seul <code>.flatpak</code> avec binaire release, <code>libsfizz</code>, <b>23 banques SoundFont</b>, P2P et MCP intégrés (PipeWire / ALSA).</p>
@@ -743,6 +746,16 @@ bash scripts/build-windows.sh</code></pre>
         <div class="install-actions">
           <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Télécharger Windows x64 (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copier le build</button>
+        </div>
+      </div>
+      <div class="install-box">
+        <h3>macOS Apple Silicon · .app (.zip)</h3>
+        <p>Décompressez <code>JapStudio-macOS-AppleSilicon.zip</code>, déplacez <code>JapStudio.app</code> dans Applications et supprimez la quarantaine une fois (compilation ad-hoc, CoreAudio + Metal + <code>.dylib</code> inclus).</p>
+        <pre><code>xattr -cr /Applications/JapStudio.app
+open /Applications/JapStudio.app</code></pre>
+        <div class="install-actions">
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ Télécharger macOS (.zip)</a>
+          <button type="button" class="btn copy-btn" data-copy="xattr -cr /Applications/JapStudio.app&#10;open /Applications/JapStudio.app">Copier les commandes</button>
         </div>
       </div>
     </div>

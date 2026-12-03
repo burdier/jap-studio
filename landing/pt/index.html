@@ -76,7 +76,7 @@
       "codeRepository": "https://github.com/burdier/jap-studio",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Digital Audio Workstation",
-      "operatingSystem": "Linux, Windows",
+      "operatingSystem": "Linux, Windows, macOS",
       "softwareVersion": "0.9.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
       "screenshot": "https://jap.sevenpitch.dev/og-image.png",
@@ -121,7 +121,7 @@
           "name": "Em quais sistemas operacionais o Jap Studio funciona?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "O Jap Studio funciona no Linux (por meio de um pacote único .flatpak com PipeWire/ALSA e 23 bancos SoundFont) e no Windows x64 (pacote portátil .zip com áudio WASAPI e exportação WAV nativa)."
+            "text": "O Jap Studio funciona no Linux (por meio de um pacote único .flatpak com PipeWire/ALSA e 23 bancos SoundFont), no Windows x64 (pacote portátil .zip com áudio WASAPI e exportação WAV nativa) e no macOS Apple Silicon (pacote .app em .zip com CoreAudio, Metal, sfizz e bibliotecas de áudio incluídas)."
           }
         },
         {
@@ -438,7 +438,9 @@
 
   /* Tab 3 & Downloads */
   .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .three-col{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
   @media(max-width:780px){.two-col{grid-template-columns:1fr}}
+  @media(max-width:960px){.three-col{grid-template-columns:1fr}}
   .install-box{
     background:var(--surface-install);padding:15px 18px;border:1.5px solid var(--graphite);
     border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
@@ -571,6 +573,7 @@
     <div class="cta-row">
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Linux Flatpak</a>
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
       <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manual de uso (PDF)</a>
       <button type="button" class="btn" id="replayIntro">▶ Ver vídeo (1 min)</button>
     </div>
@@ -724,7 +727,7 @@ jap-studio.exe --mcp</code></pre>
         <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases" target="_blank" rel="noopener noreferrer">Todas as releases no GitHub ↗</a>
       </div>
     </div>
-    <div class="two-col">
+    <div class="three-col">
       <div class="install-box">
         <h3>Linux · Flatpak único</h3>
         <p>Um único <code>.flatpak</code> com binário release, <code>libsfizz</code>, <b>23 bancos SoundFont</b>, P2P e MCP integrados (PipeWire / ALSA).</p>
@@ -743,6 +746,16 @@ bash scripts/build-windows.sh</code></pre>
         <div class="install-actions">
           <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Baixar Windows x64 (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copiar build</button>
+        </div>
+      </div>
+      <div class="install-box">
+        <h3>macOS Apple Silicon · .app (.zip)</h3>
+        <p>Descompacte <code>JapStudio-macOS-AppleSilicon.zip</code>, mova <code>JapStudio.app</code> para Aplicativos e remova a quarentena uma vez (compilação ad-hoc, CoreAudio + Metal + <code>.dylib</code> incluídos).</p>
+        <pre><code>xattr -cr /Applications/JapStudio.app
+open /Applications/JapStudio.app</code></pre>
+        <div class="install-actions">
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ Baixar macOS (.zip)</a>
+          <button type="button" class="btn copy-btn" data-copy="xattr -cr /Applications/JapStudio.app&#10;open /Applications/JapStudio.app">Copiar comandos</button>
         </div>
       </div>
     </div>
