@@ -77,9 +77,7 @@ impl DawApp {
                 .any(|clip| clip.track == self.cursor_row || clip.hilo_target == Some(group.id))
                 || self
                     .timeline
-                    .clip
-                    .iter()
-                    .chain(&self.timeline.other_audio_clips)
+                    .audio_clips()
                     .any(|clip| clip.track == self.cursor_row))
         {
             self.status_message = "Retira los clips del Hilo antes de desactivarlo".into();

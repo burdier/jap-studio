@@ -8,7 +8,7 @@ impl DawApp {
     pub(in crate::ui) fn clip_kind_at_cursor(&mut self) -> Option<DragKind> {
         let track = self.cursor_row;
         let beat = self.timeline.edit_beat();
-        if self.timeline.clip.as_ref().is_some_and(|c| {
+        if self.timeline.active_audio().is_some_and(|c| {
             Some(c.id) == self.timeline.focused_audio
                 && c.track == track
                 && beat >= c.start_beat
@@ -26,19 +26,15 @@ impl DawApp {
             let clip = self.timeline.other_midi_clips.remove(index);
             self.timeline.insert_midi_clip(clip);
             Some(DragKind::Midi)
-        } else if self.timeline.clip.as_ref().is_some_and(|clip| {
+        } else if self.timeline.active_audio().is_some_and(|clip| {
             clip.track == track
                 && beat >= clip.start_beat
                 && beat < clip.end_beat(self.timeline.tempo.bpm())
         }) {
             Some(DragKind::Audio)
-        } else if let Some(index) = self.timeline.other_audio_clips.iter().rposition(|clip| {
-            clip.track == track
-                && beat >= clip.start_beat
-                && beat < clip.end_beat(self.timeline.tempo.bpm())
+        } else if self.timeline.activate_other_audio_matching(|clip, bpm| {
+            clip.track == track && beat >= clip.start_beat && beat < clip.end_beat(bpm)
         }) {
-            let clip = self.timeline.other_audio_clips.remove(index);
-            self.timeline.insert_audio_clip(clip);
             Some(DragKind::Audio)
         } else {
             None
@@ -105,7 +101,7 @@ impl DawApp {
     pub(in crate::ui) fn active_clip_name(&self, kind: DragKind) -> &str {
         match kind {
             DragKind::Midi => self.timeline.midi_clip.as_ref().map(|c| c.name.as_str()),
-            DragKind::Audio => self.timeline.clip.as_ref().map(|c| c.name.as_str()),
+            DragKind::Audio => self.timeline.active_audio().map(|c| c.name.as_str()),
         }
         .unwrap_or("Clip")
     }
@@ -122,7 +118,7 @@ impl DawApp {
                 }
             }
             DragKind::Audio => {
-                if let Some(c) = &mut self.timeline.clip {
+                if let Some(c) = self.timeline.active_audio_mut() {
                     c.name = name.into();
                 }
             }
@@ -192,7 +188,7 @@ impl DawApp {
                 };
             }
             DragKind::Audio => {
-                if let Some(clip) = self.timeline.clip.as_mut() {
+                if let Some(clip) = self.timeline.active_audio_mut() {
                     clip.props.looped = !clip.props.looped;
                     let next = clip.props.looped;
                     if !next {
@@ -341,7 +337,7 @@ impl DawApp {
 
         let mut selected_ids = self.timeline.selected_audio.clone();
         if selected_ids.is_empty()
-            && let Some(active) = &self.timeline.clip
+            && let Some(active) = self.timeline.active_audio()
         {
             selected_ids.push(active.id);
         }
@@ -350,25 +346,15 @@ impl DawApp {
         }
         let anchor_track = self
             .timeline
-            .clip
-            .as_ref()
-            .filter(|c| selected_ids.contains(&c.id))
-            .map(|c| c.track)
-            .or_else(|| {
-                self.timeline
-                    .other_audio_clips
-                    .iter()
-                    .find(|c| selected_ids.contains(&c.id))
-                    .map(|c| c.track)
-            });
+            .audio_clips()
+            .find(|c| selected_ids.contains(&c.id))
+            .map(|c| c.track);
         let Some(track) = anchor_track else {
             return false;
         };
         let clips: Vec<AudioClip> = self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .filter(|c| c.track == track && selected_ids.contains(&c.id) && !c.props.muted)
             .cloned()
             .collect();
@@ -476,17 +462,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 match result {
                     Ok(file) => {
-                        if this
-                            .timeline
-                            .clip
-                            .as_ref()
-                            .is_some_and(|c| remove_ids.contains(&c.id))
-                        {
-                            this.timeline.clip = None;
-                        }
-                        this.timeline
-                            .other_audio_clips
-                            .retain(|c| !remove_ids.contains(&c.id));
+                        this.timeline.remove_audio_clips_by_ids(&remove_ids);
                         let new_id = ClipId::fresh();
                         let mut props = ClipProps::default();
                         props.color_index = color_index;
@@ -525,7 +501,7 @@ impl DawApp {
     pub(in crate::ui) fn active_clip_props(&self, kind: DragKind) -> Option<ClipProps> {
         match kind {
             DragKind::Midi => self.timeline.midi_clip.as_ref().map(|c| c.props),
-            DragKind::Audio => self.timeline.clip.as_ref().map(|c| c.props),
+            DragKind::Audio => self.timeline.active_audio().map(|c| c.props),
         }
     }
 
@@ -535,7 +511,7 @@ impl DawApp {
     ) -> Option<&mut ClipProps> {
         match kind {
             DragKind::Midi => self.timeline.midi_clip.as_mut().map(|c| &mut c.props),
-            DragKind::Audio => self.timeline.clip.as_mut().map(|c| &mut c.props),
+            DragKind::Audio => self.timeline.active_audio_mut().map(|c| &mut c.props),
         }
     }
 
@@ -550,7 +526,7 @@ impl DawApp {
                 self.duplicate_arrangement_midi(&ids);
             }
             DragKind::Audio => {
-                if let Some(mut copy) = self.timeline.clip.as_ref().map(|clip| clip.duplicate()) {
+                if let Some(mut copy) = self.timeline.active_audio().map(|clip| clip.duplicate()) {
                     copy.start_beat = copy.end_beat(self.timeline.tempo.bpm());
                     self.status_message = format!(
                         "Clip de audio «{}» duplicado en {:.2} beats",
@@ -598,7 +574,7 @@ impl DawApp {
             return true;
         }
         if self.timeline.activate_audio_clip_at(position, track_h) {
-            let Some(active) = self.timeline.clip.as_ref() else {
+            let Some(active) = self.timeline.active_audio() else {
                 return false;
             };
             if active.props.locked {
@@ -636,7 +612,7 @@ impl DawApp {
                 }
             }
             DragKind::Audio => {
-                if let Some(id) = self.timeline.clip.as_ref().map(|c| c.id) {
+                if let Some(id) = self.timeline.active_audio().map(|c| c.id) {
                     let removed = self.remove_arrangement_audio(&[id]);
                     if removed > 0 {
                         self.timeline.mark_history_dirty();
@@ -655,7 +631,7 @@ impl DawApp {
         }
         let current = match kind {
             DragKind::Midi => self.timeline.midi_clip.as_ref().map(|c| c.track),
-            DragKind::Audio => self.timeline.clip.as_ref().map(|c| c.track),
+            DragKind::Audio => self.timeline.active_audio().map(|c| c.track),
         };
         let Some(current) = current else { return };
         let destination = if delta < 0 {
@@ -678,7 +654,7 @@ impl DawApp {
                 }
             }
             DragKind::Audio => {
-                if let Some(clip) = self.timeline.clip.as_mut() {
+                if let Some(clip) = self.timeline.active_audio_mut() {
                     clip.track = destination;
                     self.cursor_row = clip.track;
                 }
@@ -697,8 +673,7 @@ impl DawApp {
         let mixed = match kind {
             DragKind::Audio => {
                 self.timeline
-                    .clip
-                    .as_ref()
+                    .active_audio()
                     .is_some_and(|c| self.timeline.selected_audio.contains(&c.id))
                     && !self.timeline.selected_midi.is_empty()
             }
@@ -712,7 +687,7 @@ impl DawApp {
         };
         let audio_ids = if kind == DragKind::Audio || mixed {
             let mut ids = self.timeline.selected_audio.clone();
-            if let Some(clip) = &self.timeline.clip
+            if let Some(clip) = self.timeline.active_audio()
                 && !ids.contains(&clip.id)
             {
                 ids.push(clip.id);
@@ -831,9 +806,7 @@ impl DawApp {
                         .collect();
                     self.timeline.selected_audio = self
                         .timeline
-                        .clip
-                        .iter()
-                        .chain(&self.timeline.other_audio_clips)
+                        .audio_clips()
                         .filter(|clip| row_visible(clip.track))
                         .map(|clip| clip.id)
                         .collect();

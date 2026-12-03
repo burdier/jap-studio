@@ -28,13 +28,7 @@ pub(super) struct PendingPlayback {
 }
 impl DawApp {
     pub(super) fn audio_snapshot(&self) -> Vec<AudioClip> {
-        let mut clips: Vec<AudioClip> = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .cloned()
-            .collect();
+        let mut clips: Vec<AudioClip> = self.timeline.audio_clips().cloned().collect();
         clips.sort_unstable_by_key(|clip| clip.id.value());
         clips
     }

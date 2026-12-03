@@ -92,7 +92,7 @@ impl SampleEditor {
 }
 impl DawApp {
     pub(in crate::ui) fn shown_sample(&self) -> Option<&AudioClip> {
-        self.timeline.clip.as_ref().filter(|c| {
+        self.timeline.active_audio().filter(|c| {
             Some(c.id) == self.timeline.sample_editor.id
                 && Some(c.id) == self.timeline.focused_audio
         })
@@ -113,7 +113,7 @@ impl DawApp {
                 }
             }
             DragKind::Audio => {
-                let Some(id) = self.timeline.clip.as_ref().map(|c| c.id) else {
+                let Some(id) = self.timeline.active_audio().map(|c| c.id) else {
                     return;
                 };
                 let e = &mut self.timeline.sample_editor;
@@ -173,10 +173,14 @@ impl DawApp {
             self.status_message = "Selecciona un rango sobre la onda para recortar".into();
             return;
         };
-        let Some(c) = self.timeline.clip.as_mut().filter(|c| {
-            Some(c.id) == self.timeline.sample_editor.id
-                && Some(c.id) == self.timeline.focused_audio
-        }) else {
+        let sample_id = self.timeline.sample_editor.id;
+        let focused = self.timeline.focused_audio;
+        let bps = self.timeline.tempo.beats_per_second();
+        let Some(c) = self
+            .timeline
+            .active_audio_mut()
+            .filter(|c| Some(c.id) == sample_id && Some(c.id) == focused)
+        else {
             return;
         };
         if c.props.locked {
@@ -184,7 +188,6 @@ impl DawApp {
             return;
         }
         let rate = f64::from(c.file.sample_rate).max(1.0);
-        let bps = self.timeline.tempo.beats_per_second();
         let new_start_sec = a as f64 / rate;
         let new_len_sec = (b.saturating_sub(a)) as f64 / rate;
         if new_len_sec < 0.01 {
@@ -353,12 +356,7 @@ impl DawApp {
     pub(in crate::ui) fn rewarp_audio_clips_for_tempo(&mut self, bpm: f64) {
         use elevate::musical::sample_edit::WarpMode;
         let mut changed = false;
-        for clip in self
-            .timeline
-            .clip
-            .iter_mut()
-            .chain(&mut self.timeline.other_audio_clips)
-        {
+        for clip in self.timeline.audio_clips_mut() {
             if clip.processing.edit.warp.mode == WarpMode::Off {
                 continue;
             }
@@ -380,8 +378,7 @@ impl DawApp {
     pub(in crate::ui) fn reverse_focused_audio_clip(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(c) = self
             .timeline
-            .clip
-            .as_ref()
+            .active_audio()
             .filter(|c| Some(c.id) == self.timeline.focused_audio)
         else {
             return false;
@@ -467,12 +464,7 @@ impl DawApp {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.timeline.sample_editor.job = None;
-                let found = this
-                    .timeline
-                    .clip
-                    .iter_mut()
-                    .chain(&mut this.timeline.other_audio_clips)
-                    .find(|c| c.id == id);
+                let found = this.timeline.audio_clips_mut().find(|c| c.id == id);
                 match (found, result) {
                     (Some(c), Ok((file, processing)))
                         if !c.props.locked

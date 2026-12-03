@@ -633,8 +633,7 @@ impl DawApp {
         let track = &self.tracks[i];
         let has_audio = self
             .timeline
-            .clip
-            .as_ref()
+            .active_audio()
             .is_some_and(|clip| clip.track == i);
         match widget {
             TcpWidget::Name => div()
@@ -1133,12 +1132,7 @@ impl DawApp {
                     .child(add)
                     .when(
                         (track.instrument.is_some()
-                            || self
-                                .timeline
-                                .clip
-                                .iter()
-                                .chain(&self.timeline.other_audio_clips)
-                                .any(|c| c.track == i)
+                            || self.timeline.audio_clips().any(|c| c.track == i)
                             || self.timeline.midi_clips().any(|c| c.track == i))
                             && track.accepts_clips()
                             && track.kind != elevate::musical::track::TrackKind::Group,

@@ -604,18 +604,10 @@ impl DawApp {
         let config = self.settings.audio.saved.clone();
         let registry = self.lua_components.registry.clone();
         let rate = config.sample_rate.unwrap_or(48_000);
-        let previous: Vec<_> = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .cloned()
-            .collect();
+        let previous: Vec<_> = self.timeline.audio_clips().cloned().collect();
         let files = self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .filter_map(|clip| {
                 let source = clip
                     .source_path_override

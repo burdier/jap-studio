@@ -81,7 +81,7 @@ impl DawApp {
         };
         let track = match kind {
             Some(DragKind::Midi) => self.timeline.midi_clip.as_ref().map(|c| c.track),
-            Some(DragKind::Audio) => self.timeline.clip.as_ref().map(|c| c.track),
+            Some(DragKind::Audio) => self.timeline.active_audio().map(|c| c.track),
             None => cursor_track,
         };
         if let Some(track) = track {
@@ -146,7 +146,7 @@ impl DawApp {
             ClipBarHit::Inspector(kind) => {
                 let track = match kind {
                     DragKind::Midi => self.timeline.midi_clip.as_ref().map(|c| c.track),
-                    DragKind::Audio => self.timeline.clip.as_ref().map(|c| c.track),
+                    DragKind::Audio => self.timeline.active_audio().map(|c| c.track),
                 };
                 if let Some(track) = track {
                     self.show_clip_menu(Some(kind), track, position, viewport);

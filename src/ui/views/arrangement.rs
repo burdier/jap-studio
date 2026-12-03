@@ -625,14 +625,15 @@ impl DawApp {
                             .timeline
                             .activate_audio_clip_at(event.position, this.ds.track_header_height)
                         {
-                            if let Some(clip) = &this.timeline.clip {
-                                let id = clip.id;
+                            if let Some((id, track)) =
+                                this.timeline.active_audio().map(|c| (c.id, c.track))
+                            {
                                 if this.timeline.selected_audio.contains(&id) {
                                     this.timeline.selected_audio.retain(|c| *c != id);
                                 } else {
                                     this.timeline.selected_audio.push(id);
                                 }
-                                this.cursor_row = clip.track;
+                                this.cursor_row = track;
                             }
                             if this.timeline.selected_midi.is_empty() {
                                 this.timeline
@@ -712,17 +713,16 @@ impl DawApp {
                             }
                             let already_selected = this
                                 .timeline
-                                .clip
-                                .as_ref()
+                                .active_audio()
                                 .is_some_and(|clip| this.timeline.selected_audio.contains(&clip.id));
                             if !already_selected {
                                 this.timeline.selected_midi.clear();
                                 this.timeline.selected_audio =
-                                    this.timeline.clip.iter().map(|c| c.id).collect();
+                                    this.timeline.active_audio().into_iter().map(|c| c.id).collect();
                             } else if this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len()
                                 > 1
-                                && let Some(id) = this.timeline.clip.as_ref().map(|c| c.id)
+                                && let Some(id) = this.timeline.active_audio().map(|c| c.id)
                             {
                                 narrow_sel = Some((crate::ui::timeline::DragKind::Audio, id));
                             }

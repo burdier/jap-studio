@@ -271,7 +271,7 @@ impl DawApp {
                     let ids = self.timeline.selected_midi.clone();
                     self.duplicate_arrangement_midi(&ids);
                 } else if self.arrangement_visible()
-                    && self.timeline.clip.as_ref().is_some_and(|c| {
+                    && self.timeline.active_audio().is_some_and(|c| {
                         Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track
                     })
                 {
@@ -284,7 +284,7 @@ impl DawApp {
                 let beat = self.timeline.edit_beat();
                 if self.timeline.midi_clip.is_some() && !self.timeline.selected_midi.is_empty() {
                     self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
-                } else if self.timeline.clip.is_some() {
+                } else if self.timeline.has_active_audio() {
                     self.split_arrangement_clip(super::timeline::DragKind::Audio, beat);
                 } else if self.timeline.midi_clip.is_some() {
                     self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);

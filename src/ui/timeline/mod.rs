@@ -1,5 +1,6 @@
 //! Estado de navegación del Arrangement. El canvas está en paint.rs.
 mod appearance;
+mod audio_clips;
 mod automation;
 mod clip_edit;
 #[cfg(test)]
@@ -136,8 +137,8 @@ pub(crate) struct Timeline {
     hover_dragging: bool,
     hover_clip: Option<ClipHover>,
     // Clips provisionales. Migrar al modelo de proyecto al introducir múltiples clips.
-    pub clip: Option<AudioClip>,
-    pub other_audio_clips: Vec<AudioClip>,
+    clip: Option<AudioClip>,
+    other_audio_clips: Vec<AudioClip>,
     pub midi_clip: Option<MidiClip>,
     pub other_midi_clips: Vec<MidiClip>,
     pub(super) focused_audio: Option<elevate::musical::clip::ClipId>,

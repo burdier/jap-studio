@@ -95,7 +95,7 @@ impl DawApp {
                     })
                     .flatten();
                 if kind == DragKind::Audio {
-                    if let Some(active_audio) = self.timeline.clip.as_ref() {
+                    if let Some(active_audio) = self.timeline.active_audio() {
                         if let Some((_, linked)) =
                             self.timeline.overlapping_audio_partner(active_audio.id)
                         {

@@ -11,8 +11,7 @@ impl DawApp {
             return self.timeline.selected_audio.clone();
         }
         self.timeline
-            .clip
-            .as_ref()
+            .active_audio()
             .filter(|c| Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track)
             .map(|c| vec![c.id])
             .unwrap_or_default()
@@ -30,7 +29,7 @@ impl DawApp {
                     }
                 }
                 Some(DragKind::Audio) => {
-                    if let Some(c) = &self.timeline.clip {
+                    if let Some(c) = self.timeline.active_audio() {
                         audio_ids.push(c.id);
                     }
                 }
@@ -49,9 +48,7 @@ impl DawApp {
             .collect();
         let audio_board: Vec<_> = self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .filter(|clip| audio_ids.contains(&clip.id))
             .filter_map(|clip| {
                 self.tracks
@@ -198,7 +195,7 @@ impl DawApp {
                     }
                 }
                 Some(DragKind::Audio) => {
-                    if let Some(c) = &self.timeline.clip {
+                    if let Some(c) = self.timeline.active_audio() {
                         audio_ids.push(c.id);
                     }
                 }
@@ -211,9 +208,7 @@ impl DawApp {
                 .filter(|c| midi_ids.contains(&c.id))
                 .map(|c| c.props.locked),
             self.timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
+                .audio_clips()
                 .filter(|c| audio_ids.contains(&c.id))
                 .map(|c| c.props.locked),
         ) {
@@ -232,9 +227,7 @@ impl DawApp {
             .map(|c| c.start_beat)
             .chain(
                 self.timeline
-                    .clip
-                    .iter()
-                    .chain(&self.timeline.other_audio_clips)
+                    .audio_clips()
                     .filter(|c| audio_ids.contains(&c.id))
                     .map(|c| c.start_beat),
             )
@@ -246,9 +239,7 @@ impl DawApp {
             .map(|c| c.end_beat())
             .chain(
                 self.timeline
-                    .clip
-                    .iter()
-                    .chain(&self.timeline.other_audio_clips)
+                    .audio_clips()
                     .filter(|c| audio_ids.contains(&c.id))
                     .map(|c| c.end_beat(bpm)),
             )
@@ -259,9 +250,7 @@ impl DawApp {
         let span = (last - first).max(0.25);
         let audio_copies: Vec<_> = self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .filter(|c| audio_ids.contains(&c.id))
             .map(|c| {
                 let mut copy = c.duplicate();
@@ -319,9 +308,7 @@ impl DawApp {
                 .filter(|c| midi_ids.contains(&c.id))
                 .map(|c| c.props.locked),
             self.timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
+                .audio_clips()
                 .filter(|c| audio_ids.contains(&c.id))
                 .map(|c| c.props.locked),
         );
@@ -352,18 +339,8 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn remove_arrangement_audio(&mut self, ids: &[ClipId]) -> usize {
-        let removed = retain_unlocked_audio_clips(
-            &mut self.timeline.clip,
-            &mut self.timeline.other_audio_clips,
-            ids,
-        );
-        self.timeline.selected_audio.retain(|id| {
-            self.timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
-                .any(|c| c.id == *id)
-        });
+        let removed = self.timeline.remove_unlocked_audio_clips(ids);
+        self.timeline.retain_existing_selected_audio();
         if self
             .timeline
             .focused_audio
@@ -387,9 +364,7 @@ impl DawApp {
         let mut source_track_ids: Vec<TrackId> = Vec::new();
         for clip in self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .filter(|c| audio_ids.contains(&c.id) && !c.props.locked)
         {
             if let Some(track) = self.tracks.get(clip.track)
@@ -455,9 +430,7 @@ impl DawApp {
             };
             for clip in self
                 .timeline
-                .clip
-                .iter_mut()
-                .chain(&mut self.timeline.other_audio_clips)
+                .audio_clips_mut()
                 .filter(|c| audio_ids.contains(&c.id) && !c.props.locked && c.track == updated_src)
             {
                 clip.track = updated_dest;
@@ -527,23 +500,6 @@ fn plan_paste_target(
 
 fn pasted_clip_start(paste_beat: f64, first_beat: f64, clip_start: f64) -> f64 {
     paste_beat.max(0.0) + (clip_start - first_beat).max(0.0)
-}
-
-fn retain_unlocked_audio_clips(
-    active: &mut Option<crate::audio::AudioClip>,
-    others: &mut Vec<crate::audio::AudioClip>,
-    ids: &[ClipId],
-) -> usize {
-    let before = active.iter().count() + others.len();
-    others.retain(|c| !ids.contains(&c.id) || c.props.locked);
-    if active
-        .as_ref()
-        .is_some_and(|c| ids.contains(&c.id) && !c.props.locked)
-    {
-        *active = others.pop();
-    }
-    let after = active.iter().count() + others.len();
-    before.saturating_sub(after)
 }
 
 #[cfg(test)]
@@ -650,31 +606,5 @@ mod tests {
         assert!((midi.start_beat + span - 5.0).abs() < 1e-9);
         assert_eq!(audio.duplicate().start_beat, 1.0);
         assert_eq!(midi.duplicate().start_beat, 2.0);
-    }
-
-    #[test]
-    fn retain_unlocked_audio_clips_ignores_locked_and_returns_exact_count() {
-        let unlocked = dummy_audio_clip(0, 0.0, false);
-        let locked = dummy_audio_clip(0, 4.0, true);
-        let unlocked_id = unlocked.id;
-        let locked_id = locked.id;
-
-        let mut active = Some(locked);
-        let mut others = vec![unlocked];
-
-        // Intentar borrar el bloqueado devuelve 0 y lo conserva.
-        assert_eq!(
-            retain_unlocked_audio_clips(&mut active, &mut others, &[locked_id]),
-            0
-        );
-        assert_eq!(active.as_ref().map(|c| c.id), Some(locked_id));
-
-        // Borrar ambos elimina solo el desbloqueado y devuelve 1.
-        assert_eq!(
-            retain_unlocked_audio_clips(&mut active, &mut others, &[locked_id, unlocked_id]),
-            1
-        );
-        assert!(others.is_empty());
-        assert_eq!(active.as_ref().map(|c| c.id), Some(locked_id));
     }
 }
