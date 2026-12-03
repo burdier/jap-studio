@@ -45,10 +45,10 @@ jobs:
             libwayland-dev libvulkan-dev libfontconfig1-dev \
             libssl-dev libsqlite3-dev
 
-      - name: Install Rust stable with rustfmt
+      - name: Install Rust stable with rustfmt and clippy
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -65,6 +65,9 @@ jobs:
         run: |
           HAY_BUILD_JOBS=$(nproc) bash scripts/build-sfizz.sh
           rm -rf .local/sfizz-source .local/sfizz-build
+
+      - name: Run Clippy guardrails
+        run: cargo clippy --bin daw-gpui --locked -- -A clippy::mut_from_ref
 
       - name: Run scripts/check.sh
         env:

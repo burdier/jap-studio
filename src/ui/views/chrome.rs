@@ -31,7 +31,7 @@ impl DawApp {
             format!("{} · {rate} Hz", self.vst.name)
         } else if let Some(rate) = self.instrument.sample_rate() {
             format!("{} · {rate} Hz", self.instrument.active_name())
-        } else if let Some(clip) = &self.timeline.clip {
+        } else if let Some(clip) = self.timeline.active_audio() {
             format!("{} Hz", clip.file.sample_rate)
         } else {
             self.tr("chrome.no_audio").into()

@@ -13,19 +13,14 @@ impl DawApp {
             .timeline
             .midi_clips()
             .map(|c| (c.track, c.start_beat, c.end_beat(), c.id));
-        let audio = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .map(|c| {
-                (
-                    c.track,
-                    c.start_beat,
-                    c.end_beat(self.timeline.tempo.bpm()),
-                    c.id,
-                )
-            });
+        let audio = self.timeline.audio_clips().map(|c| {
+            (
+                c.track,
+                c.start_beat,
+                c.end_beat(self.timeline.tempo.bpm()),
+                c.id,
+            )
+        });
         let spans = midi.chain(audio);
         if let Some(old) = &self.timeline.layout
             && (self.timeline.holds_clip_layout() || old.spans.iter().copied().eq(spans.clone()))

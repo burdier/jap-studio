@@ -28,13 +28,7 @@ pub(super) struct PendingPlayback {
 }
 impl DawApp {
     pub(super) fn audio_snapshot(&self) -> Vec<AudioClip> {
-        let mut clips: Vec<AudioClip> = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .cloned()
-            .collect();
+        let mut clips: Vec<AudioClip> = self.timeline.audio_clips().cloned().collect();
         clips.sort_unstable_by_key(|clip| clip.id.value());
         clips
     }
@@ -359,13 +353,19 @@ impl DawApp {
         };
         let finished = self.timeline.end_clip_drag();
         if let Some((kind, (audio_ids, midi_ids))) = extract {
-            let only_grouped = matches!(kind, super::timeline::PendingClipExtract::FromGroup(_));
-            self.extract_clip_ids_to_new_track(&audio_ids, &midi_ids, only_grouped);
+            match kind {
+                super::timeline::PendingClipExtract::FromGroup(_) => {
+                    self.extract_clips_from_group(&audio_ids, &midi_ids);
+                }
+                super::timeline::PendingClipExtract::ToNewTrack => {
+                    self.separate_clips_to_new_track(&audio_ids, &midi_ids);
+                }
+            }
             return true;
         }
-        if !moved && let Some((hit, pos, viewport)) = pending_bar {
+        if !moved && let Some(bar) = pending_bar {
             self.timeline.sample_editor.pending = None;
-            self.handle_clip_bar_hit(hit, pos, viewport);
+            self.handle_clip_bar_hit(bar.hit, bar.position, bar.viewport);
             return true;
         }
         if !moved && let Some((kind, id)) = pending_narrow {

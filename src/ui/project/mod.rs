@@ -83,9 +83,7 @@ impl DawApp {
         midi.sort_by_key(|c| c.id.value());
         let mut audio = self
             .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
+            .audio_clips()
             .map(|c| c.project_metadata(self.tracks.get(c.track).ok_or("Audio sin pista")?.id))
             .collect::<Result<Vec<_>, String>>()?;
         audio.sort_by_key(|c| c.id.value());
