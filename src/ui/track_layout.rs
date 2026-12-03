@@ -148,7 +148,7 @@ impl TrackLayout {
 
     pub(in crate::ui) fn has_z_layers(&self, track: usize) -> bool {
         self.counts.get(&track).copied().unwrap_or(1) > 1
-            || self.row(track).is_some_and(|row| row.lanes > 1)
+            || self.row(track).is_some_and(|row| row.clip_lanes() > 1)
     }
 
     pub(crate) fn at_y(&self, y: f32) -> Option<TrackRow> {
@@ -156,5 +156,23 @@ impl TrackLayout {
             .iter()
             .find(|row| y >= row.top && y < row.top + row.height)
             .copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn has_z_layers_ignores_tejer_eq_band_rows() {
+        let mut layout = TrackLayout::uniform(1, 48.0);
+        // 1 carril de clips + 3 bandas Tejer EQ -> lanes = 4, pero sin capas Z reales.
+        layout.rows[0].bands = 3;
+        layout.rows[0].lanes = 4;
+        assert!(!layout.has_z_layers(0));
+
+        // 2 carriles reales de clips + 3 bandas Tejer EQ -> sí hay capas Z.
+        layout.rows[0].lanes = 5;
+        assert!(layout.has_z_layers(0));
     }
 }

@@ -766,9 +766,7 @@ impl DawApp {
                     this.timeline.pending_clip_bar = pending_bar;
                     this.timeline.pending_narrow_selection = narrow_sel;
                     if blocked_by_lock && pending_bar.is_none() {
-                        this.status_message =
-                            "🔒 Clip bloqueado · pulsa L en su barra o clic derecho para desbloquear"
-                                .into();
+                        this.status_message = this.tr("clip.locked_drag_hint").into();
                     }
                     if let Some(track) = this.timeline.place_cursor(
                         event.position,

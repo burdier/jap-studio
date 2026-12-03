@@ -306,12 +306,60 @@ impl DawApp {
                     )
                     .when(!compact, |bar| {
                         bar.child(div().text_xs().text_color(rgb(ds.muted)).child(view_label))
-                            .child(div().text_xs().text_color(rgb(ds.muted)).child(audio_label))
+                    })
+                    .child(if let Some(error) = self.audio_feedback.output_error.clone() {
+                        let tip: gpui::SharedString = format!(
+                            "Salida de audio no disponible: {error}\nHaz clic para configurar la interfaz en Ajustes → Audio"
+                        )
+                        .into();
+                        let label = if compact { "⚠ Audio" } else { "⚠ Sin salida" };
+                        flat_control(ds, false, ds.warning)
+                            .id("title-audio-settings")
+                            .px_2()
+                            .border_color(rgba((ds.warning << 8) | 0x88))
+                            .text_xs()
+                            .text_color(rgb(ds.warning))
+                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            .child(label)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.open_audio_settings(cx);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                            .into_any_element()
+                    } else if !compact {
+                        let tip: gpui::SharedString = "Configurar interfaz de audio".into();
+                        div()
+                            .id("title-audio-settings")
+                            .text_xs()
+                            .text_color(rgb(ds.muted))
+                            .cursor_pointer()
+                            .hover(|el| el.text_color(rgb(ds.text)))
+                            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            .child(audio_label)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.open_audio_settings(cx);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                            .into_any_element()
+                    } else {
+                        div().into_any_element()
                     })
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(ds.success))
+                            .text_color(rgb(if engine_label == "○ STOP" {
+                                ds.muted
+                            } else {
+                                ds.success
+                            }))
                             .child(engine_label),
                     )
                     .when(client, |group| {
@@ -517,7 +565,10 @@ impl DawApp {
                     } else {
                         div()
                             .truncate()
-                            .text_color(rgb(ds.success))
+                            .text_color(rgb(super::super::audio_feedback::status_color(
+                                ds,
+                                &self.status_message,
+                            )))
                             .child(self.status_message.clone())
                     })
                     .child(

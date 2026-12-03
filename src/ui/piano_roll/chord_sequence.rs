@@ -175,6 +175,7 @@ impl DawApp {
             clip.replace_pattern(pattern);
         }
         self.publish_clip_edit();
+        self.commit_history_now("Insertar secuencia de acordes");
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
         let end = origin
@@ -287,6 +288,7 @@ impl DawApp {
             .map_or(last_end, |c| c.pattern.length().0);
         self.piano_roll.cursor = Tick(last_end.min(clip_len.saturating_sub(1)));
         self.publish_clip_edit();
+        self.commit_history_now("Recuperar MIDI en clip");
         self.status_message = format!(
             "↶ MIDI recuperado en el clip: {} notas",
             self.piano_roll.selected_notes.len()

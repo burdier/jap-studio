@@ -527,6 +527,7 @@ impl DawApp {
             )
         }) {
             Ok(player) => {
+                self.clear_audio_output_error();
                 let counting = player.is_counting_in();
                 self.drum_audition = None;
                 self.player = Some(player);
@@ -567,11 +568,11 @@ impl DawApp {
             }
             Err(error) => {
                 self.pattern_loop_beats = None;
-                self.status_message = if error.starts_with("Lua pre-Play") {
-                    error
+                if error.starts_with("Lua pre-Play") {
+                    self.status_message = error;
                 } else {
-                    format!("Salida de audio: {error}")
-                };
+                    self.report_audio_output_error(error);
+                }
             }
         }
     }

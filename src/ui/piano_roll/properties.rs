@@ -19,6 +19,7 @@ impl DawApp {
             }
         }
         self.publish_clip_edit();
+        self.commit_history_now("Propiedad de clip MIDI");
         self.piano_roll.hint = "Propiedad aplicada en vivo".into();
     }
 
@@ -114,6 +115,7 @@ impl DawApp {
             *trim = trim.min(beats - clip.trim_start);
         }
         self.publish_clip_edit();
+        self.commit_history_now("Redimensionar clip MIDI");
         self.piano_roll.cursor.0 = self.piano_roll.cursor.0.min(length.0 - 1);
         let viewport = &mut self.piano_roll.viewport;
         viewport.first_beat = viewport

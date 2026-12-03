@@ -67,51 +67,198 @@ pub(super) fn paint_peer(
     });
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::ui::views) struct NoteFrameStyle {
+    pub color: u32,
+    pub velocity: u8,
+    pub selected: bool,
+    pub muted: bool,
+    pub hovered: bool,
+    pub resize_edge: bool,
+    pub has_expression: bool,
+}
+
+fn mix_rgb(a: u32, b: u32, t: f32) -> u32 {
+    let t = t.clamp(0.0, 1.0);
+    let blend = |shift: u32| -> u32 {
+        let ca = ((a >> shift) & 0xff) as f32;
+        let cb = ((b >> shift) & 0xff) as f32;
+        (ca + (cb - ca) * t).round().clamp(0.0, 255.0) as u32
+    };
+    (blend(16) << 16) | (blend(8) << 8) | blend(0)
+}
+
+pub(in crate::ui::views) fn note_body_color(style: NoteFrameStyle, ds: &DesignSystem) -> u32 {
+    if style.muted {
+        return mix_rgb(ds.panel_dark, ds.muted, 0.45);
+    }
+    let vel = f32::from(style.velocity.clamp(1, 127)) / 127.0;
+    let base = mix_rgb(ds.panel_dark, style.color, 0.42 + 0.58 * vel);
+    if style.selected {
+        mix_rgb(base, ds.text, 0.32)
+    } else if style.hovered {
+        mix_rgb(base, ds.text, 0.14)
+    } else {
+        base
+    }
+}
+
 pub(in crate::ui::views) fn paint(
     bounds: Bounds<Pixels>,
-    color: u32,
-    hovered: bool,
-    resize_edge: bool,
+    style: NoteFrameStyle,
     ds: &DesignSystem,
     window: &mut Window,
 ) {
-    let radius = px(1.7);
-    window.paint_drop_shadows(
-        bounds,
-        radius.into(),
-        &[BoxShadow::new(px(0.0), px(1.0), rgba(0x00000030).into()).blur_radius(px(2.0))],
-    );
+    let radius = px(2.0);
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let vel = f32::from(style.velocity.clamp(1, 127)) / 127.0;
+    let body = note_body_color(style, ds);
+
+    if !style.muted {
+        let shadow_alpha = if style.selected {
+            0x5c
+        } else if style.hovered {
+            0x48
+        } else {
+            0x36
+        };
+        let blur = if style.selected { 4.5 } else { 3.0 };
+        window.paint_drop_shadows(
+            bounds,
+            radius.into(),
+            &[BoxShadow::new(px(0.0), px(1.5), rgba(shadow_alpha).into()).blur_radius(px(blur))],
+        );
+    }
+
+    let border_color = if style.selected {
+        rgba((ds.text << 8) | 0xee)
+    } else if style.hovered {
+        rgba((ds.text << 8) | 0xa8)
+    } else if style.muted {
+        rgba((ds.muted << 8) | 0x60)
+    } else {
+        rgba((ds.panel_dark << 8) | 0xc8)
+    };
+    let border_w = if style.selected { 1.4 } else { 0.8 };
+    let body_rgba = if style.muted {
+        rgba((body << 8) | 0x98)
+    } else {
+        rgb(body).into()
+    };
+
     window.paint_quad(
-        fill(bounds, rgb(color))
+        fill(bounds, body_rgba)
             .corner_radii(radius)
-            .border_widths(px(0.7))
-            .border_color(rgba(if hovered {
-                (ds.text << 8) | 0x90
-            } else {
-                (ds.panel_dark << 8) | 0xa8
-            })),
+            .border_widths(px(border_w))
+            .border_color(border_color),
     );
-    if !hovered && !resize_edge {
+
+    if style.muted {
+        if width >= 8.0 && height >= 4.0 {
+            rectangle(
+                window,
+                bounds.left() + px(2.0),
+                bounds.top() + px((height * 0.5).floor()),
+                (width - 4.0).max(0.0),
+                1.0,
+                (ds.text << 8) | 0x45,
+            );
+        }
+    } else {
+        // Bisel superior de luz y sombra inferior para dar relieve físico a cada nota.
+        if width >= 4.0 && height >= 5.0 {
+            rectangle(
+                window,
+                bounds.left() + px(1.0),
+                bounds.top() + px(border_w),
+                (width - 2.0).max(0.0),
+                1.0,
+                (0xffffff << 8) | if style.selected { 0x64 } else { 0x36 },
+            );
+            rectangle(
+                window,
+                bounds.left() + px(1.0),
+                bounds.bottom() - px(border_w + 1.2),
+                (width - 2.0).max(0.0),
+                1.2,
+                0x0000003e,
+            );
+        }
+
+        // Borde izquierdo de ataque para distinguir inicios exactos en acordes o pasos rápidos.
+        if width >= 5.0 && height >= 4.0 {
+            let cap_color = mix_rgb(style.color, ds.text, 0.45);
+            rectangle(
+                window,
+                bounds.left() + px(border_w),
+                bounds.top() + px(border_w),
+                2.0f32.min((width - border_w * 2.0).max(0.0)),
+                (height - border_w * 2.0).max(0.0),
+                (cap_color << 8) | 0xd0,
+            );
+        }
+
+        // Indicador interno de dinámica (velocity) en la base de la nota.
+        if width >= 8.0 && height >= 7.0 {
+            let meter_w = ((width - 4.0) * vel).max(2.0);
+            let meter_color = mix_rgb(style.color, ds.text, 0.55);
+            rectangle(
+                window,
+                bounds.left() + px(2.0),
+                bounds.bottom() - px(border_w + 2.2),
+                meter_w,
+                1.5,
+                (meter_color << 8) | 0x98,
+            );
+        }
+
+        // Punto discreto cuando la nota lleva expresión personalizada (pan, prob, MPE, pitch).
+        if style.has_expression && width >= 14.0 && height >= 7.0 {
+            let dot = px(3.0);
+            let dot_x = bounds.right() - px(if style.resize_edge { 9.0 } else { 5.5 });
+            let dot_y = bounds.top() + px(2.5);
+            window.paint_quad(
+                fill(
+                    Bounds::new(gpui::point(dot_x, dot_y), gpui::size(dot, dot)),
+                    rgb(ds.cyan),
+                )
+                .corner_radii(dot * 0.5),
+            );
+        }
+    }
+
+    if !style.hovered && !style.resize_edge {
         return;
     }
-    let width = f32::from(bounds.size.width);
-    let handle = width.min(6.0);
+    let handle = width.min(7.0);
     rectangle(
         window,
         bounds.right() - px(handle),
         bounds.top() + px(0.7),
         (handle - 0.7).max(0.0),
-        (f32::from(bounds.size.height) - 1.4).max(0.0),
-        (ds.text << 8) | if resize_edge { 0x38 } else { 0x18 },
+        (height - 1.4).max(0.0),
+        (ds.text << 8) | if style.resize_edge { 0x38 } else { 0x18 },
     );
-    if resize_edge {
+    if style.resize_edge && width >= 6.0 && height >= 6.0 {
+        let grip_h = (height - 4.0).max(1.0);
         rectangle(
             window,
-            bounds.right() - px(width.min(2.0)),
-            bounds.top() + px(1.0),
-            width.min(1.0),
-            (f32::from(bounds.size.height) - 2.0).max(0.0),
-            (ds.text << 8) | 0xc0,
+            bounds.right() - px(2.2),
+            bounds.top() + px(2.0),
+            1.0,
+            grip_h,
+            (ds.text << 8) | 0xd8,
         );
+        if width >= 10.0 {
+            rectangle(
+                window,
+                bounds.right() - px(4.4),
+                bounds.top() + px(2.0),
+                1.0,
+                grip_h,
+                (ds.text << 8) | 0x90,
+            );
+        }
     }
 }

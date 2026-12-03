@@ -138,12 +138,13 @@ impl Render for DawApp {
                 if player.finished() && self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
-                self.status_message = if player.failed() {
-                    "La salida de audio falló; consulta la consola"
+                if player.failed() {
+                    self.report_audio_output_error(
+                        "La salida de audio falló durante la reproducción".into(),
+                    );
                 } else {
-                    "Fin de la mezcla de audio"
+                    self.status_message = "Fin de la mezcla de audio".into();
                 }
-                .into();
                 self.stop_audio();
             }
         } else if let Some(midi_clip) = &self.timeline.midi_clip {
@@ -186,33 +187,36 @@ impl Render for DawApp {
         let cursor_animating = self.timeline.advance_visual_transport();
         if self.vst.failed() {
             self.vst.unload();
-            self.status_message =
-                "El instrumento VST3 o su salida falló; vuelve a cargarlo desde [+]".into();
+            self.report_audio_output_error(
+                "El instrumento VST3 o su salida falló; vuelve a cargarlo desde [+]".into(),
+            );
         }
         for vst in self.vst_instances.values_mut() {
             if vst.failed() {
+                let name = vst.name.clone();
                 vst.unload();
-                self.status_message = format!(
-                    "{}: salida VST3 fallida; vuelve a cargarlo desde [+]",
-                    vst.name
-                );
+                self.report_audio_output_error(format!(
+                    "{name}: salida VST3 fallida; vuelve a cargarlo desde [+]"
+                ));
+                break;
             }
         }
         self.follow_roll_playhead();
         if self.sampler.failed() {
             self.sampler.stop();
-            self.status_message = "La salida del sampler falló; vuelve a cargar el sample".into();
+            self.report_audio_output_error(
+                "La salida del sampler falló; vuelve a cargar el sample".into(),
+            );
         }
         if self.synth.failed() {
             self.synth.stop();
-            self.status_message =
-                "La salida de Hay Synth falló; vuelve a tocar para reiniciar".into();
+            self.report_audio_output_error(
+                "La salida de Hay Synth falló; vuelve a tocar para reiniciar".into(),
+            );
         }
         if self.instrument.failed() {
-            self.status_message = format!(
-                "La salida de {} falló; consulta la consola",
-                self.instrument.active_name()
-            );
+            let name = self.instrument.active_name().to_string();
+            self.report_audio_output_error(format!("La salida de {name} falló"));
             self.stop_instrument();
         }
         let arrangement_visible = self.arrangement_visible();
@@ -820,6 +824,9 @@ impl Render for DawApp {
                 self.utility_open && self.workspace_focus.expanded.is_none(),
                 |root| root.child(self.render_utility(cx)),
             )
+            .when_some(self.render_audio_error_banner(cx), |root, banner| {
+                root.child(banner)
+            })
             .when_some(self.render_recovery_banner(cx), |root, banner| {
                 root.child(banner)
             })

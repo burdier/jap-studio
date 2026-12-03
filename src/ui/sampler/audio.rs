@@ -106,8 +106,13 @@ impl DawApp {
             }
             return;
         }
+        if self.sampler.held(note) || self.audio_feedback.has_silent_note(id, note) {
+            return;
+        }
         if !self.sampler.ready() {
-            self.status_message = "Carga un sample antes de tocar".into();
+            self.status_message = "Carga un sample antes de tocar · MIDI capturado".into();
+            self.audio_feedback.insert_silent_note(id, note);
+            self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             return;
         }
         match self.sampler.start(
@@ -117,16 +122,23 @@ impl DawApp {
             self.track_fx_gain(track),
         ) {
             Ok(()) => {
+                self.clear_audio_output_error();
                 self.sampler.note_on(note, velocity);
                 self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
             }
-            Err(e) => self.status_message = e,
+            Err(e) => {
+                self.report_audio_output_error(e);
+                self.audio_feedback.insert_silent_note(id, note);
+                self.record_instrument_midi(id, MidiMessage::NoteOn { note, velocity });
+            }
         }
     }
     pub(in crate::ui) fn sampler_midi(&mut self, message: MidiMessage) {
         match message {
             MidiMessage::NoteOn { note, velocity } => self.sample_note_on(note, velocity),
             MidiMessage::NoteOff { note } => {
+                self.audio_feedback
+                    .take_silent_note(self.active_sampler_id, note);
                 if let Some(player) = &self.player
                     && player.has_instrument(self.active_sampler_id)
                 {

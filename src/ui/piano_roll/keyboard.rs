@@ -124,6 +124,7 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
+        self.commit_history_now("Transponer notas");
         if self.player.is_none()
             && let Some(pitch) = audition
         {
@@ -190,6 +191,7 @@ impl DawApp {
         }
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
+        self.commit_history_now("Desplazar notas");
         self.piano_roll.hint = format!(
             "Desplazado {:+} paso (1/{})",
             clamped_delta.signum(),

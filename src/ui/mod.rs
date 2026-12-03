@@ -2,6 +2,7 @@
 mod action_form;
 mod app;
 mod audio_actions;
+mod audio_feedback;
 mod audio_preferences;
 mod audio_record;
 mod audio_to_midi;
@@ -217,4 +218,5 @@ struct DawApp {
     cmd_selected: Option<usize>,
     last_key: String,
     status_message: String,
+    audio_feedback: audio_feedback::AudioFeedback,
 }

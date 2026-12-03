@@ -384,6 +384,7 @@ impl DawApp {
                     self.piano_roll.selected = self.piano_roll.selected_notes.first().copied();
                 }
                 self.publish_clip_edit();
+                self.commit_history_now("Insertar acorde");
                 let next_cursor = if start + duration < clip_len {
                     start + duration
                 } else {

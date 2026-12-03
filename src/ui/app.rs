@@ -114,7 +114,7 @@ impl DawApp {
                 }
             }
         });
-        Self {
+        let mut app = Self {
             timeline: Timeline::new(ds.timeline_pixels_per_beat),
             lfo_ui: super::modulation::LfoUiState::default(),
             automation_picker: None,
@@ -226,7 +226,10 @@ impl DawApp {
             cmd_selected: None,
             last_key: String::new(),
             status_message: initial_status,
-        }
+            audio_feedback: Default::default(),
+        };
+        app.probe_startup_audio_output(cx);
+        app
     }
     pub(super) fn reload(&mut self) {
         self.settings.export = super::export_preferences::ExportPreferences::load();
