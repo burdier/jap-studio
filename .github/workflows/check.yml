@@ -53,5 +53,20 @@ jobs:
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
 
+      - name: Cache sfizz shared library
+        id: cache-sfizz
+        uses: actions/cache@v4
+        with:
+          path: .local/sfizz
+          key: ${{ runner.os }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
+
+      - name: Build sfizz shared library
+        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+        run: |
+          HAY_BUILD_JOBS=$(nproc) bash scripts/build-sfizz.sh
+          rm -rf .local/sfizz-source .local/sfizz-build
+
       - name: Run scripts/check.sh
+        env:
+          HAY_SFIZZ: ${{ github.workspace }}/.local/sfizz/lib/libsfizz.so
         run: bash scripts/check.sh
