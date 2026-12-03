@@ -75,7 +75,7 @@ distrobox enter gpui-dev -- bash scripts/check.sh      # full verification
 
 Build the Flatpak bundle with `bash scripts/build-flatpak-bundle.sh` (after `cargo build --release --features ui,p2p`),
 or cross-compile Windows with `bash scripts/build-windows.sh`
-([CI workflow](.github/workflows/build-windows.yml)).
+([CI workflow](.github/workflows/release.yml)).
 
 ## Go deeper
 
