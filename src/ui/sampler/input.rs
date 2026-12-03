@@ -266,7 +266,7 @@ impl DawApp {
                 self.bounce_midi_to_sampler(target_track, target_sampler);
             }
             crate::ui::timeline::DragKind::Audio => {
-                let Some(clip) = self.timeline.clip.clone() else {
+                let Some(clip) = self.timeline.active_audio().cloned() else {
                     self.status_message =
                         "Selecciona un clip de audio para enviar al Sampler".into();
                     return;

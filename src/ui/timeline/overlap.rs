@@ -116,15 +116,21 @@ impl Overlap {
         ))
     }
 
-    pub(super) fn marker(&self, bpm: f64) -> Option<(f64, Vec<(usize, ClipId)>, bool)> {
+    pub(super) fn marker(&self, bpm: f64) -> Option<PeakMarker> {
         let region = self.region.as_ref()?;
         let (frame, peak) = self.peak?;
-        Some((
-            frame as f64 / f64::from(region.rate) * bpm / 60.,
-            region.sources.iter().map(|s| (s.track, s.id)).collect(),
-            peak > 1.,
-        ))
+        Some(PeakMarker {
+            beat: frame as f64 / f64::from(region.rate) * bpm / 60.,
+            rows: region.sources.iter().map(|s| (s.track, s.id)).collect(),
+            over: peak > 1.,
+        })
     }
+}
+
+pub(super) struct PeakMarker {
+    pub beat: f64,
+    pub rows: Vec<(usize, ClipId)>,
+    pub over: bool,
 }
 
 impl Timeline {

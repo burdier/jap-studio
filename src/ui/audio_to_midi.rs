@@ -14,7 +14,7 @@ impl DawApp {
             self.status_message = "Ya hay una transcripción Audio → MIDI en curso…".into();
             return;
         }
-        let Some(clip) = self.timeline.clip.clone() else {
+        let Some(clip) = self.timeline.active_audio().cloned() else {
             self.status_message = "Selecciona un clip de audio para convertir a MIDI".into();
             return;
         };

@@ -301,7 +301,7 @@ impl DawApp {
             .cloned()
             .collect();
         midi_clips.sort_by_key(|c| c.id.value());
-        let audio_count = self.timeline.clip.iter().count() + self.timeline.other_audio_clips.len();
+        let audio_count = self.timeline.audio_clip_count();
         let midi_count = midi_clips.len();
         let master_utility = self.utility.state();
         let midi_bindings = self.midi_mapper.bindings().to_vec();
@@ -314,12 +314,7 @@ impl DawApp {
         self.track_levels.hash(&mut h);
         self.track_pans.hash(&mut h);
         format!("{master_utility:?}").hash(&mut h);
-        let mut audio_refs: Vec<&AudioClip> = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .collect();
+        let mut audio_refs: Vec<&AudioClip> = self.timeline.audio_clips().collect();
         audio_refs.sort_by_key(|c| c.id.value());
         for c in audio_refs {
             c.id.value().hash(&mut h);
@@ -381,13 +376,7 @@ impl DawApp {
     }
 
     fn cache_current_audio(&mut self) {
-        let clips: Vec<AudioClip> = self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-            .cloned()
-            .collect();
+        let clips: Vec<AudioClip> = self.timeline.audio_clips().cloned().collect();
         for clip in clips {
             let orig = clip.original_file().clone();
             if let Some(path) = orig.source_path.clone() {
@@ -423,12 +412,7 @@ impl DawApp {
         midi.sort_by_key(|c| c.id.value());
 
         let mut audio = Vec::new();
-        for clip in self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-        {
+        for clip in self.timeline.audio_clips() {
             if let Some(track) = self.tracks.get(clip.track)
                 && let Ok(meta) = clip.project_metadata(track.id)
             {
@@ -971,8 +955,7 @@ impl DawApp {
             }
         }
 
-        self.timeline.clip = None;
-        self.timeline.other_audio_clips.clear();
+        self.timeline.clear_audio_clips();
         for clip in restored_audio {
             self.timeline.insert_audio_clip(clip);
         }
@@ -981,13 +964,7 @@ impl DawApp {
         for clip in midi_clips {
             self.timeline.insert_midi_clip(clip);
         }
-        self.timeline.selected_audio.retain(|id| {
-            self.timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
-                .any(|c| c.id == *id)
-        });
+        self.timeline.retain_existing_selected_audio();
         self.timeline.selected_midi.retain(|id| {
             self.timeline
                 .midi_clip
@@ -995,14 +972,11 @@ impl DawApp {
                 .chain(&self.timeline.other_midi_clips)
                 .any(|c| c.id == *id)
         });
-        if self.timeline.focused_audio.is_some_and(|id| {
-            !self
-                .timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
-                .any(|c| c.id == id)
-        }) {
+        if self
+            .timeline
+            .focused_audio
+            .is_some_and(|id| !self.timeline.audio_clips().any(|c| c.id == id))
+        {
             self.timeline.focused_audio = None;
         }
 

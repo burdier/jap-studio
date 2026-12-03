@@ -205,6 +205,18 @@ def check_boundaries() -> list[str]:
                 for lbl, rx in compiled:
                     if rx.search(line):
                         violations.append(f"{path}:{idx}: import/uso prohibido de `{lbl}` -> {line.strip()[:80]}")
+    internal_timeline_rx = re.compile(r"\bother_audio_clips\b")
+    for path in iter_rs_files("src/ui"):
+        norm = path.replace("\\", "/")
+        if norm.startswith("src/ui/timeline/"):
+            continue
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            raw = f.read()
+        for idx, line in enumerate(strip_rust_comments_and_strings(raw), 1):
+            if internal_timeline_rx.search(line):
+                violations.append(
+                    f"{path}:{idx}: acceso directo prohibido a `other_audio_clips` fuera de `src/ui/timeline/` -> {line.strip()[:80]}"
+                )
     return violations
 
 

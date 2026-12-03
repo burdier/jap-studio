@@ -42,9 +42,7 @@ impl DawApp {
             }
             let audio = self
                 .timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
+                .audio_clips()
                 .map(|clip| {
                     let track = self
                         .tracks
@@ -108,12 +106,7 @@ impl DawApp {
                             .map(|clip| (clip.id, directory.join(clip.source)))
                             .collect();
                         let mut rebound = 0;
-                        for clip in this
-                            .timeline
-                            .clip
-                            .iter_mut()
-                            .chain(&mut this.timeline.other_audio_clips)
-                        {
+                        for clip in this.timeline.audio_clips_mut() {
                             let Some(original) = originals.get(&clip.id) else { continue };
                             let Some(path) = paths.get(&clip.id) else { continue };
                             if rebind_if_source_unchanged(clip, original, path) {

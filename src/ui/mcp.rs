@@ -238,12 +238,7 @@ impl DawApp {
             }));
         }
         let bpm = self.timeline.tempo.bpm();
-        for c in self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-        {
+        for c in self.timeline.audio_clips() {
             clips.push(json!({
                 "id": c.id.value(),
                 "kind": "audio",
@@ -1007,21 +1002,7 @@ impl DawApp {
         {
             self.timeline.other_midi_clips.remove(pos);
             removed = true;
-        } else if self
-            .timeline
-            .clip
-            .as_ref()
-            .is_some_and(|c| c.id.value() == clip_id)
-        {
-            self.timeline.clip = self.timeline.other_audio_clips.pop();
-            removed = true;
-        } else if let Some(pos) = self
-            .timeline
-            .other_audio_clips
-            .iter()
-            .position(|c| c.id.value() == clip_id)
-        {
-            self.timeline.other_audio_clips.remove(pos);
+        } else if self.timeline.remove_audio_clip_by_value(clip_id) {
             removed = true;
         }
         if !removed {

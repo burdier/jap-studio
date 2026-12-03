@@ -37,12 +37,7 @@ impl DawApp {
             if tracks
                 .iter()
                 .any(|track| track.id == old.id && track.hilo.is_none())
-                && self
-                    .timeline
-                    .clip
-                    .iter()
-                    .chain(&self.timeline.other_audio_clips)
-                    .any(|clip| clip.track == index)
+                && self.timeline.audio_clips().any(|clip| clip.track == index)
             {
                 return Err(
                     "Lote: retira los clips de audio del Hilo antes de desactivarlo".into(),
@@ -89,12 +84,7 @@ impl DawApp {
         }
         let project = ProjectDoc::from_session("Sesión", &tracks, &midi)?;
         let mut audio = Vec::new();
-        for clip in self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-        {
+        for clip in self.timeline.audio_clips() {
             let new_track = original
                 .get(clip.track)
                 .copied()

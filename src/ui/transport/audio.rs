@@ -55,9 +55,7 @@ impl DawApp {
             let bpm = self.timeline.tempo.bpm();
             let end = self
                 .timeline
-                .clip
-                .iter()
-                .chain(&self.timeline.other_audio_clips)
+                .audio_clips()
                 .map(|c| c.end_beat(bpm))
                 .chain(
                     self.timeline

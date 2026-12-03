@@ -93,12 +93,7 @@ impl DawApp {
         }
         let mut start_beat = f64::INFINITY;
         let mut end_beat = 0.0_f64;
-        for clip in self
-            .timeline
-            .clip
-            .iter()
-            .chain(&self.timeline.other_audio_clips)
-        {
+        for clip in self.timeline.audio_clips() {
             if clip.track == index && !clip.props.muted {
                 start_beat = start_beat.min(clip.start_beat);
                 end_beat = end_beat.max(clip.end_beat(self.timeline.tempo.bpm()));

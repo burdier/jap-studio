@@ -625,14 +625,15 @@ impl DawApp {
                             .timeline
                             .activate_audio_clip_at(event.position, this.ds.track_header_height)
                         {
-                            if let Some(clip) = &this.timeline.clip {
-                                let id = clip.id;
+                            if let Some((id, track)) =
+                                this.timeline.active_audio().map(|c| (c.id, c.track))
+                            {
                                 if this.timeline.selected_audio.contains(&id) {
                                     this.timeline.selected_audio.retain(|c| *c != id);
                                 } else {
                                     this.timeline.selected_audio.push(id);
                                 }
-                                this.cursor_row = clip.track;
+                                this.cursor_row = track;
                             }
                             if this.timeline.selected_midi.is_empty() {
                                 this.timeline
@@ -679,7 +680,11 @@ impl DawApp {
                     let pending_bar = this
                         .timeline
                         .hit_clip_bar(event.position, this.ds.track_header_height)
-                        .map(|hit| (hit, event.position, window.viewport_size()));
+                        .map(|hit| crate::ui::timeline::PendingBarHit {
+                            hit,
+                            position: event.position,
+                            viewport: window.viewport_size(),
+                        });
                     let midi_hit = this
                         .timeline
                         .activate_midi_clip_at(event.position, this.ds.track_header_height);
@@ -712,17 +717,16 @@ impl DawApp {
                             }
                             let already_selected = this
                                 .timeline
-                                .clip
-                                .as_ref()
+                                .active_audio()
                                 .is_some_and(|clip| this.timeline.selected_audio.contains(&clip.id));
                             if !already_selected {
                                 this.timeline.selected_midi.clear();
                                 this.timeline.selected_audio =
-                                    this.timeline.clip.iter().map(|c| c.id).collect();
+                                    this.timeline.active_audio().into_iter().map(|c| c.id).collect();
                             } else if this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len()
                                 > 1
-                                && let Some(id) = this.timeline.clip.as_ref().map(|c| c.id)
+                                && let Some(id) = this.timeline.active_audio().map(|c| c.id)
                             {
                                 narrow_sel = Some((crate::ui::timeline::DragKind::Audio, id));
                             }
@@ -760,12 +764,14 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    let blocked_by_lock = this
+                    let drag_start = this
                         .timeline
                         .begin_clip_drag(event.position, this.ds.track_header_height);
                     this.timeline.pending_clip_bar = pending_bar;
                     this.timeline.pending_narrow_selection = narrow_sel;
-                    if blocked_by_lock && pending_bar.is_none() {
+                    if drag_start == crate::ui::timeline::DragStart::BlockedByLock
+                        && pending_bar.is_none()
+                    {
                         this.status_message = this.tr("clip.locked_drag_hint").into();
                     }
                     if let Some(track) = this.timeline.place_cursor(

@@ -1,5 +1,9 @@
 //! Estado de navegación del Arrangement. El canvas está en paint.rs.
+#![deny(clippy::type_complexity)]
+#![deny(clippy::fn_params_excessive_bools)]
+#![warn(clippy::too_many_lines)]
 mod appearance;
+mod audio_clips;
 mod automation;
 mod clip_edit;
 #[cfg(test)]
@@ -66,6 +70,13 @@ pub(crate) enum DragKind {
     Midi,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DragStart {
+    Started,
+    BlockedByLock,
+    NoClipUnderPointer,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) struct LiveRecordPreview {
     pub track: usize,
@@ -81,6 +92,21 @@ pub(crate) enum ClipBarHit {
     Mute(DragKind),
     Lock(DragKind),
     Loop(DragKind),
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct PendingBarHit {
+    pub hit: ClipBarHit,
+    pub position: Point<Pixels>,
+    pub viewport: gpui::Size<Pixels>,
+}
+
+#[derive(Clone, Copy)]
+struct ClipDrag {
+    pointer_origin: Point<Pixels>,
+    grab_offset: f64,
+    moved: bool,
+    kind: DragKind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,11 +147,11 @@ pub(crate) struct Timeline {
     pub(crate) meter: Meter,
     pub(crate) tempo_drag: Option<crate::ui::timing::TempoDrag>,
     pub(crate) layout: Option<crate::ui::track_layout::TrackLayout>,
-    clip_drag: Option<(Point<Pixels>, f64, bool, DragKind)>,
+    clip_drag: Option<ClipDrag>,
     clip_drag_origin: Option<(f64, usize)>,
     group_drag: Option<GroupDrag>,
     pending_extract: Option<PendingClipExtract>,
-    pub(in crate::ui) pending_clip_bar: Option<(ClipBarHit, Point<Pixels>, gpui::Size<Pixels>)>,
+    pub(in crate::ui) pending_clip_bar: Option<PendingBarHit>,
     pub(in crate::ui) pending_narrow_selection: Option<(DragKind, elevate::musical::clip::ClipId)>,
     trim_drag: Option<trim::TrimDrag>,
     fade_drag: Option<fades::FadeDrag>,
@@ -136,8 +162,8 @@ pub(crate) struct Timeline {
     hover_dragging: bool,
     hover_clip: Option<ClipHover>,
     // Clips provisionales. Migrar al modelo de proyecto al introducir múltiples clips.
-    pub clip: Option<AudioClip>,
-    pub other_audio_clips: Vec<AudioClip>,
+    clip: Option<AudioClip>,
+    other_audio_clips: Vec<AudioClip>,
     pub midi_clip: Option<MidiClip>,
     pub other_midi_clips: Vec<MidiClip>,
     pub(super) focused_audio: Option<elevate::musical::clip::ClipId>,
