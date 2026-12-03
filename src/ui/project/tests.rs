@@ -27,7 +27,7 @@ impl Fixture {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&path).unwrap();
-        Self(path)
+        Self(std::fs::canonicalize(&path).unwrap_or(path))
     }
 }
 impl Drop for Fixture {
