@@ -18,7 +18,7 @@ impl DawApp {
         if self.settings.category != SettingsCategory::Export {
             return;
         }
-        if modifiers.control && key.eq_ignore_ascii_case("s") {
+        if (modifiers.control || modifiers.platform) && key.eq_ignore_ascii_case("s") {
             self.save_export_preferences();
             return;
         }
@@ -35,11 +35,11 @@ impl DawApp {
         if draft.editing.is_none() {
             return;
         }
-        if modifiers.control && key.eq_ignore_ascii_case("a") {
+        if (modifiers.control || modifiers.platform) && key.eq_ignore_ascii_case("a") {
             draft.select_all = true;
             return;
         }
-        if modifiers.control && key.eq_ignore_ascii_case("v") {
+        if (modifiers.control || modifiers.platform) && key.eq_ignore_ascii_case("v") {
             if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                 draft.edit(&text.replace(['\n', '\r', '\0'], " "));
             }

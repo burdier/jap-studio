@@ -19,7 +19,7 @@ pub(super) fn scroll_navigation(event: &ScrollEvent) -> Navigation {
     };
     let x = finite(delta.x.into());
     let y = finite(delta.y.into());
-    if event.modifiers.control {
+    if event.modifiers.control || event.modifiers.platform {
         let amount = if y.abs() >= x.abs() { y } else { x };
         Navigation::Zoom((amount * 0.005).clamp(-2.0, 2.0).exp())
     } else if event.modifiers.shift {

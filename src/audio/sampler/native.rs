@@ -43,6 +43,12 @@ impl Api {
         if let Ok(cwd) = std::env::current_dir() {
             #[cfg(target_os = "windows")]
             candidates.push(cwd.join("sfizz.dll").to_string_lossy().into_owned());
+            #[cfg(target_os = "macos")]
+            candidates.push(
+                cwd.join(".local/sfizz/lib/libsfizz.dylib")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
             #[cfg(target_os = "linux")]
             {
                 candidates.push(

@@ -418,6 +418,8 @@ pub fn default_group_paths(group: PathGroup) -> Vec<PathBuf> {
                 && let Some(dir) = exe.parent()
             {
                 push(dir.join("assets").join("soundfonts"));
+                #[cfg(target_os = "macos")]
+                push(dir.join("../Resources/assets").join("soundfonts"));
             }
             push(
                 Path::new(env!("CARGO_MANIFEST_DIR"))

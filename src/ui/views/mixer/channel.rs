@@ -288,7 +288,11 @@ impl DawApp {
                     if let MixerTarget::Track(id) = target
                         && let Some(index) = this.tracks.iter().position(|t| t.id == id)
                     {
-                        this.select_track(index, event.modifiers.control, event.modifiers.shift);
+                        this.select_track(
+                            index,
+                            event.modifiers.control || event.modifiers.platform,
+                            event.modifiers.shift,
+                        );
                         window.focus(&this.focus_handle, cx);
                         cx.stop_propagation();
                         cx.notify();

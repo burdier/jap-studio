@@ -609,17 +609,16 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    if event.modifiers.control
+                    if (event.modifiers.control || event.modifiers.platform)
                         && event.modifiers.shift
                         && !event.modifiers.alt
-                        && !event.modifiers.platform
                         && this.timeline.begin_wave_gain(event.position, &this.ds)
                     {
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
-                    if event.modifiers.control {
+                    if event.modifiers.control || event.modifiers.platform {
                         if this
                             .timeline
                             .activate_midi_clip_at(event.position, this.ds.track_header_height)

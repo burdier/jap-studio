@@ -46,7 +46,10 @@ impl FxTree {
             return;
         }
         let modifiers = event.keystroke.modifiers;
-        if modifiers.control && !modifiers.alt && !modifiers.shift && key.eq_ignore_ascii_case("d")
+        if (modifiers.control || modifiers.platform)
+            && !modifiers.alt
+            && !modifiers.shift
+            && key.eq_ignore_ascii_case("d")
         {
             cx.stop_propagation();
             if !event.is_held
