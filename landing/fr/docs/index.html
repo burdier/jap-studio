@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jap Studio Docs — Complete Feature Guide (v0.9.0)</title>
+<meta name="description" content="Complete feature documentation for Jap Studio v0.9.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.">
+<meta name="keywords" content="Jap Studio docs, Hay DAW manual, Rust GPUI DAW documentation, Hay Synth MPE, Vital Serum preset import, MPC pads, VST3 sidechain, Loro Iroh P2P, MCP audio AI">
+<meta name="author" content="Jap Studio (burdier)">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<!-- i18n:head -->
+<link rel="canonical" href="https://jap.sevenpitch.dev/fr/docs/">
+<link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/">
+<link rel="alternate" hreflang="es" href="https://jap.sevenpitch.dev/es/docs/">
+<link rel="alternate" hreflang="pt" href="https://jap.sevenpitch.dev/pt/docs/">
+<link rel="alternate" hreflang="fr" href="https://jap.sevenpitch.dev/fr/docs/">
+<link rel="alternate" hreflang="ja" href="https://jap.sevenpitch.dev/ja/docs/">
+<link rel="alternate" hreflang="x-default" href="https://jap.sevenpitch.dev/docs/">
+<meta property="og:url" content="https://jap.sevenpitch.dev/fr/docs/">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="ja_JP">
+<!-- /i18n:head -->
+<link rel="manifest" href="/site.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jap Studio">
+<meta property="og:title" content="Jap Studio Docs — Complete Feature Guide (v0.9.0)">
+<meta property="og:description" content="Everything inside Jap Studio v0.9.0: platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.">
+<meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jap Studio v0.9.0 feature documentation notebook">
+
+<!-- Twitter / X Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jap Studio Docs — Complete Feature Guide (v0.9.0)">
+<meta name="twitter:description" content="Platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.">
+<meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
+<meta name="twitter:image:alt" content="Jap Studio v0.9.0 documentation">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Jap Studio Docs — Complete Feature Guide (v0.9.0)",
+  "description": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
+  "url": "https://jap.sevenpitch.dev/fr/docs/",
+  "inLanguage": "fr",
+  "about": {
+    "@type": "SoftwareApplication",
+    "name": "Jap Studio",
+    "softwareVersion": "0.9.0"
+  }
+}
+</script>
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("jap-landing-theme");
+      var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root{
+    color-scheme:light;
+    --paper:#f1e8d4; --paper-glow:#fff6; --paper-bar:#f1e8d4e8; --rule-line:#6a8fb722; --margin-line:#b8321f55;
+    --graphite:#3a3835; --faint:#3a383544; --muted:#3a3835aa; --footer:#3a3835bb;
+    --red:#b8321f; --blue:#2f4f7a; --carrot:#e8641f;
+    --carrot-fill:#ff6b35aa; --hero-carrot-fill:#ff6b3566;
+    --surface:#fbf4de; --surface-soft:#fbf4deaa; --surface-card:#fbf4debb; --surface-install:#fbf4dedd;
+    --tape:#cdb98a99; --note-border:#0002;
+    --note-shadow:0 1px 0 #0001,0 12px 22px -12px #0004;
+    --code-bg:#3a383514; --hover-bg:#3a383512; --dash:#3a383555;
+    --fill-o:#ff6b3544; --fill-b:#2f4f7a26; --fill-r:#b8321f22;
+    --grain-opacity:.3; --grain-blend:multiply;
+    --hand:"Segoe Print","Bradley Hand","Chalkboard SE","Comic Neue","Comic Sans MS",cursive;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --paper:#1b1a18; --paper-glow:#ffffff0a; --paper-bar:#1b1a18ec; --rule-line:#7ca7db1c; --margin-line:#ee6b5748;
+    --graphite:#e8e0d2; --faint:#e8e0d242; --muted:#e8e0d2a8; --footer:#e8e0d2a8;
+    --red:#ee6b57; --blue:#7ca7db; --carrot:#ff8243;
+    --carrot-fill:#ff8243cc; --hero-carrot-fill:#ff824388;
+    --surface:#252320; --surface-soft:#252320cc; --surface-card:#252320c4; --surface-install:#252320e0;
+    --tape:#7a6a4d88; --note-border:#ffffff1f;
+    --note-shadow:0 1px 0 #0005,0 14px 26px -12px #000b;
+    --code-bg:#e8e0d218; --hover-bg:#e8e0d216; --dash:#e8e0d244;
+    --fill-o:#ff824344; --fill-b:#7ca7db2e; --fill-r:#ee6b572e;
+    --grain-opacity:.13; --grain-blend:screen;
+  }
+  @media(prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      color-scheme:dark;
+      --paper:#1b1a18; --paper-glow:#ffffff0a; --paper-bar:#1b1a18ec; --rule-line:#7ca7db1c; --margin-line:#ee6b5748;
+      --graphite:#e8e0d2; --faint:#e8e0d242; --muted:#e8e0d2a8; --footer:#e8e0d2a8;
+      --red:#ee6b57; --blue:#7ca7db; --carrot:#ff8243;
+      --carrot-fill:#ff8243cc; --hero-carrot-fill:#ff824388;
+      --surface:#252320; --surface-soft:#252320cc; --surface-card:#252320c4; --surface-install:#252320e0;
+      --tape:#7a6a4d88; --note-border:#ffffff1f;
+      --note-shadow:0 1px 0 #0005,0 14px 26px -12px #000b;
+      --code-bg:#e8e0d218; --hover-bg:#e8e0d216; --dash:#e8e0d244;
+      --fill-o:#ff824344; --fill-b:#7ca7db2e; --fill-r:#ee6b572e;
+      --grain-opacity:.13; --grain-blend:screen;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;scroll-padding-top:76px}
+  body{
+    margin:0;color:var(--graphite);font-family:var(--serif);line-height:1.54;
+    background:radial-gradient(ellipse at 20% 0%,var(--paper-glow) 0,#0000 60%),
+      repeating-linear-gradient(0deg,#0000 0 31px,var(--rule-line) 31px 32px),var(--paper);
+    transition:background-color .25s ease,color .25s ease;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:var(--grain-opacity);mix-blend-mode:var(--grain-blend);
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .33  0 0 0 0 .2  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  body::after{content:"";position:fixed;top:0;bottom:0;left:46px;width:2px;background:var(--margin-line);pointer-events:none}
+
+  /* ===== top bar ===== */
+  .topbar{
+    position:sticky;top:0;z-index:70;
+    background:var(--paper-bar);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border-bottom:1.5px dashed var(--dash);
+  }
+  .topbar-inner{
+    max-width:1320px;margin:0 auto;padding:8px 24px 8px 68px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+  .topbar-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--graphite)}
+  .topbar-brand .mini-logo{width:34px;height:auto;flex:none;transform:rotate(-3deg)}
+  .topbar-brand .mini-logo path{fill:var(--graphite)}
+  .topbar-brand strong{font-family:var(--hand);font-weight:400;font-size:1.15rem}
+  .ver-badge{
+    font-family:var(--hand);font-size:.82rem;color:var(--red);
+    border:1px solid var(--red);background:var(--fill-r);
+    padding:.05rem .45rem;border-radius:999px;transform:rotate(-2deg);display:inline-block;
+  }
+  .topbar-nav{display:flex;align-items:center;gap:16px}
+  .topbar-nav a{
+    font-family:var(--hand);font-size:.98rem;color:var(--blue);text-decoration:none;
+    padding:2px 4px;border-bottom:1.5px solid transparent;transition:border-color .2s,color .2s;
+  }
+  .topbar-nav a:hover,.topbar-nav a[aria-current="page"]{border-bottom-color:var(--carrot);color:var(--carrot)}
+  .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .lang-switch{display:inline-flex;align-items:center;gap:2px;font-family:var(--hand);font-size:.86rem}
+  .lang-switch a{color:var(--blue);text-decoration:none;padding:1px 5px;border-bottom:1.5px solid transparent}
+  .lang-switch a:hover{color:var(--carrot);border-bottom-color:var(--carrot)}
+  .lang-switch a[aria-current="page"]{color:var(--graphite);border-bottom-color:var(--carrot);font-weight:600}
+
+  .btn{
+    font-family:var(--hand);font-size:.95rem;color:var(--graphite);background:var(--surface-soft);
+    border:1.5px solid var(--graphite);border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
+    padding:.34rem .82rem;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;
+    transition:background .15s,border-color .15s;
+  }
+  .btn:hover{background:var(--hover-bg)}
+  .btn-accent{border-color:var(--red);color:var(--red);background:var(--fill-r)}
+  .btn-coffee{border-color:var(--carrot);color:var(--carrot);background:var(--surface)}
+  .theme-toggle{font-size:.88rem;padding:.26rem .65rem}
+  .theme-icon{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .theme-icon .sun{display:none}
+  :root[data-theme="dark"] .theme-icon .moon{display:none}
+  :root[data-theme="dark"] .theme-icon .sun{display:inline}
+
+  /* ===== docs shell ===== */
+  .docs-header{max-width:1320px;margin:0 auto;padding:24px 24px 12px 68px}
+  .kicker{font-family:var(--hand);font-size:.95rem;color:var(--red);display:block;margin-bottom:4px}
+  h1{font-family:var(--hand);font-weight:400;font-size:clamp(1.75rem,3.4vw,2.65rem);line-height:1.08;margin:.1rem 0 .45rem}
+  .lede{font-size:1.02rem;max-width:74ch;margin:0 0 14px}
+  .header-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+  .docs-layout{
+    max-width:1320px;margin:0 auto;padding:12px 24px 48px 68px;
+    display:grid;grid-template-columns:270px minmax(0,1fr);gap:24px;align-items:start;
+  }
+  .docs-sidebar{
+    position:sticky;top:68px;background:var(--surface-card);
+    border:1.5px solid var(--graphite);border-radius:18px 255px 15px 225px/225px 15px 255px 15px;
+    padding:14px 16px;box-shadow:var(--note-shadow);max-height:calc(100vh - 88px);overflow:auto;
+  }
+  .search-wrap{margin-bottom:10px}
+  .docs-search{
+    width:100%;font-family:var(--serif);font-size:.92rem;color:var(--graphite);
+    background:var(--paper);border:1.5px dashed var(--dash);border-radius:8px;
+    padding:7px 10px;outline:none;
+  }
+  .docs-search:focus{border-color:var(--carrot);border-style:solid}
+  .toc-title{font-family:var(--hand);font-size:1rem;color:var(--red);margin:6px 0}
+  .toc-list{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+  .toc-list a{
+    display:flex;gap:7px;align-items:baseline;text-decoration:none;color:var(--graphite);
+    font-size:.91rem;padding:4px 7px;border-radius:6px;transition:background .15s,color .15s;
+  }
+  .toc-list a:hover,.toc-list a.active{background:var(--fill-o);color:var(--red)}
+  .toc-num{font-family:var(--hand);color:var(--blue);font-size:.82rem;min-width:22px}
+
+  .docs-content{display:grid;gap:22px}
+  .doc-section{
+    background:var(--surface);border:1px solid var(--note-border);
+    box-shadow:var(--note-shadow);border-radius:4px;padding:22px 24px 20px;position:relative;
+  }
+  .doc-section::before{
+    content:"";position:absolute;top:-8px;right:24px;width:54px;height:14px;
+    background:var(--tape);transform:rotate(2deg);
+  }
+  .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;border-bottom:1.5px dashed var(--dash);padding-bottom:8px;margin-bottom:14px}
+  .sec-num{font-family:var(--hand);font-size:.88rem;color:var(--red);text-transform:uppercase;letter-spacing:.04em}
+  .sec-tag{font-family:var(--hand);font-size:.86rem;color:var(--blue);background:var(--fill-b);padding:.12rem .55rem;border-radius:999px}
+  h2{font-family:var(--hand);font-weight:400;font-size:clamp(1.32rem,2.3vw,1.72rem);margin:2px 0 0;color:var(--graphite)}
+  h3{font-family:var(--hand);font-weight:400;font-size:1.14rem;color:var(--blue);margin:16px 0 6px}
+  h4{font-family:var(--hand);font-weight:400;font-size:1.03rem;color:var(--red);margin:0 0 6px}
+  p{margin:0 0 10px}
+  ul,ol{margin:0 0 10px;padding-left:20px}
+  li{margin:4px 0}
+  code{background:var(--code-bg);padding:1px 5px;border-radius:4px;font-size:.87em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  kbd{
+    display:inline-block;padding:1px 6px;border-radius:5px;border:1px solid var(--graphite);
+    background:var(--paper);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82em;
+  }
+  pre{
+    background:var(--paper);border:1px dashed var(--dash);border-radius:8px;
+    padding:10px 12px;overflow:auto;font-size:.84rem;line-height:1.45;margin:8px 0 10px;
+  }
+  pre code{background:none;padding:0;font-size:inherit}
+
+  .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:10px 0}
+  .grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:10px 0}
+  .card{
+    background:var(--surface-install);border:1.5px solid var(--graphite);
+    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;padding:13px 15px;
+  }
+  .callout{
+    background:var(--fill-o);border-left:3.5px solid var(--carrot);
+    padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0;font-size:.95rem;
+  }
+  .callout.blue{background:var(--fill-b);border-left-color:var(--blue)}
+  .copy-row{display:flex;justify-content:flex-end;margin-top:6px}
+  .copy-btn{font-size:.82rem;padding:.2rem .58rem}
+
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.92rem}
+  th,td{border:1px dashed var(--dash);padding:7px 9px;text-align:left;vertical-align:top}
+  th{font-family:var(--hand);font-weight:400;color:var(--blue);background:var(--surface-soft)}
+
+  figure{margin:12px 0}
+  figure img{width:100%;height:auto;border-radius:6px;border:1.5px solid var(--graphite);display:block}
+  figcaption{font-family:var(--hand);font-size:.88rem;color:var(--muted);margin-top:5px}
+
+  .empty-state{
+    display:none;background:var(--surface);border:1.5px dashed var(--dash);border-radius:10px;
+    padding:20px;text-align:center;font-family:var(--hand);color:var(--muted);
+  }
+  .empty-state.show{display:block}
+
+  footer{
+    max-width:1320px;margin:0 auto;padding:18px 24px 36px 68px;
+    border-top:1.5px dashed var(--dash);display:flex;justify-content:space-between;align-items:center;
+    flex-wrap:wrap;gap:12px;font-family:var(--hand);font-size:.92rem;color:var(--footer);
+  }
+  footer a{color:var(--blue)}
+
+  @media(max-width:980px){
+    .docs-layout{grid-template-columns:1fr}
+    .docs-sidebar{position:static;max-height:none}
+    .grid-3{grid-template-columns:1fr}
+  }
+  @media(max-width:740px){
+    .grid-2{grid-template-columns:1fr}
+    .topbar-nav{display:none}
+  }
+  @media(max-width:600px){
+    body::after{left:14px}
+    .topbar-inner,.docs-header,.docs-layout,footer{padding-left:28px;padding-right:16px}
+  }
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Navigation principale">
+  <div class="topbar-inner">
+    <a class="topbar-brand" href="/fr/">
+      <svg class="mini-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <strong>Jap Studio</strong>
+      <span class="ver-badge">v0.9.0</span>
+    </a>
+    <div class="topbar-nav">
+      <a href="/fr/">Home</a>
+      <a href="/fr/docs/" aria-current="page">Docs</a>
+      <a href="/fr/#descargar">Télécharger</a>
+      <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">Manuel (PDF)</a>
+      <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </div>
+    <div class="top-actions">
+      <!-- i18n:switch -->
+      <div class="lang-switch" role="group" aria-label="Langue">
+        <a href="/docs/" hreflang="en" lang="en" title="English">EN</a>
+        <a href="/es/docs/" hreflang="es" lang="es" title="Español">ES</a>
+        <a href="/pt/docs/" hreflang="pt" lang="pt" title="Português">PT</a>
+        <a href="/fr/docs/" hreflang="fr" lang="fr" title="Français" aria-current="page">FR</a>
+        <a href="/ja/docs/" hreflang="ja" lang="ja" title="日本語">JA</a>
+      </div>
+      <!-- /i18n:switch -->
+      <a class="btn btn-coffee" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Café</a>
+      <button type="button" class="btn theme-toggle" id="themeToggle" aria-label="Passer en mode sombre" aria-pressed="false" title="Basculer entre mode clair et sombre">
+        <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="moon" d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/>
+          <g class="sun">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6"/>
+          </g>
+        </svg>
+        <span class="theme-label">Sombre</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<header class="docs-header" id="top">
+  <span class="kicker">feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
+  <h1>Feature-by-Feature Guide</h1>
+  <p class="lede">
+    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.9.0</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
+  </p>
+  <div class="header-actions">
+    <a class="btn btn-accent" href="/fr/#descargar">↓ Download v0.9.0</a>
+    <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Download PDF Manual</a>
+    <a class="btn" href="/fr/">← Back to interactive notebook</a>
+  </div>
+</header>
+
+<div class="docs-layout">
+  <aside class="docs-sidebar" aria-label="Documentation sections">
+    <div class="search-wrap">
+      <input type="search" id="docsSearch" class="docs-search" placeholder="Filter features or :commands…" aria-label="Filter features">
+    </div>
+    <div class="toc-title">Sections</div>
+    <ul class="toc-list" id="tocList">
+      <li><a href="#getting-started"><span class="toc-num">01</span><span>Install &amp; Setup</span></a></li>
+      <li><a href="#canvas-transport"><span class="toc-num">02</span><span>Canvas, Transport &amp; :</span></a></li>
+      <li><a href="#arrangement-warp"><span class="toc-num">03</span><span>Arrangement, Warp &amp; Freeze</span></a></li>
+      <li><a href="#piano-roll-mpe"><span class="toc-num">04</span><span>Piano Roll, MPE &amp; Chords</span></a></li>
+      <li><a href="#instruments-vst3"><span class="toc-num">05</span><span>Instruments &amp; VST3</span></a></li>
+      <li><a href="#drums-mpc"><span class="toc-num">06</span><span>Drums &amp; 4×4 MPC Pads</span></a></li>
+      <li><a href="#fx-lfo-automation"><span class="toc-num">07</span><span>DSP FX, Sidechain &amp; LFO</span></a></li>
+      <li><a href="#weave-export"><span class="toc-num">08</span><span>Weave &amp; Pro Export</span></a></li>
+      <li><a href="#explorer-p2p-mcp"><span class="toc-num">09</span><span>Explorer, P2P &amp; MCP AI</span></a></li>
+      <li><a href="#shortcuts-commands"><span class="toc-num">10</span><span>Shortcuts &amp; Commands</span></a></li>
+    </ul>
+  </aside>
+
+  <main class="docs-content" id="docsMain">
+
+    <!-- 01 -->
+    <section class="doc-section" id="getting-started">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">01 · Platforms &amp; Setup</span>
+          <h2>Installation &amp; Initial Configuration</h2>
+        </div>
+        <span class="sec-tag">Linux · Windows · macOS</span>
+      </div>
+      <p>
+        <b>Jap Studio</b> is a native DAW built with <b>Rust + GPUI</b>. Its real-time audio engine avoids allocations on the audio callback and runs on PipeWire/ALSA (Linux), WASAPI (Windows), and CoreAudio (macOS Apple Silicon). Sessions save into a single CRDT project file (<code>.loro</code>).
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h4>Linux · Flatpak</h4>
+          <p>Includes release engine, <code>libsfizz</code>, 23 SoundFont banks, P2P collaboration, and the MCP server. Reads native or yabridge VST3 plugins in <code>~/.vst3</code>.</p>
+          <pre><code>flatpak install --user jap-studio-x86_64.flatpak
+flatpak run dev.sevenpitch.jap</code></pre>
+          <div class="copy-row">
+            <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy</button>
+          </div>
+        </div>
+        <div class="card">
+          <h4>Windows x64 · Portable</h4>
+          <p>Extract <code>JapStudio-Windows-x64.zip</code> and launch <code>jap-studio.exe</code>. Ships with WASAPI audio, EBU R128 WAV export, P2P, and local TCP MCP.</p>
+          <pre><code>jap-studio.exe</code></pre>
+        </div>
+        <div class="card">
+          <h4>macOS Apple Silicon</h4>
+          <p>Move <code>JapStudio.app</code> to <code>/Applications</code> and clear Gatekeeper quarantine once (ad-hoc signed build with Metal, CoreAudio, and bundled <code>.dylib</code>s):</p>
+          <pre><code>xattr -cr /Applications/JapStudio.app
+open /Applications/JapStudio.app</code></pre>
+          <div class="copy-row">
+            <button type="button" class="btn copy-btn" data-copy="xattr -cr /Applications/JapStudio.app&#10;open /Applications/JapStudio.app">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <h3>First Launch &amp; Workspace Preferences</h3>
+      <div class="grid-3">
+        <div class="card">
+          <h4>5 Languages</h4>
+          <p>Switch live without restarting in <b>Settings</b> (<kbd>Ctrl+,</kbd> / <kbd>Cmd+,</kbd>) or via <code>:lang es|en|pt|fr|ja</code>.</p>
+        </div>
+        <div class="card">
+          <h4>3 Shortcut Presets</h4>
+          <p>Choose <b>Jap Studio</b>, <b>Ableton Live</b>, or <b>FL Studio</b> mappings anytime via <code>:keymap jap|ableton|fl</code>.</p>
+        </div>
+        <div class="card">
+          <h4>4 Themes &amp; Font Size</h4>
+          <p><b>Notebook Light</b>, <b>Notebook Dark</b>, <b>Cyberpunk Studio</b>, and <b>Daylight Studio</b> with global scaling (<code>10–20 px</code>).</p>
+        </div>
+      </div>
+      <div class="callout blue">
+        <b>Platform note on macOS:</b> Native embedded third-party <b>VST3</b> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b>Hay Synth</b>, <b>Hay Sampler</b>, <b>Hay Piano</b>, <b>Drums/MPC</b>), bundled SoundFonts, and all native Rust DSP effects run natively.
+      </div>
+    </section>
+
+    <!-- 02 -->
+    <section class="doc-section" id="canvas-transport">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">02 · Workspace</span>
+          <h2>Single Canvas, Transport &amp; Command Bar</h2>
+        </div>
+        <span class="sec-tag">F1–F4 · : Command Line</span>
+      </div>
+      <p>
+        Instead of juggling floating windows, Jap Studio docks the timeline, editors, FX rack, and Explorer into one window. Maximize the focused panel with <kbd>F11</kbd> and restore with <kbd>Esc</kbd> or <kbd>F11</kbd>.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Control</th><th>Shortcut / Command</th><th>Behavior</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Play / Stop</b></td><td><kbd>Space</kbd> · <kbd>Shift+Space</kbd></td><td>Starts from edit cursor and stops cleanly while letting reverb/note tails ring out. <kbd>Shift+Space</kbd> resumes from stop position.</td></tr>
+          <tr><td><b>Record MIDI / Audio</b></td><td><kbd>R</kbd> · <kbd>Alt+R</kbd> · <code>:rec.audio</code></td><td>Records MIDI on armed tracks or live audio (toggle stereo with <code>:rec.stereo</code> and count-in with <code>:countin</code>).</td></tr>
+          <tr><td><b>Input Monitoring (Mon)</b></td><td><kbd>Alt+I</kbd> · <code>:mon</code></td><td>Switches <code>Off | IN | AUTO</code> through a lock-free ring buffer, displaying live monitoring latency in ms (buffer + ring + PDC).</td></tr>
+          <tr><td><b>+MIDI Retrospective Capture</b></td><td><code>:capture</code> · Right-click</td><td>Saves notes improvised while listening without hitting Record as a new clip. Right-clicking clears the buffer.</td></tr>
+          <tr><td><b>Tap Tempo &amp; BPM</b></td><td><kbd>Alt+T</kbd> · <code>:tap</code> · <code>:tempo</code></td><td>Updates tempo live without stopping playback (e.g. <code>:tempo 128</code>).</td></tr>
+          <tr><td><b>Loop &amp; Metronome</b></td><td><kbd>Ctrl+L</kbd> · <kbd>Ctrl+K</kbd></td><td>Toggles loop range (<code>:transport.loop start end</code>) and metronome (<code>:metro.vol 80</code>).</td></tr>
+          <tr><td><b><code>[+]</code> Device Browser</b></td><td><kbd>Ctrl+Shift+P</kbd> · <kbd>Insert</kbd></td><td>Searches instruments (<b>Hey</b> category), native FX, VST3 plugins, and Lua tools.</td></tr>
+          <tr><td><b><code>:</code> Command Palette</b></td><td><kbd>Ctrl+P</kbd> · <kbd>:</kbd></td><td>Executes actions with instant autocomplete (<code>:sy</code>, <code>:sa</code>, <code>:return</code>, <code>:freeze</code>, <code>:export -lufs -14</code>).</td></tr>
+          <tr><td><b>QWERTY MIDI Keyboard</b></td><td><kbd>M</kbd> · <code>:kbd</code></td><td>Plays chromatic notes directly from your computer keyboard when no hardware MIDI controller is attached.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 03 -->
+    <section class="doc-section" id="arrangement-warp">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">03 · Timeline</span>
+          <h2>Arrangement, Per-Clip Warp, Freeze &amp; Buses</h2>
+        </div>
+        <span class="sec-tag">F1 · Multitrack Mix</span>
+      </div>
+      <figure>
+        <img src="/screenshots/daw-cuaderno-oscuro.png" alt="Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer">
+        <figcaption>Multitrack Arrangement, FX chain, and Spectrum analyzer running on a single canvas.</figcaption>
+      </figure>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Tracks, Clips &amp; Z-Rows</h4>
+          <ul>
+            <li><b>New track:</b> <kbd>Ctrl+T</kbd> (Audio), <kbd>Ctrl+Shift+T</kbd> (MIDI), <kbd>Ctrl+Alt+T</kbd> (Return bus).</li>
+            <li><b>Clip gestures:</b> double-click empty track space for a 4-bar MIDI clip; <kbd>Alt+drag</kbd> clones in place; double-click track header empty area to open its instrument.</li>
+            <li><b>Split / Duplicate / Consolidate:</b> <kbd>Ctrl+Shift+X</kbd>, <kbd>Ctrl+D</kbd>, <kbd>Ctrl+J</kbd>, and MIDI bounce to WAV via <kbd>Ctrl+B</kbd>.</li>
+            <li><b>Live waveform gain &amp; pitch:</b> hold <kbd>Ctrl+Shift+drag</kbd> vertically to scale clip gain live; hover any waveform to inspect its estimated fundamental note (Hz + cents).</li>
+            <li><b>Overlaps &amp; Crossfades:</b> overlapping clips expand into collapsible <b>Z</b> rows; select two overlapping clips (<kbd>Ctrl+click</kbd> / <kbd>Cmd+click</kbd>) to create an X-curve crossfade with an adjustable center slider.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Per-Clip Warp &amp; Audio → MIDI</h4>
+          <ul>
+            <li><b>Warp modes (non-destructive):</b> <code>Off</code>, <code>Re-Pitch</code> (vinyl-style linked pitch/speed), <code>Beats</code> (transient-preserving), and <code>Complex</code> (polyphonic for vocals, chords, and mixes).</li>
+            <li><b>Auto BPM sync:</b> click <b>Auto</b> to detect original loop BPM and switch ratios with <code>=DAW</code>, <code>:2</code>, <code>1×</code>, and <code>×2</code>. Warped clips follow project BPM changes live.</li>
+            <li><b>Polyphonic Audio → MIDI:</b> run <code>:audio.to_midi</code> (or clip menu) to transcribe audio into an editable MIDI clip offline via Basic Pitch.</li>
+            <li><b>Track Freeze (<kbd>Alt+F</kbd> / <code>:freeze</code>):</b> pre-fader/post-FX 32-bit float render freeing synth/VST3 CPU while keeping volume, pan, mute, solo, automation, and sends active.</li>
+            <li><b>Send / Return buses:</b> post-fader sends (<code>0–100%</code>) with automatic <b>Solo Safe</b> and 3-stage deterministic mixing (leaves → groups → returns).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 -->
+    <section class="doc-section" id="piano-roll-mpe">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">04 · MIDI &amp; Expression</span>
+          <h2>Piano Roll, Polyphonic MPE &amp; Hay Chord</h2>
+        </div>
+        <span class="sec-tag">F4 · ±48 st Per-Note Curves</span>
+      </div>
+      <p>
+        Clicking any MIDI clip (or pressing <kbd>F4</kbd>) opens the bottom-docked <b>Piano Roll</b> with auto-framing, scale highlighting, per-clip tuning (<code>±24 semitones</code>, <code>±100 cents</code>), multi-note simultaneous resize, <kbd>↑/↓</kbd> transpose (<kbd>Shift</kbd> = octave), <kbd>Alt+←/→</kbd> nudge, and right-click note deletion.
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Polyphonic MPE (Pitch X, Slide Y, Pressure Z)</h4>
+          <ul>
+            <li>Toggle <b><code>〜 MPE</code></b> in the Piano Roll toolbar to shape independent curves per individual note inside a chord.</li>
+            <li><b>Pitch X (<code>±48 st</code>):</b> sample-accurate per-note pitch ramps in <b>Hay Synth</b> and per-channel forwarding to MPE-capable VST3 plugins.</li>
+            <li><b>Slide Y (CC74) &amp; Pressure Z (Aftertouch):</b> bottom modulation lanes alongside Velocity, Release Velocity, Probability, and Note Pan.</li>
+            <li><b>1-click MPE curves:</b> <code>↗ +2 st</code>, <code>↗ +12 st</code>, <code>⤴ Scoop</code>, <code>⤵ Fall</code>, <code>〜 Vib ±30c / ±75c</code>, <code>⇝ Legato Slide</code>, <code>Quantize st</code>, and <code>Invert</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Hay Chord, Hay Arp &amp; Lua MIDI Tools</h4>
+          <ul>
+            <li><b>Hay Chord:</b> 4 side-by-side interactive progression pads with root, chord quality/color, voicing, bass note, and inversions (▲/▼). Hold to audition live, then click <b>Insert</b>.</li>
+            <li><b>Hay Arp:</b> visual bar-draggable arpeggiator inside the Piano Roll that backs up original chords non-destructively.</li>
+            <li><b>Hot-reloadable Lua tools:</b> run <i>Subdivide</i>, <i>Accent (Hay Acent)</i>, <i>Roots to Chords</i>, <code>:midi.swing</code>, <code>:midi.gate</code>, and <code>:midi.scale.clamp</code> directly on selected clips.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 -->
+    <section class="doc-section" id="instruments-vst3">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">05 · Sound Sources</span>
+          <h2>Native Instruments &amp; VST3 Hosting</h2>
+        </div>
+        <span class="sec-tag">Hey Category · :sy :sa :piano</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Hay Synth (Voice Lab) · <code>:sy</code></h4>
+          <ul>
+            <li>Hi-Fi band-limited wavetable synthesizer (0 aliasing in real time) with true legato, anti-click micro-fades, oscilloscope, and transient/ADSR view.</li>
+            <li><b>Macros &amp; Matrix:</b> <b>Space</b>, <b>Body</b>, and <b>Intent</b> knobs plus a <b>12-slot Mod Matrix</b> and full polyphonic MPE response.</li>
+            <li><b>Real Preset Import:</b> loads <code>.vital</code>, <code>.vitalbank</code>, and Serum <code>.fxp</code> presets preserving their actual wavetables inside <code>.loro</code> and P2P sessions.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Hay Sampler (<code>sfizz</code>) · <code>:sa</code></h4>
+          <ul>
+            <li>Drag any WAV onto a track or open <b>Hay Sampler</b> for chromatic/percussive playback with automatic root-note detection.</li>
+            <li><b>Modes:</b> <code>Classic</code> (gated), <code>Loop</code> (draggable markers), and <code>1-Shot</code>, paired with an interactive LP/HP/BP filter and AHD/ADSR envelopes.</li>
+            <li><b>✂ MPC Chop tab:</b> auto-detects transients or slices evenly into <code>4 / 8 / 16</code> chops straight onto MPC pads with Choke groups.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Hay Piano (SF2 / SFZ) · <code>:piano</code></h4>
+          <p>Powered by FluidSynth / <code>libsfizz</code> with RustySynth fallback, stereo filter + RealFFT spectrum, and bundled CC0 SoundFont banks (including <i>Upright Piano KW</i>). Configure custom <code>.sf2/.sfz</code> directories in <b>Settings → Paths</b>.</p>
+        </div>
+        <div class="card">
+          <h4>VST3 Instruments &amp; Effects</h4>
+          <p>Automatic Plugin Delay Compensation (<b>PDC</b>) across parallel chains and groups, last-touched parameter discovery (<code>:learn.vst</code>, <code>:auto.vst</code>), auxiliary sidechain bus routing, and state persistence inside <code>.loro</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 -->
+    <section class="doc-section" id="drums-mpc">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">06 · Rhythm</span>
+          <h2>PCM Drums &amp; 4×4 MPC Pads</h2>
+        </div>
+        <span class="sec-tag">F2 · Step Sequencer + Pads</span>
+      </div>
+      <figure>
+        <img src="/screenshots/mpc-pads-drums.png" alt="Jap Studio 4x4 MPC Pads and PCM Drum step sequencer">
+        <figcaption>Drums view combining 4×4 MPC Pads (Banks A–D) and step sequencer with visual timing offset shading.</figcaption>
+      </figure>
+      <div class="grid-2">
+        <div class="card">
+          <h4>4×4 MPC Pads</h4>
+          <ul>
+            <li><b>4 banks (A–D, 64 pads):</b> drop WAVs from Explorer or receive chopped loops from <b>Hay Sampler → MPC Chop</b>.</li>
+            <li><b>QWERTY &amp; Hardware MIDI:</b> triggers via rows <code>ZXCV</code> / <code>ASDF</code> / <code>QWER</code> / <code>1234</code> or MIDI notes 36–51.</li>
+            <li><b>Performance tools:</b> <b>Full Level</b> (velocity 127), <b>16 Levels</b> (spread across velocity or chromatic pitch), frame-accurate <b>RT Note Repeat</b> (<code>1/8</code>, <code>1/16</code>, <code>1/32</code>, <code>1/16T</code>), and <b>Overdub</b> recording.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Click-Free Step Sequencer &amp; Kits</h4>
+          <ul>
+            <li><b>Bit-exact PCM engine</b> with anti-click Choke micro-fades and per-pad TPT SVF filtering.</li>
+            <li><b>Direct step gestures:</b> Scroll wheel = <i>Velocity</i>; <kbd>Shift+Scroll</kbd> = <i>Probability</i> (<code>5–100%</code> evaluated per pass); <kbd>Alt+Scroll</kbd> = <i>Pitch</i> (<code>±24 st</code>).</li>
+            <li><b>Groove &amp; Song Matrix:</b> per-pattern Swing (<code>0–75%</code> or <code>:drum.swing</code>) with visual micro-timing edge shading, Hydrogen-style Song grid, and <code>.haykit</code> / <code>.h2song</code> import (<code>:kit.save</code>, <code>:kit.load</code>, <code>:hydrogen.import</code>).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 -->
+    <section class="doc-section" id="fx-lfo-automation">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">07 · Mixing &amp; DSP</span>
+          <h2>Native Rust FX Suite, Sidechain, LFO &amp; Automation</h2>
+        </div>
+        <span class="sec-tag">Ctrl+Shift+F · 0 RT Allocations</span>
+      </div>
+      <p>
+        Open any track or bus FX chain with <kbd>Ctrl+Shift+F</kbd> (or <code>:mfx</code> for Master Bus). All native primitives run allocation-free across <code>44.1–192 kHz</code> and match identically between real-time playback and offline export.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Effect</th><th>Core Parameters &amp; Highlights</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Hay Comp</b></td><td><code>Peak / RMS</code> detection, Soft Knee, interactive transfer curve, GR meter, and real lock-free <b>Sidechain</b> (<code>Audio From: Off | Drums | Track …</code>) with high-pass filter.</td></tr>
+          <tr><td><b>Hay Limiter</b></td><td>Input Gain, Ceiling, Release, selectable lookahead (<code>1.5 / 3.0 / 6.0 ms</code>), and live gain-reduction metering.</td></tr>
+          <tr><td><b>Hay Echo</b></td><td><code>Stereo | Ping Pong | Mid/Side</code> delay, free ms or BPM-synced L/R subdivisions (dotted/triplet), feedback HP/LP filters, tape <b>Drive</b>, and <b>Wobble</b>.</td></tr>
+          <tr><td><b>Hay Reverb</b></td><td>8-channel Hadamard FDN stereo reverb with BPM-synced or free Pre-Delay/Decay, Size, Diffusion, damping, and infinite <b>Freeze</b>.</td></tr>
+          <tr><td><b>Hay Transient &amp; OTT</b></td><td>Differential Attack/Sustain shaper with soft clip + phase-aligned 3-band LR4 multiband upward/downward OTT compressor.</td></tr>
+          <tr><td><b>Hay Saturator &amp; Erosion</b></td><td>2× oversampled saturation (<code>Soft Sine</code>, <code>Warm Tape</code>, <code>Hard Clip</code>, <code>Wavefold</code>, <code>Bitcrush</code>) plus Sine FM / Noise Erosion.</td></tr>
+          <tr><td><b>Hay Mod, Disperser &amp; Utility Pro</b></td><td>Tempo-synced Chorus/Flanger/Phaser, all-pass phase disperser, and Mid/Side Width (<code>0–200%</code>) + LR4 Bass Mono utility.</td></tr>
+          <tr><td><b>Hay Shaper &amp; Multiband Filter</b></td><td>Beat-synced volume ducker with 5 curves + 3-band Cytomic ZDF SVF filter with per-band Solo.</td></tr>
+          <tr><td><b>Weave EQ &amp; Spectrum</b></td><td>Multiband bus crossover splitting (each band gets its own Z row FX chain) and inline Spectrum/waveform/spectrogram analyzer.</td></tr>
+        </tbody>
+      </table>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Lock-Free Real-Time LFO</h4>
+          <p>Target Volume, Pan, Return sends, native FX, or VST3 parameters using 6 waveforms (<code>sine</code>, <code>tri</code>, <code>saw</code>, <code>saw_down</code>, <code>square</code>, deterministic <code>sh</code>) in Hz or BPM-synced divisions (<code>4bars..1/32</code>):</p>
+          <pre><code>:lfo.add pan 1/4 0.6 sine
+:lfo.rate 1/8
+:lfo.shape tri</code></pre>
+        </div>
+        <div class="card">
+          <h4>Curved Automation &amp; MIDI Learn</h4>
+          <ul>
+            <li><b>Curved Automation (<kbd>Ctrl+Shift+A</kbd>):</b> adjust curve tension with <kbd>Alt+drag</kbd> or drag the midpoint handle; click <code>:auto.vst</code> to automate the last-touched VST3 knob.</li>
+            <li><b>MIDI Learn (<code>:learn</code> / <code>:learn.vst</code>):</b> move a physical knob to bind any parameter, then tune <code>min/max</code> ranges or invert polarity in <b>Settings → MIDI Learn</b> (<code>:midi.map</code>).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08 -->
+    <section class="doc-section" id="weave-export">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">08 · Routing &amp; Mastering</span>
+          <h2>Weave (Threads) &amp; Pro EBU R128 Export</h2>
+        </div>
+        <span class="sec-tag">Ctrl+G · Ctrl+Shift+R</span>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Weave / Threads (2–16 Branches)</h4>
+          <p>Select multiple instrument tracks and press <kbd>Ctrl+G</kbd> (or run <code>:tejer.selection</code>) to group them into a <b>Thread</b>:</p>
+          <ul>
+            <li>Distribute live and timeline MIDI across branches with <b>Layers</b> (<code>:hilo.layer</code>) or <b>Round Robin</b> (<code>:hilo.rr</code>).</li>
+            <li>Edit custom step sequences or attach optional bounded <b>Lua</b> selection rules while guaranteeing every <i>NoteOff</i> returns to its originating branch.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Pro Audio &amp; Stem Export</h4>
+          <p>Press <kbd>Ctrl+Shift+R</kbd> (or run <code>:export</code>) to render Master or PDC-aligned individual stems:</p>
+          <ul>
+            <li><b>EBU R128 loudness report:</b> displays integrated loudness (<code>LUFS-I</code>), True Peak (<code>dBTP</code>), and Loudness Range (<code>LRA</code>).</li>
+            <li><b>2-pass normalization &amp; True Peak limiter:</b> e.g. <code>:export -lufs -14 -tp -1</code> applies bounded-RAM loudness targeting and 4× oversampled True Peak limiting. Export MIDI clips with <kbd>Ctrl+Shift+E</kbd>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09 -->
+    <section class="doc-section" id="explorer-p2p-mcp">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">09 · Discovery, Collab &amp; AI</span>
+          <h2>Acoustic Explorer, Live P2P &amp; Native MCP Server</h2>
+        </div>
+        <span class="sec-tag">Loro + Iroh · 22 MCP Tools</span>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h4>Acoustic Explorer (<kbd>Ctrl+E</kbd>)</h4>
+          <p>Runs an offline cached DSP analyzer over your sample folders (0 RT overhead): classifies transient punchiness (attack/decay ms), renders 4 energy bands (<b>Sub</b>, <b>Low</b>, <b>Mid</b>, <b>High</b>), and estimates fundamental musical pitch (e.g. <code>808.wav · C1</code>).</p>
+        </div>
+        <div class="card">
+          <h4>Live P2P (No Servers/Accounts)</h4>
+          <p>Powered by <b>Loro CRDT + Iroh QUIC</b>. Click <b>File → Share session</b> to copy a <code>hay-live:...</code> token; collaborators paste it in <b>File → Join session</b>. Tracks, MIDI, MPE, WAV assets, and custom wavetables sync live.</p>
+        </div>
+        <div class="card">
+          <h4>Native MCP AI Bridge (<code>--mcp</code>)</h4>
+          <p>Exposes <b>22 live tools</b> over local Unix socket / TCP so agents like Claude or Gemini CLI can inspect projects, analyze samples, compose MIDI/drums, load kits, and tweak FX.</p>
+        </div>
+      </div>
+      <pre><code>{
+  "mcpServers": {
+    "jap-studio": {
+      "command": "flatpak",
+      "args": ["run", "dev.sevenpitch.jap", "--mcp"]
+    }
+  }
+}</code></pre>
+      <table>
+        <thead>
+          <tr><th>Tool Group</th><th>Available MCP Tools</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>Project &amp; Library</b></td><td><code>get_project_state</code>, <code>browse_explorer</code>, <code>list_samples</code>, <code>analyze_sample</code></td></tr>
+          <tr><td><b>Tracks, Mix &amp; FX</b></td><td><code>add_track</code>, <code>delete_track</code>, <code>set_track_mix</code>, <code>add_fx</code>, <code>set_fx_param</code></td></tr>
+          <tr><td><b>MIDI &amp; Drums</b></td><td><code>write_midi_clip</code>, <code>delete_clip</code>, <code>write_drum_pattern</code>, <code>place_drum_pattern</code>, <code>add_drum_piece</code>, <code>load_drum_kit</code>, <code>trigger_mpc_pad</code></td></tr>
+          <tr><td><b>Sampler, Audio &amp; Control</b></td><td><code>load_sampler_sample</code>, <code>insert_audio_clip</code>, <code>set_transport</code>, <code>set_view</code>, <code>run_command</code>, <code>export_audio</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 10 -->
+    <section class="doc-section" id="shortcuts-commands">
+      <div class="sec-head">
+        <div>
+          <span class="sec-num">10 · Cheat Sheet</span>
+          <h2>Shortcuts &amp; Essential <code>:</code> Commands</h2>
+        </div>
+        <span class="sec-tag">Jap · Ableton · FL Presets</span>
+      </div>
+      <p>
+        Switch shortcut profiles anytime in <b>Settings → Shortcuts</b> or with <code>:keymap jap|ableton|fl</code>. On macOS, <kbd>Cmd</kbd> works alongside <kbd>Ctrl</kbd> across core copy/paste, save, search, zoom, and multi-select actions. Press <kbd>?</kbd> or <kbd>Ctrl+/</kbd> in the DAW for the in-app overlay.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Action</th><th>Jap Studio</th><th>Ableton Live</th><th>FL Studio</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Command palette <code>:</code></td><td><kbd>Ctrl+P</kbd> / <kbd>:</kbd></td><td><kbd>Ctrl+P</kbd> / <kbd>:</kbd></td><td><kbd>Ctrl+P</kbd> / <kbd>:</kbd></td></tr>
+          <tr><td>Device browser <code>[+]</code></td><td><kbd>Ctrl+Shift+P</kbd> / <kbd>Ins</kbd></td><td><kbd>Ctrl+F</kbd> / <kbd>Ins</kbd></td><td><kbd>F8</kbd> / <kbd>Ins</kbd></td></tr>
+          <tr><td>Arrangement / Drums / Mixer</td><td><kbd>F1</kbd> · <kbd>F2</kbd> · <kbd>F3</kbd></td><td><kbd>Tab</kbd>/<kbd>F1</kbd> · <kbd>F2</kbd> · <kbd>F3</kbd></td><td><kbd>F5</kbd> · <kbd>F6</kbd> · <kbd>F9</kbd></td></tr>
+          <tr><td>Piano Roll</td><td><kbd>F4</kbd> / <kbd>Ctrl+Shift+M</kbd></td><td><kbd>Shift+Tab</kbd> / <kbd>F4</kbd></td><td><kbd>F7</kbd></td></tr>
+          <tr><td>Explorer / Track FX</td><td><kbd>Ctrl+E</kbd> · <kbd>Ctrl+Shift+F</kbd></td><td><kbd>Ctrl+Alt+B</kbd> · <kbd>Ctrl+Alt+L</kbd></td><td><kbd>Alt+F8</kbd> · <kbd>Alt+F9</kbd></td></tr>
+          <tr><td>Split clip / Duplicate</td><td><kbd>Ctrl+Shift+X</kbd> · <kbd>Ctrl+D</kbd></td><td><kbd>Ctrl+E</kbd> · <kbd>Ctrl+D</kbd></td><td><kbd>Ctrl+Shift+X</kbd> · <kbd>Ctrl+B</kbd></td></tr>
+          <tr><td>Mute / Solo / Freeze</td><td><kbd>Alt+M</kbd> · <kbd>Alt+S</kbd> · <kbd>Alt+F</kbd></td><td><kbd>0</kbd> · <kbd>S</kbd> · <kbd>Alt+F</kbd></td><td><kbd>Alt+M</kbd> · <kbd>Alt+S</kbd> · <kbd>Alt+F</kbd></td></tr>
+          <tr><td>Export Audio / MIDI</td><td><kbd>Ctrl+Shift+R</kbd> · <kbd>Ctrl+Shift+E</kbd></td><td><kbd>Ctrl+Shift+R</kbd> · <kbd>Ctrl+Shift+E</kbd></td><td><kbd>Ctrl+R</kbd> · <kbd>Ctrl+Shift+M</kbd></td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <b>Quick <code>:</code> power commands:</b> <code>:sy</code> (Hay Synth) · <code>:sa</code> (Hay Sampler) · <code>:piano</code> · <code>:return</code> · <code>:freeze</code> · <code>:audio.to_midi</code> · <code>:capture</code> · <code>:lfo.add pan 1/4 0.6 sine</code> · <code>:learn.vst</code> · <code>:auto.vst</code> · <code>:kit.save</code> · <code>:kit.load</code> · <code>:export -lufs -14 -tp -1</code>
+      </div>
+    </section>
+
+    <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
+  </main>
+</div>
+
+<footer>
+  <span>Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <a href="/fr/">Landing notebook</a>
+    <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF Manual</a>
+    <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">GitHub (GPL-3.0)</a>
+  </div>
+</footer>
+
+<script>
+const L = (s) => s;
+
+/* language switcher cookie */
+document.querySelectorAll(".lang-switch a").forEach(a => a.addEventListener("click", () => {
+  document.cookie = `jap_lang=${a.hreflang}; path=/; max-age=31536000; SameSite=Lax`;
+}));
+
+/* light / dark theme shared with landing */
+const themeToggle = document.getElementById("themeToggle");
+const themeLabel = themeToggle.querySelector(".theme-label");
+const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+const THEME_KEY = "jap-landing-theme";
+
+function applyTheme(theme, persist = false) {
+  const isDark = theme === "dark";
+  document.documentElement.dataset.theme = isDark ? "dark" : "light";
+  themeToggle.setAttribute("aria-pressed", String(isDark));
+  themeToggle.setAttribute("aria-label", isDark ? L("Passer en mode clair") : L("Passer en mode sombre"));
+  themeLabel.textContent = isDark ? L("Clair") : L("Sombre");
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, isDark ? "dark" : "light"); } catch (e) {}
+  }
+}
+applyTheme(document.documentElement.dataset.theme || (themeMedia.matches ? "dark" : "light"));
+themeToggle.addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true));
+
+/* copy buttons */
+document.querySelectorAll(".copy-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const text = btn.dataset.copy;
+    if (navigator.clipboard) navigator.clipboard.writeText(text);
+    const orig = btn.textContent;
+    btn.textContent = L("✓ Copié");
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  });
+});
+
+/* live filter across documentation sections */
+const searchInput = document.getElementById("docsSearch");
+const sections = Array.from(document.querySelectorAll(".doc-section"));
+const tocLinks = Array.from(document.querySelectorAll("#tocList a"));
+const emptyState = document.getElementById("emptyState");
+
+searchInput.addEventListener("input", () => {
+  const q = searchInput.value.trim().toLowerCase();
+  let visible = 0;
+  sections.forEach(sec => {
+    const match = !q || sec.textContent.toLowerCase().includes(q);
+    sec.style.display = match ? "" : "none";
+    if (match) visible++;
+    const link = tocLinks.find(a => a.getAttribute("href") === "#" + sec.id);
+    if (link) link.parentElement.style.display = match ? "" : "none";
+  });
+  emptyState.classList.toggle("show", visible === 0);
+});
+
+/* highlight active section in TOC */
+if ("IntersectionObserver" in window) {
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      tocLinks.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + entry.target.id));
+    });
+  }, { rootMargin: "-20% 0px -65% 0px" });
+  sections.forEach(sec => observer.observe(sec));
+}
+</script>
+</body>
+</html>

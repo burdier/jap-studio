@@ -24,14 +24,17 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    const isRoot = path === "/" && (request.method === "GET" || request.method === "HEAD");
-    if (isRoot) {
+    const isGet = request.method === "GET" || request.method === "HEAD";
+    const isRoot = path === "/" && isGet;
+    const isDocsRoot = (path === "/docs" || path === "/docs/") && isGet;
+    if (isRoot || isDocsRoot) {
       const lang = preferredLang(request);
       if (lang !== "en") {
+        const suffix = isDocsRoot ? "/docs/" : "/";
         return new Response(null, {
           status: 302,
           headers: {
-            Location: `/${lang}/${url.search}`,
+            Location: `/${lang}${suffix}${url.search}`,
             Vary: "Accept-Language, Cookie",
             "Cache-Control": "private, max-age=0",
           },
@@ -46,7 +49,7 @@ export default {
       headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
     } else if (path.endsWith(".pdf")) {
       headers.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-    } else if (isRoot) {
+    } else if (isRoot || isDocsRoot) {
       headers.set("Content-Language", "en");
       headers.set("Vary", "Accept-Language, Cookie");
       headers.set("Cache-Control", "private, max-age=300");

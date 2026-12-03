@@ -40,6 +40,10 @@ SOURCE = LANDING / "index.html"
 CACHE_DIR = ROOT / "i18n" / "landing"
 SITE = "https://jap.sevenpitch.dev"
 BASE = "en"
+PAGES = [
+    ("", LANDING / "index.html"),
+    ("docs", LANDING / "docs" / "index.html"),
+]
 # code: (native name, og:locale, name for the translator)
 LANGS = {
     "en": ("English", "en_US", "English"),
@@ -60,8 +64,9 @@ META_KEYS = {"description", "og:title", "og:description", "og:image:alt",
              "twitter:title", "twitter:description", "twitter:image:alt"}
 
 
-def page_url(lang):
-    return f"{SITE}/" if lang == BASE else f"{SITE}/{lang}/"
+def page_url(lang, page=""):
+    prefix = f"{SITE}/" if lang == BASE else f"{SITE}/{lang}/"
+    return f"{prefix}{page}/" if page else prefix
 
 
 # ---------- HTML tree with source text offsets ----------
@@ -276,8 +281,10 @@ class Extractor:
                 self.body(node)
             elif node.tag == "script" and node.attrs.get("type") == "application/ld+json":
                 self.jsonld.append((node.inner_start, node.inner_end))
-            elif node.tag == "script" and "type" not in node.attrs and "COMPONENTS" in self.src[node.inner_start:node.inner_end]:
-                self.script(node.inner_start, node.inner_end)
+            elif node.tag == "script" and "type" not in node.attrs:
+                script_body = self.src[node.inner_start:node.inner_end]
+                if "COMPONENTS" in script_body or "L(" in script_body:
+                    self.script(node.inner_start, node.inner_end)
         for node in walk(self.tree.root):
             if node in self.inside_segment or self.in_region(node.start):
                 continue
@@ -336,7 +343,7 @@ def jsonld_strings(data, out, node_type=None):
     if isinstance(data, dict):
         node_type = data.get("@type", node_type)
         for key, value in data.items():
-            if isinstance(value, str) and (key in ("description", "text") or
+            if isinstance(value, str) and (key in ("description", "text", "headline") or
                                            (key == "name" and node_type in ("Question", "VideoObject"))):
                 out.append((data, key))
             elif key == "featureList" and isinstance(value, list):
@@ -426,35 +433,37 @@ def fill_missing(lang, cache):
 
 # ---------- generation ----------
 
-def head_block(lang):
-    lines = [f'<link rel="canonical" href="{page_url(lang)}">']
-    lines += [f'<link rel="alternate" hreflang="{code}" href="{page_url(code)}">' for code in LANGS]
-    lines.append(f'<link rel="alternate" hreflang="x-default" href="{page_url(BASE)}">')
-    lines.append(f'<meta property="og:url" content="{page_url(lang)}">')
+def head_block(lang, page=""):
+    url = page_url(lang, page)
+    lines = [f'<link rel="canonical" href="{url}">']
+    lines += [f'<link rel="alternate" hreflang="{code}" href="{page_url(code, page)}">' for code in LANGS]
+    lines.append(f'<link rel="alternate" hreflang="x-default" href="{page_url(BASE, page)}">')
+    lines.append(f'<meta property="og:url" content="{url}">')
     lines.append(f'<meta property="og:locale" content="{LANGS[lang][1]}">')
     lines += [f'<meta property="og:locale:alternate" content="{LANGS[c][1]}">' for c in LANGS if c != lang]
     return "\n".join(lines)
 
 
-def switch_block(lang, indent):
+def switch_block(lang, indent, page=""):
     lines = [f'<div class="lang-switch" role="group" aria-label="{SWITCH_LABEL[lang]}">']
     for code, (name, _, _) in LANGS.items():
-        href = "/" if code == BASE else f"/{code}/"
+        base_href = "/" if code == BASE else f"/{code}/"
+        href = f"{base_href}{page}/" if page else base_href
         current = ' aria-current="page"' if code == lang else ""
         lines.append(f'  <a href="{href}" hreflang="{code}" lang="{code}" title="{name}"{current}>{code.upper()}</a>')
     lines.append("</div>")
     return ("\n" + indent).join(lines)
 
 
-def fill_regions(src, lang):
+def fill_regions(src, lang, page=""):
     def repl(m):
         indent = re.search(r"[ \t]*$", src[:m.start()]).group(0)
-        body = head_block(lang) if m.group(1) == "head" else switch_block(lang, indent)
+        body = head_block(lang, page) if m.group(1) == "head" else switch_block(lang, indent, page)
         return f"<!-- i18n:{m.group(1)} -->\n{indent}{body}\n{indent}<!-- /i18n:{m.group(1)} -->"
     return re.sub(r"<!-- i18n:(\w+) -->.*?<!-- /i18n:\1 -->", repl, src, flags=re.S)
 
 
-def build_page(src, ext, lang, lookup):
+def build_page(src, ext, lang, lookup, page=""):
     attr_re = re.compile(r'(\s(?:' + "|".join(ATTRS + ("content",)) + r')=")([^"]*)(")')
 
     def translate_attrs(tag_text, meta=False):
@@ -485,7 +494,8 @@ def build_page(src, ext, lang, lookup):
                 container[key] = out
         text = json.dumps(data, ensure_ascii=False, indent=2)
         text = text.replace('"inLanguage": "en"', f'"inLanguage": "{lang}"')
-        text = text.replace(f"{SITE}/#", f"{page_url(lang)}#")
+        text = text.replace(f"{SITE}/#", f"{page_url(lang, page)}#")
+        text = text.replace(f'"{page_url(BASE, page)}"', f'"{page_url(lang, page)}"')
         edits.append((start, end, "\n" + text + "\n"))
 
     edits.sort(key=lambda e: e[0])
@@ -497,17 +507,19 @@ def build_page(src, ext, lang, lookup):
         out.append(text)
         pos = end
     out.append(src[pos:])
-    page = "".join(out)
-    page = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}"', page, count=1)
-    page = fill_regions(page, lang)
+    page_html = "".join(out)
+    page_html = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}"', page_html, count=1)
+    if lang != BASE:
+        page_html = page_html.replace('href="/docs/"', f'href="/{lang}/docs/"')
+        page_html = page_html.replace('href="/#', f'href="/{lang}/#')
+        page_html = page_html.replace('href="/"', f'href="/{lang}/"')
+    page_html = fill_regions(page_html, lang, page)
     # Pages live under /<lang>/: rewrite relative asset URLs to root-relative.
-    page = re.sub(r'(\s(?:href|src|poster)=")(?!https?:|/|#|mailto:|data:)([^"]+")', r"\1/\2", page)
-    return page
+    page_html = re.sub(r'(\s(?:href|src|poster)=")(?!https?:|/|#|mailto:|data:)([^"]+")', r"\1/\2", page_html)
+    return page_html
 
 
 def sitemap(lastmod):
-    alt = "\n".join(f'    <xhtml:link rel="alternate" hreflang="{c}" href="{page_url(c)}"/>' for c in LANGS)
-    alt += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{page_url(BASE)}"/>'
     video = """
     <video:video>
       <video:thumbnail_loc>{site}/og-image.png</video:thumbnail_loc>
@@ -518,13 +530,17 @@ def sitemap(lastmod):
       <video:family_friendly>yes</video:family_friendly>
     </video:video>""".format(site=SITE)
     urls = []
-    for code in LANGS:
-        extra = video if code == BASE else ""
-        urls.append(f"""  <url>
-    <loc>{page_url(code)}</loc>
+    for page, _ in PAGES:
+        alt = "\n".join(f'    <xhtml:link rel="alternate" hreflang="{c}" href="{page_url(c, page)}"/>' for c in LANGS)
+        alt += f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{page_url(BASE, page)}"/>'
+        for code in LANGS:
+            extra = video if (page == "" and code == BASE) else ""
+            prio = "1.0" if (page == "" and code == BASE) else ("0.9" if page == "" else "0.85")
+            urls.append(f"""  <url>
+    <loc>{page_url(code, page)}</loc>
     <lastmod>{lastmod}</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>{"1.0" if code == BASE else "0.9"}</priority>
+    <priority>{prio}</priority>
 {alt}{extra}
   </url>""")
     urls.append(f"""  <url>
@@ -554,10 +570,7 @@ def write(path, text):
     print(f"wrote {path.relative_to(ROOT)}")
 
 
-def build(args):
-    src = fill_regions(read(SOURCE), BASE)
-    write(SOURCE, src)
-    ext = Extractor(src).run()
+def extract_sources(src, ext):
     sources = [seg.masked for seg in ext.segments]
     for node in ext.attr_nodes:
         meta = node.tag == "meta" and Extractor.meta_key(node)
@@ -569,6 +582,20 @@ def build(args):
         for token, original in seg.parts.items():
             if token.startswith("<") and not token.startswith("</"):
                 sources += attr_texts_from_tag(original)
+    return sources
+
+
+def build(args):
+    parsed = []
+    sources = []
+    for page, path in PAGES:
+        if not path.exists():
+            continue
+        src = fill_regions(read(path), BASE, page)
+        write(path, src)
+        ext = Extractor(src).run()
+        parsed.append((page, src, ext))
+        sources += extract_sources(src, ext)
     sources = [s for s in dict.fromkeys(sources) if worth_translating(TOKEN_RE.sub("", s))]
 
     missing_total = 0
@@ -593,9 +620,11 @@ def build(args):
         missing_total += len(missing)
         if missing:
             print(f"[{lang}] {len(missing)} untranslated strings (published in English)", file=sys.stderr)
-        write(LANDING / lang / "index.html", build_page(src, ext, lang, table.get))
+        for page, src, ext in parsed:
+            out_path = LANDING / lang / page / "index.html" if page else LANDING / lang / "index.html"
+            write(out_path, build_page(src, ext, lang, table.get, page))
 
-    lastmod = subprocess.run(["git", "log", "-1", "--format=%cs", "--", "landing/index.html", "i18n/landing"],
+    lastmod = subprocess.run(["git", "log", "-1", "--format=%cs", "--", "landing/index.html", "landing/docs/index.html", "i18n/landing"],
                              cwd=ROOT, capture_output=True, text=True).stdout.strip()
     write(LANDING / "sitemap.xml", sitemap(lastmod or datetime.date.today().isoformat()))
     if args.strict and missing_total:

@@ -23,6 +23,10 @@
   "src": "Download",
   "t": "Descargar"
  },
+ "68a4194227be": {
+  "src": "Docs",
+  "t": null
+ },
  "ff3595e70396": {
   "src": "Manual (PDF)",
   "t": "Manual (PDF)"
@@ -86,6 +90,10 @@
  "42474c58602a": {
   "src": "↓ macOS Apple Silicon",
   "t": "↓ macOS Apple Silicon"
+ },
+ "f4555c21c9b7": {
+  "src": "📚 Feature Docs",
+  "t": null
  },
  "2d17d05be9fe": {
   "src": "📖 User manual (PDF)",
@@ -1054,5 +1062,937 @@
  "ce083b9f3f36": {
   "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
   "t": "Jap Studio incluye un servidor MCP nativo (--mcp) con 22 herramientas que permiten a Gemini CLI o Claude analizar tus samples, crear pistas, escribir MIDI o Drums, ajustar FX y exportar audio."
+ },
+ "ed1fd9046c14": {
+  "src": "Jap Studio Docs — Complete Feature Guide (v0.9.0)",
+  "t": null
+ },
+ "70f8bb9a8a53": {
+  "src": "Home",
+  "t": null
+ },
+ "bf6fa5ca9bcb": {
+  "src": "feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0",
+  "t": null
+ },
+ "a178e641bbed": {
+  "src": "Feature-by-Feature Guide",
+  "t": null
+ },
+ "3a73fb7644a8": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.9.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": null
+ },
+ "848c25ccc0ed": {
+  "src": "↓ Download v0.9.0",
+  "t": null
+ },
+ "77952f7c35f0": {
+  "src": "📖 Download PDF Manual",
+  "t": null
+ },
+ "fd4b96896869": {
+  "src": "← Back to interactive notebook",
+  "t": null
+ },
+ "7ff5a6dafd80": {
+  "src": "Sections",
+  "t": null
+ },
+ "0303f4db590e": {
+  "src": "Install &amp; Setup",
+  "t": null
+ },
+ "87e4a4e5536d": {
+  "src": "Canvas, Transport &amp; :",
+  "t": null
+ },
+ "fc08a234d507": {
+  "src": "Arrangement, Warp &amp; Freeze",
+  "t": null
+ },
+ "360357a50e05": {
+  "src": "Piano Roll, MPE &amp; Chords",
+  "t": null
+ },
+ "283a6056d883": {
+  "src": "Instruments &amp; VST3",
+  "t": null
+ },
+ "246d8cc211bb": {
+  "src": "Drums &amp; 4×4 MPC Pads",
+  "t": null
+ },
+ "79faee660185": {
+  "src": "DSP FX, Sidechain &amp; LFO",
+  "t": null
+ },
+ "ac3759bd6d95": {
+  "src": "Weave &amp; Pro Export",
+  "t": null
+ },
+ "fc6d7145592d": {
+  "src": "Explorer, P2P &amp; MCP AI",
+  "t": null
+ },
+ "e1b0d2224244": {
+  "src": "Shortcuts &amp; Commands",
+  "t": null
+ },
+ "5883ae4532a7": {
+  "src": "01 · Platforms &amp; Setup",
+  "t": null
+ },
+ "cda8d9ad164a": {
+  "src": "Installation &amp; Initial Configuration",
+  "t": null
+ },
+ "93c0f2b7388f": {
+  "src": "Linux · Windows · macOS",
+  "t": null
+ },
+ "e3de240ad4ec": {
+  "src": "<b0>Jap Studio</b0> is a native DAW built with <b1>Rust + GPUI</b1>. Its real-time audio engine avoids allocations on the audio callback and runs on PipeWire/ALSA (Linux), WASAPI (Windows), and CoreAudio (macOS Apple Silicon). Sessions save into a single CRDT project file ({{2}}).",
+  "t": null
+ },
+ "0194a29282e1": {
+  "src": "Linux · Flatpak",
+  "t": null
+ },
+ "fc6c6cb6d14c": {
+  "src": "Includes release engine, {{0}}, 23 SoundFont banks, P2P collaboration, and the MCP server. Reads native or yabridge VST3 plugins in {{1}}.",
+  "t": null
+ },
+ "af74f7c5362a": {
+  "src": "Copy",
+  "t": null
+ },
+ "61d94c34af3b": {
+  "src": "Windows x64 · Portable",
+  "t": null
+ },
+ "c63b147696a2": {
+  "src": "Extract {{0}} and launch {{1}}. Ships with WASAPI audio, EBU R128 WAV export, P2P, and local TCP MCP.",
+  "t": null
+ },
+ "9abb6d440728": {
+  "src": "macOS Apple Silicon",
+  "t": null
+ },
+ "2efb1c986bb7": {
+  "src": "Move {{0}} to {{1}} and clear Gatekeeper quarantine once (ad-hoc signed build with Metal, CoreAudio, and bundled {{2}}s):",
+  "t": null
+ },
+ "95192466b389": {
+  "src": "First Launch &amp; Workspace Preferences",
+  "t": null
+ },
+ "222344b4bde7": {
+  "src": "5 Languages",
+  "t": null
+ },
+ "078ca9728c56": {
+  "src": "Switch live without restarting in <b0>Settings</b0> (<kbd1>Ctrl+,</kbd1> / <kbd2>Cmd+,</kbd2>) or via {{3}}.",
+  "t": null
+ },
+ "7d7a8c022415": {
+  "src": "3 Shortcut Presets",
+  "t": null
+ },
+ "b53c86ba8ccd": {
+  "src": "Choose <b0>Jap Studio</b0>, <b1>Ableton Live</b1>, or <b2>FL Studio</b2> mappings anytime via {{3}}.",
+  "t": null
+ },
+ "b1fe58b4bf23": {
+  "src": "4 Themes &amp; Font Size",
+  "t": null
+ },
+ "cca632ce4bae": {
+  "src": "<b0>Notebook Light</b0>, <b1>Notebook Dark</b1>, <b2>Cyberpunk Studio</b2>, and <b3>Daylight Studio</b3> with global scaling ({{4}}).",
+  "t": null
+ },
+ "0ccb87a52ece": {
+  "src": "<b0>Platform note on macOS:</b0> Native embedded third-party <b1>VST3</b1> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b2>Hay Synth</b2>, <b3>Hay Sampler</b3>, <b4>Hay Piano</b4>, <b5>Drums/MPC</b5>), bundled SoundFonts, and all native Rust DSP effects run natively.",
+  "t": null
+ },
+ "ae16d2973690": {
+  "src": "02 · Workspace",
+  "t": null
+ },
+ "be1173a1f28d": {
+  "src": "Single Canvas, Transport &amp; Command Bar",
+  "t": null
+ },
+ "2e5d260e2ada": {
+  "src": "F1–F4 · : Command Line",
+  "t": null
+ },
+ "532d47827e7b": {
+  "src": "Instead of juggling floating windows, Jap Studio docks the timeline, editors, FX rack, and Explorer into one window. Maximize the focused panel with <kbd0>F11</kbd0> and restore with <kbd1>Esc</kbd1> or <kbd2>F11</kbd2>.",
+  "t": null
+ },
+ "ea1d3df298ca": {
+  "src": "Control",
+  "t": null
+ },
+ "d812f5fa294f": {
+  "src": "Shortcut / Command",
+  "t": null
+ },
+ "70cb647a88bd": {
+  "src": "Behavior",
+  "t": null
+ },
+ "b4f36134960e": {
+  "src": "Play / Stop",
+  "t": null
+ },
+ "3a036e314a55": {
+  "src": "<kbd0>Space</kbd0> · <kbd1>Shift+Space</kbd1>",
+  "t": null
+ },
+ "75b83da61ee0": {
+  "src": "Starts from edit cursor and stops cleanly while letting reverb/note tails ring out. <kbd0>Shift+Space</kbd0> resumes from stop position.",
+  "t": null
+ },
+ "9d3309a9ac28": {
+  "src": "Record MIDI / Audio",
+  "t": null
+ },
+ "747cf1f772a7": {
+  "src": "<kbd0>R</kbd0> · <kbd1>Alt+R</kbd1> · {{2}}",
+  "t": null
+ },
+ "f3b69b4c90cd": {
+  "src": "Records MIDI on armed tracks or live audio (toggle stereo with {{0}} and count-in with {{1}}).",
+  "t": null
+ },
+ "bd0c4e487486": {
+  "src": "Input Monitoring (Mon)",
+  "t": null
+ },
+ "a98e99a41ec3": {
+  "src": "<kbd0>Alt+I</kbd0> · {{1}}",
+  "t": null
+ },
+ "e6b4ad849bf7": {
+  "src": "Switches {{0}} through a lock-free ring buffer, displaying live monitoring latency in ms (buffer + ring + PDC).",
+  "t": null
+ },
+ "f347d97408fd": {
+  "src": "+MIDI Retrospective Capture",
+  "t": null
+ },
+ "4fd7b5b183dc": {
+  "src": "{{0}} · Right-click",
+  "t": null
+ },
+ "ff07da64bdc8": {
+  "src": "Saves notes improvised while listening without hitting Record as a new clip. Right-clicking clears the buffer.",
+  "t": null
+ },
+ "e5eda0607836": {
+  "src": "Tap Tempo &amp; BPM",
+  "t": null
+ },
+ "ea15c8dd9d25": {
+  "src": "<kbd0>Alt+T</kbd0> · {{1}} · {{2}}",
+  "t": null
+ },
+ "a2f8daabea11": {
+  "src": "Updates tempo live without stopping playback (e.g. {{0}}).",
+  "t": null
+ },
+ "5144876a1925": {
+  "src": "Loop &amp; Metronome",
+  "t": null
+ },
+ "cde7784ca7de": {
+  "src": "<kbd0>Ctrl+L</kbd0> · <kbd1>Ctrl+K</kbd1>",
+  "t": null
+ },
+ "c2d21895359c": {
+  "src": "Toggles loop range ({{0}}) and metronome ({{1}}).",
+  "t": null
+ },
+ "35bce5667e4a": {
+  "src": "{{0}} Device Browser",
+  "t": null
+ },
+ "4c635d2e7b6b": {
+  "src": "<kbd0>Ctrl+Shift+P</kbd0> · <kbd1>Insert</kbd1>",
+  "t": null
+ },
+ "3e92781edc5b": {
+  "src": "Searches instruments (<b0>Hey</b0> category), native FX, VST3 plugins, and Lua tools.",
+  "t": null
+ },
+ "592fee0db40b": {
+  "src": "{{0}} Command Palette",
+  "t": null
+ },
+ "3c53ae420b13": {
+  "src": "<kbd0>Ctrl+P</kbd0> · <kbd1>:</kbd1>",
+  "t": null
+ },
+ "dc18e79b1876": {
+  "src": "Executes actions with instant autocomplete ({{0}}, {{1}}, {{2}}, {{3}}, {{4}}).",
+  "t": null
+ },
+ "11cde927db73": {
+  "src": "QWERTY MIDI Keyboard",
+  "t": null
+ },
+ "7a5b289a0808": {
+  "src": "<kbd0>M</kbd0> · {{1}}",
+  "t": null
+ },
+ "a9b38c686b44": {
+  "src": "Plays chromatic notes directly from your computer keyboard when no hardware MIDI controller is attached.",
+  "t": null
+ },
+ "86912a6d9631": {
+  "src": "03 · Timeline",
+  "t": null
+ },
+ "4a3c5d4330c7": {
+  "src": "Arrangement, Per-Clip Warp, Freeze &amp; Buses",
+  "t": null
+ },
+ "378788e0b1cf": {
+  "src": "F1 · Multitrack Mix",
+  "t": null
+ },
+ "4cb9a5488277": {
+  "src": "Multitrack Arrangement, FX chain, and Spectrum analyzer running on a single canvas.",
+  "t": null
+ },
+ "70463f3021f6": {
+  "src": "Tracks, Clips &amp; Z-Rows",
+  "t": null
+ },
+ "0465ff5c4ba5": {
+  "src": "<b0>New track:</b0> <kbd1>Ctrl+T</kbd1> (Audio), <kbd2>Ctrl+Shift+T</kbd2> (MIDI), <kbd3>Ctrl+Alt+T</kbd3> (Return bus).",
+  "t": null
+ },
+ "4777ac390e37": {
+  "src": "<b0>Clip gestures:</b0> double-click empty track space for a 4-bar MIDI clip; <kbd1>Alt+drag</kbd1> clones in place; double-click track header empty area to open its instrument.",
+  "t": null
+ },
+ "4ccede3b9344": {
+  "src": "<b0>Split / Duplicate / Consolidate:</b0> <kbd1>Ctrl+Shift+X</kbd1>, <kbd2>Ctrl+D</kbd2>, <kbd3>Ctrl+J</kbd3>, and MIDI bounce to WAV via <kbd4>Ctrl+B</kbd4>.",
+  "t": null
+ },
+ "ba93f312c374": {
+  "src": "<b0>Live waveform gain &amp; pitch:</b0> hold <kbd1>Ctrl+Shift+drag</kbd1> vertically to scale clip gain live; hover any waveform to inspect its estimated fundamental note (Hz + cents).",
+  "t": null
+ },
+ "f2dc3faea08e": {
+  "src": "<b0>Overlaps &amp; Crossfades:</b0> overlapping clips expand into collapsible <b1>Z</b1> rows; select two overlapping clips (<kbd2>Ctrl+click</kbd2> / <kbd3>Cmd+click</kbd3>) to create an X-curve crossfade with an adjustable center slider.",
+  "t": null
+ },
+ "d1392abf8b58": {
+  "src": "Per-Clip Warp &amp; Audio → MIDI",
+  "t": null
+ },
+ "f48539b2119b": {
+  "src": "<b0>Warp modes (non-destructive):</b0> {{1}}, {{2}} (vinyl-style linked pitch/speed), {{3}} (transient-preserving), and {{4}} (polyphonic for vocals, chords, and mixes).",
+  "t": null
+ },
+ "6442d258f78f": {
+  "src": "<b0>Auto BPM sync:</b0> click <b1>Auto</b1> to detect original loop BPM and switch ratios with {{2}}, {{3}}, {{4}}, and {{5}}. Warped clips follow project BPM changes live.",
+  "t": null
+ },
+ "cdcaa5f56f8a": {
+  "src": "<b0>Polyphonic Audio → MIDI:</b0> run {{1}} (or clip menu) to transcribe audio into an editable MIDI clip offline via Basic Pitch.",
+  "t": null
+ },
+ "6c124ec5938c": {
+  "src": "<b0>Track Freeze (<kbd1>Alt+F</kbd1> / {{2}}):</b0> pre-fader/post-FX 32-bit float render freeing synth/VST3 CPU while keeping volume, pan, mute, solo, automation, and sends active.",
+  "t": null
+ },
+ "dbbe4c40f85f": {
+  "src": "<b0>Send / Return buses:</b0> post-fader sends ({{1}}) with automatic <b2>Solo Safe</b2> and 3-stage deterministic mixing (leaves → groups → returns).",
+  "t": null
+ },
+ "a7c67807d144": {
+  "src": "04 · MIDI &amp; Expression",
+  "t": null
+ },
+ "7e3b767effcb": {
+  "src": "Piano Roll, Polyphonic MPE &amp; Hay Chord",
+  "t": null
+ },
+ "6b9a90b55bd0": {
+  "src": "F4 · ±48 st Per-Note Curves",
+  "t": null
+ },
+ "22e5a644fc4d": {
+  "src": "Clicking any MIDI clip (or pressing <kbd0>F4</kbd0>) opens the bottom-docked <b1>Piano Roll</b1> with auto-framing, scale highlighting, per-clip tuning ({{2}}, {{3}}), multi-note simultaneous resize, <kbd4>↑/↓</kbd4> transpose (<kbd5>Shift</kbd5> = octave), <kbd6>Alt+←/→</kbd6> nudge, and right-click note deletion.",
+  "t": null
+ },
+ "63ff6b0516fd": {
+  "src": "Polyphonic MPE (Pitch X, Slide Y, Pressure Z)",
+  "t": null
+ },
+ "d09b92ae53f9": {
+  "src": "Toggle <b0>{{1}}</b0> in the Piano Roll toolbar to shape independent curves per individual note inside a chord.",
+  "t": null
+ },
+ "af855638807f": {
+  "src": "<b0>Pitch X ({{1}}):</b0> sample-accurate per-note pitch ramps in <b2>Hay Synth</b2> and per-channel forwarding to MPE-capable VST3 plugins.",
+  "t": null
+ },
+ "0b07158e9452": {
+  "src": "<b0>Slide Y (CC74) &amp; Pressure Z (Aftertouch):</b0> bottom modulation lanes alongside Velocity, Release Velocity, Probability, and Note Pan.",
+  "t": null
+ },
+ "ccf7c5c9852a": {
+  "src": "<b0>1-click MPE curves:</b0> {{1}}, {{2}}, {{3}}, {{4}}, {{5}}, {{6}}, {{7}}, and {{8}}.",
+  "t": null
+ },
+ "e303e3042e1a": {
+  "src": "Hay Chord, Hay Arp &amp; Lua MIDI Tools",
+  "t": null
+ },
+ "6fd2d3eb9c1a": {
+  "src": "<b0>Hay Chord:</b0> 4 side-by-side interactive progression pads with root, chord quality/color, voicing, bass note, and inversions (▲/▼). Hold to audition live, then click <b1>Insert</b1>.",
+  "t": null
+ },
+ "e7c6f830a566": {
+  "src": "<b0>Hay Arp:</b0> visual bar-draggable arpeggiator inside the Piano Roll that backs up original chords non-destructively.",
+  "t": null
+ },
+ "92589ec77778": {
+  "src": "<b0>Hot-reloadable Lua tools:</b0> run <i1>Subdivide</i1>, <i2>Accent (Hay Acent)</i2>, <i3>Roots to Chords</i3>, {{4}}, {{5}}, and {{6}} directly on selected clips.",
+  "t": null
+ },
+ "5845c5c0baa1": {
+  "src": "05 · Sound Sources",
+  "t": null
+ },
+ "32cfc97acd17": {
+  "src": "Native Instruments &amp; VST3 Hosting",
+  "t": null
+ },
+ "c3c762fa410e": {
+  "src": "Hey Category · :sy :sa :piano",
+  "t": null
+ },
+ "c486512c464f": {
+  "src": "Hay Synth (Voice Lab) · {{0}}",
+  "t": null
+ },
+ "4937cff15a8f": {
+  "src": "Hi-Fi band-limited wavetable synthesizer (0 aliasing in real time) with true legato, anti-click micro-fades, oscilloscope, and transient/ADSR view.",
+  "t": null
+ },
+ "3bc6486bb7c9": {
+  "src": "<b0>Macros &amp; Matrix:</b0> <b1>Space</b1>, <b2>Body</b2>, and <b3>Intent</b3> knobs plus a <b4>12-slot Mod Matrix</b4> and full polyphonic MPE response.",
+  "t": null
+ },
+ "99a95cabefff": {
+  "src": "<b0>Real Preset Import:</b0> loads {{1}}, {{2}}, and Serum {{3}} presets preserving their actual wavetables inside {{4}} and P2P sessions.",
+  "t": null
+ },
+ "e3e7d024ede2": {
+  "src": "Hay Sampler ({{0}}) · {{1}}",
+  "t": null
+ },
+ "b3d7abe11497": {
+  "src": "Drag any WAV onto a track or open <b0>Hay Sampler</b0> for chromatic/percussive playback with automatic root-note detection.",
+  "t": null
+ },
+ "49f1e31fa3eb": {
+  "src": "<b0>Modes:</b0> {{1}} (gated), {{2}} (draggable markers), and {{3}}, paired with an interactive LP/HP/BP filter and AHD/ADSR envelopes.",
+  "t": null
+ },
+ "fa64ca3f3b33": {
+  "src": "<b0>✂ MPC Chop tab:</b0> auto-detects transients or slices evenly into {{1}} chops straight onto MPC pads with Choke groups.",
+  "t": null
+ },
+ "87d3878c0c88": {
+  "src": "Hay Piano (SF2 / SFZ) · {{0}}",
+  "t": null
+ },
+ "b1ebc6da8719": {
+  "src": "Powered by FluidSynth / {{0}} with RustySynth fallback, stereo filter + RealFFT spectrum, and bundled CC0 SoundFont banks (including <i1>Upright Piano KW</i1>). Configure custom {{2}} directories in <b3>Settings → Paths</b3>.",
+  "t": null
+ },
+ "53e627f3de83": {
+  "src": "VST3 Instruments &amp; Effects",
+  "t": null
+ },
+ "7e8b51a2ede5": {
+  "src": "Automatic Plugin Delay Compensation (<b0>PDC</b0>) across parallel chains and groups, last-touched parameter discovery ({{1}}, {{2}}), auxiliary sidechain bus routing, and state persistence inside {{3}}.",
+  "t": null
+ },
+ "79f16e33dd7d": {
+  "src": "06 · Rhythm",
+  "t": null
+ },
+ "ea6206996b3b": {
+  "src": "PCM Drums &amp; 4×4 MPC Pads",
+  "t": null
+ },
+ "74d19374c38a": {
+  "src": "F2 · Step Sequencer + Pads",
+  "t": null
+ },
+ "f7349ad72c85": {
+  "src": "Drums view combining 4×4 MPC Pads (Banks A–D) and step sequencer with visual timing offset shading.",
+  "t": null
+ },
+ "73c75bfdc2e1": {
+  "src": "4×4 MPC Pads",
+  "t": null
+ },
+ "e5e0f8c21a19": {
+  "src": "<b0>4 banks (A–D, 64 pads):</b0> drop WAVs from Explorer or receive chopped loops from <b1>Hay Sampler → MPC Chop</b1>.",
+  "t": null
+ },
+ "04c3b42d9070": {
+  "src": "<b0>QWERTY &amp; Hardware MIDI:</b0> triggers via rows {{1}} / {{2}} / {{3}} / {{4}} or MIDI notes 36–51.",
+  "t": null
+ },
+ "53b49d22b388": {
+  "src": "<b0>Performance tools:</b0> <b1>Full Level</b1> (velocity 127), <b2>16 Levels</b2> (spread across velocity or chromatic pitch), frame-accurate <b3>RT Note Repeat</b3> ({{4}}, {{5}}, {{6}}, {{7}}), and <b8>Overdub</b8> recording.",
+  "t": null
+ },
+ "0e5718131bfb": {
+  "src": "Click-Free Step Sequencer &amp; Kits",
+  "t": null
+ },
+ "4fea620896ae": {
+  "src": "<b0>Bit-exact PCM engine</b0> with anti-click Choke micro-fades and per-pad TPT SVF filtering.",
+  "t": null
+ },
+ "226dde6eb894": {
+  "src": "<b0>Direct step gestures:</b0> Scroll wheel = <i1>Velocity</i1>; <kbd2>Shift+Scroll</kbd2> = <i3>Probability</i3> ({{4}} evaluated per pass); <kbd5>Alt+Scroll</kbd5> = <i6>Pitch</i6> ({{7}}).",
+  "t": null
+ },
+ "712c79d948ac": {
+  "src": "<b0>Groove &amp; Song Matrix:</b0> per-pattern Swing ({{1}} or {{2}}) with visual micro-timing edge shading, Hydrogen-style Song grid, and {{3}} / {{4}} import ({{5}}, {{6}}, {{7}}).",
+  "t": null
+ },
+ "c0c3bb88ab43": {
+  "src": "07 · Mixing &amp; DSP",
+  "t": null
+ },
+ "ac6f39a68dc6": {
+  "src": "Native Rust FX Suite, Sidechain, LFO &amp; Automation",
+  "t": null
+ },
+ "dc5263abf4c7": {
+  "src": "Ctrl+Shift+F · 0 RT Allocations",
+  "t": null
+ },
+ "9a6f29590d6b": {
+  "src": "Open any track or bus FX chain with <kbd0>Ctrl+Shift+F</kbd0> (or {{1}} for Master Bus). All native primitives run allocation-free across {{2}} and match identically between real-time playback and offline export.",
+  "t": null
+ },
+ "720b5dbc5319": {
+  "src": "Effect",
+  "t": null
+ },
+ "a776bace4e17": {
+  "src": "Core Parameters &amp; Highlights",
+  "t": null
+ },
+ "a60b06c41b92": {
+  "src": "{{0}} detection, Soft Knee, interactive transfer curve, GR meter, and real lock-free <b1>Sidechain</b1> ({{2}}) with high-pass filter.",
+  "t": null
+ },
+ "dc3c865a272d": {
+  "src": "Hay Limiter",
+  "t": null
+ },
+ "c20f3237e885": {
+  "src": "Input Gain, Ceiling, Release, selectable lookahead ({{0}}), and live gain-reduction metering.",
+  "t": null
+ },
+ "4b096adf74e0": {
+  "src": "Hay Echo",
+  "t": null
+ },
+ "e99d78879a1a": {
+  "src": "{{0}} delay, free ms or BPM-synced L/R subdivisions (dotted/triplet), feedback HP/LP filters, tape <b1>Drive</b1>, and <b2>Wobble</b2>.",
+  "t": null
+ },
+ "aa7bbbca3d62": {
+  "src": "Hay Reverb",
+  "t": null
+ },
+ "317b5308253b": {
+  "src": "8-channel Hadamard FDN stereo reverb with BPM-synced or free Pre-Delay/Decay, Size, Diffusion, damping, and infinite <b0>Freeze</b0>.",
+  "t": null
+ },
+ "13d541a923d5": {
+  "src": "Hay Transient &amp; OTT",
+  "t": null
+ },
+ "c4dd7dadc478": {
+  "src": "Differential Attack/Sustain shaper with soft clip + phase-aligned 3-band LR4 multiband upward/downward OTT compressor.",
+  "t": null
+ },
+ "7e580f5a257a": {
+  "src": "Hay Saturator &amp; Erosion",
+  "t": null
+ },
+ "244277c0e6b8": {
+  "src": "2× oversampled saturation ({{0}}, {{1}}, {{2}}, {{3}}, {{4}}) plus Sine FM / Noise Erosion.",
+  "t": null
+ },
+ "72ac1fda23b1": {
+  "src": "Hay Mod, Disperser &amp; Utility Pro",
+  "t": null
+ },
+ "ba91c70ad64e": {
+  "src": "Tempo-synced Chorus/Flanger/Phaser, all-pass phase disperser, and Mid/Side Width ({{0}}) + LR4 Bass Mono utility.",
+  "t": null
+ },
+ "615b75315908": {
+  "src": "Hay Shaper &amp; Multiband Filter",
+  "t": null
+ },
+ "219bd82233d3": {
+  "src": "Beat-synced volume ducker with 5 curves + 3-band Cytomic ZDF SVF filter with per-band Solo.",
+  "t": null
+ },
+ "7212edf9f707": {
+  "src": "Weave EQ &amp; Spectrum",
+  "t": null
+ },
+ "655e313026d0": {
+  "src": "Multiband bus crossover splitting (each band gets its own Z row FX chain) and inline Spectrum/waveform/spectrogram analyzer.",
+  "t": null
+ },
+ "051a1931a1b3": {
+  "src": "Lock-Free Real-Time LFO",
+  "t": null
+ },
+ "8c3f2e907021": {
+  "src": "Target Volume, Pan, Return sends, native FX, or VST3 parameters using 6 waveforms ({{0}}, {{1}}, {{2}}, {{3}}, {{4}}, deterministic {{5}}) in Hz or BPM-synced divisions ({{6}}):",
+  "t": null
+ },
+ "d621950fa44f": {
+  "src": "Curved Automation &amp; MIDI Learn",
+  "t": null
+ },
+ "ec6e9cab093b": {
+  "src": "<b0>Curved Automation (<kbd1>Ctrl+Shift+A</kbd1>):</b0> adjust curve tension with <kbd2>Alt+drag</kbd2> or drag the midpoint handle; click {{3}} to automate the last-touched VST3 knob.",
+  "t": null
+ },
+ "6393cd60cff8": {
+  "src": "<b0>MIDI Learn ({{1}} / {{2}}):</b0> move a physical knob to bind any parameter, then tune {{3}} ranges or invert polarity in <b4>Settings → MIDI Learn</b4> ({{5}}).",
+  "t": null
+ },
+ "b49e00d026f7": {
+  "src": "08 · Routing &amp; Mastering",
+  "t": null
+ },
+ "5ed18f7a84a7": {
+  "src": "Weave (Threads) &amp; Pro EBU R128 Export",
+  "t": null
+ },
+ "3132324e8179": {
+  "src": "Ctrl+G · Ctrl+Shift+R",
+  "t": null
+ },
+ "868f100fa2f5": {
+  "src": "Weave / Threads (2–16 Branches)",
+  "t": null
+ },
+ "b659501599a6": {
+  "src": "Select multiple instrument tracks and press <kbd0>Ctrl+G</kbd0> (or run {{1}}) to group them into a <b2>Thread</b2>:",
+  "t": null
+ },
+ "cce9280613d6": {
+  "src": "Distribute live and timeline MIDI across branches with <b0>Layers</b0> ({{1}}) or <b2>Round Robin</b2> ({{3}}).",
+  "t": null
+ },
+ "18d7d9648d89": {
+  "src": "Edit custom step sequences or attach optional bounded <b0>Lua</b0> selection rules while guaranteeing every <i1>NoteOff</i1> returns to its originating branch.",
+  "t": null
+ },
+ "8b4e5738458d": {
+  "src": "Pro Audio &amp; Stem Export",
+  "t": null
+ },
+ "1c4c006e807c": {
+  "src": "Press <kbd0>Ctrl+Shift+R</kbd0> (or run {{1}}) to render Master or PDC-aligned individual stems:",
+  "t": null
+ },
+ "8093986bf8ff": {
+  "src": "<b0>EBU R128 loudness report:</b0> displays integrated loudness ({{1}}), True Peak ({{2}}), and Loudness Range ({{3}}).",
+  "t": null
+ },
+ "fd1acd64aa63": {
+  "src": "<b0>2-pass normalization &amp; True Peak limiter:</b0> e.g. {{1}} applies bounded-RAM loudness targeting and 4× oversampled True Peak limiting. Export MIDI clips with <kbd2>Ctrl+Shift+E</kbd2>.",
+  "t": null
+ },
+ "7940e04eb3dd": {
+  "src": "09 · Discovery, Collab &amp; AI",
+  "t": null
+ },
+ "d1ca5aca79af": {
+  "src": "Acoustic Explorer, Live P2P &amp; Native MCP Server",
+  "t": null
+ },
+ "61691039a386": {
+  "src": "Loro + Iroh · 22 MCP Tools",
+  "t": null
+ },
+ "7e75aba73353": {
+  "src": "Acoustic Explorer (<kbd0>Ctrl+E</kbd0>)",
+  "t": null
+ },
+ "acaabaebfb82": {
+  "src": "Runs an offline cached DSP analyzer over your sample folders (0 RT overhead): classifies transient punchiness (attack/decay ms), renders 4 energy bands (<b0>Sub</b0>, <b1>Low</b1>, <b2>Mid</b2>, <b3>High</b3>), and estimates fundamental musical pitch (e.g. {{4}}).",
+  "t": null
+ },
+ "1a1b8c4a78dc": {
+  "src": "Live P2P (No Servers/Accounts)",
+  "t": null
+ },
+ "db3853df8d8d": {
+  "src": "Powered by <b0>Loro CRDT + Iroh QUIC</b0>. Click <b1>File → Share session</b1> to copy a {{2}} token; collaborators paste it in <b3>File → Join session</b3>. Tracks, MIDI, MPE, WAV assets, and custom wavetables sync live.",
+  "t": null
+ },
+ "e21fbbdb77f6": {
+  "src": "Native MCP AI Bridge ({{0}})",
+  "t": null
+ },
+ "60eed50c8152": {
+  "src": "Exposes <b0>22 live tools</b0> over local Unix socket / TCP so agents like Claude or Gemini CLI can inspect projects, analyze samples, compose MIDI/drums, load kits, and tweak FX.",
+  "t": null
+ },
+ "cf8aa53e8058": {
+  "src": "Tool Group",
+  "t": null
+ },
+ "5df51fd73def": {
+  "src": "Available MCP Tools",
+  "t": null
+ },
+ "49c2fbcec595": {
+  "src": "Project &amp; Library",
+  "t": null
+ },
+ "6e46be3d8d44": {
+  "src": "Tracks, Mix &amp; FX",
+  "t": null
+ },
+ "3d97a4cb7594": {
+  "src": "MIDI &amp; Drums",
+  "t": null
+ },
+ "282543280ecc": {
+  "src": "Sampler, Audio &amp; Control",
+  "t": null
+ },
+ "a9a9fa9c5018": {
+  "src": "10 · Cheat Sheet",
+  "t": null
+ },
+ "a0b0ec85b18d": {
+  "src": "Shortcuts &amp; Essential {{0}} Commands",
+  "t": null
+ },
+ "409079038a31": {
+  "src": "Jap · Ableton · FL Presets",
+  "t": null
+ },
+ "95fb466e41a2": {
+  "src": "Switch shortcut profiles anytime in <b0>Settings → Shortcuts</b0> or with {{1}}. On macOS, <kbd2>Cmd</kbd2> works alongside <kbd3>Ctrl</kbd3> across core copy/paste, save, search, zoom, and multi-select actions. Press <kbd4>?</kbd4> or <kbd5>Ctrl+/</kbd5> in the DAW for the in-app overlay.",
+  "t": null
+ },
+ "97c89a4d6630": {
+  "src": "Action",
+  "t": null
+ },
+ "9abb7dd9adb1": {
+  "src": "Ableton Live",
+  "t": null
+ },
+ "3e592955c592": {
+  "src": "FL Studio",
+  "t": null
+ },
+ "c0c0879bbee4": {
+  "src": "Command palette {{0}}",
+  "t": null
+ },
+ "2f48ade6545a": {
+  "src": "<kbd0>Ctrl+P</kbd0> / <kbd1>:</kbd1>",
+  "t": null
+ },
+ "ab8fb2aab3ce": {
+  "src": "Device browser {{0}}",
+  "t": null
+ },
+ "5b5d4b182582": {
+  "src": "<kbd0>Ctrl+Shift+P</kbd0> / <kbd1>Ins</kbd1>",
+  "t": null
+ },
+ "7498bcf9c87b": {
+  "src": "<kbd0>Ctrl+F</kbd0> / <kbd1>Ins</kbd1>",
+  "t": null
+ },
+ "cdcae0174806": {
+  "src": "<kbd0>F8</kbd0> / <kbd1>Ins</kbd1>",
+  "t": null
+ },
+ "e97dc35918c6": {
+  "src": "Arrangement / Drums / Mixer",
+  "t": null
+ },
+ "5a4c241e531d": {
+  "src": "<kbd0>F1</kbd0> · <kbd1>F2</kbd1> · <kbd2>F3</kbd2>",
+  "t": null
+ },
+ "09f233bf31dd": {
+  "src": "<kbd0>Tab</kbd0>/<kbd1>F1</kbd1> · <kbd2>F2</kbd2> · <kbd3>F3</kbd3>",
+  "t": null
+ },
+ "d4f93c43814b": {
+  "src": "<kbd0>F5</kbd0> · <kbd1>F6</kbd1> · <kbd2>F9</kbd2>",
+  "t": null
+ },
+ "7eb66fa12703": {
+  "src": "Piano Roll",
+  "t": null
+ },
+ "c5667cc40fa6": {
+  "src": "<kbd0>F4</kbd0> / <kbd1>Ctrl+Shift+M</kbd1>",
+  "t": null
+ },
+ "9cde3774f899": {
+  "src": "<kbd0>Shift+Tab</kbd0> / <kbd1>F4</kbd1>",
+  "t": null
+ },
+ "77e2baee10ae": {
+  "src": "Explorer / Track FX",
+  "t": null
+ },
+ "b400860a605a": {
+  "src": "<kbd0>Ctrl+E</kbd0> · <kbd1>Ctrl+Shift+F</kbd1>",
+  "t": null
+ },
+ "3f3a4ae4716d": {
+  "src": "<kbd0>Ctrl+Alt+B</kbd0> · <kbd1>Ctrl+Alt+L</kbd1>",
+  "t": null
+ },
+ "0d1692c9e776": {
+  "src": "<kbd0>Alt+F8</kbd0> · <kbd1>Alt+F9</kbd1>",
+  "t": null
+ },
+ "bad3bb96b0c9": {
+  "src": "Split clip / Duplicate",
+  "t": null
+ },
+ "5c17098c496e": {
+  "src": "<kbd0>Ctrl+Shift+X</kbd0> · <kbd1>Ctrl+D</kbd1>",
+  "t": null
+ },
+ "f6e7bd2678ff": {
+  "src": "<kbd0>Ctrl+E</kbd0> · <kbd1>Ctrl+D</kbd1>",
+  "t": null
+ },
+ "43a314b3b98a": {
+  "src": "<kbd0>Ctrl+Shift+X</kbd0> · <kbd1>Ctrl+B</kbd1>",
+  "t": null
+ },
+ "fccc7b957d2f": {
+  "src": "Mute / Solo / Freeze",
+  "t": null
+ },
+ "d38286fd09d6": {
+  "src": "<kbd0>Alt+M</kbd0> · <kbd1>Alt+S</kbd1> · <kbd2>Alt+F</kbd2>",
+  "t": null
+ },
+ "29ed5a2f7bdc": {
+  "src": "<kbd0>0</kbd0> · <kbd1>S</kbd1> · <kbd2>Alt+F</kbd2>",
+  "t": null
+ },
+ "78fb36ab01ef": {
+  "src": "Export Audio / MIDI",
+  "t": null
+ },
+ "a592758c3090": {
+  "src": "<kbd0>Ctrl+Shift+R</kbd0> · <kbd1>Ctrl+Shift+E</kbd1>",
+  "t": null
+ },
+ "3763244344d7": {
+  "src": "<kbd0>Ctrl+R</kbd0> · <kbd1>Ctrl+Shift+M</kbd1>",
+  "t": null
+ },
+ "30c9f547741e": {
+  "src": "<b0>Quick {{1}} power commands:</b0> {{2}} (Hay Synth) · {{3}} (Hay Sampler) · {{4}} · {{5}} · {{6}} · {{7}} · {{8}} · {{9}} · {{10}} · {{11}} · {{12}} · {{13}} · {{14}}",
+  "t": null
+ },
+ "8bd94dffa111": {
+  "src": "No documentation sections match your filter. Clear the search box to see everything.",
+  "t": null
+ },
+ "048d53567db1": {
+  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+  "t": null
+ },
+ "28a06c8edc64": {
+  "src": "Landing notebook",
+  "t": null
+ },
+ "0e8a84534239": {
+  "src": "PDF Manual",
+  "t": null
+ },
+ "e4f99485954d": {
+  "src": "GitHub (GPL-3.0)",
+  "t": null
+ },
+ "410c337f1aeb": {
+  "src": "Complete feature documentation for Jap Studio v0.9.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
+  "t": null
+ },
+ "2feaa5bab857": {
+  "src": "Everything inside Jap Studio v0.9.0: platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
+  "t": null
+ },
+ "48cc7a57b192": {
+  "src": "Jap Studio v0.9.0 feature documentation notebook",
+  "t": null
+ },
+ "1223e99bb42b": {
+  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
+  "t": null
+ },
+ "a30e55b1868e": {
+  "src": "Jap Studio v0.9.0 documentation",
+  "t": null
+ },
+ "05ee4a2fbc8b": {
+  "src": "Documentation sections",
+  "t": null
+ },
+ "39baf88e4796": {
+  "src": "Filter features or :commands…",
+  "t": null
+ },
+ "09d46025d914": {
+  "src": "Filter features",
+  "t": null
+ },
+ "7a86e7f4339b": {
+  "src": "Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer",
+  "t": null
+ },
+ "354a9fc2a0d0": {
+  "src": "Jap Studio 4x4 MPC Pads and PCM Drum step sequencer",
+  "t": null
+ },
+ "371f4ae5921f": {
+  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
+  "t": null
  }
 }
