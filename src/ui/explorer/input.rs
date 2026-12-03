@@ -40,7 +40,7 @@ impl Explorer {
             .unwrap_or(&event.keystroke.key);
         let modifiers = event.keystroke.modifiers;
         let unmodified = !modifiers.control && !modifiers.alt && !modifiers.platform;
-        if modifiers.control && !modifiers.alt && !modifiers.platform && event.keystroke.key == "f"
+        if (modifiers.control || modifiers.platform) && !modifiers.alt && event.keystroke.key == "f"
         {
             self.focus_search(window, cx);
             cx.stop_propagation();

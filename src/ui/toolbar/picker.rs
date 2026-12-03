@@ -88,7 +88,7 @@ impl DawApp {
             .unwrap_or(&event.keystroke.key);
         let modifiers = &event.keystroke.modifiers;
         if self.toolbar_icons.editing_custom_command {
-            if modifiers.control && key.eq_ignore_ascii_case("v") {
+            if (modifiers.control || modifiers.platform) && key.eq_ignore_ascii_case("v") {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     self.toolbar_icons
                         .edit_custom_command(&text.replace(['\n', '\r'], " "));

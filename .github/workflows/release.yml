@@ -260,6 +260,10 @@ jobs:
             "  <string>${{ needs.meta.outputs.version }}</string>" \
             '  <key>LSMinimumSystemVersion</key>' \
             '  <string>12.0</string>' \
+            '  <key>LSApplicationCategoryType</key>' \
+            '  <string>public.app-category.music</string>' \
+            '  <key>NSMicrophoneUsageDescription</key>' \
+            '  <string>Jap Studio uses audio input to record instruments and vocals.</string>' \
             '  <key>NSHighResolutionCapable</key>' \
             '  <true/>' \
             '</dict>' \

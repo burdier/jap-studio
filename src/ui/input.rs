@@ -137,7 +137,9 @@ impl DawApp {
             return;
         }
         if self.palette.is_open() {
-            let text = !event.keystroke.modifiers.control && !event.keystroke.modifiers.alt;
+            let text = !event.keystroke.modifiers.control
+                && !event.keystroke.modifiers.alt
+                && !event.keystroke.modifiers.platform;
             self.handle_palette_key(key, text, window, cx);
             return;
         }
@@ -158,7 +160,9 @@ impl DawApp {
         }
         if self.command_open {
             // GPUI does not emit KeyDown per pasted character: read the clipboard explicitly.
-            if event.keystroke.modifiers.control && key.eq_ignore_ascii_case("v") {
+            if (event.keystroke.modifiers.control || event.keystroke.modifiers.platform)
+                && key.eq_ignore_ascii_case("v")
+            {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     self.command_buffer
                         .push_str(&text.replace(['\n', '\r'], " "));
