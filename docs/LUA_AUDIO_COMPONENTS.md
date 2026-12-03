@@ -4,7 +4,7 @@ Status: **implemented in PR-03**. This document defines the first verifiable cap
 of PR-03: describing a stereo effect in Lua using the `Volume` primitive, inserting it
 on a track, and controlling two stages with a single macro. The bundled example lives at
 `assets/scripts/components/audio/double_volume.lua`.
-See [PR plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-03--crear-un-componente-audible-desde-lua).
+See [PR plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-03--create-an-audible-component-from-lua).
 
 ## Boundaries
 

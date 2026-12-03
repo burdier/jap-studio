@@ -3,7 +3,7 @@
 Status: **implemented in PR-02**. `track.script` executes a Lua file;
 `track.template.two` and `track.template.hilo` execute bundled templates. They commit the
 batch through the same headless executor.
-See [Plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-02--automatizar-pistas-desde-lua).
+See [Plan](PLAN_LUA_MULTITRACK_HILOS.md#pr-02--automate-tracks-from-lua).
 
 ## Usage
 

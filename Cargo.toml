@@ -55,8 +55,8 @@ cpal = { version = "0.18.2", optional = true, features = ["pipewire"] }
 [profile.windows-cross]
 inherits = "release"
 opt-level = 3
-# Embebe y compila shaders HLSL desde memoria vía D3DCompile (patches/gpui-pre-windows)
-# sin requerir fxc.exe ni rutas absolutas del host Linux.
+# Embeds and compiles HLSL shaders from memory via D3DCompile (patches/gpui-pre-windows)
+# without requiring fxc.exe or absolute Linux host paths.
 debug-assertions = true
 strip = "symbols"
 

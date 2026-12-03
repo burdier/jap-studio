@@ -4,7 +4,7 @@
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://jap.sevenpitch.dev/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
@@ -24,7 +24,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/es/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
@@ -36,7 +36,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/pt/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
@@ -48,7 +48,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/fr/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
@@ -60,7 +60,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/ja/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/"/>
@@ -72,7 +72,7 @@
   </url>
   <url>
     <loc>https://jap.sevenpitch.dev/manual-jap-studio.pdf</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-03</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>

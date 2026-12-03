@@ -235,12 +235,12 @@ selection sequence per NoteOn during playback.
   retain their source. Shared sandbox and MIDI validation; concurrent clip
   changes, locking, or dragging discard the result. Accent and Subdivide are
   shipped as packages; earlier aliases remain available before the
-  first successful reload. No dependencies added. [Usage](LUA.md#herramientas-registradas).
+  first successful reload. No dependencies added. [Usage](LUA.md#registered-tools).
 
 - **MIDI roots to chords**: Lua package that adds diatonic thirds and fifths
   to selected root notes according to the active Piano Roll scale. Preserves instrument,
   expression, start, and duration; the host validates notes and assigns their IDs. Requires
-  `:midi.tools.reload` and an explicit selection. [Usage](LUA.md#herramientas-registradas).
+  `:midi.tools.reload` and an explicit selection. [Usage](LUA.md#registered-tools).
 
 - **Hay Acent**: Lua presets Pulse, Alternating, Crescendo, and 4/4 Click, runnable
   on the MIDI clip via `midi.script`/Lua… without recompiling. Click transforms four

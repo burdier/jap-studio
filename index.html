@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Jap Studio · Roadmap de Drums Latex y motor</title>
+    <title>Jap Studio · Drums Latex and Engine Roadmap</title>
     <style>
       :root {
         color-scheme: dark;
@@ -300,275 +300,275 @@
       <header>
         <div>
           <p class="eyebrow">Hay / Elevate · Roadmap</p>
-          <h1>Drums Latex y el motor de Jap Studio</h1>
+          <h1>Drums Latex and the Jap Studio Engine</h1>
           <p class="intro">
-            Drums Latex es la prioridad actual. Su plan concentra la batería, su editor y
-            su mezcla en pocas entregas. Abajo se conserva el historial del motor.
+            Drums Latex is the current priority. Its plan focuses the drum instrument, its editor,
+            and its mix into a few deliveries. Below is the engine history.
           </p>
         </div>
-        <div class="score" aria-label="Avance total">
+        <div class="score" aria-label="Overall progress">
           <strong><span id="done-count">13</span> / <span id="total-count">19</span></strong>
-          <span>PR completados · <span id="percent">68%</span></span>
+          <span>PRs completed · <span id="percent">68%</span></span>
           <span class="commit-score"><span id="commit-done">58</span>/<span id="commit-total">83</span> commits · <span id="commit-percent">70%</span></span>
           <div class="bar" aria-hidden="true"><span id="bar-fill"></span></div>
         </div>
       </header>
 
-      <div class="legend" aria-label="Estados">
-        <span>Pendiente</span>
-        <span class="progress">En progreso</span>
-        <span class="done">Completado</span>
+      <div class="legend" aria-label="Statuses">
+        <span>Pending</span>
+        <span class="progress">In progress</span>
+        <span class="done">Completed</span>
       </div>
 
       <details class="rules">
-        <summary>Reglas generales del roadmap</summary>
-        <p>Estas reglas describen PR-01 a PR-15. PR-16 a PR-18 se coordinan y se verifican según la sección Drums Latex.</p>
+        <summary>General roadmap rules</summary>
+        <p>These rules apply to PR-01 through PR-15. PR-16 through PR-18 are coordinated and verified according to the Drums Latex section.</p>
         <ul>
-          <li>Un commit tiene una sola intención; no mezclar función, formato y documentación.</li>
-          <li>No introducir tipos sin un consumidor real. Los contratos deben tener su primer uso o una prueba que los ejercite.</li>
-          <li>Añadir pruebas junto a la capacidad que protegen. La integración completa se verifica al cerrar cada PR.</li>
-          <li>Cada commit debe quedar verde con comprobaciones localizadas; ejecutar <code>scripts/check.sh</code> antes de cerrar el PR.</li>
-          <li>Antes de cada commit, revisar <code>git status</code> y añadir solo los archivos de su intención. Preservar cambios locales ajenos.</li>
-          <li>Respetar las capacidades existentes: no simular operaciones de FX, buses o audio que aún no estén implementadas.</li>
-          <li>Para PR-02, el orden es contrato → lectura → validación compartida → escritura atómica → Lua.</li>
-          <li>Cada <code>li</code> representa uno de los commits planeados. El contador calcula el total desde la lista. Al integrar un commit, marca su elemento con <code>data-status="done"</code> en un commit separado <code>docs(progress)</code>; así el cambio funcional conserva una sola intención. El coordinador actualiza este tablero después de integrar, no cada agente desde su rama.</li>
-          <li>Estimaciones en jornadas-persona de trabajo concentrado, incluyendo comprobaciones localizadas e integración; no incluyen esperas de revisión, disponibilidad de plugins ni bloqueos externos. Se recalibran al cerrar cada PR.</li>
+          <li>A commit has a single intent; do not mix feature work, formatting, and documentation.</li>
+          <li>Do not introduce types without a real consumer. Contracts must have their first consumer or a test that exercises them.</li>
+          <li>Add tests alongside the capability they protect. Full integration is verified when closing each PR.</li>
+          <li>Each commit must stay green with targeted checks; run <code>scripts/check.sh</code> before closing the PR.</li>
+          <li>Before each commit, check <code>git status</code> and stage only the files matching its intent. Preserve unrelated local changes.</li>
+          <li>Respect existing capabilities: do not fake FX, bus, or audio operations that are not yet implemented.</li>
+          <li>For PR-02, the order is contract → read → shared validation → atomic write → Lua.</li>
+          <li>Each <code>li</code> represents one of the planned commits. The counter calculates the total from the list. When integrating a commit, mark its item with <code>data-status="done"</code> in a separate <code>docs(progress)</code> commit so the functional change keeps a single intent. The coordinator updates this board after integration, not individual agents from their branches.</li>
+          <li>Estimates are in person-days of focused work, including targeted checks and integration; they exclude review waits, plugin availability, and external blockers. Recalibrated when closing each PR.</li>
         </ul>
       </details>
 
       <details class="rules" open>
-        <summary>✓ Hay Acent · cuatro presets Lua disponibles</summary>
-        <p>Pulso, Alternado, Creciente y Clic 4/4. Usa Lua… sobre un clip MIDI.
-          <a href="docs/LUA.md#hay-acent" style="color: var(--accent)">Cómo probarlos</a>.
-          Esta entrega usa scripts de archivo independientes del registro de paquetes de PR-01.</p>
-        <p><small>Commit 1fc521f · 11 nov 2026 · 3 min 42 s hasta el commit, desde
-          la primera lectura registrada (06:40:06–06:43:48 UTC), incluida la verificación y espera de permisos.
-          11 pruebas pasaron; la comprobación completa se detuvo por formato previo en otros archivos.
-          Sin audición manual.</small></p>
+        <summary>✓ Hay Acent · four Lua presets available</summary>
+        <p>Pulse, Alternating, Rising, and 4/4 Click. Use Lua… on a MIDI clip.
+          <a href="docs/LUA.md#hay-acent" style="color: var(--accent)">How to test them</a>.
+          This delivery uses standalone file scripts independent of the PR-01 package registry.</p>
+        <p><small>Commit 1fc521f · 11 Nov 2026 · 3 min 42 s to commit, from
+          the first recorded read (06:40:06–06:43:48 UTC), including verification and permission waits.
+          11 tests passed; the full check stopped due to pre-existing formatting issues in other files.
+          No manual audition.</small></p>
       </details>
 
       <details>
-        <summary>Abrir y guardar proyectos · incremento local</summary>
-        <p>Ctrl+O, Ctrl+S y Ctrl+Shift+S; también en el buscador [+]. Recupera Arrangement,
-          audio/MIDI, mezcla, Utility por pista y Hay Piano. Detecta cambios pendientes y
-          prepara los recursos antes de sustituir la sesión. Los estados aún no recuperables
-          se rechazan al guardar. <a href="README.md#abrir-y-guardar-proyectos">Alcance y límites</a>.</p>
-        <p><small>Verificado con scripts/check.sh (CARGO_BUILD_JOBS=1): 269 pruebas correctas,
-          formato y compilación correctos. Sin prueba interactiva de los diálogos.</small></p>
+        <summary>Open and save projects · local increment</summary>
+        <p>Ctrl+O, Ctrl+S, and Ctrl+Shift+S; also available in the [+] launcher. Restores Arrangement,
+          audio/MIDI, mix, per-track Utility, and Hay Piano. Detects unsaved changes and
+          prepares resources before replacing the session. States that cannot yet be restored
+          are rejected on save. <a href="README.md#abrir-y-guardar-proyectos">Scope and limits</a>.</p>
+        <p><small>Verified with scripts/check.sh (CARGO_BUILD_JOBS=1): 269 tests passing,
+          formatting and build clean. No interactive test of the dialogs.</small></p>
       </details>
 
       <section id="drums-latex" aria-labelledby="drums-latex-title">
-        <h2 id="drums-latex-title">Prioridad · Drums Latex</h2>
-        <p class="phase-note">Una batería, un kit y un bus. La vista Canción organiza patrones y el Arrangement permite editar cada pieza por separado. Tres PR y cinco commits de implementación.</p>
+        <h2 id="drums-latex-title">Priority · Drums Latex</h2>
+        <p class="phase-note">One drum instrument, one kit, and one bus. The Song view arranges patterns and Arrangement lets you edit each piece separately. Three PRs and five implementation commits.</p>
 
         <details class="rules" open>
-          <summary>Contrato compartido y reparto entre agentes</summary>
+          <summary>Shared contract and agent split</summary>
           <ul>
-            <li><strong>Fuente única.</strong> IDs estables para kit, pieza, patrón y nota. Pads y Piano Roll editan las mismas notas en ticks. La pieza elige el instrumento y el tono MIDI afina ese mismo sonido respecto a su nota base.</li>
-            <li><strong>Patrón y ocurrencia.</strong> Una celda de Canción apunta al patrón. Al enviar MIDI al Arrangement, cada pieza genera un clip con referencia al patrón y al mismo kit. Editar el patrón actualiza las ocurrencias vinculadas. La primera edición de notas de un clip convierte solo esa ocurrencia en una copia local de notas que conserva su pieza y su kit. Mover, recortar o silenciar el clip afecta solo esa ocurrencia.</li>
-            <li><strong>Un transporte.</strong> Al escuchar Drums Latex se elige Patrón/Canción o Arrangement como fuente de notas. Ambas vistas pueden estar visibles. El selector afecta solo al kit: las demás pistas del proyecto siguen su transporte normal. Cada pieza suma su audio al mismo bus Drums. La audición de un pad es un gesto explícito.</li>
-            <li><strong>Trabajo paralelo.</strong> Integrar <a href="#drums-latex-base">DL-1</a> primero. Después se pueden repartir <a href="#drums-latex-editor">DL-2</a> (editor), <a href="#drums-latex-kit">DL-3</a> (audio), <a href="#drums-latex-midi">DL-4</a> (Arrangement) y <a href="#drums-latex-mixer">DL-5</a> (mixer) a cuatro agentes. DL-1 deja definidos los datos y las acciones que usan los cuatro. Las conexiones al audio real se integran después de DL-3.</li>
-            <li><strong>Una rama y un commit por tarea.</strong> Cada agente trabaja en su propia copia y entrega el hash, los archivos tocados y la comprobación que hizo. DL-2 a DL-5 parten del mismo commit de base. DL-3 integra el transporte. El coordinador integra el registro en <code>ui/mod.rs</code> y <code>ui/views/mod.rs</code> y actualiza el estado del tablero junto con cada PR.</li>
-            <li><strong>Verificación ligera.</strong> Revisar formato y diff en cada commit. El integrador concentra <code>cargo check --bin daw-gpui --locked -j1</code> al cerrar cada PR. Añadir una prueba pequeña solo si protege una regresión concreta. Hacer una sola pasada manual del flujo al final. Evitar builds de release y suites completas por cada agente.</li>
+            <li><strong>Single source of truth.</strong> Stable IDs for kit, piece, pattern, and note. Pads and Piano Roll edit the same notes in ticks. The piece selects the instrument, and the MIDI pitch tunes that same sound relative to its base note.</li>
+            <li><strong>Pattern and occurrence.</strong> A Song cell points to the pattern. When sending MIDI to Arrangement, each piece generates a clip referencing the pattern and the same kit. Editing the pattern updates linked occurrences. The first note edit on a clip converts only that occurrence into a local copy of notes that keeps its piece and kit. Moving, trimming, or muting the clip affects only that occurrence.</li>
+            <li><strong>One transport.</strong> When listening to Drums Latex, you choose Pattern/Song or Arrangement as the note source. Both views can be visible at the same time. The selector affects only the kit: other project tracks follow their normal transport. Each piece sums its audio into the same Drums bus. Auditioning a pad is an explicit gesture.</li>
+            <li><strong>Parallel work.</strong> Integrate <a href="#drums-latex-base">DL-1</a> first. Then <a href="#drums-latex-editor">DL-2</a> (editor), <a href="#drums-latex-kit">DL-3</a> (audio), <a href="#drums-latex-midi">DL-4</a> (Arrangement), and <a href="#drums-latex-mixer">DL-5</a> (mixer) can be split across four agents. DL-1 defines the data and actions used by all four. Connections to real audio are integrated after DL-3.</li>
+            <li><strong>One branch and one commit per task.</strong> Each agent works in its own copy and reports the commit hash, touched files, and verification run. DL-2 through DL-5 branch from the same base commit. DL-3 integrates the transport. The coordinator integrates registration in <code>ui/mod.rs</code> and <code>ui/views/mod.rs</code> and updates board status alongside each PR.</li>
+            <li><strong>Lightweight verification.</strong> Check formatting and diff on every commit. The integrator runs <code>cargo check --bin daw-gpui --locked -j1</code> when closing each PR. Add a small test only if it guards against a specific regression. Do a single manual pass of the flow at the end. Avoid release builds and full test suites per agent.</li>
           </ul>
         </details>
 
         <div class="grid">
           <article id="pr-16" data-pr="PR-16" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-16</span><span class="status">Completado</span></div>
-            <h3>Patrones que se pueden recuperar</h3>
-            <p>Crear un groove de más de un compás, duplicarlo para hacer una variación y recuperar ambos al abrir el proyecto.</p>
-            <div class="depends">Inicio · 1 commit</div>
+            <div class="pr-head"><span class="pr-number">PR-16</span><span class="status">Completed</span></div>
+            <h3>Recoverable patterns</h3>
+            <p>Create a multi-bar groove, duplicate it to build a variation, and restore both when reopening the project.</p>
+            <div class="depends">Start · 1 commit</div>
             <details class="commit-plan" open>
-              <summary>Modelo, acciones y Loro</summary>
+              <summary>Model, actions, and Loro</summary>
               <ol>
                 <li id="drums-latex-base" data-task="DL-1" data-owner="modelo-proyecto" data-status="done" data-commit="e013989">
-                  <strong>feat(drums): guardar el kit y los patrones de Drums Latex</strong>
-                  <p>El agente de modelo y proyecto fija los IDs, la edición de notas por pieza, las ocurrencias de patrón, la selección de fuente y el estado editable de mezcla por pieza y bus. Conecta el editor y la audición actuales al patrón activo. Persiste piezas, referencias a sus muestras, ajustes, notas, patrones y orden de canción en Loro. Abrir proyectos anteriores conserva su comportamiento.</p>
-                  <small><b>Área:</b> <code>src/musical/</code>, <code>src/project/</code> y adaptador <code>src/ui/project/</code>. <b>Entrega:</b> guardar un groove con dos compases y una variación, y recuperarlos con sus notas e IDs.</small>
+                  <strong>feat(drums): save Drums Latex kit and patterns</strong>
+                  <p>The model and project agent defines IDs, per-piece note editing, pattern occurrences, source selection, and editable mix state per piece and bus. Connects the current editor and auditioning to the active pattern. Persists pieces, sample references, settings, notes, patterns, and song order in Loro. Opening older projects preserves their existing behavior.</p>
+                  <small><b>Area:</b> <code>src/musical/</code>, <code>src/project/</code>, and <code>src/ui/project/</code> adapter. <b>Deliverable:</b> save a two-bar groove and a variation, and restore them with their notes and IDs.</small>
                 </li>
               </ol>
             </details>
           </article>
 
           <article id="pr-17" data-pr="PR-17" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-17</span><span class="status">Completado</span></div>
-            <h3>Programar y escuchar el kit</h3>
-            <p>Editar pasos o notas y ajustar el sonido de una pieza sin salir de Drums Latex. Escuchar los cambios de notas con Play activo.</p>
-            <div class="depends">2 commits integrados · Piano Roll Light comprobado en el DAW</div>
+            <div class="pr-head"><span class="pr-number">PR-17</span><span class="status">Completed</span></div>
+            <h3>Program and audition the kit</h3>
+            <p>Edit steps or notes and shape a piece's sound without leaving Drums Latex. Hear note edits live while Play is active.</p>
+            <div class="depends">2 integrated commits · Piano Roll Light verified in the DAW</div>
             <details class="commit-plan" open>
-              <summary>Editor embebido y audio del kit</summary>
+              <summary>Embedded editor and kit audio</summary>
               <ol>
                 <li id="drums-latex-editor" data-task="DL-2" data-owner="editor" data-status="done" data-commit="b8b3552">
-                  <strong>feat(ui): editar patrones y notas de batería en el mismo espacio</strong>
-                  <p>El agente de editor construye la matriz Canción, los pads y el Piano Roll ligero con las herramientas existentes. Clic en una pieza reemplaza la cuadrícula completa de pasos. El roll muestra nota base, afinación por nota, snap y velocidad debajo. Al volver, una pieza con notas afinadas o fuera de paso muestra una miniatura fiel. El icono de tambor abre el inspector plegable para la pieza activa en cualquiera de las dos vistas.</p>
-                  <small><b>Área:</b> <code>src/ui/pattern_editor.rs</code>, <code>src/ui/views/pattern.rs</code> y adaptador del Piano Roll. <b>Entrega:</b> editar tono y velocidad dentro del roll y ver el cambio al volver a Pasos. El panel muestra los parámetros conectados por DL-3.</small>
+                  <strong>feat(ui): edit drum patterns and notes in the same workspace</strong>
+                  <p>The editor agent builds the Song matrix, pads, and lightweight Piano Roll using existing tools. Clicking a piece replaces the full step grid. The roll shows base note, per-note tuning, snap, and velocity underneath. Returning to Steps, a piece with pitched or off-grid notes shows an accurate thumbnail. The drum icon opens the collapsible inspector for the active piece in either view.</p>
+                  <small><b>Area:</b> <code>src/ui/pattern_editor.rs</code>, <code>src/ui/views/pattern.rs</code>, and Piano Roll adapter. <b>Deliverable:</b> edit pitch and velocity inside the roll and see the change upon returning to Steps. The panel displays the parameters wired up by DL-3.</small>
                 </li>
                 <li id="drums-latex-kit" data-task="DL-3" data-owner="audio" data-status="done" data-commit="cc335c3">
-                  <strong>feat(audio): tocar y mezclar un kit compartido durante Play</strong>
-                  <p>El agente de audio prepara muestras y capas por pieza con el sampler existente y conserva una voz de respaldo para el kit inicial. Conecta afinación base, envolvente, filtro y grupos de corte al inspector. Patrón y Canción publican el plan de notas preparado al cambiarlo, que entra en el siguiente bloque sin reiniciar el reloj. Cada pieza expone mute, solo, paneo, ganancia y pico real antes del bus Drums.</p>
-                  <small><b>Área:</b> <code>src/audio/drums/</code>, sampler existente y adaptadores de mezcla y transporte. <b>Entrega:</b> un cambio de velocidad se oye al repetir el groove sin pulsar Stop, y el pico de cada pieza responde a su fader.</small>
+                  <strong>feat(audio): play and mix a shared kit during Play</strong>
+                  <p>The audio agent prepares samples and layers per piece with the existing sampler and keeps a fallback voice for the default kit. Wires base tuning, envelope, filter, and choke groups to the inspector. Pattern and Song publish the prepared note plan on change, which takes effect on the next block without resetting the clock. Each piece exposes mute, solo, pan, gain, and live peak metering before the Drums bus.</p>
+                  <small><b>Area:</b> <code>src/audio/drums/</code>, existing sampler, and mix/transport adapters. <b>Deliverable:</b> a velocity change is heard on the next loop pass without pressing Stop, and each piece's peak meter responds to its fader.</small>
                 </li>
               </ol>
             </details>
           </article>
 
           <article id="pr-18" data-pr="PR-18" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-18</span><span class="status">Completado</span></div>
-            <h3>Una batería en las dos vistas</h3>
-            <p>Enviar el groove al Arrangement, editar un fill por pieza y mezclar el mismo kit con la misma tira de canal que el mixer general.</p>
-            <div class="depends">2 commits integrados · Canción, Arrangement y mixer comprobados en el DAW</div>
+            <div class="pr-head"><span class="pr-number">PR-18</span><span class="status">Completed</span></div>
+            <h3>One drum kit across both views</h3>
+            <p>Send the groove to Arrangement, edit a fill per piece, and mix the same kit using the same channel strip as the main mixer.</p>
+            <div class="depends">2 integrated commits · Song, Arrangement, and mixer verified in the DAW</div>
             <details class="commit-plan" open>
-              <summary>MIDI por pieza y tiras de canal compartidas</summary>
+              <summary>Per-piece MIDI and shared channel strips</summary>
               <ol>
                 <li id="drums-latex-midi" data-task="DL-4" data-owner="arrangement" data-status="done" data-commit="87b2209">
-                  <strong>feat(arrangement): enviar MIDI por pieza al kit compartido</strong>
-                  <p>El agente de Arrangement lleva patrones o una secuencia de Canción al timeline como clips por pieza. Conserva posición, duración, nota y velocidad, y habilita edición local sin cambiar el patrón fuente. Al tocar esos clips se usa la ruta de DL-3 y el proyecto conserva sus referencias al volver a abrirlo.</p>
-                  <small><b>Área:</b> acciones de Arrangement, <code>src/ui/timeline/</code> y persistencia de referencias en <code>src/project/midi.rs</code>. <b>Entrega:</b> quitar un Kick de un compás sin cambiar Groove A; afinar el instrumento y oírlo desde ambos orígenes.</small>
+                  <strong>feat(arrangement): send per-piece MIDI to the shared kit</strong>
+                  <p>The Arrangement agent pushes patterns or a Song sequence to the timeline as per-piece clips. Preserves position, duration, pitch, and velocity, and enables local editing without altering the source pattern. Playing those clips uses the DL-3 audio path, and the project preserves their references on reopen.</p>
+                  <small><b>Area:</b> Arrangement actions, <code>src/ui/timeline/</code>, and reference persistence in <code>src/project/midi.rs</code>. <b>Deliverable:</b> remove a Kick from one bar without changing Groove A; tune the instrument and hear it from both sources.</small>
                 </li>
                 <li id="drums-latex-mixer" data-task="DL-5" data-owner="mixer" data-status="done" data-commit="8e83fe3">
-                  <strong>feat(ui): compartir tiras entre el mixer de batería y el general</strong>
-                  <p>El agente de mixer reutiliza una tira con mute, solo, paneo, valor en dB, fader vertical y medidor. En Drums Latex muestra piezas y bus Drums. En el mixer general muestra pistas del proyecto y usa los controles y picos disponibles. Las dos vistas comparten los widgets y el controlador de cada canal real.</p>
-                  <small><b>Área:</b> <code>src/ui/views/mixer.rs</code>, componente de tira y adaptación del mixer de batería. <b>Entrega:</b> silenciar y subir una pieza en el mixer de batería y comprobar que el cambio se oye al reproducir sus clips del Arrangement.</small>
+                  <strong>feat(ui): share channel strips between drum mixer and main mixer</strong>
+                  <p>The mixer agent reuses a strip with mute, solo, pan, dB readout, vertical fader, and meter. In Drums Latex it shows pieces and the Drums bus. In the main mixer it shows project tracks and uses the available controls and peak meters. Both views share the widgets and controller for each real channel.</p>
+                  <small><b>Area:</b> <code>src/ui/views/mixer.rs</code>, strip component, and drum mixer adaptation. <b>Deliverable:</b> mute and boost a piece in the drum mixer and confirm the change is heard when playing its Arrangement clips.</small>
                 </li>
               </ol>
             </details>
           </article>
         </div>
-        <p class="phase-note"><strong>Verificación final en Hay DAW.</strong> Drums Latex abre con el arreglo <code>67593c3</code> y el Piano Roll Light muestra las notas y su velocidad al elegir Kick. Tras enviar Canción al Arrangement, el kick conserva su posición y su forma de onda en ambas fuentes. El fader del bus redujo la salida grabada 6,14 dB en ambas fuentes. Mute dejó la salida en silencio, Solo de Kick silenció la caja y los medidores respondieron a la señal. Una prueba focalizada de guardado y reapertura comprobó que una edición local conserva el patrón fuente y los vínculos de los otros clips.</p>
+        <p class="phase-note"><strong>Final verification in Hay DAW.</strong> Drums Latex opens with fix <code>67593c3</code> and Piano Roll Light shows the notes and their velocity when selecting Kick. After sending Song to Arrangement, the kick keeps its position and waveform across both sources. The bus fader reduced recorded output by 6.14 dB on both sources. Mute silenced the output, Kick Solo muted the snare, and meters responded to the signal. A focused save-and-reopen test confirmed that a local edit preserves the source pattern and the links of the other clips.</p>
         <details class="commit-plan" open>
-          <summary>Swap · 1 commit futuro después de PR-18</summary>
+          <summary>Swap · 1 future commit after PR-18</summary>
           <ol>
             <li id="drums-latex-swap" data-task="DL-6" data-owner="explorer">
-              <strong>feat(drums): reemplazar muestras compatibles con Swap</strong>
-              <p>Al activar Swap, el Explorer muestra solo reemplazos compatibles con el tipo de pieza y el carácter de las muestras actuales, según rasgos como afinación, ataque y duración. Se puede aplicar al conjunto de muestras del kit, al conjunto de una pieza o a una muestra concreta. El reemplazo en conjunto busca equivalencias por pieza y capa. Las notas, la mezcla y los vínculos con Arrangement se conservan.</p>
-              <small>Comprobar que un kick corto solo ofrece kicks de carácter similar y que el mismo groove admite el reemplazo individual y el del conjunto.</small>
+              <strong>feat(drums): replace compatible samples with Swap</strong>
+              <p>When Swap is active, the Explorer shows only replacements compatible with the piece type and the character of the current samples, based on traits like tuning, attack, and duration. It can be applied to the entire kit's sample set, to a piece's sample set, or to a specific sample. Set-level replacement matches equivalents per piece and layer. Notes, mix settings, and Arrangement links are preserved.</p>
+              <small>Verify that a short kick only suggests kicks of similar character and that the same groove supports both single-sample and full-set replacement.</small>
             </li>
           </ol>
         </details>
       </section>
 
       <section>
-        <h2>1 · Kit Lua</h2>
-        <p class="phase-note">Extensiones útiles antes de ampliar el motor.</p>
+        <h2>1 · Lua Kit</h2>
+        <p class="phase-note">Useful extensions before expanding the engine.</p>
         <div class="grid">
-          <!-- Estado por commit: añade data-status="done" al li ya integrado. -->
+          <!-- Per-commit status: add data-status="done" to each integrated li. -->
           <article data-pr="PR-01" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-01</span><span class="status">Completado</span></div>
-            <h3>Herramientas Lua declarativas</h3>
-            <p>Añadir una herramienta al catálogo sin recompilar.</p>
-            <div class="depends">Base del kit</div>
+            <div class="pr-head"><span class="pr-number">PR-01</span><span class="status">Completed</span></div>
+            <h3>Declarative Lua tools</h3>
+            <p>Add a tool to the catalog without recompiling.</p>
+            <div class="depends">Kit foundation</div>
             <details class="commit-plan">
-              <summary>4 de 4 commits completados · comprobación interactiva no registrada</summary>
+              <summary>4 of 4 commits completed · interactive check not recorded</summary>
               <ol>
-                <li data-status="done" data-commit="5bec9fe"><strong>docs(lua): definir el paquete de herramientas v1</strong>IDs, versión, parámetros, ubicación, recarga y límites definidos en el <a href="docs/LUA_PACKAGES.md">contrato v1</a>.<br><small>5bec9fe · 11 nov 2026 · 12 min 50 s transcurridos hasta el commit (05:45:16–05:58:06 UTC), incluida espera de permisos y sin el sondeo previo. Solo documentación; implementación pendiente.</small></li>
-                <li data-status="done" data-commit="7ce9d63"><strong>feat(lua): descubrir y validar metadatos de paquetes</strong>Registro headless con metadatos propios, validación estricta y recarga completa que conserva el estado anterior ante errores. 18 pruebas nuevas; integración UI/ejecutor pendiente.<br><small>7ce9d63 · 11 nov 2026 · 10 min 24 s desde la marca de inicio registrada (22:38:37–22:49:01 UTC), excluida la exploración inicial. 77 pruebas headless y compilación correctas; binario: 60/61, con fallo aislado en perfiles (ancho 180 frente a 237) en código sin cambios. La comprobación completa se detiene por formato previo; formato localizado correcto.</small></li>
-                <li data-status="done" data-commit="0fd3849"><strong>feat(lua): ejecutar herramientas del registro dinámico</strong>Recarga explícita, catálogo y sugerencias, formulario compartido y ejecución MIDI con fuente capturada. Rechaza formularios de generaciones anteriores y resultados de clips modificados. <a href="docs/LUA.md#herramientas-registradas">Instalación y uso</a>.<br><small>0fd3849 · 11 nov 2026 · 48 min 14 s desde la marca registrada (22:53:14–23:41:28 UTC), incluidas comprobaciones y espera de permisos, excluida la exploración inicial. 16 pruebas nuevas; 91 headless y compilación correctas. Binario: 62/63, con el mismo fallo previo de perfiles (180 frente a 237). La comprobación completa se detiene por formato previo. Sin comprobación interactiva.</small></li>
-                <li data-status="done" data-commit="8d6b0aa"><strong>feat(lua): migrar acento y subdividir a paquetes recargables</strong>Publica Acentuar y Subdividir como paquetes; conserva sus alias, el botón y los gestos. Una recarga fallida mantiene el registro válido anterior.<br><small>8d6b0aa · 12 nov 2026, 00:06 UTC. No se ejecutaron pruebas ni compilación en este incremento; queda la comprobación interactiva.</small></li>
+                <li data-status="done" data-commit="5bec9fe"><strong>docs(lua): define the v1 tool package</strong>IDs, version, parameters, location, reload, and limits defined in the <a href="docs/LUA_PACKAGES.md">v1 contract</a>.<br><small>5bec9fe · 11 Nov 2026 · 12 min 50 s elapsed to commit (05:45:16–05:58:06 UTC), including permission wait and excluding prior exploration. Documentation only; implementation pending.</small></li>
+                <li data-status="done" data-commit="7ce9d63"><strong>feat(lua): discover and validate package metadata</strong>Headless registry with dedicated metadata, strict validation, and full reload preserving previous state on error. 18 new tests; UI/runner integration pending.<br><small>7ce9d63 · 11 Nov 2026 · 10 min 24 s from recorded start mark (22:38:37–22:49:01 UTC), excluding initial exploration. 77 headless tests and build passing; binary: 60/61, with an isolated profile failure (width 180 vs 237) in unchanged code. Full check stops on pre-existing formatting; targeted formatting clean.</small></li>
+                <li data-status="done" data-commit="0fd3849"><strong>feat(lua): run tools from the dynamic registry</strong>Explicit reload, catalog and suggestions, shared form, and MIDI execution with captured source. Rejects forms from prior generations and results from modified clips. <a href="docs/LUA.md#herramientas-registradas">Installation and usage</a>.<br><small>0fd3849 · 11 Nov 2026 · 48 min 14 s from recorded mark (22:53:14–23:41:28 UTC), including checks and permission waits, excluding initial exploration. 16 new tests; 91 headless tests and build passing. Binary: 62/63, with the same pre-existing profile failure (180 vs 237). Full check stops on pre-existing formatting. No interactive check.</small></li>
+                <li data-status="done" data-commit="8d6b0aa"><strong>feat(lua): migrate Accent and Subdivide to reloadable packages</strong>Publishes Accent and Subdivide as packages; preserves their aliases, button, and gestures. A failed reload retains the previous valid registry.<br><small>8d6b0aa · 12 Nov 2026, 00:06 UTC. No tests or build were run in this increment; interactive check remains.</small></li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-02" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-02</span><span class="status">Completado</span></div>
-            <h3>Automatizar pistas desde Lua</h3>
-            <p>Crear y configurar varias pistas mediante lotes validados.</p>
-            <div class="depends">Depende de PR-01</div>
+            <div class="pr-head"><span class="pr-number">PR-02</span><span class="status">Completed</span></div>
+            <h3>Automate tracks from Lua</h3>
+            <p>Create and configure multiple tracks via validated batches.</p>
+            <div class="depends">Depends on PR-01</div>
             <details class="commit-plan">
-              <summary>9 de 9 commits completados · suite completa correcta · prueba interactiva no registrada</summary>
+              <summary>9 of 9 commits completed · full suite passing · interactive test not recorded</summary>
               <ol>
-                <li data-status="done" data-commit="622a174"><strong>docs(plan): concretar el contrato de lotes de pistas</strong><a href="docs/LUA_TRACK_BATCHES.md">Contrato</a> de snapshot, operaciones, revisión, handles, errores y límites; incluye Loro y la colaboración futura, sin undo/redo.<br><small>622a174 · Solo documentación; la API de lotes aún no está implementada.</small></li>
-                <li data-status="done" data-commit="2a5b5c9"><strong>feat(musical): exponer snapshot estable de pistas y mezcla</strong>Lectura headless con IDs, FX, fader, panorama y revisión.<br><small>2a5b5c9 · Compilación de la biblioteca correcta.</small></li>
-                <li data-status="done" data-commit="77ba635"><strong>refactor(track): compartir validación de estructura con Loro</strong>Una regla de jerarquía para ediciones normales, lotes e importación CRDT.<br><small>77ba635 · Pruebas de biblioteca correctas.</small></li>
-                <li data-status="done" data-commit="5f42f9c"><strong>feat(musical): aplicar lotes tipados de pistas en copia</strong>Revisión, límites, FX, error por operación y publicación todo o nada; pruebas del ejecutor.<br><small>5f42f9c · Pruebas headless correctas.</small></li>
-                <li data-status="done" data-commit="010dfbe"><strong>feat(lua): ejecutar lotes tipados de pistas desde archivos</strong>Sandbox, formulario, worker, proyección candidata Loro y commit de sesión compartido.<br><small>010dfbe · Compilación UI y pruebas de lotes correctas.</small></li>
-                <li data-status="done" data-commit="82cc0d2"><strong>test(lua): verificar handles temporales y proyección Loro</strong>Handles nuevos en un grupo, referencias adelantadas y duplicadas, IDs estables al restaurar.<br><small>82cc0d2 · 2 pruebas correctas.</small></li>
-                <li data-status="done" data-commit="0468c1d"><strong>feat(lua): incluir plantilla de dos pistas configuradas</strong>Comando y catálogo para dos pistas con nivel, panorama y Hay Utility; prueba de la plantilla.<br><small>0468c1d · 4 pruebas de lotes correctas.</small></li>
-                <li data-status="done" data-commit="87af1b3"><strong>test(project): cubrir preservación y rechazos de lotes</strong>Clips, selección, MIDI Learn, destino inexistente, revisión obsoleta y merge Loro fallido.<br><small>87af1b3 · Pruebas headless y de remapeo correctas.</small></li>
-                <li data-status="done" data-commit="9b14d43"><strong>docs: cerrar uso, arquitectura y límites de PR-02</strong>README, guía, arquitectura, prototipo, contrato y checklist actualizados.<br><small>9b14d43 · 12 nov 2026. scripts/check.sh completo pasó tras corregir el fallo previo de perfiles (61c51bc) y normalizar formato (ce31c81). Sin prueba interactiva registrada.</small></li>
+                <li data-status="done" data-commit="622a174"><strong>docs(plan): specify the track batch contract</strong><a href="docs/LUA_TRACK_BATCHES.md">Contract</a> covering snapshot, operations, revision, handles, errors, and limits; includes Loro and future collaboration, without undo/redo.<br><small>622a174 · Documentation only; batch API not yet implemented.</small></li>
+                <li data-status="done" data-commit="2a5b5c9"><strong>feat(musical): expose stable track and mix snapshot</strong>Headless read with IDs, FX, fader, pan, and revision.<br><small>2a5b5c9 · Library build passing.</small></li>
+                <li data-status="done" data-commit="77ba635"><strong>refactor(track): share structure validation with Loro</strong>Single hierarchy rule for normal edits, batches, and CRDT import.<br><small>77ba635 · Library tests passing.</small></li>
+                <li data-status="done" data-commit="5f42f9c"><strong>feat(musical): apply typed track batches on a copy</strong>Revision, limits, FX, per-operation errors, and all-or-nothing publication; executor tests.<br><small>5f42f9c · Headless tests passing.</small></li>
+                <li data-status="done" data-commit="010dfbe"><strong>feat(lua): run typed track batches from files</strong>Sandbox, form, worker, candidate Loro projection, and shared session commit.<br><small>010dfbe · UI build and batch tests passing.</small></li>
+                <li data-status="done" data-commit="82cc0d2"><strong>test(lua): verify temporary handles and Loro projection</strong>New handles in a group, forward and duplicate references, stable IDs on restore.<br><small>82cc0d2 · 2 tests passing.</small></li>
+                <li data-status="done" data-commit="0468c1d"><strong>feat(lua): include two-track configured template</strong>Command and catalog entry for two tracks with level, pan, and Hay Utility; template test.<br><small>0468c1d · 4 batch tests passing.</small></li>
+                <li data-status="done" data-commit="87af1b3"><strong>test(project): cover batch preservation and rejections</strong>Clips, selection, MIDI Learn, missing target, stale revision, and failed Loro merge.<br><small>87af1b3 · Headless and remap tests passing.</small></li>
+                <li data-status="done" data-commit="9b14d43"><strong>docs: finalize PR-02 usage, architecture, and limits</strong>Updated README, guide, architecture, prototype, contract, and checklist.<br><small>9b14d43 · 12 Nov 2026. Full scripts/check.sh passed after fixing the prior profile failure (61c51bc) and normalizing formatting (ce31c81). No interactive test recorded.</small></li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-03" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-03</span><span class="status">Completado</span></div>
-            <h3>Componente audible en Lua</h3>
-            <p>Componer primitivas y controlar el resultado desde la interfaz.</p>
-            <div class="depends">Depende de PR-01</div>
+            <div class="pr-head"><span class="pr-number">PR-03</span><span class="status">Completed</span></div>
+            <h3>Audible component in Lua</h3>
+            <p>Compose primitives and control the result from the UI.</p>
+            <div class="depends">Depends on PR-01</div>
             <details class="commit-plan">
-              <summary>5 de 5 commits completados · suite correcta · usuario confirmó funcionamiento y estilo</summary>
+              <summary>5 of 5 commits completed · suite passing · user confirmed behavior and style</summary>
               <ol>
-                <li data-status="done" data-commit="3661d35"><strong>docs(component): fijar el contrato Lua de primitivas</strong><a href="docs/LUA_AUDIO_COMPONENTS.md">Contrato</a> de puertos, parámetros, macro, grafo, límites y recarga.</li>
-                <li data-status="done" data-commit="cbfe1e5"><strong>feat(component): validar grafos declarativos con primitivas existentes</strong>Parser headless, ejemplo distribuido y rechazo de ciclos o referencias inválidas.</li>
-                <li data-status="done" data-commit="6319c2e"><strong>feat(component): procesar grafos Lua con Volume nativo</strong>Dos etapas independientes, serie/paralelo, audio de prueba y bypass.</li>
-                <li data-status="done" data-commit="7b3fc2a"><strong>feat(ui): insertar y controlar componentes Lua en Track FX</strong>Rack existente, buscador, slider y comando para el mismo FxId.</li>
-                <li data-status="done" data-commit="2509036"><strong>feat(component): aislar instancias y conservar registro ante recarga fallida</strong>Recarga en worker, instancias anteriores preservadas, uso y límites documentados.<br><small>scripts/check.sh completo pasó: 21 pruebas de biblioteca y 66 del binario. Usuario confirmó funcionamiento y estilo en la aplicación; sin pasos ni mediciones de audición registrados.</small></li>
+                <li data-status="done" data-commit="3661d35"><strong>docs(component): define the Lua primitives contract</strong><a href="docs/LUA_AUDIO_COMPONENTS.md">Contract</a> for ports, parameters, macro, graph, limits, and reload.</li>
+                <li data-status="done" data-commit="cbfe1e5"><strong>feat(component): validate declarative graphs with existing primitives</strong>Headless parser, bundled example, and rejection of cycles or invalid references.</li>
+                <li data-status="done" data-commit="6319c2e"><strong>feat(component): process Lua graphs with native Volume</strong>Two independent stages, series/parallel, test audio, and bypass.</li>
+                <li data-status="done" data-commit="7b3fc2a"><strong>feat(ui): insert and control Lua components in Track FX</strong>Existing rack, launcher, slider, and command for the same FxId.</li>
+                <li data-status="done" data-commit="2509036"><strong>feat(component): isolate instances and keep registry on failed reload</strong>Worker reload, existing instances preserved, usage and limits documented.<br><small>Full scripts/check.sh passed: 21 library tests and 66 binary tests. User confirmed behavior and style in the app; no audition steps or measurements recorded.</small></li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-03B" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-03B</span><span class="status">Completado</span></div>
-            <h3>Filtro nativo y kit Lua v2</h3>
-            <p>Hay Filter: SVF FunDSP LP/HP/BP, frecuencia logarítmica, Q y curva de respuesta. Estilo actual; sin nuevas dependencias.</p>
-            <div class="depends">Depende de PR-03 · prepara el caso FX por pista de PR-04</div>
+            <div class="pr-head"><span class="pr-number">PR-03B</span><span class="status">Completed</span></div>
+            <h3>Native filter and Lua kit v2</h3>
+            <p>Hay Filter: FunDSP SVF LP/HP/BP, logarithmic frequency, Q, and response curve. Current visual style; no new dependencies.</p>
+            <div class="depends">Depends on PR-03 · prepares the per-track FX case for PR-04</div>
             <details class="commit-plan">
-              <summary>3 de 3 commits integrados · scripts/check.sh correcto · audición pendiente</summary>
+              <summary>3 of 3 commits integrated · scripts/check.sh passing · audition pending</summary>
               <ol>
-                <li data-status="done" data-commit="dcdfc0e"><strong>feat(lua): exponer filtro FunDSP mediante componentes v2</strong>Primitiva reutilizable, targets por nodo/parámetro, choice/log y pruebas de audio.</li>
-                <li data-status="done" data-commit="04080be"><strong>feat(ui): mostrar Hay Filter y controles Lua v2 en Track FX</strong>Catálogo, selector, curva FunDSP y controles por la acción FX compartida.</li>
-                <li data-status="done" data-commit="d3941aa"><strong>fix(audio): aplicar FX de la pista del clip MIDI al piano compartido</strong>Ruta fijada antes de arrancar, conservada durante carga/reproducción y recuperada para notas en vivo. Prueba con audio real por Routing; suite completa correcta (67 pruebas del binario).</li>
+                <li data-status="done" data-commit="dcdfc0e"><strong>feat(lua): expose FunDSP filter via v2 components</strong>Reusable primitive, per-node/parameter targets, choice/log controls, and audio tests.</li>
+                <li data-status="done" data-commit="04080be"><strong>feat(ui): show Hay Filter and Lua v2 controls in Track FX</strong>Catalog, selector, FunDSP curve, and controls wired through the shared FX action.</li>
+                <li data-status="done" data-commit="d3941aa"><strong>fix(audio): apply MIDI clip track FX to the shared piano</strong>Route set before starting, preserved across load/playback, and restored for live notes. Real-audio Routing test; full suite passing (67 binary tests).</li>
               </ol>
-              <p><a href="docs/LUA_AUDIO_COMPONENTS.md#incremento-pr-03b-hay-filter-y-kit-v2">Uso y límites</a>. Audición interactiva pendiente. La preparación a frecuencia real, incluida Auto, está implementada en PR-04. LFO sincronizado posterior al transporte compartido.</p>
+              <p><a href="docs/LUA_AUDIO_COMPONENTS.md#incremento-pr-03b-hay-filter-y-kit-v2">Usage and limits</a>. Interactive audition pending. Preparation at actual sample rate, including Auto, is implemented in PR-04. Synced LFO comes after the shared transport.</p>
             </details>
           </article>
         </div>
       </section>
 
       <section>
-        <h2>2 · Motor multipista</h2>
-        <p class="phase-note">Un stream, un transporte y múltiples fuentes.</p>
+        <h2>2 · Multitrack Engine</h2>
+        <p class="phase-note">One stream, one transport, and multiple sources.</p>
         <div class="grid">
           <article data-pr="PR-04" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-04</span><span class="status">Completado</span></div>
-            <h3>Clips multipista</h3>
-            <p>Escuchar varias pistas de audio con mezcla independiente.</p>
-            <div class="depends">Depende de PR-03</div>
+            <div class="pr-head"><span class="pr-number">PR-04</span><span class="status">Completed</span></div>
+            <h3>Multitrack clips</h3>
+            <p>Listen to multiple audio tracks with independent mixing.</p>
+            <div class="depends">Depends on PR-03</div>
             <details class="commit-plan">
-              <summary>4 de 4 commits completados · mezcla y transporte verificados</summary>
+              <summary>4 of 4 commits completed · mix and transport verified</summary>
               <ol>
-                <li data-status="done" data-commit="3592aa4"><strong>refactor(audio): separar fuente de clip y salida CPAL</strong>Fuente inmutable por frames, integrada en el reproductor actual. Misma preparación y FX; scripts/check.sh correcto. Audición manual pendiente.</li>
-                <li data-status="done" data-commit="549688e"><strong>feat(audio): mezclar dos fuentes en una salida</strong>Play mezcla clips de audio por pista en un stream. Preparación en worker, FX antes del master, pruebas de suma/bloques/filtro y salida física. scripts/check.sh correcto (72 pruebas del binario); Dos WAV simultáneos confirmados por el usuario.</li>
-                <li data-status="done" data-commit="cfba72d"><strong>feat(audio): aplicar mute, solo, nivel y pan por pista</strong>Resolución headless común, controles por TrackId y prueba de audio de las cuatro operaciones, solos múltiples y reordenación. Suite completa correcta.</li>
-                <li data-status="done" data-commit="824c6b1"><strong>feat(transport): ejecutar clips con seek y loop en frames compartidos</strong>Play/Stop/seek/loop comparten reloj; FX Lua preparados a frecuencia real. Suite completa correcta (79 pruebas del binario). Audición del nuevo seek/loop pendiente. MIDI + WAV corresponde a PR-05.</li>
+                <li data-status="done" data-commit="3592aa4"><strong>refactor(audio): separate clip source from CPAL output</strong>Immutable frame-based source integrated into the current player. Same preparation and FX; scripts/check.sh passing. Manual audition pending.</li>
+                <li data-status="done" data-commit="549688e"><strong>feat(audio): mix two sources into one output</strong>Play mixes per-track audio clips in one stream. Worker preparation, pre-master FX, sum/block/filter tests, and physical output. scripts/check.sh passing (72 binary tests); two simultaneous WAVs confirmed by user.</li>
+                <li data-status="done" data-commit="cfba72d"><strong>feat(audio): apply per-track mute, solo, level, and pan</strong>Shared headless resolution, controls by TrackId, and audio tests covering all four operations, multiple solos, and reordering. Full suite passing.</li>
+                <li data-status="done" data-commit="824c6b1"><strong>feat(transport): run clips with seek and loop on shared frames</strong>Play/Stop/seek/loop share one clock; Lua FX prepared at actual sample rate. Full suite passing (79 binary tests). Audition of the new seek/loop pending. MIDI + WAV belongs to PR-05.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-05" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-05</span><span class="status">Completado</span></div>
-            <h3>Instrumentos por pista</h3>
-            <p>Ejecutar instancias internas independientes y MIDI simultáneo.</p>
-            <div class="depends">Depende de PR-04</div>
+            <div class="pr-head"><span class="pr-number">PR-05</span><span class="status">Completed</span></div>
+            <h3>Per-track instruments</h3>
+            <p>Run independent internal instances and simultaneous MIDI.</p>
+            <div class="depends">Depends on PR-04</div>
             <details class="commit-plan">
-              <summary>5 de 5 incrementos · MIDI, WAV y percusión en la salida compartida</summary>
+              <summary>5 of 5 increments · MIDI, WAV, and percussion on the shared output</summary>
               <ol>
-                <li data-status="done" data-commit="ea65a5f"><strong>refactor(instrument): separar síntesis de su stream</strong>Voz y scheduler por frames extraídos del adaptador CPAL; conserva la audición individual.</li>
-                <li data-status="done" data-commit="2f6376f"><strong>feat(audio): crear instancias internas por ID</strong>Conjunto preparado con ID, comandos y suma independientes; dos sintetizadores probados sin dispositivo.</li>
-                <li data-status="done" data-commit="2e3ccdc"><strong>feat(midi): programar clips de varias pistas</strong>Plan absoluto por TrackId/InstrumentId y render por frame, probado con particiones distintas.</li>
-                <li data-status="done" data-commit="d0cb8d2"><strong>fix(midi): liberar notas en su instancia al cambiar foco</strong>NoteOff al dueño original y limpieza al cambiar foco o detener.</li>
-                <li data-status="done" data-commit="b5afb5f"><strong>feat(audio): mezclar MIDI, WAV y percusión con samplers por pista</strong>Play comparte salida y reloj; dos samplers distintos y un WAV tienen prueba de mezcla. La percusión sigue siendo síntesis provisional con plan inmutable.</li>
+                <li data-status="done" data-commit="ea65a5f"><strong>refactor(instrument): separate synthesis from its stream</strong>Voice and frame scheduler extracted from the CPAL adapter; keeps individual auditioning.</li>
+                <li data-status="done" data-commit="2f6376f"><strong>feat(audio): create internal instances by ID</strong>Prepared pool with independent ID, commands, and summing; two synths tested without an audio device.</li>
+                <li data-status="done" data-commit="2e3ccdc"><strong>feat(midi): schedule clips from multiple tracks</strong>Absolute plan per TrackId/InstrumentId and per-frame rendering, tested across different block splits.</li>
+                <li data-status="done" data-commit="d0cb8d2"><strong>fix(midi): release notes on their owning instance on focus change</strong>NoteOff sent to original owner and cleanup on focus change or stop.</li>
+                <li data-status="done" data-commit="b5afb5f"><strong>feat(audio): mix MIDI, WAV, and percussion with per-track samplers</strong>Play shares output and clock; two distinct samplers and a WAV have a mix test. Percussion remains provisional synthesis with an immutable plan.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-06" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-06</span><span class="status">Completado</span></div>
-            <h3>VST3 en el motor común</h3>
-            <p>Usar varias instancias VST3 bajo el mismo transporte.</p>
-            <div class="depends">Depende de PR-05</div>
+            <div class="pr-head"><span class="pr-number">PR-06</span><span class="status">Completed</span></div>
+            <h3>VST3 in the shared engine</h3>
+            <p>Run multiple VST3 instances under the same transport.</p>
+            <div class="depends">Depends on PR-05</div>
             <details class="commit-plan">
-              <summary>4 de 4 incrementos · pruebas de código correctas; audición real pendiente</summary>
+              <summary>4 of 4 increments · automated tests passing; real audition pending</summary>
               <ol>
-                <li data-status="done" data-commit="bd197e7"><strong>feat(vst3): sincronizar FX con el transporte compartido</strong>ProcessContext recibe posición, tempo, compás y loop del motor.</li>
-                <li data-status="done" data-commit="b9bca52"><strong>feat(vst3): conservar instancias independientes por pista</strong>IDs, editores, FX y destino MIDI por pista.</li>
-                <li data-status="done" data-commit="bdda6b4"><strong>feat(vst3): mezclar instrumentos en el transporte compartido</strong>Play mezcla VST3 con WAV y MIDI interno; mantiene la exclusión entre audición y Arrangement.</li>
-                <li data-status="done" data-commit="81b77a4"><strong>feat(lua): operar VST3 desde las acciones compartidas</strong><code>vst3.script</code> valida TrackId/FxId y revisión antes de cargar instrumentos/efectos o cambiar opciones del host. Pruebas deterministas sin plugin real; <a href="docs/VST3_LUA.md">uso y límites</a>. PDC, exportación, automatización interna y estado binario siguen pendientes.</li>
+                <li data-status="done" data-commit="bd197e7"><strong>feat(vst3): sync FX with the shared transport</strong>ProcessContext receives engine position, tempo, time signature, and loop.</li>
+                <li data-status="done" data-commit="b9bca52"><strong>feat(vst3): keep independent instances per track</strong>Per-track IDs, editors, FX, and MIDI target.</li>
+                <li data-status="done" data-commit="bdda6b4"><strong>feat(vst3): mix instruments on the shared transport</strong>Play mixes VST3 with WAV and internal MIDI; keeps exclusion between audition and Arrangement.</li>
+                <li data-status="done" data-commit="81b77a4"><strong>feat(lua): operate VST3 via shared actions</strong><code>vst3.script</code> validates TrackId/FxId and revision before loading instruments/effects or changing host options. Deterministic tests without a real plugin; <a href="docs/VST3_LUA.md">usage and limits</a>. PDC, export, internal automation, and binary state remain pending.</li>
               </ol>
             </details>
           </article>
@@ -576,73 +576,73 @@
       </section>
 
       <section>
-        <h2>3 · Hilos y Tejer</h2>
-        <p class="phase-note">Capas, reglas musicales y texturas.</p>
+        <h2>3 · Threads and Weave</h2>
+        <p class="phase-note">Layers, musical rules, and textures.</p>
         <div class="grid">
           <article data-pr="PR-07" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-07</span><span class="status">Cerrado · ruta fija</span></div>
-            <h3>Hilos</h3>
-            <p>Un grupo distribuye notas a sus pistas hijas en capas o round robin. La ruta fija valida eventos/audio y Track FX muestra ramas con nivel y mute. Las conexiones editables, instancias desde Lua y colas al retirar ramas siguen como ampliaciones pendientes.</p>
-            <div class="depends">Depende de PR-02, 03 y 06</div>
+            <div class="pr-head"><span class="pr-number">PR-07</span><span class="status">Closed · fixed route</span></div>
+            <h3>Threads</h3>
+            <p>A group distributes notes to its child tracks in layers or round robin. The fixed route validates events/audio, and Track FX displays branches with level and mute. Editable connections, Lua-created instances, and tails on branch removal remain pending extensions.</p>
+            <div class="depends">Depends on PR-02, 03, and 06</div>
             <details class="commit-plan">
-              <summary>4 commits · 4–8 días · Hilos como estructura que ya suena</summary>
+              <summary>4 commits · 4–8 days · Threads as a playable structure</summary>
               <ol>
-                <li data-status="done" data-commit="bffd84f"><strong>docs(hilos): fijar identidad y tipos de rama</strong>Contrato de <a href="docs/HILOS.md">Hilos</a>: contenedor musical, instancia, puertos tipados y threads del sistema.<br><small>bffd84f · contrato documentado; implementación en los siguientes commits.</small></li>
-                <li data-status="done"><strong>feat(hilos): representar capas y serie existentes</strong>Ramas tipadas, capas y round robin preparados por frame; el NoteOff conserva su rama.<br><small>Modelo y persistencia listos; audio y UI en los siguientes commits.</small></li>
-                <li data-status="done"><strong>feat(audio): procesar y sumar ramas del Hilo</strong>Play prepara las voces por rama fuera del callback y suma sus salidas con WAV en el transporte común.<br><small>Capa audible y niveles independientes verificados; edición desde UI pendiente.</small></li>
-                <li data-status="done"><strong>feat(lua): declarar una plantilla de Hilo</strong><code>track.template.hilo</code> agrupa dos instrumentos existentes, inserta Utility por rama y activa round robin; menú y Track FX editan el mismo grupo.<br><small>Probados bypass y liberación MIDI por rama. Crear instancias desde Lua sigue pendiente. El retiro con cola se aborda en PR-09.</small></li>
+                <li data-status="done" data-commit="bffd84f"><strong>docs(hilos): define branch identity and types</strong><a href="docs/HILOS.md">Threads</a> contract: musical container, instance, typed ports, and OS threads.<br><small>bffd84f · contract documented; implementation in subsequent commits.</small></li>
+                <li data-status="done"><strong>feat(hilos): represent existing layers and series</strong>Typed branches, layers, and round robin prepared per frame; NoteOff preserves its branch.<br><small>Model and persistence ready; audio and UI in subsequent commits.</small></li>
+                <li data-status="done"><strong>feat(audio): process and sum Thread branches</strong>Play prepares voices per branch outside the callback and sums their outputs with WAV on the shared transport.<br><small>Audible layer and independent levels verified; UI editing pending.</small></li>
+                <li data-status="done"><strong>feat(lua): declare a Thread template</strong><code>track.template.hilo</code> groups two existing instruments, inserts Utility per branch, and enables round robin; menu and Track FX edit the same group.<br><small>Bypass and per-branch MIDI release tested. Creating instances from Lua remains pending. Removal with tail is addressed in PR-09.</small></li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-08" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-08</span><span class="status">Cerrado · alcance revisado</span></div>
-            <h3>Lua musical live</h3>
-            <p>Transpositor Lua preparado y medido. La auditoría de <code>mlua</code> impide usarlo en el callback; se aplica a snapshots MIDI antes de Play. <a href="docs/LUA_LIVE_REPORT.md">Medición y límites</a>.</p>
-            <div class="depends">Depende de PR-01 y 05</div>
+            <div class="pr-head"><span class="pr-number">PR-08</span><span class="status">Closed · revised scope</span></div>
+            <h3>Live musical Lua</h3>
+            <p>Lua transposer prepared and benchmarked. The <code>mlua</code> audit precludes running it inside the audio callback; it is applied to MIDI snapshots prior to Play. <a href="docs/LUA_LIVE_REPORT.md">Measurements and limits</a>.</p>
+            <div class="depends">Depends on PR-01 and 05</div>
             <details class="commit-plan">
-              <summary>5 commits · 5–10 días · medir antes de decidir el runtime</summary>
+              <summary>5 commits · 5–10 days · measure before choosing the runtime</summary>
               <ol>
-                <li data-status="done"><strong>docs(lua): fijar el perfil de ejecución musical</strong><a href="docs/LUA_LIVE_PROFILE.md">Contrato y protocolo de medición</a>; todavía no ejecuta Lua en audio.</li>
-                <li data-status="done"><strong>feat(lua): preparar el procesador y sus límites</strong>VM por instancia y eventos tipados acotados; ejecución explícita fuera del callback hasta completar la auditoría de <code>mlua</code>.</li>
-                <li data-status="done"><strong>feat(lua): exponer transformación de notas</strong>Transpositor Lua y registro de NoteOn/NoteOff por ID o pila MIDI; offsets y liberaciones probados fuera de RT.</li>
-                <li data-status="done"><strong>feat(lua): proteger notas ante error Lua</strong>Libera los destinos previos y desactiva la instancia; el worker cancela un snapshot inválido.</li>
-                <li data-status="done"><strong>perf(lua): medir y revisar el alcance</strong>1/8/32 instancias y buffers 64–512 en release; <a href="docs/LUA_LIVE_REPORT.md">informe</a> y ruta previa a Play. Lua live queda pendiente.</li>
+                <li data-status="done"><strong>docs(lua): define the musical execution profile</strong><a href="docs/LUA_LIVE_PROFILE.md">Contract and measurement protocol</a>; does not run Lua on the audio thread yet.</li>
+                <li data-status="done"><strong>feat(lua): prepare the processor and its bounds</strong>Per-instance VM and bounded typed events; explicit execution outside the callback until the <code>mlua</code> audit finishes.</li>
+                <li data-status="done"><strong>feat(lua): expose note transformation</strong>Lua transposer and NoteOn/NoteOff tracking by ID or MIDI stack; offsets and releases tested outside RT.</li>
+                <li data-status="done"><strong>feat(lua): protect notes on Lua error</strong>Releases prior targets and disables the instance; the worker cancels an invalid snapshot.</li>
+                <li data-status="done"><strong>perf(lua): benchmark and review scope</strong>1/8/32 instances and 64–512 buffers in release mode; <a href="docs/LUA_LIVE_REPORT.md">report</a> and pre-Play pipeline. Live Lua remains pending.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-09" data-status="done">
-            <div class="pr-head"><span class="pr-number">PR-09</span><span class="status">Completado</span></div>
-            <h3>Modo Tejer</h3>
-            <p>Seleccionar instrumentos y pulsar Tejer crea el Hilo con reparto MIDI automático. Cada clip puede elegir un Hilo por nombre como salida MIDI sin moverse de carril; Play y exportación usan ese destino. Cada Hilo puede guardar su propia secuencia de ramas; una regla Lua global sigue siendo opcional. El MIDI físico conserva canal y tono para devolver NoteOff a su rama. El retiro de una rama conserva su cola sin detener el transporte. El reparto preparado de clips se renueva al volver a pulsar Play.</p>
-            <div class="depends">Depende de PR-07 y 08</div>
+            <div class="pr-head"><span class="pr-number">PR-09</span><span class="status">Completed</span></div>
+            <h3>Weave Mode</h3>
+            <p>Selecting instruments and clicking Weave creates a Thread with automatic MIDI distribution. Each clip can pick a Thread by name as its MIDI output without leaving its lane; Play and export use that target. Each Thread can store its own branch sequence; a global Lua rule remains optional. Hardware MIDI preserves channel and pitch to return NoteOff to its branch. Removing a branch preserves its audio tail without stopping the transport. Prepared clip distribution refreshes on the next Play.</p>
+            <div class="depends">Depends on PR-07 and 08</div>
             <details class="commit-plan">
-              <summary>9 incrementos · Tejer desde la selección y reglas por Hilo</summary>
+              <summary>9 increments · Weave from selection and per-Thread rules</summary>
               <ol>
-                <li data-status="done" data-commit="795aa5e"><strong>feat(tejer): preparar reglas Lua y distribuir notas por ramas</strong>Secuencia acotada en vivo y clips, destino de NoteOff y reinicio; <a href="docs/TEJER.md">uso y límites</a>.</li>
-                <li data-status="done" data-commit="a4ff840"><strong>feat(tejer): activar Hilo desde pistas seleccionadas</strong>Menú y buscador agrupan instrumentos, activan round robin y arman el grupo MIDI sin variable de entorno.</li>
-                <li data-status="done" data-commit="e0be308"><strong>feat(tejer): conservar canal MIDI al emparejar notas live</strong>NoteOn y NoteOff físicos usan canal y tono; las repeticiones de la misma pareja usan orden inverso.</li>
-                <li data-status="done"><strong>feat(tejer): elegir salida de clip por Hilo</strong>Menú con todos los Hilos activos, destino estable por TrackId y clip en su carril; Play, exportación y documento usan la misma ruta.</li>
-                <li data-status="done"><strong>feat(tejer): guardar una secuencia por Hilo</strong>Menú de grupo y comando <code>hilo.rule</code> editan pasos visibles; proyecto, MIDI live, Play y exportación usan la regla de ese grupo.</li>
-                <li data-status="done"><strong>feat(tejer): completar identidad de notas y expresión de clips</strong>Registro live acotado por canal/tono, con repeticiones y retiro de rama en capas y round robin; NoteId y expresión de cada nota de clip conservan su rama.</li>
-                <li data-status="done"><strong>feat(tejer): conservar sustain y controles al cambiar ramas</strong>CC64 por canal, CC y pitch bend a las ramas, panic acotado y liberación al retirar destinos MIDI.</li>
-                <li data-status="done"><strong>feat(tejer): conservar colas al retirar ramas</strong>Una hija borrada deja de leer clips y eventos mientras procesa la cola. Las demás ramas conservan el transporte.</li>
-                <li data-status="done"><strong>feat(tejer): mantener el resultado independiente del bloque</strong>A-B-C-A-B-C, notas simultáneas, expresión, controles y partición en varios tamaños comprobados en la ruta musical.</li>
+                <li data-status="done" data-commit="795aa5e"><strong>feat(tejer): prepare Lua rules and distribute notes across branches</strong>Bounded sequence for live input and clips, NoteOff routing, and reset; <a href="docs/TEJER.md">usage and limits</a>.</li>
+                <li data-status="done" data-commit="a4ff840"><strong>feat(tejer): activate Thread from selected tracks</strong>Menu and launcher group instruments, enable round robin, and arm the MIDI group without an environment variable.</li>
+                <li data-status="done" data-commit="e0be308"><strong>feat(tejer): preserve MIDI channel when matching live notes</strong>Hardware NoteOn and NoteOff match on channel and pitch; repeated hits of the same pair release in LIFO order.</li>
+                <li data-status="done"><strong>feat(tejer): select clip output by Thread</strong>Menu listing all active Threads, stable target by TrackId, and clip staying on its lane; Play, export, and document share the same route.</li>
+                <li data-status="done"><strong>feat(tejer): save a sequence per Thread</strong>Group menu and <code>hilo.rule</code> command edit visible steps; project, live MIDI, Play, and export all use that group's rule.</li>
+                <li data-status="done"><strong>feat(tejer): complete note identity and clip expression</strong>Bounded live tracker by channel/pitch handling repeats and branch removal in layers and round robin; each clip note's NoteId and expression keep their branch.</li>
+                <li data-status="done"><strong>feat(tejer): preserve sustain and controllers when switching branches</strong>Per-channel CC64, CC and pitch bend routed to branches, bounded panic, and note release when removing MIDI targets.</li>
+                <li data-status="done"><strong>feat(tejer): preserve tails when removing branches</strong>A deleted child stops reading clips and events while draining its tail. Remaining branches keep the transport running.</li>
+                <li data-status="done"><strong>feat(tejer): keep output block-size independent</strong>A-B-C-A-B-C, simultaneous notes, expression, controllers, and multiple buffer partition sizes verified along the musical path.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-10" data-status="progress">
-            <div class="pr-head"><span class="pr-number">PR-10</span><span class="status">En progreso</span></div>
-            <h3>Presets de Hilos</h3>
-            <p>Guardar, recuperar y duplicar configuraciones independientes.</p>
-            <div class="depends">Depende de PR-09</div>
+            <div class="pr-head"><span class="pr-number">PR-10</span><span class="status">In progress</span></div>
+            <h3>Thread presets</h3>
+            <p>Save, restore, and duplicate independent configurations.</p>
+            <div class="depends">Depends on PR-09</div>
             <details class="commit-plan">
-              <summary>5 commits · 5–9 días · estado recuperable y copias independientes</summary>
+              <summary>5 commits · 5–9 days · recoverable state and independent copies</summary>
               <ol>
-                <li data-status="done"><strong>docs(preset): definir formato versionado de Hilo</strong><a href="docs/HILO_PRESETS.md">Contrato</a> de topología, IDs de tipo, versiones Lua, parámetros, estado VST3 y recursos externos.</li>
-                <li><strong>feat(vst3): capturar y restaurar el estado permitido</strong>Usar ciclo de vida e hilos correctos; cubrir ida y vuelta de un estado de prueba.</li>
-                <li><strong>feat(hilos): guardar y cargar un preset</strong>Preparar todo antes de sustituir la instancia activa; si falla, conservarla.</li>
-                <li><strong>feat(hilos): duplicar instancias y remapear IDs</strong>Crear estado independiente y remapear conexiones; probar que editar la copia no cambia el original.</li>
-                <li><strong>feat(lua): guardar y restaurar reglas del Hilo</strong>Exponer las acciones existentes y documentar qué recursos ausentes impiden restaurar.</li>
+                <li data-status="done"><strong>docs(preset): define versioned Thread format</strong><a href="docs/HILO_PRESETS.md">Contract</a> for topology, type IDs, Lua versions, parameters, VST3 state, and external resources.</li>
+                <li><strong>feat(vst3): capture and restore permitted state</strong>Use proper lifecycle and threading; cover round-trip of a test state.</li>
+                <li><strong>feat(hilos): save and load a preset</strong>Prepare everything before swapping the active instance; on failure, keep it intact.</li>
+                <li><strong>feat(hilos): duplicate instances and remap IDs</strong>Create independent state and remap connections; test that editing the copy does not affect the original.</li>
+                <li><strong>feat(lua): save and restore Thread rules</strong>Expose existing actions and document which missing resources prevent restoration.</li>
               </ol>
             </details>
           </article>
@@ -650,83 +650,83 @@
       </section>
 
       <section>
-        <h2>4 · Motor completo</h2>
-        <p class="phase-note">Fidelidad, routing, exportación y capacidad.</p>
+        <h2>4 · Full Engine</h2>
+        <p class="phase-note">Fidelity, routing, export, and capacity.</p>
         <div class="grid">
           <article data-pr="PR-11" data-status="progress">
-            <div class="pr-head"><span class="pr-number">PR-11</span><span class="status">En curso</span></div>
-            <h3>Compensación de latencia</h3>
-            <p>Play y Exportar compensan la latencia declarada por los efectos VST3 al sumar ramas del mismo rack en Linux. El Arrangement reajusta la compensación entre pistas durante Play cuando un VST3 anuncia otra latencia. Con Granite, los ataques de dos pistas de 808 siguieron alineados al pasar de 48 a 248 muestras y en los dos másteres exportados. Prueba en Linux con dos pistas independientes de 808 y 2048 muestras compensadas en Play y en el máster. Queda indicar la latencia de monitorización.</p>
-            <p><strong>Pendiente · Mapeo del LFO.</strong> Asignar un modulador al parámetro de un dispositivo y guardar el destino y la profundidad.</p>
-            <p>Prueba a 48 kHz con un 808 limpio y una rama con calfNXT Harmonics y Denoiser. La captura de Play y el máster WAV recuperaron las 2048 muestras de latencia del Denoiser.</p>
-            <div class="depends">Depende de PR-07</div>
+            <div class="pr-head"><span class="pr-number">PR-11</span><span class="status">In progress</span></div>
+            <h3>Latency compensation</h3>
+            <p>Play and Export compensate for latency reported by VST3 effects when summing branches of the same rack on Linux. Arrangement readjusts inter-track compensation during Play when a VST3 reports a new latency. With Granite, attacks across two 808 tracks stayed aligned when shifting from 48 to 248 samples and in both exported masters. Tested on Linux with two independent 808 tracks and 2048 samples compensated in Play and master export. Monitoring latency reporting remains.</p>
+            <p><strong>Pending · LFO mapping.</strong> Assign a modulator to a device parameter and save the target and depth.</p>
+            <p>Tested at 48 kHz with a dry 808 and a branch running calfNXT Harmonics and Denoiser. Both Play capture and WAV master recovered the Denoiser's 2048 samples of latency.</p>
+            <div class="depends">Depends on PR-07</div>
             <details class="commit-plan">
-              <summary>3 commits · 4–8 días · latencia declarada a audio alineado</summary>
+              <summary>3 commits · 4–8 days · reported latency to aligned audio</summary>
               <ol>
-                <li><strong>feat(audio): exponer latencia por procesador</strong>Traducir y verificar la latencia de formatos a una unidad común.</li>
-                <li><strong>feat(audio): calcular y preparar compensación por ruta</strong>Calcular el retraso en cada suma, preasignar buffers y probar impulsos alineados, bypass, frecuencia y bloques parciales.</li>
-                <li><strong>feat(audio): informar latencia de reproducción y monitorización</strong>Exponer tiempos medidos/declarados y documentar por separado lo que no se puede anticipar al entrar una nota live.</li>
+                <li><strong>feat(audio): expose latency per processor</strong>Translate and verify format latencies into a common unit.</li>
+                <li><strong>feat(audio): compute and prepare per-path compensation</strong>Compute delay at every summing point, preallocate buffers, and test aligned impulses, bypass, sample rate, and partial blocks.</li>
+                <li><strong>feat(audio): report playback and monitoring latency</strong>Expose measured/reported times and document separately what cannot be anticipated for incoming live notes.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-12" data-status="pending">
-            <div class="pr-head"><span class="pr-number">PR-12</span><span class="status">Pendiente</span></div>
-            <h3>Buses y sidechain</h3>
-            <p>Mezclar por buses y conectar envíos e inputs auxiliares.</p>
-            <div class="depends">Depende de PR-11</div>
+            <div class="pr-head"><span class="pr-number">PR-12</span><span class="status">Pending</span></div>
+            <h3>Buses and sidechain</h3>
+            <p>Mix through buses and connect sends and auxiliary inputs.</p>
+            <div class="depends">Depends on PR-11</div>
             <details class="commit-plan">
-              <summary>3 commits · 4–7 días · routing sin feedback</summary>
+              <summary>3 commits · 4–7 days · feedback-free routing</summary>
               <ol>
-                <li><strong>feat(routing): mezclar hijos en grupos existentes</strong>Conectar hijos al bus y probar la suma antes de añadir destinos auxiliares.</li>
-                <li><strong>feat(routing): añadir envíos y entradas sidechain compatibles</strong>Agregar pre/post fader y entradas auxiliares con prueba de aislamiento; es un recorrido completo de envío.</li>
-                <li><strong>feat(lua): declarar rutas y envíos permitidos</strong>Compartir edición con UI, cubrir detección de ciclos y probar el mismo routing de bus desde Lua.</li>
+                <li><strong>feat(routing): mix children into existing groups</strong>Connect children to the bus and test summing before adding auxiliary targets.</li>
+                <li><strong>feat(routing): add sends and compatible sidechain inputs</strong>Add pre/post fader sends and auxiliary inputs with an isolation test; full end-to-end send path.</li>
+                <li><strong>feat(lua): declare allowed routes and sends</strong>Share editing with UI, cover cycle detection, and test the same bus routing from Lua.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-13" data-status="pending">
-            <div class="pr-head"><span class="pr-number">PR-13</span><span class="status">Pendiente</span></div>
-            <h3>Exportación compartida</h3>
-            <p>La exportación de Hilos con Hay Piano y Hay Sampler ya usa el reparto de Play y genera master o stems. Falta unificar el grafo completo e incluir VST3, colas y PDC.</p>
-            <div class="depends">Depende de PR-10 y 12</div>
+            <div class="pr-head"><span class="pr-number">PR-13</span><span class="status">Pending</span></div>
+            <h3>Shared export</h3>
+            <p>Exporting Threads with Hay Piano and Hay Sampler already uses Play's distribution and renders master or stems. Unifying the full graph and including VST3, tails, and PDC remains.</p>
+            <div class="depends">Depends on PR-10 and 12</div>
             <details class="commit-plan">
-              <summary>4 commits · 5–9 días · un grafo para reproducir y exportar</summary>
+              <summary>4 commits · 5–9 days · one graph for playback and export</summary>
               <ol>
-                <li><strong>refactor(export): preparar fuentes con el motor común</strong>Separar instancias offline y mantener codecs/cancelación existentes.</li>
-                <li><strong>feat(export): completar Hilos, MIDI y Tejer en el grafo común</strong>Ampliar el render interno disponible a rutas, parámetros y semilla/reinicio del grafo completo.</li>
-                <li><strong>feat(export): incluir VST3 y compensación de latencia</strong>Procesar estado restaurado con colas, pre-roll y rangos explícitos; probar ruta live/offline en tolerancia.</li>
-                <li><strong>feat(export): publicar solo archivos completos</strong>Conservar cancelación, sustitución atómica y pruebas de errores de codec junto a la publicación.</li>
+                <li><strong>refactor(export): prepare sources with the shared engine</strong>Separate offline instances and keep existing codecs/cancellation.</li>
+                <li><strong>feat(export): complete Threads, MIDI, and Weave in the shared graph</strong>Extend available internal rendering to routes, parameters, and seed/reset across the full graph.</li>
+                <li><strong>feat(export): include VST3 and latency compensation</strong>Process restored state with tails, pre-roll, and explicit ranges; test live/offline paths within tolerance.</li>
+                <li><strong>feat(export): publish only complete files</strong>Keep cancellation, atomic replacement, and codec error tests alongside publication.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-14" data-status="pending">
-            <div class="pr-head"><span class="pr-number">PR-14</span><span class="status">Pendiente</span></div>
-            <h3>Procesamiento multinúcleo</h3>
-            <p>Repartir ramas independientes según el grafo de dependencias.</p>
-            <div class="depends">Depende de PR-08, 12 y 13</div>
+            <div class="pr-head"><span class="pr-number">PR-14</span><span class="status">Pending</span></div>
+            <h3>Multicore processing</h3>
+            <p>Dispatch independent branches according to the dependency graph.</p>
+            <div class="depends">Depends on PR-08, 12, and 13</div>
             <details class="commit-plan">
-              <summary>5 commits · 5–10 días · paralelismo medido por dependencias</summary>
+              <summary>5 commits · 5–10 days · dependency-driven measured parallelism</summary>
               <ol>
-                <li><strong>perf(audio): planificar tareas según el grafo</strong>Derivar orden y ramas independientes; probar orden estable con sidechain.</li>
-                <li><strong>feat(audio): preparar trabajadores y buffers acotados</strong>Crear el equipo fuera del callback y demostrar propiedad exclusiva de cada instancia.</li>
-                <li><strong>feat(audio): repartir ramas independientes</strong>Mantener la ruta secuencial cuando la coordinación no compense.</li>
-                <li><strong>feat(audio): recuperar sobrecarga sin reutilizar buffers ocupados</strong>Definir y probar qué ocurre cuando un trabajador pierde el plazo.</li>
-                <li><strong>perf(audio): comparar carga secuencial y paralela</strong>Registrar equipo, tiempos altos, fallos de plazo y mejora real del proyecto de demostración.</li>
+                <li><strong>perf(audio): schedule tasks from the graph</strong>Derive ordering and independent branches; test stable ordering with sidechain.</li>
+                <li><strong>feat(audio): prepare workers and bounded buffers</strong>Create the pool outside the callback and prove exclusive ownership of each instance.</li>
+                <li><strong>feat(audio): dispatch independent branches</strong>Keep the sequential path when coordination overhead outweighs the benefit.</li>
+                <li><strong>feat(audio): recover from overload without reusing busy buffers</strong>Define and test behavior when a worker misses its deadline.</li>
+                <li><strong>perf(audio): compare sequential and parallel load</strong>Record hardware, tail latencies, deadline misses, and real speedup on the demo project.</li>
               </ol>
             </details>
           </article>
           <article data-pr="PR-15" data-status="pending">
-            <div class="pr-head"><span class="pr-number">PR-15</span><span class="status">Pendiente</span></div>
-            <h3>Host CLAP</h3>
-            <p>Insertar CLAP en las mismas pistas, Hilos y exportaciones.</p>
-            <div class="depends">Depende del motor completo</div>
+            <div class="pr-head"><span class="pr-number">PR-15</span><span class="status">Pending</span></div>
+            <h3>CLAP Host</h3>
+            <p>Insert CLAP plugins on the same tracks, Threads, and exports.</p>
+            <div class="depends">Depends on the full engine</div>
             <details class="commit-plan">
-              <summary>5 commits · 7–14 días · adaptador CLAP al contrato común</summary>
+              <summary>5 commits · 7–14 days · CLAP adapter to the shared contract</summary>
               <ol>
-                <li><strong>docs(clap): revisar crate, API y licencia</strong>Documentar compatibilidad y dependencias; obtener autorización antes de instalar.</li>
-                <li><strong>feat(clap): descubrir e instanciar clases</strong>Conectar el cargador al catálogo y probar plugin de prueba.</li>
-                <li><strong>feat(clap): adaptar buses, notas y parámetros</strong>Compartir transporte, offsets y puertos con VST3; probar independencia de instancias.</li>
-                <li><strong>feat(clap): integrar presets, exportación y editor disponible</strong>Usar ciclo de vida y extensiones soportadas; probar plugins opcionales ausentes en el mismo camino del host.</li>
-                <li><strong>feat(clap): alojar CLAP en Hilos mixtos</strong>Demostrar un Hilo con VST3 y CLAP en un render live/offline; mantiene una prueba real de interoperabilidad al integrar.</li>
+                <li><strong>docs(clap): review crate, API, and license</strong>Document compatibility and dependencies; obtain approval before installing.</li>
+                <li><strong>feat(clap): discover and instantiate classes</strong>Wire the loader into the catalog and test with a test plugin.</li>
+                <li><strong>feat(clap): adapt buses, notes, and parameters</strong>Share transport, offsets, and ports with VST3; test instance independence.</li>
+                <li><strong>feat(clap): integrate presets, export, and available editor</strong>Use supported lifecycle and extensions; test missing optional extensions along the same host path.</li>
+                <li><strong>feat(clap): host CLAP in mixed Threads</strong>Demonstrate a Thread with VST3 and CLAP in a live/offline render; keeps a real interoperability test upon integration.</li>
               </ol>
             </details>
           </article>
@@ -734,21 +734,21 @@
       </section>
 
       <footer>
-        <span>Estimación original del motor, sin Drums Latex: 68–127 jornadas-persona (aprox. 14–26 semanas a tiempo completo). PR-01 a PR-07 completados; PR-08 cerrado con transformación previa a Play; PR-09 cerrado y PR-10 en progreso local. Lua en audio sigue pendiente.</span>
-        <a href="docs/PLAN_LUA_MULTITRACK_HILOS.md">Ver tareas y criterios completos</a>
+        <span>Original engine estimate, excluding Drums Latex: 68–127 person-days (approx. 14–26 full-time weeks). PR-01 through PR-07 completed; PR-08 closed with pre-Play transformation; PR-09 closed and PR-10 in local progress. Live Lua on the audio thread remains pending.</span>
+        <a href="docs/PLAN_LUA_MULTITRACK_HILOS.md">View full tasks and criteria</a>
       </footer>
     </main>
 
     <script>
-      // El coordinador marca cada commit integrado con data-status="done" en su li.
+      // The coordinator marks each integrated commit with data-status="done" on its li.
       const cards = [...document.querySelectorAll("article[data-pr]")];
       const commits = [...document.querySelectorAll(".commit-plan li")];
-      const labels = { pending: "Pendiente", progress: "En progreso", done: "Completado" };
+      const labels = { pending: "Pending", progress: "In progress", done: "Completed" };
       const done = cards.filter((card) => card.dataset.status === "done").length;
       const percent = Math.round((done / cards.length) * 100);
 
       cards.forEach((card) => {
-        card.querySelector(".status").textContent = labels[card.dataset.status] ?? "Pendiente";
+        card.querySelector(".status").textContent = labels[card.dataset.status] ?? "Pending";
       });
       document.querySelector("#done-count").textContent = done;
       document.querySelector("#total-count").textContent = cards.length;

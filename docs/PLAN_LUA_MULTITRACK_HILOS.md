@@ -195,7 +195,7 @@ commits.
 Commit 3 (`0fd3849`) wires `midi.tools.reload` and `midi.tool <id>` to the
 catalog, form, and MIDI controller. Reload preserves the registry on errors;
 stale forms are rejected and submitted jobs retain their source.
-[Usage and status](LUA.md#herramientas-registradas).
+[Usage and status](LUA.md#registered-tools).
 
 Commit 3 checks: 91 headless tests passed, clean build, and 62/63 binary tests
 passed. The pre-existing profile failure persists (width 180 vs. 237);
