@@ -83,6 +83,10 @@
   "src": "↓ Windows x64",
   "t": "↓ Windows x64"
  },
+ "42474c58602a": {
+  "src": "↓ macOS Apple Silicon",
+  "t": "↓ macOS Apple Silicon"
+ },
  "2d17d05be9fe": {
   "src": "📖 User manual (PDF)",
   "t": "📖 Manuel d'utilisation (PDF)"
@@ -294,6 +298,18 @@
  "196a48ec42af": {
   "src": "Copy build",
   "t": "Copier le build"
+ },
+ "4972f02acb8b": {
+  "src": "macOS Apple Silicon · .app (.zip)",
+  "t": "macOS Apple Silicon · .app (.zip)"
+ },
+ "f04bb9f64201": {
+  "src": "Unzip {{0}}, move {{1}} to Applications, and clear quarantine once (ad-hoc build, CoreAudio + Metal + bundled {{2}}).",
+  "t": "Décompressez {{0}}, déplacez {{1}} dans Applications et supprimez la quarantaine une fois (compilation ad-hoc, CoreAudio + Metal + {{2}} inclus)."
+ },
+ "942d3516e733": {
+  "src": "↓ Download macOS (.zip)",
+  "t": "↓ Télécharger macOS (.zip)"
  },
  "04a1f8ad72fb": {
   "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
@@ -1011,9 +1027,9 @@
   "src": "What operating systems does Jap Studio run on?",
   "t": "Sur quels systèmes d'exploitation fonctionne Jap Studio ?"
  },
- "c94797aa0a0f": {
-  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks) and on Windows x64 (portable .zip package with WASAPI audio and native WAV export).",
-  "t": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et 23 banques SoundFont) et sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif)."
+ "73ce0248cd80": {
+  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks), on Windows x64 (portable .zip package with WASAPI audio and native WAV export), and on macOS Apple Silicon (portable .app bundle in .zip with CoreAudio, Metal, sfizz and bundled audio libraries).",
+  "t": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et 23 banques SoundFont), sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif) et sous macOS Apple Silicon (paquet .app en .zip avec CoreAudio, Metal, sfizz et bibliothèques audio incluses)."
  },
  "d661f1d2857a": {
   "src": "Does Jap Studio support MPE, VST3 plugins and Vital or Serum presets?",

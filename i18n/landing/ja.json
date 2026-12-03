@@ -83,6 +83,10 @@
   "src": "↓ Windows x64",
   "t": "↓ Windows x64"
  },
+ "42474c58602a": {
+  "src": "↓ macOS Apple Silicon",
+  "t": "↓ macOS Apple Silicon"
+ },
  "2d17d05be9fe": {
   "src": "📖 User manual (PDF)",
   "t": "📖 ユーザーマニュアル（PDF）"
@@ -294,6 +298,18 @@
  "196a48ec42af": {
   "src": "Copy build",
   "t": "ビルドをコピー"
+ },
+ "4972f02acb8b": {
+  "src": "macOS Apple Silicon · .app (.zip)",
+  "t": "macOS Apple Silicon · .app (.zip)"
+ },
+ "f04bb9f64201": {
+  "src": "Unzip {{0}}, move {{1}} to Applications, and clear quarantine once (ad-hoc build, CoreAudio + Metal + bundled {{2}}).",
+  "t": "{{0}} を解凍し、{{1}} をアプリケーションへ移動して初回のみ検疫属性を解除してください（アドホック署名ビルド、CoreAudio + Metal + {{2}} 同梱）。"
+ },
+ "942d3516e733": {
+  "src": "↓ Download macOS (.zip)",
+  "t": "↓ macOS をダウンロード (.zip)"
  },
  "04a1f8ad72fb": {
   "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
@@ -1011,9 +1027,9 @@
   "src": "What operating systems does Jap Studio run on?",
   "t": "Jap StudioはどのOSで動きますか？"
  },
- "c94797aa0a0f": {
-  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks) and on Windows x64 (portable .zip package with WASAPI audio and native WAV export).",
-  "t": "Jap StudioはLinux（PipeWire/ALSAとSoundFontバンク23種を同梱した単一の.flatpakパッケージ）とWindows x64（WASAPIオーディオとネイティブWAV書き出しを備えたポータブル.zipパッケージ）で動作します。"
+ "73ce0248cd80": {
+  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks), on Windows x64 (portable .zip package with WASAPI audio and native WAV export), and on macOS Apple Silicon (portable .app bundle in .zip with CoreAudio, Metal, sfizz and bundled audio libraries).",
+  "t": "Jap StudioはLinux（PipeWire/ALSAとSoundFontバンク23種を同梱した単一の.flatpakパッケージ）、Windows x64（WASAPIオーディオとネイティブWAV書き出しを備えたポータブル.zipパッケージ）、macOS Apple Silicon（CoreAudio、Metal、sfizz、各種オーディオライブラリを同梱した.zip内.appバンドル）で動作します。"
  },
  "d661f1d2857a": {
   "src": "Does Jap Studio support MPE, VST3 plugins and Vital or Serum presets?",
