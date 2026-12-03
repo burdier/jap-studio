@@ -67,6 +67,13 @@ pub(crate) enum DragKind {
     Midi,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DragStart {
+    Started,
+    BlockedByLock,
+    NoClipUnderPointer,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) struct LiveRecordPreview {
     pub track: usize,

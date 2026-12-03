@@ -1,6 +1,7 @@
 //! Picking, arrastre y scroll. Mismo viewport que utiliza paint.rs.
 use super::{
-    ClipDrag, ClipHover, DragKind, Timeline, TimelineArea, clip_frame::ClipEdge, trim::EDGE_PX,
+    ClipDrag, ClipHover, DragKind, DragStart, Timeline, TimelineArea, clip_frame::ClipEdge,
+    trim::EDGE_PX,
 };
 use crate::ui::navigation::{Navigation, pinch_factor, scroll_navigation};
 use gpui::{PinchEvent, Pixels, Point, ScrollEvent, px};
@@ -51,9 +52,12 @@ impl Timeline {
         }
     }
 
-    /// Inicia el arrastre o recorte del clip bajo el puntero. Devuelve `true` si un clip
-    /// bloqueado impidió iniciar el movimiento (para avisar al usuario).
-    pub(crate) fn begin_clip_drag(&mut self, position: Point<Pixels>, track_height: f32) -> bool {
+    /// Inicia el arrastre o recorte del clip bajo el puntero.
+    pub(crate) fn begin_clip_drag(
+        &mut self,
+        position: Point<Pixels>,
+        track_height: f32,
+    ) -> DragStart {
         self.begin_clip_drag_inner(position, track_height, true)
     }
 
@@ -62,7 +66,7 @@ impl Timeline {
         &mut self,
         position: Point<Pixels>,
         track_height: f32,
-    ) -> bool {
+    ) -> DragStart {
         self.begin_clip_drag_inner(position, track_height, false)
     }
 
@@ -71,7 +75,7 @@ impl Timeline {
         position: Point<Pixels>,
         track_height: f32,
         allow_trim: bool,
-    ) -> bool {
+    ) -> DragStart {
         self.clip_drag = None;
         self.clip_drag_origin = None;
         self.group_drag = None;
@@ -79,7 +83,7 @@ impl Timeline {
         self.slip_drag = None;
         let bounds = self.lanes_bounds.get();
         if !bounds.contains(&position) {
-            return false;
+            return DragStart::NoClipUnderPointer;
         }
         if allow_trim && self.begin_trim(position, track_height) {
             if let Some(clip) = &self.midi_clip
@@ -89,14 +93,14 @@ impl Timeline {
             {
                 self.begin_midi_gesture(&[clip.id]);
             }
-            return false;
+            return DragStart::Started;
         }
         let beat = self
             .viewport
             .beat_at(f64::from(f32::from(position.x - bounds.left())));
         let y = f32::from(position.y - bounds.top());
         let Some(row) = self.row_at_y(y, track_height) else {
-            return false;
+            return DragStart::NoClipUnderPointer;
         };
         let track = row.track;
         let total_selected = self.selected_audio.len() + self.selected_midi.len();
@@ -107,7 +111,7 @@ impl Timeline {
             && beat < midi_clip.end_beat()
         {
             if midi_clip.props.locked {
-                return true;
+                return DragStart::BlockedByLock;
             }
             let grab_offset = beat - midi_clip.start_beat;
             let orig = (midi_clip.start_beat, midi_clip.track);
@@ -123,8 +127,9 @@ impl Timeline {
                         kind: DragKind::Midi,
                     });
                     self.clip_drag_origin = Some(orig);
+                    return DragStart::Started;
                 }
-                return false;
+                return DragStart::NoClipUnderPointer;
             }
             let targets = self.midi_edit_targets();
             if self.begin_midi_gesture(&targets) {
@@ -135,11 +140,16 @@ impl Timeline {
                     kind: DragKind::Midi,
                 });
                 self.clip_drag_origin = Some(orig);
-                return false;
+                return DragStart::Started;
             }
-            return self
+            return if self
                 .midi_clips()
-                .any(|clip| targets.contains(&clip.id) && clip.props.locked);
+                .any(|clip| targets.contains(&clip.id) && clip.props.locked)
+            {
+                DragStart::BlockedByLock
+            } else {
+                DragStart::NoClipUnderPointer
+            };
         }
         if let Some(clip) = &self.clip
             && track == clip.track
@@ -148,7 +158,7 @@ impl Timeline {
             && beat < clip.end_beat(self.tempo.bpm())
         {
             if clip.props.locked {
-                return true;
+                return DragStart::BlockedByLock;
             }
             let grab_offset = beat - clip.start_beat;
             let orig = (clip.start_beat, clip.track);
@@ -161,8 +171,9 @@ impl Timeline {
                         kind: DragKind::Audio,
                     });
                     self.clip_drag_origin = Some(orig);
+                    return DragStart::Started;
                 }
-                return false;
+                return DragStart::NoClipUnderPointer;
             }
             self.clip_drag = Some(ClipDrag {
                 pointer_origin: position,
@@ -171,8 +182,9 @@ impl Timeline {
                 kind: DragKind::Audio,
             });
             self.clip_drag_origin = Some(orig);
+            return DragStart::Started;
         }
-        false
+        DragStart::NoClipUnderPointer
     }
 
     fn start_group_drag(&mut self, anchor_beat: f64, anchor_track: usize) -> bool {
@@ -834,7 +846,7 @@ mod tests {
     use super::*;
     use crate::ui::timeline::PendingClipExtract;
     use elevate::musical::{
-        clip::MidiClip,
+        clip::{ClipId, MidiClip},
         model::Pattern,
         time::{PPQ, Tick},
         track::{Track, TrackKind},
@@ -929,10 +941,61 @@ mod tests {
                 .is_none()
         );
         assert!(timeline.activate_midi_clip_at(Point::new(px(100.0), px(55.0)), 40.0));
-        assert!(!timeline.begin_clip_drag(Point::new(px(100.0), px(55.0)), 40.0));
+        assert_eq!(
+            timeline.begin_clip_drag(Point::new(px(100.0), px(55.0)), 40.0),
+            DragStart::Started
+        );
         timeline.move_clip_in_tracks(Point::new(px(180.0), px(55.0)), 40.0, &tracks);
         assert_eq!(timeline.midi_clip.as_ref().unwrap().id, clip_id);
         assert!((timeline.midi_clip.as_ref().unwrap().start_beat - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn begin_clip_drag_reports_locked_only_when_targeted_clip_is_locked() {
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(800.0), px(120.0)),
+        ));
+        assert_eq!(
+            timeline.begin_clip_drag(Point::new(px(40.0), px(20.0)), 40.0),
+            DragStart::NoClipUnderPointer
+        );
+
+        let mut locked = MidiClip::new("Lock", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        locked.props.locked = true;
+        timeline.insert_midi_clip(locked);
+        assert_eq!(
+            timeline.begin_clip_drag(Point::new(px(40.0), px(20.0)), 40.0),
+            DragStart::BlockedByLock
+        );
+
+        // Si begin_midi_gesture falla por un motivo distinto de bloqueo (targets sin clips),
+        // no debe informar falsamente BlockedByLock.
+        let mut unlocked = MidiClip::new("Open", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        let id = unlocked.id;
+        timeline.midi_clip = Some(unlocked.clone());
+        unlocked.props.locked = false;
+        timeline.selected_midi = vec![id, ClipId::fresh()];
+        assert_eq!(
+            timeline.begin_clip_drag(Point::new(px(40.0), px(20.0)), 40.0),
+            DragStart::Started
+        );
+        // Fuerza un fallo de begin_midi_gesture dejando selected_midi solo con un ID inexistente
+        // que contenga artificialmente id en selected_midi -> probado si no coincide con ningun clip:
+        timeline.selected_midi = vec![ClipId::fresh()];
+        timeline.midi_clip.as_mut().unwrap().props.locked = false;
+        // Sin selección que incluya el clip activo, midi_edit_targets usa el activo y arranca.
+        // Con un segundo clip seleccionado bloqueado sí reporta BlockedByLock.
+        let mut partner = MidiClip::new("Partner", 0, 8.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        partner.props.locked = true;
+        let partner_id = partner.id;
+        timeline.other_midi_clips.push(partner);
+        timeline.selected_midi = vec![id, partner_id];
+        assert_eq!(
+            timeline.begin_clip_drag(Point::new(px(40.0), px(20.0)), 40.0),
+            DragStart::BlockedByLock
+        );
     }
 
     #[test]
@@ -973,7 +1036,10 @@ mod tests {
         layout.copy_clip_slot(id_b, clone_id);
         timeline.layout = Some(layout);
         timeline.insert_midi_clip(clone);
-        assert!(!timeline.begin_cloned_clip_drag(Point::new(px(40.0), px(60.0)), 40.0));
+        assert_eq!(
+            timeline.begin_cloned_clip_drag(Point::new(px(40.0), px(60.0)), 40.0),
+            DragStart::Started
+        );
         timeline.move_clip_in_tracks(Point::new(px(120.0), px(100.0)), 40.0, &tracks);
         assert_eq!(
             timeline.pending_extract(),

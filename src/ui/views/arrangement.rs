@@ -764,12 +764,14 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    let blocked_by_lock = this
+                    let drag_start = this
                         .timeline
                         .begin_clip_drag(event.position, this.ds.track_header_height);
                     this.timeline.pending_clip_bar = pending_bar;
                     this.timeline.pending_narrow_selection = narrow_sel;
-                    if blocked_by_lock && pending_bar.is_none() {
+                    if drag_start == crate::ui::timeline::DragStart::BlockedByLock
+                        && pending_bar.is_none()
+                    {
                         this.status_message = this.tr("clip.locked_drag_hint").into();
                     }
                     if let Some(track) = this.timeline.place_cursor(
