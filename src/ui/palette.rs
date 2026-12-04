@@ -130,7 +130,7 @@ impl Palette {
                 (
                     "hay.fx.compressor".into(),
                     "Hay Comp".into(),
-                    "Ableton-style stereo compressor with Peak/RMS, Soft Knee, Dry/Wet, and Sidechain.".into(),
+                    "Pro stereo compressor: Peak/RMS/Opto/Punch, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link & Drive.".into(),
                 ),
                 (
                     "hay.fx.limiter".into(),

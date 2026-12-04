@@ -151,7 +151,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         edges.push((source, destination));
     }
     let order = validate_graph(nodes.len(), &edges)?;
-    let control_rows = array(&table(&root, "controls")?, 1, 16, "controls")?;
+    let control_rows = array(&table(&root, "controls")?, 1, 24, "controls")?;
     let mut controls = Vec::with_capacity(control_rows.len());
     let mut control_ids = HashSet::new();
     let mut keys = HashSet::new();
