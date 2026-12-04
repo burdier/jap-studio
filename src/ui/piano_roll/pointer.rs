@@ -56,10 +56,10 @@ impl DawApp {
             if let Ok(id) = clip.edit_pattern(|pattern| {
                 pattern.add_note(instrument, Tick(start), Tick(duration), pitch, 100)
             }) {
-                self.piano_roll.cursor = Tick(start);
                 self.piano_roll.selected = Some(id);
                 self.piano_roll.selected_notes = vec![id];
                 self.piano_roll.hint = "Note inserted".into();
+                self.set_roll_cursor(Tick(start));
             }
         }
         self.timeline.commit_midi_edit(before, &ids);

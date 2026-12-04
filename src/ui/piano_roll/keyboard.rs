@@ -262,11 +262,9 @@ impl DawApp {
             "H" => Some(RollAction::Humanize),
             "left" | "right" => {
                 let direction = if key == "left" { -1 } else { 1 };
-                if let Some(clip) = &self.timeline.midi_clip {
-                    self.piano_roll.cursor.0 = (self.piano_roll.cursor.0
-                        + direction * self.piano_roll.resolution.ticks().0)
-                        .clamp(0, clip.pattern.length().0 - 1);
-                }
+                let next =
+                    self.piano_roll.cursor.0 + direction * self.piano_roll.resolution.ticks().0;
+                self.set_roll_cursor(elevate::musical::time::Tick(next));
                 None
             }
             "down" | "up" => {

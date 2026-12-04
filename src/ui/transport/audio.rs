@@ -17,6 +17,7 @@ impl DawApp {
         } else {
             self.timeline.set_edit_beat(beat);
         }
+        self.sync_roll_cursor_from_timeline();
         self.status_message = format!("Requested position: {beat:.2} beats");
         Ok(())
     }

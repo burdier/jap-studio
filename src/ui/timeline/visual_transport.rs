@@ -1,4 +1,8 @@
 //! Visual interpolation; never writes engine position, events, or timing.
+use elevate::musical::{
+    clip::MidiClip,
+    time::{PPQ, Tick},
+};
 use std::time::Instant;
 
 pub(super) struct VisualTransport {
@@ -84,15 +88,61 @@ impl super::Timeline {
     pub(crate) fn visual_playhead(&self) -> Option<f64> {
         self.visual_transport.playhead(self.playhead)
     }
+    /// Maps an Arrangement beat to this MIDI clip's source beat (`0.0..=pattern_beats()`),
+    /// clamping out-of-range beats and wrapping repeated loop cycles.
+    pub(crate) fn clip_source_beat(clip: &MidiClip, beat: f64) -> f64 {
+        let max_beat = clip.pattern_beats();
+        let rel = (beat - clip.start_beat).max(0.0);
+        let cycle = clip.cycle_beats();
+        let source = if clip.props.looped && cycle > 1e-9 && beat < clip.end_beat() {
+            clip.trim_start + (rel % cycle)
+        } else {
+            clip.trim_start + rel
+        };
+        source.clamp(0.0, max_beat)
+    }
+
+    /// Maps a Piano Roll source beat back to an Arrangement beat, preserving the active loop
+    /// cycle when `reference_beat` is already inside a later repetition of `clip`.
+    pub(crate) fn clip_arrangement_beat(
+        clip: &MidiClip,
+        source_beat: f64,
+        reference_beat: f64,
+    ) -> f64 {
+        let rel = (source_beat - clip.trim_start).max(0.0);
+        let cycle = clip.cycle_beats();
+        let cycle_offset = if clip.props.looped
+            && cycle > 1e-9
+            && reference_beat >= clip.start_beat
+            && reference_beat < clip.end_beat()
+        {
+            let cycle_index = ((reference_beat - clip.start_beat) / cycle)
+                .floor()
+                .max(0.0);
+            if cycle_index * cycle + rel <= clip.duration_beats() + 1e-6 {
+                cycle_index * cycle
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+        (clip.start_beat + cycle_offset + rel).max(0.0)
+    }
+
+    /// Clamped Piano Roll cursor tick corresponding to the current Timeline edit beat.
+    pub(crate) fn clip_cursor_tick(&self, clip: &MidiClip) -> Tick {
+        let source_beat = Self::clip_source_beat(clip, self.edit_beat);
+        let max_tick = (clip.pattern.length().0 - 1).max(0);
+        Tick(((source_beat * PPQ as f64).round() as i64).clamp(0, max_tick))
+    }
+
     /// Converts the Arrangement position to MIDI source time.
-    pub(crate) fn clip_visual_playhead(
-        &self,
-        clip: &elevate::musical::clip::MidiClip,
-    ) -> Option<f64> {
+    pub(crate) fn clip_visual_playhead(&self, clip: &MidiClip) -> Option<f64> {
         let beat = self.visual_playhead()?;
         (clip.start_beat..clip.end_beat())
             .contains(&beat)
-            .then(|| beat - clip.start_beat + clip.trim_start)
+            .then(|| Self::clip_source_beat(clip, beat))
     }
     pub(crate) fn visual_edit_beat(&self) -> f64 {
         self.visual_transport.cursor()

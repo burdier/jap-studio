@@ -758,6 +758,7 @@ impl DawApp {
                                 this.ds.track_header_height,
                                 track_count,
                             ) {
+                                this.sync_roll_cursor_from_timeline();
                                 this.select_track(track, false, false);
                                 if this.track_accepts_clips(track) {
                                     let bar = this.timeline.meter.beats_per_bar();
@@ -801,6 +802,7 @@ impl DawApp {
                         this.ds.track_header_height,
                         track_count,
                     ) {
+                        this.sync_roll_cursor_from_timeline();
                         this.select_track(track, false, event.modifiers.shift);
                     }
                     cx.notify();

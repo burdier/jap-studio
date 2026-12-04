@@ -139,19 +139,32 @@ impl DawApp {
             return;
         };
         let grid = self.piano_roll.grid.get();
-        let hit = clip.notes().iter().rev().find(|note| {
-            grid.note_bounds(note.start, note.duration, note.pitch)
-                .contains(&position)
-        });
-        let hit_id = hit.map(|note| note.id);
-        self.piano_roll.cursor = tick;
+        let locked = clip.props.locked;
+        let hit_info = clip
+            .notes()
+            .iter()
+            .rev()
+            .find(|note| {
+                grid.note_bounds(note.start, note.duration, note.pitch)
+                    .contains(&position)
+            })
+            .map(|note| {
+                (
+                    note.id,
+                    note.pitch,
+                    note.duration.0,
+                    grid.note_bounds(note.start, note.duration, note.pitch),
+                )
+            });
+        let hit_id = hit_info.map(|(id, _, _, _)| id);
+        self.set_roll_cursor(tick);
         self.piano_roll.selected = hit_id;
         if matches!(
             self.piano_roll.tool,
             RollTool::Select | RollTool::Box | RollTool::EraseRegion | RollTool::Length
         ) {
             if matches!(self.piano_roll.tool, RollTool::Box | RollTool::EraseRegion)
-                || hit.is_none()
+                || hit_info.is_none()
             {
                 self.piano_roll.selected_notes.clear();
                 self.piano_roll.selected = None;
@@ -161,36 +174,41 @@ impl DawApp {
                     erase: self.piano_roll.tool == RollTool::EraseRegion,
                     additive: Vec::new(),
                 });
-            } else if let Some(note) = hit {
-                if clip.props.locked {
-                    self.piano_roll.selected_notes = vec![note.id];
+            } else if let Some((id, note_pitch, note_duration, bounds)) = hit_info {
+                if locked {
+                    self.piano_roll.selected_notes = vec![id];
                     self.piano_roll.hint = "Clip locked".into();
                     return;
                 }
-                let id = note.id;
-                let note_pitch = note.pitch;
                 if !self.piano_roll.selected_notes.contains(&id) {
                     self.piano_roll.selected_notes = vec![id];
                 }
-                let bounds = grid.note_bounds(note.start, note.duration, note.pitch);
                 let edge = grid
                     .axis()
-                    .edge_beats(7.0, note.duration.0 as f64 / PPQ as f64)
+                    .edge_beats(7.0, note_duration as f64 / PPQ as f64)
                     * f64::from(grid.pixels_per_beat);
                 let on_right_edge = f64::from(f32::from(bounds.right() - position.x)) <= edge;
+                let Some(original) = self
+                    .timeline
+                    .midi_clip
+                    .as_ref()
+                    .map(|clip| clip.pattern.clone())
+                else {
+                    return;
+                };
                 self.piano_roll.drag = Some(
                     if self.piano_roll.tool == RollTool::Length || on_right_edge {
                         RollDrag::Length {
                             origin: position,
                             current: position,
-                            original: clip.pattern.clone(),
+                            original,
                             notes: self.piano_roll.selected_notes.clone(),
                         }
                     } else {
                         RollDrag::Move {
                             origin: position,
                             current: position,
-                            original: clip.pattern.clone(),
+                            original,
                             notes: self.piano_roll.selected_notes.clone(),
                             duplicate: false,
                         }
@@ -203,7 +221,7 @@ impl DawApp {
             return;
         }
         self.piano_roll.selected_notes = hit_id.into_iter().collect();
-        if clip.props.locked {
+        if locked {
             self.piano_roll.hint = "Clip locked".into();
             return;
         }

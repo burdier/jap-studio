@@ -41,6 +41,11 @@ impl DawApp {
     pub(in crate::ui) fn begin_roll_input(&mut self, event: &MouseDownEvent) {
         self.end_roll_drag();
         let grid = self.piano_roll.grid.get();
+        if grid.ruler().contains(&event.position) {
+            self.piano_roll.ruler_drag = true;
+            self.seek_roll_to(event.position, false);
+            return;
+        }
         // Direct click on the side piano keys: sound note and allow glissando.
         if let Some(pitch) = grid.pick_keyboard_pitch(event.position) {
             self.piano_roll.keyboard_dragging = true;

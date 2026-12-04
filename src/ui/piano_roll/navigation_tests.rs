@@ -184,3 +184,25 @@ fn for_clip_frames_four_bars_and_chord_register() {
     let short = RollViewport::for_clip(16.0, 4.0, &[]);
     assert_eq!(short.zoom, 1.0);
 }
+
+#[test]
+fn piano_roll_ruler_picks_ticks_inside_ruler_and_clamps_when_dragging() {
+    let g = grid(RollViewport::default());
+    let length = Tick(16 * PPQ);
+    let inside = point(g.x(6.0), g.all.top() + px(12.0));
+    let picked = g.pick_ruler_tick(inside, length, false).unwrap();
+    assert!((picked.0 - 6 * PPQ).abs() <= 1);
+
+    // Below the ruler (inside notes grid) is ignored unless dragging.
+    let in_notes = point(g.x(6.0), g.notes.top() + px(12.0));
+    assert_eq!(g.pick_ruler_tick(in_notes, length, false), None);
+
+    // Left of the notes grid (over the keyboard header) is ignored unless dragging.
+    let on_keys = point(g.all.left() + px(12.0), g.all.top() + px(12.0));
+    assert_eq!(g.pick_ruler_tick(on_keys, length, false), None);
+
+    // During drag, horizontal clamping keeps end ticks reachable.
+    let past_right = point(g.notes.right() + px(40.0), g.notes.top() + px(20.0));
+    let dragged = g.pick_ruler_tick(past_right, length, true).unwrap();
+    assert!(dragged.0 <= length.0 - 1 && dragged.0 > 15 * PPQ);
+}

@@ -30,11 +30,8 @@ impl DawApp {
         #[cfg(feature = "p2p")]
         let peer_note = self.peer_note_presence(&clip);
         let ds = self.ds.clone();
-        let playhead = if self.timeline.playhead.is_some() {
-            self.timeline.clip_visual_playhead(&clip)
-        } else {
-            Some(self.piano_roll.cursor.0 as f64 / PPQ as f64)
-        };
+        let cursor_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
+        let playhead = self.timeline.clip_visual_playhead(&clip);
         let selected = self.piano_roll.selected;
         let selected_notes: HashSet<_> = self.piano_roll.selected_notes.iter().copied().collect();
         let hovered_note = self.piano_roll.hovered_note;
@@ -125,7 +122,9 @@ impl DawApp {
             .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
                 this.cursor_fx.on_mouse_move(event.position);
                 if event.dragging() {
-                    if this.piano_roll.keyboard_dragging {
+                    if this.piano_roll.ruler_drag {
+                        this.seek_roll_to(event.position, true);
+                    } else if this.piano_roll.keyboard_dragging {
                         this.drag_roll_keyboard(event.position);
                     } else if this.piano_roll.pitch_drag.is_some() {
                         this.drag_roll_pitch(event.position, event.modifiers.shift);
@@ -155,6 +154,7 @@ impl DawApp {
                         || this.piano_roll.control_drag
                         || this.piano_roll.lane_span.is_some()
                         || this.piano_roll.paint_stroke.is_some()
+                        || this.piano_roll.ruler_drag
                     {
                         this.end_roll_drag();
                     }
@@ -407,6 +407,25 @@ impl DawApp {
                                     window,
                                 );
                             }
+                            let cursor_x = grid.x(cursor_beat);
+                            if cursor_x >= grid.notes.left() && cursor_x < grid.notes.right() {
+                                rectangle(
+                                    window,
+                                    cursor_x,
+                                    grid.notes.top(),
+                                    1.0,
+                                    f32::from(grid.all.bottom() - grid.notes.top()) - 10.0,
+                                    (ds.accent << 8) | 0xa0,
+                                );
+                                label(
+                                    window,
+                                    cx,
+                                    "▼",
+                                    point(cursor_x - px(5.0), grid.notes.top() - px(14.0)),
+                                    ds.accent,
+                                    11.0,
+                                );
+                            }
                             if let Some(x) = playhead.map(|beat| grid.x(beat))
                                 && x >= grid.notes.left()
                                 && x < grid.notes.right()
@@ -415,16 +434,16 @@ impl DawApp {
                                     window,
                                     x,
                                     grid.notes.top(),
-                                    1.0,
+                                    2.0,
                                     f32::from(grid.all.bottom() - grid.notes.top()) - 10.0,
-                                    (ds.accent << 8) | 0xdb,
+                                    (ds.success << 8) | 0xff,
                                 );
                                 label(
                                     window,
                                     cx,
                                     "▼",
                                     point(x - px(5.0), grid.notes.top() - px(14.0)),
-                                    ds.accent,
+                                    ds.success,
                                     11.0,
                                 );
                             }

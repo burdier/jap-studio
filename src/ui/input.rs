@@ -328,8 +328,14 @@ impl DawApp {
             "f1" => self.set_center_view(CenterView::Arrangement),
             "f2" => self.set_center_view(CenterView::Session),
             "f3" => self.set_center_view(CenterView::Mixer),
-            "left" if arrangement => self.timeline.move_cursor(-1.0),
-            "right" if arrangement => self.timeline.move_cursor(1.0),
+            "left" if arrangement => {
+                self.timeline.move_cursor(-1.0);
+                self.sync_roll_cursor_from_timeline();
+            }
+            "right" if arrangement => {
+                self.timeline.move_cursor(1.0);
+                self.sync_roll_cursor_from_timeline();
+            }
             "home" if arrangement => {
                 if let Err(error) = self.seek_audio(0.) {
                     self.status_message = error;

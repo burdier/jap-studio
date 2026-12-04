@@ -202,6 +202,7 @@ impl DawApp {
                 .insert_audio_clip(imported_audio(file, insert_at + index, beat));
         }
         self.timeline.set_edit_beat(beat);
+        self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
         Ok(count)
     }
@@ -288,6 +289,7 @@ impl DawApp {
                         }
                         this.select_track(track, false, false);
                         this.timeline.set_edit_beat(start_beat);
+                        this.sync_roll_cursor_from_timeline();
                         this.sync_midi_focus();
                         this.publish_clip_edit();
                     }
