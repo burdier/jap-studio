@@ -5,8 +5,9 @@ use super::super::{
 };
 use super::menu_bar::MenuGroup;
 use gpui::{
-    Context, CursorStyle, Decorations, IntoElement, MouseButton, ResizeEdge, Stateful, Window,
-    component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba,
+    App, Bounds, Context, CursorStyle, Decorations, IntoElement, MouseButton, ResizeEdge,
+    SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowDecorations,
+    WindowOptions, component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba, size,
 };
 
 impl DawApp {
@@ -391,25 +392,7 @@ impl DawApp {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<gpui::Div> {
-        let ds = &self.ds;
-        let (hover_bg, hover_text) = if danger {
-            (ds.danger, ds.bg)
-        } else {
-            (ds.selection_background(), ds.text)
-        };
-        div()
-            .id(label)
-            .w(px(30.0))
-            .h(px(22.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(ds.radius_sm))
-            .text_color(rgb(ds.muted))
-            .cursor_pointer()
-            .hover(move |button| button.bg(rgb(hover_bg)).text_color(rgb(hover_text)))
-            .child(label)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        stateless_window_button(&self.ds, label, danger)
             .on_click(cx.listener(move |this, _, window, cx| action(this, window, cx)))
     }
 
@@ -579,4 +562,106 @@ impl DawApp {
                     ),
             )
     }
+}
+
+fn stateless_window_button(
+    ds: &crate::ui::DesignSystem,
+    label: &'static str,
+    danger: bool,
+) -> Stateful<gpui::Div> {
+    let (hover_bg, hover_text) = if danger {
+        (ds.danger, ds.bg)
+    } else {
+        (ds.selection_background(), ds.text)
+    };
+    div()
+        .id(label)
+        .w(px(30.0))
+        .h(px(22.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(ds.radius_sm))
+        .text_color(rgb(ds.muted))
+        .cursor_pointer()
+        .hover(move |button| button.bg(rgb(hover_bg)).text_color(rgb(hover_text)))
+        .child(label)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+pub(in crate::ui) fn detached_window_options(
+    title: impl Into<SharedString>,
+    width: f32,
+    height: f32,
+    cx: &App,
+) -> WindowOptions {
+    let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
+    WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.into()),
+            appears_transparent: true,
+            ..Default::default()
+        }),
+        window_decorations: Some(WindowDecorations::Client),
+        app_id: Some("hay-daw".to_string()),
+        ..Default::default()
+    }
+}
+
+pub(in crate::ui) fn detached_titlebar(
+    ds: &crate::ui::DesignSystem,
+    title: impl Into<SharedString>,
+) -> gpui::Div {
+    let title = title.into();
+    div()
+        .h(px(ds.title_bar_height.min(30.0)))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px_3()
+        .bg(rgb(ds.panel))
+        .border_b_1()
+        .border_color(rgb(ds.border))
+        .on_mouse_down(MouseButton::Left, |event, window, _| {
+            if event.click_count == 2 {
+                window.zoom_window();
+            } else {
+                window.start_window_move();
+            }
+        })
+        .child(
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(brand_logo(14.0))
+                .child(
+                    div()
+                        .text_size(px(ds.font_size_xs + 1.0))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.text))
+                        .truncate()
+                        .child(title),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .child(
+                    stateless_window_button(ds, "–", false)
+                        .on_click(|_, window, _| window.minimize_window()),
+                )
+                .child(
+                    stateless_window_button(ds, "□", false)
+                        .on_click(|_, window, _| window.zoom_window()),
+                )
+                .child(
+                    stateless_window_button(ds, "×", true)
+                        .on_click(|_, window, _| window.remove_window()),
+                ),
+        )
 }

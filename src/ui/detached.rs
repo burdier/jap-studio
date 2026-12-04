@@ -2,9 +2,8 @@
 //! The window only presents UI and forwards input; state and audio stay in `DawApp`.
 use super::DawApp;
 use gpui::{
-    App, Bounds, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton,
-    Render, Subscription, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div,
-    prelude::*, px, rgb, size,
+    App, Context, Decorations, Entity, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseButton, Render, Subscription, Window, WindowHandle, div, prelude::*, px, rgb,
 };
 
 /// Root view of a detached instrument window.
@@ -39,7 +38,8 @@ impl DetachedPanel {
 
 impl Render for DetachedPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (content, bg, text, rem_size, loading) = self.app.update(cx, |app, cx| {
+        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let (content, ds, rem_size, title, loading) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             let panel_inst = app.active_panel_instrument();
             if !panel_inst
@@ -50,9 +50,9 @@ impl Render for DetachedPanel {
             app.poll_piano_resources(cx);
             (
                 app.render_instrument(cx).into_any_element(),
-                app.ds.bg,
-                app.ds.text,
+                app.ds.clone(),
                 app.ds.rem_size(),
+                format!("Jap Studio · {}", app.active_instrument_name()),
                 app.instrument.loading()
                     || app.midi_hw.has_ports()
                     || app.instrument.is_running()
@@ -68,12 +68,18 @@ impl Render for DetachedPanel {
         div()
             .id("hay-detached-instrument")
             .track_focus(&self.focus_handle)
+            .relative()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(bg))
-            .text_color(rgb(text))
+            .bg(rgb(ds.bg))
+            .text_color(rgb(ds.text))
             .font_family("monospace")
+            .when(client, |root| {
+                root.border_1()
+                    .border_color(rgb(ds.frame_border()))
+                    .child(super::views::chrome::detached_titlebar(&ds, title))
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
@@ -134,7 +140,8 @@ impl Render for DetachedPanel {
                     });
                 }),
             )
-            .child(content)
+            .child(div().flex_1().min_h_0().w_full().child(content))
+            .when(client, |root| root.children(DawApp::window_resize_edges()))
     }
 }
 
@@ -221,18 +228,9 @@ fn open_instrument_window(app: Entity<DawApp>, cx: &mut App) {
         return;
     }
     let name = app.read(cx).active_instrument_name().to_string();
-    let bounds = Bounds::centered(None, size(px(900.0), px(640.0)), cx);
     let panel_app = app.clone();
     let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(name.clone().into()),
-                ..Default::default()
-            }),
-            app_id: Some("hay-daw".to_string()),
-            ..Default::default()
-        },
+        super::views::chrome::detached_window_options(name.clone(), 900.0, 640.0, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedPanel::new(panel_app, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))
@@ -323,7 +321,8 @@ impl DetachedModule {
 impl Render for DetachedModule {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kind = self.kind;
-        let (content, bg, text, rem_size, animate) = self.app.update(cx, |app, cx| {
+        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let (content, ds, rem_size, animate) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             if kind == DetachedModuleKind::Fx {
                 app.sync_fx(window, cx);
@@ -348,8 +347,7 @@ impl Render for DetachedModule {
             };
             (
                 content,
-                app.ds.bg,
-                app.ds.text,
+                app.ds.clone(),
                 app.ds.rem_size(),
                 app.player.is_some() || app.midi_hw.has_ports(),
             )
@@ -359,14 +357,21 @@ impl Render for DetachedModule {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
             window.request_animation_frame();
         }
+        let title = format!("Jap Studio · {}", kind.label());
         div()
             .id(("hay-detached-module", kind as usize))
             .track_focus(&self.focus_handle)
+            .relative()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(bg))
-            .text_color(rgb(text))
+            .bg(rgb(ds.bg))
+            .text_color(rgb(ds.text))
+            .when(client, |root| {
+                root.border_1()
+                    .border_color(rgb(ds.frame_border()))
+                    .child(super::views::chrome::detached_titlebar(&ds, title))
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
@@ -424,7 +429,8 @@ impl Render for DetachedModule {
                     });
                 }),
             )
-            .child(content)
+            .child(div().flex_1().min_h_0().w_full().child(content))
+            .when(client, |root| root.children(DawApp::window_resize_edges()))
     }
 }
 
@@ -454,18 +460,9 @@ fn open_module_window(app: Entity<DawApp>, kind: DetachedModuleKind, cx: &mut Ap
     }
     let (w, h) = kind.default_size();
     let title = format!("Jap Studio · {}", kind.label());
-    let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
     let panel_app = app.clone();
     let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some(title.into()),
-                ..Default::default()
-            }),
-            app_id: Some("hay-daw".to_string()),
-            ..Default::default()
-        },
+        super::views::chrome::detached_window_options(title, w, h, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedModule::new(panel_app, kind, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))

@@ -1,8 +1,8 @@
 //! The window presents the same editor and observes the same clip as the Arrangement.
 use crate::ui::DawApp;
 use gpui::{
-    App, AppContext, Bounds, Context, Entity, FocusHandle, IntoElement, Render, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
+    App, AppContext, Context, Decorations, Entity, FocusHandle, IntoElement, Render, Subscription,
+    Window, WindowHandle, div, prelude::*, px, rgb,
 };
 
 pub(in crate::ui) struct DetachedPianoRoll {
@@ -72,9 +72,20 @@ impl Render for DetachedPianoRoll {
             let command_bar = app
                 .command_open
                 .then(|| app.render_command_bar(cx).into_any_element());
+            let client = matches!(window.window_decorations(), Decorations::Client { .. });
+            let ds = app.ds.clone();
             div()
                 .relative()
                 .size_full()
+                .flex()
+                .flex_col()
+                .bg(rgb(ds.bg))
+                .text_color(rgb(ds.text))
+                .when(client, |root| {
+                    root.border_1().border_color(rgb(ds.frame_border())).child(
+                        crate::ui::views::chrome::detached_titlebar(&ds, "Jap Studio · Piano roll"),
+                    )
+                })
                 .on_mouse_up(
                     gpui::MouseButton::Left,
                     cx.listener(|this, _, _, _| {
@@ -91,11 +102,12 @@ impl Render for DetachedPianoRoll {
                     this.handle_key_up(event);
                     cx.notify();
                 }))
-                .child(content)
+                .child(div().flex_1().min_h_0().w_full().child(content))
                 .children(picker)
                 .children(settings)
                 .children(form)
                 .children(command_bar)
+                .when(client, |root| root.children(DawApp::window_resize_edges()))
         })
     }
 }
@@ -134,17 +146,14 @@ fn open(app: Entity<DawApp>, cx: &mut App) {
     if app.read(cx).piano_roll_window.is_some() || !app.read(cx).piano_roll.open {
         return;
     }
-    let bounds = Bounds::centered(None, size(px(1258.0), px(654.0)), cx);
     let panel_app = app.clone();
     let opened = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Jap Studio · Piano roll".into()),
-                ..Default::default()
-            }),
-            ..Default::default()
-        },
+        crate::ui::views::chrome::detached_window_options(
+            "Jap Studio · Piano roll",
+            1258.0,
+            654.0,
+            cx,
+        ),
         |window, cx| {
             let panel = cx.new(|cx| DetachedPianoRoll::new(panel_app, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))
