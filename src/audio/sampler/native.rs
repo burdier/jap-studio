@@ -2,7 +2,7 @@
 use crate::audio::dynlib::DynLib;
 use std::{
     ffi::{CStr, CString, c_char, c_void},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 pub(super) type Synth = c_void;
@@ -30,6 +30,11 @@ unsafe impl Send for Api {}
 unsafe impl Sync for Api {}
 impl Api {
     pub fn open() -> Result<Arc<Self>, String> {
+        static CACHED: Mutex<Option<Arc<Api>>> = Mutex::new(None);
+        let mut guard = CACHED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(api) = guard.as_ref() {
+            return Ok(Arc::clone(api));
+        }
         let mut candidates = Vec::new();
         if let Ok(path) = std::env::var("HAY_SFIZZ") {
             candidates.push(path);
@@ -70,7 +75,9 @@ impl Api {
             let Ok(lib) = DynLib::open(&path) else {
                 continue;
             };
-            return unsafe { Self::from_lib(lib) }.map(Arc::new);
+            let api = Arc::new(unsafe { Self::from_lib(lib) }?);
+            *guard = Some(Arc::clone(&api));
+            return Ok(api);
         }
         Err("sfizz is not installed. Set HAY_SFIZZ to the shared library path".into())
     }

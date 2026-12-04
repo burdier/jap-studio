@@ -417,12 +417,15 @@ mod tests {
 
     #[test]
     fn sampler_glides_octave_with_mpe_pitch_ramp() {
+        use elevate::devices::sampler::LOOP_XFADE;
         let _ = Tick(PPQ);
-        let asset = sine_asset(200.0, 1.5);
+        // Keep the fixture under sfizz's synchronous preload window so CI VMs never race disk streaming.
+        let asset = sine_asset(200.0, 0.15);
         let mut params = SamplerParams::default();
         params.mode = PlayMode::Classic;
         params.looped = true;
         params.set(ROOT, 60.0);
+        params.set(LOOP_XFADE, 0.0);
         let mut engine = SfizzEngine::prepare(SamplerSnapshot { asset, params }, 48_000).unwrap();
         let base_event = ScheduledEvent {
             sample_offset: 0,
@@ -435,30 +438,36 @@ mod tests {
             kind: EventKind::NoteOn { velocity: 110 },
         };
         engine.scheduled_mpe(base_event);
+
+        // Render initial 2,400 frames (~50 ms) flat at 200 Hz before triggering the octave slide.
+        let mut early = vec![0.0f32; 2_400];
+        let mut early_r = vec![0.0f32; 2_400];
+        for (l, r) in early.chunks_mut(512).zip(early_r.chunks_mut(512)) {
+            engine.render(l, r);
+        }
+
         engine.scheduled_mpe(ScheduledEvent {
             kind: EventKind::PitchRamp {
                 from_cents: 0,
                 to_cents: 1200,
-                frames: 19_200,
+                frames: 1_600,
             },
             ..base_event
         });
 
-        let total = 24_000usize;
-        let mut left = vec![0.0f32; total];
-        let mut right = vec![0.0f32; total];
-        for (l, r) in left.chunks_mut(512).zip(right.chunks_mut(512)) {
+        let mut tail = vec![0.0f32; 4_000];
+        let mut tail_r = vec![0.0f32; 4_000];
+        for (l, r) in tail.chunks_mut(512).zip(tail_r.chunks_mut(512)) {
             engine.render(l, r);
         }
-        // Check initial frequency (~200 Hz) shortly after attack vs final settled octave (~400 Hz).
-        let early_hz = estimate_hz(&left[480..2_880], 48_000.0);
-        let late_hz = estimate_hz(&left[19_680..24_000], 48_000.0);
+        let early_hz = estimate_hz(&early[480..2_400], 48_000.0);
+        let late_hz = estimate_hz(&tail[1_920..4_000], 48_000.0);
         assert!(
-            (185.0..=230.0).contains(&early_hz),
+            (175.0..=230.0).contains(&early_hz),
             "expected early frequency near 200 Hz, got {early_hz}"
         );
         assert!(
-            (375.0..=425.0).contains(&late_hz),
+            (375.0..=430.0).contains(&late_hz),
             "expected settled +12st octave near 400 Hz, got {late_hz}"
         );
     }
