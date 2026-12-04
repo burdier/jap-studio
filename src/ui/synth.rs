@@ -511,6 +511,14 @@ impl DawApp {
             self.status_message = "Add Hay Synth to a child track of the Thread".into();
             return;
         }
+        let resume_beat = (self.pattern_loop_beats.is_none())
+            .then(|| {
+                self.player
+                    .as_ref()
+                    .filter(|player| !player.finished() && !player.failed())
+                    .map(|player| player.beat())
+            })
+            .flatten();
         self.stop_all();
         self.synth_ui.ensure_user_presets_loaded();
         let id = self
@@ -537,6 +545,9 @@ impl DawApp {
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
         self.publish_track_fx();
+        if let Some(beat) = resume_beat {
+            self.play_audio_from(beat);
+        }
         self.status_message = format!(
             "Hay Synth · {} ({}) · M toggles MIDI keyboard",
             self.synth.name(),

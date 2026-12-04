@@ -32,6 +32,27 @@ fn removed_hilo_branches(
     (next_kept.next().is_none()).then_some(removed)
 }
 
+/// Pure track additions without removing or altering existing live tracks.
+fn added_tracks_only(old: &[Track], new: &[Track], sources: &[Option<usize>]) -> bool {
+    if new.len() <= old.len() || new.len() != sources.len() {
+        return false;
+    }
+    let mut seen_old = vec![false; old.len()];
+    for (track, source) in new.iter().zip(sources) {
+        let Some(index) = *source else {
+            continue;
+        };
+        let Some(prev) = old.get(index) else {
+            return false;
+        };
+        if seen_old[index] || prev != track {
+            return false;
+        }
+        seen_old[index] = true;
+    }
+    seen_old.into_iter().all(|present| present)
+}
+
 impl DawApp {
     pub(in crate::ui) fn commit_track_plan(
         &mut self,
@@ -55,22 +76,27 @@ impl DawApp {
                 .iter()
                 .map(|track| track.id)
                 .ne(self.tracks.iter().map(|track| track.id));
-        let retired = if reordered {
-            0
-        } else if revision.is_none()
+        let added_only = added_tracks_only(&self.tracks, &tracks, &sources);
+        let active_player = revision.is_none()
             && self.pattern_loop_beats.is_none()
-            && let Some(player) = &self.player
-            && !player.finished()
-            && !player.failed()
+            && self
+                .player
+                .as_ref()
+                .is_some_and(|player| !player.finished() && !player.failed());
+        let added_preserving_playback = active_player && added_only;
+        let retired = if reordered || added_preserving_playback {
+            0
+        } else if active_player
             && let Some(removed) = removed_hilo_branches(&self.tracks, &tracks, &sources)
         {
-            player.retire_tracks(&removed);
+            self.player.as_ref().unwrap().retire_tracks(&removed);
             removed.len()
         } else {
             self.stop_all();
             0
         };
-        if self.midi_capture.is_recording() {
+        let playback_preserved = reordered || added_preserving_playback || retired > 0;
+        if !playback_preserved && self.midi_capture.is_recording() {
             self.midi_capture.stop_recording(
                 self.session_epoch
                     .elapsed()
@@ -261,6 +287,8 @@ impl DawApp {
             && (self.player.is_some() || self.file_playback.is_some())
         {
             "Track reordered · playback continues".into()
+        } else if added_preserving_playback {
+            "Track added · playback continues".into()
         } else if retired > 0 {
             format!(
                 "Branches removed: {retired} · playback continues · clip routing updates on next Play"
@@ -271,8 +299,45 @@ impl DawApp {
                 self.tracks.len()
             )
         };
-        if reordered {
+        if reordered || added_preserving_playback {
             self.publish_clip_edit();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::track::TrackKind;
+
+    #[test]
+    fn added_tracks_only_accepts_pure_insertions_and_rejects_removals_or_mutations() {
+        let a = Track::new("Track 1", TrackKind::Audio);
+        let b = Track::new("Track 2", TrackKind::Audio);
+        let c = Track::new("Track 3", TrackKind::Audio);
+        let old = vec![a.clone(), b.clone()];
+
+        // Insert `c` in the middle -> pure addition.
+        assert!(added_tracks_only(
+            &old,
+            &[a.clone(), c.clone(), b.clone()],
+            &[Some(0), None, Some(1)],
+        ));
+
+        // Removing `b` while adding `c` -> not pure addition.
+        assert!(!added_tracks_only(
+            &old,
+            &[a.clone(), c.clone()],
+            &[Some(0), None],
+        ));
+
+        // Mutating an existing track's parent -> not pure addition.
+        let mut modified_b = b.clone();
+        modified_b.parent = Some(a.id);
+        assert!(!added_tracks_only(
+            &old,
+            &[a, c, modified_b],
+            &[Some(0), None, Some(1)],
+        ));
     }
 }

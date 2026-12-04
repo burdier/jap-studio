@@ -334,7 +334,23 @@ impl DawApp {
         self.publish_drum_edit();
         let inputs = self.arrangement_inputs(&self.audio_snapshot(), &self.midi_snapshot(), None);
         match inputs {
-            Ok(inputs) => self.player.as_mut().unwrap().queue_arrangement(inputs),
+            Ok(inputs) => {
+                let needs_new_track = self.pattern_loop_beats.is_none()
+                    && self.player.as_ref().is_some_and(|player| {
+                        !player.finished()
+                            && !player.failed()
+                            && inputs.iter().any(|input| {
+                                (!input.clips.is_empty() || input.midi.is_some())
+                                    && !player.has_track(input.id)
+                            })
+                    });
+                if needs_new_track {
+                    let beat = self.player.as_ref().unwrap().beat();
+                    self.play_audio_from(beat);
+                } else {
+                    self.player.as_mut().unwrap().queue_arrangement(inputs);
+                }
+            }
             Err(error) => self.status_message = error,
         }
     }
