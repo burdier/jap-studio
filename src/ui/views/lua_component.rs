@@ -1,4 +1,5 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts).
+mod compressor;
 mod response;
 use crate::ui::{
     DawApp, DesignSystem,
@@ -345,6 +346,12 @@ impl DawApp {
                             ds.cyan
                         } else if (is_echo || is_reverb) && parameter == 11 {
                             0xf59e0b
+                        } else if is_comp && parameter == 15 && i == 1 {
+                            ds.orange
+                        } else if is_comp && matches!(parameter, 13 | 17) && i == 1 {
+                            ds.cyan
+                        } else if is_comp && parameter == 7 && i >= 2 {
+                            if i == 2 { 0xf59e0b } else { ds.pink }
                         } else if i >= 4 {
                             ds.cyan
                         } else {
@@ -473,7 +480,7 @@ impl DawApp {
 
         let bpm = self.timeline.tempo.bpm();
         if is_comp || is_limiter {
-            panel = panel.child(render_gr_meter(ds, effect.gain_reduction_db()));
+            panel = panel.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
         }
         if is_transient {
             let attack = parameters.get(&0).copied().unwrap_or(0.0);
@@ -545,7 +552,7 @@ impl DawApp {
             let phase = parameters.get(&5).copied().unwrap_or(0.0);
             let split_hz = parameters.get(&6).copied().unwrap_or(20.0);
             panel = panel
-                .child(render_gr_meter(ds, effect.gain_reduction_db()))
+                .child(compressor::render_gr_meter(ds, effect.gain_reduction_db()))
                 .child(render_shaper_curve(
                     ds, track, id, shape, rate, depth, curve, phase, split_hz, cx,
                 ));
@@ -611,11 +618,8 @@ impl DawApp {
             ));
         }
         if is_comp {
-            let threshold = parameters.get(&0).copied().unwrap_or(-18.0);
-            let ratio = parameters.get(&1).copied().unwrap_or(4.0);
-            let knee = parameters.get(&4).copied().unwrap_or(6.0);
-            panel = panel.child(render_compressor_curve(
-                ds, track, id, threshold, ratio, knee, cx,
+            panel = panel.child(compressor::render_compressor_section(
+                ds, track, id, parameters, cx,
             ));
             if track != MASTER_TRACK_ID {
                 panel = panel.child(self.render_sidechain_bar(
@@ -690,157 +694,6 @@ impl DawApp {
 
         panel
     }
-}
-
-/// Ableton-style Gain Reduction (GR) meter: amber bar descending from right to left.
-fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
-    let gr_mag = gr_db.abs().clamp(0.0, 30.0);
-    let frac = (gr_mag / 24.0).clamp(0.0, 1.0);
-    let amber = 0xf59e0b_u32;
-    let active = gr_mag > 0.1;
-    let label = if active {
-        format!("-{gr_mag:.1} dB")
-    } else {
-        "0.0 dB".to_owned()
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child("GR (Reduction)"))
-                .child(
-                    div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(if active { amber } else { ds.muted }))
-                        .child(label),
-                ),
-        )
-        .child(
-            div()
-                .h(px(8.))
-                .w_full()
-                .rounded(px(3.))
-                .bg(rgb(ds.panel))
-                .border_1()
-                .border_color(rgb(ds.frame_border()))
-                .flex()
-                .justify_end()
-                .overflow_hidden()
-                .child(div().h_full().w(relative(frac)).bg(rgb(amber))),
-        )
-}
-
-/// Interactive transfer curve (Input vs Output dB) inspired by Ableton Live Compressor.
-fn render_compressor_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    threshold_db: f32,
-    ratio: f32,
-    knee_db: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let db_to_norm = |db: f32| ((db + 60.0) / 60.0).clamp(0.0, 1.0);
-    let transfer_out = |in_db: f32| -> f32 {
-        let half_knee = 0.5 * knee_db;
-        let over = in_db - threshold_db;
-        let excess = if knee_db <= 0.01 {
-            over.max(0.0)
-        } else if over <= -half_knee {
-            0.0
-        } else if over >= half_knee {
-            over
-        } else {
-            let x = over + half_knee;
-            (x * x) / (2.0 * knee_db)
-        };
-        let gr = excess * (1.0 - 1.0 / ratio.max(1.0));
-        (in_db - gr).clamp(-60.0, 0.0)
-    };
-
-    let curve_pts: Vec<(f32, f32)> = (0..=60)
-        .map(|i| {
-            let in_db = -60.0 + i as f32;
-            (db_to_norm(in_db), db_to_norm(transfer_out(in_db)))
-        })
-        .collect();
-    let thresh_norm = db_to_norm(threshold_db);
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.25, 0.5, 0.75],
-        curves: vec![
-            CurvePath {
-                points: vec![(0.0, 0.0), (1.0, 1.0)],
-                color: ds.muted,
-                stroke_px: 1.0,
-                fill_alpha: 0,
-            },
-            CurvePath {
-                points: curve_pts,
-                color: 0xf59e0b,
-                stroke_px: 2.0,
-                fill_alpha: 24,
-            },
-        ],
-        anchors: vec![CurveAnchor {
-            x: thresh_norm,
-            y: thresh_norm,
-            stem: false,
-            crosshair: true,
-            color: ds.cyan,
-        }],
-        header: "TRANSFER".into(),
-        readout: format!("{threshold_db:.1} dB · {ratio:.1}:1 · Knee {knee_db:.1} dB").into(),
-        x_labels: vec![
-            "-60".into(),
-            "-45".into(),
-            "-30".into(),
-            "-15".into(),
-            "0 dB".into(),
-        ],
-        height_px: 120.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y } => {
-                    let next_thresh = (-60.0 + x.clamp(0.0, 1.0) * 60.0).clamp(-60.0, 0.0);
-                    // Dragging vertically downward relative to the diagonal increases the ratio.
-                    let pull = (x - y).clamp(0.0, 1.0);
-                    let next_ratio = (1.0 + pull * 19.0).clamp(1.0, 20.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_thresh));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_ratio));
-                }
-                CurveGesture::Wheel { delta, fine } => {
-                    let step = if fine { 0.5 } else { 1.5 };
-                    let next_knee = (knee_db + delta.signum() * step).clamp(0.0, 18.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, next_knee));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, -18.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 4.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, 6.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("comp-curve-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
 }
 
 /// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.
