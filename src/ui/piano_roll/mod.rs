@@ -247,6 +247,8 @@ pub(super) struct PianoRoll {
     pub audition_note: Option<u8>,
     /// Whether the user is dragging across the side keyboard keys (glissando).
     pub keyboard_dragging: bool,
+    /// Whether the user is scrubbing/dragging the Piano Roll timeline ruler.
+    pub ruler_drag: bool,
     pub hint: String,
     pub copied_notes: Vec<(elevate::musical::model::NoteEvent, bool)>,
 }
@@ -302,6 +304,7 @@ impl Default for PianoRoll {
             viewport: RollViewport::default(),
             audition_note: None,
             keyboard_dragging: false,
+            ruler_drag: false,
             hint: "Alt+1/2: grid · Alt+wheel / Shift+pinch: subdivide · Ctrl+wheel: zoom".into(),
             copied_notes: Vec::new(),
         }

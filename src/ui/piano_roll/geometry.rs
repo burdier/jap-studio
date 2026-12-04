@@ -55,6 +55,42 @@ impl Grid {
         self.notes.left() + px(self.axis().x_at(beat) as f32)
     }
 
+    pub fn ruler(&self) -> Bounds<Pixels> {
+        Bounds::new(
+            point(self.notes.left(), self.all.top()),
+            size(
+                self.notes.size.width,
+                (self.notes.top() - self.all.top()).max(px(0.0)),
+            ),
+        )
+    }
+
+    pub fn pick_ruler_tick(
+        &self,
+        position: Point<Pixels>,
+        length: Tick,
+        clamp_x: bool,
+    ) -> Option<Tick> {
+        let ruler = self.ruler();
+        if self.notes.size.width <= px(0.0) {
+            return None;
+        }
+        let x = if clamp_x {
+            let max_x = (self.notes.right() - px(1.0)).max(self.notes.left());
+            position.x.clamp(self.notes.left(), max_x)
+        } else if ruler.contains(&position) && position.x < self.notes.right() {
+            position.x
+        } else {
+            return None;
+        };
+        let beat = self
+            .axis()
+            .beat_at(f64::from(f32::from(x - self.notes.left())));
+        Some(Tick(
+            ((beat * PPQ as f64).round() as i64).clamp(0, (length.0 - 1).max(0)),
+        ))
+    }
+
     pub fn axis(&self) -> TimeGrid {
         TimeGrid {
             first_beat: self.first_beat,

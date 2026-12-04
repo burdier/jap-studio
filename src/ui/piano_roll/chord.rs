@@ -390,7 +390,7 @@ impl DawApp {
                 } else {
                     0
                 };
-                self.piano_roll.cursor = Tick(next_cursor);
+                self.set_roll_cursor(Tick(next_cursor));
                 let chord_name = ChordPadState::degree_chord_name(
                     self.piano_roll.scale_root,
                     self.piano_roll.scale_minor,

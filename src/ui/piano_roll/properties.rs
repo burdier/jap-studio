@@ -115,7 +115,8 @@ impl DawApp {
         }
         self.publish_clip_edit();
         self.commit_history_now("Resize MIDI clip");
-        self.piano_roll.cursor.0 = self.piano_roll.cursor.0.min(length.0 - 1);
+        let cursor = self.piano_roll.cursor;
+        self.set_roll_cursor(cursor);
         let viewport = &mut self.piano_roll.viewport;
         viewport.first_beat = viewport
             .first_beat

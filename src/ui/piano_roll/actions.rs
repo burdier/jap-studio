@@ -67,6 +67,66 @@ impl DawApp {
         };
     }
 
+    pub(in crate::ui) fn sync_timeline_cursor_from_roll(&mut self) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        let source_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
+        let beat = crate::ui::timeline::Timeline::clip_arrangement_beat(
+            clip,
+            source_beat,
+            self.timeline.edit_beat(),
+        );
+        self.timeline.set_edit_beat(beat);
+    }
+
+    pub(in crate::ui) fn sync_roll_cursor_from_timeline(&mut self) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        self.piano_roll.cursor = self.timeline.clip_cursor_tick(clip);
+    }
+
+    pub(in crate::ui) fn set_roll_cursor(&mut self, tick: Tick) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        let max_tick = (clip.pattern.length().0 - 1).max(0);
+        self.piano_roll.cursor = Tick(tick.0.clamp(0, max_tick));
+        self.sync_timeline_cursor_from_roll();
+    }
+
+    pub(in crate::ui) fn seek_roll_to(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        clamp_x: bool,
+    ) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        let grid = self.piano_roll.grid.get();
+        let Some(tick) = grid.pick_ruler_tick(position, clip.pattern.length(), clamp_x) else {
+            return;
+        };
+        let max_tick = (clip.pattern.length().0 - 1).max(0);
+        let clamped = Tick(tick.0.clamp(0, max_tick));
+        let arrangement_beat = crate::ui::timeline::Timeline::clip_arrangement_beat(
+            clip,
+            clamped.0 as f64 / PPQ as f64,
+            self.timeline.edit_beat(),
+        );
+        self.piano_roll.cursor = clamped;
+        if let Err(error) = self.seek_audio(arrangement_beat) {
+            self.status_message = error.clone();
+            self.piano_roll.hint = error;
+        } else {
+            // Keep the Piano Roll cursor on the chosen tick even if `seek_audio(0.0)` snapped.
+            self.piano_roll.cursor = clamped;
+            self.piano_roll.hint =
+                format!("Playhead: {}", self.timeline.meter.position_label(clamped));
+        }
+    }
+
     pub(in crate::ui) fn open_piano_roll(&mut self) {
         self.release_chord_audition();
         let Some(clip) = &self.timeline.midi_clip else {
@@ -77,11 +137,7 @@ impl DawApp {
         self.timeline.sample_editor.id = None;
         self.timeline.sample_editor.draft = None;
         self.cursor_row = clip.track;
-        let cursor = Tick(
-            (((self.timeline.edit_beat() - clip.start_beat + clip.trim_start) * PPQ as f64).round()
-                as i64)
-                .clamp(0, clip.pattern.length().0 - 1),
-        );
+        let cursor = self.timeline.clip_cursor_tick(clip);
         // Only reset state tied to the clip's identity; preserve preferences.
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;

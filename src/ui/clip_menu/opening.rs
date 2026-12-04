@@ -66,6 +66,7 @@ impl DawApp {
             self.ds.track_header_height,
             self.tracks.len(),
         );
+        self.sync_roll_cursor_from_timeline();
         let kind = if self
             .timeline
             .activate_midi_clip_at(position, self.ds.track_header_height)

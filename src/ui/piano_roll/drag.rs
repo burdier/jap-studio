@@ -78,6 +78,10 @@ impl DawApp {
 
     pub(in crate::ui) fn finish_roll_drag(&mut self, position: Point<Pixels>) {
         self.stop_roll_audition();
+        if std::mem::take(&mut self.piano_roll.ruler_drag) {
+            self.seek_roll_to(position, true);
+            return;
+        }
         if self.finish_roll_pitch() {
             return;
         }
@@ -259,6 +263,7 @@ impl DawApp {
         self.piano_roll.pitch_drag = None;
         self.piano_roll.push = None;
         self.piano_roll.push_error = None;
+        self.piano_roll.ruler_drag = false;
         self.piano_roll.motion.borrow_mut().clear();
         if flush_gesture {
             self.commit_history_now("Edit MIDI notes");

@@ -855,6 +855,7 @@ impl DawApp {
         self.timeline.end_clip_drag();
         self.stop_audio();
         let affected = self.timeline.delete_time(start, end);
+        self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!(
@@ -877,6 +878,7 @@ impl DawApp {
         self.timeline.end_clip_drag();
         self.stop_audio();
         self.timeline.insert_silence(start, len);
+        self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message = format!("Time inserted: +{len:.2} beats at {start:.2}");
@@ -960,6 +962,7 @@ impl DawApp {
             return false;
         }
         if let Some(Some(range)) = self.timeline.finish_region_drag() {
+            self.sync_roll_cursor_from_timeline();
             let (a, b) = loop_beats(range);
             self.status_message = format!(
                 "Region: {a:.2}–{b:.2} beats · Ctrl+L loop · Ctrl+Shift+D duplicate · Ctrl+Shift+Del delete time"

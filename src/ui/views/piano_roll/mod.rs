@@ -53,6 +53,7 @@ impl DawApp {
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag
                         || this.piano_roll.paint_stroke.is_some()
+                        || this.piano_roll.ruler_drag
                     {
                         this.finish_roll_drag(event.position);
                         cx.notify();
@@ -67,6 +68,7 @@ impl DawApp {
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag
                         || this.piano_roll.paint_stroke.is_some()
+                        || this.piano_roll.ruler_drag
                     {
                         this.finish_roll_drag(event.position);
                         cx.notify();

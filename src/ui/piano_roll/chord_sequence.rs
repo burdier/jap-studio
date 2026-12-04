@@ -181,8 +181,7 @@ impl DawApp {
         let end = origin
             .0
             .saturating_add(unit.saturating_mul(slots.len() as i64));
-        self.piano_roll.cursor =
-            Tick(end.min(self.timeline.midi_clip.as_ref().unwrap().pattern.length().0 - 1));
+        self.set_roll_cursor(Tick(end));
         self.status_message = format!(
             "Sequence inserted: {} notes",
             self.piano_roll.selected_notes.len()
@@ -280,12 +279,8 @@ impl DawApp {
         self.reset_midi_capture();
         self.piano_roll.selected = selected.first().copied();
         self.piano_roll.selected_notes = selected;
-        let clip_len = self
-            .timeline
-            .midi_clip
-            .as_ref()
-            .map_or(last_end, |c| c.pattern.length().0);
-        self.piano_roll.cursor = Tick(last_end.min(clip_len.saturating_sub(1)));
+        let cursor = Tick(last_end);
+        self.set_roll_cursor(cursor);
         self.publish_clip_edit();
         self.commit_history_now("Recover MIDI into clip");
         self.status_message = format!(

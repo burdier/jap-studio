@@ -199,3 +199,41 @@ fn scroll_returns_vertical_motion_without_changing_the_edit_position() {
     assert!(timeline.viewport.pixels_per_beat < 32.0);
     assert_eq!(timeline.edit_beat, 0.0);
 }
+
+#[test]
+fn midi_clip_cursor_and_playhead_stay_synced_across_offsets_trims_and_loops() {
+    let mut clip = midi_clip(8.0, 4);
+    clip.trim_start = 1.0;
+    clip.props.looped = true;
+    clip.trim_len = Some(6.0); // 2 cycles of cycle_beats = 3.0 (arrangement 8.0..14.0)
+
+    let mut timeline = Timeline::new(32.0);
+    // Beat 9.5 on Timeline -> 1.5 beats into clip + trim_start(1.0) = 2.5 source beat.
+    timeline.set_edit_beat(9.5);
+    assert_eq!(
+        timeline.clip_cursor_tick(&clip),
+        Tick((2.5 * PPQ as f64) as i64)
+    );
+
+    // Beat 12.25 is in loop cycle 2 (8.0 + 3.0 = 11.0 cycle start -> 1.25 + 1.0 = 2.25 source beat).
+    timeline.set_edit_beat(12.25);
+    assert!((Timeline::clip_source_beat(&clip, 12.25) - 2.25).abs() < 1e-6);
+
+    // Moving Piano Roll cursor while in cycle 2 keeps Arrangement cursor inside cycle 2.
+    let next_beat = Timeline::clip_arrangement_beat(&clip, 1.5, timeline.edit_beat());
+    assert!((next_beat - 11.5).abs() < 1e-6);
+
+    // Moving Piano Roll cursor from outside the clip jumps to cycle 0 (`clip.start_beat + rel`).
+    let first_cycle_beat = Timeline::clip_arrangement_beat(&clip, 2.5, 0.0);
+    assert!((first_cycle_beat - 9.5).abs() < 1e-6);
+
+    // Playhead wraps cleanly across cycles inside `[clip.start_beat, clip.end_beat())`.
+    timeline.playhead = Some(12.5);
+    let _ = timeline.advance_visual_transport();
+    let wrapped = timeline.clip_visual_playhead(&clip).unwrap();
+    assert!((wrapped - 2.5).abs() < 0.05);
+
+    timeline.playhead = Some(15.0);
+    let _ = timeline.advance_visual_transport();
+    assert_eq!(timeline.clip_visual_playhead(&clip), None);
+}
