@@ -702,6 +702,10 @@ impl Player {
             .map(|&index| self.state.tracks[index].as_ref())
     }
 
+    pub fn has_track(&self, track: TrackId) -> bool {
+        self.track_indices.contains_key(&track)
+    }
+
     /// True bus peak after FX, fader, and pan, before summing into the master bus.
     pub fn track_peak(&self, track: TrackId) -> f32 {
         self.track_control(track).map_or(0.0, |control| {
