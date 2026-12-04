@@ -15,6 +15,13 @@ unsafe extern "system" {
     fn GetLastError() -> u32;
 }
 
+#[cfg(unix)]
+use std::sync::Mutex;
+
+#[cfg(unix)]
+// Serialize dyld/dlopen/dlerror/dlclose state transitions across test and export threads.
+static UNIX_DL_LOCK: Mutex<()> = Mutex::new(());
+
 pub(crate) struct DynLib(*mut c_void);
 
 // Shared library handles are transferred to preparation workers or closed on drop.
@@ -25,6 +32,8 @@ impl DynLib {
     pub fn open(name: &CStr) -> Result<Self, String> {
         #[cfg(unix)]
         {
+            let _guard = UNIX_DL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = unsafe { libc::dlerror() };
             if let Some(handle) = unsafe { dlopen_path(name) } {
                 return Ok(Self(handle));
             }
@@ -97,7 +106,10 @@ impl DynLib {
 
 pub(crate) unsafe fn symbol_raw<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String> {
     #[cfg(unix)]
-    let pointer = unsafe { libc::dlsym(handle, name.as_ptr()) };
+    let pointer = {
+        let _guard = UNIX_DL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe { libc::dlsym(handle, name.as_ptr()) }
+    };
     #[cfg(windows)]
     let pointer = unsafe { GetProcAddress(handle, name.as_ptr()) };
     #[cfg(not(any(unix, windows)))]
@@ -115,8 +127,11 @@ pub(crate) unsafe fn close_raw(handle: *mut c_void) {
         return;
     }
     #[cfg(unix)]
-    unsafe {
-        libc::dlclose(handle);
+    {
+        let _guard = UNIX_DL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            libc::dlclose(handle);
+        }
     }
     #[cfg(windows)]
     unsafe {
@@ -171,5 +186,13 @@ mod tests {
                 PathBuf::from("/usr/local/lib/libsndfile.1.dylib"),
             ]
         );
+    }
+
+    #[test]
+    fn missing_library_returns_error_without_leaking_stale_state() {
+        let first = DynLib::open(c"libhay_does_not_exist_test.so");
+        let second = DynLib::open(c"libhay_does_not_exist_test.so");
+        assert!(first.is_err());
+        assert!(second.is_err());
     }
 }
