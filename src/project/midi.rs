@@ -4,6 +4,7 @@ use super::{
     track::{read_bool, read_i64, read_string},
 };
 use crate::musical::{
+    arp::ArpSpec,
     clip::{ClipId, ClipProps, MidiClip},
     drums::{DrumClipTarget, DrumKitId, DrumPatternId},
     model::{InstrumentId, Pattern},
@@ -70,6 +71,11 @@ pub(super) fn write_clips(
             .map_err(err)?;
         map.insert("color", clip.props.color_index.map_or(-1, i64::from))
             .map_err(err)?;
+        map.insert(
+            "arp",
+            clip.arp.as_ref().map_or_else(String::new, ArpSpec::encode),
+        )
+        .map_err(err)?;
         super::pattern::write(
             doc,
             "midi",
@@ -149,6 +155,16 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 None
             } else {
                 Some(trim_len)
+            },
+            arp: if map.get("arp").is_none() {
+                None
+            } else {
+                let encoded = read_string(&map, "arp")?;
+                if encoded.is_empty() {
+                    None
+                } else {
+                    Some(ArpSpec::decode(&encoded)?)
+                }
             },
         };
         validate_clip(&clip)?;

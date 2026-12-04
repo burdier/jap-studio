@@ -139,6 +139,9 @@ impl DawApp {
         self.cursor_row = clip.track;
         let cursor = self.timeline.clip_cursor_tick(clip);
         // Only reset state tied to the clip's identity; preserve preferences.
+        if let Some(clip_arp) = &clip.arp {
+            self.piano_roll.arp = clip_arp.clone();
+        }
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;
         self.piano_roll.cursor = cursor;

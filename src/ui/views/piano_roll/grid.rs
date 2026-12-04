@@ -60,6 +60,13 @@ impl DawApp {
         } else {
             Vec::new()
         };
+        let arp_preview = clip
+            .arp
+            .as_ref()
+            .filter(|_| !clip.notes().is_empty())
+            .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
+            .map(|pat| pat.notes().to_vec())
+            .unwrap_or_default();
         let velocities = self.piano_roll.velocities;
         let active_lane = self.piano_roll.active_lane;
         let lane_contour = self.piano_roll.lane_contour;
@@ -241,6 +248,9 @@ impl DawApp {
                                         window,
                                         cx,
                                     );
+                                    if !arp_preview.is_empty() {
+                                        paint_arp_preview(&grid, &ds, &arp_preview, window);
+                                    }
                                     #[cfg(feature = "p2p")]
                                     if let Some((alias, note)) = &peer_note {
                                         super::note_frame::paint_peer(
@@ -512,6 +522,26 @@ fn paint_ghost_notes(grid: &Grid, ds: &DesignSystem, notes: &[GhostNote], window
                 ),
                 rgba((ds.muted << 8) | 0x68),
             ));
+        }
+    });
+}
+
+fn paint_arp_preview(grid: &Grid, ds: &DesignSystem, notes: &[NoteEvent], window: &mut Window) {
+    window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
+        for note in notes {
+            let bounds = grid.note_bounds(note.start, note.duration, note.pitch);
+            if bounds.right() < grid.notes.left() || bounds.left() > grid.notes.right() {
+                continue;
+            }
+            window.paint_quad(fill(bounds, rgba((ds.cyan << 8) | 0x34)).corner_radii(px(2.5)));
+            rectangle(
+                window,
+                bounds.left(),
+                bounds.top(),
+                f32::from(bounds.size.width),
+                1.2,
+                (ds.cyan << 8) | 0xc8,
+            );
         }
     });
 }
