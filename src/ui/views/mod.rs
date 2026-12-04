@@ -3,7 +3,7 @@ mod action_form;
 mod arrangement;
 mod arrangement_navigation;
 mod automation_picker;
-mod chrome;
+pub(super) mod chrome;
 mod clip_menu;
 mod command_bar;
 mod convolver;
