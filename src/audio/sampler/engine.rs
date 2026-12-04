@@ -4,12 +4,41 @@ use super::{
     sfz,
 };
 use elevate::devices::sampler::{PARAMS, PlayMode, SamplerParams, VOICES, live_control};
+use elevate::musical::{
+    clip::ClipId,
+    model::NoteId,
+    pitch_curve::PITCH_RANGE_CENTS,
+    scheduler::{EventKind, ScheduledEvent},
+};
 use std::{ffi::CString, sync::Arc};
+
+const PITCH_RAMP_STEP_FRAMES: usize = 32;
+const CLASSIC_BEND_CENTS: f32 = 200.0;
+
+#[derive(Clone, Copy)]
+struct SamplerPitchRamp {
+    from_cents: f32,
+    to_cents: f32,
+    elapsed: u64,
+    duration: u64,
+}
+
+fn cents_to_sfizz_wheel(cents: f32) -> i32 {
+    let range = f32::from(PITCH_RANGE_CENTS);
+    ((cents.clamp(-range, range) / range) * 8192.0)
+        .round()
+        .clamp(-8192.0, 8191.0) as i32
+}
 
 pub(crate) struct SfizzEngine {
     api: Arc<Api>,
     synth: *mut Synth,
     held: [bool; 128],
+    mpe_note: Option<(Option<ClipId>, NoteId)>,
+    mpe_cents: f32,
+    classic_bend_cents: f32,
+    mpe_ramp: Option<SamplerPitchRamp>,
+    last_wheel: i32,
     // Keeps the temporary WAV alive until after freeing the engine and its readers.
     _assets: Vec<Arc<SampleAsset>>,
     params: SamplerParams,
@@ -67,6 +96,11 @@ impl SfizzEngine {
             api,
             synth,
             held: [false; 128],
+            mpe_note: None,
+            mpe_cents: 0.0,
+            classic_bend_cents: 0.0,
+            mpe_ramp: None,
+            last_wheel: 0,
             _assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
             params,
         };
@@ -122,12 +156,70 @@ impl SfizzEngine {
         self.params.mode == PlayMode::OneShot && unsafe { (self.api.active_voices)(self.synth) > 0 }
     }
 
+    fn apply_pitch_wheel(&mut self) {
+        let wheel = cents_to_sfizz_wheel(self.classic_bend_cents + self.mpe_cents);
+        if wheel != self.last_wheel {
+            self.last_wheel = wheel;
+            unsafe {
+                (self.api.bend)(self.synth, 0, wheel);
+            }
+        }
+    }
+
+    pub fn scheduled_mpe(&mut self, event: ScheduledEvent) {
+        let key = (event.clip, event.note);
+        match event.kind {
+            EventKind::NoteOn { velocity } => {
+                self.mpe_note = Some(key);
+                self.mpe_cents = event.initial_pitch_cents.map_or(0.0, f32::from);
+                self.mpe_ramp = None;
+                self.apply_pitch_wheel();
+                self.trigger_note_on(event.pitch, velocity);
+            }
+            EventKind::PitchRamp {
+                from_cents,
+                to_cents,
+                frames,
+            } => {
+                if self.mpe_note.is_none() || self.mpe_note == Some(key) {
+                    self.mpe_note = Some(key);
+                    self.mpe_cents = f32::from(from_cents);
+                    self.mpe_ramp = (frames > 0).then_some(SamplerPitchRamp {
+                        from_cents: f32::from(from_cents),
+                        to_cents: f32::from(to_cents),
+                        elapsed: 0,
+                        duration: frames,
+                    });
+                    if frames == 0 {
+                        self.mpe_cents = f32::from(to_cents);
+                    }
+                    self.apply_pitch_wheel();
+                }
+            }
+            EventKind::NoteOff => {
+                if self.mpe_note == Some(key) {
+                    // Clear active ramp on note-off while keeping the final tail pitch for release decay.
+                    self.mpe_ramp = None;
+                }
+                self.note_off_velocity(event.pitch, event.expression.release_velocity);
+            }
+            EventKind::Control { lane, value } => {
+                let (command, a, b) = lane.midi(value);
+                self.midi(command, a, b);
+            }
+        }
+    }
+
     pub fn cut(&mut self) {
         unsafe { (self.api.cut)(self.synth) };
         self.held.fill(false);
+        self.mpe_note = None;
+        self.mpe_cents = 0.0;
+        self.mpe_ramp = None;
+        self.apply_pitch_wheel();
     }
 
-    pub fn note_on(&mut self, note: u8, velocity: u8) {
+    fn trigger_note_on(&mut self, note: u8, velocity: u8) {
         if note > 127 {
             return;
         }
@@ -135,6 +227,15 @@ impl SfizzEngine {
         unsafe {
             (self.api.on)(self.synth, 0, note as i32, velocity as i32);
         }
+    }
+
+    pub fn note_on(&mut self, note: u8, velocity: u8) {
+        // Live unscheduled notes start clean with no stale MPE bend offset.
+        self.mpe_note = None;
+        self.mpe_cents = 0.0;
+        self.mpe_ramp = None;
+        self.apply_pitch_wheel();
+        self.trigger_note_on(note, velocity);
     }
     pub fn note_off(&mut self, note: u8) {
         self.note_off_velocity(note, 64);
@@ -160,28 +261,68 @@ impl SfizzEngine {
                 self.note_off(note as u8);
             }
         }
+        self.mpe_note = None;
+        self.mpe_cents = 0.0;
+        self.mpe_ramp = None;
+        self.apply_pitch_wheel();
     }
     pub fn panic(&mut self) {
         self.midi(0xb0, 64, 0);
         self.midi(0xb0, 123, 0);
         self.held.fill(false);
+        self.mpe_note = None;
+        self.mpe_cents = 0.0;
+        self.mpe_ramp = None;
+        self.classic_bend_cents = 0.0;
+        self.apply_pitch_wheel();
     }
     pub fn midi(&mut self, command: u8, a: u8, b: u8) {
         unsafe {
             match command & 0xf0 {
                 0xb0 => (self.api.cc)(self.synth, 0, a as i32, b as i32),
                 0xd0 => (self.api.pressure)(self.synth, 0, a as i32),
-                0xe0 => (self.api.bend)(self.synth, 0, ((b as i32) << 7 | a as i32) - 8192),
+                0xe0 => {
+                    let raw = ((b as i32) << 7 | a as i32) - 8192;
+                    self.classic_bend_cents = (raw as f32 / 8192.0) * CLASSIC_BEND_CENTS;
+                    self.apply_pitch_wheel();
+                }
                 _ => {}
             }
         }
     }
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         debug_assert_eq!(left.len(), right.len());
-        for (l, r) in left.chunks_mut(512).zip(right.chunks_mut(512)) {
+        if self.mpe_ramp.is_none() {
+            for (l, r) in left.chunks_mut(512).zip(right.chunks_mut(512)) {
+                let mut channels = [l.as_mut_ptr(), r.as_mut_ptr()];
+                unsafe {
+                    (self.api.render)(self.synth, channels.as_mut_ptr(), 2, l.len() as i32);
+                }
+            }
+            return;
+        }
+        for (l, r) in left
+            .chunks_mut(PITCH_RAMP_STEP_FRAMES)
+            .zip(right.chunks_mut(PITCH_RAMP_STEP_FRAMES))
+        {
+            if let Some(mut ramp) = self.mpe_ramp {
+                let frac = (ramp.elapsed as f32 / ramp.duration.max(1) as f32).clamp(0.0, 1.0);
+                self.mpe_cents = ramp.from_cents + frac * (ramp.to_cents - ramp.from_cents);
+                self.apply_pitch_wheel();
+                ramp.elapsed = ramp.elapsed.saturating_add(l.len() as u64);
+                if ramp.elapsed >= ramp.duration {
+                    self.mpe_cents = ramp.to_cents;
+                    self.mpe_ramp = None;
+                } else {
+                    self.mpe_ramp = Some(ramp);
+                }
+            }
             let mut channels = [l.as_mut_ptr(), r.as_mut_ptr()];
             unsafe {
                 (self.api.render)(self.synth, channels.as_mut_ptr(), 2, l.len() as i32);
+            }
+            if self.mpe_ramp.is_none() {
+                self.apply_pitch_wheel();
             }
         }
     }
@@ -191,5 +332,143 @@ impl Drop for SfizzEngine {
         unsafe {
             (self.api.free)(self.synth);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::devices::sampler::ROOT;
+    use elevate::musical::{
+        drums::OffsetMode,
+        model::{InstrumentId, NoteId},
+        note_expression::NoteExpression,
+        time::{PPQ, Tick},
+    };
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn sine_asset(hz: f32, seconds: f32) -> Arc<SampleAsset> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "hay-sampler-mpe-test-{}-{}.wav",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let rate = 48_000u32;
+        let frames = (rate as f32 * seconds) as u32;
+        let bytes = frames * 4;
+        let mut wav = Vec::with_capacity(44 + bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&bytes.to_le_bytes());
+        for frame in 0..frames {
+            let value =
+                ((frame as f32 * hz * std::f32::consts::TAU / rate as f32).sin() * 16_000.0) as i16;
+            wav.extend_from_slice(&value.to_le_bytes());
+            wav.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&path, wav).unwrap();
+        let asset = SampleAsset::load(&path).unwrap();
+        let _ = std::fs::remove_file(path);
+        asset
+    }
+
+    fn estimate_hz(samples: &[f32], rate: f32) -> f32 {
+        let mut crossings = 0usize;
+        for pair in samples.windows(2) {
+            if pair[0] <= 0.0 && pair[1] > 0.0 {
+                crossings += 1;
+            }
+        }
+        crossings as f32 * rate / samples.len().max(1) as f32
+    }
+
+    #[test]
+    fn sfizz_wheel_maps_full_48_semitone_range() {
+        assert_eq!(cents_to_sfizz_wheel(0.0), 0);
+        assert_eq!(cents_to_sfizz_wheel(1200.0), 2048);
+        assert_eq!(cents_to_sfizz_wheel(-1200.0), -2048);
+        assert_eq!(cents_to_sfizz_wheel(4800.0), 8191);
+        assert_eq!(cents_to_sfizz_wheel(-4800.0), -8192);
+        assert_eq!(cents_to_sfizz_wheel(9000.0), 8191);
+    }
+
+    #[test]
+    fn sfizz_region_declares_48_semitone_bend_range() {
+        let asset = sine_asset(200.0, 0.25);
+        let region = sfz::region(
+            &asset,
+            &SamplerParams::default(),
+            (1, 127),
+            0,
+            OffsetMode::Fixed,
+        );
+        assert!(region.contains("bend_up=4800 bend_down=-4800"));
+    }
+
+    #[test]
+    fn sampler_glides_octave_with_mpe_pitch_ramp() {
+        use elevate::devices::sampler::LOOP_XFADE;
+        let _ = Tick(PPQ);
+        // Keep the fixture under sfizz's synchronous preload window so CI VMs never race disk streaming.
+        let asset = sine_asset(200.0, 0.15);
+        let mut params = SamplerParams::default();
+        params.mode = PlayMode::Classic;
+        params.looped = true;
+        params.set(ROOT, 60.0);
+        params.set(LOOP_XFADE, 0.0);
+        let mut engine = SfizzEngine::prepare(SamplerSnapshot { asset, params }, 48_000).unwrap();
+        let base_event = ScheduledEvent {
+            sample_offset: 0,
+            note: NoteId(1),
+            instrument: InstrumentId(1),
+            pitch: 60,
+            clip: None,
+            initial_pitch_cents: Some(0),
+            expression: NoteExpression::default(),
+            kind: EventKind::NoteOn { velocity: 110 },
+        };
+        engine.scheduled_mpe(base_event);
+
+        // Render initial 2,400 frames (~50 ms) flat at 200 Hz before triggering the octave slide.
+        let mut early = vec![0.0f32; 2_400];
+        let mut early_r = vec![0.0f32; 2_400];
+        for (l, r) in early.chunks_mut(512).zip(early_r.chunks_mut(512)) {
+            engine.render(l, r);
+        }
+
+        engine.scheduled_mpe(ScheduledEvent {
+            kind: EventKind::PitchRamp {
+                from_cents: 0,
+                to_cents: 1200,
+                frames: 1_600,
+            },
+            ..base_event
+        });
+
+        let mut tail = vec![0.0f32; 4_000];
+        let mut tail_r = vec![0.0f32; 4_000];
+        for (l, r) in tail.chunks_mut(512).zip(tail_r.chunks_mut(512)) {
+            engine.render(l, r);
+        }
+        let early_hz = estimate_hz(&early[480..2_400], 48_000.0);
+        let late_hz = estimate_hz(&tail[1_920..4_000], 48_000.0);
+        assert!(
+            (175.0..=230.0).contains(&early_hz),
+            "expected early frequency near 200 Hz, got {early_hz}"
+        );
+        assert!(
+            (375.0..=430.0).contains(&late_hz),
+            "expected settled +12st octave near 400 Hz, got {late_hz}"
+        );
     }
 }
