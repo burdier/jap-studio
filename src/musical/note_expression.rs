@@ -10,6 +10,8 @@ pub struct NoteExpression {
     pub slide: u8,
     /// MPE Z-axis (per-note Pressure / Aftertouch, 0..=127, neutral = 0).
     pub pressure: u8,
+    /// FL-style Slide Note: silently glides overlapping sounding notes to this note's pitch.
+    pub glide: bool,
 }
 impl Default for NoteExpression {
     fn default() -> Self {
@@ -19,6 +21,7 @@ impl Default for NoteExpression {
             pan: 0,
             slide: 64,
             pressure: 0,
+            glide: false,
         }
     }
 }
@@ -54,6 +57,7 @@ pub enum NoteProperty {
     Pan,
     Slide,
     Pressure,
+    Glide,
 }
 impl NoteProperty {
     pub fn value(self, note: &NoteEvent) -> i16 {
@@ -64,6 +68,7 @@ impl NoteProperty {
             Self::Pan => i16::from(note.expression.pan),
             Self::Slide => i16::from(note.expression.slide),
             Self::Pressure => i16::from(note.expression.pressure),
+            Self::Glide => i16::from(note.expression.glide),
         }
     }
     pub fn range(self) -> (i16, i16) {
@@ -72,6 +77,7 @@ impl NoteProperty {
             Self::ReleaseVelocity | Self::Slide | Self::Pressure => (0, 127),
             Self::Probability => (0, 100),
             Self::Pan => (-64, 63),
+            Self::Glide => (0, 1),
         }
     }
     pub fn fraction(self, note: &NoteEvent) -> f32 {
@@ -104,6 +110,7 @@ impl NoteProperty {
             Self::Pan => note.expression.pan = value as i8,
             Self::Slide => note.expression.slide = value as u8,
             Self::Pressure => note.expression.pressure = value as u8,
+            Self::Glide => note.expression.glide = value != 0,
         }
         Ok(())
     }

@@ -200,7 +200,9 @@ impl DawApp {
                                         resize_edge: false,
                                         has_expression: note.expression.pan != 0
                                             || note.expression.probability < 100
-                                            || note.expression.release_velocity != 64,
+                                            || note.expression.release_velocity != 64
+                                            || note.expression.glide,
+                                        is_glide: note.expression.glide,
                                     };
                                     window.with_content_mask(
                                         Some(ContentMask { bounds: grid.notes }),

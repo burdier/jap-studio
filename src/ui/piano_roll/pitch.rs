@@ -328,4 +328,57 @@ impl DawApp {
         self.commit_history_now("Edit MPE expression");
         self.piano_roll.hint = format!("MPE · expression ({value}) applied to {count} note(s)");
     }
+
+    pub(super) fn toggle_roll_slide(&mut self) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        if clip.props.locked {
+            self.piano_roll.hint = "Clip locked".into();
+            return;
+        }
+        let targets: Vec<_> = if !self.piano_roll.selected_notes.is_empty() {
+            self.piano_roll.selected_notes.clone()
+        } else if let Some(id) = self.piano_roll.selected {
+            vec![id]
+        } else {
+            Vec::new()
+        };
+        if targets.is_empty() {
+            self.piano_roll.draw_slide = !self.piano_roll.draw_slide;
+            self.piano_roll.hint = if self.piano_roll.draw_slide {
+                "Slide draw ON (⊿) · new notes glide host note to target pitch".into()
+            } else {
+                "Slide draw OFF".into()
+            };
+            return;
+        }
+        let all_glide = clip
+            .notes()
+            .iter()
+            .filter(|note| targets.contains(&note.id))
+            .all(|note| note.expression.glide);
+        let next = !all_glide;
+        let count = targets.len();
+        if let Some(clip) = self.timeline.midi_clip.as_mut() {
+            let _ = clip.edit_pattern(|pattern| {
+                for id in targets {
+                    let _ = pattern.set_note_property(
+                        id,
+                        elevate::musical::note_expression::NoteProperty::Glide,
+                        i16::from(next),
+                    );
+                }
+                Ok::<(), elevate::musical::model::EditError>(())
+            });
+        }
+        self.publish_clip_edit();
+        self.refresh_project_dirty();
+        self.commit_history_now("Toggle slide note");
+        self.piano_roll.hint = if next {
+            format!("Slide ON (⊿) for {count} note(s)")
+        } else {
+            format!("Slide OFF for {count} note(s)")
+        };
+    }
 }

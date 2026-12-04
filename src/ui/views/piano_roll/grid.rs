@@ -565,7 +565,8 @@ fn paint_notes(
             || note.expression.probability < 100
             || note.expression.release_velocity != 64
             || note.expression.slide != 64
-            || note.expression.pressure > 0;
+            || note.expression.pressure > 0
+            || note.expression.glide;
         let color = if is_muted {
             ds.muted
         } else if invalid {
@@ -581,6 +582,7 @@ fn paint_notes(
             hovered: hovered_note == Some(note.id) || resizing,
             resize_edge: (hovered_note == Some(note.id) && hovered_resize_edge) || resizing,
             has_expression,
+            is_glide: note.expression.glide,
         };
         window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
             if pitch_mode {
@@ -630,6 +632,23 @@ fn paint_notes(
                 && bounds.bottom() >= grid.notes.top()
                 && bounds.top() <= grid.notes.bottom()
             {
+                if note.expression.glide
+                    && let Some(host) = clip.notes().iter().rev().find(|h| {
+                        !h.expression.glide
+                            && h.instrument == note.instrument
+                            && h.start.0 <= note.start.0
+                            && note.start.0 < h.start.0 + h.duration.0
+                    })
+                {
+                    let from_y = grid.y(host.pitch) + px(grid.row_height * 0.5);
+                    let to_y = bounds.top() + bounds.size.height * 0.5;
+                    let mut glide = PathBuilder::stroke(px(if is_selected { 2.0 } else { 1.4 }));
+                    glide.move_to(point(bounds.left(), from_y));
+                    glide.line_to(point(bounds.right(), to_y));
+                    if let Ok(path) = glide.build() {
+                        window.paint_path(path, rgba((ds.cyan << 8) | 0xb8));
+                    }
+                }
                 super::note_frame::paint(bounds, note_style, ds, window);
                 if !note.pitch_curve.points().is_empty() {
                     paint_pitch_curve(*grid, note, &note.pitch_curve, ds.cyan, false, window, cx);

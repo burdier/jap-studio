@@ -52,14 +52,27 @@ impl DawApp {
             .unwrap_or(self.instrument.id());
         let ids = [clip.id];
         let before = self.timeline.midi_edit_draft(&ids);
+        let draw_slide = self.piano_roll.draw_slide;
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             if let Ok(id) = clip.edit_pattern(|pattern| {
-                pattern.add_note(instrument, Tick(start), Tick(duration), pitch, 100)
+                let id = pattern.add_note(instrument, Tick(start), Tick(duration), pitch, 100)?;
+                if draw_slide {
+                    let _ = pattern.set_note_property(
+                        id,
+                        elevate::musical::note_expression::NoteProperty::Glide,
+                        1,
+                    );
+                }
+                Ok::<_, elevate::musical::model::EditError>(id)
             }) {
                 self.piano_roll.cursor = Tick(start);
                 self.piano_roll.selected = Some(id);
                 self.piano_roll.selected_notes = vec![id];
-                self.piano_roll.hint = "Note inserted".into();
+                self.piano_roll.hint = if draw_slide {
+                    "Slide note inserted (⊿)".into()
+                } else {
+                    "Note inserted".into()
+                };
             }
         }
         self.timeline.commit_midi_edit(before, &ids);

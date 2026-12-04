@@ -342,6 +342,7 @@ impl DawApp {
                 self.piano_roll.lane_menu = None;
                 self.piano_roll.hint = format!("MPE · {} · {}", lane.label(), lane.description());
             }
+            RollAction::ToggleSlide => self.toggle_roll_slide(),
             RollAction::Subdivide => {
                 self.execute_script_command("midi.subdivide", cx);
             }

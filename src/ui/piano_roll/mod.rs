@@ -192,6 +192,7 @@ pub(super) enum RollAction {
     MpeSetSlide(u8),
     MpeSetPressure(u8),
     MpeOpenLane(RollLane),
+    ToggleSlide,
 }
 
 pub(super) struct PianoRoll {
@@ -228,6 +229,7 @@ pub(super) struct PianoRoll {
     pub highlight_scale: bool,
     pub show_scale_keyboard: bool,
     pub show_note_names: bool,
+    pub draw_slide: bool,
     pub inspector_tab: u8,
     pub chord_pad: chord::ChordPadState,
     pub chord_sequence: chord_sequence::ChordSequenceState,
@@ -285,6 +287,7 @@ impl Default for PianoRoll {
             highlight_scale: true,
             show_scale_keyboard: true,
             show_note_names: false,
+            draw_slide: false,
             inspector_tab: 0,
             chord_pad: Default::default(),
             chord_sequence: Default::default(),

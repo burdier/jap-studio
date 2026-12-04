@@ -10,6 +10,12 @@ impl DawApp {
         let ds = &self.ds;
         let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let pitch_active = self.piano_roll.tool == RollTool::Pitch;
+        let slide_active = self.piano_roll.draw_slide
+            || (!self.piano_roll.selected_notes.is_empty()
+                && clip
+                    .notes()
+                    .iter()
+                    .any(|n| self.piano_roll.selected_notes.contains(&n.id) && n.expression.glide));
         let selected_count = if !self.piano_roll.selected_notes.is_empty() {
             self.piano_roll.selected_notes.len()
         } else if self.piano_roll.selected.is_some() {
@@ -54,6 +60,16 @@ impl DawApp {
                             },
                             pitch_active,
                             RollAction::Tool(RollTool::Pitch),
+                            cx,
+                        )
+                        .w_full()
+                        .justify_center(),
+                    )
+                    .child(
+                        self.roll_button(
+                            "⊿ Slide Note (S)",
+                            slide_active,
+                            RollAction::ToggleSlide,
                             cx,
                         )
                         .w_full()

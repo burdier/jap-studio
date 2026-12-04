@@ -76,6 +76,7 @@ pub(in crate::ui::views) struct NoteFrameStyle {
     pub hovered: bool,
     pub resize_edge: bool,
     pub has_expression: bool,
+    pub is_glide: bool,
 }
 
 fn mix_rgb(a: u32, b: u32, t: f32) -> u32 {
@@ -214,7 +215,7 @@ pub(in crate::ui::views) fn paint(
         }
 
         // Subtle dot when the note has custom expression (pan, probability, MPE, pitch).
-        if style.has_expression && width >= 14.0 && height >= 7.0 {
+        if style.has_expression && !style.is_glide && width >= 14.0 && height >= 7.0 {
             let dot = px(3.0);
             let dot_x = bounds.right() - px(if style.resize_edge { 9.0 } else { 5.5 });
             let dot_y = bounds.top() + px(2.5);
@@ -225,6 +226,23 @@ pub(in crate::ui::views) fn paint(
                 )
                 .corner_radii(dot * 0.5),
             );
+        }
+
+        // FL-style slide triangle icon when this note acts as a Slide Note.
+        if style.is_glide && width >= 6.0 && height >= 5.0 {
+            let tri_w = (height - 4.0).clamp(4.0, 9.0).min(width - 2.0);
+            let tri_x1 = bounds.right() - px(if style.resize_edge { 8.0 } else { 3.0 });
+            let tri_x0 = tri_x1 - px(tri_w);
+            let tri_y0 = bounds.top() + px(2.5);
+            let tri_y1 = bounds.bottom() - px(2.5);
+            let mut tri = gpui::PathBuilder::fill();
+            tri.move_to(gpui::point(tri_x0, tri_y1));
+            tri.line_to(gpui::point(tri_x1, tri_y0));
+            tri.line_to(gpui::point(tri_x1, tri_y1));
+            tri.close();
+            if let Ok(path) = tri.build() {
+                window.paint_path(path, rgb(ds.cyan));
+            }
         }
     }
 

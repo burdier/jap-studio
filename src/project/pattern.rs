@@ -56,6 +56,9 @@ pub(super) fn write(
             map.insert("mpe_pressure", i64::from(note.expression.pressure))
                 .map_err(err)?;
         }
+        if note.expression.glide || map.get("glide").is_some() {
+            map.insert("glide", note.expression.glide).map_err(err)?;
+        }
         let points = note.pitch_curve.points();
         if !points.is_empty() || map.get("pitch_curve").is_some() {
             let values: Vec<_> = points
@@ -136,6 +139,11 @@ pub(super) fn read(
                 } else {
                     u8::try_from(read_i64(&note, "mpe_pressure")?)
                         .map_err(|_| "Invalid MPE Pressure")?
+                },
+                glide: if note.get("glide").is_none() {
+                    false
+                } else {
+                    read_bool(&note, "glide")?
                 },
             },
             velocity: u8::try_from(read_i64(&note, "velocity")?)

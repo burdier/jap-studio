@@ -258,6 +258,7 @@ impl DawApp {
             "e" | "E" => Some(RollAction::Tool(RollTool::Erase)),
             "p" => Some(RollAction::Tool(RollTool::Paint)),
             "m" => Some(RollAction::Tool(RollTool::Mute)),
+            "s" | "S" => Some(RollAction::ToggleSlide),
             "q" => Some(RollAction::Quantize),
             "H" => Some(RollAction::Humanize),
             "left" | "right" => {

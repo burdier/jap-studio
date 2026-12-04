@@ -196,6 +196,17 @@ impl DawApp {
                 cx,
             ))
             .child(self.roll_button(
+                "⊿ Slide",
+                self.piano_roll.draw_slide
+                    || self.piano_roll.selected.is_some_and(|id| {
+                        clip.notes()
+                            .iter()
+                            .any(|note| note.id == id && note.expression.glide)
+                    }),
+                RollAction::ToggleSlide,
+                cx,
+            ))
+            .child(self.roll_button(
                 self.tr("piano_roll.velocity"),
                 false,
                 RollAction::Velocity,
