@@ -262,6 +262,121 @@ impl ArpSpec {
         let vel = ((u16::from(base_vel) * u16::from(step.velocity_pct)) / 100).clamp(1, 127) as u8;
         Some((pitch, vel))
     }
+
+    pub fn encode(&self) -> String {
+        let rate = match self.rate {
+            ArpRate::Quarter => 0,
+            ArpRate::Eighth => 1,
+            ArpRate::EighthTriplet => 2,
+            ArpRate::Sixteenth => 3,
+            ArpRate::SixteenthTriplet => 4,
+            ArpRate::ThirtySecond => 5,
+        };
+        let mode = match self.mode {
+            ArpMode::Custom => 0,
+            ArpMode::Up => 1,
+            ArpMode::Down => 2,
+            ArpMode::UpDown => 3,
+            ArpMode::Converge => 4,
+            ArpMode::Random => 5,
+        };
+        let steps: String = self
+            .steps
+            .iter()
+            .map(|s| {
+                format!(
+                    "{},{},{},{},{}",
+                    s.id,
+                    s.voice,
+                    s.octave_offset,
+                    s.velocity_pct,
+                    u8::from(s.active)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+        format!(
+            "{rate}:{mode}:{}:{}:{}:{}:{steps}",
+            self.gate_pct, self.octaves, self.swing_pct, self.next_id
+        )
+    }
+
+    pub fn decode(raw: &str) -> Result<Self, String> {
+        let parts: Vec<&str> = raw.splitn(7, ':').collect();
+        if parts.len() != 7 {
+            return Err("Invalid ArpSpec encoding".into());
+        }
+        let rate = match parts[0] {
+            "0" => ArpRate::Quarter,
+            "1" => ArpRate::Eighth,
+            "2" => ArpRate::EighthTriplet,
+            "3" => ArpRate::Sixteenth,
+            "4" => ArpRate::SixteenthTriplet,
+            "5" => ArpRate::ThirtySecond,
+            _ => return Err("Invalid Arp rate".into()),
+        };
+        let mode = match parts[1] {
+            "0" => ArpMode::Custom,
+            "1" => ArpMode::Up,
+            "2" => ArpMode::Down,
+            "3" => ArpMode::UpDown,
+            "4" => ArpMode::Converge,
+            "5" => ArpMode::Random,
+            _ => return Err("Invalid Arp mode".into()),
+        };
+        let gate_pct = parts[2]
+            .parse::<u8>()
+            .map_err(|_| "Invalid Arp gate")?
+            .clamp(10, 100);
+        let octaves = parts[3]
+            .parse::<u8>()
+            .map_err(|_| "Invalid Arp octaves")?
+            .clamp(1, 4);
+        let swing_pct = parts[4]
+            .parse::<u8>()
+            .map_err(|_| "Invalid Arp swing")?
+            .clamp(0, 75);
+        let next_id = parts[5].parse::<u32>().map_err(|_| "Invalid Arp next_id")?;
+        let mut steps = Vec::new();
+        for entry in parts[6].split(';').filter(|s| !s.is_empty()) {
+            if steps.len() >= MAX_ARP_STEPS {
+                break;
+            }
+            let fields: Vec<&str> = entry.split(',').collect();
+            if fields.len() != 5 {
+                return Err("Invalid Arp step".into());
+            }
+            steps.push(ArpStep {
+                id: fields[0].parse::<u32>().map_err(|_| "Invalid step id")?,
+                voice: fields[1]
+                    .parse::<u8>()
+                    .map_err(|_| "Invalid step voice")?
+                    .min(7),
+                octave_offset: fields[2]
+                    .parse::<i8>()
+                    .map_err(|_| "Invalid step octave")?
+                    .clamp(-2, 2),
+                velocity_pct: fields[3]
+                    .parse::<u8>()
+                    .map_err(|_| "Invalid step velocity")?
+                    .clamp(25, 125),
+                active: fields[4] == "1",
+            });
+        }
+        if steps.is_empty() {
+            return Err("Arp must have at least one step".into());
+        }
+        let next_id = next_id.max(steps.iter().map(|s| s.id).max().unwrap_or(0) + 1);
+        Ok(Self {
+            steps,
+            rate,
+            mode,
+            gate_pct,
+            octaves,
+            swing_pct,
+            next_id,
+        })
+    }
 }
 
 /// Expands an existing MIDI pattern (chords or sustained notes) into an arpeggio following the
@@ -366,5 +481,19 @@ mod tests {
         assert_eq!(out.notes().len(), 6);
         // The second pass (step 4) must rise +12 semitones above step 0.
         assert_eq!(out.notes()[3].pitch, out.notes()[0].pitch + 12);
+    }
+
+    #[test]
+    fn arp_spec_encode_decode_roundtrips() {
+        let mut spec = ArpSpec::default();
+        spec.rate = ArpRate::EighthTriplet;
+        spec.set_octaves(3);
+        spec.set_gate(55);
+        spec.set_swing(20);
+        spec.move_step(0, 2);
+        spec.shift_step_octave(1, -1);
+        spec.toggle_step(3);
+        let decoded = ArpSpec::decode(&spec.encode()).unwrap();
+        assert_eq!(decoded, spec);
     }
 }

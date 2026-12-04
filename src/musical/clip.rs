@@ -2,6 +2,7 @@
 //! No GPUI, CPAL, or audio engines: maps what is played from the controller
 //! into `NoteEvent` ticks (`Pattern`) to insert onto a lane and play back.
 use super::{
+    arp::{ArpSpec, arpeggiate_pattern},
     drums::{DrumClipTarget, DrumSession, piece_pattern},
     midi::MidiMessage,
     model::{InstrumentId, NoteEvent, Pattern},
@@ -104,6 +105,8 @@ pub struct MidiClip {
     pub trim_start: f64,
     /// Non-destructive trim: visible beats; `None` = until the end of the pattern.
     pub trim_len: Option<f64>,
+    /// Non-destructive arpeggiator: reads `pattern` at playback without altering source notes.
+    pub arp: Option<ArpSpec>,
 }
 
 impl MidiClip {
@@ -121,6 +124,7 @@ impl MidiClip {
             muted_notes: HashSet::new(),
             trim_start: 0.0,
             trim_len: None,
+            arp: None,
         }
     }
 
@@ -200,63 +204,80 @@ impl MidiClip {
         }
     }
 
-    /// Pattern to play back: visible window (and repeated in cycles if `props.looped`), without modifying the original.
+    /// Pattern to play back: visible window (looped/arpeggiated if active), without modifying the original.
     pub fn playback_pattern(&self) -> Pattern {
         let needs_loop = self.props.looped && self.duration_beats() > self.cycle_beats() + 1e-6;
-        if !needs_loop
+        let base = if !needs_loop
             && self.trim_start == 0.0
             && self.trim_len.is_none()
             && self.muted_notes.is_empty()
         {
-            return self.pattern.clone();
-        }
-        let window_start = (self.trim_start * PPQ as f64).round() as i64;
-        let window_len = (self.duration_beats() * PPQ as f64).round().max(1.0) as i64;
-        let cycle_len = (self.cycle_beats() * PPQ as f64).round().max(1.0) as i64;
-        let Ok(mut trimmed) = Pattern::new(Tick(window_len)) else {
-            return self.pattern.clone();
-        };
-        let cycles = if self.props.looped {
-            (window_len + cycle_len - 1) / cycle_len
+            self.pattern.clone()
         } else {
-            1
+            let window_start = (self.trim_start * PPQ as f64).round() as i64;
+            let window_len = (self.duration_beats() * PPQ as f64).round().max(1.0) as i64;
+            let cycle_len = (self.cycle_beats() * PPQ as f64).round().max(1.0) as i64;
+            let Ok(mut trimmed) = Pattern::new(Tick(window_len)) else {
+                return self.pattern.clone();
+            };
+            let cycles = if self.props.looped {
+                (window_len + cycle_len - 1) / cycle_len
+            } else {
+                1
+            };
+            for cycle in 0..cycles {
+                let cycle_offset = cycle * cycle_len;
+                let cycle_end_in_window = (cycle_offset + cycle_len).min(window_len);
+                let cycle_span = cycle_end_in_window - cycle_offset;
+                if cycle_span <= 0 {
+                    break;
+                }
+                for note in self.pattern.notes() {
+                    if self.muted_notes.contains(&note.id) {
+                        continue;
+                    }
+                    let start = note.start.0.max(window_start);
+                    let end = (note.start.0 + note.duration.0).min(window_start + cycle_span);
+                    if end > start {
+                        let mut note = note.clone();
+                        note.pitch_curve = note.pitch_curve.window(
+                            start - note.start.0,
+                            end - start,
+                            note.duration.0,
+                        );
+                        let _ = trimmed.add_note_copy(
+                            &note,
+                            Tick(cycle_offset + (start - window_start)),
+                            Tick(end - start),
+                            note.instrument,
+                        );
+                    }
+                }
+            }
+            trimmed.automation = self
+                .pattern
+                .controls()
+                .window(Tick(window_start), Tick(window_len.min(cycle_len)));
+            trimmed
         };
-        for cycle in 0..cycles {
-            let cycle_offset = cycle * cycle_len;
-            let cycle_end_in_window = (cycle_offset + cycle_len).min(window_len);
-            let cycle_span = cycle_end_in_window - cycle_offset;
-            if cycle_span <= 0 {
-                break;
-            }
-            for note in self.pattern.notes() {
-                if self.muted_notes.contains(&note.id) {
-                    continue;
-                }
-                let start = note.start.0.max(window_start);
-                let end = (note.start.0 + note.duration.0).min(window_start + cycle_span);
-                if end > start {
-                    let mut note = note.clone();
-                    note.pitch_curve =
-                        note.pitch_curve
-                            .window(start - note.start.0, end - start, note.duration.0);
-                    let _ = trimmed.add_note_copy(
-                        &note,
-                        Tick(cycle_offset + (start - window_start)),
-                        Tick(end - start),
-                        note.instrument,
-                    );
-                }
-            }
+        if let Some(arp) = &self.arp
+            && !base.notes().is_empty()
+            && let Ok(mut arped) = arpeggiate_pattern(&base, arp)
+        {
+            arped.automation = base.automation;
+            return arped;
         }
-        trimmed.automation = self
-            .pattern
-            .controls()
-            .window(Tick(window_start), Tick(window_len.min(cycle_len)));
-        trimmed
+        base
     }
 
     pub fn end_beat(&self) -> f64 {
         self.start_beat + self.duration_beats()
+    }
+
+    pub fn bake_arp(&self, spec: &ArpSpec) -> Result<Pattern, super::model::EditError> {
+        let mut out = arpeggiate_pattern(&self.pattern, spec)?;
+        out.automation = self.pattern.controls().clone();
+        Ok(out)
     }
 
     pub fn notes(&self) -> &[NoteEvent] {
@@ -902,5 +923,30 @@ mod tests {
         assert_eq!(clip.notes()[0].duration, Tick(PPQ / 2));
         assert_eq!(clip.notes()[1].start, Tick(2 * PPQ));
         assert_eq!(clip.notes()[1].velocity, 112);
+    }
+
+    #[test]
+    fn non_destructive_arp_reads_source_chords_without_mutating_pattern() {
+        let mut pat = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let inst = InstrumentId(1);
+        for pitch in [60u8, 63, 67] {
+            pat.add_note(inst, Tick(0), Tick(4 * PPQ), pitch, 100)
+                .unwrap();
+        }
+        let original_notes = pat.notes().to_vec();
+        let mut clip = MidiClip::new("Chords", 0, 0.0, pat);
+        let mut spec = ArpSpec::default();
+        spec.rate = super::super::arp::ArpRate::Quarter;
+        clip.arp = Some(spec);
+
+        let playback = clip.playback_pattern();
+        assert_eq!(clip.notes(), original_notes.as_slice());
+        let played_pitches: Vec<u8> = playback.notes().iter().map(|n| n.pitch).collect();
+        assert_eq!(played_pitches, vec![60, 63, 67, 72]);
+
+        clip.arp = None;
+        let bypassed = clip.playback_pattern();
+        assert_eq!(bypassed.notes().len(), 3);
+        assert_eq!(clip.notes(), original_notes.as_slice());
     }
 }

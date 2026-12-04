@@ -83,6 +83,9 @@ impl DawApp {
                 .clamp(0, clip.pattern.length().0 - 1),
         );
         // Only reset state tied to the clip's identity; preserve preferences.
+        if let Some(clip_arp) = &clip.arp {
+            self.piano_roll.arp = clip_arp.clone();
+        }
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;
         self.piano_roll.cursor = cursor;

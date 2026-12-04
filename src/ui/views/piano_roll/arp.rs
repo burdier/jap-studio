@@ -1,7 +1,7 @@
 //! Visual Hay Arp panel in the Piano Roll: draggable bar sequence + parameters.
 use crate::ui::{DawApp, DesignSystem, components::button::flat_control};
 use elevate::musical::{
-    arp::{ArpMode, ArpRate, arpeggiate_pattern, generate_scale_arp},
+    arp::{ArpMode, ArpRate},
     midi::MidiMessage,
 };
 use gpui::{
@@ -58,120 +58,106 @@ impl DawApp {
         }
     }
 
-    pub(in crate::ui) fn apply_arp_to_active_clip(&mut self, cx: &mut Context<Self>) {
-        let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            self.status_message = "Open a MIDI clip to apply Hay Arp".into();
+    pub(in crate::ui) fn sync_live_clip_arp(&mut self) {
+        let Some(clip) = self.timeline.midi_clip.as_mut() else {
             return;
         };
-        let clip_id = clip.id;
-        let length = clip.pattern.length();
-        let track_index = clip.track;
-        let instrument_id = self
-            .tracks
-            .get(track_index)
-            .and_then(|t| t.instrument)
-            .unwrap_or(self.instrument.id());
-
-        // Keep the original chord pattern per clip so we can re-arpeggiate when reordering bars.
-        let source_pattern = if let Some((saved_id, saved_pat)) = &self.piano_roll.arp_source_backup
-            && *saved_id == clip_id
-        {
-            saved_pat.clone()
-        } else {
-            let current = clip.pattern.clone();
-            if !current.notes().is_empty() {
-                self.piano_roll.arp_source_backup = Some((clip_id, current.clone()));
-            }
-            current
-        };
-
-        let result = if source_pattern.notes().is_empty() {
-            generate_scale_arp(
-                self.piano_roll.scale_root,
-                self.piano_roll.scale_minor,
-                length,
-                instrument_id,
-                &self.piano_roll.arp,
-            )
-        } else {
-            arpeggiate_pattern(&source_pattern, &self.piano_roll.arp)
-        };
-
-        match result {
-            Ok(pattern) => {
-                let count = pattern.notes().len();
-                let selected: Vec<_> = pattern.notes().iter().map(|n| n.id).collect();
-                if let Some(clip) = self.timeline.midi_clip.as_mut() {
-                    clip.replace_pattern(pattern);
-                }
-                self.piano_roll.selected = selected.first().copied();
-                self.piano_roll.selected_notes = selected;
-                self.publish_clip_edit();
-                self.refresh_project_dirty();
-                self.commit_history_now("Apply arpeggio");
-                let order: String = self
-                    .piano_roll
-                    .arp
-                    .steps
-                    .iter()
-                    .map(|s| {
-                        if s.active {
-                            (s.voice + 1).to_string()
-                        } else {
-                            "·".into()
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join("-");
-                self.status_message = format!(
-                    "⚡ Hay Arp applied ({count} notes · order [{order}] · {})",
-                    self.piano_roll.arp.rate.label()
-                );
-                self.piano_roll.hint = self.status_message.clone();
-                cx.notify();
-            }
-            Err(error) => {
-                self.status_message = format!("Hay Arp: {error}");
-            }
-        }
-    }
-
-    pub(in crate::ui) fn restore_arp_source_clip(&mut self, cx: &mut Context<Self>) {
-        let Some(clip_id) = self.timeline.midi_clip.as_ref().map(|c| c.id) else {
-            return;
-        };
-        let Some((saved_id, saved_pat)) = self.piano_roll.arp_source_backup.take() else {
-            self.status_message = "No original chords saved for this clip".into();
-            return;
-        };
-        if saved_id != clip_id {
-            self.status_message = "The backup belonged to another clip".into();
+        if clip.arp.is_none() {
             return;
         }
-        if let Some(clip) = self.timeline.midi_clip.as_mut() {
-            clip.replace_pattern(saved_pat);
-        }
-        self.piano_roll.selected = None;
-        self.piano_roll.selected_notes.clear();
+        clip.arp = Some(self.piano_roll.arp.clone());
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        self.commit_history_now("Restore chords");
-        self.status_message = "↺ Original chords restored".into();
+    }
+
+    pub(in crate::ui) fn toggle_clip_arp(&mut self, cx: &mut Context<Self>) {
+        let Some(clip) = self.timeline.midi_clip.as_mut() else {
+            self.status_message = "Open a MIDI clip to enable Hay Arp".into();
+            return;
+        };
+        if clip.props.locked {
+            self.status_message = "Clip locked".into();
+            self.piano_roll.hint = self.status_message.clone();
+            return;
+        }
+        let activating = clip.arp.is_none();
+        clip.arp = if activating {
+            Some(self.piano_roll.arp.clone())
+        } else {
+            None
+        };
+        let has_notes = !clip.pattern.notes().is_empty();
+        let preview_count = if activating && has_notes {
+            clip.playback_pattern().notes().len()
+        } else {
+            0
+        };
+        self.publish_clip_edit();
+        self.refresh_project_dirty();
+        self.commit_history_now(if activating {
+            "Enable Hay Arp"
+        } else {
+            "Disable Hay Arp"
+        });
+        self.status_message = if activating {
+            if has_notes {
+                format!(
+                    "⚡ Hay Arp ON (read-only · {preview_count} notes · {})",
+                    self.piano_roll.arp.rate.label()
+                )
+            } else {
+                "⚡ Hay Arp ON (draw chords or notes for Arp to read live)".into()
+            }
+        } else {
+            "Hay Arp OFF · playing original notes".into()
+        };
+        self.piano_roll.hint = self.status_message.clone();
+        cx.notify();
+    }
+
+    pub(in crate::ui) fn bake_arp_to_active_clip(&mut self, cx: &mut Context<Self>) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        if clip.props.locked {
+            self.status_message = "Clip locked".into();
+            self.piano_roll.hint = self.status_message.clone();
+            return;
+        }
+        let Ok(pattern) = clip.bake_arp(&self.piano_roll.arp) else {
+            return;
+        };
+        let count = pattern.notes().len();
+        let selected: Vec<_> = pattern.notes().iter().map(|n| n.id).collect();
+        if let Some(clip) = self.timeline.midi_clip.as_mut() {
+            clip.replace_pattern(pattern);
+            clip.arp = None;
+        }
+        self.piano_roll.selected = selected.first().copied();
+        self.piano_roll.selected_notes = selected;
+        self.publish_clip_edit();
+        self.refresh_project_dirty();
+        self.commit_history_now("Bake arpeggio to notes");
+        self.status_message = format!("⬇ Baked {count} arpeggio notes into clip");
         self.piano_roll.hint = self.status_message.clone();
         cx.notify();
     }
 
     pub(super) fn render_roll_arp_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
+        let arp_active = self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .is_some_and(|c| c.arp.is_some());
+        let has_notes = self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .is_some_and(|c| !c.pattern.notes().is_empty());
         let arp = &self.piano_roll.arp;
         let drag_from = self.piano_roll.arp_drag_from;
         let drag_over = self.piano_roll.arp_drag_over;
-        let has_backup = self.timeline.midi_clip.as_ref().is_some_and(|c| {
-            self.piano_roll
-                .arp_source_backup
-                .as_ref()
-                .is_some_and(|(id, _)| *id == c.id)
-        });
 
         // Left box: visual sequence of draggable horizontal bars (Arp).
         let mut sequence_rows = div()
@@ -188,6 +174,7 @@ impl DawApp {
                         this.piano_roll.arp_drag_over.take(),
                     ) && this.piano_roll.arp.move_step(from, to)
                     {
+                        this.sync_live_clip_arp();
                         this.piano_roll.hint =
                             format!("Hay Arp · step {} moved to position {}", from + 1, to + 1);
                     }
@@ -274,6 +261,7 @@ impl DawApp {
                                 MouseButton::Right,
                                 cx.listener(move |this, _, _, cx| {
                                     this.piano_roll.arp.toggle_step(index);
+                                    this.sync_live_clip_arp();
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -291,6 +279,7 @@ impl DawApp {
                                         } else {
                                             this.piano_roll.arp.shift_step_octave(index, delta);
                                         }
+                                        this.sync_live_clip_arp();
                                         this.audition_arp_step(index);
                                         cx.stop_propagation();
                                         cx.notify();
@@ -325,6 +314,7 @@ impl DawApp {
                                                 MouseButton::Left,
                                                 cx.listener(move |this, _, _, cx| {
                                                     this.piano_roll.arp.remove_step(index);
+                                                    this.sync_live_clip_arp();
                                                     cx.stop_propagation();
                                                     cx.notify();
                                                 }),
@@ -373,6 +363,7 @@ impl DawApp {
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
                                         this.piano_roll.arp.add_step();
+                                        this.sync_live_clip_arp();
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),
@@ -404,6 +395,7 @@ impl DawApp {
                             MouseButton::Left,
                             cx.listener(move |this, _, _, cx| {
                                 this.piano_roll.arp.rate = rate;
+                                this.sync_live_clip_arp();
                                 cx.stop_propagation();
                                 cx.notify();
                             }),
@@ -429,6 +421,7 @@ impl DawApp {
                             MouseButton::Left,
                             cx.listener(move |this, _, _, cx| {
                                 this.piano_roll.arp.apply_mode(mode);
+                                this.sync_live_clip_arp();
                                 cx.stop_propagation();
                                 cx.notify();
                             }),
@@ -453,6 +446,7 @@ impl DawApp {
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
                             this.piano_roll.arp.set_octaves(oct);
+                            this.sync_live_clip_arp();
                             cx.stop_propagation();
                             cx.notify();
                         }),
@@ -492,11 +486,13 @@ impl DawApp {
                 "arp-gate-inc",
                 cx.listener(move |this, _, _, cx| {
                     this.piano_roll.arp.set_gate(gate_pct.saturating_sub(10));
+                    this.sync_live_clip_arp();
                     cx.stop_propagation();
                     cx.notify();
                 }),
                 cx.listener(move |this, _, _, cx| {
                     this.piano_roll.arp.set_gate(gate_pct.saturating_add(10));
+                    this.sync_live_clip_arp();
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -509,57 +505,67 @@ impl DawApp {
                 "arp-swing-inc",
                 cx.listener(move |this, _, _, cx| {
                     this.piano_roll.arp.set_swing(swing_pct.saturating_sub(5));
+                    this.sync_live_clip_arp();
                     cx.stop_propagation();
                     cx.notify();
                 }),
                 cx.listener(move |this, _, _, cx| {
                     this.piano_roll.arp.set_swing(swing_pct.saturating_add(5));
+                    this.sync_live_clip_arp();
                     cx.stop_propagation();
                     cx.notify();
                 }),
             ));
 
-        // Bottom action bar for applying directly to the MIDI clip.
+        // Bottom action bar: non-destructive read-only toggle + optional Bake to notes.
         let action_bar = div()
             .flex()
             .items_center()
             .gap(px(6.0))
             .child(
-                flat_control(ds, true, ds.accent)
-                    .id("arp-apply-clip")
-                    .flex_1()
-                    .h(px(26.0))
-                    .rounded(px(ds.radius_sm))
-                    .justify_center()
-                    .text_size(px(10.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(ds.text))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.apply_arp_to_active_clip(cx);
-                            cx.stop_propagation();
-                        }),
-                    )
-                    .child("⚡ Apply to Clip"),
+                flat_control(
+                    ds,
+                    arp_active,
+                    if arp_active { ds.success } else { ds.accent },
+                )
+                .id("arp-apply-clip")
+                .flex_1()
+                .h(px(26.0))
+                .rounded(px(ds.radius_sm))
+                .justify_center()
+                .text_size(px(10.5))
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(ds.text))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.toggle_clip_arp(cx);
+                        cx.stop_propagation();
+                    }),
+                )
+                .child(if arp_active {
+                    "● Arp ON (Read-Only)"
+                } else {
+                    "⚡ Enable Arp"
+                }),
             )
-            .when(has_backup, |row| {
+            .when(arp_active && has_notes, |row| {
                 row.child(
-                    flat_control(ds, false, ds.warning)
-                        .id("arp-restore-source")
+                    flat_control(ds, false, ds.cyan)
+                        .id("arp-bake-notes")
                         .h(px(26.0))
                         .px(px(8.0))
                         .rounded(px(ds.radius_sm))
                         .text_size(px(10.0))
-                        .text_color(rgb(ds.warning))
+                        .text_color(rgb(ds.cyan))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
-                                this.restore_arp_source_clip(cx);
+                                this.bake_arp_to_active_clip(cx);
                                 cx.stop_propagation();
                             }),
                         )
-                        .child("↺ Orig."),
+                        .child("⬇ Bake"),
                 )
             });
 
