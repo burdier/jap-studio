@@ -31,7 +31,7 @@ mod tests;
 mod time_ruler;
 mod track_edit;
 mod trim;
-mod viewport;
+pub(in crate::ui) mod viewport;
 mod visual_transport;
 mod waveform;
 
@@ -351,8 +351,7 @@ impl Timeline {
         if self.snap_bypass {
             return 0.0;
         }
-        self.snap
-            .step_beats(self.viewport.grid_step(), self.meter.beats_per_bar())
+        self.snap.step_beats(self.viewport.grid_step(), self.meter)
     }
 
     pub(in crate::ui) fn toggle_snap(&mut self) {

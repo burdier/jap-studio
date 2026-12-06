@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 const RANGE_EPS: f64 = 1e-4;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(in crate::ui) struct TrackAutomationSlice {
     pub track_id: TrackId,
     pub relative_start: f64,
@@ -97,7 +97,7 @@ pub(in crate::ui) fn paste_track_automation_range(
     let dest_start = dest_start.max(0.0);
     let dest_end = dest_start + span_beats;
     for (&param, rel_points) in lanes {
-        let lane = automation.lane_mut(param);
+        let lane = automation.lane_mut(track_id, param);
         let mut next: Vec<AutomationPoint> = lane
             .points()
             .iter()

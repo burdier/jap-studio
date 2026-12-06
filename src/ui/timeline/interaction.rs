@@ -19,7 +19,7 @@ impl Timeline {
 
     #[cfg(feature = "p2p")]
     pub(in crate::ui) fn active_clip_presence(&self) -> Option<(u64, &str, &'static str)> {
-        let (kind, verb) = if let Some(drag) = self.trim_drag {
+        let (kind, verb) = if let Some(ref drag) = self.trim_drag {
             (drag.kind, "Trimming")
         } else if let Some(drag) = self.slip_drag {
             (drag.kind, "Slipping content")
