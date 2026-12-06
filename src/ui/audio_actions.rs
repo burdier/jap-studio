@@ -2415,7 +2415,7 @@ mod tests {
     use elevate::musical::{
         automation::ControlLane,
         clip::MidiClip,
-        drums::{DrumKit, DrumPiece},
+        drums::DrumKit,
         model::{InstrumentId, Pattern},
         time::{PPQ, Tick},
         track::{Track, TrackKind},
@@ -2435,7 +2435,7 @@ mod tests {
             .add_note(inst, Tick(PPQ), Tick(PPQ), 64, 110)
             .unwrap();
         rec_pat
-            .set_control(ControlLane::ModWheel, Tick(2 * PPQ), 6400)
+            .set_control(ControlLane::Cc(1), Tick(2 * PPQ), 90)
             .unwrap();
         let recorded = MidiClip::new("Rec", 0, 6.0, rec_pat);
 
@@ -2490,9 +2490,8 @@ mod tests {
         t1.muted = true;
         let mut tracks = vec![t1];
         let mut kit = DrumKit::default();
-        let mut piece = DrumPiece::new("Kick", 36);
-        piece.mix.solo = true;
-        kit.pieces.push(piece);
+        kit.add_sample("/tmp/kick.wav".into()).unwrap();
+        kit.pieces[0].mix.solo = true;
         kit.bus.muted = true;
 
         assert_eq!(clear_mix_flags(&mut tracks, &mut kit, true), 2);
