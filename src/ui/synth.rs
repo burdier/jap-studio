@@ -403,46 +403,6 @@ fn load_user_presets() -> Vec<SynthPresetEntry> {
     entries
 }
 
-fn live_midi_cc_for(cc_id: u8, value: f32) -> Option<MidiMessage> {
-    let (midi_cc, midi_val) = match cc_id {
-        cc::ENGINE => (102, (value.round() as i32).clamp(0, 7) as u8),
-        cc::ROOM => (103, (value.round() as i32).clamp(0, 3) as u8),
-        cc::DISTANCE => (104, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::SHAPE => (105, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::TONE => (106, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::BODY => (107, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::MOTION => (108, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::MODE => (109, (value.round() as i32).clamp(0, 2) as u8),
-        cc::TIME => (110, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::TOUCH => (111, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::GLIDE => (112, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::GAIN => (113, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        _ => return None,
-    };
-    Some(MidiMessage::ControlChange {
-        cc: midi_cc,
-        value: midi_val,
-    })
-}
-
-fn stage_cc_for_param(param_id: u16) -> Option<u8> {
-    match param_id {
-        param::ENGINE => Some(cc::ENGINE),
-        param::ROOM => Some(cc::ROOM),
-        param::DISTANCE => Some(cc::DISTANCE),
-        param::SHAPE => Some(cc::SHAPE),
-        param::TONE => Some(cc::TONE),
-        param::BODY => Some(cc::BODY),
-        param::MOTION => Some(cc::MOTION),
-        param::MODE => Some(cc::MODE),
-        param::TIME => Some(cc::TIME),
-        param::TOUCH => Some(cc::TOUCH),
-        param::GLIDE => Some(cc::GLIDE),
-        param::GAIN => Some(cc::GAIN),
-        _ => None,
-    }
-}
-
 impl DawApp {
     pub(in crate::ui) fn is_synth_id(&self, id: InstrumentId) -> bool {
         id == self.active_synth_id || self.synth_instances.contains_key(&id)
@@ -652,34 +612,52 @@ impl DawApp {
         }
     }
 
-    fn push_synth_live_cc(&self, cc_id: u8, value: f32) {
-        if let Some(player) = &self.player
-            && player.has_instrument(self.active_synth_id)
-            && let Some(msg) = live_midi_cc_for(cc_id, value)
-        {
-            player.send_live_midi(self.active_synth_id, msg);
+    pub(in crate::ui) fn sync_synth_params_to_player(
+        &self,
+        id: InstrumentId,
+        params: &SynthParams,
+    ) {
+        let Some(player) = &self.player else {
+            return;
+        };
+        if !player.has_instrument(id) {
+            return;
+        }
+        player.send_synth_wavetable(id, 0, params.custom_wt_a.clone());
+        player.send_synth_wavetable(id, 1, params.custom_wt_b.clone());
+        for (pid, value) in params.all_param_pairs() {
+            player.send_synth_control(id, pid, value);
         }
     }
 
     pub(in crate::ui) fn push_all_synth_live(&mut self) {
         self.synth.update_live();
-        for (cc_id, value) in self.synth.params.live_controls() {
-            self.push_synth_live_cc(cc_id, value);
-        }
+        self.sync_synth_params_to_player(self.active_synth_id, &self.synth.params);
     }
 
     /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
         self.synth.params.set_param(param_id, value);
-        if param_id == param::OSC_A_TABLE && self.synth.params.custom_wt_a.take().is_some() {
+        let cleared_slot = if param_id == param::OSC_A_TABLE
+            && self.synth.params.custom_wt_a.take().is_some()
+        {
             self.synth.update_live_wavetable(0, None);
+            Some(0u8)
         } else if param_id == param::OSC_B_TABLE && self.synth.params.custom_wt_b.take().is_some() {
             self.synth.update_live_wavetable(1, None);
-        }
+            Some(1u8)
+        } else {
+            None
+        };
         let clamped = self.synth.params.get_param(param_id);
         self.synth.update_live_voice_param(param_id, clamped);
-        if let Some(cc_id) = stage_cc_for_param(param_id) {
-            self.push_synth_live_cc(cc_id, clamped);
+        if let Some(player) = &self.player
+            && player.has_instrument(self.active_synth_id)
+        {
+            if let Some(slot) = cleared_slot {
+                player.send_synth_wavetable(self.active_synth_id, slot, None);
+            }
+            player.send_synth_control(self.active_synth_id, param_id, clamped);
         }
         self.track_revision = self.track_revision.wrapping_add(1);
     }

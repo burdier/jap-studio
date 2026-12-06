@@ -3,7 +3,7 @@ mod retirement;
 use retirement::Retirement;
 
 use super::super::drums::{DrumBlock, DrumInput, DrumPreview, LiveDrums, PreparedDrums};
-use super::super::piano::{PreparedArrangementVoice, VoiceSource};
+use super::super::piano::{LiveControl, PreparedArrangementVoice, VoiceSource};
 use super::super::vst3::TransportContext;
 use super::*;
 use elevate::{
@@ -480,6 +480,25 @@ impl Mix {
                 voice.live_midi(message);
                 break;
             }
+        }
+    }
+    pub fn live_control(
+        &mut self,
+        id: InstrumentId,
+        control: LiveControl,
+    ) -> Option<Arc<elevate::devices::synth::CustomWavetable>> {
+        for track in &mut self.tracks {
+            if track.retirement.remaining().is_none()
+                && let Some(voice) = &mut track.midi
+                && voice.id() == id
+            {
+                return voice.live_control(control);
+            }
+        }
+        if let LiveControl::SynthWavetable { table, .. } = control {
+            table
+        } else {
+            None
         }
     }
     pub fn all_live_notes_off(&mut self) {

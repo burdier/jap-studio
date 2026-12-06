@@ -132,7 +132,7 @@ impl VstEngine {
             self.changes.set(id, value);
         }
         let mut last_edit = None;
-        for _ in 0..256 {
+        for _ in 0..4096 {
             let Ok((seq, id, value)) = self.edits.pop() else {
                 break;
             };
@@ -250,7 +250,7 @@ impl VstEngine {
             self.changes.set(id, value);
         }
         let mut last_edit = None;
-        for _ in 0..256 {
+        for _ in 0..4096 {
             let Ok((seq, id, value)) = self.edits.pop() else {
                 break;
             };

@@ -1558,6 +1558,57 @@ impl DawApp {
     }
     pub(super) fn set_piano_param(&mut self, id: ParamId, value: f32) {
         let restart = self.instrument.set_param(id, value);
+        let applied = self.instrument.param(id);
+        let piano_id = self.instrument.id();
+        if let Some(player) = &self.player
+            && player.has_instrument(piano_id)
+        {
+            match piano_params::spec_of(id).applies {
+                Applies::Live => {
+                    for control in piano_params::controls(id, applied) {
+                        match control {
+                            crate::instruments::piano_params::Control::Midi(
+                                command,
+                                data1,
+                                data2,
+                            ) => {
+                                let msg = match command & 0xf0 {
+                                    0xb0 => Some(MidiMessage::ControlChange {
+                                        cc: data1,
+                                        value: data2,
+                                    }),
+                                    0xc0 => Some(MidiMessage::ProgramChange { program: data1 }),
+                                    _ => None,
+                                };
+                                if let Some(msg) = msg {
+                                    player.send_live_midi(piano_id, msg);
+                                }
+                            }
+                            crate::instruments::piano_params::Control::MasterVolume(vol) => {
+                                player.send_piano_volume(piano_id, vol);
+                            }
+                        }
+                    }
+                    if matches!(
+                        id,
+                        ParamId::FilterEnabled
+                            | ParamId::FilterMode
+                            | ParamId::Cutoff
+                            | ParamId::Resonance
+                    ) {
+                        player.send_piano_filter(piano_id, self.instrument.filter_settings());
+                    }
+                }
+                Applies::Restart if crate::audio::piano::fluidsynth_available() => match id {
+                    ParamId::Polyphony => {
+                        player.send_piano_polyphony(piano_id, applied as usize);
+                    }
+                    ParamId::Effects => player.send_piano_effects(piano_id, applied >= 0.5),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         let spec = piano_params::spec_of(id);
         self.status_message = format!(
@@ -1589,22 +1640,49 @@ impl DawApp {
             Err(error) => self.status_message = format!("SoundFont bank: {error}"),
         }
     }
-    pub(super) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
+    pub(in crate::ui) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
         if let Some(result) = self.instrument.poll_resources() {
+            let active_id = self.instrument.id();
+            let playing_bank = result.is_ok()
+                && self
+                    .player
+                    .as_ref()
+                    .is_some_and(|p| p.has_instrument(active_id));
+            if playing_bank {
+                let resume = self.capture_live_playback();
+                self.resume_live_playback(resume);
+            }
             self.status_message = match result {
                 Ok(()) => format!("{} · ready", self.instrument.active_name()),
                 Err(error) => format!("Piano: {error}"),
             };
             cx.notify();
         }
-        for piano in self.piano_instances.values_mut() {
+        let mut resume_other = false;
+        let ids: Vec<_> = self.piano_instances.keys().copied().collect();
+        for id in ids {
+            let Some(piano) = self.piano_instances.get_mut(&id) else {
+                continue;
+            };
             if let Some(result) = piano.poll_resources() {
+                if result.is_ok()
+                    && self
+                        .player
+                        .as_ref()
+                        .is_some_and(|p| p.has_instrument(piano.id()))
+                {
+                    resume_other = true;
+                }
                 self.status_message = match result {
                     Ok(()) => format!("{} · ready", piano.active_name()),
                     Err(error) => format!("Piano: {error}"),
                 };
                 cx.notify();
             }
+        }
+        if resume_other {
+            let resume = self.capture_live_playback();
+            self.resume_live_playback(resume);
         }
     }
     pub(super) fn select_soundfont_bank(&mut self, index: usize) {
@@ -1628,7 +1706,27 @@ impl DawApp {
             .instrument
             .presets()
             .get(self.instrument.preset_index())
+            .cloned()
         {
+            let piano_id = self.instrument.id();
+            if let Some(player) = &self.player
+                && player.has_instrument(piano_id)
+            {
+                player.send_live_midi(piano_id, MidiMessage::AllNotesOff);
+                player.send_live_midi(
+                    piano_id,
+                    MidiMessage::ControlChange {
+                        cc: 0x00,
+                        value: preset.bank,
+                    },
+                );
+                player.send_live_midi(
+                    piano_id,
+                    MidiMessage::ProgramChange {
+                        program: preset.patch,
+                    },
+                );
+            }
             self.status_message = format!(
                 "Preset: {:03}:{:03} {} ({}/{})",
                 preset.bank,

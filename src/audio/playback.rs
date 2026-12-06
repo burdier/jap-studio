@@ -19,6 +19,7 @@ pub(crate) struct ChannelMeter {
 }
 use super::drums::{DrumBlock, DrumInput, DrumPreview, DrumScore, LiveDrums};
 use super::metronome::{MetronomeControl, MetronomeSynth};
+use super::piano::LiveControl;
 use super::publication::Publication;
 use super::{
     AudioClip, clip_source::ClipSource, output::choose_output_config, stereo_pan::StereoPan,
@@ -70,6 +71,8 @@ pub(crate) struct Player {
     stream: Option<cpal::Stream>,
     vsts: Vec<Arc<super::vst3::SharedInstrument>>,
     live_midi: Mutex<Producer<(InstrumentId, MidiMessage)>>,
+    live_controls: Mutex<Producer<(InstrumentId, LiveControl)>>,
+    retired_controls: Mutex<rtrb::Consumer<Arc<elevate::devices::synth::CustomWavetable>>>,
     all_off: Arc<AtomicBool>,
     state: Arc<PlaybackState>,
     track_indices: HashMap<TrackId, usize>,
@@ -146,6 +149,8 @@ impl PreparedPlayback {
             .map(|(index, track)| (track.control.id, index))
             .collect();
         let (live_midi, live_rx) = RingBuffer::new(512);
+        let (live_controls, live_ctrl_rx) = RingBuffer::new(2048);
+        let (retired_ctrl_tx, retired_controls) = RingBuffer::new(64);
         let all_off = Arc::new(AtomicBool::new(false));
         let beats_per_second = Tempo::new(bpm)
             .map_err(|error| error.to_string())?
@@ -201,6 +206,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -212,6 +219,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -223,6 +232,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -234,6 +245,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -266,6 +279,8 @@ impl PreparedPlayback {
             stream: Some(stream),
             vsts,
             live_midi: Mutex::new(live_midi),
+            live_controls: Mutex::new(live_controls),
+            retired_controls: Mutex::new(retired_controls),
             all_off,
             state,
             track_indices,
@@ -375,6 +390,44 @@ impl Player {
         }
         sent
     }
+    pub fn send_live_control(&self, id: InstrumentId, control: LiveControl) -> bool {
+        if !self.has_instrument(id) {
+            return false;
+        }
+        self.live_controls
+            .try_lock()
+            .is_ok_and(|mut queue| queue.push((id, control)).is_ok())
+    }
+    pub fn send_synth_control(&self, id: InstrumentId, param_id: u16, value: f32) -> bool {
+        self.send_live_control(id, LiveControl::SynthParam(param_id, value))
+    }
+    pub fn send_synth_wavetable(
+        &self,
+        id: InstrumentId,
+        slot: u8,
+        table: Option<Arc<elevate::devices::synth::CustomWavetable>>,
+    ) -> bool {
+        self.send_live_control(id, LiveControl::SynthWavetable { slot, table })
+    }
+    pub fn send_sampler_control(&self, id: InstrumentId, cc: u8, value: f32) -> bool {
+        self.send_live_control(id, LiveControl::SamplerControl(cc, value))
+    }
+    pub fn send_piano_filter(
+        &self,
+        id: InstrumentId,
+        settings: elevate::devices::filter::FilterSettings,
+    ) -> bool {
+        self.send_live_control(id, LiveControl::PianoFilter(settings))
+    }
+    pub fn send_piano_volume(&self, id: InstrumentId, volume: f32) -> bool {
+        self.send_live_control(id, LiveControl::PianoVolume(volume))
+    }
+    pub fn send_piano_polyphony(&self, id: InstrumentId, polyphony: usize) -> bool {
+        self.send_live_control(id, LiveControl::PianoPolyphony(polyphony))
+    }
+    pub fn send_piano_effects(&self, id: InstrumentId, enabled: bool) -> bool {
+        self.send_live_control(id, LiveControl::PianoEffects(enabled))
+    }
     pub fn all_live_notes_off(&self) {
         self.all_off.store(true, Ordering::Release);
     }
@@ -410,6 +463,11 @@ impl Player {
     }
 
     pub fn poll_edits(&mut self) -> Result<(), String> {
+        if let Ok(mut retired) = self.retired_controls.try_lock() {
+            while let Ok(old) = retired.pop() {
+                drop(old);
+            }
+        }
         self.edits
             .poll(self.sample_rate, self.beats_per_second * 60.)?;
         self.drums
@@ -446,6 +504,8 @@ impl Player {
         mut mix: Mix,
         mut edits: score::AudioEdits,
         mut live_midi: rtrb::Consumer<(InstrumentId, MidiMessage)>,
+        mut live_ctrl: rtrb::Consumer<(InstrumentId, LiveControl)>,
+        mut retired_ctrl: Producer<Arc<elevate::devices::synth::CustomWavetable>>,
         all_off: Arc<AtomicBool>,
         state: Arc<PlaybackState>,
         mut metro: MetronomeSynth,
@@ -523,6 +583,14 @@ impl Player {
                         edits.apply(&mut mix, cursor.frame());
                         let retire = state.retire.read(|mask| *mask);
                         let tail = mix.begin_retirements(&retire);
+                        for _ in 0..2048 {
+                            let Ok((id, control)) = live_ctrl.pop() else {
+                                break;
+                            };
+                            if let Some(old) = mix.live_control(id, control) {
+                                let _ = retired_ctrl.push(old);
+                            }
+                        }
                         for _ in 0..512 {
                             let Ok((id, message)) = live_midi.pop() else {
                                 break;

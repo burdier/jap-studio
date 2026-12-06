@@ -859,10 +859,18 @@ impl NativeSynthEngine {
     }
 
     pub fn set_custom_wavetable(&mut self, slot: u8, table: Option<Arc<CustomWavetable>>) {
+        let _ = self.replace_custom_wavetable(slot, table);
+    }
+
+    pub fn replace_custom_wavetable(
+        &mut self,
+        slot: u8,
+        table: Option<Arc<CustomWavetable>>,
+    ) -> Option<Arc<CustomWavetable>> {
         match slot {
-            0 => self.params.custom_wt_a = table,
-            1 => self.params.custom_wt_b = table,
-            _ => {}
+            0 => std::mem::replace(&mut self.params.custom_wt_a, table),
+            1 => std::mem::replace(&mut self.params.custom_wt_b, table),
+            _ => table,
         }
     }
 

@@ -386,7 +386,18 @@ impl DawApp {
                                 sampler.install(asset, engine);
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
-                            this.status_message = "Sampler updated · play to listen".into();
+                            let live = this
+                                .player
+                                .as_ref()
+                                .is_some_and(|p| p.has_instrument(target_instrument))
+                                || this.file_playback.is_some();
+                            if live {
+                                let resume = this.capture_live_playback();
+                                this.resume_live_playback(resume);
+                                this.status_message = "Sampler updated · playback continues".into();
+                            } else {
+                                this.status_message = "Sampler updated · play to listen".into();
+                            }
                         }
                         Err(e) => this.status_message = e,
                     }
@@ -412,13 +423,7 @@ impl DawApp {
             if let Some(player) = &self.player
                 && player.has_instrument(self.active_sampler_id)
             {
-                player.send_live_midi(
-                    self.active_sampler_id,
-                    elevate::musical::midi::MidiMessage::ControlChange {
-                        cc,
-                        value: (v.clamp(0.0, 1.0) * 127.0).round() as u8,
-                    },
-                );
+                player.send_sampler_control(self.active_sampler_id, cc, v);
             }
         } else if self.sampler_ui.drag.is_none() && self.sampler_ui.wave_drag.is_none() {
             self.prepare_sampler(cx);
