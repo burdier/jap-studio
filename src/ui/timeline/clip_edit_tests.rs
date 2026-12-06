@@ -152,7 +152,7 @@ fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
         group,
         child,
         Track::new("Vox", TrackKind::Audio),
-        Track::new("Reverb", TrackKind::Effect),
+        Track::new("TailBus", TrackKind::Group),
     ];
 
     let mut timeline = timeline_with_clips();
@@ -172,7 +172,7 @@ fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
     assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
     assert_eq!(timeline.clip.as_ref().unwrap().track, 3);
 
-    // Shifting +1 again fails atomically because Vox (track 3) is the last clip-capable track (track 4 is Return).
+    // Shifting +1 again fails atomically because Vox (track 3) is the last clip-capable track (track 4 is Group).
     assert!(!timeline.can_shift_clips_track(&[audio_id], &[midi_id], &tracks, 1));
     assert!(
         timeline
