@@ -152,7 +152,7 @@ fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
         group,
         child,
         Track::new("Vox", TrackKind::Audio),
-        Track::new("Reverb", TrackKind::Return),
+        Track::new("Reverb", TrackKind::Effect),
     ];
 
     let mut timeline = timeline_with_clips();
