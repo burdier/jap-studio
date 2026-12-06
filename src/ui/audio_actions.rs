@@ -2254,7 +2254,7 @@ impl DawApp {
 }
 
 fn clear_mix_flags(
-    tracks: &mut [Track],
+    tracks: &mut [elevate::musical::track::Track],
     kit: &mut elevate::musical::drums::DrumKit,
     solo: bool,
 ) -> usize {

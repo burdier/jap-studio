@@ -989,7 +989,7 @@ impl DawApp {
         &self,
         btn_h: f32,
         cx: &mut Context<Self>,
-    ) -> impl IntoIterator<Item = Div> + use<> {
+    ) -> impl IntoIterator<Item = gpui::Stateful<Div>> + use<> {
         let ds = &self.ds;
         let soloed = self.soloed_count();
         let muted = self.muted_count();
