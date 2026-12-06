@@ -72,7 +72,7 @@ pub(super) fn validate(nodes: &[FxNode]) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn prepare(
+pub(in crate::ui) fn prepare(
     tracks: &[Track],
     previous: &[Track],
     master_chain: &elevate::musical::fx::FxChain,
@@ -201,7 +201,7 @@ fn prepare_inner(
     Ok((ready, warnings))
 }
 
-pub(super) fn prepare_components(
+pub(in crate::ui) fn prepare_components(
     tracks: &[Track],
     master_chain: &elevate::musical::fx::FxChain,
     registry: &BTreeMap<String, Arc<AudioComponent>>,

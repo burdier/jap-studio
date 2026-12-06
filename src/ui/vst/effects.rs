@@ -551,10 +551,12 @@ impl DawApp {
         self.vst_effects.instances.retain(|id, _| {
             self.master_chain.find(*id).is_some()
                 || self.tracks.iter().any(|t| t.chain.find(*id).is_some())
+                || self.fx.chain_ab.values().any(|c| c.find(*id).is_some())
         });
         self.lua_components.instances.retain(|id, _| {
             self.master_chain.find(*id).is_some()
                 || self.tracks.iter().any(|t| t.chain.find(*id).is_some())
+                || self.fx.chain_ab.values().any(|c| c.find(*id).is_some())
         });
         for effect in self.vst_effects.instances.values() {
             if let Some(message) = effect.editor.take_message() {

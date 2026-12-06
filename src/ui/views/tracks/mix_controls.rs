@@ -164,6 +164,7 @@ impl DawApp {
         };
         let dragging = self
             .track_control_drag
+            .as_ref()
             .is_some_and(|d| d.track == i && d.pan == pan);
         let hover_group = gpui::SharedString::from(format!("track-volume-{}", track.id.0));
         let control = if bar {

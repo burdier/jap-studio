@@ -135,6 +135,12 @@ impl DawApp {
         self.prune_midi_bindings_for(&tracks);
         self.frozen_tracks
             .retain(|id, _| tracks.iter().any(|t| t.id == *id));
+        self.fx.chain_ab.retain(|id, _| {
+            *id == elevate::musical::track::MASTER_TRACK_ID || tracks.iter().any(|t| t.id == *id)
+        });
+        self.fx.active_ab.retain(|id, _| {
+            *id == elevate::musical::track::MASTER_TRACK_ID || tracks.iter().any(|t| t.id == *id)
+        });
         for (id, frozen) in &mut self.frozen_tracks {
             if let Some(pos) = tracks.iter().position(|t| t.id == *id) {
                 frozen.clip.track = pos;

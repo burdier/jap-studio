@@ -63,6 +63,8 @@ struct PlaybackState {
     finished: AtomicBool,
     stopping: AtomicBool,
     failed: AtomicBool,
+    dsp_load_pct: AtomicU32,
+    xrun_count: AtomicU32,
 }
 
 pub(crate) struct Player {
@@ -196,6 +198,8 @@ impl PreparedPlayback {
             finished: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            dsp_load_pct: AtomicU32::new(0.0_f32.to_bits()),
+            xrun_count: AtomicU32::new(0),
         });
         let (edits, audio_edits) = score::Edits::new(mix.score.clone());
         let stream = match setup.format {
@@ -528,6 +532,8 @@ impl Player {
             .build_output_stream(
                 config,
                 move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                    let cb_start = std::time::Instant::now();
+                    let cb_frames = output.len() / channels.max(1);
                     let live_bpm = f64::from_bits(state.bpm.load(Ordering::Relaxed));
                     if live_bpm.is_finite() && live_bpm > 0.0 && (live_bpm - bpm).abs() > 1e-6 {
                         bpm = live_bpm;
@@ -720,6 +726,22 @@ impl Player {
                     state
                         .applied_request
                         .store(request.revision, Ordering::Release);
+                    let budget_secs = cb_frames as f32 / (rate.max(1) as f32);
+                    if budget_secs > 0.0 {
+                        let instant_pct = (cb_start.elapsed().as_secs_f32() / budget_secs) * 100.0;
+                        let prev = f32::from_bits(state.dsp_load_pct.load(Ordering::Relaxed));
+                        let smoothed = if prev <= 0.0 {
+                            instant_pct
+                        } else {
+                            prev * 0.85 + instant_pct * 0.15
+                        };
+                        state
+                            .dsp_load_pct
+                            .store(smoothed.clamp(0.0, 999.0).to_bits(), Ordering::Relaxed);
+                        if instant_pct > 100.0 {
+                            state.xrun_count.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                 },
                 move |error| {
                     eprintln!("Audio output error: {error}");
@@ -904,5 +926,18 @@ impl Player {
     }
     pub fn failed(&self) -> bool {
         self.state.failed.load(Ordering::Relaxed) || self.vsts.iter().any(|vst| vst.failed())
+    }
+    pub fn dsp_load_pct(&self) -> f32 {
+        f32::from_bits(self.state.dsp_load_pct.load(Ordering::Relaxed))
+    }
+    pub fn xrun_count(&self) -> u32 {
+        self.state.xrun_count.load(Ordering::Relaxed)
+    }
+    pub fn reset_xruns(&self) {
+        self.state.xrun_count.store(0, Ordering::Relaxed);
+    }
+    pub fn track_latency_samples(&self, track: TrackId) -> u64 {
+        self.track_control(track)
+            .map_or(0, |t| t.rack_latency.load(Ordering::Relaxed))
     }
 }

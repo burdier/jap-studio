@@ -1,7 +1,7 @@
 //! Local project management: save, prepare candidate, and publish without losing the current session.
 pub(in crate::ui) mod autosave;
 mod dialogs;
-mod effects;
+pub(in crate::ui) mod effects;
 mod install;
 #[cfg(feature = "p2p")]
 mod live;

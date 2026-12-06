@@ -149,6 +149,8 @@ impl DawApp {
             pattern_loop_beats: None,
             metronome: std::sync::Arc::new(crate::audio::metronome::MetronomeControl::new()),
             recording_waiting_count_in: false,
+            punch_in_out: false,
+            alt_modifier: false,
             audio_recorder: None,
             audio_record_stereo: false,
             input_monitor: None,

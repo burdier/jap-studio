@@ -513,9 +513,30 @@ impl PreparedVoices {
         time: Option<TransportContext>,
         params: &[(u32, f64)],
     ) {
+        let jumped = self.last_end != Some(position);
         if self.last_end.is_some_and(|end| end != position) {
             for (_, voice, _) in &mut self.voices {
                 voice.command(NoteCommand::AllOff);
+            }
+        }
+        if jumped && position > 0 {
+            for routed in plan.chased_notes_at(position) {
+                if let Some((_, voice, _)) = self
+                    .voices
+                    .iter_mut()
+                    .find(|(id, _, _)| *id == routed.instrument)
+                {
+                    voice.synth.scheduled(
+                        routed.channel,
+                        routed.event,
+                        0,
+                        if routed.event.initial_pitch_cents.is_some() {
+                            plan.conventional_channels(routed.instrument)
+                        } else {
+                            0
+                        },
+                    );
+                }
             }
         }
         for (index, block) in output.chunks_mut(512).enumerate() {

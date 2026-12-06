@@ -111,6 +111,8 @@ struct DawApp {
     pattern_loop_beats: Option<f64>,
     metronome: std::sync::Arc<crate::audio::metronome::MetronomeControl>,
     recording_waiting_count_in: bool,
+    punch_in_out: bool,
+    alt_modifier: bool,
     audio_recorder: Option<audio_record::ActiveAudioRecording>,
     audio_record_stereo: bool,
     input_monitor: Option<audio_record::ActiveInputMonitor>,

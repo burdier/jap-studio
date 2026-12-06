@@ -20,6 +20,7 @@ pub use drums::{load_kit_preset, save_kit_preset};
 mod instruments;
 pub use instruments::{ProjectPiano, ProjectSampler, ProjectSynth, ProjectVstInstrument};
 mod fx;
+pub use fx::{decode_chain_preset, encode_chain_preset};
 mod midi;
 mod midi_controls;
 mod pattern;

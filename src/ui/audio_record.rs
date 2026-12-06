@@ -26,6 +26,7 @@ pub(super) struct ActiveAudioRecording {
     pub track_name: String,
     pub start_beat: f64,
     pub waiting_count_in: bool,
+    pub punch_waiting: bool,
 }
 
 impl DawApp {
@@ -35,6 +36,32 @@ impl DawApp {
 
     pub(in crate::ui) fn is_any_recording(&self) -> bool {
         self.midi_capture.is_recording() || self.audio_recorder.is_some()
+    }
+
+    pub(in crate::ui) fn active_punch_range(&self) -> Option<(f64, f64)> {
+        self.audio_loop
+            .or_else(|| {
+                self.timeline.visible_time_selection().map(|(a, b)| {
+                    (
+                        a.0 as f64 / elevate::musical::time::PPQ as f64,
+                        b.0 as f64 / elevate::musical::time::PPQ as f64,
+                    )
+                })
+            })
+            .filter(|&(start, end)| start.is_finite() && end.is_finite() && end > start)
+    }
+
+    pub(in crate::ui) fn toggle_punch_in_out(&mut self) {
+        self.punch_in_out = !self.punch_in_out;
+        self.status_message = if self.punch_in_out {
+            if let Some((start, end)) = self.active_punch_range() {
+                format!("Punch-In/Out ON [{:.2} .. {:.2} beats]", start, end)
+            } else {
+                "Punch-In/Out ON · set Loop Brace or Time Selection".into()
+            }
+        } else {
+            "Punch-In/Out OFF".into()
+        };
     }
 
     pub(in crate::ui) fn toggle_audio_record_stereo(&mut self) {
@@ -298,11 +325,18 @@ impl DawApp {
             .player
             .as_ref()
             .map_or_else(|| self.timeline.edit_beat(), |player| player.beat());
+        let punch_range = self
+            .punch_in_out
+            .then(|| self.active_punch_range())
+            .flatten();
+        let punch_waiting =
+            punch_range.is_some_and(|(p_start, p_end)| start_beat < p_start || start_beat >= p_end);
+        let capture_now = bars == 0 && !punch_waiting;
         let recorder = match AudioRecorder::start(
             &self.settings.audio.saved,
             out_path,
             self.audio_record_stereo,
-            bars == 0,
+            capture_now,
         ) {
             Ok(rec) => rec,
             Err(error) => {
@@ -319,6 +353,7 @@ impl DawApp {
             track_name: track_name.clone(),
             start_beat,
             waiting_count_in: bars > 0,
+            punch_waiting,
         });
         self.metronome.set_keep_running(true);
         if self.player.is_none() && self.file_playback.is_none() {
@@ -337,31 +372,70 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn on_count_in_finished_for_audio(&mut self, beat: f64) {
+        let punch_range = self
+            .punch_in_out
+            .then(|| self.active_punch_range())
+            .flatten();
         if let Some(active) = &mut self.audio_recorder
             && active.waiting_count_in
         {
             active.waiting_count_in = false;
+            let waiting_punch =
+                punch_range.is_some_and(|(p_start, p_end)| beat < p_start || beat >= p_end);
+            active.punch_waiting = waiting_punch;
             active.start_beat = beat;
-            active.recorder.set_capturing(true);
+            active.recorder.set_capturing(!waiting_punch);
             let mode_label = if active.recorder.stereo {
                 "Stereo"
             } else {
                 "Mono"
             };
-            self.status_message = format!(
-                "🎙 Recording audio on \"{}\" ({mode_label}) · press 🎙 or ■ to save",
-                active.track_name
-            );
+            self.status_message = if waiting_punch {
+                format!(
+                    "🎙 Pre-roll to Punch-In on \"{}\" ({mode_label})…",
+                    active.track_name
+                )
+            } else {
+                format!(
+                    "🎙 Recording audio on \"{}\" ({mode_label}) · press 🎙 or ■ to save",
+                    active.track_name
+                )
+            };
         }
     }
 
     pub(in crate::ui) fn poll_audio_recording(&mut self) {
         self.sync_input_monitor();
-        if let Some(active) = &self.audio_recorder
-            && active.recorder.failed()
-        {
+        let punch_range = self
+            .punch_in_out
+            .then(|| self.active_punch_range())
+            .flatten();
+        let play_beat = self.player.as_ref().map(|p| (p.beat(), p.is_counting_in()));
+        let mut finish_punch = false;
+        if let Some(active) = &mut self.audio_recorder {
+            if active.recorder.failed() {
+                self.finish_audio_recording();
+                self.status_message =
+                    "Audio input disconnected; take saved up to the dropout".into();
+                return;
+            }
+            if let (Some((p_start, p_end)), Some((beat, counting_in))) = (punch_range, play_beat)
+                && !counting_in
+                && !active.waiting_count_in
+            {
+                if active.punch_waiting && beat >= p_start && beat < p_end {
+                    active.punch_waiting = false;
+                    active.start_beat = beat;
+                    active.recorder.set_capturing(true);
+                    self.status_message = format!("🎙 Punch-In on \"{}\"", active.track_name);
+                } else if !active.punch_waiting && beat >= p_end {
+                    finish_punch = true;
+                }
+            }
+        }
+        if finish_punch {
             self.finish_audio_recording();
-            self.status_message = "Audio input disconnected; take saved up to the dropout".into();
+            self.status_message = "🎙 Punch-Out complete · take saved".into();
         }
     }
 

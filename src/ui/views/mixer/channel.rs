@@ -291,6 +291,26 @@ impl DawApp {
                 el.border_1().border_color(rgba((color << 8) | 0x88))
             })
             .shadow(panel_shadow(ds))
+            .when_some(fx_owner_track_id(target), |strip, dst| {
+                let drop_accent = ds.cyan;
+                strip
+                    .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
+                        s.border_1().border_color(rgb(drop_accent))
+                    })
+                    .on_drop(
+                        cx.listener(move |this, drag: &crate::ui::fx::FxDrag, _, cx| {
+                            this.transfer_fx_node(
+                                drag.track,
+                                drag.node,
+                                dst,
+                                this.alt_modifier,
+                                cx,
+                            );
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {

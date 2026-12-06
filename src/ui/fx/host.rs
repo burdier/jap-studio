@@ -24,6 +24,8 @@ pub(in crate::ui) struct FxDock {
     pub form_target: Option<FxTarget>,
     pub select_request: Option<FxTarget>,
     instrument_select_request: Option<TrackId>,
+    pub chain_ab: std::collections::HashMap<TrackId, elevate::musical::fx::FxChain>,
+    pub active_ab: std::collections::HashMap<TrackId, bool>,
     _subscription: Subscription,
 }
 impl FxDock {
@@ -77,6 +79,8 @@ impl FxDock {
             form_target: None,
             select_request: None,
             instrument_select_request: None,
+            chain_ab: Default::default(),
+            active_ab: Default::default(),
             _subscription: subscription,
         }
     }

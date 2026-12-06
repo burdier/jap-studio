@@ -62,6 +62,8 @@ impl DawApp {
         self.fx.editor_track = None;
         self.fx.tejer = None;
         self.fx.cut_draft = None;
+        self.fx.chain_ab.clear();
+        self.fx.active_ab.clear();
         self.piano_roll = Default::default();
         self.timeline = crate::ui::timeline::Timeline::new(self.ds.timeline_pixels_per_beat);
         self.piano_instances.clear();

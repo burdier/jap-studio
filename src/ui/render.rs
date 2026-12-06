@@ -134,6 +134,7 @@ impl Render for DawApp {
                 );
             }
             self.timeline.playhead = Some(current_beat);
+            self.poll_midi_punch(current_beat, counting_in);
             if player.failed() || player.finished() {
                 if player.finished() && self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
@@ -646,6 +647,7 @@ impl Render for DawApp {
                         }
                         return;
                     }
+                    this.alt_modifier = event.modifiers.alt;
                     if this.arrangement_visible() {
                         this.timeline.snap_bypass =
                             event.modifiers.control || event.modifiers.platform;

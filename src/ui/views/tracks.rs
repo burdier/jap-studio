@@ -397,8 +397,11 @@ impl DawApp {
         } else {
             gpui::rgba(0x0f172a14)
         };
+        let track_id = self.tracks[i].id;
+        let fx_drop_accent = ds.cyan;
         let mut_tall_z = height > self.track_height(i) + 2.0;
         let mut track_box = div()
+            .id(("track-header", track_id.0 as usize))
             .relative()
             .w_full()
             .h(px(height))
@@ -415,6 +418,16 @@ impl DawApp {
             .bg(rgb(background))
             .border_b_1()
             .border_color(separator)
+            .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
+                s.border_color(rgb(fx_drop_accent))
+            })
+            .on_drop(
+                cx.listener(move |this, drag: &crate::ui::fx::FxDrag, _, cx| {
+                    this.transfer_fx_node(drag.track, drag.node, track_id, this.alt_modifier, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
             .child(
                 div()
                     .absolute()
