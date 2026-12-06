@@ -133,13 +133,14 @@ impl Render for DawApp {
                         .map_or("track", |t| t.name.as_ref())
                 );
             }
+            let (failed, finished) = (player.failed(), player.finished());
             self.timeline.playhead = Some(current_beat);
             self.poll_midi_punch(current_beat, counting_in);
-            if player.failed() || player.finished() {
-                if player.finished() && self.pattern_loop_beats.is_none() {
+            if failed || finished {
+                if finished && self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
-                if player.failed() {
+                if failed {
                     self.report_audio_output_error("Audio output failed during playback".into());
                 } else {
                     self.status_message = "End of audio mix".into();

@@ -1352,7 +1352,7 @@ impl DawApp {
         self.insert_midi_capture(track, id, title);
     }
 
-    fn insert_recorded_midi(&mut self) {
+    pub(in crate::ui) fn insert_recorded_midi(&mut self) {
         if self.midi_capture_is_mpc && self.center_view == CenterView::Session {
             self.recover_mpc_midi_into_pattern();
             return;

@@ -43,8 +43,8 @@ impl DawApp {
             .or_else(|| {
                 self.timeline.visible_time_selection().map(|(a, b)| {
                     (
-                        a.0 as f64 / elevate::musical::time::PPQ as f64,
-                        b.0 as f64 / elevate::musical::time::PPQ as f64,
+                        a as f64 / elevate::musical::time::PPQ as f64,
+                        b as f64 / elevate::musical::time::PPQ as f64,
                     )
                 })
             })

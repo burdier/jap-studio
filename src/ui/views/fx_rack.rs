@@ -2113,7 +2113,7 @@ impl DawApp {
         let (is_b, has_b) = self.fx_ab_state(track_id);
         let ab_color = if is_b { ds.warning } else { ds.cyan };
         let ab_label = if is_b { "A/[B]" } else { "[A]/B" };
-        let ab_tip: SharedString = if has_b {
+        let ab_tip: gpui::SharedString = if has_b {
             "A/B Compare FX chain (click: switch · right-click: overwrite slot B)".into()
         } else {
             "Snapshot & A/B Compare FX chain (click: clone A→B & switch)".into()
@@ -2130,7 +2130,7 @@ impl DawApp {
             .unwrap_or(48_000)
             .max(1);
         let pdc_ms = latency_samples as f64 / f64::from(rate) * 1000.0;
-        let pdc_tip: SharedString =
+        let pdc_tip: gpui::SharedString =
             format!("Track PDC latency: {pdc_ms:.1} ms ({latency_samples} samples @ {rate} Hz)")
                 .into();
         div()

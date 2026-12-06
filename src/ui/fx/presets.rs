@@ -1,5 +1,5 @@
 //! FX Chain presets (.haychain), instant A/B compare, and cross-track drag/copy.
-use crate::ui::DawApp;
+use crate::ui::{DawApp, fx::FxTarget};
 use elevate::musical::{
     fx::{FxChain, FxEdit, FxId, FxPlacement},
     track::TrackId,

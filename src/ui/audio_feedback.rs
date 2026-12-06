@@ -166,6 +166,14 @@ impl DawApp {
                     .then(|| self.file_playback.as_ref().map(|pending| pending.beat))
                     .flatten()
             });
+        if self.midi_capture.is_recording()
+            && self.punch_in_out
+            && let Some((p_start, p_end)) = self.active_punch_range()
+            && let Some(beat) = anchor.or_else(|| self.player.as_ref().map(|p| p.beat()))
+            && (beat < p_start || beat >= p_end)
+        {
+            return;
+        }
         let capture = if self.midi_capture.is_recording() {
             &mut self.midi_capture
         } else {
@@ -203,14 +211,6 @@ impl DawApp {
                 capture
             }
         };
-        if self.midi_capture.is_recording()
-            && self.punch_in_out
-            && let Some((p_start, p_end)) = self.active_punch_range()
-            && let Some(beat) = anchor.or_else(|| self.player.as_ref().map(|p| p.beat()))
-            && (beat < p_start || beat >= p_end)
-        {
-            return;
-        }
         if let Some(beat) = anchor {
             capture.set_transport_anchor(beat, now, bpm);
         }
