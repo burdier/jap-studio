@@ -19,6 +19,14 @@ pub(super) enum SampleTool {
     Scissors,
 }
 
+struct BatchSampleEditSpec {
+    id: ClipId,
+    original: Arc<crate::audio::AudioFile>,
+    prev_pitch: i8,
+    expected: SampleEdit,
+    edit: SampleEdit,
+}
+
 pub(super) struct ChordDraft {
     id: ClipId,
     file: Arc<crate::audio::AudioFile>,
@@ -373,58 +381,148 @@ impl DawApp {
             self.publish_clip_edit();
         }
     }
-    /// Instantly reverses (or un-reverses) the focused audio clip in Arrangement (`R`).
+    /// Instantly reverses (or un-reverses) the focused audio clip or selected audio group (`R`).
     pub(in crate::ui) fn reverse_focused_audio_clip(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(c) = self
-            .timeline
-            .active_audio()
-            .filter(|c| Some(c.id) == self.timeline.focused_audio)
-        else {
-            return false;
+        let target_ids: Vec<ClipId> = if !self.timeline.selected_audio.is_empty() {
+            self.timeline.selected_audio.clone()
+        } else {
+            self.timeline
+                .active_audio()
+                .filter(|c| Some(c.id) == self.timeline.focused_audio)
+                .map(|c| vec![c.id])
+                .unwrap_or_default()
         };
-        if c.props.locked || self.timeline.sample_editor.job.is_some() {
+        if target_ids.is_empty() {
+            return false;
+        }
+        if self.timeline.sample_editor.job.is_some() {
             self.status_message = "Clip locked or processing in progress".into();
             return true;
         }
-        let (first, end) = self.timeline.sample_editor.visible(c);
-        if first >= end {
+        let mut specs = Vec::with_capacity(target_ids.len());
+        let mut any_locked = false;
+        let mut toggled_off_only = false;
+        for c in self
+            .timeline
+            .audio_clips()
+            .filter(|c| target_ids.contains(&c.id))
+        {
+            if c.props.locked {
+                any_locked = true;
+                continue;
+            }
+            let (first, end) = self.timeline.sample_editor.visible(c);
+            if first >= end {
+                continue;
+            }
+            let mut edit = c.processing.edit.clone();
+            let toggled_off = if edit
+                .ranges
+                .last()
+                .is_some_and(|r| r.op == Process::Reverse && r.first == first && r.end == end)
+            {
+                edit.ranges.pop();
+                true
+            } else {
+                edit.ranges.push(RangeEdit {
+                    first,
+                    end,
+                    op: Process::Reverse,
+                });
+                false
+            };
+            toggled_off_only = toggled_off;
+            specs.push(BatchSampleEditSpec {
+                id: c.id,
+                original: c.original_file().clone(),
+                prev_pitch: c.props.pitch_semitones,
+                expected: c.processing.edit.clone(),
+                edit,
+            });
+        }
+        if specs.is_empty() {
+            if any_locked {
+                self.status_message = "Clip locked or processing in progress".into();
+                return true;
+            }
             return false;
         }
-        let mut edit = c.processing.edit.clone();
-        let toggled_off = if edit
-            .ranges
-            .last()
-            .is_some_and(|r| r.op == Process::Reverse && r.first == first && r.end == end)
-        {
-            edit.ranges.pop();
-            true
-        } else {
-            edit.ranges.push(RangeEdit {
-                first,
-                end,
-                op: Process::Reverse,
-            });
-            false
-        };
-        let id = c.id;
-        let original = c.original_file().clone();
-        let previous_pitch = c.props.pitch_semitones;
-        let expected = c.processing.edit.clone();
-        self.prepare_sample_edit_for(
-            id,
-            original,
-            previous_pitch,
-            expected,
-            edit,
-            previous_pitch,
-            cx,
-        );
-        self.status_message = if toggled_off {
-            "⇄ Clip restored to forward direction".into()
-        } else {
-            "⇄ Reverse applied to audio clip".into()
-        };
+        if specs.len() == 1 {
+            let spec = specs.pop().unwrap();
+            self.prepare_sample_edit_for(
+                spec.id,
+                spec.original,
+                spec.prev_pitch,
+                spec.expected,
+                spec.edit,
+                spec.prev_pitch,
+                cx,
+            );
+            self.status_message = if toggled_off_only {
+                "⇄ Clip restored to forward direction".into()
+            } else {
+                "⇄ Reverse applied to audio clip".into()
+            };
+            return true;
+        }
+        self.prepare_batch_sample_edits(specs, cx);
         true
+    }
+
+    fn prepare_batch_sample_edits(
+        &mut self,
+        specs: Vec<BatchSampleEditSpec>,
+        cx: &mut Context<Self>,
+    ) {
+        let project_bpm = self.timeline.tempo.bpm();
+        let job = cx.background_spawn(async move {
+            specs
+                .into_iter()
+                .map(|spec| {
+                    let result = Processing::prepare_for_bpm(
+                        spec.original.clone(),
+                        spec.edit,
+                        spec.prev_pitch,
+                        project_bpm,
+                    );
+                    (
+                        spec.id,
+                        spec.original,
+                        spec.prev_pitch,
+                        spec.expected,
+                        result,
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        self.timeline.sample_editor.job = Some(cx.spawn(async move |this, cx| {
+            let results = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.timeline.sample_editor.job = None;
+                let mut applied = 0usize;
+                for (id, original, prev_pitch, expected, result) in results {
+                    if let (Some(c), Ok((file, processing))) =
+                        (this.timeline.audio_clips_mut().find(|c| c.id == id), result)
+                        && !c.props.locked
+                        && c.props.pitch_semitones == prev_pitch
+                        && c.processing.edit == expected
+                        && Arc::ptr_eq(c.original_file(), &original)
+                    {
+                        c.processing = processing;
+                        c.file = file;
+                        applied += 1;
+                    }
+                }
+                if applied > 0 {
+                    this.timeline.sample_editor.silence();
+                    this.timeline.mark_history_dirty();
+                    this.publish_clip_edit();
+                    this.commit_history_now("Reverse audio clips");
+                    this.status_message = format!("⇄ Reverse toggled for {applied} audio clips");
+                }
+                cx.notify();
+            });
+        }));
     }
 
     fn prepare_sample_edit(&mut self, edit: SampleEdit, semitones: i8, cx: &mut Context<Self>) {

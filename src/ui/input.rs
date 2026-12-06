@@ -271,27 +271,35 @@ impl DawApp {
             ShortcutAction::ToggleTrackSolo => self.toggle_track_solo(self.cursor_row),
             ShortcutAction::ToggleTrackFreeze => self.toggle_freeze_track(self.cursor_row),
             ShortcutAction::Duplicate => {
-                if self.arrangement_visible() && !self.timeline.selected_midi.is_empty() {
-                    let ids = self.timeline.selected_midi.clone();
-                    self.duplicate_arrangement_midi(&ids);
-                } else if self.arrangement_visible()
-                    && self.timeline.active_audio().is_some_and(|c| {
-                        Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track
-                    })
-                {
-                    self.duplicate_active_clip(super::timeline::DragKind::Audio);
+                let has_selected_clips = self.arrangement_visible()
+                    && (!self.timeline.selected_midi.is_empty()
+                        || !self.timeline.selected_audio.is_empty()
+                        || self.timeline.active_audio().is_some_and(|c| {
+                            Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track
+                        }));
+                if has_selected_clips {
+                    self.duplicate_arrangement_selection();
                 } else {
                     self.edit_track_structure(TrackEdit::Duplicate);
                 }
             }
             ShortcutAction::SplitClipAtCursor => {
                 let beat = self.timeline.edit_beat();
-                if self.timeline.midi_clip.is_some() && !self.timeline.selected_midi.is_empty() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
-                } else if self.timeline.has_active_audio() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Audio, beat);
+                let kind = if self.timeline.midi_clip.is_some()
+                    && !self.timeline.selected_midi.is_empty()
+                {
+                    Some(super::timeline::DragKind::Midi)
+                } else if !self.timeline.selected_audio.is_empty()
+                    || self.timeline.has_active_audio()
+                {
+                    Some(super::timeline::DragKind::Audio)
                 } else if self.timeline.midi_clip.is_some() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
+                    Some(super::timeline::DragKind::Midi)
+                } else {
+                    None
+                };
+                if let Some(kind) = kind {
+                    self.split_arrangement_clip(kind, beat);
                 } else {
                     self.status_message = "Select a clip to split at the cursor".into();
                 }

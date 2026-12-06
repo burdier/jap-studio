@@ -55,7 +55,11 @@ impl DawApp {
         (audio_ids, midi_ids)
     }
 
-    fn selection_is_locked(&self, audio_ids: &[ClipId], midi_ids: &[ClipId]) -> bool {
+    pub(in crate::ui) fn selection_is_locked(
+        &self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) -> bool {
         selection_has_locked(
             self.timeline
                 .midi_clips()
@@ -235,18 +239,30 @@ impl DawApp {
     /// Duplicates the entire active selection (MIDI, Audio, or mixed) immediately after it.
     pub(in crate::ui) fn duplicate_arrangement_selection(&mut self) {
         let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
+        self.duplicate_clip_ids(&audio_ids, &midi_ids);
+    }
+
+    /// Duplicates `audio_ids` and `midi_ids` immediately after their combined span.
+    pub(in crate::ui) fn duplicate_clip_ids(&mut self, audio_ids: &[ClipId], midi_ids: &[ClipId]) {
         if audio_ids.is_empty() && midi_ids.is_empty() {
             return;
         }
-        if self.selection_is_locked(&audio_ids, &midi_ids) {
-            self.status_message = self.tr("clip.locked_selection").into();
+        let total_selected = audio_ids.len() + midi_ids.len();
+        if self.selection_is_locked(audio_ids, midi_ids) {
+            self.status_message = self
+                .tr(if total_selected > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return;
         }
         if audio_ids.is_empty() {
-            self.duplicate_arrangement_midi(&midi_ids);
+            self.duplicate_arrangement_midi(midi_ids);
             return;
         }
-        let Some(span) = self.selection_span_beats(&audio_ids, &midi_ids) else {
+        let Some(span) = self.selection_span_beats(audio_ids, midi_ids) else {
             return;
         };
         let audio_copies: Vec<_> = self
@@ -310,31 +326,51 @@ impl DawApp {
     /// Deletes all selected clips (MIDI, Audio, or mixed), respecting locks.
     pub(in crate::ui) fn delete_arrangement_selection(&mut self) -> bool {
         let (audio_ids, midi_ids) = self.arrangement_selection();
+        self.delete_clip_ids(&audio_ids, &midi_ids)
+    }
+
+    /// Deletes all specified clips (MIDI, Audio, or mixed), respecting locks.
+    pub(in crate::ui) fn delete_clip_ids(
+        &mut self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) -> bool {
         if audio_ids.is_empty() && midi_ids.is_empty() {
             return false;
         }
-        if self.selection_is_locked(&audio_ids, &midi_ids) {
-            self.status_message = self.tr("clip.locked_selection").into();
+        let total_selected = audio_ids.len() + midi_ids.len();
+        if self.selection_is_locked(audio_ids, midi_ids) {
+            self.status_message = self
+                .tr(if total_selected > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return true;
         }
         let mut removed = 0usize;
         if !midi_ids.is_empty()
-            && let Ok(n) = self.timeline.delete_selected_midi(&midi_ids)
+            && let Ok(n) = self.timeline.delete_selected_midi(midi_ids)
         {
             removed += n;
             self.reconcile_arrangement_midi_focus();
         }
         if !audio_ids.is_empty() {
-            removed += self.remove_arrangement_audio(&audio_ids);
+            removed += self.remove_arrangement_audio(audio_ids);
         }
         if removed > 0 {
             self.timeline.mark_history_dirty();
             self.publish_clip_edit();
             self.commit_history_now("Delete clips");
-            self.status_message = format!(
-                "{removed} {} deleted",
-                if removed == 1 { "clip" } else { "clips" }
-            );
+            self.status_message = if removed == 1 && !audio_ids.is_empty() && midi_ids.is_empty() {
+                self.tr("clip.audio_deleted").into()
+            } else {
+                format!(
+                    "{removed} {} deleted",
+                    if removed == 1 { "clip" } else { "clips" }
+                )
+            };
         }
         removed > 0
     }
@@ -485,11 +521,17 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn separate_active_clips_to_new_track(&mut self, kind: DragKind) {
-        if self.active_clip_props(kind).is_some_and(|p| p.locked) {
-            self.status_message = self.tr("clip.locked").into();
+        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+        if self.selection_is_locked(&audio_ids, &midi_ids) {
+            self.status_message = self
+                .tr(if audio_ids.len() + midi_ids.len() > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return;
         }
-        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
         self.separate_clips_to_new_track(&audio_ids, &midi_ids);
     }
 }

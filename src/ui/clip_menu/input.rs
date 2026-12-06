@@ -194,27 +194,13 @@ impl DawApp {
             A::Consolidate => self.consolidate_selection(cx),
             A::Materialize => self.materialize_midi_selection(),
             A::Split => self.split_arrangement_clip(kind, beat),
-            A::RestoreTrim => {
-                self.timeline.restore_clip_trim(kind);
-                self.publish_clip_edit();
-            }
+            A::RestoreTrim => self.restore_arrangement_clip_trim(kind),
             A::Mute => self.toggle_clip_mute(kind),
             A::Loop => self.toggle_clip_loop(kind),
             A::Lock => self.toggle_clip_lock(kind),
-            A::Color(color) => {
-                if kind == crate::ui::timeline::DragKind::Midi {
-                    self.timeline
-                        .change_selected_midi(|clip| clip.props.color_index = color);
-                } else if let Some(props) = self.active_clip_props_mut(kind) {
-                    props.color_index = color;
-                }
-            }
+            A::Color(color) => self.set_selected_clip_color(kind, color),
             A::Gain(delta) => {
-                if let Some(props) = self.active_clip_props_mut(kind) {
-                    props.gain_db =
-                        delta.map_or(0.0, |delta| (props.gain_db + delta).clamp(-24.0, 12.0));
-                }
-                self.publish_clip_edit();
+                self.adjust_selected_clip_gain(kind, delta);
                 return;
             }
             A::Move(delta) => self.move_active_clip_track(kind, delta),

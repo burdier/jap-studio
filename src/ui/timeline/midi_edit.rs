@@ -133,14 +133,28 @@ impl Timeline {
             .collect();
     }
 
-    pub(in crate::ui) fn change_selected_midi(&mut self, mutate: impl Fn(&mut MidiClip)) -> usize {
-        let ids = self.midi_edit_targets();
-        let before = self.midi_edit_draft(&ids);
+    /// Mutates every MIDI clip matching `ids` and records a discrete edit diff when changed.
+    pub(in crate::ui) fn change_midi_clips_by_ids(
+        &mut self,
+        ids: &[ClipId],
+        mut mutate: impl FnMut(&mut MidiClip),
+    ) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        let before = self.midi_edit_draft(ids);
+        let mut count = 0usize;
         for clip in self.midi_clips_mut().filter(|clip| ids.contains(&clip.id)) {
             mutate(clip);
+            count += 1;
         }
-        self.commit_midi_edit(before, &ids);
-        ids.len()
+        self.commit_midi_edit(before, ids);
+        count
+    }
+
+    pub(in crate::ui) fn change_selected_midi(&mut self, mutate: impl Fn(&mut MidiClip)) -> usize {
+        let ids = self.midi_edit_targets();
+        self.change_midi_clips_by_ids(&ids, mutate)
     }
 
     pub(in crate::ui) fn delete_selected_midi(
@@ -367,14 +381,28 @@ impl Timeline {
         let Some(selection) = self.midi_box.take() else {
             return false;
         };
-        if selection.moved
-            && let Some(id) = self.selected_midi.first().copied()
-            && !self
-                .midi_clip
-                .as_ref()
-                .is_some_and(|clip| self.selected_midi.contains(&clip.id))
-        {
-            self.focus_midi_clip(id);
+        if selection.moved {
+            if let Some(id) = self.selected_midi.first().copied()
+                && !self
+                    .midi_clip
+                    .as_ref()
+                    .is_some_and(|clip| self.selected_midi.contains(&clip.id))
+            {
+                self.focus_midi_clip(id);
+            }
+            if let Some(id) = self.selected_audio.first().copied()
+                && !self
+                    .clip
+                    .as_ref()
+                    .is_some_and(|clip| self.selected_audio.contains(&clip.id))
+            {
+                self.activate_audio_clip_by_id(id, self.selected_midi.is_empty());
+            } else if self.selected_midi.is_empty()
+                && let Some(id) = self.clip.as_ref().map(|clip| clip.id)
+                && self.selected_audio.contains(&id)
+            {
+                self.focused_audio = Some(id);
+            }
         }
         selection.moved
     }

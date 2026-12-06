@@ -102,17 +102,39 @@ impl DawApp {
         viewport: Size<Pixels>,
     ) {
         self.cursor_row = track;
-        if kind == Some(DragKind::Midi) {
-            if self
+        let active_is_selected = match kind {
+            Some(DragKind::Midi) => self
                 .timeline
                 .midi_clip
                 .as_ref()
-                .is_some_and(|clip| !self.timeline.selected_midi.contains(&clip.id))
-            {
-                self.timeline.select_active_midi(false);
+                .is_some_and(|clip| self.timeline.selected_midi.contains(&clip.id)),
+            Some(DragKind::Audio) => self
+                .timeline
+                .active_audio()
+                .is_some_and(|clip| self.timeline.selected_audio.contains(&clip.id)),
+            None => false,
+        };
+        if !active_is_selected {
+            self.timeline.overlap.clear_selection();
+            match kind {
+                Some(DragKind::Midi) => {
+                    self.timeline.selected_audio.clear();
+                    self.timeline.select_active_midi(false);
+                }
+                Some(DragKind::Audio) => {
+                    self.timeline.selected_midi.clear();
+                    self.timeline.selected_audio = self
+                        .timeline
+                        .active_audio()
+                        .into_iter()
+                        .map(|clip| clip.id)
+                        .collect();
+                }
+                None => {
+                    self.timeline.selected_midi.clear();
+                    self.timeline.selected_audio.clear();
+                }
             }
-        } else {
-            self.timeline.selected_midi.clear();
         }
         self.sync_midi_focus();
         let height = if kind.is_some() { MENU_HEIGHT } else { 140.0 };

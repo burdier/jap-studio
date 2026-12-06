@@ -101,3 +101,93 @@ fn restoring_trim_preserves_alignment_and_never_moves_before_zero() {
         assert_eq!(timeline.clip_extent(kind), Some((0.0, 7.5, 0.5, true)));
     }
 }
+
+#[test]
+fn group_split_and_restore_trim_act_on_mixed_audio_and_midi_skipping_locked() {
+    let mut timeline = timeline_with_clips();
+    let mut second_midi = timeline.midi_clip.as_ref().unwrap().duplicate();
+    second_midi.track = 1;
+    let second_midi_id = second_midi.id;
+    timeline.insert_midi_clip(second_midi);
+
+    let mut locked_audio = timeline.clip.as_ref().unwrap().duplicate();
+    locked_audio.props.locked = true;
+    locked_audio.track = 1;
+    let locked_audio_id = locked_audio.id;
+    timeline.insert_audio_clip(locked_audio);
+
+    let unlocked_audio_id = timeline.other_audio_clips[0].id;
+    let first_midi_id = timeline.other_midi_clips[0].id;
+    timeline.selected_audio = vec![unlocked_audio_id, locked_audio_id];
+    timeline.selected_midi = vec![first_midi_id, second_midi_id];
+
+    assert!(timeline.can_split_clips(&timeline.selected_audio, &timeline.selected_midi, 7.0));
+    let (new_audio, new_midi) = timeline
+        .split_clips(
+            &[unlocked_audio_id, locked_audio_id],
+            &[first_midi_id, second_midi_id],
+            7.0,
+        )
+        .expect("unlocked clips split at beat 7");
+    assert_eq!(new_audio.len(), 1);
+    assert_eq!(new_midi.len(), 2);
+    assert!(timeline.selected_audio.contains(&new_audio[0]));
+    assert!(timeline.selected_audio.contains(&locked_audio_id));
+    assert_eq!(timeline.selected_midi, new_midi);
+
+    let restored = timeline.restore_clips_trim(&timeline.selected_audio.clone(), &new_midi);
+    assert_eq!(restored, 3);
+    assert!(!timeline.has_trimmed_clips(&timeline.selected_audio, &timeline.selected_midi));
+}
+
+#[test]
+fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
+    use elevate::musical::track::{Track, TrackKind};
+
+    let mut child = Track::new("Lead", TrackKind::Synth);
+    let group = Track::new("Bus", TrackKind::Group);
+    child.parent = Some(group.id);
+    let tracks = vec![
+        Track::new("Drums", TrackKind::Synth),
+        group,
+        child,
+        Track::new("Vox", TrackKind::Audio),
+        Track::new("Reverb", TrackKind::Return),
+    ];
+
+    let mut timeline = timeline_with_clips();
+    timeline.clip.as_mut().unwrap().track = 2;
+    timeline.midi_clip.as_mut().unwrap().track = 0;
+    let audio_id = timeline.clip.as_ref().unwrap().id;
+    let midi_id = timeline.midi_clip.as_ref().unwrap().id;
+
+    // Shifting down by +1 jumps over Group header (track 1) -> track 0 becomes 2, track 2 becomes 3.
+    assert!(timeline.can_shift_clips_track(&[audio_id], &[midi_id], &tracks, 1));
+    assert_eq!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, 1)
+            .unwrap(),
+        2
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+    assert_eq!(timeline.clip.as_ref().unwrap().track, 3);
+
+    // Shifting +1 again fails atomically because Vox (track 3) is the last clip-capable track (track 4 is Return).
+    assert!(!timeline.can_shift_clips_track(&[audio_id], &[midi_id], &tracks, 1));
+    assert!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, 1)
+            .is_err()
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+    assert_eq!(timeline.clip.as_ref().unwrap().track, 3);
+
+    // Locked audio blocks the entire group shift atomically.
+    timeline.clip.as_mut().unwrap().props.locked = true;
+    assert!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, -1)
+            .is_err()
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+}
