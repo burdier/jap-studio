@@ -135,6 +135,11 @@ impl DawApp {
         self.prune_midi_bindings_for(&tracks);
         self.frozen_tracks
             .retain(|id, _| tracks.iter().any(|t| t.id == *id));
+        for (id, frozen) in &mut self.frozen_tracks {
+            if let Some(pos) = tracks.iter().position(|t| t.id == *id) {
+                frozen.clip.track = pos;
+            }
+        }
         if reordered
             && let Some(clip) = &mut self.piano_roll.opened_clip
             && let Some(Some(track)) = original.get(clip.track)

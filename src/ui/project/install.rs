@@ -29,6 +29,7 @@ impl DawApp {
         >,
         samplers: Vec<snapshot::PreparedSampler>,
         vsts: Vec<snapshot::PreparedVst>,
+        frozen: snapshot::PreparedFrozen,
     ) -> Result<(), String> {
         let mut pianos = std::collections::HashMap::new();
         for state in &snapshot.pianos {
@@ -94,12 +95,14 @@ impl DawApp {
         self.midi_mapper =
             elevate::musical::midi_map::MidiMapper::from_bindings(snapshot.midi_bindings);
         self.midi_armed_tracks.clear();
-        self.frozen_tracks.clear();
+        self.frozen_tracks = frozen.tracks;
         self.freeze_pending = None;
+        self.freeze_queue.clear();
         self.track_presentation.clear();
         let count = snapshot.tracks.len();
         self.vst_effects.instances = effects;
         self.lua_components.instances = components;
+        let track_colors = snapshot.track_colors;
         self.commit_track_plan(
             snapshot.tracks,
             vec![None; count],
@@ -110,6 +113,11 @@ impl DawApp {
             false,
             None,
         );
+        self.ds.track_color_override = self
+            .tracks
+            .iter()
+            .map(|track| track_colors.get(&track.id).copied())
+            .collect();
         self.install_prepared_samplers(samplers);
         for (i, (id, prepared, name, bundle, class)) in vsts.into_iter().enumerate() {
             let track_idx = self.tracks.iter().position(|t| t.instrument == Some(id));

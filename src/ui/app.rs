@@ -209,6 +209,7 @@ impl DawApp {
             export_job: None,
             bounce_pending: None,
             freeze_pending: None,
+            freeze_queue: Vec::new(),
             frozen_tracks: Default::default(),
             utility: elevate::devices::utility_slot::UtilitySlot::new(),
             utility_open: false,

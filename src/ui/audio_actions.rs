@@ -111,8 +111,39 @@ impl DawApp {
             self.midi_armed_tracks.remove(&id);
             false
         };
+        let mut count = 1usize;
+        if let Some(peers) = self.ganged_track_indices(track) {
+            let eligible_ids: Vec<_> = peers
+                .into_iter()
+                .filter_map(|idx| {
+                    let t = &self.tracks[idx];
+                    let has_child_inst = t.hilo.is_some()
+                        && self
+                            .tracks
+                            .iter()
+                            .any(|child| child.parent == Some(t.id) && child.instrument.is_some());
+                    (t.instrument.is_some() || has_child_inst).then_some(t.id)
+                })
+                .collect();
+            count = 0;
+            for peer_id in eligible_ids {
+                if enabled {
+                    self.midi_armed_tracks.insert(peer_id);
+                } else {
+                    self.midi_armed_tracks.remove(&peer_id);
+                }
+                count += 1;
+            }
+        }
         self.sync_midi_focus();
-        self.status_message = format!("{name}: MIDI {}", if enabled { "ON" } else { "OFF" });
+        self.status_message = if count > 1 {
+            format!(
+                "{count} tracks: MIDI {}",
+                if enabled { "ON" } else { "OFF" }
+            )
+        } else {
+            format!("{name}: MIDI {}", if enabled { "ON" } else { "OFF" })
+        };
     }
 
     pub(super) fn set_track_pan(&mut self, track: usize, value: i32) {

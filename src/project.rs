@@ -11,6 +11,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod appearance;
+pub use appearance::ProjectFrozenTrack;
 mod audio;
 mod collect;
 mod drums;

@@ -66,6 +66,8 @@ fn snapshot() -> Snapshot {
             .to_vec(),
         levels: vec![63, 82],
         pans: vec![12, 74],
+        track_colors: Default::default(),
+        frozen_tracks: Vec::new(),
     }
 }
 fn wav(path: &std::path::Path) {
@@ -437,4 +439,56 @@ fn synth_roundtrips_in_project_doc() {
     assert_eq!(loaded.synths.len(), 1);
     assert_eq!(loaded.synths[0].id, synth_id);
     assert_eq!(loaded.synths[0].params, params);
+}
+
+#[test]
+fn track_colors_and_frozen_tracks_round_trip_through_loro() {
+    let fixture = Fixture::new();
+    let project_dir = fixture.0.join("song");
+    let freezes_dir = project_dir.join("freezes");
+    std::fs::create_dir_all(&freezes_dir).unwrap();
+    let freeze_wav = freezes_dir.join("notes_freeze.wav");
+    wav(&freeze_wav);
+
+    let mut before = snapshot();
+    let t0 = before.tracks[0].id;
+    let t1 = before.tracks[1].id;
+    before.track_colors.insert(t0, 0xff5500);
+    before.track_colors.insert(t1, 0x22cc88);
+    before
+        .frozen_tracks
+        .push(elevate::project::ProjectFrozenTrack {
+            track_id: t1,
+            wav_path: freeze_wav.to_str().unwrap().into(),
+            start_beat: 4.5,
+        });
+    before.relativize_sources(&project_dir).unwrap();
+    assert_eq!(before.frozen_tracks[0].wav_path, "freezes/notes_freeze.wav");
+
+    let saved = project_dir.join("session.loro");
+    before
+        .document("FrozenColor")
+        .unwrap()
+        .save(&saved)
+        .unwrap();
+
+    let (loaded, _, _) = Snapshot::load(&saved).unwrap();
+    assert_eq!(loaded.track_colors.get(&t0), Some(&0xff5500));
+    assert_eq!(loaded.track_colors.get(&t1), Some(&0x22cc88));
+    assert_eq!(loaded.frozen_tracks.len(), 1);
+    assert_eq!(loaded.frozen_tracks[0].track_id, t1);
+    assert_eq!(loaded.frozen_tracks[0].start_beat, 4.5);
+
+    let prepared = loaded.prepare_frozen();
+    assert!(prepared.warnings.is_empty());
+    let frozen = prepared.tracks.get(&t1).unwrap();
+    assert_eq!(frozen.clip.track, 1);
+    assert_eq!(frozen.clip.start_beat, 4.5);
+
+    // Missing freeze WAV warns gracefully without failing project load.
+    std::fs::remove_file(&freeze_wav).unwrap();
+    let (loaded_missing, _, _) = Snapshot::load(&saved).unwrap();
+    let prepared_missing = loaded_missing.prepare_frozen();
+    assert!(prepared_missing.tracks.is_empty());
+    assert_eq!(prepared_missing.warnings.len(), 1);
 }

@@ -19,9 +19,24 @@ pub(in crate::ui) struct TrackControlDrag {
     original: i32,
     span: Option<f32>,
     moved: bool,
+    peers: Vec<(usize, i32)>,
 }
 
 impl DawApp {
+    pub(in crate::ui) fn ganged_track_indices(&self, index: usize) -> Option<Vec<usize>> {
+        let target = self.tracks.get(index)?.id;
+        if self.selected_tracks.len() <= 1 || !self.selected_tracks.contains(&target) {
+            return None;
+        }
+        let peers: Vec<usize> = self
+            .tracks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| self.selected_tracks.contains(&t.id).then_some(i))
+            .collect();
+        (peers.len() > 1).then_some(peers)
+    }
+
     fn begin_track_control_drag(
         &mut self,
         track: usize,
@@ -35,6 +50,22 @@ impl DawApp {
         } else {
             self.track_levels[track]
         };
+        let peers = self
+            .ganged_track_indices(track)
+            .map(|indices| {
+                indices
+                    .into_iter()
+                    .filter_map(|idx| {
+                        let base = if pan {
+                            self.track_pans.get(idx).copied()
+                        } else {
+                            self.track_levels.get(idx).copied()
+                        };
+                        base.map(|v| (idx, v))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         self.track_control_drag = Some(TrackControlDrag {
             track,
             pan,
@@ -42,6 +73,7 @@ impl DawApp {
             original,
             span,
             moved: false,
+            peers,
         });
     }
 
@@ -50,10 +82,11 @@ impl DawApp {
         position: Point<Pixels>,
         dragging: bool,
     ) {
-        let Some(drag) = &mut self.track_control_drag else {
+        let Some(mut drag) = self.track_control_drag.take() else {
             return;
         };
         if !dragging {
+            self.track_control_drag = Some(drag);
             self.end_track_control_drag();
             return;
         }
@@ -62,9 +95,29 @@ impl DawApp {
         } else {
             f32::from(drag.origin.y - position.y) * 0.8
         };
-        let (track, pan, next) = (drag.track, drag.pan, drag.original + delta.round() as i32);
+        let delta_steps = delta.round() as i32;
         drag.moved |= delta.abs() >= 0.5;
-        self.set_track_mix_value(track, pan, next);
+        let pan = drag.pan;
+        if drag.peers.len() > 1 {
+            let count = drag.peers.len();
+            let updates: Vec<(usize, i32)> = drag
+                .peers
+                .iter()
+                .map(|&(idx, base)| (idx, base + delta_steps))
+                .collect();
+            for (idx, val) in updates {
+                self.set_track_mix_value(idx, pan, val);
+            }
+            self.status_message = if pan {
+                format!("{count} tracks · Pan")
+            } else {
+                format!("{count} tracks · Vol")
+            };
+        } else {
+            let (track, next) = (drag.track, drag.original + delta_steps);
+            self.set_track_mix_value(track, pan, next);
+        }
+        self.track_control_drag = Some(drag);
     }
 
     pub(in crate::ui) fn end_track_control_drag(&mut self) -> bool {
@@ -154,11 +207,6 @@ impl DawApp {
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 let delta = f32::from(event.delta.pixel_delta(px(24.0)).y);
                 if delta != 0.0 {
-                    let prior = if pan {
-                        this.track_pans[i]
-                    } else {
-                        this.track_levels[i]
-                    };
                     let step = if event.modifiers.shift {
                         1
                     } else if pan {
@@ -166,7 +214,24 @@ impl DawApp {
                     } else {
                         4
                     };
-                    this.set_track_mix_value(i, pan, prior + step * delta.signum() as i32);
+                    let change = step * delta.signum() as i32;
+                    if let Some(peers) = this.ganged_track_indices(i) {
+                        for idx in peers {
+                            let prior = if pan {
+                                this.track_pans[idx]
+                            } else {
+                                this.track_levels[idx]
+                            };
+                            this.set_track_mix_value(idx, pan, prior + change);
+                        }
+                    } else {
+                        let prior = if pan {
+                            this.track_pans[i]
+                        } else {
+                            this.track_levels[i]
+                        };
+                        this.set_track_mix_value(i, pan, prior + change);
+                    }
                 }
                 cx.stop_propagation();
                 cx.notify();
@@ -198,7 +263,14 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, _, cx| {
-                    this.set_track_mix_value(i, pan, if pan { 50 } else { TRACK_UNITY_LEVEL });
+                    let reset = if pan { 50 } else { TRACK_UNITY_LEVEL };
+                    if let Some(peers) = this.ganged_track_indices(i) {
+                        for idx in peers {
+                            this.set_track_mix_value(idx, pan, reset);
+                        }
+                    } else {
+                        this.set_track_mix_value(i, pan, reset);
+                    }
                     cx.stop_propagation();
                     cx.notify();
                 }),

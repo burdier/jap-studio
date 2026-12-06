@@ -69,6 +69,7 @@ impl DawApp {
                     .into_iter()
                     .find(|(_, enabled)| *enabled)
                     .map(|(node, _)| node.id),
+                fx_inserts: channel_fx_inserts(track.chain.nodes()),
                 master_lufs: None,
             });
         let utility = self.utility.state();
@@ -99,6 +100,7 @@ impl DawApp {
                     hold: master.true_peak_hold[0].max(master.true_peak_hold[1]),
                 }),
                 spectrum_fx: None,
+                fx_inserts: channel_fx_inserts(self.master_chain.nodes()),
                 master_lufs: Some(MasterLufs {
                     momentary: master.momentary,
                     short_term: master.short_term,
@@ -213,6 +215,18 @@ fn drum_channel(
             hold: peak,
         }),
         spectrum_fx: None,
+        fx_inserts: Vec::new(),
         master_lufs: None,
     }
+}
+
+fn channel_fx_inserts(nodes: &[elevate::musical::fx::FxNode]) -> Vec<channel::ChannelFxInsert> {
+    nodes
+        .iter()
+        .map(|node| channel::ChannelFxInsert {
+            id: node.id,
+            name: node.name.clone(),
+            enabled: node.enabled,
+        })
+        .collect()
 }

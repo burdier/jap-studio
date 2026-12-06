@@ -6,18 +6,23 @@ use elevate::{
         clip::MidiClip,
         drums::DrumSession,
         time::{Meter, Tempo},
-        track::Track,
+        track::{Track, TrackId},
     },
     project::{
-        ProjectAudioClip, ProjectDoc, ProjectPiano, ProjectSampler, ProjectSynth,
-        ProjectVstInstrument,
+        ProjectAudioClip, ProjectDoc, ProjectFrozenTrack, ProjectPiano, ProjectSampler,
+        ProjectSynth, ProjectVstInstrument,
     },
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+pub(super) struct PreparedFrozen {
+    pub tracks: HashMap<TrackId, crate::ui::export::FrozenTrack>,
+    pub warnings: Vec<String>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Snapshot {
@@ -39,6 +44,8 @@ pub(super) struct Snapshot {
     pub midi_bindings: Vec<elevate::musical::midi_map::MidiBinding>,
     pub levels: Vec<i32>,
     pub pans: Vec<i32>,
+    pub track_colors: BTreeMap<TrackId, u32>,
+    pub frozen_tracks: Vec<ProjectFrozenTrack>,
 }
 
 impl Snapshot {
@@ -122,6 +129,8 @@ impl Snapshot {
         doc.set_samplers(&self.samplers)?;
         doc.set_synths(&self.synths)?;
         doc.set_vst_instruments(&self.vsts)?;
+        doc.set_track_colors(&self.track_colors)?;
+        doc.set_frozen_tracks(&self.frozen_tracks)?;
         Ok(())
     }
 
@@ -139,6 +148,11 @@ impl Snapshot {
             )
             .chain(self.pianos.iter_mut().map(|piano| &mut piano.source))
             .chain(self.samplers.iter_mut().map(|sampler| &mut sampler.source))
+            .chain(
+                self.frozen_tracks
+                    .iter_mut()
+                    .map(|entry| &mut entry.wav_path),
+            )
         {
             if let Ok(relative) = Path::new(source).strip_prefix(root) {
                 *source = relative.to_str().ok_or("Non-UTF-8 path")?.into();
@@ -185,6 +199,8 @@ impl Snapshot {
             }),
             levels: mix.iter().map(|m| m.level).collect(),
             pans: mix.iter().map(|m| m.pan).collect(),
+            track_colors: doc.track_colors()?,
+            frozen_tracks: doc.frozen_tracks()?,
         };
         snapshot.validate_support()?;
         snapshot.midi.sort_by_key(|clip| clip.id.value());
@@ -268,6 +284,13 @@ impl Snapshot {
                 layer.source = resolved.to_str().ok_or("Non-UTF-8 path")?.into();
             }
         }
+        for frozen in &mut self.frozen_tracks {
+            let resolved = resolve_audio_source(&frozen.wav_path, root, shared_assets);
+            let canonical = std::fs::canonicalize(&resolved).unwrap_or(resolved);
+            if let Some(path_str) = canonical.to_str() {
+                frozen.wav_path = path_str.into();
+            }
+        }
         let mut audio = Vec::new();
         for clip in &mut self.audio {
             let source = resolve_audio_source(&clip.source, root, shared_assets);
@@ -328,6 +351,42 @@ impl Snapshot {
             });
         }
         Ok((audio, warnings))
+    }
+
+    pub fn prepare_frozen(&self) -> PreparedFrozen {
+        let mut tracks = HashMap::new();
+        let mut warnings = Vec::new();
+        for entry in &self.frozen_tracks {
+            let Some(track_index) = self.tracks.iter().position(|t| t.id == entry.track_id) else {
+                continue;
+            };
+            let track_name = self.tracks[track_index].name.clone();
+            let path = PathBuf::from(&entry.wav_path);
+            match AudioFile::decode(&path) {
+                Ok(file) => {
+                    let clip = AudioClip {
+                        processing: Default::default(),
+                        id: elevate::musical::clip::ClipId::fresh(),
+                        name: format!("{track_name} (Freeze)"),
+                        file: Arc::new(file),
+                        source_path_override: Some(path.clone()),
+                        track: track_index,
+                        start_beat: entry.start_beat,
+                        props: Default::default(),
+                        trim_start: 0.0,
+                        trim_len: None,
+                    };
+                    tracks.insert(
+                        entry.track_id,
+                        crate::ui::export::FrozenTrack { clip, path },
+                    );
+                }
+                Err(error) => warnings.push(format!(
+                    "Frozen audio for \"{track_name}\" missing ({error}) · track unfrozen"
+                )),
+            }
+        }
+        PreparedFrozen { tracks, warnings }
     }
 
     pub fn validate_support(&self) -> Result<(), String> {

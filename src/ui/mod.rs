@@ -176,6 +176,7 @@ struct DawApp {
     export_job: Option<crate::audio::export::ExportJob>,
     bounce_pending: Option<export::BounceTarget>,
     freeze_pending: Option<export::FreezeTarget>,
+    freeze_queue: Vec<TrackId>,
     frozen_tracks: std::collections::HashMap<elevate::musical::track::TrackId, export::FrozenTrack>,
     utility: elevate::devices::utility_slot::UtilitySlot,
     utility_open: bool,

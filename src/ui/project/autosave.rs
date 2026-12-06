@@ -158,8 +158,9 @@ impl DawApp {
             )?;
             let samplers = snapshot.prepare_samplers(&[])?;
             let vsts = snapshot.prepare_vsts(&config)?;
+            let frozen = snapshot.prepare_frozen();
             Ok::<_, String>((
-                snapshot, audio, document, effects, components, samplers, vsts,
+                snapshot, audio, document, effects, components, samplers, vsts, frozen,
             ))
         });
         self.project.task = Some(cx.spawn(async move |this, cx| {
@@ -167,9 +168,19 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.project.task = None;
                 match result {
-                    Ok((snapshot, audio, document, effects, components, samplers, vsts)) => {
+                    Ok((
+                        snapshot,
+                        audio,
+                        document,
+                        effects,
+                        components,
+                        samplers,
+                        vsts,
+                        frozen,
+                    )) => {
                         match this.install_project(
                             snapshot, audio, path, document, effects, components, samplers, vsts,
+                            frozen,
                         ) {
                             Ok(()) => {
                                 // Leave path unset so Ctrl+S prompts where to save.
