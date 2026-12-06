@@ -53,7 +53,8 @@ impl Writer {
             let encode = library.symbol(c"lame_encode_buffer_ieee_float")?;
             let flush = library.symbol(c"lame_encode_flush")?;
             let tag = library.symbol(c"lame_get_lametag_frame")?;
-            let close = library.symbol(c"lame_close")?;
+            let close: unsafe extern "C" fn(*mut c_void) -> c_int =
+                library.symbol(c"lame_close")?;
             let channels = if options.mono { 1 } else { 2 };
             let handle = {
                 let _guard = lock_lame();
