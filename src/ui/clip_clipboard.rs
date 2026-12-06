@@ -78,7 +78,6 @@ impl DawApp {
         if total == 0 {
             return 0;
         }
-        self.stop_audio();
         let mut new_audio_ids = Vec::with_capacity(audio_copies.len());
         for copy in audio_copies {
             new_audio_ids.push(copy.id);

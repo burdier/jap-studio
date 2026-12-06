@@ -304,7 +304,6 @@ impl DawApp {
         let new_id = consolidated.id;
         let remove_ids: Vec<_> = clips.iter().map(|c| c.id).collect();
 
-        self.stop_audio();
         if self
             .timeline
             .midi_clip
@@ -408,7 +407,6 @@ impl DawApp {
         dir.push("consolidated");
         let out_path = dir.join(format!("{safe_name}_cons_{stamp}.wav"));
 
-        self.stop_audio();
         self.status_message = format!("Consolidating {clip_count} audio clip(s)…");
         let work = cx.background_spawn(async move {
             let mut mix = vec![[0.0_f32; 2]; total_frames];
@@ -745,7 +743,6 @@ impl DawApp {
             }
             None => "lane".into(),
         };
-        self.stop_audio();
         if let Some(clip) = &mut self.timeline.midi_clip {
             clip.hilo_target = target;
             if self
@@ -757,6 +754,7 @@ impl DawApp {
                 self.piano_roll.opened_clip = Some(clip.clone());
             }
         }
+        self.publish_clip_edit();
         self.status_message = format!("MIDI output: {destination} · clip remains in its lane");
     }
 }
@@ -919,10 +917,10 @@ impl DawApp {
             self.status_message = self.tr("clip.locked_selection").into();
             return;
         }
-        self.stop_audio();
         let count = self.timeline.duplicate_midi_selection(ids);
         if count > 0 {
             self.reconcile_arrangement_midi_focus();
+            self.publish_clip_edit();
             self.commit_history_now("Duplicate MIDI clips");
             self.status_message = format!("{count} MIDI clips duplicated");
         }

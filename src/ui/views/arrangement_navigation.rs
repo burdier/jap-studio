@@ -835,7 +835,6 @@ impl DawApp {
         };
         let (start, end) = loop_beats(range_ticks);
         self.timeline.end_clip_drag();
-        self.stop_audio();
         let cloned = self.timeline.duplicate_time(start, end);
         self.publish_clip_edit();
         self.refresh_project_dirty();
@@ -853,7 +852,6 @@ impl DawApp {
         };
         let (start, end) = loop_beats(range_ticks);
         self.timeline.end_clip_drag();
-        self.stop_audio();
         let affected = self.timeline.delete_time(start, end);
         self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
@@ -876,7 +874,6 @@ impl DawApp {
             )
         };
         self.timeline.end_clip_drag();
-        self.stop_audio();
         self.timeline.insert_silence(start, len);
         self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();

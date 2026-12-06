@@ -193,7 +193,6 @@ impl DawApp {
                     .as_ref()
                     .is_some_and(|clip| clip.pattern != edit.pattern)
                 {
-                    self.stop_audio();
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
                         edit.apply(clip, &mut self.piano_roll.selected_notes);
                         if !clip
@@ -206,6 +205,7 @@ impl DawApp {
                             self.piano_roll.selected_control = None;
                         }
                     }
+                    self.publish_clip_edit();
                 }
                 self.piano_roll.hint =
                     format!("Lua · {count} notes and {controls} controls validated");

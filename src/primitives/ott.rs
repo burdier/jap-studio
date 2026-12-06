@@ -317,22 +317,28 @@ impl Ott {
     }
 
     #[inline]
-    fn band_gain_delta_db(env_db: f32, spec: BandSpec, up_amt: f32, down_amt: f32) -> f32 {
+    fn band_gain_delta_db(
+        down_env_db: f32,
+        up_env_db: f32,
+        spec: BandSpec,
+        up_amt: f32,
+        down_amt: f32,
+    ) -> f32 {
         // Soft gate near the silence floor (-66..-54 dBFS) to avoid amplifying background noise.
-        if env_db <= -66.0 {
+        if down_env_db <= -66.0 {
             return 0.0;
         }
-        let down_db = if env_db > spec.above_thresh_db {
-            let over = env_db - spec.above_thresh_db;
+        let down_db = if down_env_db > spec.above_thresh_db {
+            let over = down_env_db - spec.above_thresh_db;
             let compressed = over * (1.0 - 1.0 / spec.above_ratio);
             -compressed * down_amt
         } else {
             0.0
         };
-        let up_db = if env_db < spec.below_thresh_db {
-            let under = spec.below_thresh_db - env_db;
+        let up_db = if up_env_db < spec.below_thresh_db {
+            let under = spec.below_thresh_db - up_env_db;
             let boost = (under * (1.0 - 1.0 / spec.below_ratio)).min(18.0);
-            let gate = ((env_db + 66.0) / 12.0).clamp(0.0, 1.0);
+            let gate = ((up_env_db + 66.0) / 12.0).clamp(0.0, 1.0);
             boost * up_amt * gate
         } else {
             0.0
@@ -400,8 +406,14 @@ impl Ott {
                 };
                 self.band_env_db[b] = level_db + (self.band_env_db[b] - level_db) * coeff;
 
-                let delta_db =
-                    Self::band_gain_delta_db(self.band_env_db[b], BAND_SPECS[b], up_amt, down_amt);
+                let up_env_db = self.band_env_db[b].max(level_db);
+                let delta_db = Self::band_gain_delta_db(
+                    self.band_env_db[b],
+                    up_env_db,
+                    BAND_SPECS[b],
+                    up_amt,
+                    down_amt,
+                );
                 if delta_db.abs() > peak_band[b].abs() {
                     peak_band[b] = delta_db;
                 }
@@ -606,5 +618,27 @@ mod tests {
             b.process(chunk);
         }
         assert_eq!(whole, split);
+    }
+
+    #[test]
+    fn ott_loud_transient_after_silence_does_not_explode_upward() {
+        let spec = ProcessSpec::new(48_000.0).unwrap();
+        let mut ott = Ott::new(spec);
+        ott.set_parameter(DEPTH, 100.0).unwrap();
+        // Silence followed by a 0 dBFS transient should not trigger +18 dB upward boost.
+        let mut frames = vec![[0.0, 0.0]; 1024];
+        frames.extend((0..1024).map(|i| {
+            let s = 0.9 * (std::f32::consts::TAU * 120.0 * i as f32 / 48_000.0).sin();
+            [s, s]
+        }));
+        ott.process(&mut frames);
+        let peak = frames[1024..]
+            .iter()
+            .map(|f| f[0].abs().max(f[1].abs()))
+            .fold(0.0_f32, f32::max);
+        assert!(
+            peak < 2.0,
+            "OTT blasted loud onset with upward boost: peak={peak}"
+        );
     }
 }

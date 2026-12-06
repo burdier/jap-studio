@@ -930,6 +930,7 @@ impl DawApp {
         self.piano_roll.paint_stroke = None;
         self.piano_roll.lane_span = None;
         self.piano_roll.control_drag = false;
+        let resume = self.capture_live_playback();
         self.stop_audio();
 
         self.tracks = tracks;
@@ -1068,6 +1069,13 @@ impl DawApp {
         self.publish_drum_edit();
         self.publish_clip_edit();
         self.sync_midi_focus();
+        if !self.tracks.is_empty()
+            && (self.timeline.audio_clips().next().is_some()
+                || self.timeline.midi_clips().next().is_some()
+                || self.pattern_loop_beats.is_some())
+        {
+            self.resume_live_playback(resume);
+        }
 
         let (summary, signature) = self.capture_summary();
         let total = self.history.commits.len();

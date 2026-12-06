@@ -84,6 +84,7 @@ impl DawApp {
                 .is_some_and(|player| !player.finished() && !player.failed());
         let pending_playback = revision.is_none() && self.file_playback.is_some();
         let added_preserving_playback = (active_player || pending_playback) && added_only;
+        let mut fallback_resume = None;
         let retired = if reordered || added_preserving_playback {
             0
         } else if active_player
@@ -93,6 +94,7 @@ impl DawApp {
             self.player.as_ref().unwrap().retire_tracks(&removed);
             removed.len()
         } else {
+            fallback_resume = self.capture_live_playback();
             self.stop_all();
             0
         };
@@ -284,6 +286,15 @@ impl DawApp {
         self.sync_midi_focus();
         self.apply_track_gains();
         self.track_revision = revision.unwrap_or_else(|| self.track_revision.wrapping_add(1));
+        if reordered || added_preserving_playback {
+            self.publish_clip_edit();
+        } else if !self.tracks.is_empty()
+            && (self.timeline.audio_clips().next().is_some()
+                || self.timeline.midi_clips().next().is_some()
+                || self.pattern_loop_beats.is_some())
+        {
+            self.resume_live_playback(fallback_resume);
+        }
         self.status_message = if reordered
             && (self.player.is_some() || self.file_playback.is_some())
         {
@@ -300,9 +311,6 @@ impl DawApp {
                 self.tracks.len()
             )
         };
-        if reordered || added_preserving_playback {
-            self.publish_clip_edit();
-        }
     }
 }
 

@@ -511,6 +511,11 @@ impl DawApp {
         )
     }
     pub(in crate::ui) fn insert_fx(&mut self, target: FxTarget, id: &str) -> Result<(), String> {
+        if self.lua_components.registry.contains_key(id) {
+            self.insert_lua_component(target, id)?;
+            self.show_fx();
+            return Ok(());
+        }
         let (name, parameters) = if id == elevate::musical::fx::cabinet::ID {
             ("Hey Convolver", std::collections::BTreeMap::from([(0, 0.)]))
         } else {
