@@ -7,6 +7,11 @@ use elevate::musical::{
 };
 use std::collections::HashMap;
 
+struct ClipTrackMoves {
+    audio: Vec<(ClipId, usize)>,
+    midi: Vec<(ClipId, usize)>,
+}
+
 fn can_split_bounds(start: f64, end: f64, beat: f64) -> bool {
     beat.is_finite() && beat - start >= 0.25 && end - beat >= 0.25
 }
@@ -66,6 +71,7 @@ fn replace_split_ids(selected: &mut [ClipId], replacements: &HashMap<ClipId, Cli
 
 impl Timeline {
     /// (start, end, initial trim in beats, is trimmed).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn clip_extent(&self, kind: DragKind) -> Option<(f64, f64, f64, bool)> {
         let beats_per_second = self.tempo.beats_per_second();
         match kind {
@@ -88,6 +94,7 @@ impl Timeline {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn can_split_clip(&self, kind: DragKind, beat: f64) -> bool {
         self.clip_extent(kind)
             .is_some_and(|(start, end, _, _)| can_split_bounds(start, end, beat))
@@ -115,6 +122,7 @@ impl Timeline {
     }
 
     /// Both halves keep their source offsets; nothing is decoded and no notes are cut.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn split_clip(&mut self, kind: DragKind, beat: f64) -> bool {
         let (audio_ids, midi_ids) = match kind {
             DragKind::Audio => (
@@ -276,6 +284,7 @@ impl Timeline {
 
     /// Recovers hidden content while preserving its timeline alignment.
     /// If the origin would fall before zero, keeps that initial trim.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn restore_clip_trim(&mut self, kind: DragKind) {
         let (audio_ids, midi_ids) = match kind {
             DragKind::Audio => (
@@ -345,28 +354,31 @@ impl Timeline {
         midi_ids: &[ClipId],
         tracks: &[Track],
         delta: isize,
-    ) -> Result<(Vec<(ClipId, usize)>, Vec<(ClipId, usize)>), &'static str> {
+    ) -> Result<ClipTrackMoves, &'static str> {
         const ERR: &str = "The clips are locked or the selection does not fit on those tracks";
         if delta == 0 {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok(ClipTrackMoves {
+                audio: Vec::new(),
+                midi: Vec::new(),
+            });
         }
-        let mut audio_moves = Vec::new();
+        let mut audio = Vec::new();
         for clip in self.audio_clips().filter(|c| audio_ids.contains(&c.id)) {
             if clip.props.locked {
                 return Err(ERR);
             }
             let next = Self::shift_clip_track(tracks, clip.track, delta).ok_or(ERR)?;
-            audio_moves.push((clip.id, next));
+            audio.push((clip.id, next));
         }
-        let mut midi_moves = Vec::new();
+        let mut midi = Vec::new();
         for clip in self.midi_clips().filter(|c| midi_ids.contains(&c.id)) {
             if clip.props.locked {
                 return Err(ERR);
             }
             let next = Self::shift_clip_track(tracks, clip.track, delta).ok_or(ERR)?;
-            midi_moves.push((clip.id, next));
+            midi.push((clip.id, next));
         }
-        Ok((audio_moves, midi_moves))
+        Ok(ClipTrackMoves { audio, midi })
     }
 
     pub(crate) fn can_shift_clips_track(
@@ -377,7 +389,7 @@ impl Timeline {
         delta: isize,
     ) -> bool {
         self.plan_clip_track_shifts(audio_ids, midi_ids, tracks, delta)
-            .is_ok_and(|(audio, midi)| !audio.is_empty() || !midi.is_empty())
+            .is_ok_and(|moves| !moves.audio.is_empty() || !moves.midi.is_empty())
     }
 
     pub(crate) fn shift_clips_track(
@@ -387,24 +399,23 @@ impl Timeline {
         tracks: &[Track],
         delta: isize,
     ) -> Result<usize, &'static str> {
-        let (audio_moves, midi_moves) =
-            self.plan_clip_track_shifts(audio_ids, midi_ids, tracks, delta)?;
-        let count = audio_moves.len() + midi_moves.len();
+        let moves = self.plan_clip_track_shifts(audio_ids, midi_ids, tracks, delta)?;
+        let count = moves.audio.len() + moves.midi.len();
         if count == 0 {
             return Ok(0);
         }
-        if !midi_moves.is_empty() {
-            let ids: Vec<ClipId> = midi_moves.iter().map(|(id, _)| *id).collect();
+        if !moves.midi.is_empty() {
+            let ids: Vec<ClipId> = moves.midi.iter().map(|(id, _)| *id).collect();
             self.change_midi_clips_by_ids(&ids, |clip| {
-                if let Some(&(_, next)) = midi_moves.iter().find(|&&(id, _)| id == clip.id) {
+                if let Some(&(_, next)) = moves.midi.iter().find(|&&(id, _)| id == clip.id) {
                     clip.track = next;
                 }
             });
         }
-        if !audio_moves.is_empty() {
-            let ids: Vec<ClipId> = audio_moves.iter().map(|(id, _)| *id).collect();
+        if !moves.audio.is_empty() {
+            let ids: Vec<ClipId> = moves.audio.iter().map(|(id, _)| *id).collect();
             self.change_audio_clips_by_ids(&ids, |clip| {
-                if let Some(&(_, next)) = audio_moves.iter().find(|&&(id, _)| id == clip.id) {
+                if let Some(&(_, next)) = moves.audio.iter().find(|&&(id, _)| id == clip.id) {
                     clip.track = next;
                 }
             });

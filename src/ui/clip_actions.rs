@@ -633,6 +633,57 @@ impl DawApp {
         self.clone_selection_in_place(clicked, anchor_id, &audio_ids, &midi_ids)
     }
 
+    fn duplicate_clips_in_place(
+        &mut self,
+        clicked: DragKind,
+        anchor_id: elevate::musical::clip::ClipId,
+        audio_ids: &[elevate::musical::clip::ClipId],
+        midi_ids: &[elevate::musical::clip::ClipId],
+    ) -> (
+        Vec<elevate::musical::clip::ClipId>,
+        Vec<elevate::musical::clip::ClipId>,
+    ) {
+        let mut midi_pairs: Vec<_> = self
+            .timeline
+            .midi_clips()
+            .filter(|c| midi_ids.contains(&c.id))
+            .map(|c| (c.id, c.duplicate()))
+            .collect();
+        let mut audio_pairs: Vec<_> = self
+            .timeline
+            .audio_clips()
+            .filter(|c| audio_ids.contains(&c.id))
+            .map(|c| (c.id, c.duplicate()))
+            .collect();
+        if clicked == DragKind::Midi {
+            move_id_to_end(&mut midi_pairs, anchor_id);
+        } else {
+            move_id_to_end(&mut audio_pairs, anchor_id);
+        }
+        if let Some(layout) = &mut self.timeline.layout {
+            for (orig_id, copy) in midi_pairs
+                .iter()
+                .map(|(i, c)| (*i, c.id))
+                .chain(audio_pairs.iter().map(|(i, c)| (*i, c.id)))
+            {
+                layout.copy_clip_slot(orig_id, copy);
+            }
+        }
+        let new_midi_ids: Vec<_> = midi_pairs.iter().map(|(_, c)| c.id).collect();
+        let new_audio_ids: Vec<_> = audio_pairs.iter().map(|(_, c)| c.id).collect();
+        if !new_midi_ids.is_empty() {
+            let before = self.timeline.midi_edit_draft(&new_midi_ids);
+            for (_, copy) in midi_pairs {
+                self.timeline.insert_midi_clip(copy);
+            }
+            self.timeline.commit_midi_edit(before, &new_midi_ids);
+        }
+        for (_, copy) in audio_pairs {
+            self.timeline.insert_audio_clip(copy);
+        }
+        (new_audio_ids, new_midi_ids)
+    }
+
     fn clone_selection_in_place(
         &mut self,
         clicked: DragKind,
@@ -654,43 +705,8 @@ impl DawApp {
                 .into();
             return false;
         }
-        let mut midi_pairs: Vec<_> = self
-            .timeline
-            .midi_clips()
-            .filter(|c| midi_ids.contains(&c.id))
-            .map(|c| (c.id, c.duplicate()))
-            .collect();
-        let mut audio_pairs: Vec<_> = self
-            .timeline
-            .audio_clips()
-            .filter(|c| audio_ids.contains(&c.id))
-            .map(|c| (c.id, c.duplicate()))
-            .collect();
-        if clicked == DragKind::Midi {
-            move_id_to_end(&mut midi_pairs, anchor_id);
-        } else {
-            move_id_to_end(&mut audio_pairs, anchor_id);
-        }
-        if let Some(layout) = &mut self.timeline.layout {
-            for (orig_id, copy) in &midi_pairs {
-                layout.copy_clip_slot(*orig_id, copy.id);
-            }
-            for (orig_id, copy) in &audio_pairs {
-                layout.copy_clip_slot(*orig_id, copy.id);
-            }
-        }
-        let new_midi_ids: Vec<_> = midi_pairs.iter().map(|(_, c)| c.id).collect();
-        let new_audio_ids: Vec<_> = audio_pairs.iter().map(|(_, c)| c.id).collect();
-        if !new_midi_ids.is_empty() {
-            let before = self.timeline.midi_edit_draft(&new_midi_ids);
-            for (_, copy) in midi_pairs {
-                self.timeline.insert_midi_clip(copy);
-            }
-            self.timeline.commit_midi_edit(before, &new_midi_ids);
-        }
-        for (_, copy) in audio_pairs {
-            self.timeline.insert_audio_clip(copy);
-        }
+        let (new_audio_ids, new_midi_ids) =
+            self.duplicate_clips_in_place(clicked, anchor_id, audio_ids, midi_ids);
         self.timeline.selected_midi = new_midi_ids;
         self.timeline.selected_audio = new_audio_ids;
         let anchor_track = match clicked {
@@ -775,15 +791,14 @@ impl DawApp {
                     && !self.timeline.selected_audio.is_empty()
             }
         };
-        let audio_ids = if kind == DragKind::Audio {
-            if audio_in_selection {
-                self.timeline.selected_audio.clone()
-            } else if self
+        let use_audio_selection = audio_in_selection
+            || (self
                 .timeline
                 .active_audio()
                 .is_none_or(|c| Some(c.id) != self.timeline.focused_audio)
-                && !self.timeline.selected_audio.is_empty()
-            {
+                && !self.timeline.selected_audio.is_empty());
+        let audio_ids = if kind == DragKind::Audio {
+            if use_audio_selection {
                 self.timeline.selected_audio.clone()
             } else {
                 self.timeline
