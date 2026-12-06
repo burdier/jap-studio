@@ -175,6 +175,7 @@ pub(crate) struct Timeline {
     pub(super) midi_clipboard: Vec<(elevate::musical::track::TrackId, MidiClip)>,
     pub(super) audio_clipboard: Vec<(elevate::musical::track::TrackId, AudioClip)>,
     pub playhead: Option<f64>,
+    pub follow_playhead: bool,
     pub(super) last_stop_beat: Option<f64>,
     visual_transport: visual_transport::VisualTransport,
     viewport: Viewport,
@@ -241,6 +242,7 @@ impl Timeline {
             midi_clipboard: Vec::new(),
             audio_clipboard: Vec::new(),
             playhead: None,
+            follow_playhead: true,
             last_stop_beat: None,
             visual_transport: Default::default(),
             viewport: Viewport {
@@ -331,5 +333,30 @@ impl Timeline {
             design,
             visible,
         )
+    }
+
+    pub(in crate::ui) fn follow_arrangement_playhead(&mut self) {
+        if !self.follow_playhead
+            || self.holds_clip_layout()
+            || self.region_drag.is_some()
+            || self.loop_drag.is_some()
+            || self.automation_drag.is_some()
+            || self.fade_drag.is_some()
+        {
+            return;
+        }
+        let Some(beat) = self.playhead else {
+            return;
+        };
+        let width = f64::from(f32::from(self.lanes_bounds.get().size.width));
+        if width <= 0.0 || self.viewport.pixels_per_beat <= 0.0 {
+            return;
+        }
+        let visible_beats = width / self.viewport.pixels_per_beat;
+        if beat < self.viewport.first_beat
+            || beat >= self.viewport.first_beat + visible_beats * 0.88
+        {
+            self.viewport.first_beat = (beat - visible_beats * 0.15).max(0.0);
+        }
     }
 }

@@ -822,6 +822,9 @@ impl Timeline {
                 } else {
                     x
                 };
+                if amount.abs() > 2.0 && self.playhead.is_some() {
+                    self.follow_playhead = false;
+                }
                 self.viewport.first_beat =
                     (self.viewport.first_beat - amount / self.viewport.pixels_per_beat).max(0.0);
                 if area == TimelineArea::Lanes {
@@ -872,6 +875,30 @@ mod tests {
         assert_eq!(Timeline::shift_clip_track(&tracks, 3, -2), Some(0));
         assert_eq!(Timeline::shift_clip_track(&tracks, 4, -2), Some(1));
         assert_eq!(Timeline::shift_clip_track(&tracks, 1, 1), Some(3));
+    }
+
+    #[test]
+    fn arrangement_follow_playhead_scrolls_and_yields_to_active_drags() {
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(400.0), px(120.0)),
+        ));
+        // Visible span = 400 / 40 = 10 beats. Threshold = 8.8 beats.
+        timeline.playhead = Some(9.5);
+        timeline.follow_arrangement_playhead();
+        assert!((timeline.viewport.first_beat - 8.0).abs() < 1e-6);
+
+        // Loops back near beat 0.
+        timeline.playhead = Some(0.5);
+        timeline.follow_arrangement_playhead();
+        assert_eq!(timeline.viewport.first_beat, 0.0);
+
+        // Never hijacks viewport while user disabled follow or is dragging a clip.
+        timeline.follow_playhead = false;
+        timeline.playhead = Some(25.0);
+        timeline.follow_arrangement_playhead();
+        assert_eq!(timeline.viewport.first_beat, 0.0);
     }
 
     #[test]

@@ -200,6 +200,9 @@ impl Render for DawApp {
             }
         }
         self.follow_roll_playhead();
+        if self.arrangement_visible() {
+            self.timeline.follow_arrangement_playhead();
+        }
         if self.sampler.failed() {
             self.sampler.stop();
             self.report_audio_output_error("Sampler output failed; reload the sample".into());

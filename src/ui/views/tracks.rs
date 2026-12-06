@@ -436,8 +436,8 @@ impl DawApp {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     this.timeline.focused_audio = None;
-                    if event.click_count >= 2 && !event.modifiers.control && !event.modifiers.shift
-                    {
+                    let toggle = event.modifiers.control || event.modifiers.platform;
+                    if event.click_count >= 2 && !toggle && !event.modifiers.shift {
                         this.track_reorder_drag = None;
                         if let Some(track) = this.tracks.get(i).filter(|t| t.instrument.is_some()) {
                             let id = track.id;
@@ -446,8 +446,8 @@ impl DawApp {
                             this.select_track(i, false, false);
                         }
                     } else {
-                        this.select_track(i, event.modifiers.control, event.modifiers.shift);
-                        if !event.modifiers.control && !event.modifiers.shift {
+                        this.select_track(i, toggle, event.modifiers.shift);
+                        if !toggle && !event.modifiers.shift {
                             this.begin_track_reorder_drag(i, event.position);
                         }
                     }
@@ -813,6 +813,7 @@ impl DawApp {
                             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                                 if event.click_count >= 2
                                     && !event.modifiers.control
+                                    && !event.modifiers.platform
                                     && !event.modifiers.shift
                                 {
                                     this.track_reorder_drag = None;

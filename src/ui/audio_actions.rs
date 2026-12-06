@@ -13,35 +13,59 @@ use elevate::musical::{
 
 impl DawApp {
     pub(super) fn toggle_track_mute(&mut self, track: usize) {
-        let (name, muted) = {
-            let Some(track_state) = self.tracks.get_mut(track) else {
+        let (target_id, name, muted) = {
+            let Some(track_state) = self.tracks.get(track) else {
                 return;
             };
-            track_state.muted = !track_state.muted;
-            (track_state.name.clone(), track_state.muted)
+            (track_state.id, track_state.name.clone(), !track_state.muted)
         };
+        let ganged = self.selected_tracks.len() > 1 && self.selected_tracks.contains(&target_id);
+        let mut count = 0usize;
+        for item in &mut self.tracks {
+            if item.id == target_id || (ganged && self.selected_tracks.contains(&item.id)) {
+                item.muted = muted;
+                count += 1;
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.apply_track_gains();
         if self.pattern_editor.session.source == DrumPlaybackSource::Arrangement {
             self.publish_drum_edit();
         }
-        self.status_message = format!("{name}: {}", if muted { "Mute ON" } else { "Mute OFF" });
+        let state = if muted { "Mute ON" } else { "Mute OFF" };
+        self.status_message = if ganged && count > 1 {
+            format!("{count} tracks: {state}")
+        } else {
+            format!("{name}: {state}")
+        };
     }
 
     pub(super) fn toggle_track_solo(&mut self, track: usize) {
-        let (name, solo) = {
-            let Some(track_state) = self.tracks.get_mut(track) else {
+        let (target_id, name, solo) = {
+            let Some(track_state) = self.tracks.get(track) else {
                 return;
             };
-            track_state.solo = !track_state.solo;
-            (track_state.name.clone(), track_state.solo)
+            (track_state.id, track_state.name.clone(), !track_state.solo)
         };
+        let ganged = self.selected_tracks.len() > 1 && self.selected_tracks.contains(&target_id);
+        let mut count = 0usize;
+        for item in &mut self.tracks {
+            if item.id == target_id || (ganged && self.selected_tracks.contains(&item.id)) {
+                item.solo = solo;
+                count += 1;
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.apply_track_gains();
         if self.pattern_editor.session.source == DrumPlaybackSource::Arrangement {
             self.publish_drum_edit();
         }
-        self.status_message = format!("{name}: {}", if solo { "Solo ON" } else { "Solo OFF" });
+        let state = if solo { "Solo ON" } else { "Solo OFF" };
+        self.status_message = if ganged && count > 1 {
+            format!("{count} tracks: {state}")
+        } else {
+            format!("{name}: {state}")
+        };
     }
 
     pub(super) fn toggle_track_record(&mut self, track: usize) {

@@ -33,6 +33,7 @@ impl DawApp {
         let time_sel = self.timeline.visible_time_selection();
         let has_region = self.timeline.active_region_ticks().is_some();
         let region_tool = self.timeline.region_tool;
+        let follow_playhead = self.timeline.follow_playhead;
         let auto_mode = self.timeline.automation_mode;
         let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
         let auto_param = active_track_id
@@ -511,6 +512,52 @@ impl DawApp {
                                     )
                                 })
                             }),
+                    )
+                    // Playhead Auto-Follow toggle
+                    .child(
+                        div()
+                            .id("arrangement-follow-playhead")
+                            .px(px(5.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(if follow_playhead {
+                                rgba((ds.cyan << 8) | 0x30)
+                            } else {
+                                rgba((ds.text << 8) | 0x0d)
+                            })
+                            .border_1()
+                            .border_color(if follow_playhead {
+                                rgb(ds.cyan)
+                            } else {
+                                rgba((ds.text << 8) | 0x22)
+                            })
+                            .hover(|b| b.bg(rgba((ds.cyan << 8) | 0x2e)))
+                            .text_size(px(10.))
+                            .text_color(rgb(if follow_playhead { ds.cyan } else { ds.muted }))
+                            .cursor_pointer()
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Follow Playhead · Auto-scroll timeline horizontally during playback",
+                                )
+                                .build(window, cx)
+                            })
+                            .child("⌖")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.timeline.follow_playhead = !this.timeline.follow_playhead;
+                                    if this.timeline.follow_playhead {
+                                        this.timeline.follow_arrangement_playhead();
+                                    }
+                                    this.status_message = if this.timeline.follow_playhead {
+                                        "Timeline: Follow playhead ON".into()
+                                    } else {
+                                        "Timeline: Follow playhead OFF".into()
+                                    };
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
                     )
                     // Quick actions when a region or selection is active
                     .when(has_region, |left| {

@@ -322,6 +322,15 @@ impl DawApp {
                 if self.cancel_lfo_map() {
                     return;
                 }
+                if self.timeline.region_tool {
+                    self.timeline.region_tool = false;
+                    self.status_message = "Normal Selection tool".into();
+                    return;
+                }
+                if self.timeline.time_selection.take().is_some() {
+                    self.status_message = "Time selection cleared".into();
+                    return;
+                }
                 self.all_notes_off();
                 self.status_message = "Ready".into();
             }
