@@ -739,11 +739,75 @@ impl DawApp {
 
     pub(in crate::ui) fn move_active_clip_track(&mut self, kind: DragKind, delta: isize) {
         let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+        let follow = self.timeline.automation_follow_clips;
+        let before_spans: Vec<_> = if follow {
+            let bpm = self.timeline.tempo.bpm();
+            self.timeline
+                .audio_clips()
+                .filter(|c| audio_ids.contains(&c.id))
+                .filter_map(|c| {
+                    Some((
+                        c.id,
+                        self.tracks.get(c.track)?.id,
+                        c.start_beat,
+                        c.end_beat(bpm),
+                    ))
+                })
+                .chain(
+                    self.timeline
+                        .midi_clips()
+                        .filter(|c| midi_ids.contains(&c.id))
+                        .filter_map(|c| {
+                            Some((
+                                c.id,
+                                self.tracks.get(c.track)?.id,
+                                c.start_beat,
+                                c.end_beat(),
+                            ))
+                        }),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
         match self
             .timeline
             .shift_clips_track(&audio_ids, &midi_ids, &self.tracks, delta)
         {
             Ok(moved) if moved > 0 => {
+                if !before_spans.is_empty() {
+                    let auto_moves: Vec<_> = before_spans
+                        .into_iter()
+                        .filter_map(|(clip_id, src_track, src_start, src_end)| {
+                            let dest_track_idx = self
+                                .timeline
+                                .audio_clips()
+                                .find(|c| c.id == clip_id)
+                                .map(|c| c.track)
+                                .or_else(|| {
+                                    self.timeline
+                                        .midi_clips()
+                                        .find(|c| c.id == clip_id)
+                                        .map(|c| c.track)
+                                })?;
+                            let dest_track = self.tracks.get(dest_track_idx)?.id;
+                            (src_track != dest_track).then_some(
+                                super::timeline::automation_follow::ClipAutomationMove {
+                                    src_track,
+                                    src_start,
+                                    src_end,
+                                    dest_track,
+                                    dest_start: src_start,
+                                },
+                            )
+                        })
+                        .collect();
+                    super::timeline::automation_follow::relocate_clips_automation(
+                        &mut self.timeline.automation,
+                        &auto_moves,
+                    );
+                    self.publish_all_automation();
+                }
                 let anchor_track = match kind {
                     DragKind::Midi => self.timeline.midi_clip.as_ref().map(|c| c.track),
                     DragKind::Audio => self.timeline.active_audio().map(|c| c.track),

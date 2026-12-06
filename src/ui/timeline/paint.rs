@@ -155,16 +155,18 @@ impl Timeline {
         } else {
             Vec::new()
         };
+        let (fixed_ticks, triplet) = self.snap.marks_ticks(meter);
         canvas(
             move |bounds, window, _| {
                 bounds_handle.set(bounds);
                 let width = f64::from(f32::from(bounds.size.width));
-                let marks = musical::marks(
+                let marks = musical::marks_for_arrangement(
                     viewport.grid(),
                     meter,
                     width,
                     f64::from(ruler_design.font_size_xs),
-                    None,
+                    fixed_ticks,
+                    triplet,
                 );
                 let labels = if area == TimelineArea::Ruler {
                     bar_grid::ruler_labels(bounds, viewport.grid(), &marks, &ruler_design, window)

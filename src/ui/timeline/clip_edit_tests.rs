@@ -191,3 +191,127 @@ fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
     );
     assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
 }
+
+#[test]
+fn snap_resolution_toggle_bypass_and_zero_step_are_exact() {
+    use super::viewport::ArrangementSnap;
+    use elevate::musical::time::Meter;
+
+    let mut timeline = timeline_with_clips();
+    assert_eq!(timeline.snap, ArrangementSnap::Auto);
+    assert!(timeline.active_grid_step() > 0.0);
+
+    timeline.snap = ArrangementSnap::TripletEighth;
+    assert!((timeline.active_grid_step() - (1.0 / 3.0)).abs() < 1e-9);
+    assert_eq!(
+        timeline.snap.marks_ticks(Meter::default()),
+        (Some(320), true)
+    );
+
+    timeline.snap_bypass = true;
+    assert_eq!(timeline.active_grid_step(), 0.0);
+    assert_eq!(timeline.magnet_start(1.37), 1.37);
+    timeline.snap_bypass = false;
+
+    timeline.toggle_snap();
+    assert_eq!(timeline.snap, ArrangementSnap::Off);
+    assert_eq!(timeline.active_grid_step(), 0.0);
+    timeline.toggle_snap();
+    assert_eq!(timeline.snap, ArrangementSnap::TripletEighth);
+}
+
+#[test]
+fn automation_follow_moves_and_relocates_curves_across_tracks_atomically() {
+    use super::automation_follow::{
+        ClipAutomationMove, copy_track_automation_range, delete_track_automation_range,
+        paste_track_automation_range, relocate_clips_automation,
+    };
+    use elevate::musical::{
+        track::TrackId,
+        track_automation::{ArrangementAutomation, AutomationParam},
+    };
+
+    let t1 = TrackId(10);
+    let t2 = TrackId(11);
+    let mut automation = ArrangementAutomation::default();
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(2.0, 0.2);
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(4.0, 0.8);
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(10.0, 0.5);
+    automation
+        .lane_mut(t2, AutomationParam::Pan)
+        .upsert(3.0, 0.1);
+
+    let copied = copy_track_automation_range(&automation, t1, 2.0, 4.0);
+    assert_eq!(copied[&AutomationParam::Volume].len(), 2);
+    assert_eq!(copied[&AutomationParam::Volume][0].beat, 0.0);
+    assert_eq!(copied[&AutomationParam::Volume][1].beat, 2.0);
+
+    relocate_clips_automation(
+        &mut automation,
+        &[
+            ClipAutomationMove {
+                src_track: t1,
+                src_start: 2.0,
+                src_end: 4.0,
+                dest_track: t2,
+                dest_start: 8.0,
+            },
+            ClipAutomationMove {
+                src_track: t2,
+                src_start: 2.0,
+                src_end: 4.0,
+                dest_track: t1,
+                dest_start: 6.0,
+            },
+        ],
+    );
+
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        1
+    );
+    assert_eq!(
+        automation.lane(t2, AutomationParam::Volume).unwrap().len(),
+        2
+    );
+    assert!(
+        (automation
+            .lane(t2, AutomationParam::Volume)
+            .unwrap()
+            .points()[0]
+            .beat
+            - 8.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (automation
+            .lane(t2, AutomationParam::Volume)
+            .unwrap()
+            .points()[1]
+            .beat
+            - 10.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (automation.lane(t1, AutomationParam::Pan).unwrap().points()[0].beat - 7.0).abs() < 1e-9
+    );
+
+    paste_track_automation_range(&mut automation, t1, 12.0, 2.0, &copied);
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        3
+    );
+    delete_track_automation_range(&mut automation, t1, 12.0, 14.0);
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        1
+    );
+}

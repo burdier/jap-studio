@@ -5,6 +5,7 @@
 mod appearance;
 mod audio_clips;
 mod automation;
+pub(in crate::ui) mod automation_follow;
 mod clip_edit;
 #[cfg(test)]
 mod clip_edit_tests;
@@ -127,6 +128,7 @@ pub(crate) struct Timeline {
     pub(in crate::ui) automation: elevate::musical::track_automation::ArrangementAutomation,
     pub(in crate::ui) modulation: elevate::musical::modulation::ModulationMatrix,
     pub(in crate::ui) automation_mode: bool,
+    pub(in crate::ui) automation_follow_clips: bool,
     pub(in crate::ui) automation_param: elevate::musical::track_automation::AutomationParam,
     pub(in crate::ui) track_automation_params: std::collections::HashMap<
         elevate::musical::track::TrackId,
@@ -174,11 +176,15 @@ pub(crate) struct Timeline {
     midi_box: Option<midi_edit::SelectionBox>,
     pub(super) midi_clipboard: Vec<(elevate::musical::track::TrackId, MidiClip)>,
     pub(super) audio_clipboard: Vec<(elevate::musical::track::TrackId, AudioClip)>,
+    pub(super) automation_clipboard: Vec<automation_follow::TrackAutomationSlice>,
     pub playhead: Option<f64>,
     pub follow_playhead: bool,
     pub(super) last_stop_beat: Option<f64>,
     visual_transport: visual_transport::VisualTransport,
     viewport: Viewport,
+    pub snap: viewport::ArrangementSnap,
+    snap_last_active: viewport::ArrangementSnap,
+    pub snap_bypass: bool,
     edit_beat: f64,
     ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
     time_ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -195,6 +201,7 @@ impl Timeline {
             automation: Default::default(),
             modulation: Default::default(),
             automation_mode: false,
+            automation_follow_clips: true,
             automation_param: elevate::musical::track_automation::AutomationParam::Volume,
             track_automation_params: Default::default(),
             automation_drag: None,
@@ -241,6 +248,7 @@ impl Timeline {
             midi_box: None,
             midi_clipboard: Vec::new(),
             audio_clipboard: Vec::new(),
+            automation_clipboard: Vec::new(),
             playhead: None,
             follow_playhead: true,
             last_stop_beat: None,
@@ -249,6 +257,9 @@ impl Timeline {
                 first_beat: 0.0,
                 pixels_per_beat: f64::from(pixels_per_beat).clamp(8.0, viewport::MAX_SCALE),
             },
+            snap: viewport::ArrangementSnap::Auto,
+            snap_last_active: viewport::ArrangementSnap::Auto,
+            snap_bypass: false,
             edit_beat: 0.0,
             ruler_bounds: Rc::default(),
             time_ruler_bounds: Rc::default(),
@@ -333,6 +344,36 @@ impl Timeline {
             design,
             visible,
         )
+    }
+
+    /// Active grid step in beats (`0.0` when snap is Off or temporarily bypassed).
+    pub(in crate::ui) fn active_grid_step(&self) -> f64 {
+        if self.snap_bypass {
+            return 0.0;
+        }
+        self.snap
+            .step_beats(self.viewport.grid_step(), self.meter.beats_per_bar())
+    }
+
+    pub(in crate::ui) fn toggle_snap(&mut self) {
+        if self.snap == viewport::ArrangementSnap::Off {
+            self.snap = if self.snap_last_active == viewport::ArrangementSnap::Off {
+                viewport::ArrangementSnap::Auto
+            } else {
+                self.snap_last_active
+            };
+        } else {
+            self.snap_last_active = self.snap;
+            self.snap = viewport::ArrangementSnap::Off;
+        }
+    }
+
+    pub(in crate::ui) fn cycle_snap(&mut self) {
+        let next = self.snap.next();
+        self.snap = next;
+        if next != viewport::ArrangementSnap::Off {
+            self.snap_last_active = next;
+        }
     }
 
     pub(in crate::ui) fn follow_arrangement_playhead(&mut self) {

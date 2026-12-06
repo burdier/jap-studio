@@ -34,6 +34,9 @@ impl DawApp {
         let has_region = self.timeline.active_region_ticks().is_some();
         let region_tool = self.timeline.region_tool;
         let follow_playhead = self.timeline.follow_playhead;
+        let follow_auto = self.timeline.automation_follow_clips;
+        let snap = self.timeline.snap;
+        let snap_on = snap != crate::ui::timeline::viewport::ArrangementSnap::Off;
         let auto_mode = self.timeline.automation_mode;
         let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
         let auto_param = active_track_id
@@ -513,6 +516,51 @@ impl DawApp {
                                 })
                             }),
                     )
+                    // Automation Follow Clips + Playhead Auto-Follow + Snap Grid toggles
+                    .child(
+                        div()
+                            .id("arrangement-follow-automation")
+                            .px(px(5.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(if follow_auto {
+                                rgba((ds.accent << 8) | 0x2a)
+                            } else {
+                                rgba((ds.text << 8) | 0x0d)
+                            })
+                            .border_1()
+                            .border_color(if follow_auto {
+                                rgba((ds.accent << 8) | 0x88)
+                            } else {
+                                rgba((ds.text << 8) | 0x22)
+                            })
+                            .hover(|b| b.bg(rgba((ds.accent << 8) | 0x38)))
+                            .text_size(px(10.))
+                            .text_color(rgb(if follow_auto { ds.accent } else { ds.muted }))
+                            .cursor_pointer()
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Automation Follows Clips · Move, copy, or delete track automation with clips",
+                                )
+                                .build(window, cx)
+                            })
+                            .child("🔗")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.timeline.automation_follow_clips =
+                                        !this.timeline.automation_follow_clips;
+                                    this.status_message =
+                                        if this.timeline.automation_follow_clips {
+                                            "Automation follows clips: ON".into()
+                                        } else {
+                                            "Automation follows clips: OFF".into()
+                                        };
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
                     // Playhead Auto-Follow toggle
                     .child(
                         div()
@@ -557,6 +605,97 @@ impl DawApp {
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
+                            ),
+                    )
+                    // Arrangement Grid Snap toggle + resolution cycle
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .id("arrangement-snap-toggle")
+                                    .px(px(4.))
+                                    .py(px(2.))
+                                    .rounded(px(3.))
+                                    .bg(if snap_on {
+                                        rgba((ds.warning << 8) | 0x28)
+                                    } else {
+                                        rgba((ds.text << 8) | 0x0d)
+                                    })
+                                    .border_1()
+                                    .border_color(if snap_on {
+                                        rgba((ds.warning << 8) | 0x88)
+                                    } else {
+                                        rgba((ds.text << 8) | 0x22)
+                                    })
+                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x3c)))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(if snap_on { ds.warning } else { ds.muted }))
+                                    .cursor_pointer()
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new(
+                                            "Toggle Grid Snap · Hold Ctrl/Cmd while dragging to temporarily bypass",
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .child("🧲")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.toggle_snap();
+                                            this.status_message = format!(
+                                                "Grid snap: {}",
+                                                this.timeline.snap.label()
+                                            );
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("arrangement-snap-grid")
+                                    .px(px(5.))
+                                    .py(px(2.))
+                                    .rounded(px(3.))
+                                    .bg(rgba((ds.text << 8) | 0x0d))
+                                    .border_1()
+                                    .border_color(rgba((ds.text << 8) | 0x22))
+                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x2e)))
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(if snap_on { ds.text } else { ds.muted }))
+                                    .cursor_pointer()
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new(
+                                            "Snap resolution · Click: cycle (Auto / Bar / 1/4 / 1/8 / 1/16 / 1/32 / 1/8T) · Right-click: Auto",
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .child(snap.label())
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.cycle_snap();
+                                            this.status_message = format!(
+                                                "Grid snap: {}",
+                                                this.timeline.snap.label()
+                                            );
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .on_mouse_down(
+                                        MouseButton::Right,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.snap =
+                                                crate::ui::timeline::viewport::ArrangementSnap::Auto;
+                                            this.status_message = "Grid snap: Auto".into();
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
                             ),
                     )
                     // Quick actions when a region or selection is active

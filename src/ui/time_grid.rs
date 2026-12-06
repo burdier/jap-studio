@@ -49,6 +49,9 @@ impl TimeGrid {
     }
 
     pub fn snap(self, beat: f64, step: f64) -> f64 {
+        if !(step > 0.0) || !step.is_finite() || !beat.is_finite() {
+            return beat;
+        }
         (beat / step).round() * step
     }
 

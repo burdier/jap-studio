@@ -100,10 +100,13 @@ impl Timeline {
 
     pub(in crate::ui) fn begin_region_drag(&mut self, point: Point<Pixels>, fine: bool) {
         let x = self.ruler_x(point);
-        let step = if fine {
-            self.viewport.grid_step()
+        let grid_step = self.active_grid_step();
+        let step = if grid_step <= 0.0 {
+            1.0 / 64.0
+        } else if fine {
+            grid_step
         } else {
-            self.viewport.grid_step().max(1.0)
+            grid_step.max(1.0)
         };
         let step = ((step * PPQ as f64).round() as i64).max(1);
         let origin = self.loop_tick(x, step).max(0);
@@ -147,8 +150,11 @@ impl Timeline {
             let right = (x - self.viewport.x_at(end)).abs();
             (left.min(right) <= 8.0).then_some(right < left)
         });
-        let step = if fine {
-            self.viewport.grid_step()
+        let grid_step = self.active_grid_step();
+        let step = if grid_step <= 0.0 {
+            1.0 / 64.0
+        } else if fine {
+            grid_step
         } else {
             self.meter.beats_per_bar()
         };

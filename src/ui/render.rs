@@ -646,6 +646,10 @@ impl Render for DawApp {
                         }
                         return;
                     }
+                    if this.arrangement_visible() {
+                        this.timeline.snap_bypass =
+                            event.modifiers.control || event.modifiers.platform;
+                    }
                     if this.arrangement_visible()
                         && let Some(track) = this.timeline.move_clip_in_tracks(
                             event.position,

@@ -332,12 +332,18 @@ impl DawApp {
             return false;
         };
         if reset {
-            if let Some(c) = self
+            let group_reset = self.timeline.selected_audio.len() > 1
+                && self.timeline.selected_audio.contains(&drag.id);
+            let target_ids = if group_reset {
+                self.timeline.selected_audio.clone()
+            } else {
+                vec![drag.id]
+            };
+            let mut updated = 0usize;
+            for c in self
                 .timeline
-                .clip
-                .iter_mut()
-                .chain(&mut self.timeline.other_audio_clips)
-                .find(|c| c.id == drag.id)
+                .audio_clips_mut()
+                .filter(|c| !c.props.locked && target_ids.contains(&c.id))
             {
                 let f = &mut c.processing.edit.fades[drag.side];
                 if drag.bend {
@@ -345,15 +351,19 @@ impl DawApp {
                 } else {
                     *f = ClipFade::default();
                 }
+                updated += 1;
+            }
+            if updated > 0 {
                 let side = if drag.side == 0 {
                     "Fade In"
                 } else {
                     "Fade Out"
                 };
-                self.status_message = if drag.bend {
-                    format!("{side} · curve reset")
-                } else {
-                    format!("{side} removed")
+                self.status_message = match (drag.bend, updated) {
+                    (true, 1) => format!("{side} · curve reset"),
+                    (false, 1) => format!("{side} removed"),
+                    (true, n) => format!("{n} clips · {side} curve reset"),
+                    (false, n) => format!("{n} clips · {side} removed"),
                 };
                 self.publish_clip_edit();
                 self.refresh_project_dirty();
@@ -369,63 +379,76 @@ impl DawApp {
             return false;
         };
         let bounds = tl.lanes_bounds();
-        let Some(clip) = tl
-            .clip
-            .iter_mut()
-            .chain(&mut tl.other_audio_clips)
-            .find(|c| c.id == drag.id && !c.props.locked)
-        else {
-            return true;
-        };
         let Some(layout) = tl.layout.as_ref() else {
             return true;
         };
-        let Some(g) = Geometry::new(clip, tl.tempo.bpm(), tl.viewport, bounds, layout, &self.ds)
-        else {
-            return true;
-        };
-        let other = clip.processing.edit.fades[1 - drag.side];
-        let clip_origin_us = g.origin.round() as i64;
-        let clip_end_us = (g.origin + g.duration).round() as i64;
-        let f = &mut clip.processing.edit.fades[drag.side];
-        let previous = *f;
-        if drag.bend {
-            let gain = (1. - (f32::from(at.y) - g.top) / g.height).clamp(1. / 17., 16. / 17.);
-            f.bend = (25. * (gain / (1. - gain)).log2())
-                .round()
-                .clamp(-100., 100.) as i8;
+        let group_peers = tl.selected_audio.len() > 1 && tl.selected_audio.contains(&drag.id);
+        let peer_ids = if group_peers {
+            tl.selected_audio.clone()
         } else {
-            let fraction = ((f64::from(at.x) - g.left) / g.width).clamp(0., 1.);
-            let length = if drag.side == 0 {
-                fraction
-            } else {
-                1. - fraction
+            Vec::new()
+        };
+        let (applied, changed) = {
+            let Some(clip) = tl
+                .clip
+                .iter_mut()
+                .chain(&mut tl.other_audio_clips)
+                .find(|c| c.id == drag.id && !c.props.locked)
+            else {
+                return true;
             };
-            if length * g.width <= 4. {
-                *f = ClipFade::default();
+            let Some(g) =
+                Geometry::new(clip, tl.tempo.bpm(), tl.viewport, bounds, layout, &self.ds)
+            else {
+                return true;
+            };
+            let other = clip.processing.edit.fades[1 - drag.side];
+            let clip_origin_us = g.origin.round() as i64;
+            let clip_end_us = (g.origin + g.duration).round() as i64;
+            let f = &mut clip.processing.edit.fades[drag.side];
+            let previous = *f;
+            if drag.bend {
+                let gain = (1. - (f32::from(at.y) - g.top) / g.height).clamp(1. / 17., 16. / 17.);
+                f.bend = (25. * (gain / (1. - gain)).log2())
+                    .round()
+                    .clamp(-100., 100.) as i8;
             } else {
-                let mut pivot = (g.origin + fraction * g.duration).round() as i64;
-                if other.active() {
-                    if drag.side == 0 {
-                        pivot = pivot.min(other.start_us);
-                    } else {
-                        pivot = pivot.max(other.end_us);
-                    }
-                }
-                let (first, last) = if drag.side == 0 {
-                    (clip_origin_us, pivot.clamp(clip_origin_us, clip_end_us))
+                let fraction = ((f64::from(at.x) - g.left) / g.width).clamp(0., 1.);
+                let length = if drag.side == 0 {
+                    fraction
                 } else {
-                    (pivot.clamp(clip_origin_us, clip_end_us), clip_end_us)
+                    1. - fraction
                 };
-                if last <= first {
+                if length * g.width <= 4. {
                     *f = ClipFade::default();
                 } else {
-                    f.start_us = first;
-                    f.end_us = last;
+                    let mut pivot = (g.origin + fraction * g.duration).round() as i64;
+                    if other.active() {
+                        if drag.side == 0 {
+                            pivot = pivot.min(other.start_us);
+                        } else {
+                            pivot = pivot.max(other.end_us);
+                        }
+                    }
+                    let (first, last) = if drag.side == 0 {
+                        (clip_origin_us, pivot.clamp(clip_origin_us, clip_end_us))
+                    } else {
+                        (pivot.clamp(clip_origin_us, clip_end_us), clip_end_us)
+                    };
+                    if last <= first {
+                        *f = ClipFade::default();
+                    } else {
+                        f.start_us = first;
+                        f.end_us = last;
+                    }
                 }
             }
-        }
-        if *f != previous {
+            (*f, *f != previous)
+        };
+        if changed {
+            if group_peers {
+                sync_audio_group_fades(tl, drag.id, &peer_ids, drag.side, drag.bend, applied);
+            }
             let side = if drag.side == 0 {
                 "Fade In"
             } else {
@@ -433,12 +456,69 @@ impl DawApp {
             };
             self.status_message = format!(
                 "{side} · {:.1} ms · curve {:+}",
-                (f.end_us - f.start_us) as f64 / 1000.,
-                f.bend
+                (applied.end_us - applied.start_us) as f64 / 1000.,
+                applied.bend
             );
             self.publish_clip_edit();
             self.refresh_project_dirty();
         }
         true
+    }
+}
+
+fn sync_audio_group_fades(
+    tl: &mut Timeline,
+    anchor_id: ClipId,
+    peer_ids: &[ClipId],
+    side: usize,
+    bend_only: bool,
+    applied: ClipFade,
+) {
+    let dur_us = (applied.end_us - applied.start_us).max(0);
+    for clip in tl
+        .audio_clips_mut()
+        .filter(|c| c.id != anchor_id && !c.props.locked && peer_ids.contains(&c.id))
+    {
+        let origin_us = (clip.trim_start * 1e6).round() as i64;
+        let end_us = ((clip.trim_start + clip.length_seconds()) * 1e6).round() as i64;
+        let other = clip.processing.edit.fades[1 - side];
+        let f = &mut clip.processing.edit.fades[side];
+        if bend_only {
+            if f.active() {
+                f.bend = applied.bend;
+            }
+            continue;
+        }
+        if dur_us <= 0 || !applied.active() {
+            *f = ClipFade::default();
+        } else if side == 0 {
+            let max_end = if other.active() {
+                other.start_us.min(end_us)
+            } else {
+                end_us
+            };
+            let target_end = (origin_us + dur_us).min(max_end);
+            if target_end <= origin_us {
+                *f = ClipFade::default();
+            } else {
+                f.start_us = origin_us;
+                f.end_us = target_end;
+                f.bend = applied.bend;
+            }
+        } else {
+            let min_start = if other.active() {
+                other.end_us.max(origin_us)
+            } else {
+                origin_us
+            };
+            let target_start = (end_us - dur_us).max(min_start);
+            if end_us <= target_start {
+                *f = ClipFade::default();
+            } else {
+                f.start_us = target_start;
+                f.end_us = end_us;
+                f.bend = applied.bend;
+            }
+        }
     }
 }
