@@ -1603,7 +1603,9 @@ impl DawApp {
                     ParamId::Polyphony => {
                         player.send_piano_polyphony(piano_id, applied as usize);
                     }
-                    ParamId::Effects => player.send_piano_effects(piano_id, applied >= 0.5),
+                    ParamId::Effects => {
+                        player.send_piano_effects(piano_id, applied >= 0.5);
+                    }
                     _ => {}
                 },
                 _ => {}
