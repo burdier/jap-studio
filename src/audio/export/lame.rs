@@ -5,7 +5,16 @@ use libc::{c_int, c_void};
 use std::{
     fs::File,
     io::{Seek, SeekFrom, Write},
+    sync::{Mutex, MutexGuard},
 };
+
+// LAME 3.100 initializes global lookup tables inside `lame_init_params` without an internal
+// mutex; serialize offline encoder calls so parallel exports and tests never race.
+static LAME_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_lame() -> MutexGuard<'static, ()> {
+    LAME_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub(super) struct Writer {
     handle: *mut c_void,
@@ -45,12 +54,45 @@ impl Writer {
             let flush = library.symbol(c"lame_encode_flush")?;
             let tag = library.symbol(c"lame_get_lametag_frame")?;
             let close = library.symbol(c"lame_close")?;
-            let handle = init();
-            if handle.is_null() {
-                return Err("LAME: failed to create encoder".into());
-            }
             let channels = if options.mono { 1 } else { 2 };
-            let writer = Self {
+            let handle = {
+                let _guard = lock_lame();
+                let handle = init();
+                if handle.is_null() {
+                    return Err("LAME: failed to create encoder".into());
+                }
+                let config = || -> Result<(), String> {
+                    for (name, value) in [
+                        (c"lame_set_in_samplerate", options.sample_rate as c_int),
+                        (c"lame_set_out_samplerate", options.sample_rate as c_int),
+                        (c"lame_set_num_channels", channels as c_int),
+                        (c"lame_set_quality", 2),
+                        (c"lame_set_bWriteVbrTag", 1),
+                    ] {
+                        set_param(&library, handle, name, value)?;
+                    }
+                    match options.mp3 {
+                        Mp3Mode::Cbr(kbps) => {
+                            set_param(&library, handle, c"lame_set_VBR", 0)?;
+                            set_param(&library, handle, c"lame_set_brate", kbps as c_int)?;
+                        }
+                        Mp3Mode::Vbr(q) => {
+                            set_param(&library, handle, c"lame_set_VBR", 4)?;
+                            set_param(&library, handle, c"lame_set_VBR_q", q as c_int)?;
+                        }
+                    }
+                    if init_params(handle) < 0 {
+                        return Err("LAME: incompatible parameters".into());
+                    }
+                    Ok(())
+                };
+                if let Err(err) = config() {
+                    close(handle);
+                    return Err(err);
+                }
+                handle
+            };
+            Ok(Self {
                 handle,
                 encode,
                 flush,
@@ -62,40 +104,8 @@ impl Writer {
                 right: Vec::new(),
                 output: vec![0; 16_384],
                 _library: library,
-            };
-            for (name, value) in [
-                (c"lame_set_in_samplerate", options.sample_rate as c_int),
-                (c"lame_set_out_samplerate", options.sample_rate as c_int),
-                (c"lame_set_num_channels", channels as c_int),
-                (c"lame_set_quality", 2),
-                (c"lame_set_bWriteVbrTag", 1),
-            ] {
-                writer.set(name, value)?;
-            }
-            match options.mp3 {
-                Mp3Mode::Cbr(kbps) => {
-                    writer.set(c"lame_set_VBR", 0)?;
-                    writer.set(c"lame_set_brate", kbps as c_int)?;
-                }
-                Mp3Mode::Vbr(q) => {
-                    writer.set(c"lame_set_VBR", 4)?;
-                    writer.set(c"lame_set_VBR_q", q as c_int)?;
-                }
-            }
-            if init_params(handle) < 0 {
-                return Err("LAME: incompatible parameters".into());
-            }
-            Ok(writer)
+            })
         }
-    }
-
-    fn set(&self, name: &std::ffi::CStr, value: c_int) -> Result<(), String> {
-        let set: unsafe extern "C" fn(*mut c_void, c_int) -> c_int =
-            unsafe { self._library.symbol(name)? };
-        if unsafe { set(self.handle, value) } < 0 {
-            return Err(format!("LAME rejected {}={value}", name.to_string_lossy()));
-        }
-        Ok(())
     }
 
     pub fn write(&mut self, samples: &[f32]) -> Result<(), String> {
@@ -112,15 +122,18 @@ impl Writer {
             self.left.push(frame[0].clamp(-1.0, 1.0));
             self.right.push(frame[self.channels - 1].clamp(-1.0, 1.0));
         }
-        let count = unsafe {
-            (self.encode)(
-                self.handle,
-                self.left.as_ptr(),
-                self.right.as_ptr(),
-                frames as c_int,
-                self.output.as_mut_ptr(),
-                self.output.len() as c_int,
-            )
+        let count = {
+            let _guard = lock_lame();
+            unsafe {
+                (self.encode)(
+                    self.handle,
+                    self.left.as_ptr(),
+                    self.right.as_ptr(),
+                    frames as c_int,
+                    self.output.as_mut_ptr(),
+                    self.output.len() as c_int,
+                )
+            }
         };
         self.write_encoded(count)
     }
@@ -135,15 +148,21 @@ impl Writer {
     }
 
     pub fn finish(mut self) -> Result<(), String> {
-        let count = unsafe {
-            (self.flush)(
-                self.handle,
-                self.output.as_mut_ptr(),
-                self.output.len() as c_int,
-            )
+        let count = {
+            let _guard = lock_lame();
+            unsafe {
+                (self.flush)(
+                    self.handle,
+                    self.output.as_mut_ptr(),
+                    self.output.len() as c_int,
+                )
+            }
         };
         self.write_encoded(count)?;
-        let size = unsafe { (self.tag)(self.handle, self.output.as_mut_ptr(), self.output.len()) };
+        let size = {
+            let _guard = lock_lame();
+            unsafe { (self.tag)(self.handle, self.output.as_mut_ptr(), self.output.len()) }
+        };
         if size > self.output.len() {
             return Err("LAME tag larger than output buffer".into());
         }
@@ -162,8 +181,22 @@ impl Writer {
 
 impl Drop for Writer {
     fn drop(&mut self) {
+        let _guard = lock_lame();
         unsafe {
             (self.close)(self.handle);
         }
     }
+}
+
+unsafe fn set_param(
+    library: &Library,
+    handle: *mut c_void,
+    name: &std::ffi::CStr,
+    value: c_int,
+) -> Result<(), String> {
+    let set: unsafe extern "C" fn(*mut c_void, c_int) -> c_int = unsafe { library.symbol(name)? };
+    if unsafe { set(handle, value) } < 0 {
+        return Err(format!("LAME rejected {}={value}", name.to_string_lossy()));
+    }
+    Ok(())
 }

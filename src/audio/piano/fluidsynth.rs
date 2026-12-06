@@ -5,8 +5,27 @@ use crate::audio::dynlib::DynLib;
 use std::{
     ffi::{CStr, CString, c_char, c_double, c_float, c_int, c_uint, c_void},
     path::Path,
-    sync::OnceLock,
+    sync::{Mutex, OnceLock},
 };
+
+// `libfluidsynth` shares global sample-cache and modulator state during synth creation,
+// SoundFont loading, and deletion. In production, serialize lifecycle operations off the RT
+// thread; in parallel unit tests, serialize all FluidSynth calls across worker threads.
+static FLUID_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_lifecycle() -> std::sync::MutexGuard<'static, ()> {
+    FLUID_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+pub(super) fn test_guard() -> Option<std::sync::MutexGuard<'static, ()>> {
+    Some(lock_lifecycle())
+}
+
+#[cfg(not(test))]
+pub(super) fn test_guard() -> Option<std::sync::MutexGuard<'static, ()>> {
+    None
+}
 
 mod voices;
 
@@ -146,6 +165,7 @@ impl FluidEngine {
         let api = api().ok_or("libfluidsynth.so.3 is not available")?;
         let c_path = CString::new(sf2_path.to_string_lossy().as_bytes())
             .map_err(|_| "Invalid SoundFont path for CString")?;
+        let _guard = lock_lifecycle();
         unsafe {
             let settings = (api.new_settings)();
             if settings.is_null() {
@@ -201,37 +221,47 @@ impl FluidEngine {
         }
     }
 
-    pub fn note_on(&mut self, channel: i32, note: i32, velocity: i32) {
+    pub(super) fn note_on_unlocked(&mut self, channel: i32, note: i32, velocity: i32) {
         unsafe {
             (self.api.noteon)(self.synth, channel, note, velocity);
         }
     }
 
+    pub fn note_on(&mut self, channel: i32, note: i32, velocity: i32) {
+        let _guard = test_guard();
+        self.note_on_unlocked(channel, note, velocity);
+    }
+
     pub fn note_off(&mut self, channel: i32, note: i32) {
+        let _guard = test_guard();
         unsafe {
             (self.api.noteoff)(self.synth, channel, note);
         }
     }
 
     pub fn note_off_all(&mut self, channel: i32) {
+        let _guard = test_guard();
         unsafe {
             (self.api.all_notes_off)(self.synth, channel);
         }
     }
 
     pub fn set_master_volume(&mut self, volume: f32) {
+        let _guard = test_guard();
         unsafe {
             (self.api.set_gain)(self.synth, volume.clamp(0.0, 5.0));
         }
     }
 
     pub fn set_polyphony(&mut self, polyphony: usize) {
+        let _guard = test_guard();
         unsafe {
             (self.api.set_polyphony)(self.synth, polyphony.clamp(8, MAX_VOICES) as c_int);
         }
     }
 
     pub fn set_effects(&mut self, enabled: bool) {
+        let _guard = test_guard();
         let on = c_int::from(enabled);
         unsafe {
             (self.api.reverb_on)(self.synth, -1, on);
@@ -240,6 +270,7 @@ impl FluidEngine {
     }
 
     pub fn process_midi(&mut self, channel: i32, command: u8, data1: u8, data2: u8) {
+        let _guard = test_guard();
         unsafe {
             match command & 0xF0 {
                 0xB0 => match data1 {
@@ -304,6 +335,7 @@ impl FluidEngine {
         if len <= 0 {
             return;
         }
+        let _guard = test_guard();
         unsafe {
             (self.api.write_float)(
                 self.synth,
@@ -321,6 +353,7 @@ impl FluidEngine {
 
 impl Drop for FluidEngine {
     fn drop(&mut self) {
+        let _guard = lock_lifecycle();
         unsafe {
             if !self.synth.is_null() {
                 (self.api.delete_synth)(self.synth);

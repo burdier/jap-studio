@@ -6,8 +6,9 @@ use std::ptr::null_mut;
 
 impl FluidEngine {
     pub fn note_on_pan(&mut self, channel: i32, note: i32, velocity: i32, pan: i8) {
+        let _guard = super::test_guard();
         if pan == 0 {
-            self.note_on(channel, note, velocity);
+            self.note_on_unlocked(channel, note, velocity);
             return;
         }
         let mut voices = [null_mut(); MAX_VOICES];
@@ -20,7 +21,7 @@ impl FluidEngine {
                 *id = (self.api.voice_get_id)(voice);
             }
             previous_ids[..count].sort_unstable();
-            self.note_on(channel, note, velocity);
+            self.note_on_unlocked(channel, note, velocity);
             voices.fill(null_mut());
             (self.api.get_voicelist)(self.synth, voices.as_mut_ptr(), MAX_VOICES as i32, -1);
             let offset = f32::from(pan) * 500.0 / if pan < 0 { 64.0 } else { 63.0 };
