@@ -38,10 +38,12 @@ struct PreviewState {
     paused: AtomicBool,
     playback: AtomicU8,
     position: AtomicUsize,
+    seek_frame: AtomicUsize,
     level: AtomicU8,
     failed: AtomicBool,
 }
 
+const NO_SEEK: usize = usize::MAX;
 const PLAYING: u8 = 0;
 const REWIND: u8 = 1;
 const FINISHED: u8 = 2;
@@ -53,6 +55,36 @@ impl PreparedSamplePreview {
         Ok((
             Self::from_frames(file.frames, file.sample_rate, audio, false)?,
             root,
+        ))
+    }
+
+    pub fn load_synced(
+        path: &Path,
+        audio: &AudioConfig,
+        target_bpm: f64,
+    ) -> Result<(Self, Option<(u8, i32)>, f32), String> {
+        let file = AudioFile::decode(path)?;
+        let root = super::fundamental::stable_root(&file.frames, file.sample_rate);
+        let source_bpm =
+            super::sample_warp::estimate_loop_bpm(file.frames.len(), file.sample_rate, target_bpm);
+        let frames = if target_bpm > 20.0
+            && source_bpm > 20.0
+            && (f64::from(source_bpm) - target_bpm).abs() > 0.25
+        {
+            let factor = (f64::from(source_bpm) / target_bpm).clamp(0.5, 2.0);
+            super::sample_warp::warp(
+                &file.frames,
+                file.sample_rate,
+                elevate::musical::sample_edit::WarpMode::Complex,
+                factor,
+            )?
+        } else {
+            file.frames
+        };
+        Ok((
+            Self::from_frames(frames, file.sample_rate, audio, true)?,
+            root,
+            source_bpm,
         ))
     }
 
@@ -151,6 +183,7 @@ impl PreparedSamplePreview {
             paused: AtomicBool::new(false),
             playback: AtomicU8::new(PLAYING),
             position: AtomicUsize::new(0),
+            seek_frame: AtomicUsize::new(NO_SEEK),
             level: AtomicU8::new(level.min(100)),
             failed: AtomicBool::new(false),
         });
@@ -190,6 +223,13 @@ impl SamplePreview {
     }
     pub fn rewind(&self) {
         self.state.playback.store(REWIND, Relaxed);
+    }
+    pub fn seek(&self, fraction: f64) {
+        let Some(target) = seek_target_frame(self._frames.len(), fraction) else {
+            return;
+        };
+        self.state.seek_frame.store(target, Relaxed);
+        self.state.position.store(target, Relaxed);
     }
     pub fn position(&self) -> f64 {
         self.state.position.load(Relaxed) as f64 / self._frames.len().max(1) as f64
@@ -231,7 +271,17 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
                 {
                     at = 0;
                     playback_end = None;
+                    state.seek_frame.store(NO_SEEK, Relaxed);
                     state.position.store(0, Relaxed);
+                }
+                let seek = state.seek_frame.swap(NO_SEEK, Relaxed);
+                if seek != NO_SEEK {
+                    at = seek.min(frames.len().saturating_sub(1));
+                    playback_end = None;
+                    state.position.store(at, Relaxed);
+                    let _ = state
+                        .playback
+                        .compare_exchange(FINISHED, PLAYING, Relaxed, Relaxed);
                 }
                 let looping = state.looping.load(Relaxed);
                 if state.paused.load(Relaxed) {
@@ -279,4 +329,35 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
             None,
         )
         .map_err(|error| error.to_string())
+}
+
+fn seek_target_frame(len: usize, fraction: f64) -> Option<usize> {
+    if len == 0 || !fraction.is_finite() {
+        return None;
+    }
+    let clamped = fraction.clamp(0.0, 0.999);
+    let target = (clamped * len as f64).round() as usize;
+    Some(target.min(len - 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seek_target_frame;
+    use crate::audio::sample_warp::estimate_loop_bpm;
+
+    #[test]
+    fn seek_target_frame_clamps_to_valid_bounds() {
+        assert_eq!(seek_target_frame(0, 0.5), None);
+        assert_eq!(seek_target_frame(100, f64::NAN), None);
+        assert_eq!(seek_target_frame(100, -0.4), Some(0));
+        assert_eq!(seek_target_frame(100, 0.5), Some(50));
+        assert_eq!(seek_target_frame(100, 1.5), Some(99));
+    }
+
+    #[test]
+    fn loop_bpm_estimation_detects_standard_bars_for_tempo_sync() {
+        // 2.0 seconds at 48 kHz = 1 bar of 4 beats at 120 BPM.
+        let estimated = estimate_loop_bpm(96_000, 48_000, 128.0);
+        assert!((estimated - 120.0).abs() <= 0.5, "got {estimated}");
+    }
 }

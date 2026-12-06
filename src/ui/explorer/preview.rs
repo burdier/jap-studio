@@ -29,6 +29,8 @@ pub(super) struct Preview {
     pub analysing: Option<Task<()>>,
     profile_task: Option<Task<()>>,
     pub automatic: bool,
+    pub sync_bpm: bool,
+    pub synced_bpm: Option<f32>,
     pub level: u8,
     pub path: Option<PathBuf>,
     audio: AudioConfig,
@@ -46,6 +48,8 @@ impl Default for Preview {
             analysing: None,
             profile_task: None,
             automatic: false,
+            sync_bpm: false,
+            synced_bpm: None,
             level: 50,
             path: None,
             audio: AudioConfig::default(),
@@ -69,9 +73,33 @@ impl Explorer {
 
     pub(super) fn stop_preview(&mut self) {
         self.preview.phrase = false;
+        self.preview.synced_bpm = None;
         self.preview.pending = None;
         self.preview.stream = None;
         self.preview.path = None;
+    }
+
+    pub(super) fn toggle_sync_bpm(&mut self, cx: &mut Context<Self>) {
+        self.preview.sync_bpm = !self.preview.sync_bpm;
+        self.preview.synced_bpm = None;
+        if let Some(path) = self.preview.path.clone()
+            && !self.preview.phrase
+        {
+            self.play_preview(path, false, None, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub(super) fn preview_progress(&self) -> Option<f64> {
+        self.preview.stream.as_ref().map(SamplePreview::position)
+    }
+
+    pub(super) fn seek_preview(&mut self, fraction: f64, cx: &mut Context<Self>) {
+        if let Some(stream) = &self.preview.stream {
+            stream.seek(fraction);
+            cx.notify();
+        }
     }
 
     pub(super) fn toggle_sample_preview(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -274,23 +302,30 @@ impl Explorer {
             }
             let source = path.clone();
             let is_phrase = phrase.is_some();
+            let sync_bpm = self.preview.sync_bpm;
+            let project_bpm = self.project_bpm;
             let result = executor
                 .spawn(async move {
                     if let Some((clip, track, bpm, (root, cents))) = phrase {
                         PreparedSamplePreview::phrase(
                             &source, clip, track, bpm, root, cents, &audio,
                         )
-                        .map(|prepared| (prepared, None))
+                        .map(|prepared| (prepared, None, None))
+                    } else if sync_bpm {
+                        PreparedSamplePreview::load_synced(&source, &audio, project_bpm)
+                            .map(|(prepared, root, source_bpm)| (prepared, root, Some(source_bpm)))
                     } else {
                         PreparedSamplePreview::load(&source, &audio)
+                            .map(|(prepared, root)| (prepared, root, None))
                     }
                 })
                 .await;
             let running = this
                 .update(cx, |this, cx| {
-                    match result.and_then(|(preview, root)| {
+                    match result.and_then(|(preview, root, synced)| {
                         if !is_phrase {
                             this.set_detected_root(&path, root);
+                            this.preview.synced_bpm = synced;
                         }
                         preview.start(this.preview.level)
                     }) {
@@ -320,7 +355,10 @@ impl Explorer {
                             return false;
                         };
                         match stream.finished() {
-                            Ok(false) => true,
+                            Ok(false) => {
+                                cx.notify();
+                                true
+                            }
                             result => {
                                 if let Err(error) = result {
                                     this.status = Some(error);

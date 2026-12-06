@@ -8,9 +8,21 @@ mod view;
 pub(super) use view::ExplorerSampleDrag;
 
 use super::components::tree::TreeStyle as ExplorerStyle;
-use elevate::explorer::LibraryTree;
+use elevate::explorer::{Entry, LibraryTree};
 use gpui::{Context, EventEmitter, FocusHandle, Task, UniformListScrollHandle};
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum ExplorerFilter {
+    #[default]
+    All,
+    Audio,
+    Midi,
+    Favorites,
+}
 
 pub(super) enum ExplorerEvent {
     Insert(PathBuf),
@@ -29,8 +41,15 @@ pub(super) struct Explorer {
     tree: LibraryTree,
     selected: Option<PathBuf>,
     search: search::Search,
+    pub(super) filter: ExplorerFilter,
+    pub(super) favorites: HashSet<PathBuf>,
+    favorites_config: Option<PathBuf>,
+    favorites_save_task: Option<Task<()>>,
+    favorites_revision: u64,
+    favorites_saving: bool,
     preview: preview::Preview,
     pub(super) has_phrase: bool,
+    pub(super) project_bpm: f64,
     scroll: UniformListScrollHandle,
     config: Option<PathBuf>,
     ready: bool,
@@ -56,8 +75,15 @@ impl Explorer {
             tree: LibraryTree::default(),
             selected: None,
             search: search::Search::default(),
+            filter: ExplorerFilter::All,
+            favorites: HashSet::new(),
+            favorites_config: dirs::config_dir().map(|path| path.join("hay-daw/favorites")),
+            favorites_save_task: None,
+            favorites_revision: 0,
+            favorites_saving: false,
             preview: preview::Preview::default(),
             has_phrase: false,
+            project_bpm: 120.0,
             scroll: UniformListScrollHandle::new(),
             config: dirs::config_dir().map(|path| path.join("hay-daw/libraries")),
             ready: false,
@@ -74,6 +100,30 @@ impl Explorer {
         };
         this.restore(cx);
         this
+    }
+
+    pub(super) fn set_filter(&mut self, filter: ExplorerFilter, cx: &mut Context<Self>) {
+        if self.filter == filter {
+            return;
+        }
+        self.filter = filter;
+        self.update_search(cx);
+    }
+
+    pub(super) fn is_favorite(&self, path: &Path) -> bool {
+        self.favorites.contains(path)
+    }
+
+    pub(super) fn matches_filter(&self, entry: &Entry) -> bool {
+        match self.filter {
+            ExplorerFilter::All => true,
+            ExplorerFilter::Audio => matches!(
+                entry.kind,
+                elevate::explorer::EntryKind::Audio | elevate::explorer::EntryKind::Hydrogen
+            ),
+            ExplorerFilter::Midi => entry.kind == elevate::explorer::EntryKind::Midi,
+            ExplorerFilter::Favorites => self.favorites.contains(&entry.path),
+        }
     }
 
     pub(super) fn selected_file(&self) -> Option<PathBuf> {

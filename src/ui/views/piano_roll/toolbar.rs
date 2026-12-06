@@ -202,6 +202,7 @@ impl DawApp {
                 cx,
             ))
             .child(self.roll_button(self.tr("piano_roll.gate"), false, RollAction::Gate, cx))
+            .child(self.roll_button("Legato", false, RollAction::Legato, cx))
             .child(self.roll_button("Lua…", false, RollAction::Form("midi.script"), cx));
         div()
             .flex_shrink_0()

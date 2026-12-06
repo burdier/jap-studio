@@ -21,8 +21,12 @@ pub(super) struct Search {
 }
 
 impl Explorer {
+    fn is_filtered_view(&self) -> bool {
+        !self.search.query.is_empty() || self.filter != super::ExplorerFilter::All
+    }
+
     pub(super) fn visible_rows(&self) -> &[Row] {
-        if self.search.query.is_empty() {
+        if !self.is_filtered_view() {
             self.tree.rows()
         } else {
             &self.search.rows
@@ -30,7 +34,7 @@ impl Explorer {
     }
 
     pub(super) fn search_message(&self) -> Option<&'static str> {
-        if self.search.query.is_empty() {
+        if !self.is_filtered_view() {
             None
         } else if self.search.task.is_some() {
             Some("Searching libraries…")
@@ -88,15 +92,17 @@ impl Explorer {
         self.update_search(cx);
     }
 
-    fn update_search(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn update_search(&mut self, cx: &mut Context<Self>) {
         self.search.rows.clear();
         self.search.truncated = false;
-        if !self.search.query.is_empty() {
+        let filtering = self.is_filtered_view();
+        if filtering {
             if let Some(index) = &self.search.index {
                 let terms: Vec<_> = self.search.query.split_whitespace().collect();
-                let matches = index
-                    .iter()
-                    .filter(|(path, _)| terms.iter().all(|term| path.contains(term)));
+                let matches = index.iter().filter(|(path, entry)| {
+                    (terms.is_empty() || terms.iter().all(|term| path.contains(term)))
+                        && self.matches_filter(entry)
+                });
                 for (_, entry) in matches.take(RESULT_LIMIT + 1) {
                     if self.search.rows.len() == RESULT_LIMIT {
                         self.search.truncated = true;
@@ -130,7 +136,7 @@ impl Explorer {
         if let Some(index) = current {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         } else {
-            self.selected = (!self.search.query.is_empty())
+            self.selected = filtering
                 .then(|| self.search.rows.first())
                 .flatten()
                 .map(|row| row.entry.path.clone());

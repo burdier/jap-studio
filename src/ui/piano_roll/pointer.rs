@@ -28,6 +28,15 @@ impl DawApp {
         self.end_roll_drag();
         if let Some(id) = hit {
             self.delete_roll_notes(&[id]);
+        } else if self.piano_roll.ghost_notes
+            && let Some(ghost_clip_id) = crate::ui::views::piano_roll::grid::find_ghost_clip_at(
+                &grid,
+                clip,
+                &self.timeline.other_midi_clips,
+                event.position,
+            )
+        {
+            self.select_roll_clip(ghost_clip_id);
         } else {
             self.insert_roll_note(tick, pitch, self.piano_roll.resolution.ticks());
         }
@@ -35,6 +44,11 @@ impl DawApp {
     }
 
     pub(super) fn insert_roll_note(&mut self, tick: Tick, pitch: u8, length: Tick) {
+        let pitch = if self.piano_roll.scale_lock {
+            self.piano_roll.pitch_scale().snap(pitch)
+        } else {
+            pitch
+        };
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
         };

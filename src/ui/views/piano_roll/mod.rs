@@ -4,7 +4,7 @@ mod choices;
 mod chord;
 mod chord_sequence;
 pub(super) mod control_lane;
-mod grid;
+pub(in crate::ui) mod grid;
 pub(super) mod grid_background;
 mod inspector;
 mod mpe;

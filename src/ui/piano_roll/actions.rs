@@ -262,6 +262,15 @@ impl DawApp {
             RollAction::ClampScale => {
                 self.execute_script_command("midi.scale.clamp", cx);
             }
+            RollAction::ScaleLock => {
+                self.piano_roll.scale_lock = !self.piano_roll.scale_lock;
+                self.piano_roll.hint = if self.piano_roll.scale_lock {
+                    "Scale lock ON · drawn/moved notes snap to active scale".into()
+                } else {
+                    "Scale lock OFF".into()
+                };
+            }
+            RollAction::Legato => self.apply_roll_legato(),
             RollAction::Velocity => self.open_roll_action_form("midi.velocity", window, cx),
             RollAction::Random => self.open_roll_action_form("midi.random", window, cx),
             RollAction::ChooseDrawLength => self.choose_roll_value("length"),
@@ -446,5 +455,125 @@ impl DawApp {
                 self.piano_roll.highlight_scale = !self.piano_roll.highlight_scale
             }
         }
+    }
+
+    fn apply_roll_legato(&mut self) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        if clip.props.locked {
+            self.piano_roll.hint = "Clip locked".into();
+            return;
+        }
+        let Some(pattern) = legato_pattern(&clip.pattern, &self.piano_roll.selected_notes) else {
+            self.piano_roll.hint = "Notes already legato".into();
+            return;
+        };
+        let ids = [clip.id];
+        let before = self.timeline.midi_edit_draft(&ids);
+        if let Some(clip) = self.timeline.midi_clip.as_mut() {
+            clip.replace_pattern(pattern);
+        }
+        self.timeline.commit_midi_edit(before, &ids);
+        self.publish_clip_edit();
+        self.commit_history_now("Legato notes");
+        self.piano_roll.hint = "Legato applied".into();
+    }
+}
+
+/// Extends each targeted note's duration up to the next distinct note start (or pattern end).
+pub(in crate::ui) fn legato_pattern(
+    pattern: &Pattern,
+    selected: &[elevate::musical::model::NoteId],
+) -> Option<Pattern> {
+    let notes = pattern.notes();
+    if notes.is_empty() {
+        return None;
+    }
+    let select_all = selected.is_empty();
+    let mut starts: Vec<i64> = notes
+        .iter()
+        .filter(|note| select_all || selected.contains(&note.id))
+        .map(|note| note.start.0)
+        .collect();
+    if starts.is_empty() {
+        return None;
+    }
+    starts.sort_unstable();
+    starts.dedup();
+    let end_limit = pattern.length().0;
+    let mut changed = false;
+    let updated: Vec<_> = notes
+        .iter()
+        .cloned()
+        .map(|mut note| {
+            if select_all || selected.contains(&note.id) {
+                let next_idx = starts.partition_point(|&start| start <= note.start.0);
+                let target_end = starts
+                    .get(next_idx)
+                    .copied()
+                    .unwrap_or(end_limit)
+                    .min(end_limit);
+                let next_duration = (target_end - note.start.0).max(1);
+                if note.duration.0 != next_duration {
+                    note.duration = Tick(next_duration);
+                    changed = true;
+                }
+            }
+            note
+        })
+        .collect();
+    if !changed {
+        return None;
+    }
+    pattern.with_notes(updated, pattern.next_id()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::legato_pattern;
+    use elevate::musical::{
+        model::{InstrumentId, Pattern},
+        time::{PPQ, Tick},
+    };
+
+    #[test]
+    fn legato_extends_notes_and_chords_to_next_start_or_clip_end() {
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let inst = InstrumentId(1);
+        let c3 = pattern
+            .add_note(inst, Tick(0), Tick(PPQ / 4), 48, 100)
+            .unwrap();
+        let e3 = pattern
+            .add_note(inst, Tick(0), Tick(PPQ / 2), 52, 100)
+            .unwrap();
+        let d3 = pattern
+            .add_note(inst, Tick(2 * PPQ), Tick(PPQ / 2), 50, 100)
+            .unwrap();
+
+        let next = legato_pattern(&pattern, &[]).expect("all notes extend");
+        assert_eq!(
+            next.notes().iter().find(|n| n.id == c3).unwrap().duration,
+            Tick(2 * PPQ)
+        );
+        assert_eq!(
+            next.notes().iter().find(|n| n.id == e3).unwrap().duration,
+            Tick(2 * PPQ)
+        );
+        assert_eq!(
+            next.notes().iter().find(|n| n.id == d3).unwrap().duration,
+            Tick(2 * PPQ)
+        );
+
+        // Selected subset only mutates the selected note.
+        let single = legato_pattern(&pattern, &[c3]).expect("single selected");
+        assert_eq!(
+            single.notes().iter().find(|n| n.id == c3).unwrap().duration,
+            Tick(2 * PPQ)
+        );
+        assert_eq!(
+            single.notes().iter().find(|n| n.id == e3).unwrap().duration,
+            Tick(PPQ / 2)
+        );
     }
 }

@@ -174,14 +174,17 @@ impl DawApp {
             .midi_clip
             .as_ref()
             .is_some_and(|clip| !clip.notes().is_empty());
+        let bpm = self.timeline.tempo.bpm();
         let explorer = self.explorer.view.read(cx);
         if explorer.has_phrase != has_phrase
             || explorer.style != style
+            || (explorer.project_bpm - bpm).abs() > 0.01
             || explorer.preview_needs_sync(audio, visible)
         {
             self.explorer.view.update(cx, |explorer, cx| {
                 explorer.has_phrase = has_phrase;
                 explorer.style = style;
+                explorer.project_bpm = bpm;
                 explorer.sync_preview(audio, visible);
                 cx.notify();
             });
