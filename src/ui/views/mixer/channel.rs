@@ -4,7 +4,7 @@ use crate::{
     ui::{
         DawApp,
         components::{
-            button::{panel_shadow, toggle_badge},
+            button::{led_dot, panel_shadow, toggle_badge},
             meter::{format_peak_db, stereo_mixer_meter},
             spectrum::{SpectrumMode, spectrum_graph_mode},
         },
@@ -14,7 +14,7 @@ use crate::{
 };
 use elevate::musical::{fx::FxId, track::TrackId};
 use gpui::{
-    Context, CursorStyle, Div, MouseButton, MouseDownEvent, ScrollEvent, Stateful,
+    Context, CursorStyle, Div, FontWeight, MouseButton, MouseDownEvent, ScrollEvent, Stateful,
     component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba,
 };
 
@@ -101,6 +101,7 @@ impl DawApp {
                 format!("{label} dB")
             }
         });
+        let fx_inserts_block = self.render_fx_inserts_block(&channel, cx);
         let head_spectrum = if let Some(fx_id) = channel.spectrum_fx {
             let tap_id = crate::audio::analyzer::tap::TapPoint::Output(fx_id);
             let view = self.fx.analyzers.views.get(&tap_id);
@@ -318,10 +319,7 @@ impl DawApp {
             .when_some(head_spectrum, |strip, spec| strip.child(spec))
             .when_some(return_badge, |strip, badge| strip.child(badge))
             .child(controls_row)
-            .when_some(
-                self.render_fx_inserts_block(&channel, cx),
-                |strip, block| strip.child(block),
-            )
+            .when_some(fx_inserts_block, |strip, block| strip.child(block))
             .when_some(sends_block, |strip, block| strip.child(block))
             .when_some(lufs_block, |strip, block| strip.child(block))
             .child(

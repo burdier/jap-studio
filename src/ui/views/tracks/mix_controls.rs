@@ -11,7 +11,7 @@ use gpui::{
     ScrollEvent, div, prelude::*, px, rgb,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(in crate::ui) struct TrackControlDrag {
     pub(in crate::ui) track: usize,
     pan: bool,
