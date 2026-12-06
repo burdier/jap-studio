@@ -491,14 +491,10 @@ pub(in crate::ui) fn legato_pattern(
         return None;
     }
     let select_all = selected.is_empty();
-    let mut starts: Vec<i64> = notes
-        .iter()
-        .filter(|note| select_all || selected.contains(&note.id))
-        .map(|note| note.start.0)
-        .collect();
-    if starts.is_empty() {
+    if !select_all && !notes.iter().any(|note| selected.contains(&note.id)) {
         return None;
     }
+    let mut starts: Vec<i64> = notes.iter().map(|note| note.start.0).collect();
     starts.sort_unstable();
     starts.dedup();
     let end_limit = pattern.length().0;
