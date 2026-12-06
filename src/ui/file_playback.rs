@@ -13,6 +13,12 @@ use elevate::musical::{
     track::effective_mix,
 };
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+pub(in crate::ui) struct LivePlaybackResume {
+    pub(super) beat: f64,
+    pub(super) pattern_loop_beats: Option<f64>,
+    pub(super) count_in_bars: u32,
+}
+
 pub(super) struct PendingPlayback {
     result: Receiver<Result<PreparedPlayback, String>>,
     pub(super) beat: f64,
@@ -323,11 +329,49 @@ impl DawApp {
         Ok(inputs)
     }
 
+    pub(in crate::ui) fn capture_live_playback(&self) -> Option<LivePlaybackResume> {
+        if let Some(player) = &self.player
+            && !player.finished()
+            && !player.failed()
+        {
+            Some(LivePlaybackResume {
+                beat: player.beat(),
+                pattern_loop_beats: self.pattern_loop_beats,
+                count_in_bars: 0,
+            })
+        } else {
+            self.file_playback
+                .as_ref()
+                .map(|pending| LivePlaybackResume {
+                    beat: pending.beat,
+                    pattern_loop_beats: self.pattern_loop_beats,
+                    count_in_bars: pending.count_in_bars,
+                })
+        }
+    }
+
+    pub(in crate::ui) fn resume_live_playback(&mut self, resume: Option<LivePlaybackResume>) {
+        let Some(resume) = resume else {
+            return;
+        };
+        self.publish_track_fx();
+        self.stop_audio();
+        self.stop_instrument_clips();
+        let beat = match resume.pattern_loop_beats {
+            Some(len) if len > 0.0 => resume.beat.rem_euclid(len),
+            _ => resume.beat,
+        };
+        self.pattern_loop_beats = resume.pattern_loop_beats;
+        self.timeline.playhead = Some(beat);
+        self.request_file_playback_with_count_in(beat, resume.count_in_bars);
+    }
+
     pub(in crate::ui) fn publish_clip_edit(&mut self) {
         if self.player.is_none() {
             if let Some(pending) = &self.file_playback {
                 let beat = pending.beat;
-                self.request_file_playback(beat);
+                let count_in = pending.count_in_bars;
+                self.request_file_playback_with_count_in(beat, count_in);
             }
             return;
         }
@@ -335,18 +379,17 @@ impl DawApp {
         let inputs = self.arrangement_inputs(&self.audio_snapshot(), &self.midi_snapshot(), None);
         match inputs {
             Ok(inputs) => {
-                let needs_new_track = self.pattern_loop_beats.is_none()
-                    && self.player.as_ref().is_some_and(|player| {
-                        !player.finished()
-                            && !player.failed()
-                            && inputs.iter().any(|input| {
-                                (!input.clips.is_empty() || input.midi.is_some())
-                                    && !player.has_track(input.id)
-                            })
-                    });
+                let needs_new_track = self.player.as_ref().is_some_and(|player| {
+                    !player.finished()
+                        && !player.failed()
+                        && inputs.iter().any(|input| {
+                            (!input.clips.is_empty() || input.midi.is_some())
+                                && !player.has_track(input.id)
+                        })
+                });
                 if needs_new_track {
-                    let beat = self.player.as_ref().unwrap().beat();
-                    self.play_audio_from(beat);
+                    let resume = self.capture_live_playback();
+                    self.resume_live_playback(resume);
                 } else {
                     self.player.as_mut().unwrap().queue_arrangement(inputs);
                 }
