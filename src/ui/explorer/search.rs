@@ -103,12 +103,14 @@ impl Explorer {
                     (terms.is_empty() || terms.iter().all(|term| path.contains(term)))
                         && self.matches_filter(entry)
                 });
+                let mut rows = Vec::new();
+                let mut truncated = false;
                 for (_, entry) in matches.take(RESULT_LIMIT + 1) {
-                    if self.search.rows.len() == RESULT_LIMIT {
-                        self.search.truncated = true;
+                    if rows.len() == RESULT_LIMIT {
+                        truncated = true;
                         break;
                     }
-                    self.search.rows.push(Row {
+                    rows.push(Row {
                         entry: entry.clone(),
                         depth: 0,
                         root: false,
@@ -116,6 +118,8 @@ impl Explorer {
                         status: None,
                     });
                 }
+                self.search.rows = rows;
+                self.search.truncated = truncated;
             } else if self.search.task.is_none() && !self.tree.roots().is_empty() {
                 let roots = self.tree.roots().to_vec();
                 let work = cx.background_spawn(async move { build_index(roots) });

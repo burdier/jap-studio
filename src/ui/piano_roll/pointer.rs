@@ -25,17 +25,20 @@ impl DawApp {
                     .contains(&event.position)
             })
             .map(|note| note.id);
-        self.end_roll_drag();
-        if let Some(id) = hit {
-            self.delete_roll_notes(&[id]);
-        } else if self.piano_roll.ghost_notes
-            && let Some(ghost_clip_id) = crate::ui::views::piano_roll::grid::find_ghost_clip_at(
+        let ghost_clip_id = if hit.is_none() && self.piano_roll.ghost_notes {
+            crate::ui::views::piano_roll::grid::find_ghost_clip_at(
                 &grid,
                 clip,
                 &self.timeline.other_midi_clips,
                 event.position,
             )
-        {
+        } else {
+            None
+        };
+        self.end_roll_drag();
+        if let Some(id) = hit {
+            self.delete_roll_notes(&[id]);
+        } else if let Some(ghost_clip_id) = ghost_clip_id {
             self.select_roll_clip(ghost_clip_id);
         } else {
             self.insert_roll_note(tick, pitch, self.piano_roll.resolution.ticks());

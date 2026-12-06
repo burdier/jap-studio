@@ -294,6 +294,8 @@ impl Explorer {
         self.preview.path = Some(path.clone());
         self.preview.phrase = phrase.is_some();
         let audio = self.preview.audio.clone();
+        let sync_bpm = self.preview.sync_bpm;
+        let project_bpm = self.project_bpm;
         let executor = cx.background_executor().clone();
         self.preview.pending = Some(cx.spawn(async move |this, cx| {
             if automatic {
@@ -302,8 +304,6 @@ impl Explorer {
             }
             let source = path.clone();
             let is_phrase = phrase.is_some();
-            let sync_bpm = self.preview.sync_bpm;
-            let project_bpm = self.project_bpm;
             let result = executor
                 .spawn(async move {
                     if let Some((clip, track, bpm, (root, cents))) = phrase {

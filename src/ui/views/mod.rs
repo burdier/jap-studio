@@ -24,7 +24,7 @@ pub(super) mod menu_bar;
 mod mixer;
 mod palette;
 mod pattern;
-mod piano_roll;
+pub(super) mod piano_roll;
 mod sample_editor;
 mod settings;
 mod settings_appearance;
