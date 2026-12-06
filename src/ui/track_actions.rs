@@ -361,7 +361,7 @@ fn visual_range_selection(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{track_layout::TrackLayout, track_presentation::TrackPresentation};
+    use crate::ui::track_layout::{TrackLayout, TrackPresentation};
     use elevate::musical::track::{Track, TrackKind};
     use std::collections::HashMap;
 
