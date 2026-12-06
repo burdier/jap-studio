@@ -127,11 +127,9 @@ mod tests {
         }
         unsafe {
             assert_eq!(changes.getParameterCount(), 1024);
-            let last_queue = &*changes.getParameterData(1023);
-            let mut offset = -1;
-            let mut value = -1.0;
-            assert_eq!(last_queue.getPoint(0, &mut offset, &mut value), kResultOk);
-            assert!((value - 1023.0 / 1024.0).abs() < 1e-9);
+            assert!(!changes.getParameterData(1023).is_null());
+            assert_eq!(changes.points[1023].0.id.get(), 1023);
+            assert!((changes.points[1023].0.value.get() - 1023.0 / 1024.0).abs() < 1e-9);
         }
     }
 }

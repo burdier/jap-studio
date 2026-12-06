@@ -697,13 +697,21 @@ mod tests {
 
     #[test]
     fn arrangement_voice_applies_live_synth_params_and_returns_replaced_wavetable() {
-        use elevate::devices::synth::{CustomWavetable, SynthParams, param};
+        use elevate::devices::synth::{
+            CUSTOM_WT_FRAMES, CUSTOM_WT_SIZE, CustomWavetable, SynthParams, param,
+        };
         let params = SynthParams::default();
         let mut voice =
             PreparedArrangementVoice::prepare(InstrumentId(4), VoiceSource::Synth(params), 48_000)
                 .unwrap();
-        let wt_a = Arc::new(CustomWavetable::from_single_cycle("wt-a", vec![0.25; 2048]));
-        let wt_b = Arc::new(CustomWavetable::from_single_cycle("wt-b", vec![0.5; 2048]));
+        let wt_a = Arc::new(CustomWavetable::new(
+            "wt-a".into(),
+            [[0.25; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
+        ));
+        let wt_b = Arc::new(CustomWavetable::new(
+            "wt-b".into(),
+            [[0.5; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
+        ));
         assert!(
             voice
                 .live_control(LiveControl::SynthWavetable {
@@ -721,14 +729,14 @@ mod tests {
         assert!(Arc::ptr_eq(&retired, &wt_a));
         assert!(
             voice
-                .live_control(LiveControl::SynthParam(param::FILTER_CUTOFF, 0.75))
+                .live_control(LiveControl::SynthParam(param::TONE, 0.75))
                 .is_none()
         );
         if let SynthBackend::NativeSynth(synth) = &voice.voices.voices[0].1.synth {
-            assert!((synth.params.get_param(param::FILTER_CUTOFF) - 0.75).abs() < 1e-5);
+            assert!((synth.params().get_param(param::TONE) - 0.75).abs() < 1e-5);
             assert!(
                 synth
-                    .params
+                    .params()
                     .custom_wt_a
                     .as_ref()
                     .is_some_and(|w| Arc::ptr_eq(w, &wt_b))

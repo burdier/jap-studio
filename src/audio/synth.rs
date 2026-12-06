@@ -850,6 +850,10 @@ impl NativeSynthEngine {
         }
     }
 
+    pub fn params(&self) -> &SynthParams {
+        &self.params
+    }
+
     pub fn control_param(&mut self, id: u16, value: f32) {
         self.params.set_param(id, value);
     }
