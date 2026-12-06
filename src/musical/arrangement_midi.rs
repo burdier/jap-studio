@@ -236,7 +236,7 @@ fn build_sustained_spans(events: &[AtFrame], end_frame: u64) -> (Vec<SustainedSp
     let mut max_span = 0u64;
     for &item in events {
         match item.routed.event.kind {
-            EventKind::NoteOn => {
+            EventKind::NoteOn { .. } => {
                 let mut routed = item.routed;
                 routed.event.sample_offset = 0;
                 pending.push((item.frame, routed));
@@ -366,7 +366,7 @@ mod tests {
         let chased: Vec<_> = plan.chased_notes_at(36_000).collect();
         assert_eq!(chased.len(), 1);
         assert_eq!(chased[0].event.pitch, 60);
-        assert_eq!(chased[0].event.velocity, 110);
+        assert_eq!(chased[0].event.kind, EventKind::NoteOn { velocity: 110 });
         assert_eq!(plan.chased_notes_at(72_000).count(), 0);
     }
 }
