@@ -112,6 +112,7 @@ struct DawApp {
     metronome: std::sync::Arc<crate::audio::metronome::MetronomeControl>,
     recording_waiting_count_in: bool,
     punch_in_out: bool,
+    midi_overdub: bool,
     alt_modifier: bool,
     audio_recorder: Option<audio_record::ActiveAudioRecording>,
     audio_record_stereo: bool,

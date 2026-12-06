@@ -446,6 +446,23 @@ impl DawApp {
                     ),
             )
             .child(
+                capsule_toggle(ds, "Ovr", self.midi_overdub, ds.accent, btn_h)
+                    .id("transport-midi-overdub")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("MIDI Overdub · merge recorded MIDI into overlapping clip")
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.toggle_midi_overdub();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .children(self.render_mix_clear_badges(btn_h, cx))
+            .child(
                 capsule_toggle(
                     ds,
                     format!("♩ {metro_vol}%"),
@@ -768,6 +785,7 @@ impl DawApp {
                     .text_color(rgb(ds.cyan))
                     .child(format!("{momentary} LUFS M")),
             )
+            .child(self.render_master_peak_badge(cx))
             .child(self.render_cpu_telemetry(cx))
             .child(lcd_step_button(ds, "−").on_mouse_down(
                 MouseButton::Left,
@@ -961,6 +979,98 @@ impl DawApp {
                     if let Some(player) = &this.player {
                         player.reset_xruns();
                     }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }
+
+    fn render_mix_clear_badges(
+        &self,
+        btn_h: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoIterator<Item = Div> + use<> {
+        let ds = &self.ds;
+        let soloed = self.soloed_count();
+        let muted = self.muted_count();
+        let solo_btn = (soloed > 0).then(|| {
+            capsule_toggle(ds, format!("S:{soloed}"), true, ds.warning, btn_h)
+                .id("transport-unsolo-all")
+                .px(px(6.0))
+                .tooltip(move |window, cx| {
+                    Tooltip::new(format!("Unsolo all ({soloed} active)")).build(window, cx)
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.clear_all_solo();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+        });
+        let mute_btn = (muted > 0).then(|| {
+            capsule_toggle(ds, format!("M:{muted}"), true, ds.danger, btn_h)
+                .id("transport-unmute-all")
+                .px(px(6.0))
+                .tooltip(move |window, cx| {
+                    Tooltip::new(format!("Unmute all ({muted} muted)")).build(window, cx)
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.clear_all_mute();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+        });
+        [solo_btn, mute_btn].into_iter().flatten()
+    }
+
+    fn render_master_peak_badge(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let hold = self.master_true_peak_hold();
+        let clipped = hold >= 1.0;
+        let (label, color) = if clipped {
+            let db = 20.0 * hold.log10();
+            (format!("CLIP {db:+.1}"), ds.danger)
+        } else if hold > 1e-4 {
+            let db = 20.0 * hold.log10();
+            (format!("{db:+.1} dB"), ds.muted)
+        } else {
+            ("-∞ dB".into(), ds.muted)
+        };
+        let tip: SharedString = if clipped {
+            "Master True Peak > 0 dBFS · Click to reset CLIP latch".into()
+        } else {
+            "Master True Peak Hold · Click to reset".into()
+        };
+        div()
+            .id("transport-master-clip")
+            .h(px(20.0))
+            .px(px(5.0))
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(if clipped { ds.danger } else { ds.panel_dark }))
+            .border_1()
+            .border_color(rgba((color << 8) | if clipped { 0xff } else { 0x44 }))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .font_family("monospace")
+            .text_size(px(9.5))
+            .font_weight(if clipped {
+                FontWeight::BOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .text_color(rgb(if clipped { 0xffffff } else { ds.text }))
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.reset_master_peak();
                     cx.stop_propagation();
                     cx.notify();
                 }),
