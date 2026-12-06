@@ -423,8 +423,7 @@ mod tests {
             "Comp",
             FxKind::Effect {
                 plugin_id: TrackDevice::Vst3 {
-                    bundle: "/Plugins/Comp.vst3".into(),
-                    class_id: Some("comp-1".into()),
+                    class_id: "comp-1".into(),
                 },
                 parameters: BTreeMap::new(),
             },
