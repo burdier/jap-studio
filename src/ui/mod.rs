@@ -49,6 +49,7 @@ mod settings;
 mod shortcuts;
 mod spectrum;
 mod synth;
+mod themes;
 mod time_grid;
 mod timeline;
 mod timing;

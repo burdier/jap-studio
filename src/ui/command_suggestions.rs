@@ -137,10 +137,14 @@ const KNOWN: &[(&str, &str)] = &[
     ("tempo", "Change tempo"),
     (
         "theme",
-        "Change theme (cyberpunk / daylight / cuaderno / cuaderno-oscuro)",
+        "Change theme (cyberpunk / daylight / daylight-dark / cuaderno / cuaderno-oscuro)",
     ),
     ("theme cyberpunk", "Cyberpunk Studio theme (dark)"),
     ("theme daylight", "Daylight Studio theme (light)"),
+    (
+        "theme daylight-dark",
+        "Daylight Dark theme (anodized slate and cobalt)",
+    ),
     (
         "theme cuaderno",
         "Cuaderno Light theme (paper and graphite)",
