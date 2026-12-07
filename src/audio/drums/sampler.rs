@@ -896,6 +896,7 @@ mod tests {
             params.set(END, 30.0);
             params.set(START, 10.0);
             params.set_pad_mode(mode);
+            params.set(RELEASE, 4.0);
 
             let mut sampler =
                 DrumSampler::prepare(vec![(asset, (1, 127), 0, OffsetMode::Fixed)], params, sr)

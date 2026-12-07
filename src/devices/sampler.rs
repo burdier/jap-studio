@@ -308,14 +308,14 @@ impl SamplerParams {
                 self.ping_pong = false;
                 self.set(ATTACK, self.get(ATTACK).min(5.0));
                 self.set(SUSTAIN, 100.);
-                self.set(RELEASE, self.get(RELEASE).clamp(15., 120.));
+                self.set(RELEASE, self.get(RELEASE).clamp(4., 120.));
             }
             DrumPadMode::LoopFwd => {
                 self.mode = PlayMode::Classic;
                 self.looped = true;
                 self.ping_pong = false;
                 self.set(SUSTAIN, 100.);
-                self.set(RELEASE, self.get(RELEASE).clamp(18., 150.));
+                self.set(RELEASE, self.get(RELEASE).clamp(4., 150.));
                 if self.get(LOOP_XFADE) < 1.0 {
                     self.set(LOOP_XFADE, 2.0);
                 }
@@ -325,7 +325,7 @@ impl SamplerParams {
                 self.looped = true;
                 self.ping_pong = true;
                 self.set(SUSTAIN, 100.);
-                self.set(RELEASE, self.get(RELEASE).clamp(18., 150.));
+                self.set(RELEASE, self.get(RELEASE).clamp(4., 150.));
                 if self.get(LOOP_XFADE) < 1.0 {
                     self.set(LOOP_XFADE, 2.0);
                 }
