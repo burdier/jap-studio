@@ -11,6 +11,7 @@ use std::{io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf};
 #[cfg(target_os = "linux")]
 pub(crate) fn configure() -> Result<(), String> {
     configure_webkit_x11();
+    configure_wine_host_env();
     if std::env::var_os("WINELOADER").is_some()
         || on_path("wine")
         || !on_path("distrobox-host-exec")
@@ -61,6 +62,26 @@ fn configure_webkit_x11() {
         // SAFETY: configure() runs in main before creating any threads (GPUI/CPAL/workers).
         unsafe {
             std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn configure_wine_host_env() {
+    // Pianoteq 9 (JUCE 8 Direct2DHwndContext) stalls createView, burns CPU in
+    // wined3d_cs, and renders icons as black boxes on Wine 11 Direct2D;
+    // MDRT_DIRECT2D=0 selects JUCE's Software Renderer unless overridden.
+    if std::env::var_os("MDRT_DIRECT2D").is_none() {
+        // SAFETY: configure() runs in main before creating any threads (GPUI/CPAL/workers).
+        unsafe {
+            std::env::set_var("MDRT_DIRECT2D", "0");
+        }
+    }
+    // Suppress Wine fixme: stderr storms that stall yabridge's pipe on every repaint.
+    if std::env::var_os("WINEDEBUG").is_none() {
+        // SAFETY: configure() runs in main before creating any threads (GPUI/CPAL/workers).
+        unsafe {
+            std::env::set_var("WINEDEBUG", "fixme-all");
         }
     }
 }

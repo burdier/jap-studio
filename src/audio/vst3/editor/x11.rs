@@ -10,6 +10,18 @@ pub(super) type Display = c_void;
 // Opaque background for ARGB visuals. 24-bit visuals use only the RGB channels.
 const EDITOR_BACKGROUND_PIXEL: c_ulong = 0xff20_2224;
 #[repr(C)]
+struct WmHints {
+    flags: c_long,
+    input: c_int,
+    initial_state: c_int,
+    icon_pixmap: c_ulong,
+    icon_window: c_ulong,
+    icon_x: c_int,
+    icon_y: c_int,
+    icon_mask: c_ulong,
+    window_group: c_ulong,
+}
+#[repr(C)]
 #[derive(Clone, Copy)]
 pub(super) struct Header {
     pub kind: c_int,
@@ -135,6 +147,16 @@ impl X11 {
                 symbol(library, c"XSelectInput")?;
             let name: unsafe extern "C" fn(*mut Display, c_ulong, *const c_char) -> c_int =
                 symbol(library, c"XStoreName")?;
+            let change_property: unsafe extern "C" fn(
+                *mut Display,
+                c_ulong,
+                c_ulong,
+                c_ulong,
+                c_int,
+                c_int,
+                *const u8,
+                c_int,
+            ) -> c_int = symbol(library, c"XChangeProperty")?;
             let atom: unsafe extern "C" fn(*mut Display, *const c_char, c_int) -> c_ulong =
                 symbol(library, c"XInternAtom")?;
             let protocols: unsafe extern "C" fn(
@@ -145,6 +167,11 @@ impl X11 {
             ) -> c_int = symbol(library, c"XSetWMProtocols")?;
             let detectable: unsafe extern "C" fn(*mut Display, c_int, *mut c_int) -> c_int =
                 symbol(library, c"XkbSetDetectableAutoRepeat")?;
+            let alloc_wm_hints: unsafe extern "C" fn() -> *mut WmHints =
+                symbol(library, c"XAllocWMHints")?;
+            let set_wm_hints: unsafe extern "C" fn(*mut Display, c_ulong, *mut WmHints) -> c_int =
+                symbol(library, c"XSetWMHints")?;
+            let free_x11: unsafe extern "C" fn(*mut c_void) -> c_int = symbol(library, c"XFree")?;
             // Resolve all symbols before opening X11 resources so errors do not leak handles.
             let mut api = Self {
                 library,
@@ -191,9 +218,38 @@ impl X11 {
                 (api.grab_key)(api.display, i32::from(space), 1 << 15, api.window, 0, 1, 1);
             }
             name(api.display, api.window, title.as_ptr());
+            let net_wm_name = atom(api.display, c"_NET_WM_NAME".as_ptr(), 0);
+            let net_wm_icon_name = atom(api.display, c"_NET_WM_ICON_NAME".as_ptr(), 0);
+            let utf8_string = atom(api.display, c"UTF8_STRING".as_ptr(), 0);
+            let bytes = title.as_bytes();
+            let byte_len = bytes.len() as c_int;
+            for prop in [net_wm_name, net_wm_icon_name] {
+                if prop != 0 && utf8_string != 0 {
+                    change_property(
+                        api.display,
+                        api.window,
+                        prop,
+                        utf8_string,
+                        8,
+                        0,
+                        bytes.as_ptr(),
+                        byte_len,
+                    );
+                }
+            }
             api.delete = atom(api.display, c"WM_DELETE_WINDOW".as_ptr(), 0);
             api.protocols = atom(api.display, c"WM_PROTOCOLS".as_ptr(), 0);
             protocols(api.display, api.window, &mut api.delete, 1);
+            // Tell X11/XWayland WMs the host container actively accepts focus even
+            // when embedded Wine/yabridge children advertise InputHint = False.
+            let hints = alloc_wm_hints();
+            if !hints.is_null() {
+                (*hints).flags = 1 | 2;
+                (*hints).input = 1;
+                (*hints).initial_state = 1;
+                set_wm_hints(api.display, api.window, hints);
+                free_x11(hints.cast());
+            }
             Ok(api)
         }
     }
