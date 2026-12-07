@@ -65,25 +65,29 @@ pub(in crate::ui) enum PresetCategory {
     All,
     Bass,
     Lead,
+    Pluck,
+    Bell,
+    Brass,
     Pad,
     Keys,
-    Pluck,
     Vocal,
-    Texture,
     FxSeq,
+    Texture,
 }
 
 impl PresetCategory {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::All,
         Self::Bass,
         Self::Lead,
+        Self::Pluck,
+        Self::Bell,
+        Self::Brass,
         Self::Pad,
         Self::Keys,
-        Self::Pluck,
         Self::Vocal,
-        Self::Texture,
         Self::FxSeq,
+        Self::Texture,
     ];
 
     pub fn label(self) -> &'static str {
@@ -91,12 +95,14 @@ impl PresetCategory {
             Self::All => "All",
             Self::Bass => "Bass",
             Self::Lead => "Lead",
+            Self::Pluck => "Pluck",
+            Self::Bell => "Bell",
+            Self::Brass => "Brass",
             Self::Pad => "Pad",
             Self::Keys => "Keys",
-            Self::Pluck => "Pluck / Bell",
             Self::Vocal => "Vocal",
-            Self::Texture => "Texture",
             Self::FxSeq => "FX / Seq",
+            Self::Texture => "Texture",
         }
     }
 
@@ -109,9 +115,49 @@ impl PresetCategory {
 }
 
 pub(in crate::ui) fn classify_preset_category(name: &str, raw_cat: &str) -> PresetCategory {
-    let text = format!("{} {}", raw_cat.to_lowercase(), name.to_lowercase());
+    let cat = raw_cat.to_ascii_lowercase();
+    let low = name.to_ascii_lowercase();
     let upper = name.to_uppercase();
-    if text.contains("bass")
+
+    // Respect explicit native preset categories before keyword sniffing.
+    if cat.contains("bell") {
+        return PresetCategory::Bell;
+    } else if cat.contains("brass") {
+        return PresetCategory::Brass;
+    } else if cat.contains("bass") {
+        return PresetCategory::Bass;
+    } else if cat.contains("lead") {
+        return PresetCategory::Lead;
+    } else if cat.contains("pluck") {
+        return PresetCategory::Pluck;
+    } else if cat.contains("pad") {
+        return PresetCategory::Pad;
+    } else if cat.contains("key") {
+        return PresetCategory::Keys;
+    } else if cat.contains("vocal") {
+        return PresetCategory::Vocal;
+    } else if cat.contains("fx") || cat.contains("seq") {
+        return PresetCategory::FxSeq;
+    } else if cat.contains("texture") {
+        return PresetCategory::Texture;
+    }
+
+    let text = format!("{cat} {low}");
+    if text.contains("bell")
+        || text.contains("chime")
+        || text.contains("glock")
+        || text.contains("celest")
+        || upper.starts_with("BL ")
+    {
+        PresetCategory::Bell
+    } else if text.contains("brass")
+        || text.contains("horn")
+        || text.contains("braaam")
+        || text.contains("trumpet")
+        || upper.starts_with("BR ")
+    {
+        PresetCategory::Brass
+    } else if text.contains("bass")
         || text.contains("sub")
         || text.contains("808")
         || text.contains("reese")
@@ -140,10 +186,11 @@ pub(in crate::ui) fn classify_preset_category(name: &str, raw_cat: &str) -> Pres
     {
         PresetCategory::Keys
     } else if text.contains("pluck")
-        || text.contains("bell")
         || text.contains("harp")
         || text.contains("guitar")
         || text.contains("mallet")
+        || text.contains("kalimba")
+        || text.contains("marimba")
         || upper.starts_with("PL ")
     {
         PresetCategory::Pluck

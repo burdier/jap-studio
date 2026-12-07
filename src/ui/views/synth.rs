@@ -568,7 +568,7 @@ impl DawApp {
         let show_categories = active_src != PresetSource::Components;
         let categories_col = div()
             .id("synth-menu-categories")
-            .w(px(124.))
+            .w(px(136.))
             .flex_shrink_0()
             .min_h_0()
             .overflow_y_scroll()
@@ -582,6 +582,22 @@ impl DawApp {
             .gap(px(3.))
             .children(PresetCategory::ALL.into_iter().map(|cat| {
                 let selected = active_cat == cat;
+                let cat_label = match active_src {
+                    PresetSource::HayNative | PresetSource::User => {
+                        let count = all_native
+                            .iter()
+                            .enumerate()
+                            .filter(|(idx, p)| {
+                                let is_user = *idx >= factory_count;
+                                ((active_src == PresetSource::User && is_user)
+                                    || (active_src == PresetSource::HayNative && !is_user))
+                                    && cat.matches(&p.name, &p.category)
+                            })
+                            .count();
+                        format!("{} ({count})", cat.label())
+                    }
+                    _ => cat.label().to_owned(),
+                };
                 div()
                     .id(("synth-menu-cat", cat as usize))
                     .w_full()
@@ -609,7 +625,7 @@ impl DawApp {
                             cx.notify();
                         }),
                     )
-                    .child(cat.label())
+                    .child(cat_label)
             }));
 
         let list_body: gpui::AnyElement = match active_src {
