@@ -1550,6 +1550,7 @@ impl DawApp {
 
         let section = |title: &'static str| {
             div()
+                .flex_shrink_0()
                 .px_2()
                 .pt(px(4.0))
                 .pb(px(2.0))
@@ -1562,6 +1563,7 @@ impl DawApp {
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
+                    .flex_shrink_0()
                     .px_2()
                     .py(px(3.0))
                     .text_xs()
@@ -1745,17 +1747,41 @@ impl DawApp {
             this.pattern_editor.lane_menu = None;
             cx.notify();
         }));
+        let row_count = 15
+            + usize::from(piece_info.is_some()) * 2
+            + usize::from(menu.step.is_some())
+            + usize::from(has_copied)
+            + usize::from(can_delete_pattern);
+        let section_count = 3 + usize::from(piece_info.is_some());
+        let sep_count = 4 + usize::from(piece_info.is_some()) + usize::from(menu.step.is_some());
+        let estimated_h = px(row_count as f32 * 24.0
+            + section_count as f32 * 20.0
+            + sep_count as f32 * 9.0
+            + 36.0);
         let viewport = window.viewport_size();
+        let margin = px(8.0);
+        // Reserve space for the bottom status bar so the menu stays clear of it and scrolls inside small viewports.
+        let bottom_reserve = px(32.0);
+        let max_height = (viewport.height - margin - bottom_reserve).max(px(140.0));
+        let fitted_height = estimated_h.min(max_height);
         let x = menu
             .position
             .x
-            .min((viewport.width - px(256.0)).max(px(8.0)))
-            .max(px(8.0));
+            .min((viewport.width - px(256.0)).max(margin))
+            .max(margin);
         let y = menu
             .position
             .y
-            .min((viewport.height - px(450.0)).max(px(8.0)))
-            .max(px(8.0));
-        context_menu(gpui::point(x, y), close, panel)
+            .min((viewport.height - bottom_reserve - fitted_height).max(margin))
+            .max(margin);
+        let panel_max_h = (viewport.height - bottom_reserve - y).max(px(140.0));
+        context_menu(
+            gpui::point(x, y),
+            close,
+            panel
+                .id("drum-lane-context-menu")
+                .max_h(panel_max_h)
+                .overflow_y_scroll(),
+        )
     }
 }
