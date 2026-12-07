@@ -414,6 +414,7 @@ pub fn default_group_paths(group: PathGroup) -> Vec<PathBuf> {
             }
         }
         PathGroup::SoundFonts => {
+            push(bundled_asset_dir("assets/soundfonts"));
             if let Ok(exe) = std::env::current_exe()
                 && let Some(dir) = exe.parent()
             {
@@ -504,6 +505,30 @@ pub fn default_group_paths(group: PathGroup) -> Vec<PathBuf> {
     out
 }
 
+/// Resolves a bundled asset directory regardless of whether the binary was built locally
+/// or on CI (`CARGO_MANIFEST_DIR` may differ from runtime `cwd` or executable layout).
+pub fn bundled_asset_dir(subpath: &str) -> PathBuf {
+    let mut candidates = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join(subpath));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join(subpath));
+        #[cfg(target_os = "macos")]
+        candidates.push(dir.join("../Resources").join(subpath));
+        if let Some(repo_root) = dir.parent().and_then(Path::parent) {
+            candidates.push(repo_root.join(subpath));
+        }
+    }
+    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join(subpath));
+    candidates
+        .into_iter()
+        .find(|p| p.exists())
+        .unwrap_or_else(|| PathBuf::from(subpath))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,5 +557,11 @@ mod tests {
         assert!(cfg.add_path(PathGroup::Vst3, PathBuf::from("/custom/vst3")));
         assert!(!cfg.add_path(PathGroup::Vst3, PathBuf::from("/custom/vst3")));
         assert_eq!(cfg.vst3.len(), 1);
+    }
+
+    #[test]
+    fn bundled_asset_dir_resolves_existing_assets_directory() {
+        let resolved = bundled_asset_dir("assets/icons");
+        assert!(resolved.exists(), "expected bundled icons at {resolved:?}");
     }
 }

@@ -11,7 +11,7 @@ use elevate::{
     scripting::audio_components::{AudioComponent, parse},
 };
 use gpui::{AppContext, Context, Task};
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct LuaComponents {
     pub registry: BTreeMap<String, Arc<AudioComponent>>,
@@ -54,7 +54,7 @@ impl LuaComponents {
 
 fn scan() -> Result<BTreeMap<String, Arc<AudioComponent>>, String> {
     let mut roots = vec![(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/scripts/components/audio"),
+        elevate::paths::bundled_asset_dir("assets/scripts/components/audio"),
         true,
     )];
     if let Some(root) = dirs::config_dir() {
