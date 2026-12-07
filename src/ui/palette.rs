@@ -321,6 +321,7 @@ impl Palette {
     }
 
     /// Returns the chosen entry when Enter is pressed. The caller decides how to act on it.
+    #[cfg(test)]
     pub fn handle_key(&mut self, key: &str, text: bool) -> Option<PaletteEntry> {
         self.handle_key_input(key, text, false, false)
     }

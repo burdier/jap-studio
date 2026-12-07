@@ -84,14 +84,13 @@ pub(super) fn entry_tags(entry: &PaletteEntry) -> Vec<BrowserTag> {
     }
 
     let id = entry.id.to_ascii_lowercase();
-    let text = format!(
-        "{id} {} {}",
-        entry.name.to_ascii_lowercase(),
-        entry.summary.to_ascii_lowercase()
-    );
-
     if entry.kind == EntryKind::Instrument {
-        if id.contains("sampler") || text.contains("sfizz") || text.contains("sample") {
+        let lower = format!(
+            "{id} {} {}",
+            entry.name.to_ascii_lowercase(),
+            entry.summary.to_ascii_lowercase()
+        );
+        if id.contains("sampler") || lower.contains("sfizz") || lower.contains("sample") {
             tags.push(BrowserTag::Sampler);
         } else {
             tags.push(BrowserTag::SynthKeys);
@@ -104,8 +103,12 @@ pub(super) fn entry_tags(entry: &PaletteEntry) -> Vec<BrowserTag> {
         return tags;
     }
 
-    if text.contains("comp")
-        || text.contains("ott")
+    let text = normalize_query(&format!("{} {}", entry.name, entry.summary));
+    let has_word = |needle: &str| text.split_whitespace().any(|w| w == needle);
+
+    if has_word("comp")
+        || text.contains("compress")
+        || has_word("ott")
         || text.contains("limit")
         || text.contains("transient")
         || text.contains("duck")
@@ -119,19 +122,23 @@ pub(super) fn entry_tags(entry: &PaletteEntry) -> Vec<BrowserTag> {
         || text.contains("saturat")
         || text.contains("erosion")
         || text.contains("convolv")
-        || text.contains("clip")
+        || has_word("clip")
         || text.contains("cabinet")
-        || text.contains("drive")
+        || has_word("drive")
     {
         tags.push(BrowserTag::ToneFilter);
     }
-    if text.contains("lfo")
-        || text.contains("mod")
+    if has_word("lfo")
+        || has_word("mod")
+        || text.contains("modulat")
         || text.contains("shaper")
         || text.contains("disperser")
         || text.contains("utility")
         || text.contains("spectrum")
         || text.contains("volume")
+        || text.contains("chorus")
+        || text.contains("flanger")
+        || text.contains("phaser")
     {
         tags.push(BrowserTag::ModUtility);
     }
