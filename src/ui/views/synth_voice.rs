@@ -103,7 +103,7 @@ impl DawApp {
         fill_alpha: u32,
         height: f32,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let bg_surf = ds.arrangement_surface();
         let grid_col = ds.border;

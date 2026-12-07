@@ -13,8 +13,8 @@ use crate::ui::{
 };
 use elevate::devices::synth::{MATRIX_SLOTS, ModSource, ModTarget, param};
 use gpui::{
-    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, ScrollEvent, div,
-    prelude::*, px, rgb, rgba,
+    Context, FontWeight, IntoElement, MouseButton, MouseDownEvent, ScrollEvent, div, prelude::*,
+    px, rgb, rgba,
 };
 
 pub(super) struct VitalKnobConfig {
@@ -31,7 +31,11 @@ pub(super) struct VitalKnobConfig {
 }
 
 impl DawApp {
-    pub(super) fn render_vital_knob(&self, cfg: VitalKnobConfig, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_vital_knob(
+        &self,
+        cfg: VitalKnobConfig,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let param_id = cfg.param_id;
         let label = cfg.label;

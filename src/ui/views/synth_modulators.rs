@@ -10,8 +10,8 @@ use crate::ui::{
 };
 use elevate::devices::synth::{LfoShape, ModSource, ModTarget, param};
 use gpui::{
-    Bounds, Context, Corners, Div, Edges, FontWeight, MouseButton, MouseDownEvent, canvas,
-    component::tooltip::Tooltip, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+    Bounds, Context, Corners, Div, Edges, FontWeight, IntoElement, MouseButton, MouseDownEvent,
+    canvas, component::tooltip::Tooltip, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
 };
 
 impl DawApp {
@@ -34,7 +34,7 @@ impl DawApp {
         source: ModSource,
         text: &str,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let matrix = &self.synth.params.voice.matrix;
         let routes = source_route_count(matrix, source);
