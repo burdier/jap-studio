@@ -8,8 +8,8 @@ use crate::ui::{
 use elevate::musical::{
     clip::{CapturedNote, MidiClip},
     drums::{
-        DrumClipTarget, DrumKitId, DrumPatternId, DrumPlaybackSource, DrumSession, DrumSongCell,
-        apply_mapped_drum_notes, map_midi_notes_to_drum_pieces, piece_pattern,
+        DrumClipTarget, DrumKitId, DrumPattern, DrumPatternId, DrumPlaybackSource, DrumSession,
+        DrumSongCell, apply_mapped_drum_notes, map_midi_notes_to_drum_pieces, piece_pattern,
     },
     model::{InstrumentId, NoteEvent},
     time::{PPQ, Tick},
@@ -57,6 +57,148 @@ impl Timeline {
                 clip.detach_drum_link();
             }
         }
+    }
+
+    fn resolve_drum_piece_track(
+        &self,
+        tracks: &mut Vec<Track>,
+        used_tracks: &mut HashSet<usize>,
+        kit_id: DrumKitId,
+        piece_id: InstrumentId,
+        piece_name: &str,
+    ) -> usize {
+        let is_piece = |clip: &MidiClip| {
+            clip.drum_target
+                .is_some_and(|target| target.kit == kit_id && target.piece == piece_id)
+        };
+        let existing = self
+            .midi_clip
+            .iter()
+            .chain(&self.other_midi_clips)
+            .filter(|clip| is_piece(clip))
+            .map(|clip| clip.track)
+            .find(|index| {
+                !used_tracks.contains(index)
+                    && tracks
+                        .get(*index)
+                        .is_some_and(|track| track.kind == TrackKind::Drum)
+            });
+        let track = existing
+            .or_else(|| {
+                tracks.iter().enumerate().position(|(index, track)| {
+                    track.kind == TrackKind::Drum
+                        && track.instrument.is_none()
+                        && track.hilo.is_none()
+                        && !used_tracks.contains(&index)
+                        && track.name.eq_ignore_ascii_case(piece_name)
+                        && self
+                            .midi_clip
+                            .iter()
+                            .chain(&self.other_midi_clips)
+                            .all(|clip| clip.track != index || is_piece(clip))
+                })
+            })
+            .unwrap_or_else(|| {
+                let index = tracks.len();
+                tracks.push(Track::new(piece_name.to_string(), TrackKind::Drum));
+                index
+            });
+        used_tracks.insert(track);
+        track
+    }
+
+    fn linked_pattern_beats(
+        &self,
+        kit_id: DrumKitId,
+        pattern_id: DrumPatternId,
+        default_start_beat: f64,
+    ) -> Vec<f64> {
+        let existing_beats: BTreeSet<i64> = self
+            .midi_clip
+            .iter()
+            .chain(&self.other_midi_clips)
+            .filter(|clip| {
+                clip.drum_target.is_some_and(|target| {
+                    target.linked && target.kit == kit_id && target.pattern == pattern_id
+                })
+            })
+            .map(|clip| (clip.start_beat * PPQ as f64).round() as i64)
+            .collect();
+        if existing_beats.is_empty() {
+            vec![default_start_beat.max(0.0)]
+        } else {
+            existing_beats
+                .into_iter()
+                .map(|ticks| ticks as f64 / PPQ as f64)
+                .collect()
+        }
+    }
+
+    fn has_linked_piece_clip_at(
+        &self,
+        track_idx: usize,
+        kit_id: DrumKitId,
+        piece_id: InstrumentId,
+        pattern_id: DrumPatternId,
+        beat: f64,
+    ) -> bool {
+        self.midi_clip
+            .iter()
+            .chain(&self.other_midi_clips)
+            .any(|clip| {
+                clip.track == track_idx
+                    && clip.drum_target.is_some_and(|target| {
+                        target.linked
+                            && target.kit == kit_id
+                            && target.piece == piece_id
+                            && target.pattern == pattern_id
+                    })
+                    && ((clip.start_beat - beat).abs() * PPQ as f64) < 1.0
+            })
+    }
+
+    fn build_linked_pattern_clips(
+        &self,
+        kit_id: DrumKitId,
+        source: &DrumPattern,
+        beats: &[f64],
+        target_tracks: &[(usize, InstrumentId, String)],
+    ) -> Result<Vec<MidiClip>, String> {
+        let swung = source.swung_notes()?;
+        let mut new_clips = Vec::new();
+        for beat in beats {
+            for (track_idx, piece_id, piece_name) in target_tracks {
+                if self.has_linked_piece_clip_at(*track_idx, kit_id, *piece_id, source.id, *beat) {
+                    continue;
+                }
+                let mut clip = MidiClip::new(
+                    format!("{} · {piece_name}", source.name),
+                    *track_idx,
+                    *beat,
+                    piece_pattern(&swung, *piece_id)?,
+                );
+                clip.drum_target = Some(DrumClipTarget {
+                    kit: kit_id,
+                    piece: *piece_id,
+                    pattern: source.id,
+                    linked: true,
+                });
+                new_clips.push(clip);
+            }
+        }
+        Ok(new_clips)
+    }
+
+    fn count_linked_pattern_clips(&self, kit_id: DrumKitId, pattern_id: DrumPatternId) -> usize {
+        self.midi_clip
+            .iter()
+            .chain(&self.other_midi_clips)
+            .filter(|clip| {
+                clip.drum_target.is_some_and(|target| {
+                    target.linked && target.kit == kit_id && target.pattern == pattern_id
+                })
+            })
+            .count()
     }
 }
 
@@ -174,6 +316,63 @@ impl DawApp {
         }
     }
 
+    fn commit_appended_drum_tracks(&mut self, tracks: Vec<Track>) {
+        if tracks.len() == self.tracks.len() {
+            return;
+        }
+        let source_count = self.tracks.len();
+        let sources = (0..tracks.len())
+            .map(|index| (index < source_count).then_some(index))
+            .collect();
+        let mut levels = self.track_levels.clone();
+        let mut pans = self.track_pans.clone();
+        levels.resize(tracks.len(), 75);
+        pans.resize(tracks.len(), 50);
+        self.commit_track_plan(
+            tracks,
+            sources,
+            levels,
+            pans,
+            self.selected_tracks.clone(),
+            true,
+            false,
+            None,
+        );
+    }
+
+    fn build_song_occurrence_clips(
+        session: &DrumSession,
+        piece_tracks: &[usize],
+        occurrences: &[DrumSongCell],
+        origin: f64,
+        capacity: usize,
+    ) -> Result<Vec<MidiClip>, String> {
+        let mut clips = Vec::with_capacity(capacity);
+        for cell in occurrences {
+            let source = session
+                .pattern(cell.pattern)
+                .ok_or("Song pattern does not exist")?;
+            let beat = origin + cell.at.0 as f64 / PPQ as f64;
+            let swung = source.swung_notes()?;
+            for (&track, piece) in piece_tracks.iter().zip(&session.kit.pieces) {
+                let mut clip = MidiClip::new(
+                    format!("{} · {}", source.name, piece.name),
+                    track,
+                    beat,
+                    piece_pattern(&swung, piece.id)?,
+                );
+                clip.drum_target = Some(DrumClipTarget {
+                    kit: session.kit.id,
+                    piece: piece.id,
+                    pattern: source.id,
+                    linked: true,
+                });
+                clips.push(clip);
+            }
+        }
+        Ok(clips)
+    }
+
     /// Refreshes already-linked Arrangement clips for `pattern_id` and creates any missing
     /// `TrackKind::Drum` lanes and linked `MidiClip`s without duplicating existing occurrences.
     pub(in crate::ui) fn sync_drum_pattern_with_arrangement(
@@ -193,164 +392,50 @@ impl DawApp {
         let source = session
             .pattern(pattern_id)
             .ok_or("Active drum pattern no longer exists")?;
-        let active_pieces: HashSet<InstrumentId> = source
-            .notes
-            .notes()
-            .iter()
-            .map(|note| note.instrument)
-            .collect();
-        let existing_beats: BTreeSet<i64> = self
+        let active_pieces: HashSet<InstrumentId> =
+            source.notes.notes().iter().map(|n| n.instrument).collect();
+        let beats = self
             .timeline
-            .midi_clip
-            .iter()
-            .chain(&self.timeline.other_midi_clips)
-            .filter(|clip| {
-                clip.drum_target.is_some_and(|target| {
-                    target.linked && target.kit == kit_id && target.pattern == pattern_id
-                })
-            })
-            .map(|clip| (clip.start_beat * PPQ as f64).round() as i64)
-            .collect();
+            .linked_pattern_beats(kit_id, pattern_id, default_start_beat);
 
-        let beats: Vec<f64> = if existing_beats.is_empty() {
-            vec![default_start_beat.max(0.0)]
-        } else {
-            existing_beats
-                .into_iter()
-                .map(|ticks| ticks as f64 / PPQ as f64)
-                .collect()
-        };
-
-        let pieces_to_ensure: Vec<(usize, InstrumentId, String)> = session
+        let mut tracks = self.tracks.clone();
+        let mut used_tracks = HashSet::new();
+        let target_tracks: Vec<_> = session
             .kit
             .pieces
             .iter()
-            .enumerate()
-            .filter(|(_, piece)| active_pieces.is_empty() || active_pieces.contains(&piece.id))
-            .map(|(idx, piece)| (idx, piece.id, piece.name.clone()))
+            .filter(|piece| active_pieces.is_empty() || active_pieces.contains(&piece.id))
+            .map(|piece| {
+                let track = self.timeline.resolve_drum_piece_track(
+                    &mut tracks,
+                    &mut used_tracks,
+                    kit_id,
+                    piece.id,
+                    &piece.name,
+                );
+                (track, piece.id, piece.name.clone())
+            })
             .collect();
-
-        let mut tracks = self.tracks.clone();
-        let mut target_tracks = Vec::with_capacity(pieces_to_ensure.len());
-        let mut used_tracks = HashSet::new();
-        for (_, piece_id, piece_name) in &pieces_to_ensure {
-            let is_piece = |clip: &MidiClip| {
-                clip.drum_target
-                    .is_some_and(|target| target.kit == kit_id && target.piece == *piece_id)
-            };
-            let existing = self
-                .timeline
-                .midi_clip
-                .iter()
-                .chain(&self.timeline.other_midi_clips)
-                .filter(|clip| is_piece(clip))
-                .map(|clip| clip.track)
-                .find(|index| {
-                    !used_tracks.contains(index)
-                        && tracks
-                            .get(*index)
-                            .is_some_and(|track| track.kind == TrackKind::Drum)
-                });
-            let track = existing
-                .or_else(|| {
-                    tracks.iter().enumerate().position(|(index, track)| {
-                        track.kind == TrackKind::Drum
-                            && track.instrument.is_none()
-                            && track.hilo.is_none()
-                            && !used_tracks.contains(&index)
-                            && track.name.eq_ignore_ascii_case(piece_name)
-                            && self
-                                .timeline
-                                .midi_clip
-                                .iter()
-                                .chain(&self.timeline.other_midi_clips)
-                                .all(|clip| clip.track != index || is_piece(clip))
-                    })
-                })
-                .unwrap_or_else(|| {
-                    let index = tracks.len();
-                    tracks.push(Track::new(piece_name.clone(), TrackKind::Drum));
-                    index
-                });
-            used_tracks.insert(track);
-            target_tracks.push((track, *piece_id, piece_name.clone()));
-        }
         if tracks.len() > 256 {
             return Err("Arrangement supports up to 256 tracks".into());
         }
 
-        let swung = source.swung_notes()?;
-        let mut new_clips = Vec::new();
-        let mut last_piece_track = None;
-        for beat in &beats {
-            for (track_idx, piece_id, piece_name) in &target_tracks {
-                last_piece_track.get_or_insert(*track_idx);
-                let already_present = self
-                    .timeline
-                    .midi_clip
-                    .iter()
-                    .chain(&self.timeline.other_midi_clips)
-                    .any(|clip| {
-                        clip.track == *track_idx
-                            && clip.drum_target.is_some_and(|target| {
-                                target.linked
-                                    && target.kit == kit_id
-                                    && target.piece == *piece_id
-                                    && target.pattern == pattern_id
-                            })
-                            && ((clip.start_beat - *beat).abs() * PPQ as f64) < 1.0
-                    });
-                if already_present {
-                    continue;
-                }
-                let pat = piece_pattern(&swung, *piece_id)?;
-                let mut clip = MidiClip::new(
-                    format!("{} · {piece_name}", source.name),
-                    *track_idx,
-                    *beat,
-                    pat,
-                );
-                clip.drum_target = Some(DrumClipTarget {
-                    kit: kit_id,
-                    piece: *piece_id,
-                    pattern: pattern_id,
-                    linked: true,
-                });
-                new_clips.push(clip);
-            }
-        }
+        let new_clips =
+            self.timeline
+                .build_linked_pattern_clips(kit_id, source, &beats, &target_tracks)?;
         let existing_clips =
             self.timeline.other_midi_clips.len() + usize::from(self.timeline.midi_clip.is_some());
         if new_clips.len().saturating_add(existing_clips) > 4096 {
             return Err("Arrangement supports up to 4096 MIDI clips".into());
         }
-        if tracks.len() != self.tracks.len() {
-            let source_count = self.tracks.len();
-            let sources = (0..tracks.len())
-                .map(|index| (index < source_count).then_some(index))
-                .collect();
-            let mut levels = self.track_levels.clone();
-            let mut pans = self.track_pans.clone();
-            levels.resize(tracks.len(), 75);
-            pans.resize(tracks.len(), 50);
-            self.commit_track_plan(
-                tracks,
-                sources,
-                levels,
-                pans,
-                self.selected_tracks.clone(),
-                true,
-                false,
-                None,
-            );
-        }
+        self.commit_appended_drum_tracks(tracks);
         for clip in new_clips {
             self.timeline.insert_midi_clip(clip);
         }
-        if let Some(first_track) = last_piece_track
+        if let Some((first_track, _, _)) = target_tracks.first()
             && self.center_view == CenterView::Arrangement
         {
-            self.select_track(first_track, false, false);
+            self.select_track(*first_track, false, false);
         }
         if switch_source {
             self.pattern_editor.session.source = DrumPlaybackSource::Arrangement;
@@ -358,18 +443,7 @@ impl DawApp {
         self.publish_drum_edit();
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        let synced_count = self
-            .timeline
-            .midi_clip
-            .iter()
-            .chain(&self.timeline.other_midi_clips)
-            .filter(|clip| {
-                clip.drum_target.is_some_and(|target| {
-                    target.linked && target.kit == kit_id && target.pattern == pattern_id
-                })
-            })
-            .count();
-        Ok(synced_count)
+        Ok(self.timeline.count_linked_pattern_clips(kit_id, pattern_id))
     }
 
     /// Maps MIDI notes into the active Drums pattern (Stepper/MPC) and synchronizes the linked
@@ -460,47 +534,21 @@ impl DawApp {
             return Err("Add a sample to the sequencer before sending it".into());
         }
         let mut tracks = self.tracks.clone();
-        let mut used = Vec::with_capacity(session.kit.pieces.len());
-        for piece in &session.kit.pieces {
-            let is_piece = |clip: &MidiClip| {
-                clip.drum_target
-                    .is_some_and(|target| target.kit == session.kit.id && target.piece == piece.id)
-            };
-            let existing = self
-                .timeline
-                .midi_clip
-                .iter()
-                .chain(&self.timeline.other_midi_clips)
-                .filter(|clip| is_piece(clip))
-                .map(|clip| clip.track)
-                .find(|index| {
-                    !used.contains(index)
-                        && tracks
-                            .get(*index)
-                            .is_some_and(|track| track.kind == TrackKind::Drum)
-                });
-            let track = existing
-                .or_else(|| {
-                    tracks.iter().enumerate().position(|(index, track)| {
-                        track.kind == TrackKind::Drum
-                            && track.instrument.is_none()
-                            && !used.contains(&index)
-                            && track.name.eq_ignore_ascii_case(&piece.name)
-                            && self
-                                .timeline
-                                .midi_clip
-                                .iter()
-                                .chain(&self.timeline.other_midi_clips)
-                                .all(|clip| clip.track != index || is_piece(clip))
-                    })
-                })
-                .unwrap_or_else(|| {
-                    let index = tracks.len();
-                    tracks.push(Track::new(piece.name.clone(), TrackKind::Drum));
-                    index
-                });
-            used.push(track);
-        }
+        let mut used_tracks = HashSet::new();
+        let piece_tracks: Vec<_> = session
+            .kit
+            .pieces
+            .iter()
+            .map(|piece| {
+                self.timeline.resolve_drum_piece_track(
+                    &mut tracks,
+                    &mut used_tracks,
+                    session.kit.id,
+                    piece.id,
+                    &piece.name,
+                )
+            })
+            .collect();
         if tracks.len() > 256 {
             return Err("Arrangement supports up to 256 tracks".into());
         }
@@ -516,7 +564,7 @@ impl DawApp {
                 pattern: session.active,
             }],
         };
-        let count = used
+        let count = piece_tracks
             .len()
             .checked_mul(occurrences.len())
             .ok_or("Too many MIDI clips")?;
@@ -525,52 +573,14 @@ impl DawApp {
         if count.saturating_add(existing_clips) > 4096 {
             return Err("Arrangement supports up to 4096 MIDI clips".into());
         }
-
-        let origin = self.timeline.edit_beat();
-        let mut clips = Vec::with_capacity(count);
-        for cell in occurrences {
-            let source = session
-                .pattern(cell.pattern)
-                .ok_or("Song pattern does not exist")?;
-            let beat = origin + cell.at.0 as f64 / PPQ as f64;
-            let swung = source.swung_notes()?;
-            for (&track, piece) in used.iter().zip(&session.kit.pieces) {
-                let pattern = piece_pattern(&swung, piece.id)?;
-                let mut clip = MidiClip::new(
-                    format!("{} · {}", source.name, piece.name),
-                    track,
-                    beat,
-                    pattern,
-                );
-                clip.drum_target = Some(DrumClipTarget {
-                    kit: session.kit.id,
-                    piece: piece.id,
-                    pattern: source.id,
-                    linked: true,
-                });
-                clips.push(clip);
-            }
-        }
-        if tracks.len() != self.tracks.len() {
-            let source_count = self.tracks.len();
-            let sources = (0..tracks.len())
-                .map(|index| (index < source_count).then_some(index))
-                .collect();
-            let mut levels = self.track_levels.clone();
-            let mut pans = self.track_pans.clone();
-            levels.resize(tracks.len(), 75);
-            pans.resize(tracks.len(), 50);
-            self.commit_track_plan(
-                tracks,
-                sources,
-                levels,
-                pans,
-                self.selected_tracks.clone(),
-                true,
-                false,
-                None,
-            );
-        }
+        let clips = Self::build_song_occurrence_clips(
+            session,
+            &piece_tracks,
+            &occurrences,
+            self.timeline.edit_beat(),
+            count,
+        )?;
+        self.commit_appended_drum_tracks(tracks);
         for clip in clips {
             self.timeline.insert_midi_clip(clip);
         }

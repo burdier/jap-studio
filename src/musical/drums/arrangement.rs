@@ -341,8 +341,10 @@ pub fn apply_mapped_drum_notes(
         if !existing.insert(key) {
             continue;
         }
-        let mut expression = NoteExpression::default();
-        expression.release_velocity = note.release_velocity;
+        let expression = NoteExpression {
+            release_velocity: note.release_velocity,
+            ..NoteExpression::default()
+        };
         notes.push(crate::musical::model::NoteEvent {
             id: NoteId(next_id),
             instrument: note.piece,

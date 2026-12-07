@@ -23,6 +23,10 @@ pub(super) use mpc::{
 
 pub(in crate::ui) const SONG_BARS_PER_PAGE: i64 = 8;
 
+pub(in crate::ui) type WaveformPeakMap = std::rc::Rc<
+    std::cell::RefCell<std::collections::HashMap<String, Option<std::sync::Arc<Vec<[f32; 2]>>>>>,
+>;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum PatternOptions {
     Grid,
@@ -61,11 +65,7 @@ pub(super) struct PatternEditor {
     pub roll: roll::DrumRoll,
     sample_task: Option<Task<()>>,
     /// Normalized peaks per drum sample; `None` while decoding or if decoding failed.
-    pub waveforms: std::rc::Rc<
-        std::cell::RefCell<
-            std::collections::HashMap<String, Option<std::sync::Arc<Vec<[f32; 2]>>>>,
-        >,
-    >,
+    pub waveforms: WaveformPeakMap,
     offset_drag: Option<inspector::DrumOffsetDrag>,
 }
 

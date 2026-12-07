@@ -2,7 +2,7 @@
 //! and REAPER-style (Icon → Action) binding in Transport and Piano Roll toolbars.
 use crate::ui::DesignSystem;
 use gpui::{Div, Svg, div, prelude::*, px, rgb, svg};
-use std::{fs, path::PathBuf};
+use std::fs;
 
 const ICON_CAT_SLEEPING: &[u8] = include_bytes!("../../assets/icons/toolbar/cat-sleeping.svg");
 const ICON_METRONOME: &[u8] = include_bytes!("../../assets/icons/toolbar/metronome.svg");

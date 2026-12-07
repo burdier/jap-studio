@@ -129,7 +129,7 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
     let mut mix_buf = [[0.0_f32; 2]; BLOCK];
     let stream = device
         .build_output_stream(
-            setup.config.clone(),
+            setup.config,
             move |data: &mut [T], _| {
                 render_audition_buffer(
                     data,

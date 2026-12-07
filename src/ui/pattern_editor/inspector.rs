@@ -535,10 +535,11 @@ impl DawApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if paths.is_empty() {
+            return;
+        }
         if let [path] = paths {
             self.drop_drum_sample(path.clone(), piece, window, cx);
-        } else if paths.is_empty() {
-            return;
         } else if piece.is_some() {
             self.status_message = "Drop a single audio or MIDI file onto a lane".into();
             cx.notify();

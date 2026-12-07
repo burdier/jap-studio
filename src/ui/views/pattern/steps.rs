@@ -761,7 +761,7 @@ impl DawApp {
         let offset_curtain_w = (offset_mag * 0.78).clamp(0.08, 0.78);
         let curtain_alpha = (36.0 + offset_mag * 84.0).round() as u32;
         let curtain_color = if ds.is_dark() {
-            (0x000000 << 8) | curtain_alpha.min(0xff)
+            curtain_alpha.min(0xff)
         } else {
             (0x0f172a << 8) | (curtain_alpha / 2).min(0xff)
         };

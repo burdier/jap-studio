@@ -19,17 +19,17 @@ impl DawApp {
                 .enumerate()
                 .filter_map(|(index, item)| matches!(item.action, A::Color(_)).then_some(index))
                 .collect();
-            if let Some(menu) = &mut self.clip_menu {
-                if let Some(current) = colors.iter().position(|index| *index == menu.selected) {
-                    let next = if key == "right" {
-                        (current + 1) % colors.len()
-                    } else {
-                        (current + colors.len() - 1) % colors.len()
-                    };
-                    menu.selected = colors[next];
-                    cx.notify();
-                    return;
-                }
+            if let Some(menu) = &mut self.clip_menu
+                && let Some(current) = colors.iter().position(|index| *index == menu.selected)
+            {
+                let next = if key == "right" {
+                    (current + 1) % colors.len()
+                } else {
+                    (current + colors.len() - 1) % colors.len()
+                };
+                menu.selected = colors[next];
+                cx.notify();
+                return;
             }
         }
         let Some(menu) = &mut self.clip_menu else {
@@ -100,10 +100,9 @@ impl DawApp {
                         .clip_menu_items()
                         .get(index)
                         .filter(|item| item.enabled)
+                        && (key == "enter" || matches!(item.action, A::Page(_)))
                     {
-                        if key == "enter" || matches!(item.action, A::Page(_)) {
-                            self.run_clip_menu_action(item.action, window, cx);
-                        }
+                        self.run_clip_menu_action(item.action, window, cx);
                     }
                 }
                 _ => {}

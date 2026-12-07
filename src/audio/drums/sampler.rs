@@ -153,6 +153,8 @@ impl Voice {
     }
 }
 
+pub(super) type DrumLayerSpec = (Arc<SampleAsset>, (u8, u8), u16, OffsetMode);
+
 pub(super) struct DrumSampler {
     layers: Vec<PreparedLayer>,
     params: SamplerParams,
@@ -162,8 +164,8 @@ pub(super) struct DrumSampler {
 }
 
 impl DrumSampler {
-    pub fn prepare(
-        layers: Vec<(Arc<SampleAsset>, (u8, u8), u16, OffsetMode)>,
+    pub(super) fn prepare(
+        layers: Vec<DrumLayerSpec>,
         params: SamplerParams,
         rate: u32,
     ) -> Result<Self, String> {
