@@ -65,6 +65,10 @@ impl PatternEditor {
             | CyclePieceTimingMode { piece, .. }
             | LayerVelocity { piece, .. }
             | Filter(piece)
+            | CycleFilterMode(piece)
+            | ToggleReverse(piece)
+            | SetPadMode { piece, .. }
+            | ApplyPadFx { piece, .. }
             | FullSample(piece)
             | RetriggerChoke(piece) => *piece,
             _ => unreachable!("action outside inspector"),
@@ -84,6 +88,41 @@ impl PatternEditor {
             Filter(_) => {
                 piece.sampler.filter = !piece.sampler.filter;
                 Ok("Filter updated")
+            }
+            CycleFilterMode(_) => {
+                piece.sampler.cycle_filter_mode();
+                Ok(if !piece.sampler.filter {
+                    "Filter OFF"
+                } else {
+                    match piece.sampler.filter_mode {
+                        elevate::devices::filter::FilterMode::LowPass => "Filter: LowPass",
+                        elevate::devices::filter::FilterMode::HighPass => "Filter: HighPass",
+                        elevate::devices::filter::FilterMode::BandPass => "Filter: BandPass",
+                    }
+                })
+            }
+            ToggleReverse(_) => {
+                piece.sampler.reverse = !piece.sampler.reverse;
+                Ok(if piece.sampler.reverse {
+                    "Sample direction: Reverse"
+                } else {
+                    "Sample direction: Forward"
+                })
+            }
+            SetPadMode { mode, .. } => {
+                piece.sampler.set_pad_mode(mode);
+                Ok(match mode {
+                    elevate::devices::sampler::DrumPadMode::OneShot => "Pad mode: 1-Shot",
+                    elevate::devices::sampler::DrumPadMode::Gate => "Pad mode: Gate (Hold)",
+                    elevate::devices::sampler::DrumPadMode::LoopFwd => "Pad mode: Loop",
+                    elevate::devices::sampler::DrumPadMode::LoopPingPong => {
+                        "Pad mode: Bounce (Ping-Pong)"
+                    }
+                })
+            }
+            ApplyPadFx { preset, .. } => {
+                piece.sampler.apply_pad_fx(preset);
+                Ok("Creative sample FX applied")
             }
             FullSample(_) => {
                 piece.sampler.play_full_sample();

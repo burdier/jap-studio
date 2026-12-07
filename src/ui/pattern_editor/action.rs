@@ -1,5 +1,7 @@
 //! Drum surface actions. Steps, Song, and roll edit the shared session.
 use super::PatternEditor;
+use elevate::devices::sampler::{CUTOFF, PITCH_DECAY, PITCH_ENV, RESONANCE, TUNE};
+use elevate::devices::sampler::{DrumPadMode, PadFxPreset};
 use elevate::musical::{
     drums::{DrumPatternId, DrumPlaybackSource, DrumSongCell},
     grid::NoteGrid,
@@ -63,6 +65,17 @@ pub(in crate::ui) enum PatternAction {
         value: f32,
     },
     Filter(InstrumentId),
+    CycleFilterMode(InstrumentId),
+    ToggleReverse(InstrumentId),
+    SetPadMode {
+        piece: InstrumentId,
+        mode: DrumPadMode,
+    },
+    ApplyPadFx {
+        piece: InstrumentId,
+        preset: PadFxPreset,
+    },
+    ApplyChopSettingsToKit(InstrumentId),
     FullSample(InstrumentId),
     RetriggerChoke(InstrumentId),
     Choke {
@@ -501,6 +514,9 @@ impl PatternEditor {
                 keep_layers,
                 copy_midi,
             } => self.clone_lane(lane, keep_layers, copy_midi),
+            PatternAction::ApplyChopSettingsToKit(source_id) => {
+                self.apply_chop_settings_to_kit(source_id)
+            }
             action => self.apply_inspector(action),
         }
     }
@@ -742,6 +758,66 @@ impl PatternEditor {
             (false, true) => "Shadow clone created (MIDI only)",
             (true, true) => "Piece and pattern cloned",
             _ => "Instrument cloned",
+        })
+    }
+
+    fn apply_chop_settings_to_kit(
+        &mut self,
+        source_id: InstrumentId,
+    ) -> Result<&'static str, String> {
+        let source = self
+            .session
+            .kit
+            .pieces
+            .iter()
+            .find(|piece| piece.id == source_id)
+            .ok_or("Piece no longer exists")?
+            .clone();
+        let src_path = source.layers.first().map(|layer| layer.source.clone());
+        let has_siblings = src_path.as_ref().is_some_and(|path| {
+            self.session
+                .kit
+                .pieces
+                .iter()
+                .filter(|piece| {
+                    piece.id != source_id
+                        && piece
+                            .layers
+                            .first()
+                            .is_some_and(|layer| &layer.source == path)
+                })
+                .count()
+                > 0
+        });
+        for piece in &mut self.session.kit.pieces {
+            if piece.id == source_id {
+                continue;
+            }
+            let same_source = !has_siblings
+                || src_path.as_ref().is_some_and(|path| {
+                    piece
+                        .layers
+                        .first()
+                        .is_some_and(|layer| &layer.source == path)
+                });
+            if !same_source {
+                continue;
+            }
+            let mode = source.sampler.pad_mode();
+            piece.sampler.set_pad_mode(mode);
+            piece.sampler.reverse = source.sampler.reverse;
+            piece.sampler.filter = source.sampler.filter;
+            piece.sampler.filter_mode = source.sampler.filter_mode;
+            piece.sampler.choke = source.sampler.choke;
+            piece.choke_group = source.choke_group;
+            for param in [TUNE, CUTOFF, RESONANCE, PITCH_ENV, PITCH_DECAY] {
+                piece.sampler.set(param, source.sampler.get(param));
+            }
+        }
+        Ok(if has_siblings {
+            "Applied pad mode & FX to all chops of this sample"
+        } else {
+            "Applied pad mode & FX to all kit pads"
         })
     }
 }

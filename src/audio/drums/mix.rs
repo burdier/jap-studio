@@ -202,8 +202,12 @@ impl PreparedDrums {
             let Ok(note) = self.previews.pop() else {
                 break;
             };
-            self.kit
-                .trigger(state, note.piece, note.pitch, note.velocity, 0);
+            if note.velocity == 0 {
+                self.kit.note_off(note.piece, note.pitch, 0);
+            } else {
+                self.kit
+                    .trigger(state, note.piece, note.pitch, note.velocity, 0);
+            }
         }
         let mut repeat_hits = [(
             0usize,

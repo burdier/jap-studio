@@ -5,8 +5,9 @@ use elevate::{
     devices::{
         filter::FilterMode,
         sampler::{
-            ATTACK, CUTOFF, DECAY, END, GAIN, HOLD, PAN, PITCH_DECAY, PITCH_ENV, PlayMode, RELEASE,
-            RESONANCE, ROOT, START, SUSTAIN, SamplerParams, TUNE, VEL_FILTER, VEL_VOLUME, VOICES,
+            ATTACK, CUTOFF, DECAY, END, GAIN, HOLD, LOOP_END, LOOP_START, LOOP_XFADE, PAN,
+            PITCH_DECAY, PITCH_ENV, PlayMode, RELEASE, RESONANCE, ROOT, START, SUSTAIN,
+            SamplerParams, TUNE, VEL_FILTER, VEL_VOLUME, VOICES,
         },
     },
     musical::drums::OffsetMode,
@@ -91,6 +92,11 @@ struct Voice {
     pos: f64,
     start: usize,
     end: usize,
+    loop_start: usize,
+    loop_end: usize,
+    loop_xfade: usize,
+    looped: bool,
+    ping_pong: bool,
     reverse: bool,
     base_step: f64,
     pitch_env_semitones: f32,
@@ -115,6 +121,11 @@ impl Voice {
         pos: 0.0,
         start: 0,
         end: 0,
+        loop_start: 0,
+        loop_end: 0,
+        loop_xfade: 0,
+        looped: false,
+        ping_pong: false,
         reverse: false,
         base_step: 1.0,
         pitch_env_semitones: 0.0,
@@ -185,18 +196,54 @@ impl DrumSampler {
         let pitch_changed = self.params.get(TUNE) != params.get(TUNE)
             || self.params.get(ROOT) != params.get(ROOT)
             || self.params.keytrack != params.keytrack;
+        let region_changed = self.params.get(START) != params.get(START)
+            || self.params.get(END) != params.get(END)
+            || self.params.get(LOOP_START) != params.get(LOOP_START)
+            || self.params.get(LOOP_END) != params.get(LOOP_END)
+            || self.params.get(LOOP_XFADE) != params.get(LOOP_XFADE)
+            || self.params.looped != params.looped
+            || self.params.ping_pong != params.ping_pong
+            || self.params.mode != params.mode;
+        let reverse_toggled = self.params.reverse != params.reverse;
         self.params = params.clone();
-        if pitch_changed {
+        if pitch_changed || region_changed || reverse_toggled {
+            let looped = self.params.looped && self.params.mode == PlayMode::Classic;
+            let ping_pong = looped && self.params.ping_pong;
             for voice in &mut self.voices {
                 if voice.active
                     && let Some(layer) = self.layers.get(voice.layer)
                 {
-                    voice.base_step = playback_step(
-                        layer.asset.file.sample_rate,
-                        self.rate,
-                        voice.pitch,
-                        &self.params,
-                    );
+                    if pitch_changed {
+                        voice.base_step = playback_step(
+                            layer.asset.file.sample_rate,
+                            self.rate,
+                            voice.pitch,
+                            &self.params,
+                        );
+                    }
+                    if reverse_toggled {
+                        voice.reverse = self.params.reverse;
+                    }
+                    if region_changed {
+                        let (start, end, loop_start, loop_end, loop_xfade) =
+                            compute_region_and_loop(
+                                layer.asset.file.frames.len(),
+                                &self.params,
+                                0,
+                                looped,
+                                ping_pong,
+                            );
+                        voice.start = start;
+                        voice.end = end;
+                        voice.loop_start = loop_start;
+                        voice.loop_end = loop_end;
+                        voice.loop_xfade = loop_xfade;
+                        voice.looped = looped;
+                        voice.ping_pong = ping_pong;
+                        voice.pos = voice
+                            .pos
+                            .clamp(start as f64, (end.saturating_sub(1)) as f64);
+                    }
                 }
             }
         }
@@ -271,23 +318,26 @@ impl DrumSampler {
         if frames_len == 0 {
             return;
         }
-        let start = ((f64::from(self.params.get(START)) / 100.0) * frames_len as f64) as usize;
-        let end = (((f64::from(self.params.get(END)) / 100.0) * frames_len as f64) as usize)
-            .max(start + 1)
-            .min(frames_len);
-        let span = end.saturating_sub(start).max(1);
         let eff_offset = effective_start_offset(layer.start_offset, layer.offset_mode, layer.hits);
         layer.hits = layer.hits.wrapping_add(1);
+        let raw_start = ((f64::from(self.params.get(START)) / 100.0) * frames_len as f64) as usize;
+        let raw_end = (((f64::from(self.params.get(END)) / 100.0) * frames_len as f64) as usize)
+            .max(raw_start + 1)
+            .min(frames_len);
+        let span = raw_end.saturating_sub(raw_start).max(1);
         let skip = ((span as u64 * u64::from(eff_offset)) / 1000) as usize;
         let skip = skip.min(span.saturating_sub(1));
 
+        let looped = self.params.looped && self.params.mode == PlayMode::Classic;
+        let ping_pong = looped && self.params.ping_pong;
+        let (region_start, region_end, loop_start, loop_end, loop_xfade) =
+            compute_region_and_loop(frames_len, &self.params, skip, looped, ping_pong);
+
         let reverse = self.params.reverse;
-        let (region_start, region_end, init_pos) = if reverse {
-            let rev_end = end.saturating_sub(skip).max(start + 1);
-            (start, rev_end, (rev_end - 1) as f64)
+        let init_pos = if reverse {
+            (region_end - 1) as f64
         } else {
-            let fwd_start = (start + skip).min(end - 1);
-            (fwd_start, end, fwd_start as f64)
+            region_start as f64
         };
 
         let attack_frames = ms_to_frames(self.params.get(ATTACK), self.rate);
@@ -329,6 +379,11 @@ impl DrumSampler {
             pos: init_pos,
             start: region_start,
             end: region_end,
+            loop_start,
+            loop_end,
+            loop_xfade,
+            looped,
+            ping_pong,
             reverse,
             base_step: step,
             pitch_env_semitones: pitch_env_st,
@@ -403,6 +458,8 @@ impl DrumSampler {
                 base_cutoff
             };
             let direct_step = !voice.reverse
+                && !voice.looped
+                && !voice.ping_pong
                 && (voice.base_step - 1.0).abs() < 1e-7
                 && voice.pitch_env_state == 0.0
                 && voice.pos.fract().abs() < 1e-7;
@@ -420,7 +477,30 @@ impl DrumSampler {
                     voice.pos += 1.0;
                     frames[idx]
                 } else {
-                    if voice.reverse {
+                    if voice.looped {
+                        let lo = voice.loop_start as f64;
+                        let hi = voice.loop_end.max(voice.loop_start + 1) as f64;
+                        let span = (hi - lo).max(1.0);
+                        if voice.ping_pong {
+                            while (!voice.reverse && voice.pos >= hi)
+                                || (voice.reverse && voice.pos < lo)
+                            {
+                                if !voice.reverse && voice.pos >= hi {
+                                    let over = voice.pos - hi;
+                                    voice.pos = (hi - 1.0 - over).clamp(lo, hi - 1.0);
+                                    voice.reverse = true;
+                                } else {
+                                    let under = lo - voice.pos;
+                                    voice.pos = (lo + under).clamp(lo, hi - 1.0);
+                                    voice.reverse = false;
+                                }
+                            }
+                        } else if !voice.reverse && voice.pos >= hi {
+                            voice.pos = lo + (voice.pos - lo).rem_euclid(span);
+                        } else if voice.reverse && voice.pos < lo {
+                            voice.pos = (hi - 1.0) - (lo - voice.pos).rem_euclid(span);
+                        }
+                    } else if voice.reverse {
                         if voice.pos < voice.start as f64 {
                             voice.active = false;
                             break;
@@ -429,7 +509,25 @@ impl DrumSampler {
                         voice.active = false;
                         break;
                     }
-                    let s = sample_cubic(frames, voice.pos, voice.start, voice.end);
+                    let mut s = sample_cubic(frames, voice.pos, voice.start, voice.end);
+                    if voice.looped && !voice.ping_pong && voice.loop_xfade > 1 {
+                        let xf = voice.loop_xfade as f64;
+                        let hi = voice.loop_end as f64;
+                        if !voice.reverse
+                            && voice.pos >= hi - xf
+                            && voice.loop_start >= voice.loop_xfade
+                        {
+                            let rem = hi - voice.pos;
+                            let t = (1.0 - rem / xf).clamp(0.0, 1.0) as f32;
+                            let pre = sample_cubic(
+                                frames,
+                                voice.loop_start as f64 - rem,
+                                0,
+                                frames.len(),
+                            );
+                            s = [s[0] * (1.0 - t) + pre[0] * t, s[1] * (1.0 - t) + pre[1] * t];
+                        }
+                    }
                     let step = if voice.pitch_env_state > 1e-4 {
                         let ratio = f64::from(
                             (voice.pitch_env_semitones * voice.pitch_env_state / 12.0).exp2(),
@@ -619,6 +717,41 @@ fn db_to_lin(db: f32) -> f32 {
     }
 }
 
+fn compute_region_and_loop(
+    frames_len: usize,
+    params: &SamplerParams,
+    skip: usize,
+    looped: bool,
+    ping_pong: bool,
+) -> (usize, usize, usize, usize, usize) {
+    let raw_start = ((f64::from(params.get(START)) / 100.0) * frames_len as f64) as usize;
+    let raw_end = (((f64::from(params.get(END)) / 100.0) * frames_len as f64) as usize)
+        .max(raw_start + 1)
+        .min(frames_len);
+    let span = raw_end.saturating_sub(raw_start).max(1);
+    let capped_skip = skip.min(span.saturating_sub(1));
+    let (start, end) = if params.reverse {
+        (
+            raw_start,
+            raw_end.saturating_sub(capped_skip).max(raw_start + 1),
+        )
+    } else {
+        ((raw_start + capped_skip).min(raw_end - 1), raw_end)
+    };
+    let raw_ls = ((f64::from(params.get(LOOP_START)) / 100.0) * frames_len as f64) as usize;
+    let raw_le = ((f64::from(params.get(LOOP_END)) / 100.0) * frames_len as f64) as usize;
+    let loop_start = raw_ls.clamp(start, end.saturating_sub(1));
+    let loop_end = raw_le.clamp(loop_start + 1, end);
+    let loop_span = loop_end.saturating_sub(loop_start);
+    let loop_xfade = if looped && !ping_pong {
+        ((loop_span as f64 * (f64::from(params.get(LOOP_XFADE)) / 100.0)).round() as usize)
+            .min(loop_span / 3)
+    } else {
+        0
+    };
+    (start, end, loop_start, loop_end, loop_xfade)
+}
+
 #[inline]
 fn equal_power_pan(pan: f32) -> (f32, f32) {
     if pan.abs() < 1e-5 {
@@ -705,5 +838,82 @@ mod tests {
         let rms = (blk.iter().map(|f| f[0] * f[0]).sum::<f32>() / blk.len() as f32).sqrt();
         // 8 kHz through a 500 Hz LP must be heavily attenuated (> 20 dB relative to 0.35 RMS)
         assert!(rms < 0.03, "expected strong LP attenuation, got rms={rms}");
+    }
+
+    #[test]
+    fn gate_mode_sustains_and_fades_cleanly_on_note_off() {
+        let sr = 48_000u32;
+        let orig: Vec<StereoFrame> = (0..12_000)
+            .map(|i| {
+                let s = 0.5 * (std::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin();
+                [s, s]
+            })
+            .collect();
+        let asset = test_asset(orig, sr);
+        let mut params = SamplerParams::default();
+        params.apply_drum_preset();
+        params.set_pad_mode(elevate::devices::sampler::DrumPadMode::Gate);
+        params.filter = false;
+        params.set(ATTACK, 0.0);
+        params.set(RELEASE, 5.0);
+        params.set(ROOT, 36.0);
+
+        let mut sampler =
+            DrumSampler::prepare(vec![(asset, (1, 127), 0, OffsetMode::Fixed)], params, sr)
+                .unwrap();
+        sampler.note_on(36, 127);
+        let mut sustain_blk = vec![[0.0; 2]; 512];
+        sampler.render(&mut sustain_blk);
+        assert!(sustain_blk.iter().any(|f| f[0].abs() > 0.1));
+
+        sampler.note_off(36);
+        let mut rel_blk = vec![[0.0; 2]; 1024];
+        sampler.render(&mut rel_blk);
+        // After 5ms (~240 samples) at 48kHz, tail must be completely silent.
+        assert!(rel_blk[600..].iter().all(|f| f[0].abs() < 1e-6));
+    }
+
+    #[test]
+    fn loop_and_ping_pong_modes_continue_past_slice_end_and_stop_on_release() {
+        let sr = 48_000u32;
+        let orig: Vec<StereoFrame> = (0..2_000)
+            .map(|i| {
+                let v = (i as f32 / 2_000.0) * 0.8;
+                [v, v]
+            })
+            .collect();
+        for mode in [
+            elevate::devices::sampler::DrumPadMode::LoopFwd,
+            elevate::devices::sampler::DrumPadMode::LoopPingPong,
+        ] {
+            let asset = test_asset(orig.clone(), sr);
+            let mut params = SamplerParams::default();
+            params.apply_drum_preset();
+            params.filter = false;
+            params.set(ATTACK, 0.0);
+            params.set(RELEASE, 4.0);
+            params.set(ROOT, 36.0);
+            params.set(END, 30.0);
+            params.set(START, 10.0);
+            params.set_pad_mode(mode);
+
+            let mut sampler =
+                DrumSampler::prepare(vec![(asset, (1, 127), 0, OffsetMode::Fixed)], params, sr)
+                    .unwrap();
+            sampler.note_on(36, 127);
+            // Render well past the 400-frame slice window (2048 frames > 400).
+            let mut blk = vec![[0.0; 2]; 2048];
+            sampler.render(&mut blk);
+            assert!(blk.iter().all(|f| f[0].is_finite() && f[1].is_finite()));
+            assert!(
+                blk[1800..].iter().any(|f| f[0].abs() > 0.01),
+                "{mode:?} should still produce audio past slice boundary"
+            );
+
+            sampler.note_off(36);
+            let mut rel = vec![[0.0; 2]; 512];
+            sampler.render(&mut rel);
+            assert!(rel[400..].iter().all(|f| f[0].abs() < 1e-6));
+        }
     }
 }

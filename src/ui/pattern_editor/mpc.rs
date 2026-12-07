@@ -8,9 +8,12 @@ use crate::{
     },
     ui::{CenterView, DawApp},
 };
-use elevate::musical::{
-    model::InstrumentId,
-    time::{PPQ, Tick},
+use elevate::{
+    devices::sampler::DrumPadMode,
+    musical::{
+        model::InstrumentId,
+        time::{PPQ, Tick},
+    },
 };
 use gpui::{Context, PathPromptOptions};
 use std::time::Instant;
@@ -122,6 +125,9 @@ pub(in crate::ui) struct MpcState {
     pub chop_slices: usize,
     pub chop_transients: bool,
     pub chop_choke: bool,
+    pub chop_mode: DrumPadMode,
+    pub chop_reverse: bool,
+    pub chop_drawer: bool,
 }
 
 impl Default for MpcState {
@@ -139,6 +145,9 @@ impl Default for MpcState {
             chop_slices: 16,
             chop_transients: true,
             chop_choke: true,
+            chop_mode: DrumPadMode::OneShot,
+            chop_reverse: false,
+            chop_drawer: false,
         }
     }
 }
@@ -265,6 +274,22 @@ impl DawApp {
         }
     }
 
+    pub(in crate::ui) fn release_drum_audition(&mut self, piece: InstrumentId, pitch: u8) {
+        if let Some(player) = &mut self.player {
+            let _ = player.preview_drum(DrumPreview {
+                piece,
+                pitch,
+                velocity: 0,
+            });
+        } else if let Some(audition) = &mut self.drum_audition {
+            let _ = audition.trigger(DrumPreview {
+                piece,
+                pitch,
+                velocity: 0,
+            });
+        }
+    }
+
     pub(in crate::ui) fn active_drum_sample_rate(&self) -> u32 {
         if let Some(player) = &self.player {
             player.sample_rate()
@@ -299,6 +324,9 @@ impl DawApp {
         input_velocity: u8,
         from_key: Option<&'static str>,
     ) {
+        if let Some(prev) = self.pattern_editor.mpc.held.take() {
+            self.release_drum_audition(prev.piece, prev.pitch);
+        }
         let pad = pad.min(MPC_PAD_COUNT - 1);
         if self.pattern_editor.mpc.sixteen_levels == SixteenLevelsMode::Off {
             self.pattern_editor.mpc.selected_pad = pad;
@@ -361,6 +389,7 @@ impl DawApp {
     pub(in crate::ui) fn mpc_pad_release(&mut self) {
         self.drum_note_repeat.stop();
         if let Some(held) = self.pattern_editor.mpc.held.take() {
+            self.release_drum_audition(held.piece, held.pitch);
             self.record_mpc_midi(elevate::musical::midi::MidiMessage::NoteOff {
                 note: held.recovery_pitch,
             });
@@ -593,6 +622,14 @@ impl DawApp {
             replace_existing,
         ) {
             Ok(created) => {
+                let chop_mode = self.pattern_editor.mpc.chop_mode;
+                let chop_reverse = self.pattern_editor.mpc.chop_reverse;
+                for piece in &mut self.pattern_editor.session.kit.pieces {
+                    if created.contains(&piece.id) {
+                        piece.sampler.set_pad_mode(chop_mode);
+                        piece.sampler.reverse = chop_reverse;
+                    }
+                }
                 if replace_existing {
                     for old_id in old_pieces {
                         self.timeline.detach_removed_drum_piece(kit_id, old_id);
@@ -661,7 +698,11 @@ impl DawApp {
         }
     }
 
-    pub(in crate::ui) fn chop_sample_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn chop_sample_dialog(
+        &mut self,
+        replace_existing: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.pattern_editor.sample_task.is_some() {
             self.status_message = "Wait for the sample to finish loading".into();
             return;
@@ -684,16 +725,7 @@ impl DawApp {
             let decoded = match selection {
                 Ok(Some(path)) => {
                     background
-                        .spawn(async move {
-                            let source = path.to_str().ok_or("Path must be UTF-8")?.to_owned();
-                            let name = path
-                                .file_stem()
-                                .and_then(|s| s.to_str())
-                                .unwrap_or("Chop")
-                                .to_owned();
-                            let file = AudioFile::decode(&path)?;
-                            Ok(Some((source, name, file)))
-                        })
+                        .spawn(async move { Self::decode_chop_audio(&path) })
                         .await
                 }
                 Ok(None) => Ok(None),
@@ -701,28 +733,245 @@ impl DawApp {
             };
             let _ = this.update(cx, |this, cx| {
                 this.pattern_editor.sample_task = None;
-                match decoded {
-                    Ok(Some((source, name, file))) => {
-                        let len = file.frames.len();
-                        this.chop_audio_to_mpc_pads(
-                            source,
-                            &name,
-                            &file.frames,
-                            file.sample_rate,
-                            0,
-                            len,
-                            count,
-                            by_transients,
-                            choke,
-                            false,
-                        );
-                    }
-                    Ok(None) => {}
-                    Err(error) => this.status_message = error,
-                }
+                this.finish_chop_decode(decoded, count, by_transients, choke, replace_existing);
                 cx.notify();
             });
         }));
+    }
+
+    pub(in crate::ui) fn rechop_selected_mpc_sample(
+        &mut self,
+        replace_existing: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.pattern_editor.sample_task.is_some() {
+            self.status_message = "Wait for the sample to finish loading".into();
+            return;
+        }
+        let lane = self
+            .pattern_editor
+            .mpc
+            .lane_for_pad(self.pattern_editor.mpc.selected_pad);
+        let Some(path) = self
+            .pattern_editor
+            .session
+            .kit
+            .pieces
+            .get(lane)
+            .and_then(|piece| piece.layers.first())
+            .map(|layer| std::path::PathBuf::from(&layer.source))
+        else {
+            self.chop_sample_dialog(replace_existing, cx);
+            return;
+        };
+        let count = self.pattern_editor.mpc.chop_slices;
+        let by_transients = self.pattern_editor.mpc.chop_transients;
+        let choke = self.pattern_editor.mpc.chop_choke;
+        self.status_message = format!("Re-chopping into {count} pads…");
+        let background = cx.background_executor().clone();
+        self.pattern_editor.sample_task = Some(cx.spawn(async move |this, cx| {
+            let decoded = background
+                .spawn(async move { Self::decode_chop_audio(&path) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.pattern_editor.sample_task = None;
+                this.finish_chop_decode(decoded, count, by_transients, choke, replace_existing);
+                cx.notify();
+            });
+        }));
+    }
+
+    fn decode_chop_audio(
+        path: &std::path::Path,
+    ) -> Result<Option<(String, String, AudioFile)>, String> {
+        let source = path.to_str().ok_or("Path must be UTF-8")?.to_owned();
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Chop")
+            .to_owned();
+        let file = AudioFile::decode(path)?;
+        Ok(Some((source, name, file)))
+    }
+
+    fn finish_chop_decode(
+        &mut self,
+        decoded: Result<Option<(String, String, AudioFile)>, String>,
+        count: usize,
+        by_transients: bool,
+        choke: bool,
+        replace_existing: bool,
+    ) {
+        match decoded {
+            Ok(Some((source, name, file))) => {
+                let len = file.frames.len();
+                self.chop_audio_to_mpc_pads(
+                    source,
+                    &name,
+                    &file.frames,
+                    file.sample_rate,
+                    0,
+                    len,
+                    count,
+                    by_transients,
+                    choke,
+                    replace_existing,
+                );
+                self.commit_history_now("Chop sample to MPC pads");
+            }
+            Ok(None) => {}
+            Err(error) => self.status_message = error,
+        }
+    }
+
+    /// Sequences chopped slices across the active pattern bar and syncs with Arrangement.
+    pub(in crate::ui) fn generate_chop_sequence(&mut self, reverse_order: bool, stutter: bool) {
+        let bank_start = self.pattern_editor.mpc.bank * MPC_PAD_COUNT;
+        let selected_lane = self
+            .pattern_editor
+            .mpc
+            .lane_for_pad(self.pattern_editor.mpc.selected_pad);
+        let selected_source = self
+            .pattern_editor
+            .session
+            .kit
+            .pieces
+            .get(selected_lane)
+            .and_then(|piece| piece.layers.first())
+            .map(|layer| layer.source.clone());
+
+        let mut slice_pieces: Vec<(InstrumentId, u8)> = if let Some(src) = selected_source.as_ref()
+        {
+            let matching: Vec<_> = self
+                .pattern_editor
+                .session
+                .kit
+                .pieces
+                .iter()
+                .filter(|piece| piece.layers.first().is_some_and(|l| &l.source == src))
+                .take(MPC_PAD_COUNT)
+                .map(|piece| (piece.id, piece.base_note()))
+                .collect();
+            if matching.len() > 1 {
+                matching
+            } else {
+                self.pattern_editor
+                    .session
+                    .kit
+                    .pieces
+                    .iter()
+                    .skip(bank_start)
+                    .take(MPC_PAD_COUNT)
+                    .map(|piece| (piece.id, piece.base_note()))
+                    .collect()
+            }
+        } else {
+            self.pattern_editor
+                .session
+                .kit
+                .pieces
+                .iter()
+                .skip(bank_start)
+                .take(MPC_PAD_COUNT)
+                .map(|piece| (piece.id, piece.base_note()))
+                .collect()
+        };
+        if slice_pieces.is_empty() {
+            self.status_message = "Load or chop a sample onto pads first".into();
+            return;
+        }
+        if reverse_order {
+            slice_pieces.reverse();
+        }
+        let target_ids: std::collections::HashSet<InstrumentId> =
+            slice_pieces.iter().map(|&(id, _)| id).collect();
+        let vel = if self.pattern_editor.mpc.full_level {
+            127
+        } else {
+            110
+        };
+        let length = self.pattern_editor.pattern().length().0.max(PPQ);
+        let count = slice_pieces.len();
+        let slot_ticks = (length / count as i64).max(1);
+
+        let pattern = &mut self.pattern_editor.session.active_pattern_mut().notes;
+        let mut notes: Vec<_> = pattern
+            .notes()
+            .iter()
+            .filter(|note| !target_ids.contains(&note.instrument))
+            .cloned()
+            .collect();
+        let mut next_id = pattern.next_id();
+        let mut inserted = 0usize;
+        for (idx, &(piece_id, base_pitch)) in slice_pieces.iter().enumerate() {
+            let start = idx as i64 * slot_ticks;
+            if start >= length {
+                break;
+            }
+            let span = slot_ticks.min(length - start).max(1);
+            if stutter && idx % 2 == 1 && span >= 4 {
+                let half = (span / 2).max(1);
+                for sub in 0..2 {
+                    let sub_start = start + sub * half;
+                    notes.push(elevate::musical::model::NoteEvent {
+                        id: elevate::musical::model::NoteId(next_id),
+                        instrument: piece_id,
+                        start: Tick(sub_start),
+                        duration: Tick(half),
+                        pitch: base_pitch,
+                        velocity: if sub == 0 {
+                            vel
+                        } else {
+                            (vel as f32 * 0.78) as u8
+                        },
+                        expression: Default::default(),
+                        pitch_curve: Default::default(),
+                    });
+                    next_id += 1;
+                    inserted += 1;
+                }
+            } else {
+                notes.push(elevate::musical::model::NoteEvent {
+                    id: elevate::musical::model::NoteId(next_id),
+                    instrument: piece_id,
+                    start: Tick(start),
+                    duration: Tick(span),
+                    pitch: base_pitch,
+                    velocity: vel,
+                    expression: Default::default(),
+                    pitch_curve: Default::default(),
+                });
+                next_id += 1;
+                inserted += 1;
+            }
+        }
+        match pattern.with_notes(notes, next_id) {
+            Ok(updated) => *pattern = updated,
+            Err(error) => {
+                self.status_message = error.to_string();
+                return;
+            }
+        }
+        let active = self.pattern_editor.session.active;
+        let switch_source = self.center_view == CenterView::Arrangement;
+        match self.sync_drum_pattern_with_arrangement(
+            active,
+            self.timeline.edit_beat(),
+            switch_source,
+        ) {
+            Ok(synced) => {
+                self.commit_history_now("Sequence MPC slices");
+                let tag = match (reverse_order, stutter) {
+                    (true, _) => "Reverse order",
+                    (false, true) => "Stutter",
+                    _ => "Forward",
+                };
+                self.status_message = format!(
+                    "⊞ Sequenced {inserted} chop hits ({tag}) → Stepper/MPC & {synced} Arrangement clips"
+                );
+            }
+            Err(error) => self.status_message = error,
+        }
     }
 
     pub(in crate::ui) fn mpc_piece_peak(&self, id: InstrumentId) -> f32 {

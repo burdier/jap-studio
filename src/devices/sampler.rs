@@ -7,11 +7,72 @@ pub enum PlayMode {
     OneShot,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DrumPadMode {
+    #[default]
+    OneShot,
+    Gate,
+    LoopFwd,
+    LoopPingPong,
+}
+
+impl DrumPadMode {
+    pub const ALL: [Self; 4] = [Self::OneShot, Self::Gate, Self::LoopFwd, Self::LoopPingPong];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OneShot => "1-Shot",
+            Self::Gate => "Gate",
+            Self::LoopFwd => "Loop",
+            Self::LoopPingPong => "Bounce",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::OneShot => "1S",
+            Self::Gate => "GATE",
+            Self::LoopFwd => "LOOP",
+            Self::LoopPingPong => "↔",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadFxPreset {
+    Clean,
+    VinylWarm,
+    TapeStop,
+    RadioHp,
+    PunchSub,
+}
+
+impl PadFxPreset {
+    pub const ALL: [Self; 5] = [
+        Self::VinylWarm,
+        Self::TapeStop,
+        Self::RadioHp,
+        Self::PunchSub,
+        Self::Clean,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Clean => "Clean",
+            Self::VinylWarm => "Vinyl",
+            Self::TapeStop => "TapeStop",
+            Self::RadioHp => "Radio",
+            Self::PunchSub => "Punch",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SamplerParams {
     values: [f32; 27],
     pub mode: PlayMode,
     pub looped: bool,
+    pub ping_pong: bool,
     pub filter: bool,
     pub filter_mode: FilterMode,
     /// When `false` (Drum mode), any MIDI note triggers the hit at its original pitch.
@@ -141,6 +202,7 @@ impl Default for SamplerParams {
             values: PARAMS.map(|s| s.default),
             mode: PlayMode::Classic,
             looped: false,
+            ping_pong: false,
             filter: true,
             filter_mode: FilterMode::LowPass,
             keytrack: true,
@@ -219,7 +281,139 @@ impl SamplerParams {
     pub fn play_full_sample(&mut self) {
         self.mode = PlayMode::OneShot;
         self.looped = false;
+        self.ping_pong = false;
         self.set(SUSTAIN, 100.);
+    }
+
+    pub fn pad_mode(&self) -> DrumPadMode {
+        match self.mode {
+            PlayMode::OneShot => DrumPadMode::OneShot,
+            PlayMode::Classic if self.looped && self.ping_pong => DrumPadMode::LoopPingPong,
+            PlayMode::Classic if self.looped => DrumPadMode::LoopFwd,
+            PlayMode::Classic => DrumPadMode::Gate,
+        }
+    }
+
+    pub fn set_pad_mode(&mut self, mode: DrumPadMode) {
+        match mode {
+            DrumPadMode::OneShot => {
+                self.mode = PlayMode::OneShot;
+                self.looped = false;
+                self.ping_pong = false;
+                self.set(SUSTAIN, 100.);
+            }
+            DrumPadMode::Gate => {
+                self.mode = PlayMode::Classic;
+                self.looped = false;
+                self.ping_pong = false;
+                self.set(ATTACK, self.get(ATTACK).min(5.0));
+                self.set(SUSTAIN, 100.);
+                self.set(RELEASE, self.get(RELEASE).clamp(15., 120.));
+            }
+            DrumPadMode::LoopFwd => {
+                self.mode = PlayMode::Classic;
+                self.looped = true;
+                self.ping_pong = false;
+                self.set(SUSTAIN, 100.);
+                self.set(RELEASE, self.get(RELEASE).clamp(18., 150.));
+                if self.get(LOOP_XFADE) < 1.0 {
+                    self.set(LOOP_XFADE, 2.0);
+                }
+            }
+            DrumPadMode::LoopPingPong => {
+                self.mode = PlayMode::Classic;
+                self.looped = true;
+                self.ping_pong = true;
+                self.set(SUSTAIN, 100.);
+                self.set(RELEASE, self.get(RELEASE).clamp(18., 150.));
+                if self.get(LOOP_XFADE) < 1.0 {
+                    self.set(LOOP_XFADE, 2.0);
+                }
+            }
+        }
+    }
+
+    pub fn cycle_filter_mode(&mut self) {
+        if !self.filter {
+            self.filter = true;
+            self.filter_mode = FilterMode::LowPass;
+            if self.get(CUTOFF) >= 18000.0 {
+                self.set(CUTOFF, 5500.0);
+            }
+        } else {
+            match self.filter_mode {
+                FilterMode::LowPass => {
+                    self.filter_mode = FilterMode::HighPass;
+                    if self.get(CUTOFF) >= 12000.0 {
+                        self.set(CUTOFF, 450.0);
+                    }
+                }
+                FilterMode::HighPass => {
+                    self.filter_mode = FilterMode::BandPass;
+                    if self.get(CUTOFF) <= 80.0 || self.get(CUTOFF) >= 14000.0 {
+                        self.set(CUTOFF, 1400.0);
+                    }
+                }
+                FilterMode::BandPass => {
+                    self.filter = false;
+                }
+            }
+        }
+    }
+
+    pub fn apply_pad_fx(&mut self, preset: PadFxPreset) {
+        match preset {
+            PadFxPreset::Clean => {
+                self.reverse = false;
+                self.filter = false;
+                self.filter_mode = FilterMode::LowPass;
+                self.set(CUTOFF, 20000.);
+                self.set(RESONANCE, 0.);
+                self.set(TUNE, 0.);
+                self.set(PITCH_ENV, 0.);
+                self.set(PITCH_DECAY, 80.);
+                self.set(ATTACK, 0.);
+                self.set(GAIN, 0.);
+                self.set_pad_mode(DrumPadMode::OneShot);
+            }
+            PadFxPreset::VinylWarm => {
+                self.filter = true;
+                self.filter_mode = FilterMode::LowPass;
+                self.set(CUTOFF, 3600.);
+                self.set(RESONANCE, 3.5);
+                self.set(ATTACK, 2.5);
+                self.set(PITCH_ENV, 0.);
+                self.set(GAIN, 1.5);
+                self.choke = true;
+            }
+            PadFxPreset::TapeStop => {
+                self.filter = true;
+                self.filter_mode = FilterMode::LowPass;
+                self.set(CUTOFF, 6500.);
+                self.set(RESONANCE, 1.5);
+                self.set(PITCH_ENV, -18.);
+                self.set(PITCH_DECAY, 260.);
+                self.set_pad_mode(DrumPadMode::Gate);
+            }
+            PadFxPreset::RadioHp => {
+                self.filter = true;
+                self.filter_mode = FilterMode::BandPass;
+                self.set(CUTOFF, 1650.);
+                self.set(RESONANCE, 4.5);
+                self.set(PITCH_ENV, 0.);
+                self.set(GAIN, 2.0);
+            }
+            PadFxPreset::PunchSub => {
+                self.filter = true;
+                self.filter_mode = FilterMode::LowPass;
+                self.set(CUTOFF, 9000.);
+                self.set(RESONANCE, 1.0);
+                self.set(PITCH_ENV, 14.);
+                self.set(PITCH_DECAY, 48.);
+                self.set(ATTACK, 0.);
+                self.set(GAIN, 2.5);
+            }
+        }
     }
 
     pub fn reset_eq(&mut self) {
@@ -239,6 +433,7 @@ impl SamplerParams {
     pub fn apply_drum_preset(&mut self) {
         self.mode = PlayMode::OneShot;
         self.looped = false;
+        self.ping_pong = false;
         self.keytrack = false;
         self.choke = true;
         self.filter = true;

@@ -126,6 +126,7 @@ impl ProjectDoc {
             for (key, value) in [
                 ("one_shot", params.mode == PlayMode::OneShot),
                 ("loop", params.looped),
+                ("ping_pong", params.ping_pong),
                 ("filter", params.filter),
                 ("keytrack", params.keytrack),
                 ("reverse", params.reverse),
@@ -168,6 +169,11 @@ impl ProjectDoc {
                 PlayMode::Classic
             };
             params.looped = read_bool(&map, "loop")?;
+            params.ping_pong = if map.get("ping_pong").is_some() {
+                read_bool(&map, "ping_pong")?
+            } else {
+                false
+            };
             params.filter = read_bool(&map, "filter")?;
             params.keytrack = read_bool(&map, "keytrack")?;
             params.reverse = read_bool(&map, "reverse")?;

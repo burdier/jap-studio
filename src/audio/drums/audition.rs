@@ -180,7 +180,11 @@ fn render_audition_buffer<T: SizedSample + FromSample<f32>>(
                 let Ok(note) = previews.pop() else {
                     break;
                 };
-                kit.trigger(block, note.piece, note.pitch, note.velocity, 0);
+                if note.velocity == 0 {
+                    kit.note_off(note.piece, note.pitch, 0);
+                } else {
+                    kit.trigger(block, note.piece, note.pitch, note.velocity, 0);
+                }
             }
             let mut repeat_hits = [(
                 0usize,
