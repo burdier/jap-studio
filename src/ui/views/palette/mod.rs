@@ -3,7 +3,7 @@ mod header;
 mod inspector;
 mod rows;
 
-use super::super::{
+use crate::ui::{
     DawApp, DesignSystem,
     components::{
         button::{extruded_shadow, flat_control, led_dot},
@@ -15,7 +15,8 @@ use super::super::{
 };
 use elevate::catalog::{CatalogAction, EntryKind};
 use gpui::{
-    BoxShadow, Context, Div, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb, rgba,
+    BoxShadow, Context, Div, FontWeight, IntoElement, MouseButton, Stateful, div, prelude::*, px,
+    rgb, rgba,
 };
 use std::rc::Rc;
 
@@ -294,7 +295,7 @@ impl DawApp {
         cat: PaletteCategory,
         active_category: PaletteCategory,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let ds = &self.ds;
         let is_active = cat == active_category;
         let cat_color = category_color(ds, cat);

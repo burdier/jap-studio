@@ -7,11 +7,11 @@ use elevate::{
 use gpui::{Context, Window};
 
 impl DawApp {
-    pub(super) fn open_palette(&mut self) {
+    pub(in crate::ui) fn open_palette(&mut self) {
         self.open_palette_for_track(self.cursor_row);
     }
 
-    pub(super) fn open_palette_for_track(&mut self, track: usize) {
+    pub(in crate::ui) fn open_palette_for_track(&mut self, track: usize) {
         if self.tracks.is_empty() {
             self.palette.open_for_track(0);
             self.palette.target_track = None;
@@ -43,7 +43,7 @@ impl DawApp {
         self.status_message = format!("Browser · add to track {}", self.tracks[track].name);
     }
 
-    pub(super) fn handle_palette_key(
+    pub(in crate::ui) fn handle_palette_key(
         &mut self,
         key: &str,
         text: bool,
@@ -118,7 +118,7 @@ impl DawApp {
         }
     }
 
-    pub(super) fn activate_catalog_entry(
+    pub(in crate::ui) fn activate_catalog_entry(
         &mut self,
         entry: &'static CatalogEntry,
         window: &mut Window,

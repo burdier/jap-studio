@@ -1,12 +1,14 @@
 //! Center high-density Ableton Live 12 device rows and smart empty state.
-use super::super::{
+use super::{entry_visuals, palette_card, palette_icon};
+use crate::ui::{
     DawApp,
     components::button::flat_control,
     palette::{PaletteCategory, PaletteEntry, entry_vendor_and_format},
 };
-use super::{entry_visuals, palette_card, palette_icon};
 use elevate::catalog::CatalogAction;
-use gpui::{Context, Div, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{
+    Context, Div, FontWeight, IntoElement, MouseButton, Stateful, div, prelude::*, px, rgb, rgba,
+};
 
 impl DawApp {
     pub(super) fn render_palette_results_list(
@@ -22,6 +24,10 @@ impl DawApp {
                 .render_palette_empty_state(active_category, has_filters, cx)
                 .into_any_element();
         }
+        let mut row_elements = Vec::with_capacity(results.len());
+        for (index, entry) in results.iter().enumerate() {
+            row_elements.push(self.render_palette_row(index, entry, selected, cx));
+        }
         div()
             .id("palette-results-scroll")
             .h(px(368.0))
@@ -35,11 +41,7 @@ impl DawApp {
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
-                    .children(
-                        results.iter().enumerate().map(|(index, entry)| {
-                            self.render_palette_row(index, entry, selected, cx)
-                        }),
-                    ),
+                    .children(row_elements),
             )
             .into_any_element()
     }
@@ -134,7 +136,7 @@ impl DawApp {
         entry: &PaletteEntry,
         selected: usize,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Stateful<Div> {
         let ds = &self.ds;
         let choice = entry.clone();
         let active = index == selected;

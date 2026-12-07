@@ -1,14 +1,14 @@
 //! Right-hand Ableton Live 12-style Device / Plugin Info Inspector for the Add browser.
-use super::super::{
+use super::entry_visuals;
+use crate::ui::{
     DawApp,
     components::button::{flat_control, led_dot, recessed_well},
     design::blend_color,
     icons::render_svg_icon,
-    palette::{PaletteEntry, entry_vendor_and_format},
+    palette::{BrowserTag, PaletteEntry, entry_vendor_and_format},
 };
-use super::entry_visuals;
 use elevate::catalog::{CatalogAction, EntryKind};
-use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, Div, FontWeight, MouseButton, Stateful, div, prelude::*, px, rgb, rgba};
 
 impl DawApp {
     pub(super) fn render_palette_inspector(
@@ -65,7 +65,7 @@ impl DawApp {
         )
     }
 
-    fn render_inspector_body(&self, entry: &PaletteEntry, cx: &mut Context<Self>) -> Div {
+    fn render_inspector_body(&self, entry: &PaletteEntry, cx: &mut Context<Self>) -> Stateful<Div> {
         let ds = &self.ds;
         let is_fx_action = entry.is_fx_action();
         let (icon_bytes, kind_color, _) = entry_visuals(ds, entry, is_fx_action);
@@ -77,6 +77,7 @@ impl DawApp {
         };
 
         div()
+            .id("palette-inspector-body")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -131,7 +132,7 @@ impl DawApp {
 
     fn render_inspector_tags(
         &self,
-        entry_tags: Vec<super::super::palette::BrowserTag>,
+        entry_tags: Vec<BrowserTag>,
         kind_color: u32,
         cx: &mut Context<Self>,
     ) -> Div {

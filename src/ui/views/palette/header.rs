@@ -1,12 +1,12 @@
 //! Ableton Live 12-style header, search box, and interactive filter tag strip.
-use super::super::{
+use super::{ICON_SEARCH, tag_color};
+use crate::ui::{
     DawApp, DesignSystem,
     components::button::{flat_control, led_dot, recessed_well},
     design::blend_color,
     icons::render_svg_icon,
     palette::BrowserTag,
 };
-use super::{ICON_SEARCH, tag_color};
 use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
 
 impl DawApp {
