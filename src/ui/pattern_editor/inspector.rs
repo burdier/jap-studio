@@ -1,19 +1,18 @@
 //! Active piece settings; the track sampler keeps its own state.
-use super::{PatternAction, PatternEditor};
+use super::{MPC_BANK_COUNT, MPC_PAD_COUNT, MpcState, PatternAction, PatternEditor};
 use crate::{
     audio::AudioFile,
-    ui::{DawApp, workspace_focus::Panel},
+    ui::{CenterView, DawApp, workspace_focus::Panel},
 };
 use elevate::{
     devices::sampler::PARAMS,
     explorer::EntryKind,
-    musical::{drums::DrumLayer, model::InstrumentId},
+    musical::{
+        drums::DrumLayer, model::InstrumentId, pitch::note_name, smf::parse_smf_to_clip_with_meter,
+    },
 };
 use gpui::{Context, MouseMoveEvent, PathPromptOptions, Pixels, Window};
-use std::{
-    future::{Future, ready},
-    path::PathBuf,
-};
+use std::{future::Future, path::PathBuf};
 
 pub(in crate::ui) enum DrumSampleTarget {
     NewPiece,
@@ -343,27 +342,95 @@ impl DawApp {
             self.status_message = "Wait for the sample to finish loading".into();
             return;
         }
+        let allow_multiple = matches!(target, DrumSampleTarget::NewPiece);
         let title = match target {
-            DrumSampleTarget::NewPiece => "Add a sample to the kit",
-            DrumSampleTarget::AddLayer(_) => "Add a sample to the piece",
-            DrumSampleTarget::ReplaceLayer(..) => "Replace layer sample",
+            DrumSampleTarget::NewPiece => "Add sample(s) to Drums",
+            DrumSampleTarget::AddLayer(_) => "Add velocity layer sample",
+            DrumSampleTarget::ReplaceLayer(..) => "Replace piece sample",
         };
         let prompt = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
-            multiple: false,
+            multiple: allow_multiple,
             prompt: Some(title.into()),
         });
-        self.prepare_drum_sample(
-            target,
-            async move {
-                match prompt.await {
-                    Ok(Ok(paths)) => Ok(paths.and_then(|paths| paths.into_iter().next())),
-                    _ => Err("Could not open the sample picker".into()),
+        if allow_multiple {
+            self.prepare_drum_sample_selection(
+                async move {
+                    match prompt.await {
+                        Ok(Ok(paths)) => Ok(paths.unwrap_or_default()),
+                        _ => Err("Could not open the sample picker".into()),
+                    }
+                },
+                cx,
+            );
+        } else {
+            self.prepare_drum_sample(
+                target,
+                async move {
+                    match prompt.await {
+                        Ok(Ok(paths)) => Ok(paths.and_then(|paths| paths.into_iter().next())),
+                        _ => Err("Could not open the sample picker".into()),
+                    }
+                },
+                cx,
+            );
+        }
+    }
+
+    pub(in crate::ui) fn choose_drum_midi_dialog(&mut self, cx: &mut Context<Self>) {
+        if self.pattern_editor.sample_task.is_some() {
+            self.status_message = "Wait for the current Drum import to finish".into();
+            return;
+        }
+        let prompt = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Import MIDI (.mid) into Drums & Arrangement".into()),
+        });
+        self.pattern_editor.sample_task = Some(cx.spawn(async move |this, cx| {
+            let selection = match prompt.await {
+                Ok(Ok(paths)) => Ok(paths.and_then(|p| p.into_iter().next())),
+                _ => Err("Could not open the MIDI picker".into()),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.pattern_editor.sample_task = None;
+                match selection {
+                    Ok(Some(path)) => {
+                        this.import_midi_to_drums_and_arrangement(path, None, None, false, cx);
+                    }
+                    Ok(None) => {}
+                    Err(error) => this.status_message = error,
                 }
-            },
-            cx,
-        );
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(in crate::ui) fn load_file_into_drums_and_sync(
+        &mut self,
+        path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        match EntryKind::for_file(&path) {
+            EntryKind::Hydrogen => {
+                self.import_hydrogen(path, None, cx);
+                cx.notify();
+            }
+            EntryKind::Midi => {
+                let beat = self.timeline.edit_beat();
+                self.import_midi_to_drums_and_arrangement(path, None, Some(beat), false, cx);
+            }
+            EntryKind::Audio => {
+                self.load_drum_samples_from_paths(vec![path], cx);
+            }
+            _ => {
+                self.status_message =
+                    "Choose an audio sample (.wav/.flac/.mp3), .mid, or Hydrogen kit".into();
+                cx.notify();
+            }
+        }
     }
 
     pub(in crate::ui) fn drop_drum_sample(
@@ -373,10 +440,20 @@ impl DawApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if EntryKind::for_file(&path) == EntryKind::Hydrogen {
-            self.import_hydrogen(path, None, cx);
-            cx.notify();
-            return;
+        match EntryKind::for_file(&path) {
+            EntryKind::Hydrogen => {
+                self.import_hydrogen(path, None, cx);
+                cx.notify();
+                return;
+            }
+            EntryKind::Midi => {
+                self.workspace_focus.active = Panel::Center;
+                window.focus(&self.focus_handle, cx);
+                self.sync_midi_focus();
+                self.import_midi_to_drums_and_arrangement(path, piece, None, false, cx);
+                return;
+            }
+            _ => {}
         }
         if self.pattern_editor.sample_task.is_some() {
             self.status_message = "Wait for the sample to finish loading".into();
@@ -408,7 +485,7 @@ impl DawApp {
         window.focus(&self.focus_handle, cx);
         self.sync_midi_focus();
         self.status_message = format!("Loading {}…", path.display());
-        self.prepare_drum_sample(target, ready(Ok(Some(path))), cx);
+        self.prepare_drum_sample(target, std::future::ready(Ok(Some(path))), cx);
         cx.notify();
     }
 
@@ -421,9 +498,254 @@ impl DawApp {
     ) {
         if let [path] = paths {
             self.drop_drum_sample(path.clone(), piece, window, cx);
-        } else {
-            self.status_message = "Drop one sample or Hydrogen project at a time".into();
+        } else if paths.is_empty() {
+            return;
+        } else if piece.is_some() {
+            self.status_message = "Drop a single audio or MIDI file onto a lane".into();
             cx.notify();
+        } else {
+            self.workspace_focus.active = Panel::Center;
+            window.focus(&self.focus_handle, cx);
+            self.sync_midi_focus();
+            self.load_drum_samples_from_paths(paths.to_vec(), cx);
+        }
+    }
+
+    pub(in crate::ui) fn load_drum_samples_from_paths(
+        &mut self,
+        paths: Vec<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        if let [single] = paths.as_slice() {
+            match EntryKind::for_file(single) {
+                EntryKind::Hydrogen => {
+                    self.import_hydrogen(single.clone(), None, cx);
+                    cx.notify();
+                    return;
+                }
+                EntryKind::Midi => {
+                    self.import_midi_to_drums_and_arrangement(
+                        single.clone(),
+                        None,
+                        None,
+                        false,
+                        cx,
+                    );
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if self.pattern_editor.sample_task.is_some() {
+            self.status_message = "Wait for the sample to finish loading".into();
+            cx.notify();
+            return;
+        }
+        let background = cx.background_executor().clone();
+        self.status_message = format!("Loading {} drum sample(s)…", paths.len());
+        self.pattern_editor.sample_task = Some(cx.spawn(async move |this, cx| {
+            let result = background
+                .spawn(async move { Self::decode_drum_sample_batch(paths) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.pattern_editor.sample_task = None;
+                this.apply_decoded_drum_batch(result);
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    pub(in crate::ui) fn import_midi_to_drums_and_arrangement(
+        &mut self,
+        path: PathBuf,
+        target_piece: Option<InstrumentId>,
+        start_beat: Option<f64>,
+        switch_to_arrangement: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if EntryKind::for_file(&path) != EntryKind::Midi {
+            self.status_message = "Select a standard .mid / .midi file".into();
+            cx.notify();
+            return;
+        }
+        if self.pattern_editor.session.kit.pieces.is_empty() {
+            self.center_view = CenterView::Session;
+            self.status_message =
+                "Load at least 1 sample or kit in Drums before importing a MIDI pattern".into();
+            cx.notify();
+            return;
+        }
+        if self.pattern_editor.sample_task.is_some() {
+            self.status_message = "Wait for the current Drum import to finish".into();
+            cx.notify();
+            return;
+        }
+        let fallback_piece = target_piece.unwrap_or(self.pattern_editor.session.kit.pieces[0].id);
+        let meter = self.timeline.meter;
+        let beat = start_beat
+            .unwrap_or_else(|| self.timeline.edit_beat())
+            .max(0.0);
+        let clip_name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Drum MIDI")
+            .to_owned();
+        self.status_message = format!("Importing MIDI \"{clip_name}\" into Drums & Arrangement…");
+        let background = cx.background_executor().clone();
+        self.pattern_editor.sample_task = Some(cx.spawn(async move |this, cx| {
+            let parsed = background
+                .spawn(async move {
+                    let bytes = std::fs::read(&path).map_err(|err| err.to_string())?;
+                    let clip =
+                        parse_smf_to_clip_with_meter(&bytes, &clip_name, 0, beat, fallback_piece, meter)
+                            .map_err(|err| err.to_string())?;
+                    Ok::<_, String>((clip_name, clip))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.pattern_editor.sample_task = None;
+                match parsed {
+                    Ok((name, clip)) => {
+                        let captured = Self::notes_to_captured(clip.notes());
+                        let unique_pitches: std::collections::HashSet<u8> =
+                            captured.iter().map(|note| note.pitch).collect();
+                        let targeted_single_roll = this.pattern_editor.roll.piece.is_some();
+                        let effective_target =
+                            if targeted_single_roll || unique_pitches.len() <= 1 {
+                                target_piece
+                            } else {
+                                None
+                            };
+                        match this.apply_midi_notes_to_drums_and_sync(
+                            &captured,
+                            crate::ui::timeline::drum_clips::DrumMidiSyncOptions {
+                                target_piece: effective_target,
+                                prefer_mpc_linear: false,
+                                start_beat: beat,
+                                replace_target_piece: effective_target.is_some()
+                                    && !targeted_single_roll,
+                                switch_source: switch_to_arrangement,
+                            },
+                            &format!("Import MIDI \"{name}\" into Drums & Arrangement"),
+                        ) {
+                            Ok((added, synced)) => {
+                                this.status_message = format!(
+                                    "🥁 MIDI \"{name}\" ({added} hits) → Stepper/MPC & {synced} Arrangement clips"
+                                );
+                            }
+                            Err(error) => this.status_message = error,
+                        }
+                    }
+                    Err(error) => this.status_message = format!("Could not import MIDI: {error}"),
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn prepare_drum_sample_selection(
+        &mut self,
+        selection: impl Future<Output = Result<Vec<PathBuf>, String>> + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let background = cx.background_executor().clone();
+        self.pattern_editor.sample_task =
+            Some(cx.spawn(async move |this, cx| match selection.await {
+                Ok(paths) if paths.is_empty() => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.pattern_editor.sample_task = None;
+                        cx.notify();
+                    });
+                }
+                Ok(paths)
+                    if paths.len() == 1 && EntryKind::for_file(&paths[0]) != EntryKind::Audio =>
+                {
+                    let single = paths.into_iter().next().unwrap();
+                    let _ = this.update(cx, |this, cx| {
+                        this.pattern_editor.sample_task = None;
+                        this.load_file_into_drums_and_sync(single, cx);
+                    });
+                }
+                Ok(paths) => {
+                    let result = background
+                        .spawn(async move { Self::decode_drum_sample_batch(paths) })
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        this.pattern_editor.sample_task = None;
+                        this.apply_decoded_drum_batch(result);
+                        cx.notify();
+                    });
+                }
+                Err(error) => {
+                    let _ = this.update(cx, |this, cx| {
+                        this.pattern_editor.sample_task = None;
+                        this.status_message = error;
+                        cx.notify();
+                    });
+                }
+            }));
+    }
+
+    fn decode_drum_sample_batch(paths: Vec<PathBuf>) -> Result<Vec<String>, String> {
+        let mut decoded = Vec::new();
+        let mut last_error = None;
+        for path in paths {
+            if EntryKind::for_file(&path) != EntryKind::Audio {
+                last_error = Some(format!(
+                    "Unsupported file type: {}",
+                    path.file_name()
+                        .unwrap_or(path.as_os_str())
+                        .to_string_lossy()
+                ));
+                continue;
+            }
+            let Some(source) = path.to_str().map(str::to_owned) else {
+                last_error = Some("Sample path must be UTF-8".into());
+                continue;
+            };
+            match AudioFile::decode(&path) {
+                Ok(_) => decoded.push(source),
+                Err(error) => {
+                    last_error = Some(format!("Could not load {} · {error}", path.display()));
+                }
+            }
+        }
+        if decoded.is_empty() {
+            Err(last_error.unwrap_or_else(|| "No audio samples loaded".into()))
+        } else {
+            Ok(decoded)
+        }
+    }
+
+    fn apply_decoded_drum_batch(&mut self, result: Result<Vec<String>, String>) {
+        match result {
+            Ok(paths) => {
+                let count = paths.len();
+                for path in paths {
+                    self.apply_pattern_action(PatternAction::AddPiece(path));
+                }
+                if let Some(last) = self.pattern_editor.session.kit.pieces.last() {
+                    let lane = self.pattern_editor.session.kit.pieces.len() - 1;
+                    let bank = MpcState::bank_label((lane / MPC_PAD_COUNT).min(MPC_BANK_COUNT - 1));
+                    let pad_num = (lane % MPC_PAD_COUNT) + 1;
+                    let pitch = note_name(last.base_note());
+                    self.status_message = if count == 1 {
+                        format!(
+                            "🥁 {} loaded on Pad {bank}{pad_num:02} ({pitch}) · Stepper & MPC ready",
+                            last.name
+                        )
+                    } else {
+                        format!("🥁 {count} samples loaded into Drums (Stepper & MPC)")
+                    };
+                }
+                self.commit_history_now("Load drum samples");
+            }
+            Err(error) => self.status_message = error,
         }
     }
 
@@ -441,6 +763,18 @@ impl DawApp {
                         this.pattern_editor.sample_task = None;
                         this.import_hydrogen(path, None, cx);
                         cx.notify();
+                    });
+                    return;
+                }
+                Ok(Some(path)) if EntryKind::for_file(&path) == EntryKind::Midi => {
+                    let piece = match &target {
+                        DrumSampleTarget::AddLayer(id)
+                        | DrumSampleTarget::ReplaceLayer(id, _, _) => Some(*id),
+                        DrumSampleTarget::NewPiece => None,
+                    };
+                    let _ = this.update(cx, |this, cx| {
+                        this.pattern_editor.sample_task = None;
+                        this.import_midi_to_drums_and_arrangement(path, piece, None, false, cx);
                     });
                     return;
                 }
@@ -477,6 +811,7 @@ impl DawApp {
                             }
                         };
                         this.apply_pattern_action(action);
+                        this.commit_history_now("Update drum sample");
                     }
                     Ok(None) => {}
                     Err(error) => this.status_message = error,

@@ -10,7 +10,7 @@ mod clip_edit;
 #[cfg(test)]
 mod clip_edit_tests;
 mod clip_frame;
-mod drum_clips;
+pub(in crate::ui) mod drum_clips;
 mod fades;
 #[cfg(test)]
 mod gesture_tests;

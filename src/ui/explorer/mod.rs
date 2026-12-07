@@ -26,6 +26,7 @@ pub(super) enum ExplorerFilter {
 
 pub(super) enum ExplorerEvent {
     Insert(PathBuf),
+    SendToDrums(PathBuf),
     PreviewPhrase(PathBuf, u8, i32),
     LoadRoot(PathBuf, u8, i32),
     AddToHilo(PathBuf, u8, i32),

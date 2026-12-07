@@ -157,18 +157,19 @@ impl DawApp {
                         .and_then(|clip| clip.hilo_target)
                         .and_then(|id| self.tracks.iter().find(|track| track.id == id));
                     if let Some(target) = drum {
-                        items.push(
-                            MenuItem::new(
-                                if target.linked {
-                                    "Drums Latex · Linked"
-                                } else {
-                                    "Drums Latex · Local"
-                                },
-                                A::Page(MenuPage::Route),
-                            )
-                            .enabled(false),
-                        );
+                        items.push(MenuItem::new(
+                            if target.linked {
+                                "Open in Drums (Stepper/MPC · Linked)"
+                            } else {
+                                "Open in Drums (Stepper/MPC · Local)"
+                            },
+                            A::OpenInDrums,
+                        ));
                     } else {
+                        items.push(
+                            MenuItem::new("Sync MIDI → Drums & Arr", A::SendMidiToDrums)
+                                .enabled(!self.pattern_editor.session.kit.pieces.is_empty()),
+                        );
                         items.push(MenuItem::new(
                             format!(
                                 "MIDI output · {}  ›",

@@ -456,7 +456,10 @@ impl PatternEditor {
             }
             PatternAction::AddPiece(path) => {
                 self.session.kit.add_sample(path)?;
-                self.cursor_lane = self.session.kit.pieces.len() - 1;
+                let lane = self.session.kit.pieces.len() - 1;
+                self.cursor_lane = lane;
+                self.mpc.bank = (lane / super::MPC_PAD_COUNT).min(super::MPC_BANK_COUNT - 1);
+                self.mpc.selected_pad = lane % super::MPC_PAD_COUNT;
                 self.roll.piece = None;
                 self.roll.reset_selection();
                 self.mixer_open = false;

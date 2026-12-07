@@ -214,6 +214,11 @@ impl DawApp {
         start_beat: f64,
         cx: &mut Context<Self>,
     ) {
+        if EntryKind::for_file(&path) == EntryKind::Midi && self.is_pure_drum_track(track) {
+            let piece = self.linked_drum_piece_for_track(track);
+            self.import_midi_to_drums_and_arrangement(path, piece, Some(start_beat), true, cx);
+            return;
+        }
         if !self.track_accepts_clips(track) {
             self.status_message = "Select an audio/MIDI track to import into".into();
             return;

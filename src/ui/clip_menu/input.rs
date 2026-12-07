@@ -165,6 +165,14 @@ impl DawApp {
                     self.focus_piano_roll(window, cx);
                 }
             }
+            A::OpenInDrums => {
+                if let Some(target) = self.timeline.midi_clip.as_ref().and_then(|c| c.drum_target) {
+                    self.open_drum_piece_in_editor(target.pattern, target.piece);
+                }
+            }
+            A::SendMidiToDrums => {
+                self.send_selected_midi_clip_to_drums();
+            }
             A::Bounce => {
                 if kind == crate::ui::timeline::DragKind::Midi {
                     self.bounce_midi_to_audio();

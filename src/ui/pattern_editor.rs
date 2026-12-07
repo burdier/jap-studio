@@ -293,6 +293,10 @@ impl DawApp {
         }
         #[cfg(feature = "p2p")]
         let touched_step = self.pattern_editor.action_step(&action);
+        let activating_arrangement_source = matches!(
+            &action,
+            PatternAction::UseSource(DrumPlaybackSource::Arrangement)
+        );
         let meter = self.timeline.meter;
         match self.pattern_editor.apply(action, meter) {
             Ok(message) => {
@@ -312,8 +316,29 @@ impl DawApp {
                     editor.roll.reset_selection();
                     editor.roll.snap = editor.session.active_pattern().grid;
                 }
-                self.status_message =
-                    format!("{message} · {} notes", editor.pattern().notes().len());
+                let pat_notes = editor.pattern().notes().len();
+                let active_after = editor.session.active;
+                if activating_arrangement_source
+                    && !editor.session.kit.pieces.is_empty()
+                    && !self.has_linked_drum_clips(active_after)
+                {
+                    match self.sync_drum_pattern_with_arrangement(
+                        active_after,
+                        self.timeline.edit_beat(),
+                        true,
+                    ) {
+                        Ok(synced) => {
+                            self.status_message =
+                                format!("Timeline synced · {synced} clips placed in Arrangement");
+                            return;
+                        }
+                        Err(error) => {
+                            self.status_message = error;
+                            return;
+                        }
+                    }
+                }
+                self.status_message = format!("{message} · {pat_notes} notes");
                 if updates_notes
                     && let Err(error) = self
                         .timeline
@@ -388,25 +413,50 @@ impl DawApp {
         true
     }
 
-    /// Active pattern position read from the engine. Song mode uses its active occurrence.
+    /// Active pattern position read from the engine. Song and Arrangement modes map active occurrences.
     pub(in crate::ui) fn drum_pattern_playhead(&self) -> Option<f64> {
-        let length = self
-            .pattern_loop_beats
-            .filter(|length| length.is_finite() && *length > 0.0)?;
-        let beat = self.player.as_ref()?.beat().rem_euclid(length);
+        let player = self.player.as_ref()?;
         let session = &self.pattern_editor.session;
         match session.source {
-            DrumPlaybackSource::Pattern => Some(beat),
+            DrumPlaybackSource::Pattern => {
+                let length = self
+                    .pattern_loop_beats
+                    .filter(|length| length.is_finite() && *length > 0.0)?;
+                Some(player.beat().rem_euclid(length))
+            }
             DrumPlaybackSource::Song => {
+                let length = self
+                    .pattern_loop_beats
+                    .filter(|length| length.is_finite() && *length > 0.0)?;
+                let beat = player.beat().rem_euclid(length);
                 let tick = beat * PPQ as f64;
-                let length = self.pattern_editor.pattern().length().0 as f64;
+                let pat_ticks = self.pattern_editor.pattern().length().0 as f64;
                 session.song.iter().rev().find_map(|cell| {
                     let local = tick - cell.at.0 as f64;
-                    (cell.pattern == session.active && local >= 0.0 && local < length)
+                    (cell.pattern == session.active && local >= 0.0 && local < pat_ticks)
                         .then_some(local / PPQ as f64)
                 })
             }
-            DrumPlaybackSource::Arrangement => None,
+            DrumPlaybackSource::Arrangement => {
+                let beat = player.beat();
+                let pat_beats = self.pattern_editor.pattern().length().0 as f64 / PPQ as f64;
+                if !pat_beats.is_finite() || pat_beats <= 0.0 {
+                    return None;
+                }
+                self.timeline
+                    .midi_clip
+                    .iter()
+                    .chain(&self.timeline.other_midi_clips)
+                    .find_map(|clip| {
+                        let target = clip.drum_target?;
+                        (target.linked
+                            && target.kit == session.kit.id
+                            && target.pattern == session.active
+                            && beat >= clip.start_beat
+                            && beat < clip.start_beat + clip.duration_beats())
+                        .then(|| (clip.trim_start + (beat - clip.start_beat)).rem_euclid(pat_beats))
+                    })
+            }
         }
     }
 

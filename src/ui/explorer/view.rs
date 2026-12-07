@@ -29,10 +29,10 @@ pub(in crate::ui) struct ExplorerSampleDrag {
 
 impl Render for ExplorerSampleDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let icon = if EntryKind::for_file(&self.path) == EntryKind::Hydrogen {
-            FILE
-        } else {
-            AUDIO
+        let icon = match EntryKind::for_file(&self.path) {
+            EntryKind::Hydrogen => FILE,
+            EntryKind::Midi => MIDI,
+            _ => AUDIO,
         };
         div()
             .flex()
@@ -427,12 +427,60 @@ impl Explorer {
             .gap_1()
             .px_2()
             .pb_2();
-        let Some(path) = self
-            .selected_file()
-            .filter(|p| EntryKind::for_file(p) == EntryKind::Audio)
-        else {
+        let style = self.style;
+        let button = |label: &'static str| {
+            div()
+                .px_1()
+                .py_1()
+                .cursor_pointer()
+                .text_color(rgb(style.accent))
+                .hover(move |s| s.bg(rgb(style.selected)))
+                .child(label)
+        };
+        let Some(selected) = self.selected_file() else {
             return container;
         };
+        let kind = EntryKind::for_file(&selected);
+        if kind == EntryKind::Midi {
+            let send_midi_path = selected.clone();
+            let insert_midi_path = selected;
+            return container
+                .child(div().text_color(rgb(style.text)).child("MIDI file ready"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(
+                            button("Load → Drums & Arr")
+                                .id("send-midi-to-drums")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.stop_preview();
+                                        cx.emit(ExplorerEvent::SendToDrums(send_midi_path.clone()));
+                                        cx.stop_propagation();
+                                    }),
+                                ),
+                        )
+                        .child(
+                            button("Insert on track")
+                                .id("insert-midi-track")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.stop_preview();
+                                        cx.emit(ExplorerEvent::Insert(insert_midi_path.clone()));
+                                        cx.stop_propagation();
+                                    }),
+                                ),
+                        ),
+                );
+        }
+        if kind != EntryKind::Audio {
+            return container;
+        }
+        let path = selected;
         let root = self.selected_root(&path);
         let chosen = root.map_or((60, 0), |value| value.chosen);
         let name = elevate::musical::pitch::note_name(chosen.0);
@@ -452,21 +500,12 @@ impl Explorer {
         let lower_path = path.clone();
         let higher_path = path.clone();
         let load_path = path.clone();
+        let drums_path = path.clone();
         let hilo_path = path.clone();
         let phrase_label = if self.preview.phrase && self.preview.path.as_ref() == Some(&path) {
             "Stop phrase"
         } else {
             "Preview with phrase"
-        };
-        let style = self.style;
-        let button = |label: &'static str| {
-            div()
-                .px_1()
-                .py_1()
-                .cursor_pointer()
-                .text_color(rgb(style.accent))
-                .hover(move |s| s.bg(rgb(style.selected)))
-                .child(label)
         };
         container
             .child(div().text_color(rgb(style.text)).child(description))
@@ -493,6 +532,14 @@ impl Explorer {
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
                             this.step_root(higher_path.clone(), 1, cx);
+                            cx.stop_propagation();
+                        }),
+                    ))
+                    .child(button("+ Drums").id("send-sample-to-drums").on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.stop_preview();
+                            cx.emit(ExplorerEvent::SendToDrums(drums_path.clone()));
                             cx.stop_propagation();
                         }),
                     ))
@@ -670,16 +717,13 @@ impl Explorer {
                 status: row.status.as_deref(),
             },
         )
-        .when(
-            matches!(row.entry.kind, EntryKind::Audio | EntryKind::Hydrogen),
-            |line| {
-                let drag = ExplorerSampleDrag {
-                    path: row.entry.path.clone(),
-                    style,
-                };
-                line.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-            },
-        )
+        .when(row.entry.kind.importable(), |line| {
+            let drag = ExplorerSampleDrag {
+                path: row.entry.path.clone(),
+                style,
+            };
+            line.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+        })
         .when(row.entry.kind.importable(), |line| {
             line.child(self.render_favorite_button(index, row.entry.path.clone(), cx))
         })

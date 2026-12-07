@@ -214,12 +214,14 @@ impl DawApp {
             .border_color(rgb(blend_color(ds.panel_dark, ds.border, 45)))
             .on_drop(
                 cx.listener(move |this, files: &gpui::ExternalPaths, window, cx| {
+                    cx.stop_propagation();
                     this.drop_drum_files(files.paths(), Some(piece_id), window, cx);
                 }),
             )
             .drag_over::<ExplorerSampleDrag>(move |style, _, _, _| style.border_color(rgb(cyan)))
             .on_drop(
                 cx.listener(move |this, sample: &ExplorerSampleDrag, window, cx| {
+                    cx.stop_propagation();
                     this.drop_drum_sample(sample.path.clone(), Some(piece_id), window, cx);
                 }),
             )

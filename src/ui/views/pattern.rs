@@ -429,7 +429,24 @@ impl DawApp {
                                         ),
                                 )
                             }),
-                    ),
+                    )
+                    .when(self.midi_capture.has_notes(), |card| {
+                        let n = self.midi_capture.note_count();
+                        card.child(
+                            div()
+                                .px(px(10.0))
+                                .py(px(4.0))
+                                .rounded(px(ds.radius_sm))
+                                .bg(rgba((ds.cyan << 8) | 0x1a))
+                                .border_1()
+                                .border_color(rgba((ds.cyan << 8) | 0x55))
+                                .text_size(px(10.5))
+                                .text_color(rgb(ds.cyan))
+                                .child(format!(
+                                    "↶ MIDI captured ({n} notes) · Load sample(s) above, then click ↶ MIDI to sync Stepper & Arrangement"
+                                )),
+                        )
+                    }),
             )
     }
 
@@ -506,6 +523,9 @@ impl DawApp {
         let tip_view_2bars = self.tr("drums.toolbar.view_2bars_tooltip");
         let tip_follow = self.tr("drums.toolbar.follow_tooltip");
         let tip_add_sample = self.tr("drums.toolbar.add_sample_tooltip");
+        let tip_import_midi = self.tr("drums.toolbar.import_midi_tooltip");
+        let tip_sync_arr = self.tr("drums.toolbar.sync_arr_tooltip");
+        let tip_recover_midi = self.tr("drums.toolbar.recover_midi_tooltip");
         let tip_inspector = self.tr("drums.toolbar.inspector_tooltip");
         let tip_mixer = self.tr("drums.toolbar.mixer_tooltip");
         let tip_bus_peak = self.tr("drums.toolbar.bus_peak_tooltip");
@@ -885,8 +905,12 @@ impl DawApp {
             }),
         );
 
-        // 4. Compact Kit & bus capsule (+ Sample · Settings · Kit ▾ · Peak)
+        // 4. Compact Kit & sync capsule (+ Sample · + MIDI · Sync Arr · [↶ MIDI] · Settings · Kit ▾ · Peak)
         let kit_open = editor.options == Some(PatternOptions::Kit);
+        let arr_synced = self.has_linked_drum_clips(session.active);
+        let has_captured_midi = self.midi_capture.has_notes();
+        let captured_midi_count = self.midi_capture.note_count();
+        let sync_color = if arr_synced { ds.success } else { ds.accent };
         let kit_capsule = drum_capsule(ds)
             .child(
                 flat_control(ds, false, ds.cyan)
@@ -908,6 +932,85 @@ impl DawApp {
                         }),
                     ),
             )
+            .child(
+                flat_control(ds, false, ds.orange)
+                    .id("import-drum-midi")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.orange))
+                    .tooltip(move |window, cx| Tooltip::new(tip_import_midi).build(window, cx))
+                    .child(self.tr("drums.toolbar.import_midi"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.choose_drum_midi_dialog(cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, arr_synced, sync_color)
+                    .id("drums-sync-arrangement")
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .gap(px(4.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.text))
+                    .tooltip(move |window, cx| Tooltip::new(tip_sync_arr).build(window, cx))
+                    .when(arr_synced, |el| el.child(led_dot(ds.success, 4.5, true)))
+                    .child(if arr_synced {
+                        self.tr("drums.toolbar.synced_arr")
+                    } else {
+                        self.tr("drums.toolbar.send_arr")
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.send_drums_to_arrangement();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .when(has_captured_midi, |cap| {
+                cap.child(
+                    flat_control(ds, true, ds.cyan)
+                        .id("drums-recover-midi-pill")
+                        .h(px(22.0))
+                        .px(px(8.0))
+                        .gap(px(4.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.text))
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(tip_recover_midi).build(window, cx)
+                        })
+                        .child(format!("↶ MIDI ({captured_midi_count})"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.capture_midi_to_track();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, cx| {
+                                this.clear_midi_capture_buffer();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .when(!in_mixer, |cap| {
                 cap.child(
                     flat_control(ds, editor.inspector_open, ds.accent)
@@ -1170,7 +1273,7 @@ impl DawApp {
         let tip_dup_pat = self.tr("drums.toolbar.duplicate_tooltip");
         let tip_clear_pat = self.tr("drums.toolbar.clear_tooltip");
         let tip_del_pat = self.tr("drums.toolbar.delete_pattern_tooltip");
-        let tip_commit = self.tr("drums.toolbar.commit_tooltip");
+        let tip_place_copy = self.tr("drums.toolbar.place_copy_tooltip");
         let tip_save_kit = self.tr("drums.toolbar.save_kit_tooltip");
         let tip_load_kit = self.tr("drums.toolbar.load_kit_tooltip");
 
@@ -1269,12 +1372,12 @@ impl DawApp {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(ds.text))
-                    .tooltip(move |window, cx| Tooltip::new(tip_commit).build(window, cx))
-                    .child(self.tr("drums.toolbar.commit"))
+                    .tooltip(move |window, cx| Tooltip::new(tip_place_copy).build(window, cx))
+                    .child(self.tr("drums.toolbar.place_copy"))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            this.send_drums_to_arrangement();
+                            this.place_drum_copy_at_cursor();
                             this.pattern_editor.options = None;
                             cx.stop_propagation();
                             cx.notify();
@@ -1413,13 +1516,22 @@ impl DawApp {
         let ds = &self.ds;
         let menu = self.pattern_editor.lane_menu.expect("lane menu open");
         let lane = menu.lane;
-        let piece_name = self
+        let piece_info = self
             .pattern_editor
             .session
             .kit
             .pieces
             .get(lane)
-            .map(|piece| piece.name.clone())
+            .map(|piece| {
+                (
+                    piece.id,
+                    piece.name.clone(),
+                    piece.layers.first().map(|layer| layer.source.clone()),
+                )
+            });
+        let piece_name = piece_info
+            .as_ref()
+            .map(|(_, name, _)| name.clone())
             .unwrap_or_else(|| "Lane".into());
         let has_copied = self.pattern_editor.copied_lane.is_some();
 
@@ -1458,6 +1570,44 @@ impl DawApp {
                     .child(piece_name),
             )
             .child(menu_separator(ds));
+
+        if let Some((piece_id, _, first_source)) = piece_info {
+            panel = panel
+                .child(section("Sample"))
+                .child(
+                    menu_row(ds, "Replace sample…", false, false)
+                        .hover(|row| row.bg(rgb(ds.selection_background())))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.pattern_editor.lane_menu = None;
+                                let target = match &first_source {
+                                    Some(prev) => {
+                                        DrumSampleTarget::ReplaceLayer(piece_id, 0, prev.clone())
+                                    }
+                                    None => DrumSampleTarget::AddLayer(piece_id),
+                                };
+                                this.choose_drum_sample(target, cx);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child(
+                    menu_row(ds, "+ Add velocity layer…", false, false)
+                        .hover(|row| row.bg(rgb(ds.selection_background())))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.pattern_editor.lane_menu = None;
+                                this.choose_drum_sample(DrumSampleTarget::AddLayer(piece_id), cx);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child(menu_separator(ds));
+        }
 
         if let Some(step) = menu.step {
             panel = panel

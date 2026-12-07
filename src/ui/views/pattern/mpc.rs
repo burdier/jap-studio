@@ -501,11 +501,13 @@ impl DawApp {
             })
             .on_drop(
                 cx.listener(move |this, sample: &ExplorerSampleDrag, window, cx| {
+                    cx.stop_propagation();
                     this.drop_sample_on_mpc_pad(pad, sample.path.clone(), window, cx);
                 }),
             )
             .on_drop(
                 cx.listener(move |this, files: &gpui::ExternalPaths, window, cx| {
+                    cx.stop_propagation();
                     if let Some(path) = files.paths().first() {
                         this.drop_sample_on_mpc_pad(pad, path.clone(), window, cx);
                     }

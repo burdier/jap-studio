@@ -380,6 +380,8 @@ impl DawApp {
                             );
                         } else if let Some(id) = track.instrument {
                             targets.push(MidiTarget::Instrument(id));
+                        } else if track.kind == TrackKind::Drum {
+                            targets.push(MidiTarget::Sequencer);
                         }
                     }
                 }
@@ -1387,18 +1389,18 @@ impl DawApp {
         self.midi_capture.record(message, now, bpm);
     }
 
-    /// Inserts the latest take into the track where it played, identified by TrackId.
+    /// Inserts the latest take into the track where it played, or syncs Drum hits
+    /// into both Stepper/MPC and Arrangement when targeting Drums or a Drum track.
     pub(super) fn capture_midi_to_track(&mut self) {
         if !self.midi_capture.has_events() {
             self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         }
-        if self.midi_capture_is_mpc {
-            if self.center_view == CenterView::Session {
-                self.recover_mpc_midi_into_pattern();
-                return;
-            }
-            self.insert_recorded_midi();
+        let targeting_drums = self.midi_capture_is_mpc
+            || self.center_view == CenterView::Session
+            || self.is_pure_drum_track(self.cursor_row);
+        if targeting_drums {
+            self.recover_mpc_midi_into_pattern();
             return;
         }
         let Some((id, track_id)) = self.midi_capture_source else {
@@ -1430,7 +1432,10 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn insert_recorded_midi(&mut self) {
-        if self.midi_capture_is_mpc && self.center_view == CenterView::Session {
+        if self.midi_capture_is_mpc
+            || self.center_view == CenterView::Session
+            || self.is_pure_drum_track(self.cursor_row)
+        {
             self.recover_mpc_midi_into_pattern();
             return;
         }
@@ -1439,11 +1444,7 @@ impl DawApp {
             self.status_message = "Select an audio/MIDI track".into();
             return;
         }
-        let title = if self.midi_capture_is_mpc {
-            format!("MPC · {}", self.tracks[track].name)
-        } else {
-            format!("MIDI · {}", self.active_instrument_name())
-        };
+        let title = format!("MIDI · {}", self.active_instrument_name());
         let id = self.tracks[track]
             .instrument
             .unwrap_or_else(|| self.active_instrument_id());
@@ -1451,90 +1452,80 @@ impl DawApp {
     }
 
     fn recover_mpc_midi_into_pattern(&mut self) {
-        let now = self.now_ns();
-        let bpm = self.timeline.tempo.bpm();
-        let notes = self.midi_capture.normalized_notes(now, bpm);
-        if notes.is_empty() {
-            self.status_message = "No captured MPC hits to recover · play the pads first".into();
-            return;
-        }
-        if self.pattern_editor.session.kit.pieces.is_empty() {
-            self.status_message = "Load kit pieces into Drums before recovering hits".into();
-            return;
-        }
-        let step_ticks = self.pattern_editor.ticks_per_step().max(1);
-        let bar_ticks = self.timeline.meter.ticks_per_bar().max(step_ticks);
-        let max_end = notes
-            .iter()
-            .map(|n| n.start.0 + n.duration.0.max(step_ticks))
-            .max()
-            .unwrap_or(bar_ticks);
-        let cur_len = self.pattern_editor.pattern().length().0;
-        if max_end > cur_len {
-            let needed = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
-            let _ = self
-                .pattern_editor
-                .session
-                .active_pattern_mut()
-                .notes
-                .resize(elevate::musical::time::Tick(needed));
-        }
-        let length = self.pattern_editor.pattern().length().0.max(step_ticks);
-        let pieces: Vec<(InstrumentId, u8)> = self
+        let Some(&first_piece) = self
             .pattern_editor
             .session
             .kit
             .pieces
-            .iter()
-            .map(|p| (p.id, p.base_note()))
-            .collect();
-        let selected_piece = self.pattern_editor.roll.piece;
-        let mut added = 0usize;
-        for captured in notes {
-            let (piece, pitch) = if let Some(roll_piece) = selected_piece {
-                (roll_piece, captured.pitch)
-            } else {
-                let lane = usize::from(captured.pitch.saturating_sub(36));
-                if let Some(&(id, base)) = pieces.get(lane) {
-                    (id, base)
-                } else if let Some(&(id, base)) =
-                    pieces.iter().find(|&&(_, base)| base == captured.pitch)
-                {
-                    (id, base)
-                } else {
-                    pieces[0]
-                }
-            };
-            let start = captured.start.0.rem_euclid(length);
-            let dur = captured.duration.0.min(length - start).max(1);
-            if self
-                .pattern_editor
-                .session
-                .active_pattern_mut()
-                .notes
-                .add_note(
-                    piece,
-                    elevate::musical::time::Tick(start),
-                    elevate::musical::time::Tick(dur),
-                    pitch,
-                    captured.velocity,
-                )
-                .is_ok()
-            {
-                added += 1;
-            }
-        }
-        self.reset_midi_capture();
-        if added > 0 {
-            let active = self.pattern_editor.session.active;
-            let _ = self
-                .timeline
-                .refresh_drum_links(&self.pattern_editor.session, active);
-            self.publish_drum_edit();
-            self.refresh_project_dirty();
-            self.status_message = format!("↶ MIDI recovered into the Drums pattern ({added} hits)");
+            .first()
+            .map(|p| &p.id)
+        else {
+            self.status_message =
+                "Load at least 1 sample or kit in Drums before recovering hits".into();
+            return;
+        };
+        let now = self.now_ns();
+        let bpm = self.timeline.tempo.bpm();
+        let clip = if self.pattern_loop_beats.is_some() {
+            self.midi_capture.to_clip_with_meter(
+                "MPC",
+                0,
+                self.timeline.edit_beat(),
+                first_piece,
+                now,
+                bpm,
+                self.timeline.meter,
+            )
         } else {
-            self.status_message = "Could not insert the MPC hits into the pattern".into();
+            self.midi_capture.to_clip_aligned(
+                "MPC",
+                0,
+                self.timeline.edit_beat(),
+                first_piece,
+                now,
+                bpm,
+                self.timeline.meter,
+            )
+        };
+        let Some(clip) = clip else {
+            self.status_message = "No captured Drum hits to recover · play the pads first".into();
+            return;
+        };
+        let captured = Self::notes_to_captured(clip.notes());
+        let prefer_mpc_linear = self.midi_capture_is_mpc;
+        let unique_pitches: std::collections::HashSet<u8> =
+            captured.iter().map(|note| note.pitch).collect();
+        let roll_piece = self.pattern_editor.roll.piece;
+        let drum_track_piece = (self.center_view != CenterView::Session
+            && !self.midi_capture_is_mpc
+            && unique_pitches.len() <= 1)
+            .then(|| self.linked_drum_piece_for_track(self.cursor_row))
+            .flatten();
+        let target_piece = roll_piece.or(drum_track_piece);
+        let switch_source = self.center_view == CenterView::Arrangement;
+
+        match self.apply_midi_notes_to_drums_and_sync(
+            &captured,
+            crate::ui::timeline::drum_clips::DrumMidiSyncOptions {
+                target_piece,
+                prefer_mpc_linear,
+                start_beat: clip.start_beat,
+                replace_target_piece: false,
+                switch_source,
+            },
+            "Recover MIDI into Drums & Arrangement",
+        ) {
+            Ok((added, synced)) => {
+                self.reset_midi_capture();
+                self.status_message = if added > 0 {
+                    format!(
+                        "↶ MIDI recovered ({added} hits) → Stepper/MPC & {synced} Arrangement clips synced"
+                    )
+                } else {
+                    format!("✓ Stepper/MPC & {synced} Arrangement clips synced")
+                };
+            }
+            Err(error) => self.status_message = error,
         }
     }
 
@@ -1658,8 +1649,13 @@ impl DawApp {
     /// Starts or stops explicit MIDI output recording into a `MidiClip`.
     /// If count-in is active (1 or 2 bars), starts transport with an RT count-in.
     pub(super) fn toggle_midi_record(&mut self) {
-        if !self.midi_capture.is_recording() && !self.track_accepts_clips(self.cursor_row) {
-            self.status_message = "Select a child track to record MIDI".into();
+        let on_drum_focus =
+            self.center_view == CenterView::Session || self.is_pure_drum_track(self.cursor_row);
+        if !self.midi_capture.is_recording()
+            && !on_drum_focus
+            && !self.track_accepts_clips(self.cursor_row)
+        {
+            self.status_message = "Select a track or open Drums to record MIDI".into();
             return;
         }
         if self.midi_capture.is_recording() {
@@ -1682,6 +1678,9 @@ impl DawApp {
         } else {
             self.all_notes_off();
             self.reset_midi_capture();
+            if on_drum_focus {
+                self.midi_capture_is_mpc = true;
+            }
             self.midi_capture.start_recording();
             self.metronome.set_keep_running(true);
             if !self.controller.enabled() {
@@ -1697,10 +1696,15 @@ impl DawApp {
                 self.request_file_playback_with_count_in(self.timeline.edit_beat(), bars);
             } else {
                 self.recording_waiting_count_in = false;
-                self.status_message = format!(
-                    "● Recording MIDI on {} · play and press REC / Space to insert clip",
-                    self.tracks[self.cursor_row].name
-                );
+                let target_name = if self.center_view == CenterView::Session {
+                    "Drums (Stepper/MPC & Arrangement)"
+                } else {
+                    self.tracks
+                        .get(self.cursor_row)
+                        .map_or("track", |track| track.name.as_ref())
+                };
+                self.status_message =
+                    format!("● Recording MIDI on {target_name} · press REC / Space to finish");
             }
         }
     }

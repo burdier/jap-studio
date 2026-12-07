@@ -75,6 +75,27 @@ impl DawApp {
                                 self.drum_action_chip(label, false, PatternAction::Choke { piece: id, delta }, cx)
                             })),
                     )
+                    .when_some(piece.layers.first().map(|l| l.source.clone()), |row, first_src| {
+                        row.child(
+                            flat_control(ds, false, ds.accent)
+                                .id(("drum-inspector-replace-sample", id.0 as usize))
+                                .h(px(22.0))
+                                .px_2()
+                                .text_color(rgb(ds.accent))
+                                .tooltip(|window, cx| {
+                                    Tooltip::new("Swap main sample for this piece").build(window, cx)
+                                })
+                                .child("Replace sample")
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                                    this.choose_drum_sample(
+                                        DrumSampleTarget::ReplaceLayer(id, 0, first_src.clone()),
+                                        cx,
+                                    );
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .child(
                         flat_control(ds, false, ds.cyan)
                             .h(px(22.0))

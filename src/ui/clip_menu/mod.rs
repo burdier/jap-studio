@@ -20,6 +20,8 @@ pub(super) enum MenuPage {
 #[derive(Clone, Copy)]
 pub(super) enum ClipAction {
     EditMidi,
+    OpenInDrums,
+    SendMidiToDrums,
     Bounce,
     ExportMidi,
     AudioToMidi,
