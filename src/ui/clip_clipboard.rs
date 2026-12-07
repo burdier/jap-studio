@@ -253,6 +253,7 @@ impl DawApp {
                 used_fallback |= fb;
                 let mut copy = clip.duplicate();
                 copy.track = dest;
+                copy.clear_non_drum_target(&self.tracks);
                 copy.start_beat = pasted_clip_start(beat, first, clip.start_beat);
                 Some(copy)
             })

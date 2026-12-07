@@ -97,10 +97,13 @@ impl PreparedMidiArrangement {
         rate: u32,
         bpm: f64,
     ) -> Result<Self, String> {
+        let pure_drum = track.is_pure_drum();
         let local: Vec<_> = clips
             .iter()
             .filter(|clip| {
-                clip.track == index && clip.hilo_target.is_none() && clip.drum_target.is_none()
+                clip.track == index
+                    && clip.hilo_target.is_none()
+                    && !(pure_drum && clip.drum_target.is_some())
             })
             .map(|clip| {
                 let mut copy = clip.clone();
@@ -123,12 +126,15 @@ impl PreparedMidiArrangement {
         let mut events = Vec::new();
         let mut end_frame = 0;
         for clip in clips {
-            if clip.props.muted || clip.drum_target.is_some() {
+            if clip.props.muted {
                 continue;
             }
             let track = tracks
                 .get(clip.track)
                 .ok_or("MIDI clip on nonexistent track")?;
+            if clip.drum_target.is_some() && track.is_pure_drum() {
+                continue;
+            }
             let Some(instrument) = track.instrument else {
                 continue;
             };
@@ -368,5 +374,59 @@ mod tests {
         assert_eq!(chased[0].event.pitch, 60);
         assert_eq!(chased[0].event.kind, EventKind::NoteOn { velocity: 110 });
         assert_eq!(plan.chased_notes_at(72_000).count(), 0);
+    }
+
+    #[test]
+    fn drum_target_clip_on_instrument_track_routes_to_track_instrument() {
+        use crate::musical::drums::{DrumClipTarget, DrumKitId, DrumPatternId};
+        let mut tracks = DEMO_TRACKS;
+        tracks[4].instrument = Some(InstrumentId(41)); // TrackKind::Synth
+        let mut pattern = Pattern::new(Tick(2 * PPQ)).unwrap();
+        pattern
+            .add_note(InstrumentId(1), Tick(0), Tick(PPQ / 2), 48, 100)
+            .unwrap();
+        let target = Some(DrumClipTarget {
+            kit: DrumKitId(1),
+            piece: InstrumentId(1),
+            pattern: DrumPatternId(1),
+            linked: true,
+        });
+        let mut drum_track_clip = MidiClip::new("Kick", 0, 0.0, pattern.clone());
+        drum_track_clip.drum_target = target;
+        let mut synth_track_clip = MidiClip::new("Moved to Synth", 4, 0.0, pattern);
+        synth_track_clip.drum_target = target;
+
+        assert!(drum_track_clip.routes_to_drums(&tracks));
+        assert!(!synth_track_clip.routes_to_drums(&tracks));
+
+        let plan = PreparedMidiArrangement::compile(
+            &[drum_track_clip, synth_track_clip.clone()],
+            &tracks,
+            48_000,
+            120.0,
+        )
+        .unwrap();
+        let events: Vec<_> = plan
+            .events_in(FrameWindow::new(0, 48_000).unwrap())
+            .collect();
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|e| e.instrument == InstrumentId(41)));
+
+        let track_plan = PreparedMidiArrangement::compile_track(
+            &[synth_track_clip.clone()],
+            &tracks[4],
+            4,
+            48_000,
+            120.0,
+        )
+        .unwrap();
+        assert_eq!(
+            track_plan
+                .events_in(FrameWindow::new(0, 48_000).unwrap())
+                .count(),
+            2
+        );
+        assert!(synth_track_clip.clear_non_drum_target(&tracks));
+        assert_eq!(synth_track_clip.drum_target, None);
     }
 }

@@ -344,13 +344,15 @@ impl DawApp {
                     }
                 }
                 self.status_message = format!("{message} · {pat_notes} notes");
-                if updates_notes
-                    && let Err(error) = self
+                if updates_notes {
+                    self.detach_non_drum_clip_targets();
+                    if let Err(error) = self
                         .timeline
                         .refresh_drum_links(&self.pattern_editor.session, selected_pattern)
-                {
-                    self.status_message = error;
-                    return;
+                    {
+                        self.status_message = error;
+                        return;
+                    }
                 }
                 if updates_score {
                     self.publish_drum_edit();
@@ -453,7 +455,9 @@ impl DawApp {
                     .iter()
                     .chain(&self.timeline.other_midi_clips)
                     .find_map(|clip| {
-                        let target = clip.drum_target?;
+                        let target = clip
+                            .drum_target
+                            .filter(|_| self.clip_routes_to_drums(clip))?;
                         (target.linked
                             && target.kit == session.kit.id
                             && target.pattern == session.active

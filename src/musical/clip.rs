@@ -7,7 +7,7 @@ use super::{
     midi::MidiMessage,
     model::{InstrumentId, NoteEvent, Pattern},
     time::{Meter, PPQ, Tick},
-    track::TrackId,
+    track::{Track, TrackId},
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -181,6 +181,20 @@ impl MidiClip {
     pub fn detach_drum_link(&mut self) {
         if let Some(target) = &mut self.drum_target {
             target.linked = false;
+        }
+    }
+
+    /// Only clips residing on a pure drum track route to the global drum engine.
+    pub fn routes_to_drums(&self, tracks: &[Track]) -> bool {
+        self.drum_target.is_some() && tracks.get(self.track).is_some_and(Track::is_pure_drum)
+    }
+
+    pub fn clear_non_drum_target(&mut self, tracks: &[Track]) -> bool {
+        if self.drum_target.is_some() && !self.routes_to_drums(tracks) {
+            self.drum_target = None;
+            true
+        } else {
+            false
         }
     }
 

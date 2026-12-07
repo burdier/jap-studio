@@ -165,7 +165,13 @@ impl DawApp {
                 }
             }
             A::OpenInDrums => {
-                if let Some(target) = self.timeline.midi_clip.as_ref().and_then(|c| c.drum_target) {
+                if let Some(target) = self
+                    .timeline
+                    .midi_clip
+                    .as_ref()
+                    .filter(|c| self.clip_routes_to_drums(c))
+                    .and_then(|c| c.drum_target)
+                {
                     self.open_drum_piece_in_editor(target.pattern, target.piece);
                 }
             }

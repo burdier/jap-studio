@@ -275,8 +275,9 @@ impl DawApp {
         let mut changed = self.timeline.change_audio_clips_by_ids(&audio_ids, |clip| {
             clip.props.gain_db = delta.map_or(0.0, |d| (clip.props.gain_db + d).clamp(-24.0, 12.0));
         });
+        let tracks = &self.tracks;
         changed += self.timeline.change_midi_clips_by_ids(&midi_ids, |clip| {
-            if clip.drum_target.is_none() {
+            if !clip.routes_to_drums(tracks) {
                 clip.props.gain_db =
                     delta.map_or(0.0, |d| (clip.props.gain_db + d).clamp(-24.0, 12.0));
             }
@@ -907,7 +908,7 @@ impl DawApp {
         let Some(clip) = &self.timeline.midi_clip else {
             return;
         };
-        if clip.drum_target.is_some() {
+        if clip.routes_to_drums(&self.tracks) {
             self.status_message = "Drum clip keeps its Drums Latex kit piece".into();
             return;
         }

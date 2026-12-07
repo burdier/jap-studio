@@ -137,7 +137,7 @@ impl DawApp {
             }
         }
         for clip in self.timeline.midi_clips() {
-            if clip.track == index && clip.drum_target.is_none() && !clip.props.muted {
+            if clip.track == index && !self.clip_routes_to_drums(clip) && !clip.props.muted {
                 start_beat = start_beat.min(clip.start_beat);
                 end_beat = end_beat.max(clip.end_beat());
             }

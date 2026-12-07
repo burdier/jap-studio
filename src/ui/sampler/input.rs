@@ -53,6 +53,7 @@ impl DawApp {
             self.sampler_instances.insert(id, Sampler::default());
         }
         self.tracks[track].instrument = Some(id);
+        self.detach_non_drum_clip_targets();
         self.activate_sampler(id);
         self.track_revision = self.track_revision.wrapping_add(1);
         self.mix_vst();

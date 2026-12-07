@@ -212,6 +212,7 @@ impl DawApp {
                                     this.cursor_row
                                 });
                                 this.tracks[index].instrument = Some(id);
+                                this.detach_non_drum_clip_targets();
                                 this.track_revision = this.track_revision.wrapping_add(1);
                                 if id == this.vst.id {
                                     this.vst = candidate;

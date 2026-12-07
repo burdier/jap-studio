@@ -68,8 +68,10 @@ impl Timeline {
         piece_name: &str,
     ) -> usize {
         let is_piece = |clip: &MidiClip| {
-            clip.drum_target
-                .is_some_and(|target| target.kit == kit_id && target.piece == piece_id)
+            tracks.get(clip.track).is_some_and(Track::is_pure_drum)
+                && clip
+                    .drum_target
+                    .is_some_and(|target| target.kit == kit_id && target.piece == piece_id)
         };
         let existing = self
             .midi_clip
@@ -78,10 +80,7 @@ impl Timeline {
             .filter(|clip| is_piece(clip))
             .map(|clip| clip.track)
             .find(|index| {
-                !used_tracks.contains(index)
-                    && tracks
-                        .get(*index)
-                        .is_some_and(|track| track.kind == TrackKind::Drum)
+                !used_tracks.contains(index) && tracks.get(*index).is_some_and(Track::is_pure_drum)
             });
         let track = existing
             .or_else(|| {
@@ -213,9 +212,31 @@ pub(in crate::ui) struct DrumMidiSyncOptions {
 
 impl DawApp {
     pub(in crate::ui) fn is_pure_drum_track(&self, track_index: usize) -> bool {
-        self.tracks.get(track_index).is_some_and(|track| {
-            track.kind == TrackKind::Drum && track.instrument.is_none() && track.hilo.is_none()
-        })
+        self.tracks
+            .get(track_index)
+            .is_some_and(Track::is_pure_drum)
+    }
+
+    pub(in crate::ui) fn detach_non_drum_clip_targets(&mut self) -> bool {
+        let mut changed = false;
+        let mut cleared_ids = Vec::new();
+        for clip in self
+            .timeline
+            .midi_clip
+            .iter_mut()
+            .chain(&mut self.timeline.other_midi_clips)
+        {
+            if clip.clear_non_drum_target(&self.tracks) {
+                changed = true;
+                cleared_ids.push(clip.id);
+            }
+        }
+        if let Some(opened) = &mut self.piano_roll.opened_clip
+            && cleared_ids.contains(&opened.id)
+        {
+            opened.drum_target = None;
+        }
+        changed
     }
 
     pub(in crate::ui) fn linked_drum_piece_for_track(
@@ -255,9 +276,10 @@ impl DawApp {
             .iter()
             .chain(&self.timeline.other_midi_clips)
             .any(|clip| {
-                clip.drum_target.is_some_and(|target| {
-                    target.linked && target.kit == kit_id && target.pattern == pattern_id
-                })
+                self.is_pure_drum_track(clip.track)
+                    && clip.drum_target.is_some_and(|target| {
+                        target.linked && target.kit == kit_id && target.pattern == pattern_id
+                    })
             })
     }
 
@@ -384,6 +406,7 @@ impl DawApp {
         if self.pattern_editor.session.kit.pieces.is_empty() {
             return Err("Add a sample to Drums before syncing to Arrangement".into());
         }
+        self.detach_non_drum_clip_targets();
         self.timeline
             .refresh_drum_links(&self.pattern_editor.session, pattern_id)?;
 

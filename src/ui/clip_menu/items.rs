@@ -95,6 +95,7 @@ impl DawApp {
                         self.timeline
                             .midi_clip
                             .as_ref()
+                            .filter(|clip| self.clip_routes_to_drums(clip))
                             .and_then(|clip| clip.drum_target)
                     })
                     .flatten();
@@ -201,7 +202,7 @@ impl DawApp {
                     || midi_ids.iter().any(|id| {
                         self.timeline
                             .midi_clips()
-                            .any(|clip| clip.id == *id && clip.drum_target.is_none())
+                            .any(|clip| clip.id == *id && !self.clip_routes_to_drums(clip))
                     });
                 items.extend([
                     MenuItem::new("Copy selection · Ctrl+C", A::Copy).separated(),

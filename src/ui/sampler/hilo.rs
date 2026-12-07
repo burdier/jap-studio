@@ -27,7 +27,7 @@ impl DawApp {
             .timeline
             .midi_clip
             .as_ref()
-            .filter(|clip| clip.drum_target.is_none())
+            .filter(|clip| !clip.routes_to_drums(&self.tracks))
         else {
             self.status_message = "Select a MIDI clip in the Arrangement".into();
             return;
