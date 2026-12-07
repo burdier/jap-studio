@@ -190,6 +190,8 @@ impl DawApp {
             .as_deref()
             .unwrap_or(&event.keystroke.key);
         if key == "escape" {
+            self.synth_ui.knob_mod_menu = None;
+            self.synth_ui.armed_mod_source = None;
             self.all_notes_off();
         }
     }

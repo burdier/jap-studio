@@ -70,7 +70,25 @@ impl DawApp {
                             action == ToolbarAction::Catalog("action.track.tuner"),
                             |command| command.trim().trim_start_matches(':') == "track.tuner",
                         );
+                        let paint = command.as_deref().map_or(
+                            action == ToolbarAction::Catalog("action.paint.sample"),
+                            |command| {
+                                matches!(
+                                    command
+                                        .trim()
+                                        .trim_start_matches(':')
+                                        .to_ascii_lowercase()
+                                        .as_str(),
+                                    "paint.sample"
+                                        | "paint_sample"
+                                        | "paint sample"
+                                        | "pain.sample"
+                                        | "pain sample"
+                                )
+                            },
+                        );
                         let active = (tuner && self.tuner_enabled())
+                            || (paint && self.paint_sample.active)
                             || (controller && self.controller.enabled());
                         let tag = if controller {
                             if self.controller.enabled() {

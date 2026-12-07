@@ -49,6 +49,8 @@ impl DawApp {
         if self.synth_ui.preset_menu_open {
             let key_name = event.keystroke.key.as_str();
             if key_name == "escape" {
+                self.synth_ui.knob_mod_menu = None;
+                self.synth_ui.armed_mod_source = None;
                 if !self.synth_ui.preset_query.is_empty() {
                     self.synth_ui.preset_query.clear();
                     self.synth_ui.preset_scroll.scroll_to_item(0);
@@ -360,6 +362,12 @@ impl DawApp {
             "]" => self.change_gain(0.1),
             "insert" => self.open_palette(),
             "escape" => {
+                if self.synth_ui.knob_mod_menu.take().is_some()
+                    || self.synth_ui.armed_mod_source.take().is_some()
+                {
+                    self.status_message = "Mod mapping cancelled".into();
+                    return;
+                }
                 if self.cancel_lfo_map() {
                     return;
                 }
@@ -468,6 +476,8 @@ impl DawApp {
         let action_command = match command.as_str() {
             "tempo" => "tempo.set",
             "meter" => "meter.set",
+            "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
+            | "time.silence" => "time.insert",
             "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
             | "time.silence" => "time.insert",
             other => other,

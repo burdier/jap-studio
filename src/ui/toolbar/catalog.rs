@@ -381,6 +381,8 @@ impl ToolbarAction {
                 "action.clip.track.previous" => "Track ↑",
                 "action.clip.track.next" => "Track ↓",
                 "action.clip.delete" => "Delete",
+                "action.paint.sample" => "Paint",
+                "action.time.insert" => "Insert Bars",
                 _ => self.label(),
             },
             _ => self.metadata().3,

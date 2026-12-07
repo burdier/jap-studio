@@ -24,9 +24,9 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) enum SynthTab {
     #[default]
-    Stage,
     Voice,
     Matrix,
+    Stage,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -189,10 +189,20 @@ pub(super) struct SynthUi {
     pub category_scroll: ScrollHandle,
     /// Vertical slider/knob drag (`u16` from `param::*` namespace).
     pub knob_drag: Option<SynthKnobDrag>,
+    /// Direct interactive canvas drag (ADSR envelope, filter curve, wavetable, mod depth).
+    pub canvas_drag: Option<super::synth_mods::SynthCanvasDrag>,
     /// Active drag on the XY pad (Space × Tone).
     pub stage_drag: bool,
-    /// On-screen bounds of the XY pad used to map mouse positions.
+    /// On-screen bounds of the XY pad and interactive envelope canvas.
     pub stage_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub env_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Active envelope and LFO tabs in the Vital Voice rack.
+    pub selected_env: usize,
+    pub selected_lfo: usize,
+    /// Armed modulation source clicked to map onto the next clicked knob.
+    pub armed_mod_source: Option<ModSource>,
+    /// Inline right-click modulation menu opened for a specific knob.
+    pub knob_mod_menu: Option<super::synth_mods::KnobModMenu>,
     /// User-saved presets in `~/.local/share/jap-studio/presets/synth/`.
     pub user_presets: Vec<SynthPresetEntry>,
     pub user_presets_loaded: bool,
@@ -215,7 +225,7 @@ pub(super) struct SynthUi {
 
 impl SynthUi {
     pub fn dragging(&self) -> bool {
-        self.knob_drag.is_some() || self.stage_drag
+        self.knob_drag.is_some() || self.stage_drag || self.canvas_drag.is_some()
     }
 
     pub fn scope_active(&self) -> bool {
@@ -638,6 +648,20 @@ impl DawApp {
 
     /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
+        if matches!(
+            param_id,
+            param::ENV1_ATTACK | param::ENV1_DECAY | param::ENV1_SUSTAIN | param::ENV1_RELEASE
+        ) && !self.synth.params.voice.env1_override
+        {
+            self.synth.params.set_param(param::ENV1_OVERRIDE, 1.0);
+            self.synth
+                .update_live_voice_param(param::ENV1_OVERRIDE, 1.0);
+            if let Some(player) = &self.player
+                && player.has_instrument(self.active_synth_id)
+            {
+                player.send_synth_control(self.active_synth_id, param::ENV1_OVERRIDE, 1.0);
+            }
+        }
         self.synth.params.set_param(param_id, value);
         let cleared_slot = if param_id == param::OSC_A_TABLE
             && self.synth.params.custom_wt_a.take().is_some()
@@ -708,8 +732,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn set_synth_mode(&mut self, mode: EnvelopeMode) {
+        self.set_synth_voice_param(param::ENV1_OVERRIDE, 0.0);
         self.set_synth_voice_param(param::MODE, mode as u8 as f32);
-        self.status_message = format!("Hay Synth · Mode: {}", mode.label());
+        self.status_message = format!("Hay Synth · Env1 Mode: {}", mode.label());
     }
 
     pub(in crate::ui) fn step_matrix_source(&mut self, slot: usize, delta: isize) {
@@ -1159,6 +1184,10 @@ impl DawApp {
         if self.synth_ui.stage_drag {
             return self.update_synth_stage_drag(position);
         }
+        if let Some(drag) = self.synth_ui.canvas_drag {
+            self.apply_synth_canvas_drag(drag, position, fine);
+            return true;
+        }
         if let Some(drag) = self.synth_ui.knob_drag {
             let scale = if fine { 900.0 } else { 150.0 };
             let span = (drag.max - drag.min).max(1e-4);
@@ -1178,6 +1207,7 @@ impl DawApp {
         let had = self.synth_ui.dragging();
         self.synth_ui.stage_drag = false;
         self.synth_ui.knob_drag = None;
+        self.synth_ui.canvas_drag = None;
         had
     }
 }
