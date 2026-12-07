@@ -1,29 +1,42 @@
-//! State for the instrument, primitive, component, and action browser.
-//! The UI only renders results; the catalog and actions live outside GPUI.
+//! State for the Ableton Live 12-style instrument, audio FX, plugin, and action browser.
+//! The UI renders results; the catalog and actions remain decoupled from GPUI views.
 use super::DawApp;
-use elevate::catalog::{self, CatalogAction, CatalogEntry, EntryKind};
-use gpui::{Context, Window};
+use elevate::catalog::{self, EntryKind};
+use gpui::ScrollHandle;
+use std::{collections::HashSet, path::PathBuf};
 
 mod activate;
+mod catalog_defaults;
 mod entry;
 mod plugins;
+mod tags;
 mod tools;
 pub(in crate::ui) use entry::PaletteEntry;
+pub(in crate::ui) use tags::{BrowserTag, entry_vendor_and_format};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum PaletteCategory {
-    All,
+    Favorites,
+    Recent,
+    Devices,
     Hey,
     Instrument,
     Component,
     Primitive,
     Action,
+    All,
 }
 
 impl PaletteCategory {
-    pub fn matches(self, entry: &PaletteEntry) -> bool {
+    pub fn matches(self, entry: &PaletteEntry, is_fav: bool, is_recent: bool) -> bool {
         match self {
             Self::All => true,
+            Self::Favorites => is_fav,
+            Self::Recent => is_recent,
+            Self::Devices => {
+                matches!(entry.kind, EntryKind::Instrument | EntryKind::Component)
+                    || entry.is_fx_action()
+            }
             Self::Hey => {
                 entry.plugin.is_none()
                     && !entry.is_tool
@@ -38,7 +51,7 @@ impl PaletteCategory {
                             .is_some_and(|cid| cid.starts_with("hay.") || cid.starts_with("hey.")))
             }
             Self::Instrument => entry.kind == EntryKind::Instrument,
-            Self::Component => entry.kind == EntryKind::Component,
+            Self::Component => entry.kind == EntryKind::Component || entry.is_fx_action(),
             Self::Primitive => entry.kind == EntryKind::Primitive,
             Self::Action => entry.kind == EntryKind::Action,
         }
@@ -50,121 +63,88 @@ pub(super) struct Palette {
     target_track: Option<usize>,
     pub(super) fx_target: Option<super::fx::FxTarget>,
     category: PaletteCategory,
+    active_tags: HashSet<BrowserTag>,
     query: String,
     selected: usize,
     results: Vec<PaletteEntry>,
     plugins: Vec<catalog::plugins::InstalledInstrument>,
     tools: Vec<catalog::tools::ToolCatalogEntry>,
     components: Vec<(String, String, String)>,
+    favorites: HashSet<String>,
+    recents: Vec<String>,
+    state_file: Option<PathBuf>,
+    pub(in crate::ui) scroll: ScrollHandle,
     scan_needed: bool,
     scan_task: Option<gpui::Task<()>>,
 }
 
 impl Palette {
-    pub const CATEGORIES: [PaletteCategory; 6] = [
-        PaletteCategory::All,
-        PaletteCategory::Hey,
+    pub const LIBRARY_CATEGORIES: [PaletteCategory; 6] = [
+        PaletteCategory::Devices,
         PaletteCategory::Instrument,
         PaletteCategory::Component,
+        PaletteCategory::Hey,
+        PaletteCategory::Favorites,
+        PaletteCategory::Recent,
+    ];
+
+    pub const MORE_CATEGORIES: [PaletteCategory; 3] = [
+        PaletteCategory::All,
+        PaletteCategory::Primitive,
+        PaletteCategory::Action,
+    ];
+
+    pub const CATEGORIES: [PaletteCategory; 9] = [
+        PaletteCategory::Devices,
+        PaletteCategory::Instrument,
+        PaletteCategory::Component,
+        PaletteCategory::Hey,
+        PaletteCategory::Favorites,
+        PaletteCategory::Recent,
+        PaletteCategory::All,
         PaletteCategory::Primitive,
         PaletteCategory::Action,
     ];
 
     pub fn new() -> Self {
-        Self {
+        let state_file = if cfg!(test) {
+            None
+        } else {
+            tags::default_state_file()
+        };
+        let (favorites, recents) = state_file
+            .as_deref()
+            .map(tags::load_browser_state)
+            .unwrap_or_default();
+        let mut palette = Self {
             open: false,
             target_track: None,
             fx_target: None,
             category: PaletteCategory::All,
+            active_tags: HashSet::new(),
             query: String::new(),
             selected: 0,
-            results: catalog::search("").into_iter().map(Into::into).collect(),
+            results: Vec::new(),
             plugins: Vec::new(),
             tools: Vec::new(),
-            components: vec![
-                (
-                    "hay.fx.multiband_filter".into(),
-                    "Hay Multiband Filter".into(),
-                    "3-band multiband filter (phase-aligned Low/Mid/High LR4) with independent per-band SVF (Thru, LP, HP, BP, Notch), Solo, and Mix.".into(),
-                ),
-                (
-                    "hay.fx.shaper".into(),
-                    "Hay Shaper".into(),
-                    "Tempo-synced Volume Shaper / sidechain ducking (4x4 Pump, Tight Kick, Deep Duck, Gate, Swell) with low-end-only Split.".into(),
-                ),
-                (
-                    "hay.fx.disperser".into(),
-                    "Hay Disperser".into(),
-                    "All-pass cascade (1–32 stages) phase rotator for elastic basses, laser kicks, and modern transients.".into(),
-                ),
-                (
-                    "hay.fx.modulation".into(),
-                    "Hay Mod".into(),
-                    "3-in-1 stereo modulation (Chorus, Flanger, and Phaser) with Tempo Sync, bipolar Feedback, Stereo, and Warmth.".into(),
-                ),
-                (
-                    "hay.fx.erosion".into(),
-                    "Hay Erosion".into(),
-                    "Texture and phase degradation (Sine FM, Noise, and Stereo Noise) for modern grit on snares, hats, and basses.".into(),
-                ),
-                (
-                    "hay.fx.saturator".into(),
-                    "Hay Saturator".into(),
-                    "Stereo saturator and clipper with 5 modes (Soft Sine, Warm Tape, Hard Clip, Wavefold, Bitcrush) and 2x oversampling.".into(),
-                ),
-                (
-                    "hay.fx.ott".into(),
-                    "Hay OTT".into(),
-                    "3-band OTT multiband dynamics (Low/Mid/High LR4) with Upward + Downward compression, Depth, and Time.".into(),
-                ),
-                (
-                    "hay.fx.utility_pro".into(),
-                    "Hay Utility Pro".into(),
-                    "Mixing and club utility: Gain in dB, Mid/Side Width (0–200%), LR4 Bass Mono, Balance, L/R Phase, and DC Filter.".into(),
-                ),
-                (
-                    "hay.fx.transient".into(),
-                    "Hay Transient".into(),
-                    "Threshold-independent stereo Transient Shaper: controls Attack (punch), Sustain (tail), Speed, and Soft Clip.".into(),
-                ),
-                (
-                    "hay.fx.compressor".into(),
-                    "Hay Comp".into(),
-                    "Pro stereo compressor: Peak/RMS/Opto/Punch, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link & Drive.".into(),
-                ),
-                (
-                    "hay.fx.limiter".into(),
-                    "Hay Limiter".into(),
-                    "Limiter with Lookahead (1.5 / 3.0 / 6.0 ms), Ceiling, and GR meter.".into(),
-                ),
-                (
-                    "hay.fx.echo".into(),
-                    "Hay Echo".into(),
-                    "Ableton-style Stereo / Ping-Pong / Mid-Side delay with Tempo Sync, filter, Drive, and Wobble.".into(),
-                ),
-                (
-                    "hay.fx.reverb".into(),
-                    "Hay Reverb".into(),
-                    "Ableton-style FDN algorithmic stereo reverb with Tempo Sync, Pre-Delay, Damping, and Freeze.".into(),
-                ),
-                (
-                    "hay.fx.filter".into(),
-                    "Hay Filter".into(),
-                    "Stereo LP/HP/BP filter and EQ with frequency and resonance.".into(),
-                ),
-                (
-                    "hay.fx.double_volume".into(),
-                    "Hay Double Volume".into(),
-                    "Two Volume stages controlled by a single gain macro.".into(),
-                ),
-            ],
+            components: catalog_defaults::default_components(),
+            favorites,
+            recents,
+            state_file,
+            scroll: ScrollHandle::new(),
             scan_needed: false,
             scan_task: None,
-        }
+        };
+        palette.refresh();
+        palette
     }
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scan_task.is_some()
     }
 
     pub fn target_track(&self) -> Option<usize> {
@@ -189,6 +169,60 @@ impl Palette {
         self.refresh();
     }
 
+    pub fn cycle_category_backward(&mut self) {
+        let idx = Self::CATEGORIES
+            .iter()
+            .position(|c| *c == self.category)
+            .unwrap_or(0);
+        self.category =
+            Self::CATEGORIES[(idx + Self::CATEGORIES.len() - 1) % Self::CATEGORIES.len()];
+        self.refresh();
+    }
+
+    pub fn active_tags(&self) -> &HashSet<BrowserTag> {
+        &self.active_tags
+    }
+
+    pub fn toggle_tag(&mut self, tag: BrowserTag) {
+        if !self.active_tags.remove(&tag) {
+            self.active_tags.insert(tag);
+        }
+        self.refresh();
+    }
+
+    pub fn clear_filters(&mut self) {
+        self.query.clear();
+        self.active_tags.clear();
+        self.refresh();
+    }
+
+    pub fn is_favorite(&self, id: &str) -> bool {
+        self.favorites.contains(id)
+    }
+
+    pub fn toggle_favorite(&mut self, id: &str) -> bool {
+        let now_fav = if self.favorites.remove(id) {
+            false
+        } else {
+            self.favorites.insert(id.to_string());
+            true
+        };
+        if let Some(file) = &self.state_file {
+            tags::save_browser_state(file, &self.favorites, &self.recents);
+        }
+        if self.category == PaletteCategory::Favorites {
+            self.refresh();
+        }
+        now_fav
+    }
+
+    pub fn record_recent(&mut self, id: &str) {
+        tags::push_recent(&mut self.recents, id);
+        if let Some(file) = &self.state_file {
+            tags::save_browser_state(file, &self.favorites, &self.recents);
+        }
+    }
+
     pub fn query(&self) -> &str {
         &self.query
     }
@@ -207,12 +241,71 @@ impl Palette {
         }
     }
 
+    pub fn select_and_scroll(&mut self, index: usize) {
+        if index < self.results.len() {
+            self.selected = index;
+            self.scroll.scroll_to_item(index);
+        }
+    }
+
+    pub fn step_selection(&mut self, delta: isize) {
+        let len = self.results.len();
+        if len == 0 {
+            return;
+        }
+        let next = if delta == 1 && self.selected + 1 == len {
+            0
+        } else if delta == -1 && self.selected == 0 {
+            len - 1
+        } else if delta >= 0 {
+            (self.selected + delta as usize).min(len - 1)
+        } else {
+            self.selected.saturating_sub((-delta) as usize)
+        };
+        self.select_and_scroll(next);
+    }
+
+    pub fn category_count(&self, cat: PaletteCategory) -> usize {
+        self.all_entries()
+            .into_iter()
+            .filter(|entry| {
+                let is_fav = self.favorites.contains(&entry.id);
+                let is_recent = self.recents.contains(&entry.id);
+                cat.matches(entry, is_fav, is_recent) && self.matches_tags(entry)
+            })
+            .count()
+    }
+
+    pub fn tag_count(&self, tag: BrowserTag) -> usize {
+        self.all_entries()
+            .into_iter()
+            .filter(|entry| {
+                let is_fav = self.favorites.contains(&entry.id);
+                let is_recent = self.recents.contains(&entry.id);
+                self.category.matches(entry, is_fav, is_recent)
+                    && entry.has_tag(tag)
+                    && (self.query.is_empty()
+                        || tags::entry_match_score(entry, &self.query).is_some())
+            })
+            .count()
+    }
+
+    pub fn all_match_count(&self) -> usize {
+        self.all_entries()
+            .into_iter()
+            .filter(|entry| {
+                self.query.is_empty() || tags::entry_match_score(entry, &self.query).is_some()
+            })
+            .count()
+    }
+
     pub fn open_for_track(&mut self, track: usize) {
         self.open = true;
         self.scan_needed = true;
         self.target_track = Some(track);
         self.fx_target = None;
         self.category = PaletteCategory::All;
+        self.active_tags.clear();
         self.query.clear();
         self.refresh();
     }
@@ -222,31 +315,51 @@ impl Palette {
         self.target_track = None;
         self.fx_target = None;
         self.category = PaletteCategory::All;
+        self.active_tags.clear();
         self.query.clear();
         self.selected = 0;
     }
 
     /// Returns the chosen entry when Enter is pressed. The caller decides how to act on it.
     pub fn handle_key(&mut self, key: &str, text: bool) -> Option<PaletteEntry> {
+        self.handle_key_input(key, text, false, false)
+    }
+
+    pub fn handle_key_input(
+        &mut self,
+        key: &str,
+        text: bool,
+        ctrl: bool,
+        shift: bool,
+    ) -> Option<PaletteEntry> {
         match key {
+            "tab" if shift => self.cycle_category_backward(),
             "tab" => self.cycle_category(),
-            "up" => {
-                if !self.results.is_empty() {
-                    self.selected = (self.selected + self.results.len() - 1) % self.results.len();
-                }
-            }
-            "down" => {
-                if !self.results.is_empty() {
-                    self.selected = (self.selected + 1) % self.results.len();
-                }
-            }
+            "backtab" => self.cycle_category_backward(),
+            "up" => self.step_selection(-1),
+            "down" => self.step_selection(1),
+            "pageup" => self.step_selection(-8),
+            "pagedown" => self.step_selection(8),
+            "home" => self.select_and_scroll(0),
+            "end" => self.select_and_scroll(self.results.len().saturating_sub(1)),
             "enter" => return self.results.get(self.selected).cloned(),
-            "backspace" => {
-                if self.query.pop().is_some() {
-                    self.refresh();
-                }
+            "d" | "D" if ctrl => self.toggle_selected_favorite(),
+            "*" if text => self.toggle_selected_favorite(),
+            "u" | "U" if ctrl => self.clear_filters(),
+            "backspace" if ctrl => {
+                pop_query_word(&mut self.query);
+                self.refresh();
             }
-            _ if text && key.chars().count() == 1 => {
+            "backspace" if self.query.pop().is_some() => self.refresh(),
+            "space" if text && !ctrl => {
+                self.query.push(' ');
+                self.refresh();
+            }
+            _ if text
+                && !ctrl
+                && key.chars().count() == 1
+                && !key.chars().any(char::is_control) =>
+            {
                 self.query.push_str(key);
                 self.refresh();
             }
@@ -255,37 +368,102 @@ impl Palette {
         None
     }
 
-    fn refresh(&mut self) {
-        self.results = catalog::search(&self.query)
-            .into_iter()
+    pub fn append_query_text(&mut self, text: &str) {
+        let sanitized: String = text.chars().filter(|c| !c.is_control()).collect();
+        if !sanitized.is_empty() {
+            self.query.push_str(&sanitized);
+            self.refresh();
+        }
+    }
+
+    fn toggle_selected_favorite(&mut self) {
+        if let Some(id) = self.results.get(self.selected).map(|e| e.id.clone()) {
+            self.toggle_favorite(&id);
+        }
+    }
+
+    fn matches_tags(&self, entry: &PaletteEntry) -> bool {
+        if self.active_tags.is_empty() {
+            return true;
+        }
+        let tags = entry.tags();
+        self.active_tags.iter().all(|tag| tags.contains(tag))
+    }
+
+    fn all_entries(&self) -> Vec<PaletteEntry> {
+        catalog::entries()
+            .iter()
             .map(PaletteEntry::from)
-            .chain(
-                self.plugins
-                    .iter()
-                    .filter(|plugin| plugin.matches(&self.query))
-                    .map(PaletteEntry::from),
-            )
-            .chain(
-                self.tools
-                    .iter()
-                    .filter(|tool| tool.entry.matches(&self.query))
-                    .map(PaletteEntry::from),
-            )
-            .chain(
-                self.components
-                    .iter()
-                    .filter(|(id, name, _)| {
-                        let query = self.query.to_ascii_lowercase();
-                        id.to_ascii_lowercase().contains(&query)
-                            || name.to_ascii_lowercase().contains(&query)
-                    })
-                    .map(|(id, name, description)| {
-                        PaletteEntry::component(id.clone(), name.clone(), description.clone())
-                    }),
-            )
-            .filter(|entry| self.category.matches(entry))
+            .chain(self.plugins.iter().map(PaletteEntry::from))
+            .chain(self.tools.iter().map(PaletteEntry::from))
+            .chain(self.components.iter().map(|(id, name, desc)| {
+                PaletteEntry::component(id.clone(), name.clone(), desc.clone())
+            }))
+            .collect()
+    }
+
+    fn refresh(&mut self) {
+        if self.category == PaletteCategory::All
+            && self.query.is_empty()
+            && self.active_tags.is_empty()
+        {
+            self.results = self.all_entries();
+            self.selected = 0;
+            self.scroll.scroll_to_item(0);
+            return;
+        }
+        let mut ranked: Vec<_> = self
+            .all_entries()
+            .into_iter()
+            .filter_map(|entry| {
+                let is_fav = self.favorites.contains(&entry.id);
+                let recent_pos = self.recents.iter().position(|id| id == &entry.id);
+                if !self.category.matches(&entry, is_fav, recent_pos.is_some())
+                    || !self.matches_tags(&entry)
+                {
+                    return None;
+                }
+                let (score, kind_rank) = tags::entry_match_score(&entry, &self.query)?;
+                Some((
+                    score,
+                    is_fav,
+                    kind_rank,
+                    recent_pos.unwrap_or(usize::MAX),
+                    entry,
+                ))
+            })
+            .collect();
+
+        let query_empty = self.query.is_empty();
+        let recent_mode = self.category == PaletteCategory::Recent && query_empty;
+        ranked.sort_by(|a, b| {
+            if recent_mode {
+                return a.3.cmp(&b.3).then_with(|| {
+                    a.4.name
+                        .to_ascii_lowercase()
+                        .cmp(&b.4.name.to_ascii_lowercase())
+                });
+            }
+            let tier = if query_empty {
+                std::cmp::Ordering::Equal
+            } else {
+                a.0.cmp(&b.0)
+            };
+            tier.then_with(|| (!a.1).cmp(&(!b.1)))
+                .then_with(|| a.2.cmp(&b.2))
+                .then_with(|| a.3.cmp(&b.3))
+                .then_with(|| {
+                    a.4.name
+                        .to_ascii_lowercase()
+                        .cmp(&b.4.name.to_ascii_lowercase())
+                })
+        });
+        self.results = ranked
+            .into_iter()
+            .map(|(_, _, _, _, entry)| entry)
             .collect();
         self.selected = 0;
+        self.scroll.scroll_to_item(0);
     }
 
     pub(in crate::ui) fn replace_components(&mut self, components: Vec<(String, String, String)>) {
@@ -294,152 +472,21 @@ impl Palette {
     }
 }
 
-impl DawApp {
-    pub(super) fn open_palette(&mut self) {
-        self.open_palette_for_track(self.cursor_row);
+fn pop_query_word(query: &mut String) {
+    while query.ends_with(' ') {
+        query.pop();
     }
-
-    pub(super) fn open_palette_for_track(&mut self, track: usize) {
-        if self.tracks.is_empty() {
-            self.palette.open_for_track(0);
-            self.palette.target_track = None;
-            self.status_message = "Browser · insert a track or choose an instrument".into();
-            return;
+    while let Some(ch) = query.chars().last() {
+        if ch == ' ' {
+            break;
         }
-        let track = track.min(self.tracks.len() - 1);
-        self.cursor_row = track;
-        self.palette.open_for_track(track);
-        let id = self.tracks[track].id;
-        self.palette.fx_target = Some(
-            self.fx
-                .current
-                .filter(|target| target.track == id && self.fx.width > 0.0)
-                .unwrap_or(super::fx::FxTarget {
-                    track: id,
-                    node: None,
-                }),
-        );
-        self.status_message = format!("Browser · add to track {}", self.tracks[track].name);
-    }
-
-    pub(super) fn handle_palette_key(
-        &mut self,
-        key: &str,
-        text: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if key == "escape" {
-            self.palette.close();
-            self.status_message = "Browser closed".into();
-            return;
-        }
-        if let Some(entry) = self.palette.handle_key(key, text) {
-            self.activate_palette_entry(entry, window, cx);
-        } else if key == "enter" {
-            self.status_message = "Browser has no matching results".into();
-        }
-    }
-
-    pub(super) fn activate_catalog_entry(
-        &mut self,
-        entry: &'static CatalogEntry,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut target_track = self.palette.target_track();
-        let fx_target = self.palette.fx_target;
-        if elevate::devices::find(entry.id).is_some() {
-            if let Some(target) = fx_target.or_else(|| self.selected_fx_target()) {
-                self.palette.close();
-                if let Err(error) = self.insert_fx(target, entry.id) {
-                    self.status_message = error;
-                }
-                cx.notify();
-                return;
-            }
-            self.palette.close();
-            self.status_message = "Add a track before inserting effects".into();
-            return;
-        }
-        if entry.kind == EntryKind::Instrument && self.tracks.is_empty() {
-            self.edit_track_structure(elevate::musical::track::TrackEdit::Insert);
-            target_track = Some(self.cursor_row);
-        }
-        self.palette.close();
-        if let CatalogAction::Invoke(command) = entry.action {
-            if command.starts_with("fx.") && command != "fx.show" {
-                if let Some(target) = fx_target.or_else(|| self.selected_fx_target()) {
-                    if let Err(error) = self.execute_fx_at(target, command) {
-                        self.status_message = error;
-                    }
-                    return;
-                }
-            }
-        }
-        if entry.kind == EntryKind::Instrument {
-            if let Some(track) = target_track {
-                match entry.action {
-                    CatalogAction::Invoke(_) => self.assign_instrument_to_track(track, entry),
-                    CatalogAction::Unavailable(reason) => {
-                        self.status_message = format!("{} · {reason}", entry.name);
-                    }
-                }
-                return;
-            }
-        }
-        match entry.action {
-            CatalogAction::Invoke(command) => {
-                if let Some(spec) = entry.action.parameters() {
-                    self.open_action_form(entry, spec, window, cx);
-                } else if matches!(command, "clip.rename" | "clip.gain" | "clip.color") {
-                    self.open_clip_catalog_page(
-                        command,
-                        window.mouse_position(),
-                        window.viewport_size(),
-                    );
-                    cx.notify();
-                } else {
-                    self.execute_command_with_context(command, window, cx);
-                }
-                if entry.kind == EntryKind::Instrument {
-                    self.status_message = format!("Instrument opened · {}", entry.name);
-                }
-            }
-            CatalogAction::Unavailable(reason) => {
-                self.status_message = format!("{} · {reason}", entry.name);
-            }
-        }
-    }
-
-    fn assign_instrument_to_track(&mut self, track: usize, entry: &'static CatalogEntry) {
-        if track >= self.tracks.len() {
-            self.status_message = "Invalid track".into();
-            return;
-        }
-        if self.tracks[track].kind == elevate::musical::track::TrackKind::Group {
-            self.status_message = "Add instruments to the Thread's child tracks".into();
-            return;
-        }
-        if entry.id == "instrument.sampler" {
-            self.add_sampler(track);
-            return;
-        }
-        if entry.id == "instrument.synth" {
-            self.add_synth(track);
-            return;
-        }
-        if entry.id != "instrument.piano" {
-            self.status_message = format!("{} · unimplemented instrument", entry.name);
-            return;
-        }
-        self.add_piano(track);
+        query.pop();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Palette;
+    use super::{BrowserTag, Palette, PaletteCategory};
     use elevate::catalog;
 
     #[test]
@@ -490,7 +537,7 @@ mod tests {
     fn hey_category_includes_hay_synth_piano_and_sampler() {
         let mut palette = Palette::new();
         palette.open_for_track(0);
-        palette.set_category(super::PaletteCategory::Hey);
+        palette.set_category(PaletteCategory::Hey);
         let ids: Vec<&str> = palette.results().iter().map(|e| e.id.as_str()).collect();
         assert!(
             ids.contains(&"instrument.synth"),
@@ -504,5 +551,60 @@ mod tests {
             ids.contains(&"instrument.sampler"),
             "missing Hay Sampler in Hey category"
         );
+    }
+
+    #[test]
+    fn devices_category_puts_instruments_and_fx_without_project_actions() {
+        let mut palette = Palette::new();
+        palette.open_for_track(0);
+        palette.set_category(PaletteCategory::Devices);
+        assert!(
+            !palette
+                .results()
+                .iter()
+                .any(|e| e.id == "action.project.reveal"),
+            "Devices category must stay musical without project utility commands"
+        );
+        assert_eq!(palette.results()[0].kind, catalog::EntryKind::Instrument);
+    }
+
+    #[test]
+    fn multi_term_space_search_and_tag_filters_rank_matching_devices() {
+        let mut palette = Palette::new();
+        palette.open_for_track(0);
+        palette.set_category(PaletteCategory::Devices);
+        for key in "hay".chars() {
+            palette.handle_key(&key.to_string(), true);
+        }
+        palette.handle_key("space", true);
+        for key in "ott".chars() {
+            palette.handle_key(&key.to_string(), true);
+        }
+        assert_eq!(palette.results()[0].name, "Hay OTT");
+        palette.clear_filters();
+        palette.toggle_tag(BrowserTag::Dynamics);
+        assert!(palette.results().iter().any(|e| e.name == "Hay Comp"));
+        assert!(!palette.results().iter().any(|e| e.name == "Hay Reverb"));
+    }
+
+    #[test]
+    fn stars_and_recents_round_trip_and_boost_rank() {
+        let file =
+            std::env::temp_dir().join(format!("hay-daw-browser-test-{}.state", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let mut palette = Palette::new();
+        palette.state_file = Some(file.clone());
+        palette.open_for_track(0);
+        palette.set_category(PaletteCategory::Devices);
+        assert!(palette.toggle_favorite("lua.component.hay.fx.reverb"));
+        palette.record_recent("instrument.synth");
+        palette.set_category(PaletteCategory::Favorites);
+        assert_eq!(palette.results().len(), 1);
+        assert_eq!(palette.results()[0].name, "Hay Reverb");
+
+        let (favs, recs) = super::tags::load_browser_state(&file);
+        assert!(favs.contains("lua.component.hay.fx.reverb"));
+        assert_eq!(recs, vec!["instrument.synth".to_string()]);
+        let _ = std::fs::remove_file(&file);
     }
 }

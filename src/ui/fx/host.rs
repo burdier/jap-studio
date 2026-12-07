@@ -337,7 +337,7 @@ impl DawApp {
             self.palette.open_for_track(0);
             self.palette.fx_target = Some(target);
             self.palette
-                .set_category(crate::ui::palette::PaletteCategory::All);
+                .set_category(crate::ui::palette::PaletteCategory::Component);
             self.fx.master_focus = true;
             self.fx.current = Some(target);
             self.show_fx();
@@ -354,7 +354,7 @@ impl DawApp {
         self.open_palette_for_track(index);
         self.palette.fx_target = Some(target);
         self.palette
-            .set_category(crate::ui::palette::PaletteCategory::All);
+            .set_category(crate::ui::palette::PaletteCategory::Component);
         self.fx.current = Some(target);
         self.show_fx();
     }

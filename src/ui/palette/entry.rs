@@ -108,4 +108,16 @@ impl PaletteEntry {
             has_parameters: false,
         }
     }
+
+    pub(in crate::ui) fn is_fx_action(&self) -> bool {
+        self.id.starts_with("action.fx.") || self.id.starts_with("action.utility.")
+    }
+
+    pub(in crate::ui) fn tags(&self) -> Vec<super::BrowserTag> {
+        super::tags::entry_tags(self)
+    }
+
+    pub(in crate::ui) fn has_tag(&self, tag: super::BrowserTag) -> bool {
+        self.tags().contains(&tag)
+    }
 }

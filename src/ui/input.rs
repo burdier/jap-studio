@@ -137,10 +137,42 @@ impl DawApp {
             return;
         }
         if self.palette.is_open() {
-            let text = !event.keystroke.modifiers.control
-                && !event.keystroke.modifiers.alt
-                && !event.keystroke.modifiers.platform;
-            self.handle_palette_key(key, text, window, cx);
+            let mods = event.keystroke.modifiers;
+            let ctrl = mods.control || mods.platform;
+            if ctrl && event.keystroke.key.eq_ignore_ascii_case("v") {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.palette
+                        .append_query_text(&text.replace(['\n', '\r'], " "));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+                return;
+            }
+            let text = !ctrl && !mods.alt;
+            let raw = event.keystroke.key.as_str();
+            let key_arg = if ctrl
+                || matches!(
+                    raw,
+                    "tab"
+                        | "backtab"
+                        | "backspace"
+                        | "enter"
+                        | "escape"
+                        | "space"
+                        | "up"
+                        | "down"
+                        | "pageup"
+                        | "pagedown"
+                        | "home"
+                        | "end"
+                ) {
+                raw
+            } else {
+                key
+            };
+            self.handle_palette_key(key_arg, text, ctrl, mods.shift, window, cx);
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         if self.settings.is_visible() {
