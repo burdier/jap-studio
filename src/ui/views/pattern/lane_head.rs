@@ -11,7 +11,7 @@ use elevate::musical::{
     time::PPQ,
 };
 use gpui::{
-    Context, CursorStyle, FontWeight, MouseButton, Stateful, component::tooltip::Tooltip, div,
+    Context, CursorStyle, Div, FontWeight, MouseButton, Stateful, component::tooltip::Tooltip, div,
     prelude::*, px, relative, rgb, rgba,
 };
 

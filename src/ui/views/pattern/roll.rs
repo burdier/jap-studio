@@ -231,7 +231,7 @@ impl DawApp {
                                         *duration,
                                         step.pitch,
                                     );
-                                    super::steps::paint_step_peer(
+                                    super::pad::paint_step_peer(
                                         grid.notes, cell, alias, &ds, window, cx,
                                     );
                                 }
