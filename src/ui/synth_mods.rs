@@ -392,6 +392,48 @@ impl DawApp {
             }
         }
     }
+
+    pub(in crate::ui) fn apply_matrix_preset(&mut self, id: &str) {
+        let Some(preset) = super::synth_matrix_presets::MATRIX_PRESETS
+            .iter()
+            .find(|p| p.id == id)
+        else {
+            return;
+        };
+        for i in 0..MATRIX_SLOTS {
+            let s = preset.slots.get(i).copied().unwrap_or_default();
+            self.set_synth_voice_param(param::matrix_source(i), s.source as u8 as f32);
+            self.set_synth_voice_param(param::matrix_target(i), s.target as u8 as f32);
+            self.set_synth_voice_param(param::matrix_amount(i), s.amount);
+        }
+        let routes_only = self.synth_ui.matrix_routes_only;
+        if !routes_only {
+            for &(pid, val) in preset.mod_shape {
+                self.set_synth_voice_param(pid, val);
+            }
+        }
+        self.synth_ui.active_matrix_preset = Some(preset.id);
+        let mode_tag = if routes_only {
+            "routes only"
+        } else {
+            "routes + mod shape"
+        };
+        self.status_message = format!(
+            "Matrix · \"{}\" applied ({} · {mode_tag})",
+            preset.name,
+            preset.slots.len()
+        );
+    }
+
+    pub(in crate::ui) fn clear_all_matrix_slots(&mut self) {
+        for i in 0..MATRIX_SLOTS {
+            self.set_synth_voice_param(param::matrix_source(i), 0.0);
+            self.set_synth_voice_param(param::matrix_target(i), 0.0);
+            self.set_synth_voice_param(param::matrix_amount(i), 0.0);
+        }
+        self.synth_ui.active_matrix_preset = None;
+        self.status_message = "Matrix · All 12 slots cleared".into();
+    }
 }
 
 #[cfg(test)]

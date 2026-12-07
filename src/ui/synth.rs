@@ -203,6 +203,10 @@ pub(super) struct SynthUi {
     pub armed_mod_source: Option<ModSource>,
     /// Inline right-click modulation menu opened for a specific knob.
     pub knob_mod_menu: Option<super::synth_mods::KnobModMenu>,
+    /// Matrix preset browser category, route-only toggle, and active preset id.
+    pub matrix_category: super::synth_matrix_presets::MatrixPresetCategory,
+    pub matrix_routes_only: bool,
+    pub active_matrix_preset: Option<&'static str>,
     /// User-saved presets in `~/.local/share/jap-studio/presets/synth/`.
     pub user_presets: Vec<SynthPresetEntry>,
     pub user_presets_loaded: bool,
@@ -777,83 +781,6 @@ impl DawApp {
         self.status_message = format!("Matrix #{} cleared", slot + 1);
     }
 
-    pub(in crate::ui) fn apply_matrix_template(&mut self, template: usize) {
-        let slots: &[ModSlot] = match template {
-            0 => &[
-                ModSlot {
-                    source: ModSource::Lfo1,
-                    target: ModTarget::FilterCutoff,
-                    amount: 0.55,
-                },
-                ModSlot {
-                    source: ModSource::Lfo1,
-                    target: ModTarget::OscAPos,
-                    amount: 0.40,
-                },
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::DistDrive,
-                    amount: 0.35,
-                },
-            ],
-            1 => &[
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::NoiseLevel,
-                    amount: 0.42,
-                },
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::ChorusMix,
-                    amount: 0.50,
-                },
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::OscADetune,
-                    amount: 0.30,
-                },
-                ModSlot {
-                    source: ModSource::Tone,
-                    target: ModTarget::OscAWarp,
-                    amount: 0.45,
-                },
-            ],
-            _ => &[
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::OscAPos,
-                    amount: 0.55,
-                },
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::FilterCutoff,
-                    amount: 0.45,
-                },
-                ModSlot {
-                    source: ModSource::Env2,
-                    target: ModTarget::OscAWarp,
-                    amount: 0.50,
-                },
-                ModSlot {
-                    source: ModSource::Random,
-                    target: ModTarget::Pan,
-                    amount: 0.25,
-                },
-            ],
-        };
-        for i in 0..MATRIX_SLOTS {
-            let s = slots.get(i).copied().unwrap_or_default();
-            self.set_synth_voice_param(param::matrix_source(i), s.source as u8 as f32);
-            self.set_synth_voice_param(param::matrix_target(i), s.target as u8 as f32);
-            self.set_synth_voice_param(param::matrix_amount(i), s.amount);
-        }
-        self.status_message = match template {
-            0 => "Matrix · \"Vital Wobble\" template applied".into(),
-            1 => "Matrix · \"XY Space Morph\" template applied (drag in Stage XY)".into(),
-            _ => "Matrix · \"Expressive Touch\" template applied".into(),
-        };
-    }
-
     pub(in crate::ui) fn current_synth_preset_index(&self) -> Option<usize> {
         let presets = self.synth_ui.all_presets();
         presets
@@ -868,6 +795,7 @@ impl DawApp {
             return;
         };
         self.synth.params = entry.params.clone();
+        self.synth_ui.active_matrix_preset = None;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
         self.status_message = format!(
@@ -905,6 +833,7 @@ impl DawApp {
     pub(in crate::ui) fn reset_synth_init(&mut self) {
         self.synth.params = SynthParams::init_clean();
         self.synth_ui.vital_index = None;
+        self.synth_ui.active_matrix_preset = None;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
         self.status_message = "Hay Synth · Reset to Init".into();

@@ -38,6 +38,7 @@ mod synth;
 mod synth_envelopes;
 mod synth_filter_fx;
 mod synth_knob;
+mod synth_matrix;
 mod synth_modulators;
 mod synth_scope;
 mod synth_voice;

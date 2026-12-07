@@ -51,6 +51,7 @@ mod shortcuts;
 mod spectrum;
 mod synth;
 mod synth_curves;
+mod synth_matrix_presets;
 mod synth_mods;
 mod themes;
 mod time_grid;
