@@ -478,8 +478,6 @@ impl DawApp {
             "meter" => "meter.set",
             "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
             | "time.silence" => "time.insert",
-            "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
-            | "time.silence" => "time.insert",
             other => other,
         };
         if let Some(entry) = elevate::catalog::entries().iter().find(|entry| {

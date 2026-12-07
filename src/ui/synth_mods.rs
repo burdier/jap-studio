@@ -427,7 +427,7 @@ mod tests {
             target: ModTarget::FilterCutoff,
             amount: -0.90,
         };
-        let ds = DesignSystem::default();
+        let ds = DesignSystem::from_profile("");
         let arcs = mod_arcs_for_param(&matrix, param::TONE, 0.5, &ds);
         assert_eq!(arcs.len(), 2);
         assert!((arcs[0].end_fraction - 1.0).abs() < 1e-6);
