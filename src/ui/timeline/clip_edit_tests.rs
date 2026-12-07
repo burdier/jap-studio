@@ -315,3 +315,38 @@ fn automation_follow_moves_and_relocates_curves_across_tracks_atomically() {
         1
     );
 }
+
+#[test]
+fn insert_silence_shifts_clips_automation_markers_and_loop() {
+    use elevate::musical::{track::TrackId, track_automation::AutomationParam};
+
+    let mut timeline = timeline_with_clips();
+    let track_id = TrackId(1);
+    timeline
+        .automation
+        .lane_mut(track_id, AutomationParam::Volume)
+        .upsert(0.0, 0.2);
+    timeline
+        .automation
+        .lane_mut(track_id, AutomationParam::Volume)
+        .upsert(4.0, 0.8);
+    timeline.navigation.markers.insert(4 * PPQ, "Drop".into());
+    timeline.navigation.loop_region = Some((4 * PPQ, 12 * PPQ));
+
+    // Insert 4 bars (16 beats) at cursor 0.0 (fast intro workflow).
+    timeline.insert_silence(0.0, 16.0);
+
+    assert!((timeline.edit_beat() - 0.0).abs() < 1e-9);
+    assert!((timeline.clip.as_ref().unwrap().start_beat - 20.0).abs() < 1e-9);
+    assert!((timeline.midi_clip.as_ref().unwrap().start_beat - 20.0).abs() < 1e-9);
+    let vol = timeline
+        .automation
+        .lane(track_id, AutomationParam::Volume)
+        .unwrap()
+        .points();
+    assert!((vol[0].beat - 16.0).abs() < 1e-6);
+    assert!((vol[1].beat - 20.0).abs() < 1e-6);
+    assert!(timeline.navigation.markers.contains_key(&(20 * PPQ)));
+    assert_eq!(timeline.navigation.loop_region, Some((20 * PPQ, 28 * PPQ)));
+    assert_eq!(timeline.time_selection, Some((0, 16 * PPQ)));
+}

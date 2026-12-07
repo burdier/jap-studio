@@ -656,6 +656,18 @@ impl TrackAutomation {
             }
         });
     }
+
+    pub fn insert_time(&mut self, from_beat: f64, len_beat: f64) {
+        if !from_beat.is_finite() || !len_beat.is_finite() || len_beat <= 0.0 {
+            return;
+        }
+        let threshold = (from_beat - POINT_MERGE_EPS).max(0.0);
+        self.volume.shift_from(threshold, len_beat);
+        self.pan.shift_from(threshold, len_beat);
+        for lane in self.extra.values_mut() {
+            lane.shift_from(threshold, len_beat);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -740,6 +752,16 @@ impl ArrangementAutomation {
 
     pub fn is_empty(&self) -> bool {
         self.tracks.values().all(TrackAutomation::is_empty)
+    }
+
+    /// Shifts automation points at or after `from_beat` right by `len_beat` beats.
+    pub fn insert_time(&mut self, from_beat: f64, len_beat: f64) {
+        if !from_beat.is_finite() || !len_beat.is_finite() || len_beat <= 0.0 {
+            return;
+        }
+        for track in self.tracks.values_mut() {
+            track.insert_time(from_beat, len_beat);
+        }
     }
 }
 
@@ -843,5 +865,42 @@ mod tests {
         assert!(lane.record_live(1.80, 0.80));
         assert_eq!(lane.len(), 3);
         assert!((lane.points()[2].beat - 1.80).abs() < 1e-6);
+    }
+
+    #[test]
+    fn insert_time_shifts_volume_pan_and_extra_lanes_from_cursor() {
+        let mut automation = ArrangementAutomation::default();
+        let track = TrackId(1);
+        let fx_param = AutomationParam::FxParam {
+            fx: FxId(9),
+            param: 2,
+        };
+        automation
+            .lane_mut(track, AutomationParam::Volume)
+            .upsert(2.0, 0.2);
+        automation
+            .lane_mut(track, AutomationParam::Volume)
+            .upsert(8.0, 0.9);
+        automation
+            .lane_mut(track, AutomationParam::Pan)
+            .upsert(8.0, 0.75);
+        automation.lane_mut(track, fx_param).upsert(12.0, 0.6);
+
+        // Inserting 16 beats (4 bars) at beat 8 keeps beat 2 fixed and shifts >= 8 right by 16.
+        automation.insert_time(8.0, 16.0);
+
+        let vol = automation
+            .lane(track, AutomationParam::Volume)
+            .unwrap()
+            .points();
+        assert!((vol[0].beat - 2.0).abs() < 1e-6);
+        assert!((vol[1].beat - 24.0).abs() < 1e-6);
+        let pan = automation
+            .lane(track, AutomationParam::Pan)
+            .unwrap()
+            .points();
+        assert!((pan[0].beat - 24.0).abs() < 1e-6);
+        let fx = automation.lane(track, fx_param).unwrap().points();
+        assert!((fx[0].beat - 28.0).abs() < 1e-6);
     }
 }

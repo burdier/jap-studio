@@ -173,6 +173,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("track.rename", "Rename track"),
     ("track.solo", "Solo track"),
     ("track.ungroup", "Ungroup tracks"),
+    ("time.insert", "Insert empty bars before cursor (Ctrl+I)"),
+    (
+        "insert.silence",
+        "Prompt for bars to insert before cursor (Ctrl+I)",
+    ),
     ("utility", "Open Hay Utility"),
     ("utility.bypass", "Toggle Utility bypass"),
     ("utility.remove", "Remove Hay Utility"),

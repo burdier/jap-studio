@@ -41,7 +41,7 @@ use elevate::musical::clip::MidiClip;
 use elevate::musical::time::{Meter, Tempo};
 use gpui::{Bounds, Pixels, Point};
 use navigation::{LoopDrag, RegionDrag};
-pub(in crate::ui) use navigation::{MarkerEdit, loop_beats};
+pub(in crate::ui) use navigation::{MarkerEdit, beats_to_ticks, loop_beats};
 use particles::ParticleTrail;
 use std::{cell::Cell, rc::Rc};
 use viewport::Viewport;

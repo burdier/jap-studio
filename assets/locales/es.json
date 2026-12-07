@@ -309,6 +309,7 @@
   "shortcuts.desc.duplicate": "duplicar clip o pista seleccionada",
   "shortcuts.desc.split_clip": "dividir clip seleccionado en el cursor",
   "shortcuts.desc.consolidate": "consolidar clips seleccionados",
+  "shortcuts.desc.insert_time": "insertar silencio / barras antes del cursor",
   "shortcuts.desc.bounce_midi": "convertir clip MIDI seleccionado a audio (Bounce)",
   "shortcuts.desc.toggle_automation": "activar / desactivar modo Automatización",
   "shortcuts.desc.toggle_loop": "activar / desactivar Loop",

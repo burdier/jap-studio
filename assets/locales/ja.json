@@ -309,6 +309,7 @@
   "shortcuts.desc.duplicate": "選択クリップまたはトラックを複製",
   "shortcuts.desc.split_clip": "カーソル位置でクリップを分割",
   "shortcuts.desc.consolidate": "選択クリップを統合",
+  "shortcuts.desc.insert_time": "カーソル前に無音 / 小節を挿入",
   "shortcuts.desc.bounce_midi": "選択 MIDI クリップをオーディオ化 (Bounce)",
   "shortcuts.desc.toggle_automation": "オートメーションモード切替",
   "shortcuts.desc.toggle_loop": "ループ再生のオン / オフ",

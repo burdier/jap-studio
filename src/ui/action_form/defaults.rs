@@ -112,6 +112,22 @@ impl DawApp {
                 ("numerator", self.timeline.meter.numerator().to_string()),
                 ("denominator", self.timeline.meter.denominator().to_string()),
             ]),
+            "time.insert" => {
+                let cursor_beat = self.timeline.edit_beat();
+                let bars = self
+                    .timeline
+                    .time_selection
+                    .filter(|(s, e)| {
+                        let s_beat = *s as f64 / elevate::musical::time::PPQ as f64;
+                        *e > *s && (s_beat - cursor_beat).abs() < 1e-2
+                    })
+                    .map(|(s, e)| {
+                        let beats = (e - s) as f64 / elevate::musical::time::PPQ as f64;
+                        (beats / self.timeline.meter.beats_per_bar()).max(0.0625)
+                    })
+                    .unwrap_or(4.0);
+                BTreeMap::from([("bars", crate::ui::timing::format_bars_label(bars))])
+            }
             "track.height" => {
                 BTreeMap::from([("height", self.track_height(self.cursor_row).to_string())])
             }

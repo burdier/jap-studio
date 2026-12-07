@@ -337,6 +337,7 @@ impl DawApp {
                 }
             }
             ShortcutAction::Consolidate => self.consolidate_selection(cx),
+            ShortcutAction::InsertTime => self.open_insert_time_form(window, cx),
             ShortcutAction::BounceMidi => self.bounce_midi_to_audio(),
             ShortcutAction::ToggleAutomation => self.toggle_automation_mode(),
             ShortcutAction::ToggleLoop => self.toggle_loop_from_selection(),
@@ -467,6 +468,8 @@ impl DawApp {
         let action_command = match command.as_str() {
             "tempo" => "tempo.set",
             "meter" => "meter.set",
+            "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
+            | "time.silence" => "time.insert",
             other => other,
         };
         if let Some(entry) = elevate::catalog::entries().iter().find(|entry| {

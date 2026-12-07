@@ -67,7 +67,7 @@ impl DawApp {
             .cursor(gpui::CursorStyle::IBeam)
             .tooltip(|window, cx| {
                 Tooltip::new(
-                    "Drag: select region · Double-click: add Locator · Ctrl+L: Loop · Ctrl+Shift+D: Duplicate time",
+                    "Drag: select region · Double-click: add Locator · Ctrl+I: Insert bars · Ctrl+L: Loop · Ctrl+Shift+D: Duplicate time",
                 )
                 .build(window, cx)
             })
@@ -1109,25 +1109,6 @@ impl DawApp {
             "Time deleted ({:.2}–{:.2} beats · {affected} clips adjusted)",
             start, end
         );
-    }
-
-    /// Ableton-style Ctrl+I: inserts silence matching the region length (or 1 bar), shifting everything after it.
-    pub(in crate::ui) fn insert_arrangement_time(&mut self) {
-        let (start, len) = if let Some(range_ticks) = self.timeline.active_region_ticks() {
-            let (s, e) = loop_beats(range_ticks);
-            (s, e - s)
-        } else {
-            (
-                self.timeline.edit_beat(),
-                self.timeline.meter.beats_per_bar(),
-            )
-        };
-        self.timeline.end_clip_drag();
-        self.timeline.insert_silence(start, len);
-        self.sync_roll_cursor_from_timeline();
-        self.publish_clip_edit();
-        self.refresh_project_dirty();
-        self.status_message = format!("Time inserted: +{len:.2} beats at {start:.2}");
     }
 
     pub(in crate::ui) fn edit_arrangement_marker(

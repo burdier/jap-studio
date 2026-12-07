@@ -233,6 +233,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | Output Utility slot and audio snapshot | `src/devices/utility_slot.rs` | `audio/{playback,piano/render}.rs`; prepares outside the callback |
 | Utility controls/actions | `src/ui/utility.rs` | `views/utility.rs`, `input.rs`, `views/transport.rs`; audition output, not track |
 | Paint Sample brush (`paint.sample`) | `src/ui/paint_sample.rs` | `catalog.rs` (`action.paint.sample`), `ui/views/arrangement{,_navigation}.rs`, `ui/views/empty_arrangement.rs`, `ui/timeline/{mod,import_preview,paint}.rs`, `ui/input.rs`, `ui/render.rs`: stamps/drags selected Explorer audio or active clip across any track or empty space honoring Snap Grid or Free (`Off`), with live ghost preview and right-click erase |
+| Insert Silence before cursor (`Ctrl+I`, `time.insert`) | `src/ui/timing.rs` | `actions.rs` (`TIME_INSERT`), `catalog.rs` (`action.time.insert`), `ui/action_form{,/defaults}.rs`, `ui/shortcuts.rs`, `ui/timeline/navigation.rs` (`insert_silence`), `musical/track_automation.rs` (`ArrangementAutomation::insert_time`): prompts for bar count and ripples clips, automation curves, locators, and loop brace forward |
 
 ## Protocol for a small change
 

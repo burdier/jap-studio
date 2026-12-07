@@ -1019,7 +1019,7 @@ impl DawApp {
                 "b" if !mods.shift => self.bounce_midi_to_audio(),
                 "d" if mods.shift => self.duplicate_arrangement_time(),
                 "delete" | "backspace" if mods.shift => self.delete_arrangement_time(),
-                "i" => self.insert_arrangement_time(),
+                "i" if !mods.shift => self.open_insert_time_form(window, cx),
                 "m" if mods.shift => {
                     let beat = self
                         .timeline

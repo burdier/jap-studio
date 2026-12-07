@@ -1289,6 +1289,16 @@ pub const CATALOG: &[CatalogEntry] = &[
         ],
         action: CatalogAction::Invoke("paint.sample"),
     },
+    CatalogEntry {
+        id: "action.time.insert",
+        kind: EntryKind::Action,
+        name: "Insert silence (bars)…",
+        summary: "Prompt for how many bars to insert before the Arrangement cursor (Ctrl+I)",
+        keywords: &[
+            "insert", "silence", "time", "bars", "intro", "space", "gap", "cursor", "ableton",
+        ],
+        action: CatalogAction::Invoke("time.insert"),
+    },
 ];
 
 pub fn entries() -> &'static [CatalogEntry] {
