@@ -7,7 +7,8 @@ use crate::ui::{
 };
 use elevate::catalog::CatalogAction;
 use gpui::{
-    Context, Div, FontWeight, IntoElement, MouseButton, Stateful, div, prelude::*, px, rgb, rgba,
+    Context, Div, FontWeight, IntoElement, MouseButton, MouseDownEvent, Stateful, div, prelude::*,
+    px, rgb, rgba,
 };
 
 impl DawApp {
@@ -153,7 +154,7 @@ impl DawApp {
             .gap(px(8.0))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, event, window, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     if event.click_count >= 2 && !unavailable {
                         this.activate_palette_entry(choice.clone(), window, cx);
                     } else {

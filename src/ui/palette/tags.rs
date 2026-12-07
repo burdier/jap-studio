@@ -248,7 +248,7 @@ pub(super) fn normalize_query(input: &str) -> String {
 }
 
 pub(super) fn default_state_file() -> Option<PathBuf> {
-    crate::paths::config_base_dir().map(|dir| dir.join("hay-daw").join("browser.state"))
+    elevate::paths::config_base_dir().map(|dir| dir.join("hay-daw").join("browser.state"))
 }
 
 pub(super) fn push_recent(recents: &mut Vec<String>, id: &str) {

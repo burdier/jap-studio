@@ -385,10 +385,10 @@ fn sidebar_section_label(ds: &DesignSystem, text: &str, top_pad: bool) -> Div {
         .child(text.to_string())
 }
 
-fn category_visuals<'a>(
-    app: &'a DawApp,
+fn category_visuals(
+    app: &DawApp,
     cat: PaletteCategory,
-) -> (&'a str, Option<&'static [u8]>, bool) {
+) -> (&'static str, Option<&'static [u8]>, bool) {
     match cat {
         PaletteCategory::Favorites => (app.tr("palette.cat_favorites"), None, true),
         PaletteCategory::Recent => (app.tr("palette.cat_recent"), None, false),
