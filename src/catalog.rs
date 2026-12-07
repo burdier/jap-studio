@@ -1279,6 +1279,16 @@ pub const CATALOG: &[CatalogEntry] = &[
         keywords: &["clip", "remove", "erase", "delete"],
         action: CatalogAction::Invoke("clip.delete"),
     },
+    CatalogEntry {
+        id: "action.paint.sample",
+        kind: EntryKind::Action,
+        name: "Paint sample",
+        summary: "Click or drag on Arrangement to draw the selected Explorer sample or audio clip (respects Grid Snap or Free)",
+        keywords: &[
+            "paint", "pain", "sample", "draw", "brush", "stamp", "grid", "snap", "clip",
+        ],
+        action: CatalogAction::Invoke("paint.sample"),
+    },
 ];
 
 pub fn entries() -> &'static [CatalogEntry] {

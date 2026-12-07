@@ -106,6 +106,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("midi-scan", "Scan for hardware MIDI controllers"),
     ("mix", "Mixer view"),
     ("mixer", "Mixer view"),
+    (
+        "paint.sample",
+        "Paint selected sample anywhere on Arrangement (Snap grid or Free)",
+    ),
     ("pat", "Pattern view"),
     ("pattern", "Pattern view"),
     ("piano", "Open piano editor"),

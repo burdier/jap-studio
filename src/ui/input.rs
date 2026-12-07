@@ -367,6 +367,10 @@ impl DawApp {
                     self.status_message = "Normal Selection tool".into();
                     return;
                 }
+                if self.paint_sample.active {
+                    self.exit_paint_sample();
+                    return;
+                }
                 if self.timeline.time_selection.take().is_some() {
                     self.status_message = "Time selection cleared".into();
                     return;
@@ -819,6 +823,9 @@ impl DawApp {
             "piano" | "instrument" | "inst" => self.open_selected_instrument(),
             "session" | "pat" | "pattern" => self.set_center_view(CenterView::Session),
             "mixer" | "mix" => self.set_center_view(CenterView::Mixer),
+            "paint.sample" | "paint_sample" | "paint sample" | "pain.sample" | "pain sample" => {
+                self.toggle_paint_sample(cx);
+            }
             "midi" | "kbd" => self.toggle_controller(),
             "detach" | "float" => self.window_request = Some(true),
             "dock" | "attach" => self.window_request = Some(false),

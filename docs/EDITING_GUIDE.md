@@ -232,6 +232,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | Internal device descriptor/factory and Hay Utility | `src/devices/{mod,utility}.rs` | `catalog.rs`, `tests/utility.rs`; Component → Volume → FunDSP |
 | Output Utility slot and audio snapshot | `src/devices/utility_slot.rs` | `audio/{playback,piano/render}.rs`; prepares outside the callback |
 | Utility controls/actions | `src/ui/utility.rs` | `views/utility.rs`, `input.rs`, `views/transport.rs`; audition output, not track |
+| Paint Sample brush (`paint.sample`) | `src/ui/paint_sample.rs` | `catalog.rs` (`action.paint.sample`), `ui/views/arrangement{,_navigation}.rs`, `ui/views/empty_arrangement.rs`, `ui/timeline/{mod,import_preview,paint}.rs`, `ui/input.rs`, `ui/render.rs`: stamps/drags selected Explorer audio or active clip across any track or empty space honoring Snap Grid or Free (`Off`), with live ghost preview and right-click erase |
 
 ## Protocol for a small change
 

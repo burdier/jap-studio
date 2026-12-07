@@ -192,6 +192,7 @@ pub(crate) struct Timeline {
     particles: ParticleTrail,
     snap_guide: crate::ui::components::snap_guide::SnapGuide,
     pub(crate) import_preview: Option<import_preview::ImportPreview>,
+    pub(crate) paint_preview: Option<super::paint_sample::PaintPreview>,
 }
 
 impl Timeline {
@@ -267,6 +268,7 @@ impl Timeline {
             particles: ParticleTrail::default(),
             snap_guide: Default::default(),
             import_preview: None,
+            paint_preview: None,
         }
     }
     pub(crate) fn set_scale(&mut self, pixels_per_beat: f32) {
@@ -352,6 +354,29 @@ impl Timeline {
             return 0.0;
         }
         self.snap.step_beats(self.viewport.grid_step(), self.meter)
+    }
+
+    /// Resolves `(Option<track_index>, quantized_or_free_beat, grid_step)` for Paint Sample.
+    pub(in crate::ui) fn paint_beat_and_track(
+        &self,
+        position: Point<Pixels>,
+        track_height: f32,
+        track_count: usize,
+        bypass_snap: bool,
+    ) -> Option<(Option<usize>, f64, f64)> {
+        let raw_beat = self.beat_at_position(position, TimelineArea::Lanes)?;
+        let step = if bypass_snap {
+            0.0
+        } else {
+            self.active_grid_step()
+        };
+        let (beat, step) = super::paint_sample::quantize_paint_beat(raw_beat, step);
+        let bounds = self.lanes_bounds.get();
+        let track = self
+            .row_at_y(f32::from(position.y - bounds.top()), track_height)
+            .map(|row| row.track)
+            .filter(|&track| track < track_count);
+        Some((track, beat, step))
     }
 
     pub(in crate::ui) fn toggle_snap(&mut self) {

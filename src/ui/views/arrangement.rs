@@ -506,6 +506,7 @@ impl DawApp {
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && !self.paint_sample.active
                     && !self.timeline.is_dragging_clip()
                     && self.timeline.hovering_fade_handle(&self.ds),
                 |el| {
@@ -519,6 +520,7 @@ impl DawApp {
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && !self.paint_sample.active
                     && !self.timeline.hovering_fade_handle(&self.ds)
                     && self.timeline.hovering_clip_edge(),
                 |el| el.cursor(gpui::CursorStyle::ResizeLeftRight),
@@ -526,6 +528,13 @@ impl DawApp {
             .when(
                 area == TimelineArea::Lanes
                     && !self.timeline.automation_mode
+                    && self.paint_sample.active,
+                |el| el.cursor(gpui::CursorStyle::Crosshair),
+            )
+            .when(
+                area == TimelineArea::Lanes
+                    && !self.timeline.automation_mode
+                    && !self.paint_sample.active
                     && !self.timeline.hovering_fade_handle(&self.ds)
                     && !self.timeline.hovering_clip_edge()
                     && self.timeline.region_tool,
@@ -568,6 +577,14 @@ impl DawApp {
                         cx.stop_propagation();
                         cx.notify();
                         return;
+                    }
+                    if this.paint_sample.active && !event.modifiers.alt {
+                        let bypass = event.modifiers.control || event.modifiers.platform;
+                        if this.begin_paint_sample(event.position, bypass, cx) {
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
                     }
                     let over_clip_title = this.timeline.is_over_clip_title(
                         event.position,
@@ -824,6 +841,14 @@ impl DawApp {
                                 this.publish_track_automation(track_id);
                                 this.refresh_project_dirty();
                                 this.status_message = msg;
+                                window.focus(&this.focus_handle, cx);
+                                cx.stop_propagation();
+                                cx.notify();
+                                return;
+                            }
+                            if this.paint_sample.active
+                                && this.erase_paint_sample_at(event.position)
+                            {
                                 window.focus(&this.focus_handle, cx);
                                 cx.stop_propagation();
                                 cx.notify();

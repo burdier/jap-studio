@@ -305,6 +305,11 @@ impl DawApp {
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
                                             this.timeline.region_tool = !this.timeline.region_tool;
+                                            if this.timeline.region_tool {
+                                                this.paint_sample.active = false;
+                                                this.paint_sample.stroke = None;
+                                                this.timeline.paint_preview = None;
+                                            }
                                             this.status_message = if this.timeline.region_tool {
                                                 "Region Tool active · drag across tracks (Ctrl+L loop · Ctrl+Shift+D duplicate time)".into()
                                             } else {
@@ -794,35 +799,85 @@ impl DawApp {
     }
 
     pub(super) fn render_wave_zoom(&self, cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
+        let paint_tool = self.paint_sample.active;
         div()
+            .w_full()
+            .min_w_0()
             .flex()
             .items_center()
+            .justify_between()
             .gap_1()
-            .child(div().text_xs().text_color(rgb(self.ds.muted)).child("Wave"))
-            .children([("−", 0.5), ("+", 2.0)].into_iter().enumerate().map(
-                |(i, (label, factor))| {
-                    Button::new(("arrangement-wave-zoom", i))
-                        .small()
-                        .ghost()
-                        .label(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.timeline.change_wave_zoom(factor);
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .min_w_0()
+                    .child(div().text_xs().text_color(rgb(ds.muted)).child("Wave"))
+                    .children([("−", 0.5), ("+", 2.0)].into_iter().enumerate().map(
+                        |(i, (label, factor))| {
+                            Button::new(("arrangement-wave-zoom", i))
+                                .small()
+                                .ghost()
+                                .label(label)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.timeline.change_wave_zoom(factor);
+                                    cx.notify();
+                                }))
+                        },
+                    ))
+                    .when(self.timeline.focused_audio.is_some(), |row| {
+                        row.child(
+                            Button::new("arrangement-zoom-clip")
+                                .small()
+                                .ghost()
+                                .label("Zoom")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.timeline.zoom_to_clip();
+                                    cx.notify();
+                                })),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id("arrangement-paint-sample-tool")
+                    .flex_shrink_0()
+                    .px(px(6.))
+                    .py(px(2.))
+                    .rounded(px(ds.radius_sm))
+                    .bg(if paint_tool {
+                        rgba((ds.orange << 8) | 0x38)
+                    } else {
+                        rgba((ds.text << 8) | 0x0d)
+                    })
+                    .border_1()
+                    .border_color(if paint_tool {
+                        rgb(ds.orange)
+                    } else {
+                        rgba((ds.text << 8) | 0x22)
+                    })
+                    .hover(|b| b.bg(rgba((ds.orange << 8) | 0x2e)))
+                    .text_size(px(10.))
+                    .text_color(rgb(if paint_tool { ds.orange } else { ds.text }))
+                    .cursor_pointer()
+                    .tooltip(|window, cx| {
+                        Tooltip::new(
+                            "Paint Sample · Click or drag to draw selected sample (respects Snap or Free · Right-click clip: erase · Esc: exit)",
+                        )
+                        .build(window, cx)
+                    })
+                    .child("✎ Paint")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.toggle_paint_sample(cx);
+                            cx.stop_propagation();
                             cx.notify();
-                        }))
-                },
-            ))
-            .when(self.timeline.focused_audio.is_some(), |row| {
-                row.child(
-                    Button::new("arrangement-zoom-clip")
-                        .small()
-                        .ghost()
-                        .label("Zoom to clip")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.timeline.zoom_to_clip();
-                            cx.notify();
-                        })),
-                )
-            })
+                        }),
+                    ),
+            )
     }
 
     pub(in crate::ui) fn automation_param_label(
@@ -930,6 +985,7 @@ impl DawApp {
                 }
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
+                self.exit_paint_sample();
                 self.status_message =
                     format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
@@ -942,6 +998,7 @@ impl DawApp {
                     .set_track_automation_param(track, AutomationParam::FxParam { fx, param });
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
+                self.exit_paint_sample();
                 self.status_message =
                     format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
@@ -953,6 +1010,9 @@ impl DawApp {
         self.timeline.automation_mode = !self.timeline.automation_mode;
         if self.timeline.automation_mode {
             self.timeline.region_tool = false;
+            self.paint_sample.active = false;
+            self.paint_sample.stroke = None;
+            self.timeline.paint_preview = None;
             let active_label = self
                 .tracks
                 .get(self.cursor_row)
@@ -981,6 +1041,9 @@ impl DawApp {
         }
         self.timeline.automation_mode = true;
         self.timeline.region_tool = false;
+        self.paint_sample.active = false;
+        self.paint_sample.stroke = None;
+        self.timeline.paint_preview = None;
         self.status_message = format!(
             "Automation: {} · click on the track to draw the curve",
             self.automation_param_label(param)

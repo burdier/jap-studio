@@ -57,6 +57,8 @@ impl Timeline {
         let peak_marker = self.overlap.marker(bpm);
         let peak_selection = self.overlap.selected.clone();
         let import_preview = self.import_preview.clone();
+        let paint_preview = self.paint_preview.clone();
+        let paint_grid_step = self.active_grid_step();
         let edit_beat = self.visual_edit_beat();
         let design = design.clone();
         let ruler_design = design.clone();
@@ -522,6 +524,19 @@ impl Timeline {
                                 cx,
                             );
                         }
+                    } else if area == TimelineArea::Lanes
+                        && let Some(preview) = &paint_preview
+                    {
+                        super::import_preview::paint_sample_ghost(
+                            preview,
+                            viewport,
+                            bounds,
+                            &layout,
+                            paint_grid_step,
+                            &design,
+                            window,
+                            cx,
+                        );
                     }
                     if area == TimelineArea::Lanes {
                         if let Some((start, end)) = loop_guides {

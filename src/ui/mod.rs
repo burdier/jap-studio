@@ -35,6 +35,7 @@ mod mcp;
 mod mixer;
 mod modulation;
 mod navigation;
+mod paint_sample;
 mod palette;
 mod pattern_editor;
 mod piano_instances;
@@ -194,6 +195,7 @@ struct DawApp {
         HashMap<automation_picker::VstParamCacheKey, automation_picker::VstParamCacheEntry>,
     vst_param_tasks: HashMap<automation_picker::VstParamCacheKey, gpui::Task<()>>,
     pattern_editor: PatternEditor,
+    paint_sample: paint_sample::PaintSampleTool,
     piano_roll: PianoRoll,
     clip_menu: Option<clip_menu::ClipMenu>,
     /// Color menu opened by right-clicking on a track header.

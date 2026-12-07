@@ -121,6 +121,7 @@ impl DawApp {
             vst_param_cache: Default::default(),
             vst_param_tasks: Default::default(),
             pattern_editor: PatternEditor::new(),
+            paint_sample: Default::default(),
             piano_roll: PianoRoll::default(),
             clip_menu: None,
             action_form: None,

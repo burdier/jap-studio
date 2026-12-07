@@ -32,6 +32,10 @@ impl Render for DawApp {
         if !cx.has_active_drag() {
             self.timeline.import_preview = None;
         }
+        self.sync_paint_preview(cx);
+        if let Some(preview) = &mut self.timeline.paint_preview {
+            preview.bypass_snap = window.modifiers().control || window.modifiers().platform;
+        }
         self.poll_live_midi();
         self.sync_vst_editors();
         if self.vst_task.is_none()
@@ -429,6 +433,17 @@ impl Render for DawApp {
             .on_mouse_move(
                 cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
                     if event.dragging()
+                        && this.paint_sample.active
+                        && this.move_paint_sample(
+                            event.position,
+                            event.modifiers.control || event.modifiers.platform,
+                            cx,
+                        )
+                    {
+                        cx.notify();
+                        return;
+                    }
+                    if event.dragging()
                         && let Some((track_id, msg)) = this.timeline.move_automation_drag(
                             event.position,
                             event.modifiers.shift,
@@ -643,9 +658,17 @@ impl Render for DawApp {
                             return;
                         }
                         let clip_dragged = this.finish_arrangement_drag();
+                        let paint_hover = this.paint_sample.active
+                            && this.arrangement_visible()
+                            && this.timeline.lanes_bounds.get().contains(&event.position);
+                        if paint_hover && let Some(preview) = &mut this.timeline.paint_preview {
+                            preview.bypass_snap =
+                                event.modifiers.control || event.modifiers.platform;
+                        }
                         if track_drag_changed
                             || clip_dragged
                             || hover_changed
+                            || paint_hover
                             || this.cursor_fx.mode() != super::cursor_fx::CursorFxMode::Off
                         {
                             cx.notify();
@@ -734,6 +757,7 @@ impl Render for DawApp {
                         return;
                     }
                     let clip_dragged = this.finish_arrangement_drag();
+                    let paint_stamped = this.finish_paint_sample();
                     let split_dragged = this.split_drag.take().is_some();
                     if tempo_dragged
                         || track_dragged
@@ -742,6 +766,7 @@ impl Render for DawApp {
                         || mixer_dragged
                         || offset_dragged
                         || clip_dragged
+                        || paint_stamped
                     {
                         cx.notify();
                     }
@@ -789,6 +814,7 @@ impl Render for DawApp {
                         return;
                     }
                     let clip_dragged = this.finish_arrangement_drag();
+                    let paint_stamped = this.finish_paint_sample();
                     let split_dragged = this.split_drag.take().is_some();
                     if tempo_dragged
                         || track_dragged
@@ -797,6 +823,7 @@ impl Render for DawApp {
                         || mixer_dragged
                         || offset_dragged
                         || clip_dragged
+                        || paint_stamped
                     {
                         cx.notify();
                     }

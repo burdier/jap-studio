@@ -19,6 +19,20 @@ impl DawApp {
             .border_1()
             .border_color(rgb(ds.frame_border()))
             .rounded(px(ds.radius_lg))
+            .when(self.paint_sample.active, |el| {
+                el.cursor(gpui::CursorStyle::Crosshair)
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if this.paint_sample.active {
+                        this.paint_sample_at_empty_arrangement(cx);
+                        window.focus(&this.focus_handle, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }),
+            )
             .on_drop(
                 cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                     this.drop_arrangement_files(paths.paths(), None, window, cx);
@@ -39,7 +53,11 @@ impl DawApp {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
-                            this.open_palette();
+                            if this.paint_sample.active {
+                                this.paint_sample_at_empty_arrangement(cx);
+                            } else {
+                                this.open_palette();
+                            }
                             window.focus(&this.focus_handle, cx);
                             cx.stop_propagation();
                             cx.notify();

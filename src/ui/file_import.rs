@@ -307,7 +307,7 @@ impl DawApp {
     }
 }
 
-fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
+pub(in crate::ui) fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
     AudioClip {
         processing: Default::default(),
         id: ClipId::fresh(),
