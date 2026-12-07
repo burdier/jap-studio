@@ -307,12 +307,16 @@ impl DawApp {
     }
 }
 
-pub(in crate::ui) fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
+pub(in crate::ui) fn imported_audio_shared(
+    file: Arc<AudioFile>,
+    track: usize,
+    start_beat: f64,
+) -> AudioClip {
     AudioClip {
         processing: Default::default(),
         id: ClipId::fresh(),
         name: file.name.clone(),
-        file: Arc::new(file),
+        file,
         source_path_override: None,
         track,
         start_beat,
@@ -320,4 +324,8 @@ pub(in crate::ui) fn imported_audio(file: AudioFile, track: usize, start_beat: f
         trim_start: 0.0,
         trim_len: None,
     }
+}
+
+pub(in crate::ui) fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
+    imported_audio_shared(Arc::new(file), track, start_beat)
 }

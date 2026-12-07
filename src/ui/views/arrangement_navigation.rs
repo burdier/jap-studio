@@ -872,7 +872,7 @@ impl DawApp {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            this.toggle_paint_sample(cx);
+                            this.toggle_paint_sample();
                             cx.stop_propagation();
                             cx.notify();
                         }),

@@ -660,7 +660,7 @@ impl Render for DawApp {
                         let clip_dragged = this.finish_arrangement_drag();
                         let paint_hover = this.paint_sample.active
                             && this.arrangement_visible()
-                            && this.timeline.lanes_bounds.get().contains(&event.position);
+                            && this.timeline.lanes_bounds().get().contains(&event.position);
                         if paint_hover && let Some(preview) = &mut this.timeline.paint_preview {
                             preview.bypass_snap =
                                 event.modifiers.control || event.modifiers.platform;

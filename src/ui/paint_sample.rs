@@ -1,5 +1,5 @@
 //! Arrangement Paint Sample brush: click or drag to stamp the selected sample on grid snap or free.
-use super::{DawApp, file_import::imported_audio};
+use super::{DawApp, file_import::imported_audio_shared};
 use crate::audio::{AudioClip, AudioFile};
 use elevate::explorer::EntryKind;
 use gpui::{AppContext, Context, Pixels, Point, Task};
@@ -54,7 +54,7 @@ pub(in crate::ui) fn interpolated_grid_cells(prev: i64, curr: i64) -> Vec<i64> {
 }
 
 impl DawApp {
-    pub(in crate::ui) fn toggle_paint_sample(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn toggle_paint_sample(&mut self) {
         if self.paint_sample.active {
             self.exit_paint_sample();
             return;
@@ -67,21 +67,14 @@ impl DawApp {
         self.paint_sample.stroke = None;
         self.paint_sample.pending_stamp = None;
         self.center_view = super::CenterView::Arrangement;
-        self.sync_paint_preview(cx);
         let snap_hint = if self.timeline.active_grid_step() > 0.0 {
             format!("Snap {}", self.timeline.snap.label())
         } else {
             "Free".into()
         };
-        if let Some((_, name, _)) = self.selected_paint_sample_info(cx) {
-            self.status_message = format!(
-                "Paint Sample: {name} ({snap_hint}) · click or drag on Arrangement · Right-click clip: erase · Esc: exit"
-            );
-        } else {
-            self.status_message =
-                "Paint Sample active · select an audio file in Explorer or click an audio clip"
-                    .into();
-        }
+        self.status_message = format!(
+            "Paint Sample ({snap_hint}) · click or drag on Arrangement · Right-click clip: erase · Esc: exit"
+        );
     }
 
     pub(in crate::ui) fn exit_paint_sample(&mut self) {
@@ -304,8 +297,9 @@ impl DawApp {
             self.status_message = self.tr("clip.locked").into();
             return true;
         }
+        let clip_id = clip.id;
         self.timeline.selected_midi.clear();
-        self.timeline.selected_audio = vec![clip.id];
+        self.timeline.selected_audio = vec![clip_id];
         self.delete_active_clip(super::timeline::DragKind::Audio);
         true
     }
@@ -330,7 +324,7 @@ impl DawApp {
                 .or_else(|| {
                     self.timeline
                         .audio_clips()
-                        .find(|clip| clip.file.path == path)
+                        .find(|clip| clip.file.source_path.as_ref() == Some(&path))
                         .map(|clip| clip.file.clone())
                 });
             if let Some(ref file) = cached {
@@ -340,7 +334,7 @@ impl DawApp {
         }
         self.timeline.active_audio().map(|clip| {
             (
-                Some(clip.file.path.clone()),
+                clip.file.source_path.clone(),
                 clip.name.clone(),
                 Some(clip.file.clone()),
             )
@@ -437,12 +431,13 @@ impl DawApp {
         let duplicate = self.timeline.audio_clips().any(|clip| {
             clip.track == track
                 && (clip.start_beat - beat).abs() < eps
-                && clip.file.path == file.path
+                && (Arc::ptr_eq(&clip.file, file)
+                    || (file.source_path.is_some() && clip.file.source_path == file.source_path))
         });
         if duplicate {
             return false;
         }
-        let clip: AudioClip = imported_audio((**file).clone(), track, beat);
+        let clip: AudioClip = imported_audio_shared(Arc::clone(file), track, beat);
         self.timeline.selected_midi.clear();
         self.timeline.selected_audio = vec![clip.id];
         self.timeline.insert_audio_clip(clip);
@@ -458,10 +453,14 @@ mod tests {
 
     #[test]
     fn quantize_paint_beat_respects_snap_and_free_modes() {
-        assert_eq!(quantize_paint_beat(2.87, 0.5), (2.5, 0.5));
-        assert_eq!(quantize_paint_beat(1.99, 1.0), (1.0, 1.0));
-        assert_eq!(quantize_paint_beat(-0.4, 0.25), (0.0, 0.25));
-        assert_eq!(quantize_paint_beat(3.173, 0.0), (3.173, 0.0));
+        let approx = |actual: (f64, f64), expected: (f64, f64)| {
+            assert!((actual.0 - expected.0).abs() < 1e-9);
+            assert!((actual.1 - expected.1).abs() < 1e-9);
+        };
+        approx(quantize_paint_beat(2.87, 0.5), (2.5, 0.5));
+        approx(quantize_paint_beat(1.99, 1.0), (1.0, 1.0));
+        approx(quantize_paint_beat(-0.4, 0.25), (0.0, 0.25));
+        approx(quantize_paint_beat(3.173, 0.0), (3.173, 0.0));
     }
 
     #[test]

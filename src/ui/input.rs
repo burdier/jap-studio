@@ -824,7 +824,7 @@ impl DawApp {
             "session" | "pat" | "pattern" => self.set_center_view(CenterView::Session),
             "mixer" | "mix" => self.set_center_view(CenterView::Mixer),
             "paint.sample" | "paint_sample" | "paint sample" | "pain.sample" | "pain sample" => {
-                self.toggle_paint_sample(cx);
+                self.toggle_paint_sample();
             }
             "midi" | "kbd" => self.toggle_controller(),
             "detach" | "float" => self.window_request = Some(true),
