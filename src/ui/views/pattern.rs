@@ -1573,6 +1573,7 @@ impl DawApp {
             )
             .child(menu_separator(ds));
 
+        let has_piece = piece_info.is_some();
         if let Some((piece_id, _, first_source)) = piece_info {
             panel = panel
                 .child(section("Sample"))
@@ -1748,12 +1749,12 @@ impl DawApp {
             cx.notify();
         }));
         let row_count = 15
-            + usize::from(piece_info.is_some()) * 2
+            + usize::from(has_piece) * 2
             + usize::from(menu.step.is_some())
             + usize::from(has_copied)
             + usize::from(can_delete_pattern);
-        let section_count = 3 + usize::from(piece_info.is_some());
-        let sep_count = 4 + usize::from(piece_info.is_some()) + usize::from(menu.step.is_some());
+        let section_count = 3 + usize::from(has_piece);
+        let sep_count = 4 + usize::from(has_piece) + usize::from(menu.step.is_some());
         let estimated_h = px(row_count as f32 * 24.0
             + section_count as f32 * 20.0
             + sep_count as f32 * 9.0
