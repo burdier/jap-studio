@@ -151,7 +151,7 @@ impl PreviewRenderer {
         let mut latest_swap: Option<NextPreview> = None;
         while let Ok(next) = self.swap_rx.pop() {
             if let Some(skipped) = latest_swap.replace(next) {
-                self.retire_buffer(skipped.frames);
+                Self::retire_buffer(&self.frames, &mut self.recycle_tx, skipped.frames);
             }
         }
         let stop_seq = state.stop_seq.load(Acquire);
@@ -212,7 +212,7 @@ impl PreviewRenderer {
                 PendingOp::Replace => {
                     if let Some(next) = swap.take() {
                         let old = std::mem::replace(&mut self.frames, next.frames);
-                        self.retire_buffer(old);
+                        Self::retire_buffer(&self.frames, &mut self.recycle_tx, old);
                         self.generation = next.generation;
                         self.looping = next.looping;
                         self.at = 0;
@@ -309,7 +309,7 @@ impl PreviewRenderer {
             if tail.remaining == 0
                 && let Some(done) = slot.take()
             {
-                self.retire_buffer(done.frames);
+                Self::retire_buffer(&self.frames, &mut self.recycle_tx, done.frames);
             }
         }
     }
@@ -336,17 +336,20 @@ impl PreviewRenderer {
             .min_by_key(|(_, rem)| *rem)
             && let Some(evicted) = self.tails[idx].replace(tail)
         {
-            self.retire_buffer(evicted.frames);
+            Self::retire_buffer(&self.frames, &mut self.recycle_tx, evicted.frames);
         }
         true
     }
 
-    fn retire_buffer(&mut self, frames: Arc<Vec<StereoFrame>>) {
-        // When `self.frames` still shares this allocation, strong_count >= 2 guarantees zero free.
-        if Arc::ptr_eq(&frames, &self.frames) {
-            return;
+    fn retire_buffer(
+        current: &Arc<Vec<StereoFrame>>,
+        recycle_tx: &mut rtrb::Producer<Arc<Vec<StereoFrame>>>,
+        frames: Arc<Vec<StereoFrame>>,
+    ) {
+        // When `current` still shares this allocation, strong_count >= 2 guarantees zero free.
+        if !Arc::ptr_eq(&frames, current) {
+            let _ = recycle_tx.push(frames);
         }
-        let _ = self.recycle_tx.push(frames);
     }
 
     fn start_edge_fade_in(&mut self) {
