@@ -1,5 +1,6 @@
 //! Standalone view: headless model, async reads, and virtualized list.
 mod input;
+mod inspector;
 mod io;
 mod preview;
 mod search;
@@ -49,6 +50,7 @@ pub(super) struct Explorer {
     favorites_revision: u64,
     favorites_saving: bool,
     preview: preview::Preview,
+    pub(super) inspector_open: bool,
     pub(super) has_phrase: bool,
     pub(super) project_bpm: f64,
     scroll: UniformListScrollHandle,
@@ -83,6 +85,7 @@ impl Explorer {
             favorites_revision: 0,
             favorites_saving: false,
             preview: preview::Preview::default(),
+            inspector_open: true,
             has_phrase: false,
             project_bpm: 120.0,
             scroll: UniformListScrollHandle::new(),
