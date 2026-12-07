@@ -6,7 +6,8 @@ use crate::ui::{
     time_grid::musical::{self, MarkKind},
 };
 use gpui::{
-    Bounds, ContentMask, IntoElement, Styled, TextAlign, canvas, fill, point, px, rgb, rgba, size,
+    Bounds, ContentMask, IntoElement, Styled, TextAlign, canvas, checkerboard, fill, point, px,
+    rgb, rgba, size,
 };
 
 impl Timeline {
@@ -186,6 +187,17 @@ impl Timeline {
                         } else {
                             design.arrangement_header()
                         }),
+                    ));
+                    window.paint_quad(fill(
+                        bounds,
+                        checkerboard(
+                            rgba(if design.is_dark() {
+                                0xffffff02
+                            } else {
+                                0x00000004
+                            }),
+                            1.0,
+                        ),
                     ));
                     if lanes {
                         for row in &layout.rows {

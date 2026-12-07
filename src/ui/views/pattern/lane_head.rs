@@ -1,7 +1,10 @@
 //! Sober Drum Rack chain lane headers for the step sequencer.
 use crate::ui::{
     DawApp,
-    components::meter::track_peak_meter,
+    components::{
+        button::{etched_grain, machined_bevel, machined_fill},
+        meter::track_peak_meter,
+    },
     design::blend_color,
     pattern_editor::{DrumLaneMenu, PatternAction},
 };
@@ -78,11 +81,13 @@ impl DawApp {
             .flex_shrink_0()
             .flex()
             .items_center()
-            .bg(rgb(lane_bg))
+            .bg(machined_fill(ds, lane_bg))
+            .shadow(machined_bevel(ds, selected_lane))
             .border_r_1()
             .border_color(rgba(lane_divider))
             .hover(move |style| style.bg(rgb(lane_hover)))
             .cursor_pointer()
+            .child(etched_grain(ds))
             .child(div().w(px(3.0)).h_full().flex_shrink_0().bg(rgb(color)))
             .child(
                 div()

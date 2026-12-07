@@ -3,7 +3,7 @@
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::{flat_control, led_dot, panel_shadow},
+        button::{flat_control, led_dot, machined_bevel, machined_fill, panel_shadow},
         slider::slider_bar,
         tree::TreeStyle,
     },
@@ -95,10 +95,10 @@ fn device_card(ds: &DesignSystem, selected: bool, enabled: bool) -> Div {
         .flex_col()
         .overflow_hidden()
         .rounded(px(ds.radius_md))
-        .bg(rgb(ds.panel_dark))
+        .bg(machined_fill(ds, ds.panel_dark))
         .border_1()
         .border_color(rgb(border))
-        .shadow(panel_shadow(ds))
+        .shadow(machined_bevel(ds, selected))
         .when(!enabled, |card| card.opacity(0.68))
 }
 
@@ -986,7 +986,7 @@ impl DawApp {
                 .justify_between()
                 .overflow_hidden()
                 .rounded(px(ds.radius_md))
-                .bg(rgb(ds.panel))
+                .bg(machined_fill(ds, ds.panel))
                 .border_1()
                 .border_color(rgb(ds.module_border()))
                 .shadow(panel_shadow(ds))

@@ -4,7 +4,10 @@ pub(in crate::ui) use mix_controls::TrackControlDrag;
 
 use crate::ui::{
     DawApp,
-    components::{button::toggle_badge, meter::track_peak_meter},
+    components::{
+        button::{etched_grain, machined_bevel, machined_fill, toggle_badge},
+        meter::track_peak_meter,
+    },
     design::blend_color,
 };
 use gpui::{
@@ -415,7 +418,8 @@ impl DawApp {
             .pr(px(13.0))
             .when(folder_child, |header| header.pl(px(18.0)))
             .py(px(if height < 47.0 { 2.0 } else { 4.0 }))
-            .bg(rgb(background))
+            .bg(machined_fill(ds, background))
+            .shadow(machined_bevel(ds, selected))
             .border_b_1()
             .border_color(separator)
             .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
@@ -428,6 +432,7 @@ impl DawApp {
                     cx.notify();
                 }),
             )
+            .child(etched_grain(ds))
             .child(
                 div()
                     .absolute()
@@ -435,7 +440,7 @@ impl DawApp {
                     .top(px(4.0))
                     .bottom(px(4.0))
                     .w(px(if selected { 3.0 } else { 2.0 }))
-                    .rounded_full()
+                    .rounded(px(1.5))
                     .bg(rgb(stripe)),
             )
             .child(track_peak_meter(

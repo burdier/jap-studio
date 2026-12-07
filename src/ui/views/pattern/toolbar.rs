@@ -1,7 +1,10 @@
 //! Ableton Live 13-inspired flat segmented toolbar and strip primitives for Drums.
 use crate::ui::{
     DawApp, DesignSystem,
-    components::meter::track_peak_meter,
+    components::{
+        button::{machined_bevel, machined_fill, recessed_fill},
+        meter::track_peak_meter,
+    },
     design::blend_color,
     pattern_editor::{DrumSampleTarget, DrumViewMode, PatternAction, PatternOptions},
 };
@@ -22,8 +25,8 @@ pub(super) fn studio_segmented_group(ds: &DesignSystem) -> Div {
         .flex_shrink_0()
         .flex()
         .items_center()
-        .rounded(px(3.0))
-        .bg(rgb(ds.panel_dark))
+        .rounded(px(2.5))
+        .bg(recessed_fill(ds, ds.panel_dark))
         .border_1()
         .border_color(rgba(hairline(ds)))
         .overflow_hidden()
@@ -87,7 +90,10 @@ pub(super) fn studio_tool_btn(ds: &DesignSystem, active: bool, accent: u32) -> D
     } else {
         blend_color(ds.panel_hover, 0xffffff, 35)
     };
-    let hover = blend_color(ds.panel_hover, accent, if dark { 12 } else { 8 });
+    let hover_bg = machined_fill(
+        ds,
+        blend_color(ds.panel_hover, accent, if dark { 12 } else { 8 }),
+    );
     let border = if active {
         rgba((accent << 8) | if dark { 0x62 } else { 0x54 })
     } else {
@@ -101,7 +107,7 @@ pub(super) fn studio_tool_btn(ds: &DesignSystem, active: bool, accent: u32) -> D
         .items_center()
         .justify_center()
         .gap(px(4.0))
-        .rounded(px(3.0))
+        .rounded(px(2.5))
         .text_size(px(10.5))
         .font_weight(if active {
             FontWeight::SEMIBOLD
@@ -109,10 +115,11 @@ pub(super) fn studio_tool_btn(ds: &DesignSystem, active: bool, accent: u32) -> D
             FontWeight::MEDIUM
         })
         .text_color(rgb(if active { ds.text } else { ds.muted }))
-        .bg(rgb(bg))
+        .bg(machined_fill(ds, bg))
         .border_1()
         .border_color(border)
-        .hover(move |style| style.bg(rgb(hover)))
+        .shadow(machined_bevel(ds, active))
+        .hover(move |style| style.bg(hover_bg))
         .cursor_pointer()
 }
 
@@ -443,7 +450,7 @@ impl DawApp {
             .gap(px(6.0))
             .px(px(8.0))
             .py(px(5.0))
-            .bg(rgb(ds.panel))
+            .bg(machined_fill(ds, ds.panel))
             .border_b_1()
             .border_color(rgba(hairline(ds)))
             .child(

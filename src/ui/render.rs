@@ -1,7 +1,10 @@
 //! Root render and visual loop. GPUI refreshes never advance the musical transport.
 use super::{
     DawApp,
-    components::splitter::{SplitDrag, horizontal_splitter},
+    components::{
+        button::etched_grain,
+        splitter::{SplitDrag, horizontal_splitter},
+    },
 };
 use gpui::{
     Context, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, Render, Window, div, prelude::*,
@@ -359,6 +362,7 @@ impl Render for DawApp {
             .flex_col()
             .bg(rgb(ds.gutter_color()))
             .text_color(rgb(ds.text))
+            .child(etched_grain(ds))
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 this.cursor_fx.on_mouse_down(event.position);
                 cx.notify();

@@ -1,7 +1,7 @@
-//! Architectural module frame and unified window controls (Detach, Maximize, Close).
+//! Architectural module frame and unified machined window controls (Detach, Maximize, Close).
 use crate::ui::{
     DesignSystem,
-    components::button::{led_dot, panel_shadow},
+    components::button::{etched_grain, led_dot, machined_bevel, machined_fill, panel_shadow},
     design::blend_color,
 };
 use gpui::{
@@ -9,23 +9,23 @@ use gpui::{
     prelude::*, px, rgb, rgba,
 };
 
-/// Uniform outer container for all docked DAW modules.
+/// Uniform machined outer container for all docked DAW modules.
 pub(in crate::ui) fn module_container(ds: &DesignSystem, focused: bool) -> Div {
     let border = if focused {
-        blend_color(ds.module_border(), ds.accent, 65)
+        blend_color(ds.module_border(), ds.accent, 58)
     } else {
         ds.module_border()
     };
     div()
         .overflow_hidden()
-        .bg(rgb(ds.panel))
+        .bg(machined_fill(ds, ds.panel))
         .rounded(px(ds.radius_lg))
         .border_1()
         .border_color(rgb(border))
         .shadow(panel_shadow(ds))
 }
 
-/// Window-style module header with title, focus LED, and left/right slots.
+/// Brushed/etched module header bar with title, focus LED, and window controls.
 pub(in crate::ui) fn module_titlebar(
     ds: &DesignSystem,
     title: impl Into<SharedString>,
@@ -34,11 +34,12 @@ pub(in crate::ui) fn module_titlebar(
     accent: u32,
 ) -> Div {
     let bar_bg = if ds.is_dark() {
-        blend_color(ds.panel_dark, ds.panel, if focused { 35 } else { 15 })
+        blend_color(ds.panel_dark, ds.panel, if focused { 48 } else { 25 })
     } else {
         blend_color(ds.panel_dark, ds.panel, if focused { 55 } else { 35 })
     };
     div()
+        .relative()
         .h(px(28.0))
         .flex_shrink_0()
         .flex()
@@ -46,13 +47,15 @@ pub(in crate::ui) fn module_titlebar(
         .justify_between()
         .gap(px(8.0))
         .px(px(9.0))
-        .bg(rgb(bar_bg))
+        .bg(machined_fill(ds, bar_bg))
+        .shadow(machined_bevel(ds, false))
         .border_b_1()
         .border_color(rgb(if focused {
-            blend_color(ds.module_border(), accent, 45)
+            blend_color(ds.module_border(), accent, 42)
         } else {
             ds.module_border()
         }))
+        .child(etched_grain(ds))
         .child(
             div()
                 .flex()
@@ -84,7 +87,7 @@ pub(in crate::ui) fn module_titlebar(
         )
 }
 
-/// Standard title bar button (Detach, Maximize, Close).
+/// Machined title bar caption button (Detach, Maximize, Close).
 pub(in crate::ui) fn window_caption_button(
     ds: &DesignSystem,
     id: impl Into<ElementId>,
@@ -94,9 +97,12 @@ pub(in crate::ui) fn window_caption_button(
     accent: u32,
 ) -> gpui::Stateful<Div> {
     let dark = ds.is_dark();
-    let idle_bg = rgba(if dark { 0xffffff09 } else { 0x0f172a0b });
-    let hover_bg = rgba((accent << 8) | if dark { 0x36 } else { 0x26 });
-    let active_bg = rgba((accent << 8) | if dark { 0x2c } else { 0x20 });
+    let idle_bg = blend_color(ds.panel, ds.panel_dark, if dark { 20 } else { 10 });
+    let hover_bg = machined_fill(
+        ds,
+        blend_color(ds.panel_hover, accent, if dark { 22 } else { 15 }),
+    );
+    let active_bg = blend_color(ds.panel_hover, accent, if dark { 18 } else { 12 });
     div()
         .id(id)
         .h(px(20.0))
@@ -109,11 +115,12 @@ pub(in crate::ui) fn window_caption_button(
         .rounded(px(ds.radius_sm))
         .border_1()
         .border_color(if active {
-            rgba((accent << 8) | 0x80)
+            rgba((accent << 8) | 0x76)
         } else {
-            rgba(if dark { 0xffffff14 } else { 0x0f172a1a })
+            rgba(if dark { 0xffffff14 } else { 0x0f172a1c })
         })
-        .bg(if active { active_bg } else { idle_bg })
+        .bg(machined_fill(ds, if active { active_bg } else { idle_bg }))
+        .shadow(machined_bevel(ds, active))
         .cursor_pointer()
         .text_size(px(10.5))
         .font_weight(FontWeight::SEMIBOLD)

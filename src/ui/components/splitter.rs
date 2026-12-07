@@ -1,6 +1,6 @@
-//! Reusable splitters with a visual resize indicator between floating modules.
-use crate::ui::DesignSystem;
-use gpui::{CursorStyle, Div, div, prelude::*, px, rgb};
+//! Reusable splitters with knurled hardware grip ribs between docked modules.
+use crate::ui::{DesignSystem, components::button::etched_grain};
+use gpui::{CursorStyle, Div, div, prelude::*, px, rgb, rgba};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(in crate::ui) enum SplitDrag {
@@ -38,11 +38,17 @@ pub(in crate::ui) enum SplitDrag {
 
 /// Vertical divider (left ↔ right) between floating modules with an indicator pill.
 pub(in crate::ui) fn vertical_splitter(ds: &DesignSystem, active: bool) -> Div {
-    let pill_color = if active { ds.accent } else { ds.muted };
     let track_line = if active {
         ds.accent
     } else {
         ds.module_border()
+    };
+    let dark = ds.is_dark();
+    let rib_bg = if dark { 0xffffff32 } else { 0x0f172a36 };
+    let grip_col = if active {
+        rgba((ds.accent << 8) | 0xd8)
+    } else {
+        rgba(rib_bg)
     };
     div()
         .relative()
@@ -54,6 +60,7 @@ pub(in crate::ui) fn vertical_splitter(ds: &DesignSystem, active: bool) -> Div {
         .justify_center()
         .bg(rgb(ds.gutter_color()))
         .cursor(CursorStyle::ResizeLeftRight)
+        .child(etched_grain(ds))
         .child(
             div()
                 .w(px(1.0))
@@ -62,22 +69,25 @@ pub(in crate::ui) fn vertical_splitter(ds: &DesignSystem, active: bool) -> Div {
                 .opacity(if active { 0.85 } else { 0.45 }),
         )
         .child(
-            div()
-                .absolute()
-                .w(px(3.0))
-                .h(px(30.0))
-                .rounded(px(2.0))
-                .bg(rgb(pill_color)),
+            div().absolute().flex().flex_col().gap(px(3.0)).children(
+                (0..4).map(|_| div().w(px(3.0)).h(px(3.0)).rounded(px(0.5)).bg(grip_col)),
+            ),
         )
 }
 
-/// Compact horizontal divider (top ↕ bottom, reduced height) with an indicator pill.
+/// Compact horizontal divider (top ↕ bottom) with knurled hardware grip ribs.
 pub(in crate::ui) fn horizontal_splitter(ds: &DesignSystem, active: bool) -> Div {
-    let pill_color = if active { ds.accent } else { ds.muted };
     let track_line = if active {
         ds.accent
     } else {
         ds.module_border()
+    };
+    let dark = ds.is_dark();
+    let rib_bg = if dark { 0xffffff32 } else { 0x0f172a36 };
+    let grip_col = if active {
+        rgba((ds.accent << 8) | 0xd8)
+    } else {
+        rgba(rib_bg)
     };
     div()
         .relative()
@@ -89,6 +99,7 @@ pub(in crate::ui) fn horizontal_splitter(ds: &DesignSystem, active: bool) -> Div
         .justify_center()
         .bg(rgb(ds.gutter_color()))
         .cursor(CursorStyle::ResizeUpDown)
+        .child(etched_grain(ds))
         .child(
             div()
                 .h(px(1.0))
@@ -99,9 +110,11 @@ pub(in crate::ui) fn horizontal_splitter(ds: &DesignSystem, active: bool) -> Div
         .child(
             div()
                 .absolute()
-                .w(px(40.0))
-                .h(px(3.0))
-                .rounded(px(2.0))
-                .bg(rgb(pill_color)),
+                .flex()
+                .items_center()
+                .gap(px(3.0))
+                .children(
+                    (0..5).map(|_| div().w(px(3.0)).h(px(3.0)).rounded(px(0.5)).bg(grip_col)),
+                ),
         )
 }

@@ -5,6 +5,7 @@ use super::pad::drum_mini_roll;
 use super::pad::paint_step_peer;
 use crate::ui::{
     DawApp, DesignSystem,
+    components::button::recessed_fill,
     design::blend_color,
     explorer::ExplorerSampleDrag,
     pattern_editor::{DrumLaneMenu, PatternAction},
@@ -52,7 +53,7 @@ impl DawApp {
             .w_full()
             .h(px(22.0))
             .flex_shrink_0()
-            .bg(rgb(ds.panel_dark))
+            .bg(recessed_fill(ds, ds.panel_dark))
             .border_b_1()
             .border_color(rgba(grid_divider))
             .items_center()

@@ -43,9 +43,9 @@ impl ThemeLayout {
         padding_xs: 4.0,
         padding_sm: 8.0,
         padding_lg: 16.0,
-        radius_sm: 6.0,
-        radius_md: 8.0,
-        radius_lg: 12.0,
+        radius_sm: 2.5,
+        radius_md: 3.5,
+        radius_lg: 4.0,
     };
 }
 
@@ -286,28 +286,30 @@ impl DesignSystem {
         }
     }
 
-    /// Subtly illuminated top edge for sculpted surfaces.
-    pub(in crate::ui) fn panel_top(&self) -> u32 {
-        if self.is_dark() {
-            blend_color(self.panel, 0xffffff, 3)
-        } else {
-            blend_color(self.panel, 0xffffff, 22)
-        }
+    /// Machined top edge color derived from any base surface.
+    pub(in crate::ui) fn surface_top(&self, base: u32) -> u32 {
+        blend_color(base, 0xffffff, if self.is_dark() { 5 } else { 22 })
     }
 
-    /// Softly shaded bottom edge (very subtle, without a harsh metallic bevel).
+    /// Machined bottom edge color derived from any base surface.
+    pub(in crate::ui) fn surface_bottom(&self, base: u32) -> u32 {
+        blend_color(base, self.panel_dark, if self.is_dark() { 26 } else { 14 })
+    }
+
+    /// Subtly illuminated top edge for sculpted surfaces.
+    pub(in crate::ui) fn panel_top(&self) -> u32 {
+        self.surface_top(self.panel)
+    }
+
+    /// Softly shaded bottom edge for machined faceplate gradient.
     pub(in crate::ui) fn panel_bottom(&self) -> u32 {
-        if self.is_dark() {
-            blend_color(self.panel, self.panel_dark, 14)
-        } else {
-            blend_color(self.panel, self.bg, 16)
-        }
+        self.surface_bottom(self.panel)
     }
 
     /// Continuous base chassis surface from which panels and controls emerge.
     pub(in crate::ui) fn gutter_color(&self) -> u32 {
         if self.is_dark() {
-            blend_color(self.bg, self.panel_dark, 68)
+            blend_color(self.bg, self.panel_dark, 72)
         } else {
             blend_color(self.bg, self.panel_dark, 45)
         }
@@ -465,8 +467,8 @@ mod tests {
         let dark = DesignSystem::from_profile("THEME=daylight-dark\n");
         assert_eq!(dark.theme, ThemePreset::DaylightDark);
         assert!(dark.is_dark());
-        assert_eq!(dark.bg, 0x1d2129);
-        assert_eq!(dark.accent, 0x4f8df7);
+        assert_eq!(dark.bg, 0x222429);
+        assert_eq!(dark.accent, 0x4b87e8);
         assert_eq!(
             ThemePreset::from_token("daynight"),
             ThemePreset::DaylightDark

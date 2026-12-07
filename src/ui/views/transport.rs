@@ -1,7 +1,9 @@
 //! Main transport bar (transport controls, time/tempo/meter LCD display, icons, and Utility output).
 use super::super::{
     DawApp, DesignSystem,
-    components::button::{flat_control, hardware_lcd, led_dot, panel_shadow},
+    components::button::{
+        flat_control, hardware_lcd, led_dot, machined_bevel, machined_fill, panel_shadow,
+    },
     icons::ToolbarScope,
 };
 use gpui::{
@@ -19,7 +21,7 @@ impl DawApp {
             .w(px(54.0))
             .h(px(ds.transport_btn_size + 6.0))
             .gap(px(5.0))
-            .rounded(px(10.0))
+            .rounded(px(ds.radius_md))
             .text_size(px(ds.font_size_xs - 0.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(if tap_active { ds.text } else { ds.muted }))
@@ -661,7 +663,7 @@ impl DawApp {
         hardware_lcd(ds)
             .h(px(ds.transport_btn_size + 6.0))
             .px(px(10.0))
-            .rounded(px(10.0))
+            .rounded(px(ds.radius_md))
             .shadow(panel_shadow(ds))
             .flex_shrink_0()
             .flex()
@@ -828,11 +830,11 @@ fn transport_group(ds: &DesignSystem) -> Div {
         .flex_wrap()
         .items_center()
         .gap(px(4.0))
-        .rounded(px(10.0))
-        .bg(rgb(ds.panel))
+        .rounded(px(ds.radius_md))
+        .bg(machined_fill(ds, ds.panel))
         .border_1()
         .border_color(rgb(ds.module_border()))
-        .shadow(panel_shadow(ds))
+        .shadow(machined_bevel(ds, false))
 }
 
 fn transport_action_btn(ds: &DesignSystem, icon: &'static str, on: bool, c: u32, sz: f32) -> Div {

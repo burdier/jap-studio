@@ -4,7 +4,7 @@ use crate::{
     ui::{
         DawApp,
         components::{
-            button::{led_dot, panel_shadow, toggle_badge},
+            button::{led_dot, machined_fill, panel_shadow, toggle_badge},
             meter::{format_peak_db, stereo_mixer_meter},
             spectrum::{SpectrumMode, spectrum_graph_mode},
         },
@@ -285,8 +285,8 @@ impl DawApp {
             .p(px(6.0))
             .my(px(4.0))
             .ml(px(4.0))
-            .bg(rgb(strip_bg))
-            .rounded(px(ds.radius_lg))
+            .bg(machined_fill(ds, strip_bg))
+            .rounded(px(ds.radius_md))
             .when(channel.selected, |el| {
                 el.border_1().border_color(rgba((color << 8) | 0x88))
             })

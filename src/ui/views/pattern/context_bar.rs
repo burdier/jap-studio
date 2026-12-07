@@ -4,6 +4,7 @@ use super::toolbar::{
 };
 use crate::ui::{
     DawApp,
+    components::button::recessed_fill,
     pattern_editor::{PatternAction, PatternOptions},
 };
 use gpui::{
@@ -398,7 +399,7 @@ impl DawApp {
             .gap(px(6.0))
             .px(px(8.0))
             .py(px(4.0))
-            .bg(rgb(ds.panel_dark))
+            .bg(recessed_fill(ds, ds.panel_dark))
             .border_b_1()
             .border_color(rgba(hairline(ds)))
             .child(
