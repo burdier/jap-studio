@@ -310,16 +310,21 @@ impl DawApp {
                 if let Some(pattern) = deleted_pattern {
                     self.timeline.detach_removed_drum_pattern(pattern);
                 }
-                let editor = &mut self.pattern_editor;
-                editor.cursor_step = editor.cursor_step.min(editor.step_count() - 1);
-                if editor.session.active != selected_pattern {
-                    editor.roll.reset_selection();
-                    editor.roll.snap = editor.session.active_pattern().grid;
-                }
-                let pat_notes = editor.pattern().notes().len();
-                let active_after = editor.session.active;
+                let (pat_notes, active_after, has_pieces) = {
+                    let editor = &mut self.pattern_editor;
+                    editor.cursor_step = editor.cursor_step.min(editor.step_count() - 1);
+                    if editor.session.active != selected_pattern {
+                        editor.roll.reset_selection();
+                        editor.roll.snap = editor.session.active_pattern().grid;
+                    }
+                    (
+                        editor.pattern().notes().len(),
+                        editor.session.active,
+                        !editor.session.kit.pieces.is_empty(),
+                    )
+                };
                 if activating_arrangement_source
-                    && !editor.session.kit.pieces.is_empty()
+                    && has_pieces
                     && !self.has_linked_drum_clips(active_after)
                 {
                     match self.sync_drum_pattern_with_arrangement(
@@ -342,7 +347,7 @@ impl DawApp {
                 if updates_notes
                     && let Err(error) = self
                         .timeline
-                        .refresh_drum_links(&editor.session, selected_pattern)
+                        .refresh_drum_links(&self.pattern_editor.session, selected_pattern)
                 {
                     self.status_message = error;
                     return;

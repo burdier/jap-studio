@@ -70,7 +70,7 @@ impl DrumRoll {
         self.grid.set(Grid::default());
     }
 
-    pub(super) fn reset_selection(&mut self) {
+    pub(in crate::ui) fn reset_selection(&mut self) {
         self.selected = None;
         self.drag = None;
         self.preview = None;
