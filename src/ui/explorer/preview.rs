@@ -33,6 +33,7 @@ pub(super) struct Preview {
     pub synced_bpm: Option<f32>,
     pub level: u8,
     pub path: Option<PathBuf>,
+    loaded_path: Option<PathBuf>,
     audio: AudioConfig,
     pending: Option<Task<()>>,
     stream: Option<SamplePreview>,
@@ -52,6 +53,7 @@ impl Default for Preview {
             synced_bpm: None,
             level: 50,
             path: None,
+            loaded_path: None,
             audio: AudioConfig::default(),
             pending: None,
             stream: None,
@@ -65,9 +67,13 @@ impl Explorer {
     }
 
     pub(in crate::ui) fn sync_preview(&mut self, audio: &AudioConfig, visible: bool) {
-        if self.preview_needs_sync(audio, visible) {
+        if &self.preview.audio != audio {
             self.stop_preview();
+            self.preview.stream = None;
+            self.preview.loaded_path = None;
             self.preview.audio = audio.clone();
+        } else if !visible && self.preview.path.is_some() {
+            self.stop_preview();
         }
     }
 
@@ -75,7 +81,9 @@ impl Explorer {
         self.preview.phrase = false;
         self.preview.synced_bpm = None;
         self.preview.pending = None;
-        self.preview.stream = None;
+        if let Some(stream) = &self.preview.stream {
+            stream.stop();
+        }
         self.preview.path = None;
     }
 
@@ -92,11 +100,18 @@ impl Explorer {
     }
 
     pub(super) fn preview_progress(&self) -> Option<f64> {
-        self.preview.stream.as_ref().map(SamplePreview::position)
+        let active = self.preview.path.is_some() && self.preview.path == self.preview.loaded_path;
+        active
+            .then_some(self.preview.stream.as_ref())
+            .flatten()
+            .map(SamplePreview::position)
     }
 
     pub(super) fn seek_preview(&mut self, fraction: f64, cx: &mut Context<Self>) {
-        if let Some(stream) = &self.preview.stream {
+        if self.preview.path.is_some()
+            && self.preview.path == self.preview.loaded_path
+            && let Some(stream) = &self.preview.stream
+        {
             stream.seek(fraction);
             cx.notify();
         }
@@ -113,13 +128,15 @@ impl Explorer {
 
     pub(super) fn restart_sample_preview(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if self.preview.path.as_ref() == Some(&path) && !self.preview.phrase {
-            match &self.preview.stream {
-                Some(stream) if stream.finished().is_ok() => {
-                    stream.rewind();
-                    return;
-                }
-                None => return, // The in-progress load will already start from the beginning.
-                Some(_) => {}
+            if self.preview.loaded_path.as_ref() == Some(&path)
+                && let Some(stream) = &self.preview.stream
+                && stream.finished().is_ok()
+            {
+                stream.rewind();
+                return;
+            }
+            if self.preview.pending.is_some() {
+                return; // The in-progress load will already start from the beginning.
             }
         }
         self.play_preview(path, false, None, cx);
@@ -322,20 +339,35 @@ impl Explorer {
                 .await;
             let running = this
                 .update(cx, |this, cx| {
-                    match result.and_then(|(preview, root, synced)| {
-                        if !is_phrase {
-                            this.set_detected_root(&path, root);
-                            this.preview.synced_bpm = synced;
+                    let level = this.preview.level;
+                    let started = match result {
+                        Ok((preview, root, synced)) => {
+                            if !is_phrase {
+                                this.set_detected_root(&path, root);
+                                this.preview.synced_bpm = synced;
+                            }
+                            match this.preview.stream.take() {
+                                Some(mut existing) => match existing.try_replace(preview, level) {
+                                    Ok(()) => Ok(existing),
+                                    Err(fallback) => fallback.start(level),
+                                },
+                                None => preview.start(level),
+                            }
                         }
-                        preview.start(this.preview.level)
-                    }) {
+                        Err(error) => Err(error),
+                    };
+                    match started {
                         Ok(stream) => {
                             this.preview.stream = Some(stream);
+                            this.preview.loaded_path = Some(path.clone());
                             cx.notify();
                             true
                         }
                         Err(error) => {
                             this.stop_preview();
+                            if this.preview.stream.is_none() {
+                                this.preview.loaded_path = None;
+                            }
                             this.status = Some(format!("Preview: {error}"));
                             cx.notify();
                             false
@@ -361,6 +393,8 @@ impl Explorer {
                             }
                             result => {
                                 if let Err(error) = result {
+                                    this.preview.stream = None;
+                                    this.preview.loaded_path = None;
                                     this.status = Some(error);
                                 }
                                 this.stop_preview();

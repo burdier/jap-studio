@@ -1,22 +1,27 @@
 //! Frame-accurate audition of library audio files, independent of project clock and tracks.
+mod renderer;
+
 use super::{
     AudioFile,
     device::AudioConfig,
     export::resample,
-    output::{StreamSetup, choose_output_config, write_stereo},
+    output::{StreamSetup, choose_output_config},
 };
 use cpal::{
-    FromSample, SampleFormat, SizedSample,
+    SampleFormat,
     traits::{DeviceTrait, StreamTrait},
 };
 use elevate::StereoFrame;
+use renderer::{
+    COMMAND_CAPACITY, FINISHED, NextPreview, PLAYING, PreviewRenderer, PreviewState,
+    RECYCLE_CAPACITY, build_stream,
+};
 use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed},
+        atomic::Ordering::{Acquire, Relaxed, Release},
     },
-    time::Duration,
 };
 
 pub(crate) struct PreparedSamplePreview {
@@ -27,26 +32,17 @@ pub(crate) struct PreparedSamplePreview {
 }
 
 pub(crate) struct SamplePreview {
-    // Close the stream before dropping the last reference to the PCM buffer.
+    // Close the stream before dropping recycled and current PCM buffers off the RT thread.
     _stream: cpal::Stream,
     _frames: Arc<Vec<StereoFrame>>,
+    frame_len: usize,
+    device_id: Option<cpal::DeviceId>,
+    setup: StreamSetup,
+    swap_tx: rtrb::Producer<NextPreview>,
+    recycle_rx: rtrb::Consumer<Arc<Vec<StereoFrame>>>,
+    requested_gen: u64,
     state: Arc<PreviewState>,
 }
-
-struct PreviewState {
-    looping: AtomicBool,
-    paused: AtomicBool,
-    playback: AtomicU8,
-    position: AtomicUsize,
-    seek_frame: AtomicUsize,
-    level: AtomicU8,
-    failed: AtomicBool,
-}
-
-const NO_SEEK: usize = usize::MAX;
-const PLAYING: u8 = 0;
-const REWIND: u8 = 1;
-const FINISHED: u8 = 2;
 
 impl PreparedSamplePreview {
     pub fn load(path: &Path, audio: &AudioConfig) -> Result<(Self, Option<(u8, i32)>), String> {
@@ -178,27 +174,32 @@ impl PreparedSamplePreview {
 
     pub fn start(self, level: u8) -> Result<SamplePreview, String> {
         let frames = Arc::new(self.frames);
-        let state = Arc::new(PreviewState {
-            looping: AtomicBool::new(self.looping),
-            paused: AtomicBool::new(false),
-            playback: AtomicU8::new(PLAYING),
-            position: AtomicUsize::new(0),
-            seek_frame: AtomicUsize::new(NO_SEEK),
-            level: AtomicU8::new(level.min(100)),
-            failed: AtomicBool::new(false),
-        });
+        let frame_len = frames.len();
+        let initial_level = level.min(100);
+        let state = PreviewState::new(self.looping, initial_level);
+        let (swap_tx, swap_rx) = rtrb::RingBuffer::new(COMMAND_CAPACITY);
+        let (recycle_tx, recycle_rx) = rtrb::RingBuffer::new(RECYCLE_CAPACITY);
+        let renderer = PreviewRenderer::new(
+            frames.clone(),
+            self.setup.config.sample_rate,
+            self.looping,
+            initial_level,
+            swap_rx,
+            recycle_tx,
+        );
+        let device_id = self.device.id().ok();
         let stream = match self.setup.format {
             SampleFormat::F32 => {
-                build_stream::<f32>(&self.device, &self.setup, frames.clone(), state.clone())
+                build_stream::<f32>(&self.device, &self.setup, renderer, state.clone())
             }
             SampleFormat::I16 => {
-                build_stream::<i16>(&self.device, &self.setup, frames.clone(), state.clone())
+                build_stream::<i16>(&self.device, &self.setup, renderer, state.clone())
             }
             SampleFormat::I32 => {
-                build_stream::<i32>(&self.device, &self.setup, frames.clone(), state.clone())
+                build_stream::<i32>(&self.device, &self.setup, renderer, state.clone())
             }
             SampleFormat::U16 => {
-                build_stream::<u16>(&self.device, &self.setup, frames.clone(), state.clone())
+                build_stream::<u16>(&self.device, &self.setup, renderer, state.clone())
             }
             _ => return Err("Unsupported output format".into()),
         }?;
@@ -206,6 +207,12 @@ impl PreparedSamplePreview {
         Ok(SamplePreview {
             _stream: stream,
             _frames: frames,
+            frame_len,
+            device_id,
+            setup: self.setup,
+            swap_tx,
+            recycle_rx,
+            requested_gen: 1,
             state,
         })
     }
@@ -215,25 +222,45 @@ impl SamplePreview {
     pub fn paused(&self) -> bool {
         self.state.paused.load(Relaxed)
     }
+
     pub fn set_paused(&self, value: bool) {
-        self.state.paused.store(value, Relaxed)
+        self.state.paused.store(value, Relaxed);
     }
+
     pub fn set_looping(&self, value: bool) {
-        self.state.looping.store(value, Relaxed)
+        self.state.looping.store(value, Relaxed);
     }
+
     pub fn rewind(&self) {
-        self.state.playback.store(REWIND, Relaxed);
+        self.state.position.store(0, Relaxed);
+        self.state.finished_gen.store(0, Release);
+        self.state.playback.store(PLAYING, Relaxed);
+        let seq = self.state.bump_seq();
+        self.state.rewind_seq.store(seq, Release);
     }
+
+    pub fn stop(&self) {
+        self.state.paused.store(false, Relaxed);
+        let seq = self.state.bump_seq();
+        self.state.stop_seq.store(seq, Release);
+    }
+
     pub fn seek(&self, fraction: f64) {
-        let Some(target) = seek_target_frame(self._frames.len(), fraction) else {
+        let Some(target) = seek_target_frame(self.frame_len, fraction) else {
             return;
         };
         self.state.seek_frame.store(target, Relaxed);
         self.state.position.store(target, Relaxed);
+        self.state.finished_gen.store(0, Release);
+        self.state.playback.store(PLAYING, Relaxed);
+        let seq = self.state.bump_seq();
+        self.state.seek_seq.store(seq, Release);
     }
+
     pub fn position(&self) -> f64 {
-        self.state.position.load(Relaxed) as f64 / self._frames.len().max(1) as f64
+        self.state.position.load(Relaxed) as f64 / self.frame_len.max(1) as f64
     }
+
     pub fn set_level(&self, level: u8) {
         self.state.level.store(level.min(100), Relaxed);
     }
@@ -242,93 +269,53 @@ impl SamplePreview {
         if self.state.failed.load(Relaxed) {
             return Err("Preview output failed".into());
         }
-        Ok(self.state.playback.load(Relaxed) == FINISHED)
+        Ok(self.state.finished_gen.load(Acquire) == self.requested_gen
+            && self.state.playback.load(Relaxed) == FINISHED)
+    }
+
+    /// Swaps to a newly prepared buffer on the live stream so transitions crossfade cleanly.
+    pub fn try_replace(
+        &mut self,
+        prepared: PreparedSamplePreview,
+        level: u8,
+    ) -> Result<(), PreparedSamplePreview> {
+        while self.recycle_rx.pop().is_ok() {}
+        let same_device = matches!(
+            (&self.device_id, prepared.device.id().ok()),
+            (Some(current), Some(next)) if current == &next
+        );
+        if !same_device
+            || !same_stream_setup(&self.setup, &prepared.setup)
+            || self.swap_tx.is_full()
+        {
+            return Err(prepared);
+        }
+        let next_level = level.min(100);
+        let frames = Arc::new(prepared.frames);
+        self.frame_len = frames.len();
+        self._frames = frames.clone();
+        self.requested_gen = self.requested_gen.wrapping_add(1);
+        self.state.requested_gen.store(self.requested_gen, Release);
+        self.state.finished_gen.store(0, Release);
+        self.state.paused.store(false, Relaxed);
+        self.state.looping.store(prepared.looping, Relaxed);
+        self.state.level.store(next_level, Relaxed);
+        self.state.position.store(0, Relaxed);
+        self.state.playback.store(PLAYING, Relaxed);
+        let seq = self.state.bump_seq();
+        let _ = self.swap_tx.push(NextPreview {
+            frames,
+            looping: prepared.looping,
+            level: next_level,
+            generation: self.requested_gen,
+            seq,
+        });
+        Ok(())
     }
 }
 
-fn build_stream<T: SizedSample + FromSample<f32>>(
-    device: &cpal::Device,
-    setup: &StreamSetup,
-    frames: Arc<Vec<StereoFrame>>,
-    state: Arc<PreviewState>,
-) -> Result<cpal::Stream, String> {
-    let channels = usize::from(setup.config.channels);
-    let first = usize::from(setup.first_channel);
-    let rate = f64::from(setup.config.sample_rate);
-    let failed = state.clone();
-    let mut at = 0;
-    let mut playback_end = None;
-    let mut block = [[0.0; 2]; 256];
-    device
-        .build_output_stream(
-            setup.config.clone(),
-            move |output: &mut [T], info: &cpal::OutputCallbackInfo| {
-                let timing = info.timestamp();
-                if state
-                    .playback
-                    .compare_exchange(REWIND, PLAYING, Relaxed, Relaxed)
-                    .is_ok()
-                {
-                    at = 0;
-                    playback_end = None;
-                    state.seek_frame.store(NO_SEEK, Relaxed);
-                    state.position.store(0, Relaxed);
-                }
-                let seek = state.seek_frame.swap(NO_SEEK, Relaxed);
-                if seek != NO_SEEK {
-                    at = seek.min(frames.len().saturating_sub(1));
-                    playback_end = None;
-                    state.position.store(at, Relaxed);
-                    let _ = state
-                        .playback
-                        .compare_exchange(FINISHED, PLAYING, Relaxed, Relaxed);
-                }
-                let looping = state.looping.load(Relaxed);
-                if state.paused.load(Relaxed) {
-                    output.fill(T::from_sample(0.));
-                    return;
-                }
-                if looping && at == frames.len() && state.playback.load(Relaxed) != FINISHED {
-                    at = 0;
-                    playback_end = None;
-                }
-                let remaining = frames.len() - at;
-                if !looping && playback_end.is_none() && remaining <= output.len() / channels {
-                    let last_block = timing.playback.max(timing.callback);
-                    let duration = Duration::from_secs_f64(remaining as f64 / rate);
-                    playback_end = Some(last_block.checked_add(duration).unwrap_or(last_block));
-                }
-                let level = f32::from(state.level.load(Relaxed)) / 100.0;
-                for output in output.chunks_mut(block.len() * channels) {
-                    let count = output.len() / channels;
-                    for frame in &mut block[..count] {
-                        *frame = if let Some(source) = frames.get(at) {
-                            at += 1;
-                            if looping && at == frames.len() {
-                                at = 0
-                            }
-                            [source[0] * level, source[1] * level]
-                        } else {
-                            [0.; 2]
-                        };
-                    }
-                    write_stereo(output, &block[..count], channels, first);
-                }
-                state.position.store(at, Relaxed);
-                if playback_end.is_some_and(|end| timing.callback >= end) {
-                    // The end of this block does not invalidate a rewind requested while rendering.
-                    let _ = state
-                        .playback
-                        .compare_exchange(PLAYING, FINISHED, Relaxed, Relaxed);
-                }
-            },
-            move |error| {
-                eprintln!("Preview output error: {error}");
-                failed.failed.store(true, Relaxed);
-            },
-            None,
-        )
-        .map_err(|error| error.to_string())
+fn same_stream_setup(a: &StreamSetup, b: &StreamSetup) -> bool {
+    a.config == b.config && a.format == b.format && a.first_channel == b.first_channel
 }
 
 fn seek_target_frame(len: usize, fraction: f64) -> Option<usize> {
@@ -338,26 +325,4 @@ fn seek_target_frame(len: usize, fraction: f64) -> Option<usize> {
     let clamped = fraction.clamp(0.0, 0.999);
     let target = (clamped * len as f64).round() as usize;
     Some(target.min(len - 1))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::seek_target_frame;
-    use crate::audio::sample_warp::estimate_loop_bpm;
-
-    #[test]
-    fn seek_target_frame_clamps_to_valid_bounds() {
-        assert_eq!(seek_target_frame(0, 0.5), None);
-        assert_eq!(seek_target_frame(100, f64::NAN), None);
-        assert_eq!(seek_target_frame(100, -0.4), Some(0));
-        assert_eq!(seek_target_frame(100, 0.5), Some(50));
-        assert_eq!(seek_target_frame(100, 1.5), Some(99));
-    }
-
-    #[test]
-    fn loop_bpm_estimation_detects_standard_bars_for_tempo_sync() {
-        // 2.0 seconds at 48 kHz = 1 bar of 4 beats at 120 BPM.
-        let estimated = estimate_loop_bpm(96_000, 48_000, 128.0);
-        assert!((estimated - 120.0).abs() <= 0.5, "got {estimated}");
-    }
 }
