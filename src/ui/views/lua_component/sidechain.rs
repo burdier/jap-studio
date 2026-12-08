@@ -123,12 +123,12 @@ fn render_sc_eq_curve(
     lp: f32,
     sc_gain: f32,
     cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let min_f = 20.0_f32;
-    let max_f = 20_000.0_f32;
+) -> impl IntoElement + use<> {
+    const MIN_F: f32 = 20.0;
+    const MAX_F: f32 = 20_000.0;
     let freq_to_norm =
-        |f: f32| ((f.clamp(min_f, max_f) / min_f).ln() / (max_f / min_f).ln()).clamp(0.0, 1.0);
-    let norm_to_freq = |x: f32| min_f * (max_f / min_f).powf(x.clamp(0.0, 1.0));
+        |f: f32| ((f.clamp(MIN_F, MAX_F) / MIN_F).ln() / (MAX_F / MIN_F).ln()).clamp(0.0, 1.0);
+    let norm_to_freq = move |x: f32| MIN_F * (MAX_F / MIN_F).powf(x.clamp(0.0, 1.0));
     let gain_offset = (sc_gain / 24.0) * 0.28;
     let points: Vec<(f32, f32)> = (0..=48)
         .map(|i| {
