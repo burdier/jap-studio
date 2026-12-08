@@ -76,6 +76,17 @@ impl EnvFollowerSpec {
             enabled: true,
         }
     }
+
+    pub fn compile_with_input(&self, input: EnvInputSource) -> CompiledEnvFollower {
+        CompiledEnvFollower {
+            id: self.id,
+            input,
+            gain: self.gain.clamp(Self::MIN_GAIN, Self::MAX_GAIN),
+            rise_ms: self.rise_ms.clamp(Self::MIN_RISE_MS, Self::MAX_RISE_MS),
+            fall_ms: self.fall_ms.clamp(Self::MIN_FALL_MS, Self::MAX_FALL_MS),
+            polarity: self.polarity,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -105,7 +116,8 @@ impl EnvDetector {
         fall_ms: f32,
     ) -> (f32, f32) {
         if frames.is_empty() {
-            return (self.level.clamp(0.0, 1.0), 0.0);
+            self.level = 0.0;
+            return (0.0, 0.0);
         }
         let sr = sample_rate.max(8_000) as f32;
         let atk = (-1.0 / (rise_ms.clamp(0.5, 500.0) * 0.001 * sr)).exp();
