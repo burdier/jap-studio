@@ -1,6 +1,8 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts).
 mod compressor;
 mod response;
+mod sidechain;
+use self::sidechain::SidechainDrawerCtx;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
@@ -12,11 +14,14 @@ use crate::ui::{
     },
     fx::FxTarget,
 };
-use elevate::musical::{
-    fx::{FxEdit, FxId, FxKind, SidechainSource},
-    track::{MASTER_TRACK_ID, TrackDevice, TrackId},
+use elevate::{
+    musical::{
+        fx::{FxEdit, FxId, FxKind},
+        track::{MASTER_TRACK_ID, TrackDevice, TrackId},
+    },
+    scripting::audio_components::AudioControl,
 };
-use gpui::{Context, Div, MouseButton, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, IntoElement, MouseButton, div, prelude::*, px, relative, rgb};
 use std::rc::Rc;
 
 const COMP_ID: &str = "hay.fx.compressor";
@@ -119,111 +124,20 @@ impl DawApp {
                             ),
                     ),
             )
-            .child(self.render_sidechain_bar(
-                target.track,
-                id,
-                node.sidechain,
-                "SIDECHAIN · AUDIO FROM (VST3)",
-                cx,
-            ))
-    }
-
-    pub(super) fn render_sidechain_bar(
-        &self,
-        track: TrackId,
-        fx_id: FxId,
-        current: Option<SidechainSource>,
-        title: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let ds = &self.ds;
-        let active_amber = 0xf59e0b_u32;
-        let pill = |label: String, source: Option<SidechainSource>, cx: &mut Context<Self>| {
-            let selected = current == source;
-            let accent = if source.is_some() {
-                active_amber
-            } else {
-                ds.accent
-            };
-            flat_control(ds, selected, accent)
-                .px(px(7.))
-                .py(px(3.))
-                .text_xs()
-                .text_color(rgb(if selected { accent } else { ds.text }))
-                .child(label)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Err(e) = this.edit_fx(track, FxEdit::Sidechain(fx_id, source)) {
-                            this.status_message = e;
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-        };
-
-        let mut pills = vec![
-            pill("Off".into(), None, cx),
-            pill("Drums".into(), Some(SidechainSource::Drums), cx),
-        ];
-        for candidate in &self.tracks {
-            if candidate.id == track || track == MASTER_TRACK_ID {
-                continue;
-            }
-            pills.push(pill(
-                candidate.name.to_string(),
-                Some(SidechainSource::Track(candidate.id)),
-                cx,
-            ));
-        }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .p_2()
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgb(if current.is_some() {
-                active_amber
-            } else {
-                ds.frame_border()
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(if current.is_some() {
-                                active_amber
-                            } else {
-                                ds.muted
-                            }))
-                            .child(title),
-                    )
-                    .when(current.is_some(), |row| {
-                        row.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(active_amber))
-                                .child("ACTIVE"),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .children(pills),
-            )
+            .when(target.track != MASTER_TRACK_ID, |panel| {
+                panel.child(self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track: target.track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: "SIDECHAIN · VST3 AUX",
+                        is_comp: false,
+                        parameters: None,
+                        sc_controls: &[],
+                    },
+                    cx,
+                ))
+            })
     }
 
     pub(super) fn render_lua_component_controls(
@@ -280,9 +194,16 @@ impl DawApp {
         let mod_sync = is_modulation && parameters.get(&1).copied().unwrap_or(0.0) >= 0.5;
         let mut choice_rows = Vec::new();
         let mut slider_items = Vec::new();
+        let mut sc_controls: Vec<&AudioControl> = Vec::new();
 
         for control in &desc.controls {
             let parameter = control.id;
+            // Sidechain-specific controls live inside the collapsible Ableton-style drawer.
+            if (is_comp && matches!(parameter, 8 | 9 | 14 | 15)) || (is_transient && parameter == 3)
+            {
+                sc_controls.push(control);
+                continue;
+            }
             // In Echo and Reverb, hide divisions in Time mode and ms/s sliders in Sync mode.
             if (is_echo || is_reverb) && !tempo_sync && (parameter == 10 || parameter == 11) {
                 continue;
@@ -297,9 +218,10 @@ impl DawApp {
             if is_modulation && mod_sync && parameter == 2 {
                 continue;
             }
-            let spec = control.clone();
-            let default = control.default;
-            let value = parameters.get(&parameter).copied().unwrap_or(default);
+            let value = parameters
+                .get(&parameter)
+                .copied()
+                .unwrap_or(control.default);
             if !control.choices.is_empty() {
                 let show_prefix = ((is_echo || is_reverb) && (parameter == 10 || parameter == 11))
                     || is_multiband_filter;
@@ -378,76 +300,7 @@ impl DawApp {
                     },
                 )));
             } else {
-                let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
-                    if this.lfo_map_armed() {
-                        this.complete_lfo_map(
-                            track,
-                            elevate::musical::track_automation::AutomationParam::FxParam {
-                                fx: id,
-                                param: parameter,
-                            },
-                        );
-                        cx.notify();
-                        return;
-                    }
-                    if this.midi_mapper.learn_mode() {
-                        this.arm_midi_learn(elevate::musical::midi_map::MidiBindTarget::FxParam {
-                            track,
-                            fx: id,
-                            param: parameter,
-                        });
-                        cx.notify();
-                        return;
-                    }
-                    if let Err(error) = this.edit_fx(
-                        track,
-                        FxEdit::Parameter(id, parameter, spec.from_fraction(*fraction)),
-                    ) {
-                        this.status_message = error;
-                    }
-                    cx.notify();
-                }));
-                let reset: Reset = Rc::new(cx.listener(move |this, _, _, cx| {
-                    if let Err(error) =
-                        this.edit_fx(track, FxEdit::Parameter(id, parameter, default))
-                    {
-                        this.status_message = error;
-                    }
-                    cx.notify();
-                }));
-                let readout = if control.unit == "Hz" {
-                    if value >= 1000.0 {
-                        format!("{:.2} kHz", value / 1000.0)
-                    } else {
-                        format!("{value:.0} Hz")
-                    }
-                } else if control.unit == "dB" {
-                    format!("{value:+.1} dB")
-                } else if control.unit == "ms" {
-                    if value < 1.0 {
-                        format!("{value:.2} ms")
-                    } else if value < 10.0 {
-                        format!("{value:.1} ms")
-                    } else {
-                        format!("{value:.0} ms")
-                    }
-                } else if control.unit == ":1" {
-                    format!("{value:.1}:1")
-                } else if control.unit == "%" {
-                    format!("{value:.0}%")
-                } else if control.unit == "s" {
-                    format!("{value:.2} s")
-                } else {
-                    format!("{value:.2} {}", control.unit)
-                };
-                slider_items.push(param_slider(
-                    ds,
-                    control.label.clone().into(),
-                    readout,
-                    control.fraction(value),
-                    set,
-                    reset,
-                ));
+                slider_items.push(render_lua_control_slider(ds, track, id, control, value, cx));
             }
         }
 
@@ -496,11 +349,16 @@ impl DawApp {
                     ds, track, id, attack, sustain, speed, cx,
                 ));
             if track != MASTER_TRACK_ID {
-                panel = panel.child(self.render_sidechain_bar(
-                    track,
-                    id,
-                    node.sidechain,
-                    "DETECTOR SIDECHAIN",
+                panel = panel.child(self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: "DETECTOR SIDECHAIN",
+                        is_comp: false,
+                        parameters: Some(parameters),
+                        sc_controls: &sc_controls,
+                    },
                     cx,
                 ));
             }
@@ -622,11 +480,16 @@ impl DawApp {
                 ds, track, id, parameters, cx,
             ));
             if track != MASTER_TRACK_ID {
-                panel = panel.child(self.render_sidechain_bar(
-                    track,
-                    id,
-                    node.sidechain,
-                    "SIDECHAIN · AUDIO FROM",
+                panel = panel.child(self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: "SIDECHAIN",
+                        is_comp: true,
+                        parameters: Some(parameters),
+                        sc_controls: &sc_controls,
+                    },
                     cx,
                 ));
             }
@@ -694,6 +557,74 @@ impl DawApp {
 
         panel
     }
+}
+
+pub(super) fn render_lua_control_slider(
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    control: &AudioControl,
+    value: f32,
+    cx: &mut Context<DawApp>,
+) -> impl IntoElement + use<> {
+    let parameter = control.id;
+    let default = control.default;
+    let spec = control.clone();
+    let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
+        if this.lfo_map_armed() {
+            this.complete_lfo_map(
+                track,
+                elevate::musical::track_automation::AutomationParam::FxParam {
+                    fx: fx_id,
+                    param: parameter,
+                },
+            );
+            cx.notify();
+            return;
+        }
+        if this.midi_mapper.learn_mode() {
+            this.arm_midi_learn(elevate::musical::midi_map::MidiBindTarget::FxParam {
+                track,
+                fx: fx_id,
+                param: parameter,
+            });
+            cx.notify();
+            return;
+        }
+        if let Err(error) = this.edit_fx(
+            track,
+            FxEdit::Parameter(fx_id, parameter, spec.from_fraction(*fraction)),
+        ) {
+            this.status_message = error;
+        }
+        cx.notify();
+    }));
+    let reset: Reset = Rc::new(cx.listener(move |this, _, _, cx| {
+        if let Err(error) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, default)) {
+            this.status_message = error;
+        }
+        cx.notify();
+    }));
+    let readout = match control.unit.as_str() {
+        "Hz" if value >= 1000.0 => format!("{:.2} kHz", value / 1000.0),
+        "Hz" => format!("{value:.0} Hz"),
+        "dB" => format!("{value:+.1} dB"),
+        "ms" if value < 1.0 => format!("{value:.2} ms"),
+        "ms" if value < 10.0 => format!("{value:.1} ms"),
+        "ms" => format!("{value:.0} ms"),
+        ":1" => format!("{value:.1}:1"),
+        "%" => format!("{value:.0}%"),
+        "s" => format!("{value:.2} s"),
+        _ => format!("{value:.2} {}", control.unit),
+    };
+    param_slider(
+        ds,
+        control.label.clone().into(),
+        readout,
+        control.fraction(value),
+        set,
+        reset,
+    )
 }
 
 /// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.

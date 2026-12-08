@@ -59,7 +59,7 @@ const PARAMETERS: [ParameterSpec; 19] = [
     spec(MIX, "mix", "Dry/Wet", "%", 0.0, 100.0, 100.0),
     spec(MODE, "mode", "Style", "type", 0.0, 3.0, 0.0),
     spec(SC_GAIN, "sc_gain", "SC Gain", "dB", -24.0, 24.0, 0.0),
-    spec(SC_HP, "sc_hp", "SC EQ HP", "Hz", 20.0, 2000.0, 20.0),
+    spec(SC_HP, "sc_hp", "SC EQ HP", "Hz", 20.0, 12000.0, 20.0),
     spec(LOOKAHEAD, "lookahead", "Lookahead", "ms", 0.0, 20.0, 0.0),
     spec(HOLD, "hold", "Hold", "ms", 0.0, 500.0, 0.0),
     spec(RANGE, "range", "Range", "dB", 0.0, 60.0, 60.0),
@@ -72,7 +72,7 @@ const PARAMETERS: [ParameterSpec; 19] = [
         1.0,
         0.0,
     ),
-    spec(SC_LP, "sc_lp", "SC EQ LP", "Hz", 800.0, 20000.0, 20000.0),
+    spec(SC_LP, "sc_lp", "SC EQ LP", "Hz", 80.0, 20000.0, 20000.0),
     spec(SC_LISTEN, "sc_listen", "SC Listen", "type", 0.0, 1.0, 0.0),
     spec(LINK, "link", "Stereo Link", "%", 0.0, 100.0, 100.0),
     spec(
