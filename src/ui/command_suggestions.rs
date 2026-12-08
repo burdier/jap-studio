@@ -198,6 +198,11 @@ const KNOWN: &[(&str, &str)] = &[
         "wine-install",
         "Launch a Windows .exe/.msi VST installer in a Wine prefix",
     ),
+    #[cfg(target_os = "linux")]
+    (
+        "wine-install",
+        "Launch a Windows .exe/.msi VST installer in a Wine prefix",
+    ),
 ];
 
 pub(super) fn completions(

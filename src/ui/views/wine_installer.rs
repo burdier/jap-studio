@@ -195,7 +195,7 @@ impl DawApp {
         busy: bool,
         lang: Language,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let ds = &self.ds;
         let header = div()
             .flex()
@@ -252,6 +252,13 @@ impl DawApp {
                 .child(tr(lang, "wine.no_prefixes"))
                 .into_any_element()
         } else {
+            let mut cards = Vec::with_capacity(prefixes.len());
+            for (index, entry) in prefixes.iter().enumerate() {
+                let selected = selected_prefix == Some(entry.path.as_path())
+                    || (selected_canon.is_some()
+                        && entry.path.canonicalize().ok().as_deref() == selected_canon);
+                cards.push(self.render_wine_prefix_row(index, entry, selected, busy, lang, cx));
+            }
             div()
                 .id("wine-prefix-scroll")
                 .min_h(px(140.0))
@@ -261,16 +268,17 @@ impl DawApp {
                 .flex()
                 .flex_col()
                 .gap(px(5.))
-                .children(prefixes.iter().enumerate().map(|(index, entry)| {
-                    let selected = selected_prefix == Some(entry.path.as_path())
-                        || (selected_canon.is_some()
-                            && entry.path.canonicalize().ok().as_deref() == selected_canon);
-                    self.render_wine_prefix_row(index, entry, selected, busy, lang, cx)
-                }))
+                .children(cards)
                 .into_any_element()
         };
 
-        div().flex().flex_col().gap_2().child(header).child(rows)
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(header)
+            .child(rows)
+            .into_any_element()
     }
 
     fn render_wine_prefix_row(
@@ -281,11 +289,11 @@ impl DawApp {
         busy: bool,
         lang: Language,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let ds = &self.ds;
         let path = entry.path.clone();
         let badge_color = match entry.source {
-            PrefixSource::Yabridge => ds.green,
+            PrefixSource::Yabridge => ds.success,
             PrefixSource::SteamProton => ds.cyan,
             PrefixSource::Wine => ds.muted,
             PrefixSource::Custom => ds.accent,
@@ -353,7 +361,7 @@ impl DawApp {
                             .child(badge_tag(ds, entry.source.label(), badge_color))
                             .when(
                                 entry.yabridge_linked && entry.source != PrefixSource::Yabridge,
-                                |r| r.child(badge_tag(ds, "yabridge", ds.green)),
+                                |r| r.child(badge_tag(ds, "yabridge", ds.success)),
                             ),
                     )
                     .child(
@@ -377,6 +385,7 @@ impl DawApp {
                     .truncate()
                     .child(hints),
             )
+            .into_any_element()
     }
 
     fn render_wine_installer_picker(
@@ -386,7 +395,7 @@ impl DawApp {
         busy: bool,
         lang: Language,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let ds = &self.ds;
         let path_display = installer_path
             .map(|p| p.display().to_string())
@@ -459,7 +468,7 @@ impl DawApp {
             )
             .child(
                 div().flex().items_center().child(
-                    chip_option(ds, tr(lang, "wine.auto_sync"), auto_sync, ds.green)
+                    chip_option(ds, tr(lang, "wine.auto_sync"), auto_sync, ds.success)
                         .id("wine-toggle-auto-sync")
                         .when(!busy, |chip| {
                             chip.on_mouse_down(
@@ -472,6 +481,7 @@ impl DawApp {
                         }),
                 ),
             )
+            .into_any_element()
     }
 
     fn render_wine_feedback(
@@ -535,11 +545,16 @@ impl DawApp {
                 recessed_well(ds)
                     .px_3()
                     .py_2()
-                    .border_color(rgb(ds.green))
+                    .border_color(rgb(ds.success))
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(div().text_xs().text_color(rgb(ds.green)).child(ok.clone()))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(ds.success))
+                            .child(ok.clone()),
+                    )
                     .when_some(outcome_detail, |box_el, detail| {
                         box_el.child(
                             div()
