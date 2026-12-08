@@ -43,7 +43,8 @@ pub(in crate::ui) fn fx_knob(
 ) -> impl IntoElement + use<> {
     let clamped = cfg.fraction.clamp(0.0, 1.0);
     let accent = if cfg.map_armed { MAP_AMBER } else { cfg.color };
-    let state_id = ElementId::from((ElementId::from("fx-knob-drag"), cfg.id.clone()));
+    let knob_id = cfg.id.clone();
+    let state_id = ElementId::from((cfg.id, "drag"));
 
     let on_down = on_set.clone();
     let on_move = on_set.clone();
@@ -172,7 +173,7 @@ pub(in crate::ui) fn fx_knob(
         .child(cfg.value_text);
 
     div()
-        .id(cfg.id)
+        .id(knob_id)
         .w(px(cfg.width))
         .flex_shrink_0()
         .py(px(2.5))

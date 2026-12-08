@@ -367,7 +367,7 @@ impl DawApp {
             cx.notify();
         }));
 
-        let knob_cell = |slot: &str,
+        let knob_cell = |slot: &'static str,
                          label: String,
                          val_text: String,
                          frac: f32,
@@ -378,7 +378,7 @@ impl DawApp {
             fx_knob(
                 ds,
                 FxKnobConfig {
-                    id: ElementId::from((format!("env-{slot}-knob"), env_id.0 as usize)),
+                    id: ElementId::from((slot, env_id.0 as usize)),
                     label: label.into(),
                     value_text: val_text,
                     fraction: frac,
@@ -399,7 +399,7 @@ impl DawApp {
             .items_start()
             .gap(px(4.0))
             .child(knob_cell(
-                "gain",
+                "env-gain-knob",
                 self.tr("env.gain").to_string(),
                 gain_text,
                 gain_frac,
@@ -409,7 +409,7 @@ impl DawApp {
                 reset_gain,
             ))
             .child(knob_cell(
-                "rise",
+                "env-rise-knob",
                 self.tr("env.rise").to_string(),
                 rise_text,
                 rise_frac,
@@ -419,7 +419,7 @@ impl DawApp {
                 reset_rise,
             ))
             .child(knob_cell(
-                "fall",
+                "env-fall-knob",
                 self.tr("env.fall").to_string(),
                 fall_text,
                 fall_frac,
@@ -441,7 +441,7 @@ impl DawApp {
                 cx.notify();
             }));
             knobs = knobs.child(knob_cell(
-                "depth",
+                "env-depth-knob",
                 self.tr("lfo.depth").to_string(),
                 format!("{:+.0}%", route.depth * 100.0),
                 depth_fraction,
