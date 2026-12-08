@@ -1,7 +1,9 @@
-//! Matte studio-style tactile controls (matching the clean visual language of the device browser):
-//! low-profile flat surfaces, subtle hairline borders, and soft tinted wash + LED in active state.
+//! Machined anodized studio controls (Ableton + REAPER tactile bevels and crisp gradients).
 use crate::ui::{DesignSystem, design::blend_color};
-use gpui::{BoxShadow, Div, FontWeight, SharedString, Svg, div, prelude::*, px, rgb, rgba, svg};
+use gpui::{
+    Background, BoxShadow, Div, FontWeight, SharedString, Svg, checkerboard, div,
+    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, svg,
+};
 
 pub(in crate::ui) const MAMEY_LOGO_COLOR: u32 = 0xff6b35;
 const HAY_LOGO_SVG: &[u8] = include_bytes!("../../../assets/icons/hay-logo.svg");
@@ -14,25 +16,71 @@ pub(in crate::ui) fn brand_logo(size_px: f32) -> Svg {
         .text_color(rgb(MAMEY_LOGO_COLOR))
 }
 
-/// Subtle, clean shadow for capsules and panels seated on the chassis.
+/// Vertical anodized slope (lit top -> shaded bottom) avoiding flat plastic fills.
+pub(in crate::ui) fn machined_fill(ds: &DesignSystem, base: u32) -> Background {
+    linear_gradient(
+        180.0,
+        linear_color_stop(rgb(ds.surface_top(base)), 0.0),
+        linear_color_stop(rgb(ds.surface_bottom(base)), 1.0),
+    )
+}
+
+/// Inverted pocket gradient (darker upper shadow -> lighter lower floor).
+pub(in crate::ui) fn recessed_fill(ds: &DesignSystem, base: u32) -> Background {
+    let dark = ds.is_dark();
+    let top = blend_color(base, 0x000000, if dark { 22 } else { 10 });
+    let bottom = blend_color(base, ds.panel, if dark { 14 } else { 20 });
+    linear_gradient(
+        180.0,
+        linear_color_stop(rgb(top), 0.0),
+        linear_color_stop(rgb(bottom), 1.0),
+    )
+}
+
+/// Zero-blur 1px top specular catch + 1px bottom dark etched rim bevel.
+pub(in crate::ui) fn machined_bevel(ds: &DesignSystem, strong: bool) -> Vec<BoxShadow> {
+    let (top_rim, bot_rim) = if ds.is_dark() {
+        (
+            if strong { 0xffffff14 } else { 0xffffff0b },
+            if strong { 0x00000058 } else { 0x00000038 },
+        )
+    } else {
+        (
+            if strong { 0xffffffc8 } else { 0xffffff88 },
+            if strong { 0x0f172a1e } else { 0x0f172a12 },
+        )
+    };
+    vec![
+        BoxShadow::new(px(0.0), px(1.0), rgba(top_rim).into()).inset(),
+        BoxShadow::new(px(0.0), px(-1.0), rgba(bot_rim).into()).inset(),
+    ]
+}
+
+/// Fine 1px powder-coat / bead-blasted mineral grain overlay locked to physical pixels.
+pub(in crate::ui) fn etched_grain(ds: &DesignSystem) -> Div {
+    div().absolute().inset_0().bg(checkerboard(
+        rgba(if ds.is_dark() { 0xffffff02 } else { 0x00000004 }),
+        1.0,
+    ))
+}
+
+/// Crisp machined bevel + tight 1px seam for seated hardware frames (no plastic blur).
 pub(in crate::ui) fn panel_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
-    if ds.is_dark() {
-        vec![BoxShadow::new(px(0.0), px(1.5), rgba(0x04030a88).into()).blur_radius(px(4.0))]
-    } else {
-        vec![BoxShadow::new(px(0.0), px(1.5), rgba(0x0f172a18).into()).blur_radius(px(4.0))]
-    }
+    let mut shadows = machined_bevel(ds, false);
+    shadows.push(BoxShadow::new(
+        px(0.0),
+        px(1.0),
+        rgba(if ds.is_dark() { 0x00000048 } else { 0x0f172a14 }).into(),
+    ));
+    shadows
 }
 
-/// Subtle micro-elevation for the active/selected state (matching the active row in the browser).
+/// Sharp machined bezel for active/selected controls without soft plastic blur.
 pub(in crate::ui) fn extruded_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
-    if ds.is_dark() {
-        vec![BoxShadow::new(px(0.0), px(1.0), rgba(0x04030a90).into()).blur_radius(px(3.0))]
-    } else {
-        vec![BoxShadow::new(px(0.0), px(1.0), rgba(0x0f172a1a).into()).blur_radius(px(3.0))]
-    }
+    machined_bevel(ds, true)
 }
 
-/// Crisp LED dot (OP-1 Field / Braun hardware style) for active states.
+/// Crisp recessed optical LED indicator.
 pub(in crate::ui) fn led_dot(color: u32, size_px: f32, glow: bool) -> Div {
     div()
         .w(px(size_px))
@@ -42,32 +90,43 @@ pub(in crate::ui) fn led_dot(color: u32, size_px: f32, glow: bool) -> Div {
         .bg(rgb(color))
         .when(glow, |dot| {
             dot.shadow(vec![
-                BoxShadow::new(px(0.0), px(0.0), rgba((color << 8) | 0x88).into())
-                    .blur_radius(px(4.0)),
+                BoxShadow::new(px(0.0), px(0.0), rgba((color << 8) | 0x60).into())
+                    .blur_radius(px(1.5)),
             ])
         })
 }
 
-/// Soft recessed surface (for search bars, status bars, and slots).
+/// Etched recessed slot (search bars, status pockets, segmented tracks).
 pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
     div()
-        .bg(rgb(ds.panel_dark))
+        .bg(recessed_fill(ds, ds.panel_dark))
         .rounded(px(ds.radius_md))
         .border_1()
-        .border_color(rgba(if ds.is_dark() { 0xffffff0c } else { 0x0f172a16 }))
+        .border_color(rgba(if ds.is_dark() { 0xffffff0e } else { 0x0f172a18 }))
+        .shadow(vec![
+            BoxShadow::new(
+                px(0.0),
+                px(1.0),
+                rgba(if ds.is_dark() { 0x0000004c } else { 0x0f172a14 }).into(),
+            )
+            .inset(),
+        ])
 }
 
-/// Matte-glass dark OLED/LCD screen (OP-1 Field style) with maximum contrast in both themes.
+/// Recessed matte-glass LCD readout pocket.
 pub(in crate::ui) fn hardware_lcd(ds: &DesignSystem) -> Div {
-    let screen_bg = if ds.is_dark() { 0x0b0a12 } else { 0x151821 };
+    let screen_bg = if ds.is_dark() { 0x0e1014 } else { 0x151821 };
     div()
-        .bg(rgb(screen_bg))
+        .bg(recessed_fill(ds, screen_bg))
         .rounded(px(ds.radius_md))
         .border_1()
-        .border_color(rgba(if ds.is_dark() { 0xffffff12 } else { 0x0f172a28 }))
+        .border_color(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a2c }))
+        .shadow(vec![
+            BoxShadow::new(px(0.0), px(1.0), rgba(0x00000068).into()).inset(),
+        ])
 }
 
-/// Low-profile matte pill button (device browser style).
+/// Low-profile chamfered toggle chip.
 pub(in crate::ui) fn pill_button(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -77,38 +136,41 @@ pub(in crate::ui) fn pill_button(
     let dark = ds.is_dark();
     let (bg, border, text_col) = if active {
         (
-            blend_color(ds.panel_hover, color, if dark { 24 } else { 16 }),
+            blend_color(ds.panel_hover, color, if dark { 22 } else { 16 }),
             rgba((color << 8) | if dark { 0x70 } else { 0x5c }),
             if dark { ds.text } else { color },
         )
     } else {
         (
             if dark {
-                ds.panel_dark
+                ds.panel
             } else {
-                blend_color(ds.panel_hover, 0xffffff, 35)
+                blend_color(ds.panel_hover, 0xffffff, 28)
             },
-            rgba(if dark { 0xffffff10 } else { 0x0f172a16 }),
+            rgba(if dark { 0xffffff12 } else { 0x0f172a1a }),
             ds.text,
         )
     };
-    let hover = blend_color(ds.panel_hover, color, if dark { 14 } else { 10 });
+    let hover_bg = machined_fill(
+        ds,
+        blend_color(ds.panel_hover, color, if dark { 14 } else { 10 }),
+    );
     div()
         .px(px(9.0))
         .py(px(3.0))
         .text_xs()
-        .rounded(px(ds.radius_lg))
-        .bg(rgb(bg))
+        .rounded(px(ds.radius_md))
+        .bg(machined_fill(ds, bg))
         .border_1()
         .border_color(border)
         .text_color(rgb(text_col))
-        .when(active, |el| el.shadow(extruded_shadow(ds)))
-        .hover(move |style| style.bg(rgb(hover)))
+        .shadow(machined_bevel(ds, active))
+        .hover(move |style| style.bg(hover_bg))
         .cursor_pointer()
         .child(label.into())
 }
 
-/// Matte selector chip for settings panels and categories.
+/// Machined selector chip for settings panels and categories.
 pub(in crate::ui) fn chip_option(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -126,7 +188,7 @@ pub(in crate::ui) fn chip_option(
         .child(label.into())
 }
 
-/// Compact matte badge (matching the browser's `VST3 FX` tags).
+/// Compact recessed hardware badge (e.g. `VST3 FX` tag).
 pub(in crate::ui) fn badge_tag(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -136,51 +198,58 @@ pub(in crate::ui) fn badge_tag(
         .px(px(5.0))
         .py(px(1.5))
         .rounded(px(ds.radius_sm))
-        .bg(rgb(ds.panel_dark))
+        .bg(recessed_fill(ds, ds.panel_dark))
+        .border_1()
+        .border_color(rgba(if ds.is_dark() { 0xffffff0e } else { 0x0f172a14 }))
         .text_xs()
         .text_color(rgb(color))
         .child(label.into())
 }
 
-/// Low-profile tactile control (same matte design as the device browser):
-/// - Idle: matte pill flush with the surface with a hairline border and soft hover.
-/// - Active: clean tinted wash of the accent color + tinted hairline border + subtle micro-elevation.
+/// Machined hardware control button with 1px top highlight and etched edge seam.
 pub(in crate::ui) fn flat_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
     let dark = ds.is_dark();
     if active {
         let bg = blend_color(ds.panel_hover, color, if dark { 20 } else { 14 });
-        let hover = blend_color(ds.panel_hover, color, if dark { 26 } else { 19 });
-        let border = rgba((color << 8) | if dark { 0x66 } else { 0x55 });
+        let hover_bg = machined_fill(
+            ds,
+            blend_color(ds.panel_hover, color, if dark { 26 } else { 19 }),
+        );
+        let border = rgba((color << 8) | if dark { 0x6a } else { 0x58 });
         div()
             .flex()
             .items_center()
             .justify_center()
             .flex_shrink_0()
             .rounded(px(ds.radius_sm))
-            .bg(rgb(bg))
+            .bg(machined_fill(ds, bg))
             .border_1()
             .border_color(border)
-            .shadow(extruded_shadow(ds))
-            .hover(move |style| style.bg(rgb(hover)))
+            .shadow(machined_bevel(ds, true))
+            .hover(move |style| style.bg(hover_bg))
             .cursor_pointer()
     } else {
         let bg = if dark {
-            ds.panel_dark
+            ds.panel
         } else {
-            blend_color(ds.panel_hover, 0xffffff, 35)
+            blend_color(ds.panel_hover, 0xffffff, 28)
         };
-        let hover = blend_color(ds.panel_hover, color, if dark { 12 } else { 8 });
-        let border = rgba(if dark { 0xffffff10 } else { 0x0f172a16 });
+        let hover_bg = machined_fill(
+            ds,
+            blend_color(ds.panel_hover, color, if dark { 12 } else { 8 }),
+        );
+        let border = rgba(if dark { 0xffffff12 } else { 0x0f172a1a });
         div()
             .flex()
             .items_center()
             .justify_center()
             .flex_shrink_0()
             .rounded(px(ds.radius_sm))
-            .bg(rgb(bg))
+            .bg(machined_fill(ds, bg))
             .border_1()
             .border_color(border)
-            .hover(move |style| style.bg(rgb(hover)))
+            .shadow(machined_bevel(ds, false))
+            .hover(move |style| style.bg(hover_bg))
             .cursor_pointer()
     }
 }

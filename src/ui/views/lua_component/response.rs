@@ -157,7 +157,7 @@ pub(super) fn plot(
         header: header.into(),
         readout: readout.into(),
         x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-        height_px: 156.0,
+        height_px: 110.0,
     };
 
     let handler: GestureHandler = Rc::new(move |gesture, window, cx| match *gesture {

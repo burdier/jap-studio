@@ -35,7 +35,10 @@ impl DawApp {
         if self.shared_invite_open() {
             return;
         }
-        if self.action_form.is_some() || self.automation_picker.is_some() {
+        if self.action_form.is_some()
+            || self.automation_picker.is_some()
+            || self.wine_installer.is_some()
+        {
             // Kit controls consume text editing/IME; no form key reaches the DAW.
             return;
         }
@@ -49,6 +52,8 @@ impl DawApp {
         if self.synth_ui.preset_menu_open {
             let key_name = event.keystroke.key.as_str();
             if key_name == "escape" {
+                self.synth_ui.knob_mod_menu = None;
+                self.synth_ui.armed_mod_source = None;
                 if !self.synth_ui.preset_query.is_empty() {
                     self.synth_ui.preset_query.clear();
                     self.synth_ui.preset_scroll.scroll_to_item(0);
@@ -137,10 +142,42 @@ impl DawApp {
             return;
         }
         if self.palette.is_open() {
-            let text = !event.keystroke.modifiers.control
-                && !event.keystroke.modifiers.alt
-                && !event.keystroke.modifiers.platform;
-            self.handle_palette_key(key, text, window, cx);
+            let mods = event.keystroke.modifiers;
+            let ctrl = mods.control || mods.platform;
+            if ctrl && event.keystroke.key.eq_ignore_ascii_case("v") {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.palette
+                        .append_query_text(&text.replace(['\n', '\r'], " "));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+                return;
+            }
+            let text = !ctrl && !mods.alt;
+            let raw = event.keystroke.key.as_str();
+            let key_arg = if ctrl
+                || matches!(
+                    raw,
+                    "tab"
+                        | "backtab"
+                        | "backspace"
+                        | "enter"
+                        | "escape"
+                        | "space"
+                        | "up"
+                        | "down"
+                        | "pageup"
+                        | "pagedown"
+                        | "home"
+                        | "end"
+                ) {
+                raw
+            } else {
+                key
+            };
+            self.handle_palette_key(key_arg, text, ctrl, mods.shift, window, cx);
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         if self.settings.is_visible() {
@@ -271,32 +308,41 @@ impl DawApp {
             ShortcutAction::ToggleTrackSolo => self.toggle_track_solo(self.cursor_row),
             ShortcutAction::ToggleTrackFreeze => self.toggle_freeze_track(self.cursor_row),
             ShortcutAction::Duplicate => {
-                if self.arrangement_visible() && !self.timeline.selected_midi.is_empty() {
-                    let ids = self.timeline.selected_midi.clone();
-                    self.duplicate_arrangement_midi(&ids);
-                } else if self.arrangement_visible()
-                    && self.timeline.active_audio().is_some_and(|c| {
-                        Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track
-                    })
-                {
-                    self.duplicate_active_clip(super::timeline::DragKind::Audio);
+                let has_selected_clips = self.arrangement_visible()
+                    && (!self.timeline.selected_midi.is_empty()
+                        || !self.timeline.selected_audio.is_empty()
+                        || self.timeline.active_audio().is_some_and(|c| {
+                            Some(c.id) == self.timeline.focused_audio && self.cursor_row == c.track
+                        }));
+                if has_selected_clips {
+                    self.duplicate_arrangement_selection();
                 } else {
                     self.edit_track_structure(TrackEdit::Duplicate);
                 }
             }
             ShortcutAction::SplitClipAtCursor => {
                 let beat = self.timeline.edit_beat();
-                if self.timeline.midi_clip.is_some() && !self.timeline.selected_midi.is_empty() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
-                } else if self.timeline.has_active_audio() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Audio, beat);
+                let kind = if self.timeline.midi_clip.is_some()
+                    && !self.timeline.selected_midi.is_empty()
+                {
+                    Some(super::timeline::DragKind::Midi)
+                } else if !self.timeline.selected_audio.is_empty()
+                    || self.timeline.has_active_audio()
+                {
+                    Some(super::timeline::DragKind::Audio)
                 } else if self.timeline.midi_clip.is_some() {
-                    self.split_arrangement_clip(super::timeline::DragKind::Midi, beat);
+                    Some(super::timeline::DragKind::Midi)
+                } else {
+                    None
+                };
+                if let Some(kind) = kind {
+                    self.split_arrangement_clip(kind, beat);
                 } else {
                     self.status_message = "Select a clip to split at the cursor".into();
                 }
             }
             ShortcutAction::Consolidate => self.consolidate_selection(cx),
+            ShortcutAction::InsertTime => self.open_insert_time_form(window, cx),
             ShortcutAction::BounceMidi => self.bounce_midi_to_audio(),
             ShortcutAction::ToggleAutomation => self.toggle_automation_mode(),
             ShortcutAction::ToggleLoop => self.toggle_loop_from_selection(),
@@ -319,7 +365,26 @@ impl DawApp {
             "]" => self.change_gain(0.1),
             "insert" => self.open_palette(),
             "escape" => {
+                if self.synth_ui.knob_mod_menu.take().is_some()
+                    || self.synth_ui.armed_mod_source.take().is_some()
+                {
+                    self.status_message = "Mod mapping cancelled".into();
+                    return;
+                }
                 if self.cancel_lfo_map() {
+                    return;
+                }
+                if self.timeline.region_tool {
+                    self.timeline.region_tool = false;
+                    self.status_message = "Normal Selection tool".into();
+                    return;
+                }
+                if self.paint_sample.active {
+                    self.exit_paint_sample();
+                    return;
+                }
+                if self.timeline.time_selection.take().is_some() {
+                    self.status_message = "Time selection cleared".into();
                     return;
                 }
                 self.all_notes_off();
@@ -414,6 +479,8 @@ impl DawApp {
         let action_command = match command.as_str() {
             "tempo" => "tempo.set",
             "meter" => "meter.set",
+            "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
+            | "time.silence" => "time.insert",
             other => other,
         };
         if let Some(entry) = elevate::catalog::entries().iter().find(|entry| {
@@ -499,6 +566,20 @@ impl DawApp {
                 );
             }
             self.status_message = "⚡ Hay Arp opened".into();
+            return;
+        }
+        if cmd.split_whitespace().next().is_some_and(|word| {
+            word.eq_ignore_ascii_case("wine.install") || word.eq_ignore_ascii_case("wine-install")
+        }) {
+            match elevate::actions::tokenize(cmd) {
+                Ok(parts) if parts.len() == 1 => {
+                    self.open_wine_installer(None, window, cx);
+                }
+                Ok(parts) if parts.len() == 2 && !parts[1].trim().is_empty() => {
+                    self.open_wine_installer(Some(parts[1].clone().into()), window, cx);
+                }
+                _ => self.status_message = "Usage: wine-install ['/path/Setup.exe']".into(),
+            }
             return;
         }
         if cmd
@@ -696,6 +777,11 @@ impl DawApp {
             cmd if cmd.starts_with("lfo.remove ") => {
                 self.run_lfo_remove(cmd.trim_start_matches("lfo.remove ").trim());
             }
+            "env.open" | "env" | "env.follower" => self.open_env_follower_panel(true),
+            "env.add" => self.run_env_add(""),
+            cmd if cmd.starts_with("env.add ") => {
+                self.run_env_add(cmd.trim_start_matches("env.add ").trim());
+            }
             "keymap" | "shortcuts" => self.show_shortcuts(),
             cmd if cmd.starts_with("keymap ") => {
                 let raw = cmd.trim_start_matches("keymap ").trim();
@@ -770,6 +856,9 @@ impl DawApp {
             "piano" | "instrument" | "inst" => self.open_selected_instrument(),
             "session" | "pat" | "pattern" => self.set_center_view(CenterView::Session),
             "mixer" | "mix" => self.set_center_view(CenterView::Mixer),
+            "paint.sample" | "paint_sample" | "paint sample" | "pain.sample" | "pain sample" => {
+                self.toggle_paint_sample();
+            }
             "midi" | "kbd" => self.toggle_controller(),
             "detach" | "float" => self.window_request = Some(true),
             "dock" | "attach" => self.window_request = Some(false),

@@ -164,6 +164,27 @@ pub const CATALOG: &[CatalogEntry] = &[
         keywords: &["lua", "vst3", "script", "track", "effect"],
         action: CatalogAction::Invoke("vst3.script"),
     },
+    #[cfg(target_os = "linux")]
+    CatalogEntry {
+        id: "action.wine.install",
+        kind: EntryKind::Action,
+        name: "Wine: launch Windows VST installer (.exe / .msi)…",
+        summary: "Select an existing Wine/Proton prefix or create a new one, run a .exe/.msi installer, and sync yabridge",
+        keywords: &[
+            "wine",
+            "install",
+            "installer",
+            "exe",
+            "msi",
+            "prefix",
+            "yabridge",
+            "windows",
+            "vst",
+            "vst3",
+            "linux",
+        ],
+        action: CatalogAction::Invoke("wine.install"),
+    },
     CatalogEntry {
         id: "action.audio.settings",
         kind: EntryKind::Action,
@@ -1007,6 +1028,26 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("lfo.open"),
     },
     CatalogEntry {
+        id: "hay.env_follower",
+        kind: EntryKind::Component,
+        name: "Hay Env Follower",
+        summary: "Audio envelope follower modulator · follow Self/Drums/Track peaks, Rise/Fall, ducking & 1-click mapping",
+        keywords: &[
+            "env",
+            "envelope",
+            "follower",
+            "mod",
+            "modulator",
+            "modulation",
+            "ableton",
+            "ducking",
+            "sidechain",
+            "auto-wah",
+            "hay",
+        ],
+        action: CatalogAction::Invoke("env.open"),
+    },
+    CatalogEntry {
         id: "hay.spectrum",
         kind: EntryKind::Component,
         name: "Hay Spectrum",
@@ -1278,6 +1319,26 @@ pub const CATALOG: &[CatalogEntry] = &[
         summary: "Delete the clip under the cursor and keep all other clips",
         keywords: &["clip", "remove", "erase", "delete"],
         action: CatalogAction::Invoke("clip.delete"),
+    },
+    CatalogEntry {
+        id: "action.paint.sample",
+        kind: EntryKind::Action,
+        name: "Paint sample",
+        summary: "Click or drag on Arrangement to draw the selected Explorer sample or audio clip (respects Grid Snap or Free)",
+        keywords: &[
+            "paint", "pain", "sample", "draw", "brush", "stamp", "grid", "snap", "clip",
+        ],
+        action: CatalogAction::Invoke("paint.sample"),
+    },
+    CatalogEntry {
+        id: "action.time.insert",
+        kind: EntryKind::Action,
+        name: "Insert silence (bars)…",
+        summary: "Prompt for how many bars to insert before the Arrangement cursor (Ctrl+I)",
+        keywords: &[
+            "insert", "silence", "time", "bars", "intro", "space", "gap", "cursor", "ableton",
+        ],
+        action: CatalogAction::Invoke("time.insert"),
     },
 ];
 

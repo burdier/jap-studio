@@ -87,6 +87,7 @@ impl ShortcutPreset {
                 ("t", false) => return Some(ShortcutAction::NewAudioTrack),
                 ("t", true) => return Some(ShortcutAction::NewMidiTrack),
                 ("g", false) => return Some(ShortcutAction::GroupTracks),
+                ("i", false) => return Some(ShortcutAction::InsertTime),
                 ("l", false) => return Some(ShortcutAction::ToggleLoop),
                 (",", false) => return Some(ShortcutAction::OpenSettings),
                 ("/", false) => return Some(ShortcutAction::ShowShortcuts),
@@ -313,6 +314,7 @@ impl ShortcutPreset {
             (_, SplitClipAtCursor) => "Ctrl+Shift+X",
             (Self::FlStudio, Consolidate) => "Ctrl+Alt+C / Ctrl+J",
             (_, Consolidate) => "Ctrl+J",
+            (_, InsertTime) => "Ctrl+I",
             (Self::FlStudio, BounceMidi) => "Ctrl+Alt+B",
             (_, BounceMidi) => "Ctrl+B",
             (Self::AbletonLive, ToggleAutomation) => "A / Ctrl+Shift+A",
@@ -439,6 +441,10 @@ impl ShortcutPreset {
                         tr(lang, "shortcuts.desc.consolidate"),
                     ),
                     (
+                        self.hint(InsertTime),
+                        tr(lang, "shortcuts.desc.insert_time"),
+                    ),
+                    (
                         self.hint(BounceMidi),
                         tr(lang, "shortcuts.desc.bounce_midi"),
                     ),
@@ -528,6 +534,7 @@ pub(in crate::ui) enum ShortcutAction {
     Duplicate,
     SplitClipAtCursor,
     Consolidate,
+    InsertTime,
     BounceMidi,
     ToggleAutomation,
     ToggleLoop,
@@ -630,6 +637,10 @@ mod tests {
     fn preset_tokens_round_trip() {
         for preset in ShortcutPreset::ALL {
             assert_eq!(ShortcutPreset::parse(preset.token()), Some(preset));
+            assert_eq!(
+                preset.resolve(ctrl("i"), false, false),
+                Some(ShortcutAction::InsertTime)
+            );
         }
     }
 }

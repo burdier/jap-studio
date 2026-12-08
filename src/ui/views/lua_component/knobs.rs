@@ -1,0 +1,395 @@
+//! Rotary knob builder, per-FX color semantics, LFO/Env modulation arcs, and Multiband layout helpers.
+use super::render_lua_component_choices_inline;
+use crate::ui::{
+    DawApp, DesignSystem,
+    components::{
+        button::flat_control,
+        fx_knob::{FxKnobConfig, fx_knob},
+        knob::ModKnobArc,
+        slider::{FractionSet, Reset},
+    },
+};
+use elevate::{
+    musical::{
+        fx::{FxEdit, FxId},
+        midi_map::MidiBindTarget,
+        track::TrackId,
+        track_automation::AutomationParam,
+    },
+    scripting::audio_components::AudioControl,
+};
+use gpui::{Context, Div, ElementId, FontWeight, IntoElement, div, prelude::*, px, rgb};
+use std::{collections::BTreeMap, rc::Rc};
+
+const AMBER: u32 = 0xf59e0b;
+
+pub(super) fn format_fx_value(unit: &str, value: f32) -> String {
+    match unit {
+        "Hz" if value >= 1000.0 => format!("{:.2} kHz", value / 1000.0),
+        "Hz" => format!("{value:.0} Hz"),
+        "dB" => format!("{value:+.1} dB"),
+        "ms" if value < 1.0 => format!("{value:.2} ms"),
+        "ms" if value < 10.0 => format!("{value:.1} ms"),
+        "ms" => format!("{value:.0} ms"),
+        ":1" => format!("{value:.1}:1"),
+        "%" => format!("{value:.0}%"),
+        "s" => format!("{value:.2} s"),
+        "st" => format!("{value:+.0} st"),
+        "" => format!("{value:.2}"),
+        other => format!("{value:.1} {other}"),
+    }
+}
+
+pub(super) fn fx_control_color(ds: &DesignSystem, desc_id: &str, param_id: u32) -> u32 {
+    match desc_id {
+        "hay.fx.compressor" | "hay.fx.limiter" | "hay.fx.transient" => match param_id {
+            5 | 6 => ds.cyan,
+            _ => AMBER,
+        },
+        "hay.fx.saturator" => match param_id {
+            3 | 4 => ds.cyan,
+            _ => ds.orange,
+        },
+        "hay.fx.multiband_filter" => match param_id {
+            4..=6 => ds.orange,
+            8..=10 => ds.cyan,
+            12..=14 => ds.pink,
+            _ => ds.accent,
+        },
+        "hay.fx.ott" => match param_id {
+            4 => ds.orange,
+            5 => ds.cyan,
+            6 => ds.pink,
+            _ => AMBER,
+        },
+        "hay.fx.echo" | "hay.fx.reverb" | "hay.fx.modulation" => ds.cyan,
+        "hay.fx.shaper" | "hay.fx.disperser" | "hay.fx.erosion" => ds.accent,
+        _ => ds.cyan,
+    }
+}
+
+fn is_bipolar_control(control: &AudioControl) -> bool {
+    control.min < 0.0 && control.max > 0.0
+}
+
+fn collect_mod_arcs(
+    app: &DawApp,
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    param_id: u32,
+    base_norm: f32,
+) -> Vec<ModKnobArc> {
+    let target = AutomationParam::FxParam {
+        fx: fx_id,
+        param: param_id,
+    };
+    app.timeline
+        .modulation
+        .routes
+        .iter()
+        .filter(|r| r.track == track && r.param == target && r.enabled && r.depth.abs() > 1e-6)
+        .take(4)
+        .map(|r| {
+            let color = if app.timeline.modulation.env_follower(r.source).is_some() {
+                AMBER
+            } else {
+                ds.cyan
+            };
+            ModKnobArc {
+                start_fraction: base_norm,
+                end_fraction: (base_norm + r.depth).clamp(0.0, 1.0),
+                color,
+            }
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_lua_control_knob(
+    app: &DawApp,
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    desc_id: &str,
+    control: &AudioControl,
+    value: f32,
+    width: f32,
+    cx: &mut Context<DawApp>,
+) -> impl IntoElement + use<> {
+    let parameter = control.id;
+    let default = control.default;
+    let spec = control.clone();
+    let frac = control.fraction(value);
+    let mods = collect_mod_arcs(app, ds, track, fx_id, parameter, frac);
+    let color = fx_control_color(ds, desc_id, parameter);
+    let armed = app.lfo_map_armed();
+
+    let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
+        if this.lfo_map_armed() {
+            this.complete_lfo_map(
+                track,
+                AutomationParam::FxParam {
+                    fx: fx_id,
+                    param: parameter,
+                },
+            );
+            cx.notify();
+            return;
+        }
+        if this.midi_mapper.learn_mode() {
+            this.arm_midi_learn(MidiBindTarget::FxParam {
+                track,
+                fx: fx_id,
+                param: parameter,
+            });
+            cx.notify();
+            return;
+        }
+        if let Err(error) = this.edit_fx(
+            track,
+            FxEdit::Parameter(fx_id, parameter, spec.from_fraction(*fraction)),
+        ) {
+            this.status_message = error;
+        }
+        cx.notify();
+    }));
+
+    let reset: Reset = Rc::new(cx.listener(move |this, _, _, cx| {
+        if let Err(error) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, default)) {
+            this.status_message = error;
+        }
+        cx.notify();
+    }));
+
+    fx_knob(
+        ds,
+        FxKnobConfig {
+            id: ElementId::from(("lua-fx-knob", (fx_id.0 as usize) * 64 + parameter as usize)),
+            label: control.label.clone().into(),
+            value_text: format_fx_value(&control.unit, value),
+            fraction: frac,
+            bipolar: is_bipolar_control(control),
+            color,
+            width,
+            diameter: 28.0,
+            map_armed: armed,
+            mods: &mods,
+        },
+        set,
+        reset,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_multiband_console(
+    app: &DawApp,
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    desc_id: &str,
+    controls: &[AudioControl],
+    parameters: &BTreeMap<u32, f32>,
+    cx: &mut Context<DawApp>,
+) -> Div {
+    let find_ctrl = |id: u32| controls.iter().find(|c| c.id == id);
+    let val_of = |c: &AudioControl| parameters.get(&c.id).copied().unwrap_or(c.default);
+
+    let mut top = div().flex().items_center().justify_between().gap_2();
+    if let Some(solo_c) = find_ctrl(2) {
+        top = top.child(render_lua_component_choices_inline(
+            ds,
+            track,
+            fx_id,
+            solo_c,
+            val_of(solo_c),
+            true,
+            cx,
+        ));
+    }
+    let mut globals = div().flex().items_center().gap_1();
+    for id in [0u32, 1, 15] {
+        if let Some(c) = find_ctrl(id) {
+            globals = globals.child(render_lua_control_knob(
+                app,
+                ds,
+                track,
+                fx_id,
+                desc_id,
+                c,
+                val_of(c),
+                58.0,
+                cx,
+            ));
+        }
+    }
+
+    let bands: [(&str, u32, u32, [u32; 3]); 3] = [
+        ("LOW", ds.orange, 3, [4, 5, 6]),
+        ("MID", ds.cyan, 7, [8, 9, 10]),
+        ("HIGH", ds.pink, 11, [12, 13, 14]),
+    ];
+    let solo_val = find_ctrl(2).map(val_of).unwrap_or(0.0).round() as usize;
+
+    let mut band_cols = div().flex().flex_1().gap(px(6.0)).items_stretch();
+    for (b_idx, (band_title, band_col, mode_id, knob_ids)) in bands.into_iter().enumerate() {
+        let dimmed = (1..=3).contains(&solo_val) && solo_val != b_idx + 1;
+        let mut col = div()
+            .flex_1()
+            .min_w(px(124.0))
+            .p(px(5.0))
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(ds.panel))
+            .border_1()
+            .border_color(rgb(if dimmed { ds.frame_border() } else { band_col }))
+            .when(dimmed, |d| d.opacity(0.45))
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(band_col))
+                            .child(band_title),
+                    )
+                    .when_some(find_ctrl(mode_id), |hdr, mc| {
+                        hdr.child(flat_mode_cycle(
+                            ds,
+                            track,
+                            fx_id,
+                            mc,
+                            val_of(mc),
+                            band_col,
+                            cx,
+                        ))
+                    }),
+            );
+        let mut knobs = div().flex().items_center().justify_between().gap(px(2.0));
+        for kid in knob_ids {
+            if let Some(c) = find_ctrl(kid) {
+                knobs = knobs.child(render_lua_control_knob(
+                    app,
+                    ds,
+                    track,
+                    fx_id,
+                    desc_id,
+                    c,
+                    val_of(c),
+                    42.0,
+                    cx,
+                ));
+            }
+        }
+        col = col.child(knobs);
+        band_cols = band_cols.child(col);
+    }
+
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(5.0))
+        .child(top.child(globals))
+        .child(band_cols)
+}
+
+pub(in crate::ui::views) fn render_generic_gain_controls(
+    app: &DawApp,
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    gain: f32,
+    cx: &mut Context<DawApp>,
+) -> Div {
+    let frac = (gain / 2.0).clamp(0.0, 1.0);
+    let mods = collect_mod_arcs(app, ds, track, fx_id, 0, frac);
+    let armed = app.lfo_map_armed();
+    let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
+        if this.lfo_map_armed() {
+            this.complete_lfo_map(
+                track,
+                AutomationParam::FxParam {
+                    fx: fx_id,
+                    param: 0,
+                },
+            );
+            cx.notify();
+            return;
+        }
+        let next = (*fraction * 2.0).clamp(0.0, 2.0);
+        if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next)) {
+            this.status_message = e;
+        }
+        cx.notify();
+    }));
+    let reset: Reset = Rc::new(cx.listener(move |this, _, _, cx| {
+        if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 1.0)) {
+            this.status_message = e;
+        }
+        cx.notify();
+    }));
+
+    div()
+        .p(px(8.0))
+        .h_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .child(fx_knob(
+            ds,
+            FxKnobConfig {
+                id: ElementId::from(("utility-gain-knob", fx_id.0 as usize)),
+                label: "Gain".into(),
+                value_text: format!("{gain:.2}×"),
+                fraction: frac,
+                bipolar: false,
+                color: ds.cyan,
+                width: 72.0,
+                diameter: 32.0,
+                map_armed: armed,
+                mods: &mods,
+            },
+            set,
+            reset,
+        ))
+}
+
+fn flat_mode_cycle(
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    control: &AudioControl,
+    value: f32,
+    accent: u32,
+    cx: &mut Context<DawApp>,
+) -> impl IntoElement + use<> {
+    let idx = (value.round() as usize).min(control.choices.len().saturating_sub(1));
+    let label = control.choices.get(idx).cloned().unwrap_or_default();
+    let count = control.choices.len().max(1);
+    let next = ((idx + 1) % count) as f32;
+    let param = control.id;
+    flat_control(ds, idx > 0, accent)
+        .id(("mb-mode-cycle", (fx_id.0 as usize) * 32 + param as usize))
+        .px(px(6.0))
+        .py(px(1.5))
+        .text_size(px(9.5))
+        .text_color(rgb(if idx > 0 { accent } else { ds.text }))
+        .child(label)
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, param, next));
+                cx.stop_propagation();
+                cx.notify();
+            }),
+        )
+}

@@ -6,7 +6,8 @@ use crate::ui::{
     time_grid::musical::{self, MarkKind},
 };
 use gpui::{
-    Bounds, ContentMask, IntoElement, Styled, TextAlign, canvas, fill, point, px, rgb, rgba, size,
+    Bounds, ContentMask, IntoElement, Styled, TextAlign, canvas, checkerboard, fill, point, px,
+    rgb, rgba, size,
 };
 
 impl Timeline {
@@ -56,6 +57,8 @@ impl Timeline {
         let peak_marker = self.overlap.marker(bpm);
         let peak_selection = self.overlap.selected.clone();
         let import_preview = self.import_preview.clone();
+        let paint_preview = self.paint_preview.clone();
+        let paint_grid_step = self.active_grid_step();
         let edit_beat = self.visual_edit_beat();
         let design = design.clone();
         let ruler_design = design.clone();
@@ -155,16 +158,18 @@ impl Timeline {
         } else {
             Vec::new()
         };
+        let (fixed_ticks, triplet) = self.snap.marks_ticks(meter);
         canvas(
             move |bounds, window, _| {
                 bounds_handle.set(bounds);
                 let width = f64::from(f32::from(bounds.size.width));
-                let marks = musical::marks(
+                let marks = musical::marks_for_arrangement(
                     viewport.grid(),
                     meter,
                     width,
                     f64::from(ruler_design.font_size_xs),
-                    None,
+                    fixed_ticks,
+                    triplet,
                 );
                 let labels = if area == TimelineArea::Ruler {
                     bar_grid::ruler_labels(bounds, viewport.grid(), &marks, &ruler_design, window)
@@ -184,6 +189,17 @@ impl Timeline {
                         } else {
                             design.arrangement_header()
                         }),
+                    ));
+                    window.paint_quad(fill(
+                        bounds,
+                        checkerboard(
+                            rgba(if design.is_dark() {
+                                0xffffff02
+                            } else {
+                                0x00000004
+                            }),
+                            1.0,
+                        ),
                     ));
                     if lanes {
                         for row in &layout.rows {
@@ -508,6 +524,19 @@ impl Timeline {
                                 cx,
                             );
                         }
+                    } else if area == TimelineArea::Lanes
+                        && let Some(preview) = &paint_preview
+                    {
+                        super::import_preview::paint_sample_ghost(
+                            preview,
+                            viewport,
+                            bounds,
+                            &layout,
+                            paint_grid_step,
+                            &design,
+                            window,
+                            cx,
+                        );
                     }
                     if area == TimelineArea::Lanes {
                         if let Some((start, end)) = loop_guides {

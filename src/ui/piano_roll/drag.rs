@@ -62,7 +62,12 @@ impl DawApp {
                 {
                     let delta =
                         (-(f32::from(position.y - origin.y) / grid.row_height).round()) as i32;
-                    let target_pitch = (i32::from(base_note.pitch) + delta).clamp(0, 127) as u8;
+                    let raw = (i32::from(base_note.pitch) + delta).clamp(0, 127) as u8;
+                    let target_pitch = if self.piano_roll.scale_lock {
+                        self.piano_roll.pitch_scale().snap(raw)
+                    } else {
+                        raw
+                    };
                     if self.piano_roll.audition_note != Some(target_pitch) {
                         self.audition_roll_pitch(target_pitch);
                     }
@@ -201,6 +206,22 @@ impl DawApp {
             .and_then(|pattern| landed_edge(pattern, &moved_ids, resize));
         self.piano_roll.snap_guide.land(landed);
         if let Some(mut pattern) = replacement {
+            if !resize && self.piano_roll.scale_lock {
+                let scale = self.piano_roll.pitch_scale();
+                let updates: Vec<_> = moved_ids
+                    .iter()
+                    .filter_map(|id| pattern.notes().iter().find(|n| n.id == *id))
+                    .filter_map(|n| {
+                        let snapped = scale.snap(n.pitch);
+                        (snapped != n.pitch).then_some((n.id, snapped))
+                    })
+                    .collect();
+                if !updates.is_empty()
+                    && let Ok(snapped_pattern) = pattern.with_note_pitches(&updates)
+                {
+                    pattern = snapped_pattern;
+                }
+            }
             let mut new_selected: Option<Vec<NoteId>> = None;
             if let Some(orig) = original_for_dup {
                 let moved_set: std::collections::HashSet<_> = moved_ids.iter().copied().collect();

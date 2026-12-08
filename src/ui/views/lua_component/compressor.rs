@@ -139,7 +139,7 @@ pub(super) fn render_compressor_section(
             "-15".into(),
             "0 dB".into(),
         ],
-        height_px: 120.0,
+        height_px: 96.0,
         ..Default::default()
     };
 

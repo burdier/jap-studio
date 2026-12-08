@@ -212,6 +212,7 @@ impl DawApp {
                                     this.cursor_row
                                 });
                                 this.tracks[index].instrument = Some(id);
+                                this.detach_non_drum_clip_targets();
                                 this.track_revision = this.track_revision.wrapping_add(1);
                                 if id == this.vst.id {
                                     this.vst = candidate;
@@ -313,6 +314,7 @@ impl DawApp {
         }
     }
     pub(in crate::ui) fn remove_vst(&mut self) {
+        let resume = self.capture_live_playback();
         self.stop_all();
         if let Some(id) = self.tracks.get(self.cursor_row).and_then(|t| t.instrument) {
             self.activate_vst(id);
@@ -332,6 +334,7 @@ impl DawApp {
         }
         self.fx.editor_track = None;
         self.sync_midi_focus();
+        self.resume_live_playback(resume);
         self.status_message = "VST3 instrument removed".into();
     }
 }

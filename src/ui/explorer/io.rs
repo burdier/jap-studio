@@ -9,11 +9,22 @@ impl Explorer {
             self.status = Some("Configuration folder not found".into());
             return;
         };
+        let fav_file = self.favorites_config.clone();
         self.status = Some("Loading libraries…".into());
-        let load = cx.background_spawn(async move { persistence::load(&file) });
+        let load = cx.background_spawn(async move {
+            let roots = persistence::load(&file);
+            let favorites = fav_file
+                .as_deref()
+                .map(persistence::load_favorites)
+                .transpose()
+                .unwrap_or_default()
+                .unwrap_or_default();
+            (roots, favorites)
+        });
         self.restore_task = Some(cx.spawn(async move |this, cx| {
-            let result = load.await;
+            let (result, favorites) = load.await;
             let _ = this.update(cx, |this, cx| {
+                this.favorites = favorites.into_iter().collect();
                 match result {
                     Ok(roots) => {
                         for path in roots {
@@ -192,6 +203,44 @@ impl Explorer {
                 // Serializes writes: never publishes an older list after a newer one.
                 if this.revision != revision {
                     this.persist(cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub(super) fn toggle_favorite(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !self.favorites.remove(&path) {
+            self.favorites.insert(path);
+        }
+        self.favorites_revision = self.favorites_revision.wrapping_add(1);
+        self.persist_favorites(cx);
+        if self.filter == super::ExplorerFilter::Favorites {
+            self.update_search(cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn persist_favorites(&mut self, cx: &mut Context<Self>) {
+        if self.favorites_saving {
+            return;
+        }
+        let Some(file) = self.favorites_config.clone() else {
+            return;
+        };
+        self.favorites_saving = true;
+        let mut favorites: Vec<_> = self.favorites.iter().cloned().collect();
+        favorites.sort();
+        let revision = self.favorites_revision;
+        let write =
+            cx.background_spawn(async move { persistence::save_favorites(&file, &favorites) });
+        self.favorites_save_task = Some(cx.spawn(async move |this, cx| {
+            let _ = write.await;
+            let _ = this.update(cx, |this, cx| {
+                this.favorites_saving = false;
+                if this.favorites_revision != revision {
+                    this.persist_favorites(cx);
                 }
                 cx.notify();
             });

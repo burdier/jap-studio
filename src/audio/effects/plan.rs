@@ -52,6 +52,7 @@ impl Plan {
     pub(super) fn latency_samples(&self) -> u64 {
         match self {
             Self::Effect(_, _, latency, _) => u64::from(*latency),
+            Self::Component(_, effect, _) => effect.latency_samples(),
             Self::Delay(_, samples) => *samples as u64,
             Self::Serial(nodes) => nodes.iter().map(Self::latency_samples).sum(),
             Self::Parallel(nodes) | Self::Crossover(_, _, nodes) => {
@@ -167,7 +168,7 @@ impl Plan {
         time: Option<TransportContext>,
         history: &mut super::CrossoverHistory,
         delays: &StreamDsp,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<super::FxAutomation<'_>>,
         sidechain: Option<super::SidechainInputs<'_>>,
     ) {
         match self {
@@ -183,13 +184,14 @@ impl Plan {
             Self::UtilityGain(fx_id, base_gain) => {
                 let bpm = time.map_or(120.0, |t| t.bpm);
                 let gain = automation
-                    .and_then(|(auto, beat)| {
-                        auto.evaluate_fx_param_modulated(
+                    .and_then(|(auto, beat, envs)| {
+                        auto.evaluate_fx_param_modulated_with_envs(
                             *fx_id,
                             0,
                             beat,
                             bpm,
                             (*base_gain * 0.5).clamp(0.0, 1.0),
+                            envs,
                         )
                     })
                     .map_or(*base_gain, |norm| (norm * 2.0).clamp(0.0, 2.0));
@@ -205,8 +207,8 @@ impl Plan {
                 }
                 let mut params = [(0u32, 0.0f64); 32];
                 let bpm = time.map_or(120.0, |t| t.bpm);
-                let count = automation.map_or(0, |(auto, beat)| {
-                    auto.collect_fx_params_modulated(*fx_id, beat, bpm, &mut params)
+                let count = automation.map_or(0, |(auto, beat, envs)| {
+                    auto.collect_fx_params_modulated_with_envs(*fx_id, beat, bpm, envs, &mut params)
                 });
                 let sc_frames = sc_src.and_then(|src| sidechain.and_then(|s| s.resolve(src)));
                 if time.is_some() || count > 0 || sc_frames.is_some() {
@@ -225,7 +227,7 @@ impl Plan {
                 effect.process_automated_sidechain(
                     frames,
                     rate,
-                    automation.map(|(a, beat)| (a, *fx_id, beat)),
+                    automation.map(|(a, beat, envs)| (a, *fx_id, beat, envs)),
                     sc_frames,
                     time.map(|t| t.bpm),
                     time.filter(|t| t.playing).map(|t| t.beat()),
@@ -624,5 +626,74 @@ mod tests {
         plan.process(&mut frames, 48_000);
         assert!((frames.last().unwrap()[0] - 0.1).abs() < 0.005);
         assert!((frames.last().unwrap()[1] + 0.05).abs() < 0.005);
+    }
+
+    #[test]
+    fn limiter_in_crossover_branch_compensates_sibling_band_latency() {
+        let limiter_desc = Arc::new(
+            parse(include_str!(
+                "../../../assets/scripts/components/audio/limiter.lua"
+            ))
+            .unwrap(),
+        );
+        let limiter = ComponentEffect::prepare(limiter_desc.clone(), 48_000).unwrap();
+        let low_fx = FxNode::new(
+            limiter_desc.name.clone(),
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: limiter_desc.id.clone(),
+                },
+                parameters: [(0, 0.0), (1, -0.3), (2, 100.0), (3, 1.0)].into(),
+            },
+        );
+        let lim_id = low_fx.id;
+        let low_branch = FxNode::new(
+            "Low",
+            FxKind::SerialChain {
+                children: vec![low_fx],
+            },
+        );
+        let high_branch = FxNode::new("High", FxKind::SerialChain { children: vec![] });
+        let xover = FxNode::new(
+            "Tejer",
+            FxKind::Crossover {
+                hz: 1_000,
+                branches: vec![low_branch, high_branch],
+            },
+        );
+        let mut chain = FxChain::new();
+        chain
+            .apply(elevate::musical::fx::FxEdit::Insert(
+                xover,
+                elevate::musical::fx::FxPlacement::Inside(None),
+            ))
+            .unwrap();
+        let components = BTreeMap::from([(lim_id, limiter)]);
+        let plan = compile(
+            &chain,
+            &BTreeMap::new(),
+            &components,
+            &BTreeMap::new(),
+            48_000,
+        )
+        .unwrap();
+        // Default 3.0 ms lookahead @ 48 kHz = 144 samples; aligned crossover reports 144 samples.
+        assert_eq!(plan.latency_samples(), 144);
+        // Sine right at crossover (1 kHz) at -12 dBFS must not spike above input amplitude.
+        let mut frames: Vec<[f32; 2]> = (0..4096)
+            .map(|i| {
+                let s = 0.25 * (std::f32::consts::TAU * 1_000.0 * i as f32 / 48_000.0).sin();
+                [s, s]
+            })
+            .collect();
+        plan.process(&mut frames, 48_000);
+        let peak = frames[2048..]
+            .iter()
+            .map(|f| f[0].abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            (peak - 0.25).abs() < 0.02,
+            "aligned crossover with limiter spiked/dipped at fc: peak={peak}"
+        );
     }
 }

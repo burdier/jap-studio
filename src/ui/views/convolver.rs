@@ -1,7 +1,11 @@
 //! Visual panel for Hey Convolver: wooden cabinet aesthetic + real stereo FFT engine.
 use crate::ui::{
     DawApp,
-    components::{button::flat_control, slider::param_slider},
+    components::{
+        button::flat_control,
+        fx_knob::{FxKnobConfig, fx_knob},
+        slider::{FractionSet, Reset},
+    },
     explorer::ExplorerSampleDrag,
     fx::FxTarget,
 };
@@ -16,7 +20,7 @@ use elevate::musical::{
     },
     track::TrackDevice,
 };
-use gpui::{AppContext, Context, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{AppContext, Context, ElementId, MouseButton, div, prelude::*, px, rgb, rgba};
 use std::rc::Rc;
 
 impl DawApp {
@@ -174,76 +178,202 @@ impl DawApp {
             }
         };
 
-        let sliders = div()
+        let set_mix: FractionSet = Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
+            set_param(MIX_PARAMETER, f.clamp(0.0, 1.0))(this, cx);
+        }));
+        let reset_mix: Reset = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+            let def = if model == 3 { 1.0 } else { 0.35 };
+            set_param(MIX_PARAMETER, def)(this, cx);
+        }));
+        let set_decay: FractionSet = Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
+            set_param(DECAY_PARAMETER, 0.1 + f.clamp(0.0, 1.0) * 0.9)(this, cx);
+        }));
+        let reset_decay: Reset = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+            set_param(DECAY_PARAMETER, 1.0)(this, cx);
+        }));
+        let set_pre: FractionSet = Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
+            set_param(PREDELAY_PARAMETER, (f.clamp(0.0, 1.0) * 120.0).round())(this, cx);
+        }));
+        let reset_pre: Reset = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+            set_param(PREDELAY_PARAMETER, 0.0)(this, cx);
+        }));
+        let set_out: FractionSet = Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
+            let db = ((f.clamp(0.0, 1.0) * 24.0 - 12.0) * 2.0).round() / 2.0;
+            set_param(GAIN_PARAMETER, db)(this, cx);
+        }));
+        let reset_out: Reset = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+            set_param(GAIN_PARAMETER, 0.0)(this, cx);
+        }));
+
+        let knobs = div()
             .flex()
             .flex_wrap()
-            .gap_2()
-            .child(param_slider(
+            .items_start()
+            .gap(px(6.))
+            .child(fx_knob(
                 ds,
-                "Mix".into(),
-                format!("{:.0}%", mix * 100.0),
-                mix,
-                Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
-                    set_param(MIX_PARAMETER, f.clamp(0.0, 1.0))(this, cx);
-                })),
-                Rc::new(cx.listener(move |this, _: &(), _, cx| {
-                    let def = if model == 3 { 1.0 } else { 0.35 };
-                    set_param(MIX_PARAMETER, def)(this, cx);
-                })),
+                FxKnobConfig {
+                    id: ElementId::from(("cab-mix", id.0 as usize)),
+                    label: "Mix".into(),
+                    value_text: format!("{:.0}%", mix * 100.0),
+                    fraction: mix,
+                    bipolar: false,
+                    color: ds.cyan,
+                    width: 62.0,
+                    diameter: 30.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_mix,
+                reset_mix,
             ))
-            .child(param_slider(
+            .child(fx_knob(
                 ds,
-                "Decay".into(),
-                format!("{:.0}%", decay * 100.0),
-                (decay - 0.1) / 0.9,
-                Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
-                    set_param(DECAY_PARAMETER, 0.1 + f.clamp(0.0, 1.0) * 0.9)(this, cx);
-                })),
-                Rc::new(cx.listener(move |this, _: &(), _, cx| {
-                    set_param(DECAY_PARAMETER, 1.0)(this, cx);
-                })),
+                FxKnobConfig {
+                    id: ElementId::from(("cab-decay", id.0 as usize)),
+                    label: "Decay".into(),
+                    value_text: format!("{:.0}%", decay * 100.0),
+                    fraction: (decay - 0.1) / 0.9,
+                    bipolar: false,
+                    color: ds.accent,
+                    width: 62.0,
+                    diameter: 30.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_decay,
+                reset_decay,
             ))
-            .child(param_slider(
+            .child(fx_knob(
                 ds,
-                "Pre-delay".into(),
-                format!("{:.0} ms", predelay_ms),
-                predelay_ms / 120.0,
-                Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
-                    set_param(PREDELAY_PARAMETER, (f.clamp(0.0, 1.0) * 120.0).round())(this, cx);
-                })),
-                Rc::new(cx.listener(move |this, _: &(), _, cx| {
-                    set_param(PREDELAY_PARAMETER, 0.0)(this, cx);
-                })),
+                FxKnobConfig {
+                    id: ElementId::from(("cab-predelay", id.0 as usize)),
+                    label: "Pre-delay".into(),
+                    value_text: format!("{:.0} ms", predelay_ms),
+                    fraction: predelay_ms / 120.0,
+                    bipolar: false,
+                    color: ds.cyan,
+                    width: 62.0,
+                    diameter: 30.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_pre,
+                reset_pre,
             ))
-            .child(param_slider(
+            .child(fx_knob(
                 ds,
-                "Output".into(),
-                format!("{gain_db:+.1} dB"),
-                (gain_db + 12.0) / 24.0,
-                Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
-                    let db = ((f.clamp(0.0, 1.0) * 24.0 - 12.0) * 2.0).round() / 2.0;
-                    set_param(GAIN_PARAMETER, db)(this, cx);
-                })),
-                Rc::new(cx.listener(move |this, _: &(), _, cx| {
-                    set_param(GAIN_PARAMETER, 0.0)(this, cx);
-                })),
+                FxKnobConfig {
+                    id: ElementId::from(("cab-output", id.0 as usize)),
+                    label: "Output".into(),
+                    value_text: format!("{gain_db:+.1} dB"),
+                    fraction: (gain_db + 12.0) / 24.0,
+                    bipolar: true,
+                    color: ds.accent,
+                    width: 62.0,
+                    diameter: 30.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_out,
+                reset_out,
             ));
 
         let stain = crate::ui::design::blend_color(0xb08359, ds.orange, 18);
         let wood = crate::ui::design::blend_color(ds.panel, stain, 32);
         let grain = crate::ui::design::blend_color(wood, ds.text, 23);
 
+        let ir_dropzone = div()
+            .py(px(4.))
+            .px_2()
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(ds.panel_dark))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .text_xs()
+            .child(if let Some(ir) = custom {
+                div().text_color(rgb(ds.cyan)).truncate().child(format!(
+                    "{} · {:.2} s · {:.1} kHz",
+                    ir.name,
+                    ir.duration_seconds(),
+                    ir.rate as f64 / 1000.0
+                ))
+            } else {
+                div()
+                    .text_color(rgb(ds.muted))
+                    .child(format!("Drop a WAV capture · max {MAX_IR_SECONDS} s"))
+            })
+            .when(custom.is_some(), |row| {
+                row.child(
+                    div()
+                        .id("convolver-clear-ir")
+                        .px(px(5.))
+                        .rounded(px(3.))
+                        .bg(rgba((ds.text << 8) | 0x15))
+                        .hover(|b| b.bg(rgba((ds.danger << 8) | 0x35)))
+                        .text_color(rgb(ds.text))
+                        .cursor_pointer()
+                        .child("×")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this
+                                    .edit_fx(target.track, FxEdit::Cabinet(id, model as u8, None))
+                                {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
+            .on_drop(cx.listener(move |this, drag: &ExplorerSampleDrag, _, cx| {
+                this.load_cabinet_ir(target, drag.path.clone(), cx);
+                cx.stop_propagation();
+            }))
+            .on_drop(
+                cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
+                    if let Some(path) = paths.paths().first() {
+                        this.load_cabinet_ir(target, path.clone(), cx);
+                    }
+                    cx.stop_propagation();
+                }),
+            );
+
+        let left_cab = div()
+            .w(px(236.0))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .gap(px(6.))
+            .child(div().flex().items_center().gap_2().child(switches))
+            .child(body);
+
+        let right_controls = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .gap(px(6.))
+            .child(knobs)
+            .child(ir_dropzone);
+
         Some(
             div()
                 .relative()
                 .overflow_hidden()
-                .p_2()
+                .h_full()
+                .p(px(8.))
                 .flex()
-                .flex_col()
-                .gap_2()
+                .flex_row()
+                .items_stretch()
+                .gap(px(10.))
                 .bg(rgb(wood))
-                .border_t_1()
-                .border_color(rgb(ds.border))
                 .text_color(rgb(ds.text))
                 .child(
                     gpui::svg()
@@ -255,77 +385,8 @@ impl DawApp {
                         .size_full()
                         .text_color(rgb(grain)),
                 )
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child("Hey Convolver"),
-                )
-                .child(div().flex().items_center().gap_2().child(switches))
-                .child(body)
-                .child(sliders)
-                .child(
-                    div()
-                        .py(px(5.))
-                        .px_2()
-                        .rounded(px(ds.radius_sm))
-                        .bg(rgb(ds.panel_dark))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .text_xs()
-                        .child(if let Some(ir) = custom {
-                            div().text_color(rgb(ds.cyan)).truncate().child(format!(
-                                "{} · {:.2} s · {:.1} kHz",
-                                ir.name,
-                                ir.duration_seconds(),
-                                ir.rate as f64 / 1000.0
-                            ))
-                        } else {
-                            div()
-                                .text_color(rgb(ds.muted))
-                                .child(format!("Drop a WAV capture · max {MAX_IR_SECONDS} s"))
-                        })
-                        .when(custom.is_some(), |row| {
-                            row.child(
-                                div()
-                                    .id("convolver-clear-ir")
-                                    .px(px(5.))
-                                    .rounded(px(3.))
-                                    .bg(rgba((ds.text << 8) | 0x15))
-                                    .hover(|b| b.bg(rgba((ds.danger << 8) | 0x35)))
-                                    .text_color(rgb(ds.text))
-                                    .cursor_pointer()
-                                    .child("×")
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            if let Err(e) = this.edit_fx(
-                                                target.track,
-                                                FxEdit::Cabinet(id, model as u8, None),
-                                            ) {
-                                                this.status_message = e;
-                                            }
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                        })
-                        .on_drop(cx.listener(move |this, drag: &ExplorerSampleDrag, _, cx| {
-                            this.load_cabinet_ir(target, drag.path.clone(), cx);
-                            cx.stop_propagation();
-                        }))
-                        .on_drop(
-                            cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
-                                if let Some(path) = paths.paths().first() {
-                                    this.load_cabinet_ir(target, path.clone(), cx);
-                                }
-                                cx.stop_propagation();
-                            }),
-                        ),
-                ),
+                .child(left_cab)
+                .child(right_controls),
         )
     }
 

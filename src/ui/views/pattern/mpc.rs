@@ -6,13 +6,21 @@ use crate::ui::{
     explorer::ExplorerSampleDrag,
     pattern_editor::{
         DrumSampleTarget, MPC_BANK_COUNT, MPC_KEY_LABELS, MPC_PAD_COUNT, MPC_VISUAL_ROWS, MpcState,
-        NoteRepeatRate, SixteenLevelsMode,
+        NoteRepeatRate, PatternAction, SixteenLevelsMode,
     },
 };
-use elevate::musical::pitch::note_name;
+use elevate::{
+    devices::{
+        filter::FilterMode,
+        sampler::{
+            CUTOFF, DrumPadMode, END, PITCH_ENV, PadFxPreset, RESONANCE, START, SamplerParams, TUNE,
+        },
+    },
+    musical::{drums::DrumPiece, pitch::note_name},
+};
 use gpui::{
-    Context, Div, FontWeight, MouseButton, Stateful, component::tooltip::Tooltip, div, prelude::*,
-    px, rgb, rgba,
+    Context, CursorStyle, Div, FontWeight, MouseButton, Stateful, component::tooltip::Tooltip, div,
+    prelude::*, px, rgb, rgba,
 };
 
 fn mpc_capsule(ds: &DesignSystem) -> Div {
@@ -240,8 +248,9 @@ impl DawApp {
             );
         }
 
-        // 4. Overdub + Sample Chop
+        // 4. Overdub + Chop Mode Drawer toggle
         let overdub = mpc.overdub;
+        let chop_open = mpc.chop_drawer;
         let chop_cap = mpc_capsule(ds)
             .child(
                 flat_control(ds, overdub, ds.danger)
@@ -275,20 +284,31 @@ impl DawApp {
                 0x0f172a18
             })))
             .child(
-                flat_control(ds, false, ds.cyan)
+                flat_control(ds, chop_open, ds.cyan)
                     .id("mpc-chop-open")
                     .h(px(22.0))
                     .px(px(8.0))
+                    .gap(px(4.0))
                     .rounded(px(ds.radius_sm))
                     .text_size(px(10.0))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(ds.cyan))
+                    .text_color(rgb(if chop_open { ds.text } else { ds.cyan }))
                     .tooltip(move |window, cx| Tooltip::new(tip_chop).build(window, cx))
+                    .when(chop_open, |el| el.child(led_dot(ds.cyan, 4.5, true)))
                     .child(self.tr("mpc.chop"))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            this.chop_sample_dialog(cx);
+                            this.pattern_editor.mpc.chop_drawer =
+                                !this.pattern_editor.mpc.chop_drawer;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, _, _, cx| {
+                            this.chop_sample_dialog(false, cx);
                             cx.stop_propagation();
                             cx.notify();
                         }),
@@ -319,13 +339,13 @@ impl DawApp {
             .w_full()
             .max_w(px(760.0))
             .mx_auto()
-            .p(px(14.0))
+            .p(px(12.0))
             .flex()
             .flex_col()
-            .gap(px(10.0));
+            .gap(px(8.0));
 
         for visual_row in MPC_VISUAL_ROWS {
-            let mut row_el = div().flex_1().min_h(px(74.0)).flex().gap(px(10.0));
+            let mut row_el = div().flex_1().min_h(px(60.0)).flex().gap(px(8.0));
             for pad in visual_row {
                 row_el = row_el.child(self.render_mpc_pad_tile(pad, cx));
             }
@@ -334,19 +354,21 @@ impl DawApp {
 
         // Footer with quick keyboard guide and selected piece
         let selected_lane = mpc.lane_for_pad(mpc.selected_pad);
+        let selected_piece = pieces.get(selected_lane);
         let no_choke = self.tr("mpc.no_choke");
-        let selected_label = pieces.get(selected_lane).map_or_else(
+        let selected_label = selected_piece.map_or_else(
             || self.tr("mpc.no_pad_loaded").into(),
             |p| {
                 let choke = p
                     .choke_group
                     .map_or_else(|| no_choke.into(), |g| format!("Choke G{g}"));
                 format!(
-                    "Pad {}{:02}: {} · {} · {choke}",
+                    "Pad {}{:02}: {} · {} · {} · {choke}",
                     MpcState::bank_label(mpc.bank),
                     mpc.selected_pad + 1,
                     p.name,
-                    note_name(p.base_note())
+                    note_name(p.base_note()),
+                    p.sampler.pad_mode().label()
                 )
             },
         );
@@ -381,6 +403,12 @@ impl DawApp {
             .overflow_hidden()
             .bg(rgb(ds.bg))
             .child(control_bar)
+            .when(mpc.chop_drawer, |root| {
+                root.child(self.render_mpc_chop_drawer(cx))
+            })
+            .when_some(selected_piece, |root, piece| {
+                root.child(self.render_mpc_sculpt_bar(piece, pieces.len() > 1, cx))
+            })
             .child(
                 div()
                     .id("drum-mpc-pads-scroll")
@@ -395,6 +423,592 @@ impl DawApp {
                     .child(grid),
             )
             .child(footer)
+    }
+
+    fn render_mpc_chop_drawer(&self, cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
+        let mpc = &self.pattern_editor.mpc;
+        let dark = ds.is_dark();
+        let selected_lane = mpc.lane_for_pad(mpc.selected_pad);
+        let has_selected_sample = self
+            .pattern_editor
+            .session
+            .kit
+            .pieces
+            .get(selected_lane)
+            .is_some_and(|p| !p.layers.is_empty());
+        let has_kit = !self.pattern_editor.session.kit.pieces.is_empty();
+        let tip_chop_file = self.tr("mpc.chop_file_tooltip");
+        let tip_rechop = self.tr("mpc.chop_rechop_tooltip");
+        let tip_seq = self.tr("mpc.chop_sequence_tooltip");
+        let tip_stutter = self.tr("mpc.chop_stutter_tooltip");
+
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .flex_shrink_0()
+            .bg(rgb(ds.panel))
+            .border_b_1()
+            .border_color(rgba(if dark { 0xffffff0d } else { 0x0f172a12 }))
+            .child(
+                div()
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.cyan))
+                    .child(self.tr("mpc.chop_slices_label")),
+            )
+            .children([4usize, 8, 16].into_iter().map(|n| {
+                let active = mpc.chop_slices == n;
+                flat_control(ds, active, ds.orange)
+                    .id(("mpc-chop-slices", n))
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .font_family("monospace")
+                    .text_size(px(10.0))
+                    .text_color(rgb(if active { ds.text } else { ds.muted }))
+                    .child(format!("{n}"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_slices = n;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            }))
+            .child(
+                flat_control(ds, mpc.chop_transients, ds.cyan)
+                    .id("mpc-chop-transients")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if mpc.chop_transients {
+                        ds.text
+                    } else {
+                        ds.muted
+                    }))
+                    .child(self.tr("mpc.chop_transients"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_transients = true;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, !mpc.chop_transients, ds.cyan)
+                    .id("mpc-chop-equal")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if !mpc.chop_transients {
+                        ds.text
+                    } else {
+                        ds.muted
+                    }))
+                    .child(self.tr("mpc.chop_grid"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_transients = false;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(div().w(px(1.0)).h(px(13.0)).bg(rgb(ds.border)))
+            .children(DrumPadMode::ALL.into_iter().map(|mode| {
+                let active = mpc.chop_mode == mode;
+                flat_control(ds, active, ds.accent)
+                    .id(("mpc-chop-mode", mode as usize))
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if active { ds.text } else { ds.muted }))
+                    .child(mode.label())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_mode = mode;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            }))
+            .child(
+                flat_control(ds, mpc.chop_reverse, ds.warning)
+                    .id("mpc-chop-rev")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if mpc.chop_reverse { ds.text } else { ds.muted }))
+                    .child("Rev")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_reverse =
+                                !this.pattern_editor.mpc.chop_reverse;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, mpc.chop_choke, ds.warning)
+                    .id("mpc-chop-choke")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if mpc.chop_choke { ds.text } else { ds.muted }))
+                    .child("Choke")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.pattern_editor.mpc.chop_choke =
+                                !this.pattern_editor.mpc.chop_choke;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(div().w(px(1.0)).h(px(13.0)).bg(rgb(ds.border)))
+            .child(
+                flat_control(ds, true, ds.cyan)
+                    .id("mpc-chop-file-btn")
+                    .h(px(21.0))
+                    .px(px(8.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.text))
+                    .tooltip(move |window, cx| Tooltip::new(tip_chop_file).build(window, cx))
+                    .child(self.tr("mpc.chop_open_file"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.chop_sample_dialog(false, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, _, _, cx| {
+                            this.chop_sample_dialog(true, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .when(has_selected_sample, |bar| {
+                bar.child(
+                    flat_control(ds, false, ds.orange)
+                        .id("mpc-rechop-current")
+                        .h(px(21.0))
+                        .px(px(8.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.orange))
+                        .tooltip(move |window, cx| Tooltip::new(tip_rechop).build(window, cx))
+                        .child(self.tr("mpc.chop_rechop"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.rechop_selected_mpc_sample(true, cx);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
+            .when(has_kit, |bar| {
+                bar.child(
+                    flat_control(ds, false, ds.accent)
+                        .id("mpc-seq-slices")
+                        .h(px(21.0))
+                        .px(px(8.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.text))
+                        .tooltip(move |window, cx| Tooltip::new(tip_seq).build(window, cx))
+                        .child(self.tr("mpc.chop_sequence"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.generate_chop_sequence(false, false);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, cx| {
+                                this.generate_chop_sequence(true, false);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child(
+                    flat_control(ds, false, ds.accent)
+                        .id("mpc-seq-stutter")
+                        .h(px(21.0))
+                        .px(px(8.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(ds.muted))
+                        .tooltip(move |window, cx| Tooltip::new(tip_stutter).build(window, cx))
+                        .child(self.tr("mpc.chop_stutter"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.generate_chop_sequence(false, true);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
+    }
+
+    fn render_mpc_sculpt_bar(
+        &self,
+        piece: &DrumPiece,
+        multiple_pieces: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ds = &self.ds;
+        let dark = ds.is_dark();
+        let id = piece.id;
+        let mode = piece.sampler.pad_mode();
+        let filter_on = piece.sampler.filter;
+        let filter_lbl = if !filter_on {
+            "Flt: Off"
+        } else {
+            match piece.sampler.filter_mode {
+                FilterMode::LowPass => "Flt: LP",
+                FilterMode::HighPass => "Flt: HP",
+                FilterMode::BandPass => "Flt: BP",
+            }
+        };
+        let tip_apply_all = self.tr("mpc.sculpt_apply_all_tooltip");
+        let cut = piece.sampler.get(CUTOFF);
+        let cut_lbl = if cut >= 1000.0 {
+            format!("{:.1}k", cut / 1000.0)
+        } else {
+            format!("{cut:.0}Hz")
+        };
+
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(5.0))
+            .px(px(12.0))
+            .py(px(5.0))
+            .flex_shrink_0()
+            .bg(rgb(blend_color(ds.panel_dark, ds.panel, 55)))
+            .border_b_1()
+            .border_color(rgba(if dark { 0xffffff0d } else { 0x0f172a12 }))
+            .child(
+                div()
+                    .max_w(px(120.0))
+                    .truncate()
+                    .text_size(px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.text))
+                    .child(piece.name.clone()),
+            )
+            .children(DrumPadMode::ALL.into_iter().map(|m| {
+                let active = mode == m;
+                flat_control(ds, active, ds.cyan)
+                    .id(("mpc-pad-mode", m as usize))
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .gap(px(4.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .text_color(rgb(if active { ds.text } else { ds.muted }))
+                    .when(active, |el| el.child(led_dot(ds.cyan, 4.0, true)))
+                    .child(m.label())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::SetPadMode {
+                                piece: id,
+                                mode: m,
+                            });
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            }))
+            .child(
+                flat_control(ds, piece.sampler.reverse, ds.warning)
+                    .id("mpc-pad-rev")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if piece.sampler.reverse {
+                        ds.text
+                    } else {
+                        ds.muted
+                    }))
+                    .child("Rev")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::ToggleReverse(id));
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, piece.sampler.choke, ds.orange)
+                    .id("mpc-pad-choke")
+                    .h(px(21.0))
+                    .px(px(6.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if piece.sampler.choke {
+                        ds.text
+                    } else {
+                        ds.muted
+                    }))
+                    .child("Cut")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::RetriggerChoke(id));
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                flat_control(ds, filter_on, ds.accent)
+                    .id("mpc-pad-filter")
+                    .h(px(21.0))
+                    .px(px(7.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(10.0))
+                    .text_color(rgb(if filter_on { ds.text } else { ds.muted }))
+                    .child(filter_lbl)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::CycleFilterMode(id));
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(self.render_mpc_sculpt_param_pill(
+                piece,
+                "Tune",
+                TUNE,
+                format!("{:+.1}st", piece.sampler.get(TUNE)),
+                0.0,
+                0.25,
+                false,
+                cx,
+            ))
+            .child(self.render_mpc_sculpt_param_pill(
+                piece,
+                "Start",
+                START,
+                format!("{:.1}%", piece.sampler.get(START)),
+                0.0,
+                0.2,
+                false,
+                cx,
+            ))
+            .child(self.render_mpc_sculpt_param_pill(
+                piece,
+                "End",
+                END,
+                format!("{:.1}%", piece.sampler.get(END)),
+                100.0,
+                0.2,
+                false,
+                cx,
+            ))
+            .child(self.render_mpc_sculpt_param_pill(
+                piece,
+                "Drop",
+                PITCH_ENV,
+                format!("{:+.0}st", piece.sampler.get(PITCH_ENV)),
+                0.0,
+                1.0,
+                false,
+                cx,
+            ))
+            .child(
+                self.render_mpc_sculpt_param_pill(
+                    piece, "Hz", CUTOFF, cut_lbl, 20000.0, 0.0, true, cx,
+                ),
+            )
+            .child(self.render_mpc_sculpt_param_pill(
+                piece,
+                "Res",
+                RESONANCE,
+                format!("{:.1}", piece.sampler.get(RESONANCE)),
+                0.0,
+                0.5,
+                false,
+                cx,
+            ))
+            .child(div().w(px(1.0)).h(px(13.0)).bg(rgb(ds.border)))
+            .children(PadFxPreset::ALL.into_iter().map(|preset| {
+                flat_control(ds, false, ds.cyan)
+                    .id(("mpc-fx-preset", preset as usize))
+                    .h(px(21.0))
+                    .px(px(6.0))
+                    .rounded(px(ds.radius_sm))
+                    .text_size(px(9.5))
+                    .text_color(rgb(ds.muted))
+                    .child(preset.label())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.apply_pattern_action(PatternAction::ApplyPadFx {
+                                piece: id,
+                                preset,
+                            });
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            }))
+            .when(multiple_pieces, |bar| {
+                bar.child(
+                    flat_control(ds, false, ds.orange)
+                        .id("mpc-apply-all-chops")
+                        .h(px(21.0))
+                        .px(px(7.0))
+                        .rounded(px(ds.radius_sm))
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.orange))
+                        .tooltip(move |window, cx| Tooltip::new(tip_apply_all).build(window, cx))
+                        .child(self.tr("mpc.sculpt_apply_all"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.apply_pattern_action(PatternAction::ApplyChopSettingsToKit(
+                                    id,
+                                ));
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_mpc_sculpt_param_pill(
+        &self,
+        piece: &DrumPiece,
+        tag: &'static str,
+        param: usize,
+        display: String,
+        default_val: f32,
+        fine_step: f32,
+        is_log: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let ds = &self.ds;
+        let dark = ds.is_dark();
+        let id = piece.id;
+        let val = piece.sampler.get(param);
+        let frac = piece.sampler.fraction(param);
+        let coarse_step = match param {
+            TUNE => 1.0,
+            PITCH_ENV => 2.0,
+            _ => 1.5,
+        };
+        div()
+            .id(("mpc-sculpt-param", param))
+            .h(px(21.0))
+            .px(px(6.0))
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(ds.panel_dark))
+            .border_1()
+            .border_color(rgba(if dark { 0xffffff14 } else { 0x0f172a18 }))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .cursor(CursorStyle::ResizeUpDown)
+            .font_family("monospace")
+            .text_size(px(9.5))
+            .tooltip(|window, cx| {
+                Tooltip::new("Scroll to adjust · Shift: fine · Double-click: reset")
+                    .build(window, cx)
+            })
+            .child(div().text_color(rgb(ds.muted)).child(tag))
+            .child(div().text_color(rgb(ds.cyan)).child(display))
+            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+                let delta = f32::from(event.delta.pixel_delta(px(16.0)).y);
+                if delta != 0.0 {
+                    let dir = delta.signum();
+                    let adjusted = if is_log {
+                        let scale = if event.modifiers.shift { 0.008 } else { 0.03 };
+                        SamplerParams::value_at(param, frac + dir * scale)
+                    } else {
+                        let step = if event.modifiers.shift {
+                            fine_step
+                        } else {
+                            coarse_step
+                        };
+                        val + dir * step
+                    };
+                    this.apply_pattern_action(PatternAction::SampleParam {
+                        piece: id,
+                        param,
+                        value: adjusted,
+                    });
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    if event.click_count == 2 {
+                        this.apply_pattern_action(PatternAction::SampleParam {
+                            piece: id,
+                            param,
+                            value: default_val,
+                        });
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }),
+            )
     }
 
     fn render_mpc_pad_tile(&self, pad: usize, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -465,10 +1079,21 @@ impl DawApp {
 
         let subtitle = match mpc.sixteen_levels {
             SixteenLevelsMode::Off => direct_piece.map(|p| {
-                if let Some(g) = p.choke_group {
-                    format!("G{g} · {midi_lbl}")
+                let mode_tag = p.sampler.pad_mode().short_label();
+                let rev_tag = if p.sampler.reverse { " · REV" } else { "" };
+                let flt_tag = if p.sampler.filter {
+                    match p.sampler.filter_mode {
+                        FilterMode::LowPass => " · LP",
+                        FilterMode::HighPass => " · HP",
+                        FilterMode::BandPass => " · BP",
+                    }
                 } else {
-                    midi_lbl.clone()
+                    ""
+                };
+                if let Some(g) = p.choke_group {
+                    format!("G{g} · {midi_lbl} · {mode_tag}{rev_tag}{flt_tag}")
+                } else {
+                    format!("{midi_lbl} · {mode_tag}{rev_tag}{flt_tag}")
                 }
             }),
             SixteenLevelsMode::Velocity | SixteenLevelsMode::Pitch => {
@@ -501,11 +1126,13 @@ impl DawApp {
             })
             .on_drop(
                 cx.listener(move |this, sample: &ExplorerSampleDrag, window, cx| {
+                    cx.stop_propagation();
                     this.drop_sample_on_mpc_pad(pad, sample.path.clone(), window, cx);
                 }),
             )
             .on_drop(
                 cx.listener(move |this, files: &gpui::ExternalPaths, window, cx| {
+                    cx.stop_propagation();
                     if let Some(path) = files.paths().first() {
                         this.drop_sample_on_mpc_pad(pad, path.clone(), window, cx);
                     }

@@ -924,13 +924,27 @@ impl DawApp {
             });
         }
 
+        let timing_changed =
+            (self.timeline.tempo.bpm() - tempo.bpm()).abs() > 1e-6 || self.timeline.meter != meter;
+        let structure_changed = self.tracks.len() != tracks.len()
+            || self.tracks.iter().zip(tracks.iter()).any(|(a, b)| {
+                a.id != b.id || a.kind != b.kind || a.instrument != b.instrument || a.hilo != b.hilo
+            });
+        let needs_audio_restart = timing_changed || structure_changed;
+
         self.timeline.end_clip_drag();
         self.piano_roll.drag = None;
         self.piano_roll.pitch_drag = None;
         self.piano_roll.paint_stroke = None;
         self.piano_roll.lane_span = None;
         self.piano_roll.control_drag = false;
-        self.stop_audio();
+        let resume = if needs_audio_restart {
+            let captured = self.capture_live_playback();
+            self.stop_audio();
+            captured
+        } else {
+            None
+        };
 
         self.tracks = tracks;
         self.track_levels = levels;
@@ -1068,6 +1082,14 @@ impl DawApp {
         self.publish_drum_edit();
         self.publish_clip_edit();
         self.sync_midi_focus();
+        if needs_audio_restart
+            && !self.tracks.is_empty()
+            && (self.timeline.audio_clips().next().is_some()
+                || self.timeline.midi_clips().next().is_some()
+                || self.pattern_loop_beats.is_some())
+        {
+            self.resume_live_playback(resume);
+        }
 
         let (summary, signature) = self.capture_summary();
         let total = self.history.commits.len();

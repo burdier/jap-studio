@@ -2,7 +2,7 @@
 //! and REAPER-style (Icon → Action) binding in Transport and Piano Roll toolbars.
 use crate::ui::DesignSystem;
 use gpui::{Div, Svg, div, prelude::*, px, rgb, svg};
-use std::{fs, path::PathBuf};
+use std::fs;
 
 const ICON_CAT_SLEEPING: &[u8] = include_bytes!("../../assets/icons/toolbar/cat-sleeping.svg");
 const ICON_METRONOME: &[u8] = include_bytes!("../../assets/icons/toolbar/metronome.svg");
@@ -199,7 +199,7 @@ impl ToolbarBindings {
     /// Scans `assets/icons/toolbar/` and `~/.local/share/hay-daw/icons/` to load user `.svg` icons.
     pub fn reload_custom_icons(&mut self) -> usize {
         self.icons = builtin_icons();
-        let mut dirs = vec![PathBuf::from("assets/icons/toolbar")];
+        let mut dirs = vec![elevate::paths::bundled_asset_dir("assets/icons/toolbar")];
         if let Some(home) = dirs::home_dir() {
             let user_dir = home.join(".local/share/hay-daw/icons");
             let _ = fs::create_dir_all(&user_dir);

@@ -1,7 +1,10 @@
 //! Editable drum kit and session. Notes and timing use the shared sequencer.
 mod arrangement;
 mod kit;
-pub use arrangement::{DrumClipTarget, arrangement_pattern, piece_pattern};
+pub use arrangement::{
+    DrumClipTarget, MappedDrumNote, apply_mapped_drum_notes, arrangement_pattern,
+    map_midi_notes_to_drum_pieces, piece_pattern,
+};
 pub use kit::{
     DrumKit, DrumKitId, DrumLayer, DrumMix, DrumPiece, LAST_LEGACY_DRUM_ID, MAX_DRUM_PIECES,
     OffsetMode,

@@ -38,13 +38,16 @@ impl DawApp {
         clips.sort_unstable_by_key(|clip| clip.id.value());
         clips
     }
+    pub(super) fn clip_routes_to_drums(&self, clip: &MidiClip) -> bool {
+        clip.routes_to_drums(&self.tracks)
+    }
     pub(super) fn midi_snapshot(&self) -> Vec<MidiClip> {
         let mut clips: Vec<MidiClip> = self
             .timeline
             .midi_clip
             .iter()
             .chain(&self.timeline.other_midi_clips)
-            .filter(|clip| clip.drum_target.is_none())
+            .filter(|clip| !self.clip_routes_to_drums(clip))
             .cloned()
             .collect();
         clips.sort_unstable_by_key(|clip| clip.id.value());
@@ -55,7 +58,7 @@ impl DawApp {
             .midi_clip
             .iter()
             .chain(&self.timeline.other_midi_clips)
-            .any(|clip| clip.drum_target.is_some())
+            .any(|clip| self.clip_routes_to_drums(clip))
     }
 
     fn drum_score(&self) -> Result<Option<DrumScore>, String> {
@@ -75,6 +78,7 @@ impl DawApp {
                 .chain(&self.timeline.other_midi_clips)
                 .filter(|clip| {
                     includes(clip.track)
+                        && self.clip_routes_to_drums(clip)
                         && clip
                             .drum_target
                             .is_some_and(|target| target.kit == session.kit.id)
@@ -367,6 +371,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn publish_clip_edit(&mut self) {
+        self.detach_non_drum_clip_targets();
         if self.player.is_none() {
             if let Some(pending) = &self.file_playback {
                 let beat = pending.beat;
@@ -410,6 +415,11 @@ impl DawApp {
             self.timeline.take_extract();
             None
         };
+        let auto_moves = if moved && self.timeline.automation_follow_clips && extract.is_none() {
+            self.timeline.active_drag_automation_moves(&self.tracks)
+        } else {
+            Vec::new()
+        };
         let finished = self.timeline.end_clip_drag();
         if let Some((kind, (audio_ids, midi_ids))) = extract {
             match kind {
@@ -440,6 +450,14 @@ impl DawApp {
             }
         }
         if moved {
+            if !auto_moves.is_empty() {
+                super::timeline::automation_follow::relocate_clips_automation(
+                    &mut self.timeline.automation,
+                    &auto_moves,
+                );
+                self.publish_all_automation();
+                self.refresh_project_dirty();
+            }
             self.publish_clip_edit();
         }
         if let Some(kind) = self.timeline.sample_editor.pending.take()

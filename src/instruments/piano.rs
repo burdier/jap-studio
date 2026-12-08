@@ -209,6 +209,10 @@ impl Piano {
         self.params.get(id)
     }
 
+    pub fn filter_settings(&self) -> elevate::devices::filter::FilterSettings {
+        self.params.filter()
+    }
+
     /// Applies a parameter. Returns `true` if the synthesizer must be reopened (happens on the
     /// next note-on and cuts off currently sounding notes).
     pub fn set_param(&mut self, id: ParamId, value: f32) -> bool {

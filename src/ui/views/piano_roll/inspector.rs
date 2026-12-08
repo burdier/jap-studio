@@ -226,6 +226,12 @@ impl DawApp {
                                     RollAction::HighlightScale,
                                     cx,
                                 ))
+                                .child(self.roll_checkbox(
+                                    "Lock notes to scale",
+                                    self.piano_roll.scale_lock,
+                                    RollAction::ScaleLock,
+                                    cx,
+                                ))
                                 .child(self.roll_button(
                                     "Clamp selected to scale",
                                     false,

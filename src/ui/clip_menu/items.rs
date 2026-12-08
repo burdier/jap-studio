@@ -44,6 +44,9 @@ impl DawApp {
         let Some(props) = self.active_clip_props(kind) else {
             return Vec::new();
         };
+        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+        let selection_count = audio_ids.len() + midi_ids.len();
+        let any_locked = self.selection_is_locked(&audio_ids, &midi_ids);
         let back = MenuItem::new("‹ Back", A::Page(MenuPage::Main));
         match menu.page {
             MenuPage::Route => {
@@ -79,9 +82,11 @@ impl DawApp {
             ],
             MenuPage::Gain => vec![
                 back,
-                MenuItem::new("Decrease 3 dB", A::Gain(Some(-3.0))).enabled(props.gain_db > -24.0),
+                MenuItem::new("Decrease 3 dB", A::Gain(Some(-3.0)))
+                    .enabled(selection_count > 1 || props.gain_db > -24.0),
                 MenuItem::new("Reset to 0 dB", A::Gain(None)),
-                MenuItem::new("Increase 3 dB", A::Gain(Some(3.0))).enabled(props.gain_db < 12.0),
+                MenuItem::new("Increase 3 dB", A::Gain(Some(3.0)))
+                    .enabled(selection_count > 1 || props.gain_db < 12.0),
             ],
             MenuPage::Main => {
                 let mut items = Vec::new();
@@ -90,6 +95,7 @@ impl DawApp {
                         self.timeline
                             .midi_clip
                             .as_ref()
+                            .filter(|clip| self.clip_routes_to_drums(clip))
                             .and_then(|clip| clip.drum_target)
                     })
                     .flatten();
@@ -152,18 +158,19 @@ impl DawApp {
                         .and_then(|clip| clip.hilo_target)
                         .and_then(|id| self.tracks.iter().find(|track| track.id == id));
                     if let Some(target) = drum {
-                        items.push(
-                            MenuItem::new(
-                                if target.linked {
-                                    "Drums Latex · Linked"
-                                } else {
-                                    "Drums Latex · Local"
-                                },
-                                A::Page(MenuPage::Route),
-                            )
-                            .enabled(false),
-                        );
+                        items.push(MenuItem::new(
+                            if target.linked {
+                                "Open in Drums (Stepper/MPC · Linked)"
+                            } else {
+                                "Open in Drums (Stepper/MPC · Local)"
+                            },
+                            A::OpenInDrums,
+                        ));
                     } else {
+                        items.push(
+                            MenuItem::new("Sync MIDI → Drums & Arr", A::SendMidiToDrums)
+                                .enabled(!self.pattern_editor.session.kit.pieces.is_empty()),
+                        );
                         items.push(MenuItem::new(
                             format!(
                                 "MIDI output · {}  ›",
@@ -180,21 +187,35 @@ impl DawApp {
                         .enabled(!self.timeline.selected_midi.is_empty()),
                     );
                 }
+                let duplicate_label = if selection_count > 1 {
+                    format!("Duplicate {selection_count} clips · Ctrl+D")
+                } else {
+                    "Duplicate after · Ctrl+D".into()
+                };
+                let delete_label = if selection_count > 1 {
+                    format!("Delete {selection_count} clips")
+                } else {
+                    "Delete clip".into()
+                };
+                let gain_enabled = !audio_ids.is_empty()
+                    || drum.is_none()
+                    || midi_ids.iter().any(|id| {
+                        self.timeline
+                            .midi_clips()
+                            .any(|clip| clip.id == *id && !self.clip_routes_to_drums(clip))
+                    });
                 items.extend([
                     MenuItem::new("Copy selection · Ctrl+C", A::Copy).separated(),
-                    MenuItem::new("Cut selection · Ctrl+X", A::Cut),
+                    MenuItem::new("Cut selection · Ctrl+X", A::Cut).enabled(!any_locked),
                     MenuItem::new("Rename…", A::Page(MenuPage::Rename)),
-                    MenuItem::new("Duplicate after · Ctrl+D", A::Duplicate),
+                    MenuItem::new(duplicate_label, A::Duplicate).enabled(!any_locked),
                     MenuItem::new("Consolidate · Ctrl+J", A::Consolidate),
-                    MenuItem::new("Split at cursor", A::Split)
-                        .enabled(!props.locked && self.timeline.can_split_clip(kind, menu.beat)),
-                    MenuItem::new("Restore trim", A::RestoreTrim).enabled(
-                        !props.locked
-                            && self
-                                .timeline
-                                .clip_extent(kind)
-                                .is_some_and(|(_, _, _, trimmed)| trimmed),
+                    MenuItem::new("Split at cursor", A::Split).enabled(
+                        self.timeline
+                            .can_split_clips(&audio_ids, &midi_ids, menu.beat),
                     ),
+                    MenuItem::new("Restore trim", A::RestoreTrim)
+                        .enabled(self.timeline.has_trimmed_clips(&audio_ids, &midi_ids)),
                     MenuItem::new("Mute", A::Mute)
                         .checked(props.muted)
                         .separated(),
@@ -204,31 +225,54 @@ impl DawApp {
                         format!("Gain · {:+.1} dB  ›", props.gain_db),
                         A::Page(MenuPage::Gain),
                     )
-                    .enabled(drum.is_none()),
+                    .enabled(gain_enabled),
                     MenuItem::new("Move to previous track", A::Move(-1))
-                        .enabled(!props.locked && menu.track > 0)
+                        .enabled(self.timeline.can_shift_clips_track(
+                            &audio_ids,
+                            &midi_ids,
+                            &self.tracks,
+                            -1,
+                        ))
                         .separated(),
-                    MenuItem::new("Move to next track", A::Move(1))
-                        .enabled(!props.locked && menu.track + 1 < self.tracks.len()),
+                    MenuItem::new("Move to next track", A::Move(1)).enabled(
+                        self.timeline
+                            .can_shift_clips_track(&audio_ids, &midi_ids, &self.tracks, 1),
+                    ),
                 ]);
-                if self.tracks.get(menu.track).and_then(|t| t.parent).is_some() {
+                let selection_tracks = self
+                    .timeline
+                    .audio_clips()
+                    .filter(|c| audio_ids.contains(&c.id))
+                    .map(|c| c.track)
+                    .chain(
+                        self.timeline
+                            .midi_clips()
+                            .filter(|c| midi_ids.contains(&c.id))
+                            .map(|c| c.track),
+                    );
+                let in_group = selection_tracks
+                    .clone()
+                    .any(|idx| self.tracks.get(idx).and_then(|t| t.parent).is_some());
+                if in_group {
                     items.push(
                         MenuItem::new("Remove from group", A::ExtractFromGroup)
-                            .enabled(!props.locked),
+                            .enabled(!any_locked),
                     );
                 }
-                let in_z_track = self
-                    .timeline
-                    .layout
-                    .as_ref()
-                    .is_some_and(|layout| layout.has_z_layers(menu.track));
+                let in_z_track = self.timeline.layout.as_ref().is_some_and(|layout| {
+                    selection_tracks.clone().any(|idx| layout.has_z_layers(idx))
+                });
                 if in_z_track {
                     items.push(
                         MenuItem::new("Separate to new track (exit Z)", A::SeparateToNewTrack)
-                            .enabled(!props.locked),
+                            .enabled(!any_locked),
                     );
                 }
-                items.push(MenuItem::new("Delete clip", A::Delete).separated());
+                items.push(
+                    MenuItem::new(delete_label, A::Delete)
+                        .enabled(!any_locked)
+                        .separated(),
+                );
                 items.push(
                     MenuItem::new("Track color", A::Color(None))
                         .checked(props.color_index.is_none())

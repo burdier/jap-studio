@@ -101,3 +101,252 @@ fn restoring_trim_preserves_alignment_and_never_moves_before_zero() {
         assert_eq!(timeline.clip_extent(kind), Some((0.0, 7.5, 0.5, true)));
     }
 }
+
+#[test]
+fn group_split_and_restore_trim_act_on_mixed_audio_and_midi_skipping_locked() {
+    let mut timeline = timeline_with_clips();
+    let mut second_midi = timeline.midi_clip.as_ref().unwrap().duplicate();
+    second_midi.track = 1;
+    let second_midi_id = second_midi.id;
+    timeline.insert_midi_clip(second_midi);
+
+    let mut locked_audio = timeline.clip.as_ref().unwrap().duplicate();
+    locked_audio.props.locked = true;
+    locked_audio.track = 1;
+    let locked_audio_id = locked_audio.id;
+    timeline.insert_audio_clip(locked_audio);
+
+    let unlocked_audio_id = timeline.other_audio_clips[0].id;
+    let first_midi_id = timeline.other_midi_clips[0].id;
+    timeline.selected_audio = vec![unlocked_audio_id, locked_audio_id];
+    timeline.selected_midi = vec![first_midi_id, second_midi_id];
+
+    assert!(timeline.can_split_clips(&timeline.selected_audio, &timeline.selected_midi, 7.0));
+    let (new_audio, new_midi) = timeline
+        .split_clips(
+            &[unlocked_audio_id, locked_audio_id],
+            &[first_midi_id, second_midi_id],
+            7.0,
+        )
+        .expect("unlocked clips split at beat 7");
+    assert_eq!(new_audio.len(), 1);
+    assert_eq!(new_midi.len(), 2);
+    assert!(timeline.selected_audio.contains(&new_audio[0]));
+    assert!(timeline.selected_audio.contains(&locked_audio_id));
+    assert_eq!(timeline.selected_midi, new_midi);
+
+    let restored = timeline.restore_clips_trim(&timeline.selected_audio.clone(), &new_midi);
+    assert_eq!(restored, 3);
+    assert!(!timeline.has_trimmed_clips(&timeline.selected_audio, &timeline.selected_midi));
+}
+
+#[test]
+fn group_track_shift_jumps_folder_groups_and_rejects_locked_or_out_of_bounds() {
+    use elevate::musical::track::{Track, TrackKind};
+
+    let mut child = Track::new("Lead", TrackKind::Synth);
+    let group = Track::new("Bus", TrackKind::Group);
+    child.parent = Some(group.id);
+    let tracks = vec![
+        Track::new("Drums", TrackKind::Synth),
+        group,
+        child,
+        Track::new("Vox", TrackKind::Audio),
+        Track::new("TailBus", TrackKind::Group),
+    ];
+
+    let mut timeline = timeline_with_clips();
+    timeline.clip.as_mut().unwrap().track = 2;
+    timeline.midi_clip.as_mut().unwrap().track = 0;
+    let audio_id = timeline.clip.as_ref().unwrap().id;
+    let midi_id = timeline.midi_clip.as_ref().unwrap().id;
+
+    // Shifting down by +1 jumps over Group header (track 1) -> track 0 becomes 2, track 2 becomes 3.
+    assert!(timeline.can_shift_clips_track(&[audio_id], &[midi_id], &tracks, 1));
+    assert_eq!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, 1)
+            .unwrap(),
+        2
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+    assert_eq!(timeline.clip.as_ref().unwrap().track, 3);
+
+    // Shifting +1 again fails atomically because Vox (track 3) is the last clip-capable track (track 4 is Group).
+    assert!(!timeline.can_shift_clips_track(&[audio_id], &[midi_id], &tracks, 1));
+    assert!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, 1)
+            .is_err()
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+    assert_eq!(timeline.clip.as_ref().unwrap().track, 3);
+
+    // Locked audio blocks the entire group shift atomically.
+    timeline.clip.as_mut().unwrap().props.locked = true;
+    assert!(
+        timeline
+            .shift_clips_track(&[audio_id], &[midi_id], &tracks, -1)
+            .is_err()
+    );
+    assert_eq!(timeline.midi_clip.as_ref().unwrap().track, 2);
+}
+
+#[test]
+fn snap_resolution_toggle_bypass_and_zero_step_are_exact() {
+    use super::viewport::ArrangementSnap;
+    use elevate::musical::time::Meter;
+
+    let mut timeline = timeline_with_clips();
+    assert_eq!(timeline.snap, ArrangementSnap::Auto);
+    assert!(timeline.active_grid_step() > 0.0);
+
+    timeline.snap = ArrangementSnap::TripletEighth;
+    assert!((timeline.active_grid_step() - (1.0 / 3.0)).abs() < 1e-9);
+    assert_eq!(
+        timeline.snap.marks_ticks(Meter::default()),
+        (Some(320), true)
+    );
+
+    timeline.snap_bypass = true;
+    assert_eq!(timeline.active_grid_step(), 0.0);
+    assert_eq!(timeline.magnet_start(1.37), 1.37);
+    timeline.snap_bypass = false;
+
+    timeline.toggle_snap();
+    assert_eq!(timeline.snap, ArrangementSnap::Off);
+    assert_eq!(timeline.active_grid_step(), 0.0);
+    timeline.toggle_snap();
+    assert_eq!(timeline.snap, ArrangementSnap::TripletEighth);
+}
+
+#[test]
+fn automation_follow_moves_and_relocates_curves_across_tracks_atomically() {
+    use super::automation_follow::{
+        ClipAutomationMove, copy_track_automation_range, delete_track_automation_range,
+        paste_track_automation_range, relocate_clips_automation,
+    };
+    use elevate::musical::{
+        track::TrackId,
+        track_automation::{ArrangementAutomation, AutomationParam},
+    };
+
+    let t1 = TrackId(10);
+    let t2 = TrackId(11);
+    let mut automation = ArrangementAutomation::default();
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(2.0, 0.2);
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(4.0, 0.8);
+    automation
+        .lane_mut(t1, AutomationParam::Volume)
+        .upsert(10.0, 0.5);
+    automation
+        .lane_mut(t2, AutomationParam::Pan)
+        .upsert(3.0, 0.1);
+
+    let copied = copy_track_automation_range(&automation, t1, 2.0, 4.0);
+    assert_eq!(copied[&AutomationParam::Volume].len(), 2);
+    assert_eq!(copied[&AutomationParam::Volume][0].beat, 0.0);
+    assert_eq!(copied[&AutomationParam::Volume][1].beat, 2.0);
+
+    relocate_clips_automation(
+        &mut automation,
+        &[
+            ClipAutomationMove {
+                src_track: t1,
+                src_start: 2.0,
+                src_end: 4.0,
+                dest_track: t2,
+                dest_start: 8.0,
+            },
+            ClipAutomationMove {
+                src_track: t2,
+                src_start: 2.0,
+                src_end: 4.0,
+                dest_track: t1,
+                dest_start: 6.0,
+            },
+        ],
+    );
+
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        1
+    );
+    assert_eq!(
+        automation.lane(t2, AutomationParam::Volume).unwrap().len(),
+        2
+    );
+    assert!(
+        (automation
+            .lane(t2, AutomationParam::Volume)
+            .unwrap()
+            .points()[0]
+            .beat
+            - 8.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (automation
+            .lane(t2, AutomationParam::Volume)
+            .unwrap()
+            .points()[1]
+            .beat
+            - 10.0)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (automation.lane(t1, AutomationParam::Pan).unwrap().points()[0].beat - 7.0).abs() < 1e-9
+    );
+
+    paste_track_automation_range(&mut automation, t1, 12.0, 2.0, &copied);
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        3
+    );
+    delete_track_automation_range(&mut automation, t1, 12.0, 14.0);
+    assert_eq!(
+        automation.lane(t1, AutomationParam::Volume).unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn insert_silence_shifts_clips_automation_markers_and_loop() {
+    use elevate::musical::{track::TrackId, track_automation::AutomationParam};
+
+    let mut timeline = timeline_with_clips();
+    let track_id = TrackId(1);
+    timeline
+        .automation
+        .lane_mut(track_id, AutomationParam::Volume)
+        .upsert(0.0, 0.2);
+    timeline
+        .automation
+        .lane_mut(track_id, AutomationParam::Volume)
+        .upsert(4.0, 0.8);
+    timeline.navigation.markers.insert(4 * PPQ, "Drop".into());
+    timeline.navigation.loop_region = Some((4 * PPQ, 12 * PPQ));
+
+    // Insert 4 bars (16 beats) at cursor 0.0 (fast intro workflow).
+    timeline.insert_silence(0.0, 16.0);
+
+    assert!((timeline.edit_beat() - 0.0).abs() < 1e-9);
+    assert!((timeline.clip.as_ref().unwrap().start_beat - 20.0).abs() < 1e-9);
+    assert!((timeline.midi_clip.as_ref().unwrap().start_beat - 20.0).abs() < 1e-9);
+    let vol = timeline
+        .automation
+        .lane(track_id, AutomationParam::Volume)
+        .unwrap()
+        .points();
+    assert!((vol[0].beat - 16.0).abs() < 1e-6);
+    assert!((vol[1].beat - 20.0).abs() < 1e-6);
+    assert!(timeline.navigation.markers.contains_key(&(20 * PPQ)));
+    assert_eq!(timeline.navigation.loop_region, Some((20 * PPQ, 28 * PPQ)));
+    assert_eq!(timeline.time_selection, Some((0, 16 * PPQ)));
+}

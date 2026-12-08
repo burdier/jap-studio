@@ -205,6 +205,7 @@ pub fn find(command: &str) -> Option<&'static ActionSpec> {
         "midi.random" => Some(&crate::scripting::actions::RANDOM),
         "tempo.set" => Some(&TEMPO_SET),
         "meter.set" => Some(&METER_SET),
+        "time.insert" => Some(&TIME_INSERT),
         "track.height" => Some(&TRACK_HEIGHT),
         "track.rename" => Some(&TRACK_RENAME),
         "hilo.rule" => Some(&HILO_RULE),
@@ -408,6 +409,27 @@ static TRACK_HEIGHT: ActionSpec = ActionSpec {
             whole: false,
         },
         default: "76",
+        empty_value: None,
+        argument: Argument::Positional,
+    }],
+};
+
+static TIME_INSERT: ActionSpec = ActionSpec {
+    command: "time.insert",
+    description: "Insert empty bars before the Arrangement cursor (shifts clips, automation, markers, and loop).",
+    parameters: &[ActionParameter {
+        key: "bars",
+        label: "Bars before cursor",
+        hint: "How many bars to add before the cursor (e.g. 4 for a 4-bar intro · decimals allowed)",
+        kind: ParameterKind::Number {
+            unit: "bars",
+            min: 0.0,
+            min_exclusive: true,
+            max: 1024.0,
+            step: 1.0,
+            whole: false,
+        },
+        default: "4",
         empty_value: None,
         argument: Argument::Positional,
     }],

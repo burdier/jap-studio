@@ -141,6 +141,7 @@ fn write_sampler(map: &LoroMap, params: &SamplerParams) -> Result<(), String> {
     map.insert("one_shot", matches!(params.mode, PlayMode::OneShot))
         .map_err(err)?;
     map.insert("looped", params.looped).map_err(err)?;
+    map.insert("ping_pong", params.ping_pong).map_err(err)?;
     map.insert("filter", params.filter).map_err(err)?;
     map.insert(
         "filter_mode",
@@ -172,6 +173,11 @@ fn read_sampler(map: &LoroMap) -> Result<SamplerParams, String> {
         PlayMode::Classic
     };
     params.looped = read_bool(map, "looped")?;
+    params.ping_pong = if map.get("ping_pong").is_some() {
+        read_bool(map, "ping_pong")?
+    } else {
+        false
+    };
     params.filter = read_bool(map, "filter")?;
     params.filter_mode = match read_string(map, "filter_mode")?.as_str() {
         "low_pass" => FilterMode::LowPass,

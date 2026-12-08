@@ -61,6 +61,7 @@ impl DawApp {
         let resume = self.capture_live_playback();
         self.stop_all();
         let id = self.assign_piano_instance(track);
+        self.detach_non_drum_clip_targets();
         self.activate_piano(id);
         self.track_revision = self.track_revision.wrapping_add(1);
         self.mix_vst();

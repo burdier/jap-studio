@@ -8,7 +8,7 @@ use crate::{
     ui::{DawApp, mixer::MixerTarget},
 };
 use elevate::musical::{drums::DrumMix, track::UNITY_LEVEL};
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{Context, Div, FontWeight, MouseButton, Stateful, div, prelude::*, px, rgb};
 
 impl DawApp {
     pub(in crate::ui) fn render_mixer(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -69,6 +69,7 @@ impl DawApp {
                     .into_iter()
                     .find(|(_, enabled)| *enabled)
                     .map(|(node, _)| node.id),
+                fx_inserts: channel_fx_inserts(track.chain.nodes()),
                 master_lufs: None,
             });
         let utility = self.utility.state();
@@ -99,6 +100,7 @@ impl DawApp {
                     hold: master.true_peak_hold[0].max(master.true_peak_hold[1]),
                 }),
                 spectrum_fx: None,
+                fx_inserts: channel_fx_inserts(self.master_chain.nodes()),
                 master_lufs: Some(MasterLufs {
                     momentary: master.momentary,
                     short_term: master.short_term,
@@ -160,29 +162,130 @@ impl DawApp {
             .min_h_0()
             .min_w_0()
             .flex()
+            .flex_col()
             .overflow_hidden()
             .bg(rgb(ds.gutter_color()))
+            .when_some(self.render_mixer_status_strip(cx), |board, strip| {
+                board.child(strip)
+            })
             .child(
                 div()
-                    .id("mixer-strips")
-                    .flex()
                     .flex_1()
-                    .h_full()
+                    .min_h_0()
                     .min_w_0()
-                    .overflow_x_scroll()
-                    .overflow_y_scroll()
-                    .gap(px(2.0))
-                    .children(channels.map(|channel| self.render_mixer_channel(channel, cx))),
-            )
-            .child(
-                div()
                     .flex()
-                    .h_full()
-                    .pl(px(4.0))
-                    .flex_shrink_0()
-                    .child(self.render_mixer_channel(bus, cx)),
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .id("mixer-strips")
+                            .flex()
+                            .flex_1()
+                            .h_full()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .overflow_y_scroll()
+                            .gap(px(2.0))
+                            .children(
+                                channels.map(|channel| self.render_mixer_channel(channel, cx)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .h_full()
+                            .pl(px(4.0))
+                            .flex_shrink_0()
+                            .child(self.render_mixer_channel(bus, cx)),
+                    ),
             )
     }
+
+    fn render_mixer_status_strip(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let ds = &self.ds;
+        let soloed = self.soloed_count();
+        let muted = self.muted_count();
+        let hold = self.master_true_peak_hold();
+        let clipped = hold >= 1.0;
+        if soloed == 0 && muted == 0 && !clipped {
+            return None;
+        }
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .py_1()
+                .flex_shrink_0()
+                .bg(rgb(ds.panel))
+                .border_b_1()
+                .border_color(rgb(ds.border))
+                .when(soloed > 0, |bar| {
+                    bar.child(
+                        mixer_clear_pill(ds, format!("Unsolo all ({soloed})"), ds.warning)
+                            .id("mixer-unsolo-all")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.clear_all_solo();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                })
+                .when(muted > 0, |bar| {
+                    bar.child(
+                        mixer_clear_pill(ds, format!("Unmute all ({muted})"), ds.danger)
+                            .id("mixer-unmute-all")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.clear_all_mute();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                })
+                .when(clipped, |bar| {
+                    bar.child(
+                        mixer_clear_pill(
+                            ds,
+                            format!("Master CLIP {:+.1} dBTP · Reset", 20.0 * hold.log10()),
+                            ds.danger,
+                        )
+                        .id("mixer-reset-clip")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.reset_master_peak();
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                }),
+        )
+    }
+}
+
+fn mixer_clear_pill(ds: &crate::ui::DesignSystem, label: String, color: u32) -> Div {
+    div()
+        .h(px(20.0))
+        .px(px(8.0))
+        .flex()
+        .items_center()
+        .rounded(px(ds.radius_sm))
+        .bg(rgb(ds.panel_dark))
+        .border_1()
+        .border_color(rgb(color))
+        .cursor_pointer()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(color))
+        .hover(move |s| s.bg(rgb(ds.panel_hover)))
+        .child(label)
 }
 
 fn drum_channel(
@@ -213,6 +316,18 @@ fn drum_channel(
             hold: peak,
         }),
         spectrum_fx: None,
+        fx_inserts: Vec::new(),
         master_lufs: None,
     }
+}
+
+fn channel_fx_inserts(nodes: &[elevate::musical::fx::FxNode]) -> Vec<channel::ChannelFxInsert> {
+    nodes
+        .iter()
+        .map(|node| channel::ChannelFxInsert {
+            id: node.id,
+            name: node.name.clone(),
+            enabled: node.enabled,
+        })
+        .collect()
 }

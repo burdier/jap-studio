@@ -2,6 +2,7 @@ name: Check (Repo Health + Fmt + Tests)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - "landing/**"
       - "docs/**"
@@ -118,3 +119,51 @@ jobs:
           HAY_SFIZZ: ${{ github.workspace }}/.local/sfizz/lib/libsfizz.dylib
           DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib:${{ github.workspace }}/.local/sfizz/lib
         run: bash scripts/check.sh
+
+  preview-linux:
+    name: Linux Release Binary (Preview Artifact)
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'preview-binary')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on Ubuntu runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+
+      - name: Install native audio and graphics dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config clang libclang-dev cmake ninja-build \
+            libasound2-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libsndfile1-dev libsoxr-dev libmp3lame-dev libfluidsynth3 \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libwayland-dev libvulkan-dev libfontconfig1-dev \
+            libssl-dev libsqlite3-dev
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: "true"
+
+      - name: Build release binary (ui + p2p)
+        run: cargo build --release --features ui,p2p --bin daw-gpui
+
+      - name: Package binary artifact
+        run: |
+          strip --strip-unneeded target/release/daw-gpui || true
+          tar -czf daw-gpui-linux-x86_64.tar.gz -C target/release daw-gpui
+          ls -lh daw-gpui-linux-x86_64.tar.gz
+
+      - name: Upload Linux binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-preview-binary
+          path: daw-gpui-linux-x86_64.tar.gz
+          retention-days: 7

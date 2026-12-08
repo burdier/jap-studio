@@ -19,6 +19,13 @@ use std::{
     },
 };
 
+/// Automation + envelope-follower state passed into RT FX evaluation without allocations.
+pub(crate) type FxAutomation<'a> = (
+    &'a elevate::musical::track_automation::TrackAutomation,
+    f64,
+    &'a elevate::musical::env_follower::EnvLevelMap,
+);
+
 /// Read-only view of already-rendered buses for sidechain routing with zero RT allocations.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SidechainInputs<'a> {
@@ -277,7 +284,7 @@ impl Routing {
         frames: &mut [[f32; 2]],
         time: Option<TransportContext>,
         history: &mut CrossoverHistory,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<FxAutomation<'_>>,
     ) {
         self.process_timed_automated_sidechain(frames, time, history, automation, None);
     }
@@ -286,7 +293,7 @@ impl Routing {
         frames: &mut [[f32; 2]],
         time: Option<TransportContext>,
         history: &mut CrossoverHistory,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<FxAutomation<'_>>,
         sidechain: Option<SidechainInputs<'_>>,
     ) {
         self.0.read(|stream| {

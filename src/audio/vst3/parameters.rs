@@ -114,3 +114,22 @@ impl IParameterChangesTrait for Changes {
         self.points[slot].1.as_ptr()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_retains_over_a_thousand_distinct_parameters_in_one_slice() {
+        let changes = Changes::new(4096);
+        for id in 0..1024u32 {
+            changes.set(id, f64::from(id) / 1024.0);
+        }
+        unsafe {
+            assert_eq!(changes.getParameterCount(), 1024);
+            assert!(!changes.getParameterData(1023).is_null());
+            assert_eq!(changes.points[1023].0.id.get(), 1023);
+            assert!((changes.points[1023].0.value.get() - 1023.0 / 1024.0).abs() < 1e-9);
+        }
+    }
+}

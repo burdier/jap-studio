@@ -122,7 +122,7 @@ impl Cabinet {
             }
         }
 
-        // RMS energy auto-normalization to prevent volume spikes or silent IRs
+        // Normalize RMS energy, then cap narrowband spectral peaks so cab/room resonances do not clip.
         let energy: f64 = stereo
             .iter()
             .flat_map(|ch| ch.iter())
@@ -135,7 +135,21 @@ impl Cabinet {
             } else {
                 0.55
             };
-            let scale = (target / rms_total).clamp(0.05, 4.0) as f32;
+            let mut scale = (target / rms_total).clamp(0.05, 4.0);
+            let peak_mag = stereo
+                .iter()
+                .map(|ch| peak_spectrum_gain(ch))
+                .fold(0.0_f64, f64::max)
+                * scale;
+            let max_spectral_gain = if self.ir.is_some() || self.model == 3 {
+                1.0
+            } else {
+                0.75
+            };
+            if peak_mag > max_spectral_gain {
+                scale *= max_spectral_gain / peak_mag;
+            }
+            let scale = scale as f32;
             for ch in &mut stereo {
                 for s in ch.iter_mut() {
                     *s *= scale;
@@ -370,5 +384,85 @@ impl StreamDsp {
             }
         }
         inst.busy.store(false, Ordering::Release);
+    }
+}
+
+/// Computes the peak single-frequency transfer magnitude across an IR via radix-2 FFT (off-RT).
+fn peak_spectrum_gain(ir: &[f32]) -> f64 {
+    if ir.is_empty() {
+        return 0.0;
+    }
+    let n = ir.len().min(16_384).next_power_of_two().max(64);
+    let mut re = vec![0.0_f64; n];
+    let mut im = vec![0.0_f64; n];
+    for (i, &sample) in ir.iter().enumerate() {
+        re[i % n] += f64::from(sample);
+    }
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+        }
+    }
+    let mut len = 2usize;
+    while len <= n {
+        let half = len >> 1;
+        let angle = -std::f64::consts::TAU / len as f64;
+        let (w_sin, w_cos) = angle.sin_cos();
+        for start in (0..n).step_by(len) {
+            let (mut u_re, mut u_im) = (1.0_f64, 0.0_f64);
+            for k in 0..half {
+                let even = start + k;
+                let odd = even + half;
+                let t_re = u_re * re[odd] - u_im * im[odd];
+                let t_im = u_re * im[odd] + u_im * re[odd];
+                re[odd] = re[even] - t_re;
+                im[odd] = im[even] - t_im;
+                re[even] += t_re;
+                im[even] += t_im;
+                let next_re = u_re * w_cos - u_im * w_sin;
+                u_im = u_re * w_sin + u_im * w_cos;
+                u_re = next_re;
+            }
+        }
+        len <<= 1;
+    }
+    (0..=n / 2)
+        .map(|k| re[k].hypot(im[k]))
+        .fold(0.0_f64, f64::max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cab_and_reverb_irs_cap_spectral_peak_gain_below_clipping() {
+        for model in 0..4 {
+            let cab = Cabinet {
+                model,
+                mic: 0,
+                mix: 1.0,
+                gain_db: 0.0,
+                predelay_ms: 0.0,
+                decay: 1.0,
+                ir: None,
+            };
+            let stereo = cab.build_stereo_ir(48_000);
+            let limit = if model == 3 { 1.02 } else { 0.77 };
+            for ch in &stereo {
+                let peak = peak_spectrum_gain(ch);
+                assert!(
+                    peak <= limit,
+                    "model {model} spectral peak {peak:.3} exceeded limit {limit}"
+                );
+            }
+        }
     }
 }

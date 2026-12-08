@@ -4,7 +4,10 @@ pub(in crate::ui) use mix_controls::TrackControlDrag;
 
 use crate::ui::{
     DawApp,
-    components::{button::toggle_badge, meter::track_peak_meter},
+    components::{
+        button::{etched_grain, machined_bevel, machined_fill, toggle_badge},
+        meter::track_peak_meter,
+    },
     design::blend_color,
 };
 use gpui::{
@@ -397,8 +400,11 @@ impl DawApp {
         } else {
             gpui::rgba(0x0f172a14)
         };
+        let track_id = self.tracks[i].id;
+        let fx_drop_accent = ds.cyan;
         let mut_tall_z = height > self.track_height(i) + 2.0;
         let mut track_box = div()
+            .id(("track-header", track_id.0 as usize))
             .relative()
             .w_full()
             .h(px(height))
@@ -412,9 +418,21 @@ impl DawApp {
             .pr(px(13.0))
             .when(folder_child, |header| header.pl(px(18.0)))
             .py(px(if height < 47.0 { 2.0 } else { 4.0 }))
-            .bg(rgb(background))
+            .bg(machined_fill(ds, background))
+            .shadow(machined_bevel(ds, selected))
             .border_b_1()
             .border_color(separator)
+            .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
+                s.border_color(rgb(fx_drop_accent))
+            })
+            .on_drop(
+                cx.listener(move |this, drag: &crate::ui::fx::FxDrag, _, cx| {
+                    this.transfer_fx_node(drag.track, drag.node, track_id, this.alt_modifier, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .child(etched_grain(ds))
             .child(
                 div()
                     .absolute()
@@ -422,7 +440,7 @@ impl DawApp {
                     .top(px(4.0))
                     .bottom(px(4.0))
                     .w(px(if selected { 3.0 } else { 2.0 }))
-                    .rounded_full()
+                    .rounded(px(1.5))
                     .bg(rgb(stripe)),
             )
             .child(track_peak_meter(
@@ -436,8 +454,8 @@ impl DawApp {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     this.timeline.focused_audio = None;
-                    if event.click_count >= 2 && !event.modifiers.control && !event.modifiers.shift
-                    {
+                    let toggle = event.modifiers.control || event.modifiers.platform;
+                    if event.click_count >= 2 && !toggle && !event.modifiers.shift {
                         this.track_reorder_drag = None;
                         if let Some(track) = this.tracks.get(i).filter(|t| t.instrument.is_some()) {
                             let id = track.id;
@@ -446,8 +464,8 @@ impl DawApp {
                             this.select_track(i, false, false);
                         }
                     } else {
-                        this.select_track(i, event.modifiers.control, event.modifiers.shift);
-                        if !event.modifiers.control && !event.modifiers.shift {
+                        this.select_track(i, toggle, event.modifiers.shift);
+                        if !toggle && !event.modifiers.shift {
                             this.begin_track_reorder_drag(i, event.position);
                         }
                     }
@@ -813,6 +831,7 @@ impl DawApp {
                             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                                 if event.click_count >= 2
                                     && !event.modifiers.control
+                                    && !event.modifiers.platform
                                     && !event.modifiers.shift
                                 {
                                     this.track_reorder_drag = None;

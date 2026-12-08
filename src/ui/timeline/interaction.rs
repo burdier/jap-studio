@@ -19,7 +19,7 @@ impl Timeline {
 
     #[cfg(feature = "p2p")]
     pub(in crate::ui) fn active_clip_presence(&self) -> Option<(u64, &str, &'static str)> {
-        let (kind, verb) = if let Some(drag) = self.trim_drag {
+        let (kind, verb) = if let Some(ref drag) = self.trim_drag {
             (drag.kind, "Trimming")
         } else if let Some(drag) = self.slip_drag {
             (drag.kind, "Slipping content")
@@ -86,13 +86,6 @@ impl Timeline {
             return DragStart::NoClipUnderPointer;
         }
         if allow_trim && self.begin_trim(position, track_height) {
-            if let Some(clip) = &self.midi_clip
-                && self
-                    .trim_drag
-                    .is_some_and(|drag| drag.kind == DragKind::Midi)
-            {
-                self.begin_midi_gesture(&[clip.id]);
-            }
             return DragStart::Started;
         }
         let beat = self
@@ -501,11 +494,113 @@ impl Timeline {
     /// Free start position unless near a visible grid line, where it snaps.
     pub(super) fn magnet_start(&mut self, raw: f64) -> f64 {
         let raw = raw.max(0.0);
+        let step = self.active_grid_step();
+        if !(step > 0.0) {
+            self.snap_guide.track(raw, None);
+            return raw;
+        }
         let grid = self.viewport.grid();
-        let hit = grid.magnet(raw, self.viewport.grid_step());
+        let hit = grid.magnet(raw, step);
         let start = hit.filter(|hit| hit.captured).map_or(raw, |hit| hit.target);
         self.snap_guide.track(start, hit);
         start
+    }
+
+    pub(in crate::ui) fn active_drag_automation_moves(
+        &self,
+        tracks: &[elevate::musical::track::Track],
+    ) -> Vec<super::automation_follow::ClipAutomationMove> {
+        use super::automation_follow::ClipAutomationMove;
+        if !self.clip_drag.is_some_and(|drag| drag.moved) {
+            return Vec::new();
+        }
+        let bpm = self.tempo.bpm();
+        let mut moves = Vec::new();
+        if let Some(group) = &self.group_drag {
+            for &(id, orig_start, orig_track) in &group.audio {
+                if let Some(clip) = self.audio_clips().find(|c| c.id == id)
+                    && let (Some(src), Some(dest)) = (
+                        tracks.get(orig_track).map(|t| t.id),
+                        tracks.get(clip.track).map(|t| t.id),
+                    )
+                    && (src != dest || (clip.start_beat - orig_start).abs() > 1e-6)
+                {
+                    let len = clip.length_beats(bpm);
+                    moves.push(ClipAutomationMove {
+                        src_track: src,
+                        src_start: orig_start,
+                        src_end: orig_start + len,
+                        dest_track: dest,
+                        dest_start: clip.start_beat,
+                    });
+                }
+            }
+            for &(id, orig_start, orig_track) in &group.midi {
+                if let Some(clip) = self.midi_clips().find(|c| c.id == id)
+                    && let (Some(src), Some(dest)) = (
+                        tracks.get(orig_track).map(|t| t.id),
+                        tracks.get(clip.track).map(|t| t.id),
+                    )
+                    && (src != dest || (clip.start_beat - orig_start).abs() > 1e-6)
+                {
+                    let len = clip.duration_beats();
+                    moves.push(ClipAutomationMove {
+                        src_track: src,
+                        src_start: orig_start,
+                        src_end: orig_start + len,
+                        dest_track: dest,
+                        dest_start: clip.start_beat,
+                    });
+                }
+            }
+            return moves;
+        }
+        let Some(drag) = self.clip_drag else {
+            return moves;
+        };
+        match drag.kind {
+            DragKind::Midi => {
+                if let Some(before) = &self.midi_gesture {
+                    for orig in &before.clips {
+                        if let Some(clip) = self.midi_clips().find(|c| c.id == orig.id)
+                            && let (Some(src), Some(dest)) = (
+                                tracks.get(orig.track).map(|t| t.id),
+                                tracks.get(clip.track).map(|t| t.id),
+                            )
+                            && (src != dest || (clip.start_beat - orig.start_beat).abs() > 1e-6)
+                        {
+                            moves.push(ClipAutomationMove {
+                                src_track: src,
+                                src_start: orig.start_beat,
+                                src_end: orig.end_beat(),
+                                dest_track: dest,
+                                dest_start: clip.start_beat,
+                            });
+                        }
+                    }
+                }
+            }
+            DragKind::Audio => {
+                if let (Some((orig_start, orig_track)), Some(clip)) =
+                    (self.clip_drag_origin, self.clip.as_ref())
+                    && let (Some(src), Some(dest)) = (
+                        tracks.get(orig_track).map(|t| t.id),
+                        tracks.get(clip.track).map(|t| t.id),
+                    )
+                    && (src != dest || (clip.start_beat - orig_start).abs() > 1e-6)
+                {
+                    let len = clip.length_beats(bpm);
+                    moves.push(ClipAutomationMove {
+                        src_track: src,
+                        src_start: orig_start,
+                        src_end: orig_start + len,
+                        dest_track: dest,
+                        dest_start: clip.start_beat,
+                    });
+                }
+            }
+        }
+        moves
     }
     pub(in crate::ui) fn clip_moved(&self) -> bool {
         self.clip_drag.is_some_and(|drag| drag.moved)
@@ -605,6 +700,7 @@ impl Timeline {
         self.pending_clip_bar = None;
         self.pending_narrow_selection = None;
         self.trim_drag = None;
+        self.snap_bypass = false;
         self.slip_drag = None;
         self.region_drag = None;
         self.loop_drag = None;
@@ -822,6 +918,9 @@ impl Timeline {
                 } else {
                     x
                 };
+                if amount.abs() > 2.0 && self.playhead.is_some() {
+                    self.follow_playhead = false;
+                }
                 self.viewport.first_beat =
                     (self.viewport.first_beat - amount / self.viewport.pixels_per_beat).max(0.0);
                 if area == TimelineArea::Lanes {
@@ -872,6 +971,30 @@ mod tests {
         assert_eq!(Timeline::shift_clip_track(&tracks, 3, -2), Some(0));
         assert_eq!(Timeline::shift_clip_track(&tracks, 4, -2), Some(1));
         assert_eq!(Timeline::shift_clip_track(&tracks, 1, 1), Some(3));
+    }
+
+    #[test]
+    fn arrangement_follow_playhead_scrolls_and_yields_to_active_drags() {
+        let mut timeline = Timeline::new(40.0);
+        timeline.lanes_bounds.set(Bounds::new(
+            Point::new(px(0.0), px(0.0)),
+            size(px(400.0), px(120.0)),
+        ));
+        // Visible span = 400 / 40 = 10 beats. Threshold = 8.8 beats.
+        timeline.playhead = Some(9.5);
+        timeline.follow_arrangement_playhead();
+        assert!((timeline.viewport.first_beat - 8.0).abs() < 1e-6);
+
+        // Loops back near beat 0.
+        timeline.playhead = Some(0.5);
+        timeline.follow_arrangement_playhead();
+        assert_eq!(timeline.viewport.first_beat, 0.0);
+
+        // Never hijacks viewport while user disabled follow or is dragging a clip.
+        timeline.follow_playhead = false;
+        timeline.playhead = Some(25.0);
+        timeline.follow_arrangement_playhead();
+        assert_eq!(timeline.viewport.first_beat, 0.0);
     }
 
     #[test]

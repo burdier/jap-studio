@@ -216,7 +216,7 @@ impl DawApp {
                                             paint_velocity_stem(
                                                 &grid,
                                                 rect.left(),
-                                                RollLane::Velocity.note_fraction(&note),
+                                                RollLane::Velocity.note_fraction(note),
                                                 color,
                                                 if active { 0xff } else { 0xaa },
                                                 window,
@@ -231,7 +231,7 @@ impl DawApp {
                                         *duration,
                                         step.pitch,
                                     );
-                                    super::steps::paint_step_peer(
+                                    super::pad::paint_step_peer(
                                         grid.notes, cell, alias, &ds, window, cx,
                                     );
                                 }

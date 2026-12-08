@@ -289,8 +289,7 @@ impl DawApp {
             .is_none()
         {
             let dirs = elevate::scripting::packages::PackageDirectories {
-                bundled: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("assets/scripts/tools/midi"),
+                bundled: elevate::paths::bundled_asset_dir("assets/scripts/tools/midi"),
                 user: None,
             };
             let _ = self.lua_tools.registry.reload(&dirs);

@@ -1,7 +1,10 @@
 //! Root render and visual loop. GPUI refreshes never advance the musical transport.
 use super::{
     DawApp,
-    components::splitter::{SplitDrag, horizontal_splitter},
+    components::{
+        button::etched_grain,
+        splitter::{SplitDrag, horizontal_splitter},
+    },
 };
 use gpui::{
     Context, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, Render, Window, div, prelude::*,
@@ -28,6 +31,10 @@ impl Render for DawApp {
         self.sync_overlap(window, cx);
         if !cx.has_active_drag() {
             self.timeline.import_preview = None;
+        }
+        self.sync_paint_preview(cx);
+        if let Some(preview) = &mut self.timeline.paint_preview {
+            preview.bypass_snap = window.modifiers().control || window.modifiers().platform;
         }
         self.poll_live_midi();
         self.sync_vst_editors();
@@ -104,6 +111,12 @@ impl Render for DawApp {
             self.synth_ui.ingest_scope(&scratch);
             self.synth_ui.scope_scratch = scratch;
         }
+        if self.lfo_ui.open
+            && (self.fx.width > 0.0
+                || self.is_module_detached(super::detached::DetachedModuleKind::Fx))
+        {
+            self.poll_env_follower_telemetry();
+        }
         if let Some(tail) = &mut self.tail_player
             && (tail.finished() || tail.failed())
         {
@@ -133,12 +146,14 @@ impl Render for DawApp {
                         .map_or("track", |t| t.name.as_ref())
                 );
             }
+            let (failed, finished) = (player.failed(), player.finished());
             self.timeline.playhead = Some(current_beat);
-            if player.failed() || player.finished() {
-                if player.finished() && self.pattern_loop_beats.is_none() {
+            self.poll_midi_punch(current_beat, counting_in);
+            if failed || finished {
+                if finished && self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
-                if player.failed() {
+                if failed {
                     self.report_audio_output_error("Audio output failed during playback".into());
                 } else {
                     self.status_message = "End of audio mix".into();
@@ -200,6 +215,9 @@ impl Render for DawApp {
             }
         }
         self.follow_roll_playhead();
+        if self.arrangement_visible() {
+            self.timeline.follow_arrangement_playhead();
+        }
         if self.sampler.failed() {
             self.sampler.stop();
             self.report_audio_output_error("Sampler output failed; reload the sample".into());
@@ -298,6 +316,14 @@ impl Render for DawApp {
                 self.render_general_note(window.viewport_size(), cx)
                     .into_any_element()
             });
+        let wine_installer = self
+            .wine_installer
+            .as_ref()
+            .filter(|installer| installer.window_id == window.window_handle().window_id())
+            .map(|_| {
+                self.render_wine_installer(window.viewport_size(), cx)
+                    .into_any_element()
+            });
         let fx_menu = self
             .fx
             .menu
@@ -354,6 +380,7 @@ impl Render for DawApp {
             .flex_col()
             .bg(rgb(ds.gutter_color()))
             .text_color(rgb(ds.text))
+            .child(etched_grain(ds))
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 this.cursor_fx.on_mouse_down(event.position);
                 cx.notify();
@@ -368,6 +395,9 @@ impl Render for DawApp {
                 }),
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.wine_installer_key(event, window, cx) {
+                    return;
+                }
                 if this.automation_picker_key(event, window, cx) {
                     return;
                 }
@@ -419,6 +449,17 @@ impl Render for DawApp {
             .child(self.render_title_bar(window, cx))
             .on_mouse_move(
                 cx.listener(|this, event: &gpui::MouseMoveEvent, window, cx| {
+                    if event.dragging()
+                        && this.paint_sample.active
+                        && this.move_paint_sample(
+                            event.position,
+                            event.modifiers.control || event.modifiers.platform,
+                            cx,
+                        )
+                    {
+                        cx.notify();
+                        return;
+                    }
                     if event.dragging()
                         && let Some((track_id, msg)) = this.timeline.move_automation_drag(
                             event.position,
@@ -634,14 +675,27 @@ impl Render for DawApp {
                             return;
                         }
                         let clip_dragged = this.finish_arrangement_drag();
+                        let paint_hover = this.paint_sample.active
+                            && this.arrangement_visible()
+                            && this.timeline.lanes_bounds().contains(&event.position);
+                        if paint_hover && let Some(preview) = &mut this.timeline.paint_preview {
+                            preview.bypass_snap =
+                                event.modifiers.control || event.modifiers.platform;
+                        }
                         if track_drag_changed
                             || clip_dragged
                             || hover_changed
+                            || paint_hover
                             || this.cursor_fx.mode() != super::cursor_fx::CursorFxMode::Off
                         {
                             cx.notify();
                         }
                         return;
+                    }
+                    this.alt_modifier = event.modifiers.alt;
+                    if this.arrangement_visible() {
+                        this.timeline.snap_bypass =
+                            event.modifiers.control || event.modifiers.platform;
                     }
                     if this.arrangement_visible()
                         && let Some(track) = this.timeline.move_clip_in_tracks(
@@ -720,6 +774,7 @@ impl Render for DawApp {
                         return;
                     }
                     let clip_dragged = this.finish_arrangement_drag();
+                    let paint_stamped = this.finish_paint_sample();
                     let split_dragged = this.split_drag.take().is_some();
                     if tempo_dragged
                         || track_dragged
@@ -728,6 +783,7 @@ impl Render for DawApp {
                         || mixer_dragged
                         || offset_dragged
                         || clip_dragged
+                        || paint_stamped
                     {
                         cx.notify();
                     }
@@ -775,6 +831,7 @@ impl Render for DawApp {
                         return;
                     }
                     let clip_dragged = this.finish_arrangement_drag();
+                    let paint_stamped = this.finish_paint_sample();
                     let split_dragged = this.split_drag.take().is_some();
                     if tempo_dragged
                         || track_dragged
@@ -783,6 +840,7 @@ impl Render for DawApp {
                         || mixer_dragged
                         || offset_dragged
                         || clip_dragged
+                        || paint_stamped
                     {
                         cx.notify();
                     }
@@ -849,6 +907,7 @@ impl Render for DawApp {
                 |root, overlay| root.child(overlay),
             )
             .when_some(general_note, |root, overlay| root.child(overlay))
+            .when_some(wine_installer, |root, overlay| root.child(overlay))
             .when_some(share_invite, |root, overlay| root.child(overlay))
             .when_some(command_bar, |root, bar| root.child(bar))
             .when_some(cursor_overlay, |root, cursor| root.child(cursor))

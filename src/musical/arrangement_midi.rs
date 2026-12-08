@@ -25,10 +25,19 @@ struct AtFrame {
     routed: ArrangementEvent,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SustainedSpan {
+    start_frame: u64,
+    end_frame: u64,
+    routed: ArrangementEvent,
+}
+
 /// All events sorted once outside the callback. Block queries only binary-search
 /// and iterate; the shared transport provides the absolute position.
 pub struct PreparedMidiArrangement {
     events: Vec<AtFrame>,
+    spans: Vec<SustainedSpan>,
+    max_span_frames: u64,
     end_frame: u64,
     conventional_channels: HashMap<InstrumentId, u16>,
 }
@@ -42,8 +51,11 @@ impl PreparedMidiArrangement {
                 *conventional_channels.entry(routed.instrument).or_default() |= 1 << routed.channel;
             }
         }
+        let (spans, max_span_frames) = build_sustained_spans(&events, end_frame);
         Self {
             events,
+            spans,
+            max_span_frames,
             end_frame,
             conventional_channels,
         }
@@ -71,6 +83,9 @@ impl PreparedMidiArrangement {
                 item.routed.event.note,
             )
         });
+        let (spans, max_span_frames) = build_sustained_spans(&self.events, self.end_frame);
+        self.spans = spans;
+        self.max_span_frames = max_span_frames;
         Ok(())
     }
     /// Prepares a track while preserving its TrackId, regardless of its index in the
@@ -82,10 +97,13 @@ impl PreparedMidiArrangement {
         rate: u32,
         bpm: f64,
     ) -> Result<Self, String> {
+        let pure_drum = track.is_pure_drum();
         let local: Vec<_> = clips
             .iter()
             .filter(|clip| {
-                clip.track == index && clip.hilo_target.is_none() && clip.drum_target.is_none()
+                clip.track == index
+                    && clip.hilo_target.is_none()
+                    && !(pure_drum && clip.drum_target.is_some())
             })
             .map(|clip| {
                 let mut copy = clip.clone();
@@ -108,12 +126,15 @@ impl PreparedMidiArrangement {
         let mut events = Vec::new();
         let mut end_frame = 0;
         for clip in clips {
-            if clip.props.muted || clip.drum_target.is_some() {
+            if clip.props.muted {
                 continue;
             }
             let track = tracks
                 .get(clip.track)
                 .ok_or("MIDI clip on nonexistent track")?;
+            if clip.drum_target.is_some() && track.is_pure_drum() {
+                continue;
+            }
             let Some(instrument) = track.instrument else {
                 continue;
             };
@@ -172,6 +193,103 @@ impl PreparedMidiArrangement {
                 routed
             })
     }
+
+    /// Returns `NoteOn` events for notes already sustaining before `frame` that end after `frame`.
+    /// Uses bounded binary search with zero heap allocations for RT playback chasing.
+    pub fn chased_notes_at(&self, frame: u64) -> ChasedNotes<'_> {
+        if frame == 0 || self.spans.is_empty() {
+            return ChasedNotes {
+                spans: &[],
+                frame,
+                index: 0,
+            };
+        }
+        let earliest = frame.saturating_sub(self.max_span_frames);
+        let lo = self.spans.partition_point(|s| s.start_frame < earliest);
+        let hi = self.spans.partition_point(|s| s.start_frame < frame);
+        ChasedNotes {
+            spans: &self.spans[lo..hi],
+            frame,
+            index: 0,
+        }
+    }
+}
+
+pub struct ChasedNotes<'a> {
+    spans: &'a [SustainedSpan],
+    frame: u64,
+    index: usize,
+}
+
+impl Iterator for ChasedNotes<'_> {
+    type Item = ArrangementEvent;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while let Some(span) = self.spans.get(self.index) {
+            self.index += 1;
+            if span.end_frame > self.frame {
+                return Some(span.routed);
+            }
+        }
+        None
+    }
+}
+
+fn build_sustained_spans(events: &[AtFrame], end_frame: u64) -> (Vec<SustainedSpan>, u64) {
+    use super::scheduler::EventKind;
+    let mut pending: Vec<(u64, ArrangementEvent)> = Vec::new();
+    let mut spans = Vec::new();
+    let mut max_span = 0u64;
+    for &item in events {
+        match item.routed.event.kind {
+            EventKind::NoteOn { .. } => {
+                let mut routed = item.routed;
+                routed.event.sample_offset = 0;
+                pending.push((item.frame, routed));
+            }
+            EventKind::NoteOff => {
+                let idx = pending
+                    .iter()
+                    .position(|(_, active)| {
+                        active.track == item.routed.track
+                            && active.instrument == item.routed.instrument
+                            && active.channel == item.routed.channel
+                            && active.event.note == item.routed.event.note
+                    })
+                    .or_else(|| {
+                        pending.iter().position(|(_, active)| {
+                            active.track == item.routed.track
+                                && active.instrument == item.routed.instrument
+                                && active.channel == item.routed.channel
+                                && active.event.pitch == item.routed.event.pitch
+                        })
+                    });
+                if let Some(pos) = idx {
+                    let (start_frame, routed) = pending.remove(pos);
+                    if item.frame > start_frame {
+                        max_span = max_span.max(item.frame - start_frame);
+                        spans.push(SustainedSpan {
+                            start_frame,
+                            end_frame: item.frame,
+                            routed,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (start_frame, routed) in pending {
+        let stop = end_frame.max(start_frame.saturating_add(1));
+        max_span = max_span.max(stop - start_frame);
+        spans.push(SustainedSpan {
+            start_frame,
+            end_frame: stop,
+            routed,
+        });
+    }
+    spans.sort_by_key(|s| (s.start_frame, s.routed.track, s.routed.event.note));
+    (spans, max_span)
 }
 
 fn beat_frame(beat: f64, rate: u32, bpm: f64) -> Result<u64, String> {
@@ -236,5 +354,79 @@ mod tests {
             *at == 24_000 && matches!(kind, EventKind::NoteOn { .. })).count(), 2);
         assert_eq!(whole, split);
         assert_eq!(plan.end_frame(), 60_001);
+    }
+
+    #[test]
+    fn chased_notes_trigger_mid_note_without_retriggering_at_start_or_after_end() {
+        let mut tracks = DEMO_TRACKS;
+        tracks[0].instrument = Some(InstrumentId(41));
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        pattern
+            .add_note(InstrumentId(41), Tick(PPQ), Tick(2 * PPQ), 60, 110)
+            .unwrap();
+        let clips = [MidiClip::new("Pad", 0, 0.0, pattern)];
+        // 120 BPM @ 48kHz => 1 beat = 24_000 frames; note spans [24_000, 72_000)
+        let plan = PreparedMidiArrangement::compile(&clips, &tracks, 48_000, 120.0).unwrap();
+        assert_eq!(plan.chased_notes_at(0).count(), 0);
+        assert_eq!(plan.chased_notes_at(24_000).count(), 0);
+        let chased: Vec<_> = plan.chased_notes_at(36_000).collect();
+        assert_eq!(chased.len(), 1);
+        assert_eq!(chased[0].event.pitch, 60);
+        assert_eq!(chased[0].event.kind, EventKind::NoteOn { velocity: 110 });
+        assert_eq!(plan.chased_notes_at(72_000).count(), 0);
+    }
+
+    #[test]
+    fn drum_target_clip_on_instrument_track_routes_to_track_instrument() {
+        use crate::musical::drums::{DrumClipTarget, DrumKitId, DrumPatternId};
+        let mut tracks = DEMO_TRACKS;
+        tracks[4].instrument = Some(InstrumentId(41)); // TrackKind::Synth
+        let mut pattern = Pattern::new(Tick(2 * PPQ)).unwrap();
+        pattern
+            .add_note(InstrumentId(1), Tick(0), Tick(PPQ / 2), 48, 100)
+            .unwrap();
+        let target = Some(DrumClipTarget {
+            kit: DrumKitId(1),
+            piece: InstrumentId(1),
+            pattern: DrumPatternId(1),
+            linked: true,
+        });
+        let mut drum_track_clip = MidiClip::new("Kick", 0, 0.0, pattern.clone());
+        drum_track_clip.drum_target = target;
+        let mut synth_track_clip = MidiClip::new("Moved to Synth", 4, 0.0, pattern);
+        synth_track_clip.drum_target = target;
+
+        assert!(drum_track_clip.routes_to_drums(&tracks));
+        assert!(!synth_track_clip.routes_to_drums(&tracks));
+
+        let plan = PreparedMidiArrangement::compile(
+            &[drum_track_clip, synth_track_clip.clone()],
+            &tracks,
+            48_000,
+            120.0,
+        )
+        .unwrap();
+        let events: Vec<_> = plan
+            .events_in(FrameWindow::new(0, 48_000).unwrap())
+            .collect();
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|e| e.instrument == InstrumentId(41)));
+
+        let track_plan = PreparedMidiArrangement::compile_track(
+            &[synth_track_clip.clone()],
+            &tracks[4],
+            4,
+            48_000,
+            120.0,
+        )
+        .unwrap();
+        assert_eq!(
+            track_plan
+                .events_in(FrameWindow::new(0, 48_000).unwrap())
+                .count(),
+            2
+        );
+        assert!(synth_track_clip.clear_non_drum_target(&tracks));
+        assert_eq!(synth_track_clip.drum_target, None);
     }
 }

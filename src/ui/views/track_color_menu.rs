@@ -10,6 +10,28 @@ use gpui::{Context, IntoElement, MouseButton, div, prelude::*, rgb};
 use std::rc::Rc;
 
 impl DawApp {
+    pub(in crate::ui) fn set_track_color(&mut self, track: usize, color: Option<u32>) {
+        if let Some(peers) = self.ganged_track_indices(track) {
+            let count = peers.len();
+            for idx in peers {
+                if let Some(slot) = self.ds.track_color_override.get_mut(idx) {
+                    *slot = color;
+                }
+            }
+            self.status_message = format!("{count} tracks: color updated");
+        } else {
+            if let Some(slot) = self.ds.track_color_override.get_mut(track) {
+                *slot = color;
+            }
+            if let Some(entry) = self.tracks.get(track) {
+                self.status_message = format!("{}: color updated", entry.name);
+            }
+        }
+        self.refresh_project_dirty();
+    }
+}
+
+impl DawApp {
     pub(in crate::ui) fn render_track_color_menu(
         &self,
         cx: &mut Context<Self>,
@@ -33,9 +55,8 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
-                    this.ds.track_color_override[track] = color;
+                    this.set_track_color(track, color);
                     this.track_color_menu = None;
-                    this.status_message = format!("{}: color updated", this.tracks[track].name);
                     cx.stop_propagation();
                     cx.notify();
                 }),

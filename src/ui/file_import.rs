@@ -214,6 +214,11 @@ impl DawApp {
         start_beat: f64,
         cx: &mut Context<Self>,
     ) {
+        if EntryKind::for_file(&path) == EntryKind::Midi && self.is_pure_drum_track(track) {
+            let piece = self.linked_drum_piece_for_track(track);
+            self.import_midi_to_drums_and_arrangement(path, piece, Some(start_beat), true, cx);
+            return;
+        }
         if !self.track_accepts_clips(track) {
             self.status_message = "Select an audio/MIDI track to import into".into();
             return;
@@ -302,12 +307,16 @@ impl DawApp {
     }
 }
 
-fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
+pub(in crate::ui) fn imported_audio_shared(
+    file: Arc<AudioFile>,
+    track: usize,
+    start_beat: f64,
+) -> AudioClip {
     AudioClip {
         processing: Default::default(),
         id: ClipId::fresh(),
         name: file.name.clone(),
-        file: Arc::new(file),
+        file,
         source_path_override: None,
         track,
         start_beat,
@@ -315,4 +324,8 @@ fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
         trim_start: 0.0,
         trim_len: None,
     }
+}
+
+pub(in crate::ui) fn imported_audio(file: AudioFile, track: usize, start_beat: f64) -> AudioClip {
+    imported_audio_shared(Arc::new(file), track, start_beat)
 }

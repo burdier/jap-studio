@@ -19,17 +19,17 @@ impl DawApp {
                 .enumerate()
                 .filter_map(|(index, item)| matches!(item.action, A::Color(_)).then_some(index))
                 .collect();
-            if let Some(menu) = &mut self.clip_menu {
-                if let Some(current) = colors.iter().position(|index| *index == menu.selected) {
-                    let next = if key == "right" {
-                        (current + 1) % colors.len()
-                    } else {
-                        (current + colors.len() - 1) % colors.len()
-                    };
-                    menu.selected = colors[next];
-                    cx.notify();
-                    return;
-                }
+            if let Some(menu) = &mut self.clip_menu
+                && let Some(current) = colors.iter().position(|index| *index == menu.selected)
+            {
+                let next = if key == "right" {
+                    (current + 1) % colors.len()
+                } else {
+                    (current + colors.len() - 1) % colors.len()
+                };
+                menu.selected = colors[next];
+                cx.notify();
+                return;
             }
         }
         let Some(menu) = &mut self.clip_menu else {
@@ -100,10 +100,9 @@ impl DawApp {
                         .clip_menu_items()
                         .get(index)
                         .filter(|item| item.enabled)
+                        && (key == "enter" || matches!(item.action, A::Page(_)))
                     {
-                        if key == "enter" || matches!(item.action, A::Page(_)) {
-                            self.run_clip_menu_action(item.action, window, cx);
-                        }
+                        self.run_clip_menu_action(item.action, window, cx);
                     }
                 }
                 _ => {}
@@ -165,6 +164,20 @@ impl DawApp {
                     self.focus_piano_roll(window, cx);
                 }
             }
+            A::OpenInDrums => {
+                if let Some(target) = self
+                    .timeline
+                    .midi_clip
+                    .as_ref()
+                    .filter(|c| self.clip_routes_to_drums(c))
+                    .and_then(|c| c.drum_target)
+                {
+                    self.open_drum_piece_in_editor(target.pattern, target.piece);
+                }
+            }
+            A::SendMidiToDrums => {
+                self.send_selected_midi_clip_to_drums();
+            }
             A::Bounce => {
                 if kind == crate::ui::timeline::DragKind::Midi {
                     self.bounce_midi_to_audio();
@@ -194,27 +207,13 @@ impl DawApp {
             A::Consolidate => self.consolidate_selection(cx),
             A::Materialize => self.materialize_midi_selection(),
             A::Split => self.split_arrangement_clip(kind, beat),
-            A::RestoreTrim => {
-                self.timeline.restore_clip_trim(kind);
-                self.publish_clip_edit();
-            }
+            A::RestoreTrim => self.restore_arrangement_clip_trim(kind),
             A::Mute => self.toggle_clip_mute(kind),
             A::Loop => self.toggle_clip_loop(kind),
             A::Lock => self.toggle_clip_lock(kind),
-            A::Color(color) => {
-                if kind == crate::ui::timeline::DragKind::Midi {
-                    self.timeline
-                        .change_selected_midi(|clip| clip.props.color_index = color);
-                } else if let Some(props) = self.active_clip_props_mut(kind) {
-                    props.color_index = color;
-                }
-            }
+            A::Color(color) => self.set_selected_clip_color(kind, color),
             A::Gain(delta) => {
-                if let Some(props) = self.active_clip_props_mut(kind) {
-                    props.gain_db =
-                        delta.map_or(0.0, |delta| (props.gain_db + delta).clamp(-24.0, 12.0));
-                }
-                self.publish_clip_edit();
+                self.adjust_selected_clip_gain(kind, delta);
                 return;
             }
             A::Move(delta) => self.move_active_clip_track(kind, delta),

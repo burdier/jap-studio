@@ -24,9 +24,9 @@ use std::{cell::Cell, path::PathBuf, rc::Rc};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) enum SynthTab {
     #[default]
-    Stage,
     Voice,
     Matrix,
+    Stage,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -65,25 +65,29 @@ pub(in crate::ui) enum PresetCategory {
     All,
     Bass,
     Lead,
+    Pluck,
+    Bell,
+    Brass,
     Pad,
     Keys,
-    Pluck,
     Vocal,
-    Texture,
     FxSeq,
+    Texture,
 }
 
 impl PresetCategory {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::All,
         Self::Bass,
         Self::Lead,
+        Self::Pluck,
+        Self::Bell,
+        Self::Brass,
         Self::Pad,
         Self::Keys,
-        Self::Pluck,
         Self::Vocal,
-        Self::Texture,
         Self::FxSeq,
+        Self::Texture,
     ];
 
     pub fn label(self) -> &'static str {
@@ -91,12 +95,14 @@ impl PresetCategory {
             Self::All => "All",
             Self::Bass => "Bass",
             Self::Lead => "Lead",
+            Self::Pluck => "Pluck",
+            Self::Bell => "Bell",
+            Self::Brass => "Brass",
             Self::Pad => "Pad",
             Self::Keys => "Keys",
-            Self::Pluck => "Pluck / Bell",
             Self::Vocal => "Vocal",
-            Self::Texture => "Texture",
             Self::FxSeq => "FX / Seq",
+            Self::Texture => "Texture",
         }
     }
 
@@ -109,9 +115,49 @@ impl PresetCategory {
 }
 
 pub(in crate::ui) fn classify_preset_category(name: &str, raw_cat: &str) -> PresetCategory {
-    let text = format!("{} {}", raw_cat.to_lowercase(), name.to_lowercase());
+    let cat = raw_cat.to_ascii_lowercase();
+    let low = name.to_ascii_lowercase();
     let upper = name.to_uppercase();
-    if text.contains("bass")
+
+    // Respect explicit native preset categories before keyword sniffing.
+    if cat.contains("bell") {
+        return PresetCategory::Bell;
+    } else if cat.contains("brass") {
+        return PresetCategory::Brass;
+    } else if cat.contains("bass") {
+        return PresetCategory::Bass;
+    } else if cat.contains("lead") {
+        return PresetCategory::Lead;
+    } else if cat.contains("pluck") {
+        return PresetCategory::Pluck;
+    } else if cat.contains("pad") {
+        return PresetCategory::Pad;
+    } else if cat.contains("key") {
+        return PresetCategory::Keys;
+    } else if cat.contains("vocal") {
+        return PresetCategory::Vocal;
+    } else if cat.contains("fx") || cat.contains("seq") {
+        return PresetCategory::FxSeq;
+    } else if cat.contains("texture") {
+        return PresetCategory::Texture;
+    }
+
+    let text = format!("{cat} {low}");
+    if text.contains("bell")
+        || text.contains("chime")
+        || text.contains("glock")
+        || text.contains("celest")
+        || upper.starts_with("BL ")
+    {
+        PresetCategory::Bell
+    } else if text.contains("brass")
+        || text.contains("horn")
+        || text.contains("braaam")
+        || text.contains("trumpet")
+        || upper.starts_with("BR ")
+    {
+        PresetCategory::Brass
+    } else if text.contains("bass")
         || text.contains("sub")
         || text.contains("808")
         || text.contains("reese")
@@ -140,10 +186,11 @@ pub(in crate::ui) fn classify_preset_category(name: &str, raw_cat: &str) -> Pres
     {
         PresetCategory::Keys
     } else if text.contains("pluck")
-        || text.contains("bell")
         || text.contains("harp")
         || text.contains("guitar")
         || text.contains("mallet")
+        || text.contains("kalimba")
+        || text.contains("marimba")
         || upper.starts_with("PL ")
     {
         PresetCategory::Pluck
@@ -189,10 +236,24 @@ pub(super) struct SynthUi {
     pub category_scroll: ScrollHandle,
     /// Vertical slider/knob drag (`u16` from `param::*` namespace).
     pub knob_drag: Option<SynthKnobDrag>,
+    /// Direct interactive canvas drag (ADSR envelope, filter curve, wavetable, mod depth).
+    pub canvas_drag: Option<super::synth_mods::SynthCanvasDrag>,
     /// Active drag on the XY pad (Space × Tone).
     pub stage_drag: bool,
-    /// On-screen bounds of the XY pad used to map mouse positions.
+    /// On-screen bounds of the XY pad and interactive envelope canvas.
     pub stage_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub env_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Active envelope and LFO tabs in the Vital Voice rack.
+    pub selected_env: usize,
+    pub selected_lfo: usize,
+    /// Armed modulation source clicked to map onto the next clicked knob.
+    pub armed_mod_source: Option<ModSource>,
+    /// Inline right-click modulation menu opened for a specific knob.
+    pub knob_mod_menu: Option<super::synth_mods::KnobModMenu>,
+    /// Matrix preset browser category, route-only toggle, and active preset id.
+    pub matrix_category: super::synth_matrix_presets::MatrixPresetCategory,
+    pub matrix_routes_only: bool,
+    pub active_matrix_preset: Option<&'static str>,
     /// User-saved presets in `~/.local/share/jap-studio/presets/synth/`.
     pub user_presets: Vec<SynthPresetEntry>,
     pub user_presets_loaded: bool,
@@ -215,7 +276,7 @@ pub(super) struct SynthUi {
 
 impl SynthUi {
     pub fn dragging(&self) -> bool {
-        self.knob_drag.is_some() || self.stage_drag
+        self.knob_drag.is_some() || self.stage_drag || self.canvas_drag.is_some()
     }
 
     pub fn scope_active(&self) -> bool {
@@ -403,46 +464,6 @@ fn load_user_presets() -> Vec<SynthPresetEntry> {
     entries
 }
 
-fn live_midi_cc_for(cc_id: u8, value: f32) -> Option<MidiMessage> {
-    let (midi_cc, midi_val) = match cc_id {
-        cc::ENGINE => (102, (value.round() as i32).clamp(0, 7) as u8),
-        cc::ROOM => (103, (value.round() as i32).clamp(0, 3) as u8),
-        cc::DISTANCE => (104, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::SHAPE => (105, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::TONE => (106, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::BODY => (107, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::MOTION => (108, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::MODE => (109, (value.round() as i32).clamp(0, 2) as u8),
-        cc::TIME => (110, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::TOUCH => (111, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::GLIDE => (112, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        cc::GAIN => (113, (value.clamp(0.0, 1.0) * 127.0).round() as u8),
-        _ => return None,
-    };
-    Some(MidiMessage::ControlChange {
-        cc: midi_cc,
-        value: midi_val,
-    })
-}
-
-fn stage_cc_for_param(param_id: u16) -> Option<u8> {
-    match param_id {
-        param::ENGINE => Some(cc::ENGINE),
-        param::ROOM => Some(cc::ROOM),
-        param::DISTANCE => Some(cc::DISTANCE),
-        param::SHAPE => Some(cc::SHAPE),
-        param::TONE => Some(cc::TONE),
-        param::BODY => Some(cc::BODY),
-        param::MOTION => Some(cc::MOTION),
-        param::MODE => Some(cc::MODE),
-        param::TIME => Some(cc::TIME),
-        param::TOUCH => Some(cc::TOUCH),
-        param::GLIDE => Some(cc::GLIDE),
-        param::GAIN => Some(cc::GAIN),
-        _ => None,
-    }
-}
-
 impl DawApp {
     pub(in crate::ui) fn is_synth_id(&self, id: InstrumentId) -> bool {
         id == self.active_synth_id || self.synth_instances.contains_key(&id)
@@ -532,6 +553,7 @@ impl DawApp {
             self.synth_instances.insert(id, inst);
         }
         self.tracks[track].instrument = Some(id);
+        self.detach_non_drum_clip_targets();
         self.activate_synth(id);
         self.track_revision = self.track_revision.wrapping_add(1);
         self.cursor_row = track;
@@ -652,34 +674,66 @@ impl DawApp {
         }
     }
 
-    fn push_synth_live_cc(&self, cc_id: u8, value: f32) {
-        if let Some(player) = &self.player
-            && player.has_instrument(self.active_synth_id)
-            && let Some(msg) = live_midi_cc_for(cc_id, value)
-        {
-            player.send_live_midi(self.active_synth_id, msg);
+    pub(in crate::ui) fn sync_synth_params_to_player(
+        &self,
+        id: InstrumentId,
+        params: &SynthParams,
+    ) {
+        let Some(player) = &self.player else {
+            return;
+        };
+        if !player.has_instrument(id) {
+            return;
+        }
+        player.send_synth_wavetable(id, 0, params.custom_wt_a.clone());
+        player.send_synth_wavetable(id, 1, params.custom_wt_b.clone());
+        for (pid, value) in params.all_param_pairs() {
+            player.send_synth_control(id, pid, value);
         }
     }
 
     pub(in crate::ui) fn push_all_synth_live(&mut self) {
         self.synth.update_live();
-        for (cc_id, value) in self.synth.params.live_controls() {
-            self.push_synth_live_cc(cc_id, value);
-        }
+        self.sync_synth_params_to_player(self.active_synth_id, &self.synth.params);
     }
 
     /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
+        if matches!(
+            param_id,
+            param::ENV1_ATTACK | param::ENV1_DECAY | param::ENV1_SUSTAIN | param::ENV1_RELEASE
+        ) && !self.synth.params.voice.env1_override
+        {
+            self.synth.params.set_param(param::ENV1_OVERRIDE, 1.0);
+            self.synth
+                .update_live_voice_param(param::ENV1_OVERRIDE, 1.0);
+            if let Some(player) = &self.player
+                && player.has_instrument(self.active_synth_id)
+            {
+                player.send_synth_control(self.active_synth_id, param::ENV1_OVERRIDE, 1.0);
+            }
+        }
         self.synth.params.set_param(param_id, value);
-        if param_id == param::OSC_A_TABLE && self.synth.params.custom_wt_a.take().is_some() {
+        let cleared_slot = if param_id == param::OSC_A_TABLE
+            && self.synth.params.custom_wt_a.take().is_some()
+        {
             self.synth.update_live_wavetable(0, None);
+            Some(0u8)
         } else if param_id == param::OSC_B_TABLE && self.synth.params.custom_wt_b.take().is_some() {
             self.synth.update_live_wavetable(1, None);
-        }
+            Some(1u8)
+        } else {
+            None
+        };
         let clamped = self.synth.params.get_param(param_id);
         self.synth.update_live_voice_param(param_id, clamped);
-        if let Some(cc_id) = stage_cc_for_param(param_id) {
-            self.push_synth_live_cc(cc_id, clamped);
+        if let Some(player) = &self.player
+            && player.has_instrument(self.active_synth_id)
+        {
+            if let Some(slot) = cleared_slot {
+                player.send_synth_wavetable(self.active_synth_id, slot, None);
+            }
+            player.send_synth_control(self.active_synth_id, param_id, clamped);
         }
         self.track_revision = self.track_revision.wrapping_add(1);
     }
@@ -729,8 +783,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn set_synth_mode(&mut self, mode: EnvelopeMode) {
+        self.set_synth_voice_param(param::ENV1_OVERRIDE, 0.0);
         self.set_synth_voice_param(param::MODE, mode as u8 as f32);
-        self.status_message = format!("Hay Synth · Mode: {}", mode.label());
+        self.status_message = format!("Hay Synth · Env1 Mode: {}", mode.label());
     }
 
     pub(in crate::ui) fn step_matrix_source(&mut self, slot: usize, delta: isize) {
@@ -773,83 +828,6 @@ impl DawApp {
         self.status_message = format!("Matrix #{} cleared", slot + 1);
     }
 
-    pub(in crate::ui) fn apply_matrix_template(&mut self, template: usize) {
-        let slots: &[ModSlot] = match template {
-            0 => &[
-                ModSlot {
-                    source: ModSource::Lfo1,
-                    target: ModTarget::FilterCutoff,
-                    amount: 0.55,
-                },
-                ModSlot {
-                    source: ModSource::Lfo1,
-                    target: ModTarget::OscAPos,
-                    amount: 0.40,
-                },
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::DistDrive,
-                    amount: 0.35,
-                },
-            ],
-            1 => &[
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::NoiseLevel,
-                    amount: 0.42,
-                },
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::ChorusMix,
-                    amount: 0.50,
-                },
-                ModSlot {
-                    source: ModSource::Distance,
-                    target: ModTarget::OscADetune,
-                    amount: 0.30,
-                },
-                ModSlot {
-                    source: ModSource::Tone,
-                    target: ModTarget::OscAWarp,
-                    amount: 0.45,
-                },
-            ],
-            _ => &[
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::OscAPos,
-                    amount: 0.55,
-                },
-                ModSlot {
-                    source: ModSource::Velocity,
-                    target: ModTarget::FilterCutoff,
-                    amount: 0.45,
-                },
-                ModSlot {
-                    source: ModSource::Env2,
-                    target: ModTarget::OscAWarp,
-                    amount: 0.50,
-                },
-                ModSlot {
-                    source: ModSource::Random,
-                    target: ModTarget::Pan,
-                    amount: 0.25,
-                },
-            ],
-        };
-        for i in 0..MATRIX_SLOTS {
-            let s = slots.get(i).copied().unwrap_or_default();
-            self.set_synth_voice_param(param::matrix_source(i), s.source as u8 as f32);
-            self.set_synth_voice_param(param::matrix_target(i), s.target as u8 as f32);
-            self.set_synth_voice_param(param::matrix_amount(i), s.amount);
-        }
-        self.status_message = match template {
-            0 => "Matrix · \"Vital Wobble\" template applied".into(),
-            1 => "Matrix · \"XY Space Morph\" template applied (drag in Stage XY)".into(),
-            _ => "Matrix · \"Expressive Touch\" template applied".into(),
-        };
-    }
-
     pub(in crate::ui) fn current_synth_preset_index(&self) -> Option<usize> {
         let presets = self.synth_ui.all_presets();
         presets
@@ -864,6 +842,7 @@ impl DawApp {
             return;
         };
         self.synth.params = entry.params.clone();
+        self.synth_ui.active_matrix_preset = None;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
         self.status_message = format!(
@@ -901,6 +880,7 @@ impl DawApp {
     pub(in crate::ui) fn reset_synth_init(&mut self) {
         self.synth.params = SynthParams::init_clean();
         self.synth_ui.vital_index = None;
+        self.synth_ui.active_matrix_preset = None;
         self.push_all_synth_live();
         self.track_revision = self.track_revision.wrapping_add(1);
         self.status_message = "Hay Synth · Reset to Init".into();
@@ -1180,6 +1160,10 @@ impl DawApp {
         if self.synth_ui.stage_drag {
             return self.update_synth_stage_drag(position);
         }
+        if let Some(drag) = self.synth_ui.canvas_drag {
+            self.apply_synth_canvas_drag(drag, position, fine);
+            return true;
+        }
         if let Some(drag) = self.synth_ui.knob_drag {
             let scale = if fine { 900.0 } else { 150.0 };
             let span = (drag.max - drag.min).max(1e-4);
@@ -1199,6 +1183,7 @@ impl DawApp {
         let had = self.synth_ui.dragging();
         self.synth_ui.stage_drag = false;
         self.synth_ui.knob_drag = None;
+        self.synth_ui.canvas_drag = None;
         had
     }
 }

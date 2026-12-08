@@ -1,6 +1,10 @@
-//! Controls declared by the selected component (Hay Filter / EQ and Lua scripts).
+//! Controls declared by the selected component (Hay Filter / EQ and Lua scripts),
+//! laid out as horizontal studio workstations (visualizer on the left, rotary knobs on the right).
 mod compressor;
+pub(super) mod knobs;
 mod response;
+mod sidechain;
+use self::sidechain::SidechainDrawerCtx;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
@@ -8,15 +12,19 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        slider::{FractionSet, Reset, param_slider},
     },
     fx::FxTarget,
 };
-use elevate::musical::{
-    fx::{FxEdit, FxId, FxKind, SidechainSource},
-    track::{MASTER_TRACK_ID, TrackDevice, TrackId},
+use elevate::{
+    musical::{
+        fx::{FxEdit, FxId, FxKind},
+        track::{MASTER_TRACK_ID, TrackDevice, TrackId},
+    },
+    scripting::audio_components::AudioControl,
 };
-use gpui::{Context, Div, MouseButton, div, prelude::*, px, relative, rgb};
+use gpui::{
+    AnyElement, Context, Div, IntoElement, MouseButton, div, prelude::*, px, relative, rgb,
+};
 use std::rc::Rc;
 
 const COMP_ID: &str = "hay.fx.compressor";
@@ -64,166 +72,66 @@ impl DawApp {
         let id = target.node.unwrap();
         let node = self.fx_node(target).unwrap();
         let ds = &self.ds;
-        div()
-            .p_3()
+        let main_col = div()
+            .flex_1()
+            .min_w(px(190.0))
             .flex()
             .flex_col()
+            .justify_between()
             .gap_2()
-            .bg(rgb(ds.panel_dark))
-            .border_t_1()
-            .border_color(rgb(ds.frame_border()))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.text))
-                            .child(node.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                flat_control(ds, false, ds.cyan)
-                                    .id(("vst3-gui-open", id.0 as usize))
-                                    .px(px(7.))
-                                    .py(px(2.))
-                                    .text_xs()
-                                    .text_color(rgb(ds.cyan))
-                                    .child("Open GUI")
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            if let Err(e) =
-                                                this.execute_fx_at(target, "fx.parameters")
-                                            {
-                                                this.status_message = e;
-                                            }
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(ds.muted))
-                                    .child("VST3 · Aux Bus #2"),
-                            ),
-                    ),
+                    .text_xs()
+                    .text_color(rgb(ds.muted))
+                    .child("VST3 · Aux Bus #2"),
             )
-            .child(self.render_sidechain_bar(
-                target.track,
-                id,
-                node.sidechain,
-                "SIDECHAIN · AUDIO FROM (VST3)",
-                cx,
-            ))
-    }
+            .child(
+                flat_control(ds, true, ds.cyan)
+                    .id(("vst3-gui-open", id.0 as usize))
+                    .h(px(28.))
+                    .px(px(10.))
+                    .justify_center()
+                    .text_xs()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.cyan))
+                    .child("Open VST3 Editor →")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            if let Err(e) = this.execute_fx_at(target, "fx.parameters") {
+                                this.status_message = e;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
 
-    pub(super) fn render_sidechain_bar(
-        &self,
-        track: TrackId,
-        fx_id: FxId,
-        current: Option<SidechainSource>,
-        title: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let ds = &self.ds;
-        let active_amber = 0xf59e0b_u32;
-        let pill = |label: String, source: Option<SidechainSource>, cx: &mut Context<Self>| {
-            let selected = current == source;
-            let accent = if source.is_some() {
-                active_amber
-            } else {
-                ds.accent
-            };
-            flat_control(ds, selected, accent)
-                .px(px(7.))
-                .py(px(3.))
-                .text_xs()
-                .text_color(rgb(if selected { accent } else { ds.text }))
-                .child(label)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        if let Err(e) = this.edit_fx(track, FxEdit::Sidechain(fx_id, source)) {
-                            this.status_message = e;
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-        };
+        let mut panel = div()
+            .p(px(8.))
+            .h_full()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .gap(px(8.))
+            .bg(rgb(ds.panel_dark))
+            .child(main_col);
 
-        let mut pills = vec![
-            pill("Off".into(), None, cx),
-            pill("Drums".into(), Some(SidechainSource::Drums), cx),
-        ];
-        for candidate in &self.tracks {
-            if candidate.id == track || track == MASTER_TRACK_ID {
-                continue;
-            }
-            pills.push(pill(
-                candidate.name.to_string(),
-                Some(SidechainSource::Track(candidate.id)),
+        if target.track != MASTER_TRACK_ID {
+            panel = panel.child(self.render_sidechain_drawer(
+                SidechainDrawerCtx {
+                    track: target.track,
+                    fx_id: id,
+                    current: node.sidechain,
+                    title: "SIDECHAIN · VST3 AUX",
+                    is_comp: false,
+                    parameters: None,
+                    sc_controls: &[],
+                },
                 cx,
             ));
         }
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .p_2()
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgb(if current.is_some() {
-                active_amber
-            } else {
-                ds.frame_border()
-            }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(if current.is_some() {
-                                active_amber
-                            } else {
-                                ds.muted
-                            }))
-                            .child(title),
-                    )
-                    .when(current.is_some(), |row| {
-                        row.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(active_amber))
-                                .child("ACTIVE"),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .children(pills),
-            )
+        panel
     }
 
     pub(super) fn render_lua_component_controls(
@@ -279,214 +187,80 @@ impl DawApp {
             (is_echo || is_reverb) && parameters.get(&9).copied().unwrap_or(0.0) >= 0.5;
         let mod_sync = is_modulation && parameters.get(&1).copied().unwrap_or(0.0) >= 0.5;
         let mut choice_rows = Vec::new();
-        let mut slider_items = Vec::new();
+        let mut knob_items: Vec<AnyElement> = Vec::new();
+        let mut sc_controls: Vec<&AudioControl> = Vec::new();
 
         for control in &desc.controls {
             let parameter = control.id;
-            // In Echo and Reverb, hide divisions in Time mode and ms/s sliders in Sync mode.
+            if (is_comp && matches!(parameter, 8 | 9 | 14 | 15)) || (is_transient && parameter == 3)
+            {
+                sc_controls.push(control);
+                continue;
+            }
+            if is_multiband_filter {
+                continue;
+            }
             if (is_echo || is_reverb) && !tempo_sync && (parameter == 10 || parameter == 11) {
                 continue;
             }
             if (is_echo || is_reverb) && tempo_sync && (parameter == 1 || parameter == 2) {
                 continue;
             }
-            // In Hay Mod, show Rate Hz in Hz mode and divisions in Sync mode.
             if is_modulation && !mod_sync && parameter == 3 {
                 continue;
             }
             if is_modulation && mod_sync && parameter == 2 {
                 continue;
             }
-            let spec = control.clone();
-            let default = control.default;
-            let value = parameters.get(&parameter).copied().unwrap_or(default);
+            let value = parameters
+                .get(&parameter)
+                .copied()
+                .unwrap_or(control.default);
             if !control.choices.is_empty() {
-                let show_prefix = ((is_echo || is_reverb) && (parameter == 10 || parameter == 11))
-                    || is_multiband_filter;
-                let prefix_color = if is_multiband_filter {
-                    match parameter {
-                        3 => ds.orange,
-                        7 => ds.cyan,
-                        11 => ds.pink,
-                        _ => ds.muted,
-                    }
-                } else {
-                    ds.muted
-                };
-                let mut row = div().flex().flex_wrap().items_center().gap_1();
-                if show_prefix {
-                    row = row.child(
-                        div()
-                            .w(px(36.))
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(prefix_color))
-                            .child(control.label.clone()),
-                    );
-                }
-                choice_rows.push(row.children(control.choices.iter().enumerate().map(
-                    |(i, label)| {
-                        let active = value == i as f32;
-                        let accent = if is_multiband_filter {
-                            match parameter {
-                                2 => match i {
-                                    1 => ds.orange,
-                                    2 => ds.cyan,
-                                    3 => ds.pink,
-                                    _ => ds.success,
-                                },
-                                3 => ds.orange,
-                                7 => ds.cyan,
-                                11 => ds.pink,
-                                _ => ds.accent,
-                            }
-                        } else if (is_echo || is_reverb) && (parameter == 9 && i == 1) {
-                            ds.cyan
-                        } else if (is_echo || is_reverb) && parameter == 10 {
-                            ds.cyan
-                        } else if (is_echo || is_reverb) && parameter == 11 {
-                            0xf59e0b
-                        } else if is_comp && parameter == 15 && i == 1 {
-                            ds.orange
-                        } else if is_comp && matches!(parameter, 13 | 17) && i == 1 {
-                            ds.cyan
-                        } else if is_comp && parameter == 7 && i >= 2 {
-                            if i == 2 { 0xf59e0b } else { ds.pink }
-                        } else if i >= 4 {
-                            ds.cyan
-                        } else {
-                            ds.accent
-                        };
-                        flat_control(ds, active, accent)
-                            .px(px(7.))
-                            .py(px(3.))
-                            .text_xs()
-                            .text_color(rgb(if active { accent } else { ds.text }))
-                            .child(label.clone())
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    if let Err(e) = this
-                                        .edit_fx(track, FxEdit::Parameter(id, parameter, i as f32))
-                                    {
-                                        this.status_message = e;
-                                    }
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                    },
-                )));
-            } else {
-                let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
-                    if this.lfo_map_armed() {
-                        this.complete_lfo_map(
-                            track,
-                            elevate::musical::track_automation::AutomationParam::FxParam {
-                                fx: id,
-                                param: parameter,
-                            },
-                        );
-                        cx.notify();
-                        return;
-                    }
-                    if this.midi_mapper.learn_mode() {
-                        this.arm_midi_learn(elevate::musical::midi_map::MidiBindTarget::FxParam {
-                            track,
-                            fx: id,
-                            param: parameter,
-                        });
-                        cx.notify();
-                        return;
-                    }
-                    if let Err(error) = this.edit_fx(
-                        track,
-                        FxEdit::Parameter(id, parameter, spec.from_fraction(*fraction)),
-                    ) {
-                        this.status_message = error;
-                    }
-                    cx.notify();
-                }));
-                let reset: Reset = Rc::new(cx.listener(move |this, _, _, cx| {
-                    if let Err(error) =
-                        this.edit_fx(track, FxEdit::Parameter(id, parameter, default))
-                    {
-                        this.status_message = error;
-                    }
-                    cx.notify();
-                }));
-                let readout = if control.unit == "Hz" {
-                    if value >= 1000.0 {
-                        format!("{:.2} kHz", value / 1000.0)
-                    } else {
-                        format!("{value:.0} Hz")
-                    }
-                } else if control.unit == "dB" {
-                    format!("{value:+.1} dB")
-                } else if control.unit == "ms" {
-                    if value < 1.0 {
-                        format!("{value:.2} ms")
-                    } else if value < 10.0 {
-                        format!("{value:.1} ms")
-                    } else {
-                        format!("{value:.0} ms")
-                    }
-                } else if control.unit == ":1" {
-                    format!("{value:.1}:1")
-                } else if control.unit == "%" {
-                    format!("{value:.0}%")
-                } else if control.unit == "s" {
-                    format!("{value:.2} s")
-                } else {
-                    format!("{value:.2} {}", control.unit)
-                };
-                slider_items.push(param_slider(
+                let show_prefix = (is_echo || is_reverb) && (parameter == 10 || parameter == 11);
+                choice_rows.push(render_lua_component_choices_inline(
                     ds,
-                    control.label.clone().into(),
-                    readout,
-                    control.fraction(value),
-                    set,
-                    reset,
+                    track,
+                    id,
+                    control,
+                    value,
+                    show_prefix,
+                    cx,
                 ));
+            } else {
+                knob_items.push(
+                    knobs::render_lua_control_knob(
+                        self, ds, track, id, &desc.id, control, value, 58.0, cx,
+                    )
+                    .into_any_element(),
+                );
             }
         }
 
-        let mut panel = div()
-            .p_3()
+        let mut left_visual = div()
+            .w(px(244.0))
+            .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap_2()
-            .bg(rgb(ds.panel_dark))
-            .border_t_1()
-            .border_color(rgb(ds.frame_border()))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.text))
-                            .child(desc.name.clone()),
-                    )
-                    .when_some(location, |header, location| {
-                        header.child(div().text_xs().text_color(rgb(ds.muted)).child(location))
-                    }),
-            )
-            .children(choice_rows);
+            .gap(px(5.));
+        let mut has_left_visual = false;
 
         let bpm = self.timeline.tempo.bpm();
         if is_comp || is_limiter {
-            panel = panel.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
+            left_visual =
+                left_visual.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
+            has_left_visual = true;
+        }
+        if is_comp {
+            left_visual = left_visual.child(compressor::render_compressor_section(
+                ds, track, id, parameters, cx,
+            ));
         }
         if is_transient {
             let attack = parameters.get(&0).copied().unwrap_or(0.0);
             let sustain = parameters.get(&1).copied().unwrap_or(0.0);
             let speed = parameters.get(&2).copied().unwrap_or(50.0);
-            panel = panel
+            left_visual = left_visual
                 .child(render_bipolar_db_meter(
                     ds,
                     "Transient Gain",
@@ -495,15 +269,7 @@ impl DawApp {
                 .child(render_transient_curve(
                     ds, track, id, attack, sustain, speed, cx,
                 ));
-            if track != MASTER_TRACK_ID {
-                panel = panel.child(self.render_sidechain_bar(
-                    track,
-                    id,
-                    node.sidechain,
-                    "DETECTOR SIDECHAIN",
-                    cx,
-                ));
-            }
+            has_left_visual = true;
         }
         if is_saturator {
             let drive = parameters.get(&0).copied().unwrap_or(6.0);
@@ -511,11 +277,12 @@ impl DawApp {
             let tone = parameters.get(&2).copied().unwrap_or(0.0);
             let mode = parameters.get(&5).copied().unwrap_or(0.0).round() as u8;
             let os = parameters.get(&6).copied().unwrap_or(1.0) >= 0.5;
-            panel = panel
+            left_visual = left_visual
                 .child(render_drive_meter(ds, effect.gain_reduction_db()))
                 .child(render_saturator_curve(
                     ds, track, id, drive, bias, tone, mode, os, cx,
                 ));
+            has_left_visual = true;
         }
         if is_ott {
             let depth = parameters.get(&0).copied().unwrap_or(50.0);
@@ -525,7 +292,7 @@ impl DawApp {
             let high = parameters.get(&6).copied().unwrap_or(0.0);
             let upward = parameters.get(&7).copied().unwrap_or(100.0);
             let downward = parameters.get(&8).copied().unwrap_or(100.0);
-            panel = panel
+            left_visual = left_visual
                 .child(render_bipolar_db_meter(
                     ds,
                     "OTT Dynamics",
@@ -534,15 +301,17 @@ impl DawApp {
                 .child(render_ott_curve(
                     ds, track, id, depth, time, low, mid, high, upward, downward, cx,
                 ));
+            has_left_visual = true;
         }
         if is_utility_pro {
             let gain = parameters.get(&0).copied().unwrap_or(0.0);
             let width = parameters.get(&1).copied().unwrap_or(100.0);
             let bass_mono = parameters.get(&2).copied().unwrap_or(0.0) >= 0.5;
             let bass_freq = parameters.get(&3).copied().unwrap_or(120.0);
-            panel = panel.child(render_utility_pro_curve(
+            left_visual = left_visual.child(render_utility_pro_curve(
                 ds, track, id, gain, width, bass_mono, bass_freq, cx,
             ));
+            has_left_visual = true;
         }
         if is_shaper {
             let shape = parameters.get(&0).copied().unwrap_or(0.0).round() as u8;
@@ -551,20 +320,22 @@ impl DawApp {
             let curve = parameters.get(&3).copied().unwrap_or(0.0);
             let phase = parameters.get(&5).copied().unwrap_or(0.0);
             let split_hz = parameters.get(&6).copied().unwrap_or(20.0);
-            panel = panel
+            left_visual = left_visual
                 .child(compressor::render_gr_meter(ds, effect.gain_reduction_db()))
                 .child(render_shaper_curve(
                     ds, track, id, shape, rate, depth, curve, phase, split_hz, cx,
                 ));
+            has_left_visual = true;
         }
         if is_disperser {
             let freq = parameters.get(&0).copied().unwrap_or(220.0);
             let amount = parameters.get(&1).copied().unwrap_or(16.0);
             let pinch = parameters.get(&2).copied().unwrap_or(50.0);
             let spread = parameters.get(&3).copied().unwrap_or(0.0);
-            panel = panel.child(render_disperser_curve(
+            left_visual = left_visual.child(render_disperser_curve(
                 ds, track, id, freq, amount, pinch, spread, cx,
             ));
+            has_left_visual = true;
         }
         if is_modulation {
             let mode = parameters.get(&0).copied().unwrap_or(0.0).round() as u8;
@@ -574,18 +345,20 @@ impl DawApp {
             let depth = parameters.get(&4).copied().unwrap_or(55.0);
             let feedback = parameters.get(&5).copied().unwrap_or(25.0);
             let stereo = parameters.get(&6).copied().unwrap_or(90.0);
-            panel = panel.child(render_modulation_curve(
+            left_visual = left_visual.child(render_modulation_curve(
                 ds, track, id, mode, sync, rate_hz, rate_div, depth, feedback, stereo, cx,
             ));
+            has_left_visual = true;
         }
         if is_erosion {
             let mode = parameters.get(&0).copied().unwrap_or(1.0).round() as u8;
             let freq = parameters.get(&1).copied().unwrap_or(3500.0);
             let width = parameters.get(&2).copied().unwrap_or(1.5);
             let amount = parameters.get(&3).copied().unwrap_or(35.0);
-            panel = panel.child(render_erosion_curve(
+            left_visual = left_visual.child(render_erosion_curve(
                 ds, track, id, mode, freq, width, amount, cx,
             ));
+            has_left_visual = true;
         }
         if is_multiband_filter {
             let low_xover = parameters.get(&0).copied().unwrap_or(200.0);
@@ -613,23 +386,10 @@ impl DawApp {
             ];
             let mix = parameters.get(&15).copied().unwrap_or(100.0);
             let sr = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48_000));
-            panel = panel.child(render_multiband_filter_curve(
+            left_visual = left_visual.child(render_multiband_filter_curve(
                 ds, track, id, sr, low_xover, high_xover, solo, modes, cutoffs, qs, gains, mix, cx,
             ));
-        }
-        if is_comp {
-            panel = panel.child(compressor::render_compressor_section(
-                ds, track, id, parameters, cx,
-            ));
-            if track != MASTER_TRACK_ID {
-                panel = panel.child(self.render_sidechain_bar(
-                    track,
-                    id,
-                    node.sidechain,
-                    "SIDECHAIN · AUDIO FROM",
-                    cx,
-                ));
-            }
+            has_left_visual = true;
         }
         if is_echo {
             let mode = parameters.get(&0).copied().unwrap_or(0.0) as u8;
@@ -639,10 +399,11 @@ impl DawApp {
             let lp_hz = parameters.get(&5).copied().unwrap_or(6500.0);
             let div_l = parameters.get(&10).copied().unwrap_or(3.0).round() as u8;
             let div_r = parameters.get(&11).copied().unwrap_or(3.0).round() as u8;
-            panel = panel.child(render_echo_visualizer(
+            left_visual = left_visual.child(render_echo_visualizer(
                 ds, track, id, mode, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
                 lp_hz, cx,
             ));
+            has_left_visual = true;
         }
         if is_reverb {
             let freeze = parameters.get(&0).copied().unwrap_or(0.0) >= 0.5;
@@ -652,13 +413,12 @@ impl DawApp {
             let mix = parameters.get(&8).copied().unwrap_or(32.0);
             let pre_div = parameters.get(&10).copied().unwrap_or(2.0).round() as u8;
             let decay_div = parameters.get(&11).copied().unwrap_or(2.0).round() as u8;
-            panel = panel.child(render_reverb_visualizer(
+            left_visual = left_visual.child(render_reverb_visualizer(
                 ds, track, id, freeze, tempo_sync, bpm, predelay, decay, pre_div, decay_div, size,
                 mix, cx,
             ));
+            has_left_visual = true;
         }
-
-        // Featured interactive curve at the top (with live Pre/Post spectrum)
         if let Some(resp_node) = desc.response_node {
             let rate = effect.sample_rate() as f64;
             let on_edit: response::ParameterEditFn = Rc::new(cx.listener(
@@ -670,7 +430,7 @@ impl DawApp {
                     cx.notify();
                 },
             ));
-            panel = panel
+            left_visual = left_visual
                 .child(response::plot(
                     ds,
                     desc,
@@ -686,14 +446,149 @@ impl DawApp {
                     "Output".into(),
                     "Curve",
                 ));
+            has_left_visual = true;
         }
 
-        if !slider_items.is_empty() {
-            panel = panel.child(div().flex().flex_wrap().gap_2().children(slider_items));
+        let sc_open = self.fx.sidechain_open.contains(&id);
+        let sc_drawer = ((is_comp || is_transient) && track != MASTER_TRACK_ID).then(|| {
+            self.render_sidechain_drawer(
+                SidechainDrawerCtx {
+                    track,
+                    fx_id: id,
+                    current: node.sidechain,
+                    title: if is_comp {
+                        "SIDECHAIN"
+                    } else {
+                        "DETECTOR SIDECHAIN"
+                    },
+                    is_comp,
+                    parameters: Some(parameters),
+                    sc_controls: &sc_controls,
+                },
+                cx,
+            )
+        });
+
+        let mut panel = div()
+            .p(px(8.))
+            .h_full()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .gap(px(10.))
+            .bg(rgb(ds.panel_dark));
+
+        if has_left_visual {
+            panel = panel.child(left_visual);
+        }
+
+        if is_multiband_filter {
+            panel = panel.child(knobs::render_multiband_console(
+                self,
+                ds,
+                track,
+                id,
+                &desc.id,
+                &desc.controls,
+                parameters,
+                cx,
+            ));
+        } else {
+            let mut right = div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .justify_between()
+                .gap(px(5.));
+            if !choice_rows.is_empty() || location.as_deref().is_some_and(|l| l.contains('·')) {
+                let mut header_strip = div().flex().flex_wrap().items_center().gap_1();
+                if let Some(loc) = location
+                    && loc.contains('·')
+                {
+                    header_strip = header_strip.child(
+                        div()
+                            .px(px(5.))
+                            .py(px(1.5))
+                            .rounded(px(3.))
+                            .bg(rgb(ds.panel))
+                            .text_size(px(9.5))
+                            .text_color(rgb(ds.cyan))
+                            .child(loc),
+                    );
+                }
+                for row in choice_rows {
+                    header_strip = header_strip.child(row);
+                }
+                right = right.child(header_strip);
+            }
+            if !knob_items.is_empty() {
+                right = right.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(px(4.))
+                        .children(knob_items),
+                );
+            }
+            if !sc_open && let Some(drawer) = sc_drawer {
+                right = right.child(drawer);
+                panel = panel.child(right);
+            } else {
+                panel = panel.child(right);
+                if let Some(drawer) = sc_drawer {
+                    panel = panel.child(drawer);
+                }
+            }
         }
 
         panel
     }
+}
+
+pub(super) fn render_lua_component_choices_inline(
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    control: &AudioControl,
+    value: f32,
+    show_prefix: bool,
+    cx: &mut Context<DawApp>,
+) -> Div {
+    let parameter = control.id;
+    let mut row = div().flex().flex_wrap().items_center().gap(px(3.));
+    if show_prefix {
+        row = row.child(
+            div()
+                .text_size(px(10.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(rgb(ds.muted))
+                .child(format!("{}:", control.label)),
+        );
+    }
+    row.children(control.choices.iter().enumerate().map(|(i, label)| {
+        let active = value == i as f32;
+        let accent = if i >= 4 { ds.cyan } else { ds.accent };
+        flat_control(ds, active, accent)
+            .px(px(6.))
+            .py(px(2.))
+            .text_size(px(10.))
+            .text_color(rgb(if active { accent } else { ds.text }))
+            .child(label.clone())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    if let Err(e) =
+                        this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, i as f32))
+                    {
+                        this.status_message = e;
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }))
 }
 
 /// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.
@@ -810,7 +705,7 @@ fn render_echo_visualizer(
             format!("{:.0} ms", span_ms * 0.75).into(),
             format!("{:.0} ms", span_ms).into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -958,7 +853,7 @@ fn render_reverb_visualizer(
             format!("{:.1}s", span_s * 0.75).into(),
             format!("{:.1}s", span_s).into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -1157,7 +1052,7 @@ fn render_transient_curve(
             "Sustain".into(),
             "Tail".into(),
         ],
-        height_px: 118.0,
+        height_px: 96.0,
         ..Default::default()
     };
 
@@ -1317,7 +1212,7 @@ fn render_saturator_curve(
             "+0.5".into(),
             "+1".into(),
         ],
-        height_px: 120.0,
+        height_px: 96.0,
         ..Default::default()
     };
 
@@ -1446,7 +1341,7 @@ fn render_ott_curve(
             "2.5 kHz".into(),
             "20k".into(),
         ],
-        height_px: 122.0,
+        height_px: 96.0,
         ..Default::default()
     };
 
@@ -1561,7 +1456,7 @@ fn render_utility_pro_curve(
             "5k".into(),
             "20k".into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -1666,7 +1561,7 @@ fn render_shaper_curve(
             "75%".into(),
             "100%".into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -1784,7 +1679,7 @@ fn render_disperser_curve(
             "5k".into(),
             "20k".into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -1911,7 +1806,7 @@ fn render_modulation_curve(
             "Phase".into(),
             format!("{stereo_deg:.0}°").into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -2021,7 +1916,7 @@ fn render_erosion_curve(
             "10k".into(),
             "18k".into(),
         ],
-        height_px: 112.0,
+        height_px: 94.0,
         ..Default::default()
     };
 
@@ -2168,7 +2063,7 @@ fn render_multiband_filter_curve(
             "10k".into(),
             "20k".into(),
         ],
-        height_px: 128.0,
+        height_px: 108.0,
         ..Default::default()
     };
 

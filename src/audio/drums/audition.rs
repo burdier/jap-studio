@@ -129,7 +129,7 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
     let mut mix_buf = [[0.0_f32; 2]; BLOCK];
     let stream = device
         .build_output_stream(
-            setup.config.clone(),
+            setup.config,
             move |data: &mut [T], _| {
                 render_audition_buffer(
                     data,
@@ -180,7 +180,11 @@ fn render_audition_buffer<T: SizedSample + FromSample<f32>>(
                 let Ok(note) = previews.pop() else {
                     break;
                 };
-                kit.trigger(block, note.piece, note.pitch, note.velocity, 0);
+                if note.velocity == 0 {
+                    kit.note_off(note.piece, note.pitch, 0);
+                } else {
+                    kit.trigger(block, note.piece, note.pitch, note.velocity, 0);
+                }
             }
             let mut repeat_hits = [(
                 0usize,

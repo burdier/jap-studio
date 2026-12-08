@@ -34,7 +34,7 @@ pub(super) struct FreezeTarget {
     pub start_beat: f64,
 }
 
-pub(super) struct FrozenTrack {
+pub(in crate::ui) struct FrozenTrack {
     pub clip: AudioClip,
     pub path: std::path::PathBuf,
 }
@@ -49,6 +49,42 @@ impl DawApp {
             return;
         };
         let track_id = track.id;
+        if let Some(peers) = self.ganged_track_indices(index) {
+            if self.is_track_frozen(track_id) {
+                let ids: Vec<_> = peers
+                    .into_iter()
+                    .map(|idx| self.tracks[idx].id)
+                    .filter(|id| self.is_track_frozen(*id))
+                    .collect();
+                let count = ids.len();
+                for id in ids {
+                    self.unfreeze_track(id);
+                }
+                if count > 1 {
+                    self.status_message =
+                        format!("❄ {count} tracks unfrozen · instrument and FX active");
+                }
+                return;
+            }
+            let targets: Vec<_> = peers
+                .into_iter()
+                .filter_map(|idx| {
+                    let t = &self.tracks[idx];
+                    (t.kind != TrackKind::Group && !t.is_return() && !self.is_track_frozen(t.id))
+                        .then_some((idx, t.id))
+                })
+                .collect();
+            if let Some(&(first_idx, first_id)) = targets.first() {
+                self.freeze_queue = targets
+                    .into_iter()
+                    .skip(1)
+                    .filter(|&(_, id)| id != first_id)
+                    .map(|(_, id)| id)
+                    .collect();
+                self.freeze_track(first_idx);
+                return;
+            }
+        }
         if self.is_track_frozen(track_id) {
             self.unfreeze_track(track_id);
         } else {
@@ -68,6 +104,7 @@ impl DawApp {
             .map(|t| t.name.to_string())
             .unwrap_or_else(|| "Track".into());
         self.publish_clip_edit();
+        self.refresh_project_dirty();
         self.status_message = format!("Track \"{name}\" unfrozen · instrument and FX restored");
     }
 
@@ -100,7 +137,7 @@ impl DawApp {
             }
         }
         for clip in self.timeline.midi_clips() {
-            if clip.track == index && clip.drum_target.is_none() && !clip.props.muted {
+            if clip.track == index && !self.clip_routes_to_drums(clip) && !clip.props.muted {
                 start_beat = start_beat.min(clip.start_beat);
                 end_beat = end_beat.max(clip.end_beat());
             }
@@ -125,7 +162,13 @@ impl DawApp {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis())
             .unwrap_or(0);
-        let mut dir = self.settings.export.saved.directory.clone();
+        let mut dir = self
+            .project
+            .path
+            .as_ref()
+            .and_then(|p| p.parent())
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(|| self.settings.export.saved.directory.clone());
         dir.push("freezes");
         let options = ExportOptions {
             name: format!("{safe_name}_freeze_{stamp}"),
@@ -403,6 +446,7 @@ impl DawApp {
             job.cancel.store(true, Ordering::Relaxed);
             self.bounce_pending = None;
             self.freeze_pending = None;
+            self.freeze_queue.clear();
             self.status_message = "Canceling render…".into();
         } else {
             self.status_message = "No active export".into();
@@ -489,6 +533,7 @@ impl DawApp {
             Err(TryRecvError::Disconnected) => {
                 self.export_job = None;
                 let was_freeze = self.freeze_pending.take().is_some();
+                self.freeze_queue.clear();
                 let was_bounce = self.bounce_pending.take().is_some();
                 if !was_bounce && !was_freeze {
                     self.finish_export_form(Err("Export finished without producing any files"));
@@ -546,10 +591,25 @@ impl DawApp {
         self.frozen_tracks
             .insert(freeze.track_id, FrozenTrack { clip, path });
         self.publish_clip_edit();
+        self.refresh_project_dirty();
         self.status_message = format!(
             "❄ \"{}\" frozen · instrument and FX bypassed (fader, pan, and sends active)",
             freeze.name
         );
+        self.advance_freeze_queue();
+    }
+
+    fn advance_freeze_queue(&mut self) {
+        while let Some(next_id) =
+            (!self.freeze_queue.is_empty()).then(|| self.freeze_queue.remove(0))
+        {
+            if let Some(next_idx) = self.tracks.iter().position(|t| t.id == next_id)
+                && !self.is_track_frozen(next_id)
+            {
+                self.freeze_track(next_idx);
+                break;
+            }
+        }
     }
 
     fn finish_bounce(

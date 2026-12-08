@@ -12,8 +12,7 @@ pub(super) struct LuaTools {
 impl LuaTools {
     pub fn new() -> Self {
         let directories = PackageDirectories {
-            bundled: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("assets/scripts/tools/midi"),
+            bundled: elevate::paths::bundled_asset_dir("assets/scripts/tools/midi"),
             user: dirs::config_dir().map(|root| root.join("hay-daw/tools/midi")),
         };
         let mut registry = PackageRegistry::default();
@@ -57,8 +56,7 @@ impl DawApp {
             return;
         }
         let directories = PackageDirectories {
-            bundled: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("assets/scripts/tools/midi"),
+            bundled: elevate::paths::bundled_asset_dir("assets/scripts/tools/midi"),
             user: dirs::config_dir().map(|root| root.join("hay-daw/tools/midi")),
         };
         let no_user_directory = directories.user.is_none();

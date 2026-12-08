@@ -7,6 +7,7 @@ mod host;
 mod input;
 mod menu;
 mod presentation;
+mod presets;
 mod view;
 use super::components::tree::TreeStyle;
 pub(in crate::ui) use drag::FxDrag;

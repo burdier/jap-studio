@@ -14,8 +14,9 @@ use elevate::{
     devices::{
         filter::FilterMode,
         sampler::{
-            ATTACK, CUTOFF, DECAY, HOLD, PARAMS, PlayMode, RELEASE, RESONANCE, ROOT, SUSTAIN,
-            SamplerParams, TUNE,
+            ATTACK, CUTOFF, DECAY, DrumPadMode, END, GAIN, HOLD, LOOP_END, LOOP_START, PAN, PARAMS,
+            PITCH_DECAY, PITCH_ENV, RELEASE, RESONANCE, ROOT, START, SUSTAIN, SamplerParams, TUNE,
+            VEL_VOLUME,
         },
     },
     musical::{
@@ -38,8 +39,16 @@ impl DawApp {
         let choke = piece
             .choke_group
             .map_or_else(|| "—".into(), |group| group.to_string());
-        let full_sample =
-            piece.sampler.mode == PlayMode::OneShot && piece.sampler.get(SUSTAIN) == 100.0;
+        let active_pad_mode = piece.sampler.pad_mode();
+        let filter_label = if !piece.sampler.filter {
+            "Filter: Off"
+        } else {
+            match piece.sampler.filter_mode {
+                FilterMode::LowPass => "Filter: LP",
+                FilterMode::HighPass => "Filter: HP",
+                FilterMode::BandPass => "Filter: BP",
+            }
+        };
         div()
             .flex()
             .flex_col()
@@ -75,6 +84,27 @@ impl DawApp {
                                 self.drum_action_chip(label, false, PatternAction::Choke { piece: id, delta }, cx)
                             })),
                     )
+                    .when_some(piece.layers.first().map(|l| l.source.clone()), |row, first_src| {
+                        row.child(
+                            flat_control(ds, false, ds.accent)
+                                .id(("drum-inspector-replace-sample", id.0 as usize))
+                                .h(px(22.0))
+                                .px_2()
+                                .text_color(rgb(ds.accent))
+                                .tooltip(|window, cx| {
+                                    Tooltip::new("Swap main sample for this piece").build(window, cx)
+                                })
+                                .child("Replace sample")
+                                .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                                    this.choose_drum_sample(
+                                        DrumSampleTarget::ReplaceLayer(id, 0, first_src.clone()),
+                                        cx,
+                                    );
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                })),
+                        )
+                    })
                     .child(
                         flat_control(ds, false, ds.cyan)
                             .h(px(22.0))
@@ -116,33 +146,52 @@ impl DawApp {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap_1()
                     .px_1()
-                    .child(self.drum_action_chip(
-                        "Full tail",
-                        full_sample,
-                        PatternAction::FullSample(id),
-                        cx,
-                    )
-                    .id(("drum-full-sample", id.0 as usize))
-                    .tooltip(|window, cx| {
-                        gpui::component::tooltip::Tooltip::new(
-                            "One-shot with 100% Sustain. Step duration does not cut off the audio.",
-                        ).build(window, cx)
+                    .children(DrumPadMode::ALL.into_iter().map(|mode| {
+                        self.drum_action_chip(
+                            mode.label(),
+                            active_pad_mode == mode,
+                            PatternAction::SetPadMode { piece: id, mode },
+                            cx,
+                        )
+                        .id(("drum-insp-mode", mode as usize))
                     }))
-                    .child(self.drum_action_chip(
-                        "Cut on retrigger",
-                        piece.sampler.choke,
-                        PatternAction::RetriggerChoke(id),
-                        cx,
+                    .child(
+                        self.drum_action_chip(
+                            "Reverse",
+                            piece.sampler.reverse,
+                            PatternAction::ToggleReverse(id),
+                            cx,
+                        )
+                        .id(("drum-insp-reverse", id.0 as usize)),
                     )
-                    .id(("drum-retrigger-choke", id.0 as usize))
-                    .tooltip(|window, cx| {
-                        gpui::component::tooltip::Tooltip::new(
-                            "A new hit cuts off this piece's tail, even if the pitch changes.",
-                        ).build(window, cx)
-                    })),
+                    .child(
+                        self.drum_action_chip(
+                            filter_label,
+                            piece.sampler.filter,
+                            PatternAction::CycleFilterMode(id),
+                            cx,
+                        )
+                        .id(("drum-insp-filter-mode", id.0 as usize)),
+                    )
+                    .child(
+                        self.drum_action_chip(
+                            "Cut on retrigger",
+                            piece.sampler.choke,
+                            PatternAction::RetriggerChoke(id),
+                            cx,
+                        )
+                        .id(("drum-retrigger-choke", id.0 as usize))
+                        .tooltip(|window, cx| {
+                            gpui::component::tooltip::Tooltip::new(
+                                "A new hit cuts off this piece's tail, even if the pitch changes.",
+                            )
+                            .build(window, cx)
+                        }),
+                    ),
             )
             .child(self.render_drum_wave_filter(piece, cx))
             .child(
@@ -152,9 +201,28 @@ impl DawApp {
                     .gap_1()
                     .overflow_x_scroll()
                     .children(
-                        [ATTACK, HOLD, DECAY, SUSTAIN, RELEASE, ROOT, TUNE, CUTOFF, RESONANCE]
-                            .into_iter()
-                            .map(|param| self.render_drum_knob(piece, param, cx)),
+                        [
+                            START,
+                            END,
+                            LOOP_START,
+                            LOOP_END,
+                            TUNE,
+                            PITCH_ENV,
+                            PITCH_DECAY,
+                            ATTACK,
+                            HOLD,
+                            DECAY,
+                            SUSTAIN,
+                            RELEASE,
+                            CUTOFF,
+                            RESONANCE,
+                            VEL_VOLUME,
+                            PAN,
+                            GAIN,
+                            ROOT,
+                        ]
+                        .into_iter()
+                        .map(|param| self.render_drum_knob(piece, param, cx)),
                     ),
             )
             .when(!piece.layers.is_empty(), |panel| {
@@ -407,7 +475,9 @@ impl DawApp {
         let value = piece.sampler.get(param);
         let display = match param {
             ROOT => note_name(value as u8),
+            CUTOFF if value >= 1000.0 => format!("{:.2} kHz", value / 1000.0),
             CUTOFF => format!("{value:.0} Hz"),
+            TUNE | PITCH_ENV => format!("{value:+.1} st"),
             _ => format!("{value:.1} {}", spec.unit),
         };
         div()
@@ -423,7 +493,7 @@ impl DawApp {
                 ds,
                 KnobSpec {
                     fraction,
-                    bipolar: param == TUNE,
+                    bipolar: matches!(param, TUNE | PITCH_ENV | PAN),
                     color: ds.accent,
                     diameter: 24.0,
                 },
@@ -444,7 +514,12 @@ impl DawApp {
                 let adjusted = match param {
                     ROOT => value + direction,
                     ATTACK | HOLD => value + direction * if fine { 0.5 } else { 5.0 },
-                    DECAY | RELEASE => value + direction * if fine { 5.0 } else { 50.0 },
+                    DECAY | RELEASE | PITCH_DECAY => {
+                        value + direction * if fine { 5.0 } else { 50.0 }
+                    }
+                    START | END | LOOP_START | LOOP_END => {
+                        value + direction * if fine { 0.2 } else { 1.5 }
+                    }
                     _ => {
                         let scale = if fine { 0.004 } else { 0.025 };
                         SamplerParams::value_at(param, fraction + direction * scale)

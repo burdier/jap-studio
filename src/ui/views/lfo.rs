@@ -7,11 +7,12 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        slider::{FractionSet, Reset, param_slider},
+        fx_knob::{FxKnobConfig, fx_knob},
+        slider::{FractionSet, Reset},
     },
 };
 use elevate::musical::modulation::{LfoDivision, LfoPolarity, LfoRate, LfoShape, LfoSpec};
-use gpui::{Context, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, ElementId, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
 use std::rc::Rc;
 
 const MAP_AMBER: u32 = 0xf59e0b;
@@ -45,7 +46,12 @@ impl DawApp {
             .justify_between()
             .gap_1()
             .flex_wrap();
-        let mut chips = div().flex().items_center().gap_1().flex_wrap();
+        let mut chips = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .flex_wrap()
+            .child(self.render_mod_type_switcher(cx));
         for lfo in lfos {
             let id = lfo.id;
             let selected = Some(id) == active_id;
@@ -180,10 +186,7 @@ impl DawApp {
         let visual_depth = primary_route.map(|r| r.depth).unwrap_or(1.0);
         let is_mapping = self.lfo_ui.mapping_lfo == Some(lfo_id);
 
-        // 2. Live oscilloscope (Ableton-style curve with animated glowing dot)
-        panel = panel.child(self.render_lfo_scope(&lfo, visual_depth, cx));
-
-        // 3. 6-shape selector + Sync/Hz and Bipolar/Unipolar toggles
+        // 2. Horizontal split body: Left (scope + shapes/mode) | Right (knobs + Map + Multimap)
         let shape_glyph = |shape: LfoShape| -> &'static str {
             match shape {
                 LfoShape::Sine => "〜",
@@ -197,81 +200,87 @@ impl DawApp {
         let is_sync = matches!(lfo.rate, LfoRate::Sync(_));
         let is_bipolar = lfo.polarity == LfoPolarity::Bipolar;
 
-        panel = panel.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_1()
-                .flex_wrap()
-                .child(div().flex().items_center().gap(px(2.0)).children(
-                    LfoShape::ALL.into_iter().map(|shape| {
-                        let active = lfo.shape == shape;
-                        flat_control(ds, active, ds.cyan)
-                            .id(("lfo-shape", shape as usize))
-                            .h(px(22.0))
-                            .px(px(6.0))
-                            .text_xs()
-                            .text_color(rgb(if active { ds.cyan } else { ds.text }))
-                            .child(shape_glyph(shape))
+        let mode_strip = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(3.0))
+            .child(div().flex().items_center().gap(px(2.0)).children(
+                LfoShape::ALL.into_iter().map(|shape| {
+                    let active = lfo.shape == shape;
+                    flat_control(ds, active, ds.cyan)
+                        .id(("lfo-shape", shape as usize))
+                        .h(px(20.0))
+                        .px(px(5.0))
+                        .text_size(px(10.0))
+                        .text_color(rgb(if active { ds.cyan } else { ds.text }))
+                        .child(shape_glyph(shape))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.set_lfo_shape(lfo_id, shape);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                }),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.0))
+                    .child(
+                        flat_control(ds, is_sync, ds.cyan)
+                            .id("lfo-mode-sync")
+                            .h(px(20.0))
+                            .px(px(5.0))
+                            .text_size(px(9.5))
+                            .text_color(rgb(if is_sync { ds.cyan } else { ds.text }))
+                            .child(if is_sync { "Sync" } else { "Hz" })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
-                                    this.set_lfo_shape(lfo_id, shape);
+                                    this.set_lfo_sync_mode(lfo_id, !is_sync);
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
-                            )
-                    }),
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(3.0))
-                        .child(
-                            flat_control(ds, is_sync, ds.cyan)
-                                .id("lfo-mode-sync")
-                                .h(px(22.0))
-                                .px(px(6.0))
-                                .text_size(px(10.0))
-                                .text_color(rgb(if is_sync { ds.cyan } else { ds.text }))
-                                .child(if is_sync { "Sync" } else { "Hz" })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.set_lfo_sync_mode(lfo_id, !is_sync);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                ),
-                        )
-                        .child(
-                            flat_control(ds, is_bipolar, ds.accent)
-                                .id("lfo-polarity-toggle")
-                                .h(px(22.0))
-                                .px(px(6.0))
-                                .text_size(px(10.0))
-                                .text_color(rgb(if is_bipolar { ds.accent } else { ds.cyan }))
-                                .child(if is_bipolar { "±Bip" } else { "+Uni" })
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        let next = if is_bipolar {
-                                            LfoPolarity::Unipolar
-                                        } else {
-                                            LfoPolarity::Bipolar
-                                        };
-                                        this.set_lfo_polarity(lfo_id, next);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                ),
-                        ),
-                ),
-        );
+                            ),
+                    )
+                    .child(
+                        flat_control(ds, is_bipolar, ds.accent)
+                            .id("lfo-polarity-toggle")
+                            .h(px(20.0))
+                            .px(px(5.0))
+                            .text_size(px(9.5))
+                            .text_color(rgb(if is_bipolar { ds.accent } else { ds.cyan }))
+                            .child(if is_bipolar { "±Bip" } else { "+Uni" })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    let next = if is_bipolar {
+                                        LfoPolarity::Unipolar
+                                    } else {
+                                        LfoPolarity::Bipolar
+                                    };
+                                    this.set_lfo_polarity(lfo_id, next);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    ),
+            );
 
-        // 4. Continuous sliders: Rate, Depth (if a route exists), and Phase
+        let left_col = div()
+            .w(px(236.0))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .child(self.render_lfo_scope(&lfo, visual_depth, cx))
+            .child(mode_strip);
+
+        // Rotary knobs on one horizontal row: Rate, Phase, Depth (if mapped)
         let rate_fraction = rate_to_fraction(lfo.rate);
         let rate_readout = lfo.rate.label();
         let set_rate: FractionSet = Rc::new(cx.listener(move |this, frac: &f32, _, cx| {
@@ -299,14 +308,44 @@ impl DawApp {
             cx.notify();
         }));
 
-        let mut sliders = div().flex().flex_wrap().gap_2().child(param_slider(
-            ds,
-            self.tr("lfo.rate").into(),
-            rate_readout,
-            rate_fraction,
-            set_rate,
-            reset_rate,
-        ));
+        let mut knobs = div()
+            .flex()
+            .items_start()
+            .gap(px(6.0))
+            .child(fx_knob(
+                ds,
+                FxKnobConfig {
+                    id: ElementId::from(("lfo-rate-knob", lfo_id.0 as usize)),
+                    label: self.tr("lfo.rate").into(),
+                    value_text: rate_readout,
+                    fraction: rate_fraction,
+                    bipolar: false,
+                    color: ds.cyan,
+                    width: 68.0,
+                    diameter: 28.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_rate,
+                reset_rate,
+            ))
+            .child(fx_knob(
+                ds,
+                FxKnobConfig {
+                    id: ElementId::from(("lfo-phase-knob", lfo_id.0 as usize)),
+                    label: self.tr("lfo.phase").into(),
+                    value_text: format!("{phase_deg}°"),
+                    fraction: phase_fraction,
+                    bipolar: false,
+                    color: ds.cyan,
+                    width: 64.0,
+                    diameter: 28.0,
+                    map_armed: false,
+                    mods: &[],
+                },
+                set_phase,
+                reset_phase,
+            ));
 
         if let Some(route) = primary_route {
             let route_id = route.id;
@@ -319,334 +358,109 @@ impl DawApp {
                 this.set_lfo_route_depth(route_id, 0.5);
                 cx.notify();
             }));
-            sliders = sliders.child(param_slider(
+            knobs = knobs.child(fx_knob(
                 ds,
-                self.tr("lfo.depth").into(),
-                format!("{:+.0}%", route.depth * 100.0),
-                depth_frac,
+                FxKnobConfig {
+                    id: ElementId::from(("lfo-depth-knob", lfo_id.0 as usize)),
+                    label: self.tr("lfo.depth").into(),
+                    value_text: format!("{:+.0}%", route.depth * 100.0),
+                    fraction: depth_frac,
+                    bipolar: true,
+                    color: ds.accent,
+                    width: 64.0,
+                    diameter: 28.0,
+                    map_armed: false,
+                    mods: &[],
+                },
                 set_depth,
                 reset_depth,
             ));
         }
 
-        sliders = sliders.child(param_slider(
-            ds,
-            self.tr("lfo.phase").into(),
-            format!("{phase_deg}°"),
-            phase_fraction,
-            set_phase,
-            reset_phase,
-        ));
-        panel = panel.child(sliders);
-
-        // 5. Ableton-style Map button + Multimap (≡) + primary target
         let multimap_open = self.lfo_ui.multimap_open;
-        let primary_label = primary_route
-            .map(|r| self.lfo_param_display_name(r.track, r.param))
-            .unwrap_or_else(|| self.tr("lfo.unmapped").to_string());
         let map_text = if is_mapping {
             self.tr("lfo.map_waiting").to_string()
         } else {
             self.tr("lfo.map_button").to_string()
         };
 
+        let mut right_col = div()
+            .id("lfo-right-col")
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .gap(px(5.0))
+            .child(knobs)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        flat_control(ds, is_mapping, MAP_AMBER)
+                            .id("lfo-map-btn")
+                            .flex_1()
+                            .h(px(24.0))
+                            .px(px(8.0))
+                            .justify_center()
+                            .bg(if is_mapping {
+                                rgba((MAP_AMBER << 8) | 0x33)
+                            } else {
+                                rgb(ds.panel)
+                            })
+                            .border_color(rgb(if is_mapping { MAP_AMBER } else { ds.accent }))
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(if is_mapping { MAP_AMBER } else { ds.text }))
+                            .child(map_text)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.toggle_lfo_map_mode(lfo_id);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        flat_control(ds, multimap_open, ds.cyan)
+                            .id("lfo-multimap-toggle")
+                            .h(px(24.0))
+                            .px(px(8.0))
+                            .text_xs()
+                            .text_color(rgb(if multimap_open { ds.cyan } else { ds.text }))
+                            .child(format!("≡ {}", routes.len()))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.lfo_ui.multimap_open = !this.lfo_ui.multimap_open;
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    ),
+            );
+
+        right_col = self.append_mod_mapping_footer(
+            right_col,
+            lfo_id,
+            &routes,
+            primary_route,
+            is_mapping,
+            cx,
+        );
+
         panel = panel.child(
             div()
                 .flex()
-                .items_center()
-                .gap_1()
-                .child(
-                    flat_control(ds, is_mapping, MAP_AMBER)
-                        .id("lfo-map-btn")
-                        .flex_1()
-                        .h(px(26.0))
-                        .px(px(8.0))
-                        .justify_center()
-                        .bg(if is_mapping {
-                            rgba((MAP_AMBER << 8) | 0x33)
-                        } else {
-                            rgb(ds.panel)
-                        })
-                        .border_color(rgb(if is_mapping { MAP_AMBER } else { ds.accent }))
-                        .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(if is_mapping { MAP_AMBER } else { ds.text }))
-                        .child(map_text)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.toggle_lfo_map_mode(lfo_id);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-                .child(
-                    flat_control(ds, multimap_open, ds.cyan)
-                        .id("lfo-multimap-toggle")
-                        .h(px(26.0))
-                        .px(px(8.0))
-                        .text_xs()
-                        .text_color(rgb(if multimap_open { ds.cyan } else { ds.text }))
-                        .child(format!("≡ {}", routes.len()))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.lfo_ui.multimap_open = !this.lfo_ui.multimap_open;
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                ),
+                .flex_row()
+                .items_stretch()
+                .gap(px(10.0))
+                .child(left_col)
+                .child(right_col),
         );
-
-        // 6. 1-click mapping pills (shown when `Map` is armed or when no targets exist yet)
-        if is_mapping || routes.is_empty() {
-            let quick = self.lfo_quick_targets_for_selected_track();
-            let last_vst = self.last_touched_vst_target();
-            let mut pills = div().flex().flex_wrap().items_center().gap_1();
-            for (idx, (t_id, param, label)) in quick.into_iter().enumerate() {
-                pills = pills.child(
-                    flat_control(ds, false, MAP_AMBER)
-                        .id(("lfo-quick-map", idx))
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .text_size(px(10.0))
-                        .text_color(rgb(ds.text))
-                        .child(format!("+ {label}"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.map_lfo_target(lfo_id, t_id, param);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                );
-            }
-            if let Some((_, vst_label)) = last_vst {
-                pills = pills.child(
-                    flat_control(ds, false, ds.cyan)
-                        .id("lfo-quick-map-vst")
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .text_size(px(10.0))
-                        .text_color(rgb(ds.cyan))
-                        .child(format!("+ VST3: {vst_label}"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.map_lfo_last_touched_vst(lfo_id);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                );
-            }
-            panel = panel.child(
-                div()
-                    .p(px(6.0))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.panel))
-                    .border_1()
-                    .border_color(rgb(if is_mapping {
-                        MAP_AMBER
-                    } else {
-                        ds.frame_border()
-                    }))
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .text_color(rgb(if is_mapping { MAP_AMBER } else { ds.muted }))
-                            .child(self.tr("lfo.quick_targets_hint")),
-                    )
-                    .child(pills),
-            );
-        }
-
-        // 7. Primary target summary (compact) or full Multimap list (`≡`)
-        if !routes.is_empty() {
-            if multimap_open || routes.len() > 1 {
-                let mut list = div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p(px(6.0))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.panel))
-                    .border_1()
-                    .border_color(rgb(ds.frame_border()));
-                for route in routes {
-                    let route_id = route.id;
-                    let depth = route.depth;
-                    let route_on = route.enabled;
-                    let name = self.lfo_param_display_name(route.track, route.param);
-                    list = list.child(
-                        div()
-                            .id(("lfo-route-row", route_id as usize))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .cursor_pointer()
-                                    .child(led_dot(
-                                        if route_on { ds.cyan } else { ds.muted },
-                                        5.5,
-                                        route_on,
-                                    ))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(10.0))
-                                            .text_color(rgb(if route_on {
-                                                ds.text
-                                            } else {
-                                                ds.muted
-                                            }))
-                                            .child(name),
-                                    )
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            this.toggle_lfo_route_enabled(route_id);
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(2.0))
-                                    .child(
-                                        flat_control(ds, false, ds.accent)
-                                            .id(("lfo-r-dec", route_id as usize))
-                                            .px(px(4.0))
-                                            .text_size(px(10.0))
-                                            .child("−")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(move |this, _, _, cx| {
-                                                    this.set_lfo_route_depth(route_id, depth - 0.1);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(36.0))
-                                            .text_center()
-                                            .font_family("monospace")
-                                            .text_size(px(10.0))
-                                            .text_color(rgb(ds.cyan))
-                                            .child(format!("{:+.0}%", depth * 100.0)),
-                                    )
-                                    .child(
-                                        flat_control(ds, false, ds.accent)
-                                            .id(("lfo-r-inc", route_id as usize))
-                                            .px(px(4.0))
-                                            .text_size(px(10.0))
-                                            .child("+")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(move |this, _, _, cx| {
-                                                    this.set_lfo_route_depth(route_id, depth + 0.1);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    )
-                                    .child(
-                                        flat_control(ds, false, ds.cyan)
-                                            .id(("lfo-r-inv", route_id as usize))
-                                            .px(px(4.0))
-                                            .text_size(px(10.0))
-                                            .child("±")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(move |this, _, _, cx| {
-                                                    this.set_lfo_route_depth(route_id, -depth);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    )
-                                    .child(
-                                        flat_control(ds, false, ds.danger)
-                                            .id(("lfo-r-del", route_id as usize))
-                                            .px(px(4.0))
-                                            .text_size(px(10.0))
-                                            .text_color(rgb(ds.muted))
-                                            .child("×")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(move |this, _, _, cx| {
-                                                    this.remove_lfo_route(route_id);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    ),
-                            ),
-                    );
-                }
-                panel = panel.child(list);
-            } else if let Some(route) = primary_route {
-                let route_id = route.id;
-                panel = panel.child(
-                    div()
-                        .px(px(6.0))
-                        .py(px(4.0))
-                        .rounded(px(ds.radius_sm))
-                        .bg(rgb(ds.panel))
-                        .border_1()
-                        .border_color(rgb(ds.frame_border()))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_1()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(10.0))
-                                .text_color(rgb(ds.cyan))
-                                .child(format!("→ {primary_label}")),
-                        )
-                        .child(
-                            flat_control(ds, false, ds.danger)
-                                .id("lfo-primary-unmap")
-                                .px(px(5.0))
-                                .text_size(px(10.0))
-                                .text_color(rgb(ds.muted))
-                                .child("×")
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.remove_lfo_route(route_id);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                ),
-                        ),
-                );
-            }
-        }
 
         panel
     }

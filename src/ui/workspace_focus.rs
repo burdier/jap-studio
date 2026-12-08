@@ -69,6 +69,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.action_form.is_some()
+            || self.wine_installer.is_some()
             || self.palette.is_open()
             || self.settings.is_visible()
             || self.toolbar_icons.picker_open

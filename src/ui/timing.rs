@@ -187,6 +187,65 @@ impl DawApp {
         }
     }
 
+    pub(in crate::ui) fn open_insert_time_form(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(entry) = elevate::catalog::find("action.time.insert")
+            && let Some(spec) = entry.action.parameters()
+        {
+            self.open_action_form(entry, spec, window, cx);
+        }
+    }
+
+    pub(in crate::ui) fn insert_arrangement_bars(&mut self, bars: f64) {
+        if !bars.is_finite() || bars <= 0.0 || bars > 1024.0 {
+            self.status_message = "Bars to insert must be between 0 and 1024".into();
+            return;
+        }
+        self.center_view = super::CenterView::Arrangement;
+        let bpb = self.timeline.meter.beats_per_bar();
+        let start = self.timeline.edit_beat();
+        let len = bars * bpb;
+        self.timeline.end_clip_drag();
+        self.timeline.insert_silence(start, len);
+        if self.audio_loop.is_some()
+            && let Some(region) = self.timeline.navigation.loop_region
+        {
+            let range = super::timeline::loop_beats(region);
+            self.audio_loop = Some(range);
+            if let Some(player) = self.player.as_mut() {
+                let _ = player.set_loop(Some(range));
+            }
+        }
+        if let Some(opened_id) = self.piano_roll.opened_clip.as_ref().map(|clip| clip.id)
+            && let Some(updated) = self
+                .timeline
+                .midi_clips()
+                .find(|clip| clip.id == opened_id)
+                .cloned()
+        {
+            self.piano_roll.opened_clip = Some(updated);
+        }
+        self.sync_roll_cursor_from_timeline();
+        self.publish_clip_edit();
+        self.publish_all_automation();
+        self.commit_history_now("Insert time");
+        self.refresh_project_dirty();
+        let pos = self
+            .timeline
+            .meter
+            .position_label(elevate::musical::time::Tick(
+                super::timeline::beats_to_ticks(start),
+            ));
+        let bars_label = format_bars_label(bars);
+        let plural = if (bars - 1.0).abs() < 1e-6 { "" } else { "s" };
+        self.status_message = format!(
+            "Inserted {bars_label} bar{plural} (+{len:.2} beats) before cursor {pos} · Undo: Ctrl+Z"
+        );
+    }
+
     pub(super) fn execute_timing_command(&mut self, cmd: &str) -> bool {
         let mut parts = cmd.split_whitespace();
         match parts.next().map(str::to_ascii_lowercase).as_deref() {
@@ -222,9 +281,36 @@ impl DawApp {
                 self.tap_tempo();
                 true
             }
+            Some(
+                "time.insert" | "insert.silence" | "insert_silence" | "insert.time" | "insert_time"
+                | "time.silence",
+            ) => {
+                match (
+                    parts
+                        .next()
+                        .and_then(|v| v.replace(',', ".").parse::<f64>().ok()),
+                    parts.next(),
+                ) {
+                    (Some(bars), None) if bars.is_finite() && bars > 0.0 && bars <= 1024.0 => {
+                        self.insert_arrangement_bars(bars);
+                    }
+                    _ => {
+                        self.status_message =
+                            "Usage: time.insert <bars> (e.g. time.insert 4)".into()
+                    }
+                }
+                true
+            }
             _ => false,
         }
     }
+}
+
+pub(in crate::ui) fn format_bars_label(bars: f64) -> String {
+    format!("{bars:.4}")
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
 }
 
 fn tap_tempo_bpm(taps: &[std::time::Instant]) -> Option<f64> {

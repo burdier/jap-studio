@@ -24,6 +24,9 @@ pub(in crate::ui) struct FxDock {
     pub form_target: Option<FxTarget>,
     pub select_request: Option<FxTarget>,
     instrument_select_request: Option<TrackId>,
+    pub chain_ab: std::collections::HashMap<TrackId, elevate::musical::fx::FxChain>,
+    pub active_ab: std::collections::HashMap<TrackId, bool>,
+    pub sidechain_open: std::collections::HashSet<elevate::musical::fx::FxId>,
     _subscription: Subscription,
 }
 impl FxDock {
@@ -77,6 +80,9 @@ impl FxDock {
             form_target: None,
             select_request: None,
             instrument_select_request: None,
+            chain_ab: Default::default(),
+            active_ab: Default::default(),
+            sidechain_open: Default::default(),
             _subscription: subscription,
         }
     }
@@ -267,12 +273,73 @@ impl DawApp {
         self.show_fx();
         self.status_message = "Master FX · add EQ, Compressor, Limiter VST3 or Lua with [+]".into();
     }
+    pub(in crate::ui) fn show_track_fx_for(&mut self, track_id: TrackId) {
+        if track_id == elevate::musical::track::MASTER_TRACK_ID {
+            self.show_master_fx();
+            return;
+        }
+        let Some(index) = self.tracks.iter().position(|t| t.id == track_id) else {
+            return;
+        };
+        self.fx.master_focus = false;
+        self.fx.editor_track = None;
+        self.fx.tejer = None;
+        self.fx.cut_draft = None;
+        self.select_track(index, false, false);
+        self.show_fx();
+    }
+    pub(in crate::ui) fn toggle_fx_bypass(&mut self, target: FxTarget) {
+        let Some(node_id) = target.node else {
+            return;
+        };
+        if let Err(err) = self.edit_fx(target.track, FxEdit::Toggle(node_id)) {
+            self.status_message = err;
+        }
+    }
+    pub(in crate::ui) fn open_fx_from_mixer(
+        &mut self,
+        track_id: TrackId,
+        node_id: elevate::musical::fx::FxId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = FxTarget {
+            track: track_id,
+            node: Some(node_id),
+        };
+        if track_id == elevate::musical::track::MASTER_TRACK_ID {
+            self.fx.master_focus = true;
+        } else {
+            let Some(index) = self.tracks.iter().position(|t| t.id == track_id) else {
+                return;
+            };
+            self.fx.master_focus = false;
+            self.select_track(index, false, false);
+        }
+        self.fx.current = Some(target);
+        self.fx.select_request = Some(target);
+        if let Some(effect) = self.vst_effects.instances.get(&node_id) {
+            effect.editor.open();
+            return;
+        }
+        let Some(node) = self.fx_node(target) else {
+            return;
+        };
+        if node.children().is_some()
+            || self.lua_components.instances.contains_key(&node_id)
+            || super::analyzers::is_analyzer(node)
+        {
+            self.show_fx();
+            return;
+        }
+        self.open_fx_form(target, "fx.parameters", window, cx);
+    }
     pub(in crate::ui) fn open_fx_palette(&mut self, target: FxTarget) {
         if target.track == elevate::musical::track::MASTER_TRACK_ID {
             self.palette.open_for_track(0);
             self.palette.fx_target = Some(target);
             self.palette
-                .set_category(crate::ui::palette::PaletteCategory::All);
+                .set_category(crate::ui::palette::PaletteCategory::Component);
             self.fx.master_focus = true;
             self.fx.current = Some(target);
             self.show_fx();
@@ -289,7 +356,7 @@ impl DawApp {
         self.open_palette_for_track(index);
         self.palette.fx_target = Some(target);
         self.palette
-            .set_category(crate::ui::palette::PaletteCategory::All);
+            .set_category(crate::ui::palette::PaletteCategory::Component);
         self.fx.current = Some(target);
         self.show_fx();
     }
@@ -511,6 +578,11 @@ impl DawApp {
         )
     }
     pub(in crate::ui) fn insert_fx(&mut self, target: FxTarget, id: &str) -> Result<(), String> {
+        if self.lua_components.registry.contains_key(id) {
+            self.insert_lua_component(target, id)?;
+            self.show_fx();
+            return Ok(());
+        }
         let (name, parameters) = if id == elevate::musical::fx::cabinet::ID {
             ("Hey Convolver", std::collections::BTreeMap::from([(0, 0.)]))
         } else {

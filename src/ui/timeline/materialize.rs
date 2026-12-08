@@ -46,7 +46,6 @@ impl Timeline {
 
 impl DawApp {
     pub(in crate::ui) fn materialize_midi_selection(&mut self) {
-        self.stop_audio();
         self.timeline.end_clip_drag();
         match self.timeline.materialize_selected_midi() {
             Ok(count) => {
@@ -54,6 +53,7 @@ impl DawApp {
                 if self.piano_roll.open {
                     self.open_piano_roll();
                 }
+                self.publish_clip_edit();
                 self.status_message =
                     format!("Materialize · {count} MIDI clips → 1 · consolidated trim");
             }

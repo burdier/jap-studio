@@ -154,6 +154,11 @@ impl DawApp {
         else {
             return;
         };
+        let pitch = if self.piano_roll.scale_lock {
+            self.piano_roll.pitch_scale().snap(pitch)
+        } else {
+            pitch
+        };
         let cell = (tick.0 / self.piano_roll.resolution.ticks().0, pitch);
         let Some(visited) = &mut self.piano_roll.paint_stroke else {
             return;

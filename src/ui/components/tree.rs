@@ -69,12 +69,13 @@ pub(in crate::ui) fn footer(style: TreeStyle) -> Div {
     div()
         .flex_shrink_0()
         .px_2()
-        .py_2()
+        .py(px(5.0))
         .border_t_1()
         .border_color(rgb(style.border))
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(px(2.0))
+        .text_size(px(10.5))
         .text_color(rgb(style.muted))
 }
 pub(in crate::ui) fn list<R: IntoElement>(
@@ -86,7 +87,7 @@ pub(in crate::ui) fn list<R: IntoElement>(
     uniform_list(id, count, render)
         .track_scroll(scroll)
         .flex_1()
-        .min_h_0()
+        .min_h(px(120.0))
         .w_full()
 }
 pub(in crate::ui) struct TreeRow<'a> {

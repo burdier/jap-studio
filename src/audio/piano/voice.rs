@@ -130,6 +130,20 @@ pub(super) struct PreparedVoices {
 }
 
 #[derive(Clone)]
+pub(crate) enum LiveControl {
+    SynthParam(u16, f32),
+    SynthWavetable {
+        slot: u8,
+        table: Option<Arc<elevate::devices::synth::CustomWavetable>>,
+    },
+    SamplerControl(u8, f32),
+    PianoFilter(elevate::devices::filter::FilterSettings),
+    PianoVolume(f32),
+    PianoPolyphony(usize),
+    PianoEffects(bool),
+}
+
+#[derive(Clone)]
 pub(crate) enum VoiceSource {
     Piano(super::PianoSnapshot),
     Sampler(crate::audio::sampler::SamplerSnapshot),
@@ -206,6 +220,64 @@ impl PreparedArrangementVoice {
 
     pub fn id(&self) -> InstrumentId {
         self.id
+    }
+
+    pub fn live_control(
+        &mut self,
+        control: LiveControl,
+    ) -> Option<Arc<elevate::devices::synth::CustomWavetable>> {
+        match control {
+            LiveControl::SynthParam(param_id, value) => {
+                if let Some((_, voice, _)) = self
+                    .voices
+                    .voices
+                    .iter_mut()
+                    .find(|(key, _, _)| *key == self.id)
+                    && let SynthBackend::NativeSynth(synth) = &mut voice.synth
+                {
+                    synth.control_param(param_id, value);
+                }
+                None
+            }
+            LiveControl::SynthWavetable { slot, table } => {
+                if let Some((_, voice, _)) = self
+                    .voices
+                    .voices
+                    .iter_mut()
+                    .find(|(key, _, _)| *key == self.id)
+                    && let SynthBackend::NativeSynth(synth) = &mut voice.synth
+                {
+                    return synth.replace_custom_wavetable(slot, table);
+                }
+                table
+            }
+            LiveControl::SamplerControl(cc, value) => {
+                self.voices
+                    .command(self.id, NoteCommand::SamplerControl(cc, value));
+                None
+            }
+            LiveControl::PianoFilter(settings) => {
+                self.filter_settings = settings;
+                if let Some(filter) = &mut self.filter {
+                    filter.set(settings);
+                }
+                None
+            }
+            LiveControl::PianoVolume(volume) => {
+                self.voices
+                    .command(self.id, NoteCommand::MasterVolume(volume));
+                None
+            }
+            LiveControl::PianoPolyphony(polyphony) => {
+                self.voices
+                    .command(self.id, NoteCommand::Polyphony(polyphony));
+                None
+            }
+            LiveControl::PianoEffects(enabled) => {
+                self.voices.command(self.id, NoteCommand::Effects(enabled));
+                None
+            }
+        }
     }
 
     pub fn live_midi(&mut self, message: MidiMessage) {
@@ -441,9 +513,30 @@ impl PreparedVoices {
         time: Option<TransportContext>,
         params: &[(u32, f64)],
     ) {
+        let jumped = self.last_end != Some(position);
         if self.last_end.is_some_and(|end| end != position) {
             for (_, voice, _) in &mut self.voices {
                 voice.command(NoteCommand::AllOff);
+            }
+        }
+        if jumped && position > 0 {
+            for routed in plan.chased_notes_at(position) {
+                if let Some((_, voice, _)) = self
+                    .voices
+                    .iter_mut()
+                    .find(|(id, _, _)| *id == routed.instrument)
+                {
+                    voice.synth.scheduled(
+                        routed.channel,
+                        routed.event,
+                        0,
+                        if routed.event.initial_pitch_cents.is_some() {
+                            plan.conventional_channels(routed.instrument)
+                        } else {
+                            0
+                        },
+                    );
+                }
             }
         }
         for (index, block) in output.chunks_mut(512).enumerate() {
@@ -620,6 +713,57 @@ mod tests {
         for (x, y) in a.iter().zip(b) {
             assert!((x[0] - y[0]).abs() < 0.0001);
             assert!((x[1] - y[1]).abs() < 0.0001);
+        }
+    }
+
+    #[test]
+    fn arrangement_voice_applies_live_synth_params_and_returns_replaced_wavetable() {
+        use elevate::devices::synth::{
+            CUSTOM_WT_FRAMES, CUSTOM_WT_SIZE, CustomWavetable, SynthParams, param,
+        };
+        let params = SynthParams::default();
+        let mut voice =
+            PreparedArrangementVoice::prepare(InstrumentId(4), VoiceSource::Synth(params), 48_000)
+                .unwrap();
+        let wt_a = Arc::new(CustomWavetable::new(
+            "wt-a".into(),
+            [[0.25; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
+        ));
+        let wt_b = Arc::new(CustomWavetable::new(
+            "wt-b".into(),
+            [[0.5; CUSTOM_WT_SIZE]; CUSTOM_WT_FRAMES],
+        ));
+        assert!(
+            voice
+                .live_control(LiveControl::SynthWavetable {
+                    slot: 0,
+                    table: Some(wt_a.clone()),
+                })
+                .is_none()
+        );
+        let retired = voice
+            .live_control(LiveControl::SynthWavetable {
+                slot: 0,
+                table: Some(wt_b.clone()),
+            })
+            .expect("old custom wavetable must be retired off-RT");
+        assert!(Arc::ptr_eq(&retired, &wt_a));
+        assert!(
+            voice
+                .live_control(LiveControl::SynthParam(param::TONE, 0.75))
+                .is_none()
+        );
+        if let SynthBackend::NativeSynth(synth) = &voice.voices.voices[0].1.synth {
+            assert!((synth.params().get_param(param::TONE) - 0.75).abs() < 1e-5);
+            assert!(
+                synth
+                    .params()
+                    .custom_wt_a
+                    .as_ref()
+                    .is_some_and(|w| Arc::ptr_eq(w, &wt_b))
+            );
+        } else {
+            panic!("expected native synth backend");
         }
     }
 }

@@ -1,7 +1,9 @@
 //! Main transport bar (transport controls, time/tempo/meter LCD display, icons, and Utility output).
 use super::super::{
     DawApp, DesignSystem,
-    components::button::{flat_control, hardware_lcd, led_dot, panel_shadow},
+    components::button::{
+        flat_control, hardware_lcd, led_dot, machined_bevel, machined_fill, panel_shadow,
+    },
     icons::ToolbarScope,
 };
 use gpui::{
@@ -19,7 +21,7 @@ impl DawApp {
             .w(px(54.0))
             .h(px(ds.transport_btn_size + 6.0))
             .gap(px(5.0))
-            .rounded(px(10.0))
+            .rounded(px(ds.radius_md))
             .text_size(px(ds.font_size_xs - 0.5))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(if tap_active { ds.text } else { ds.muted }))
@@ -430,6 +432,39 @@ impl DawApp {
                     ),
             )
             .child(
+                capsule_toggle(ds, "Punch", self.punch_in_out, ds.danger, btn_h)
+                    .id("transport-punch")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Punch-In / Punch-Out (gates recording to Loop Brace or Time Selection)")
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.toggle_punch_in_out();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                capsule_toggle(ds, "Ovr", self.midi_overdub, ds.accent, btn_h)
+                    .id("transport-midi-overdub")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("MIDI Overdub · merge recorded MIDI into overlapping clip")
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.toggle_midi_overdub();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .children(self.render_mix_clear_badges(btn_h, cx))
+            .child(
                 capsule_toggle(
                     ds,
                     format!("♩ {metro_vol}%"),
@@ -628,7 +663,7 @@ impl DawApp {
         hardware_lcd(ds)
             .h(px(ds.transport_btn_size + 6.0))
             .px(px(10.0))
-            .rounded(px(10.0))
+            .rounded(px(ds.radius_md))
             .shadow(panel_shadow(ds))
             .flex_shrink_0()
             .flex()
@@ -752,6 +787,8 @@ impl DawApp {
                     .text_color(rgb(ds.cyan))
                     .child(format!("{momentary} LUFS M")),
             )
+            .child(self.render_master_peak_badge(cx))
+            .child(self.render_cpu_telemetry(cx))
             .child(lcd_step_button(ds, "−").on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -793,11 +830,11 @@ fn transport_group(ds: &DesignSystem) -> Div {
         .flex_wrap()
         .items_center()
         .gap(px(4.0))
-        .rounded(px(10.0))
-        .bg(rgb(ds.panel))
+        .rounded(px(ds.radius_md))
+        .bg(machined_fill(ds, ds.panel))
         .border_1()
         .border_color(rgb(ds.module_border()))
-        .shadow(panel_shadow(ds))
+        .shadow(machined_bevel(ds, false))
 }
 
 fn transport_action_btn(ds: &DesignSystem, icon: &'static str, on: bool, c: u32, sz: f32) -> Div {
@@ -871,4 +908,174 @@ fn lcd_value(ds: &DesignSystem, color: u32, min_w: f32, text: impl Into<SharedSt
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(color))
         .child(text.into())
+}
+
+impl DawApp {
+    fn render_cpu_telemetry(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let (dsp_pct, xruns) = self
+            .player
+            .as_ref()
+            .map_or((0.0, 0), |p| (p.dsp_load_pct(), p.xrun_count()));
+        let cpu_color = if xruns > 0 || dsp_pct >= 85.0 {
+            ds.danger
+        } else if dsp_pct >= 60.0 {
+            ds.warning
+        } else if self.player.is_some() {
+            ds.success
+        } else {
+            ds.muted
+        };
+        let active_track = self.active_fx_track_id();
+        let pdc_samples = active_track
+            .and_then(|id| self.player.as_ref().map(|p| p.track_latency_samples(id)))
+            .unwrap_or(0);
+        let rate = self
+            .settings
+            .audio
+            .saved
+            .sample_rate
+            .unwrap_or(48_000)
+            .max(1);
+        let pdc_ms = pdc_samples as f64 / f64::from(rate) * 1000.0;
+        let cpu_tip: SharedString = format!(
+            "RT Audio DSP load: {dsp_pct:.1}% · XRuns: {xruns} · PDC: {pdc_ms:.1} ms ({pdc_samples} samples @ {rate} Hz) · click to reset XRun LED"
+        )
+        .into();
+        let label = if xruns > 0 {
+            format!("CPU {:2.0}% · XR {xruns}", dsp_pct)
+        } else if self.player.is_some() {
+            format!("CPU {:2.0}%", dsp_pct)
+        } else {
+            "CPU —".into()
+        };
+        div()
+            .id("transport-cpu-telemetry")
+            .h(px(20.0))
+            .px(px(6.0))
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(ds.panel_dark))
+            .border_1()
+            .border_color(rgba((cpu_color << 8) | if xruns > 0 { 0xaa } else { 0x44 }))
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .cursor_pointer()
+            .tooltip(move |window, cx| Tooltip::new(cpu_tip.clone()).build(window, cx))
+            .child(led_dot(cpu_color, 4.5, self.player.is_some() || xruns > 0))
+            .child(
+                div()
+                    .font_family("monospace")
+                    .text_size(px(9.5))
+                    .font_weight(if xruns > 0 {
+                        FontWeight::BOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .text_color(rgb(if xruns > 0 { ds.danger } else { ds.text }))
+                    .child(label),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    if let Some(player) = &this.player {
+                        player.reset_xruns();
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }
+
+    fn render_mix_clear_badges(
+        &self,
+        btn_h: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoIterator<Item = gpui::Stateful<Div>> + use<> {
+        let ds = &self.ds;
+        let soloed = self.soloed_count();
+        let muted = self.muted_count();
+        let solo_btn = (soloed > 0).then(|| {
+            capsule_toggle(ds, format!("S:{soloed}"), true, ds.warning, btn_h)
+                .id("transport-unsolo-all")
+                .px(px(6.0))
+                .tooltip(move |window, cx| {
+                    Tooltip::new(format!("Unsolo all ({soloed} active)")).build(window, cx)
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.clear_all_solo();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+        });
+        let mute_btn = (muted > 0).then(|| {
+            capsule_toggle(ds, format!("M:{muted}"), true, ds.danger, btn_h)
+                .id("transport-unmute-all")
+                .px(px(6.0))
+                .tooltip(move |window, cx| {
+                    Tooltip::new(format!("Unmute all ({muted} muted)")).build(window, cx)
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.clear_all_mute();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+        });
+        [solo_btn, mute_btn].into_iter().flatten()
+    }
+
+    fn render_master_peak_badge(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let hold = self.master_true_peak_hold();
+        let clipped = hold >= 1.0;
+        let (label, color) = if clipped {
+            let db = 20.0 * hold.log10();
+            (format!("CLIP {db:+.1}"), ds.danger)
+        } else if hold > 1e-4 {
+            let db = 20.0 * hold.log10();
+            (format!("{db:+.1} dB"), ds.muted)
+        } else {
+            ("-∞ dB".into(), ds.muted)
+        };
+        let tip: SharedString = if clipped {
+            "Master True Peak > 0 dBFS · Click to reset CLIP latch".into()
+        } else {
+            "Master True Peak Hold · Click to reset".into()
+        };
+        div()
+            .id("transport-master-clip")
+            .h(px(20.0))
+            .px(px(5.0))
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(if clipped { ds.danger } else { ds.panel_dark }))
+            .border_1()
+            .border_color(rgba((color << 8) | if clipped { 0xff } else { 0x44 }))
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .font_family("monospace")
+            .text_size(px(9.5))
+            .font_weight(if clipped {
+                FontWeight::BOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .text_color(rgb(if clipped { 0xffffff } else { ds.text }))
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.reset_master_peak();
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+    }
 }

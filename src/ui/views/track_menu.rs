@@ -87,7 +87,7 @@ impl DawApp {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
-                            this.ds.track_color_override[index] = color;
+                            this.set_track_color(index, color);
                             this.track_menu = None;
                             cx.stop_propagation();
                             cx.notify();

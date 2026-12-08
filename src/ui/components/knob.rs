@@ -17,10 +17,26 @@ pub(in crate::ui) struct KnobSpec {
     pub diameter: f32,
 }
 
+#[derive(Clone, Copy)]
+pub(in crate::ui) struct ModKnobArc {
+    pub start_fraction: f32,
+    pub end_fraction: f32,
+    pub color: u32,
+}
+
 pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl IntoElement + use<> {
+    rotary_knob_with_mods(ds, spec, &[])
+}
+
+pub(in crate::ui) fn rotary_knob_with_mods(
+    ds: &DesignSystem,
+    spec: KnobSpec,
+    mods: &[ModKnobArc],
+) -> impl IntoElement + use<> {
     let ds = ds.clone();
     let fraction = spec.fraction.clamp(0.0, 1.0);
     let diameter = spec.diameter.max(14.0);
+    let mod_arcs: Vec<ModKnobArc> = mods.iter().copied().take(4).collect();
     canvas(
         move |_, _, _| (),
         move |bounds, (), window, _| {
@@ -28,9 +44,10 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
             let cy = bounds.top() + bounds.size.height * 0.5;
             let r =
                 (f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5).max(7.0);
-            let track_r = r - 1.8;
+            let has_mods = !mod_arcs.is_empty();
+            let track_r = if has_mods { r - 3.3 } else { r - 1.8 };
             let track_w = track_w(r);
-            let body_r = (r - 4.4).max(4.4);
+            let body_r = (track_r - 2.6).max(4.4);
             let cap_r = (body_r - 0.9).max(3.2);
             let hub_r = (cap_r * 0.52).max(2.1);
             let needle_angle = angle_deg(fraction);
@@ -47,6 +64,41 @@ pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl Into
                 track_w,
                 rgba((ds.border << 8) | 0x66),
             );
+
+            // 1b. Vital-style modulation depth arcs on outer halo track.
+            for arc in &mod_arcs {
+                let lo = arc.start_fraction.min(arc.end_fraction).clamp(0.0, 1.0);
+                let hi = arc.start_fraction.max(arc.end_fraction).clamp(0.0, 1.0);
+                if hi - lo > 0.005 {
+                    let mod_r = (r - 1.1).max(track_r + 1.2);
+                    stroke_arc(
+                        window,
+                        cx,
+                        cy,
+                        mod_r,
+                        angle_deg(lo),
+                        angle_deg(hi),
+                        2.5,
+                        rgba((arc.color << 8) | 0x36),
+                    );
+                    stroke_arc(
+                        window,
+                        cx,
+                        cy,
+                        mod_r,
+                        angle_deg(lo),
+                        angle_deg(hi),
+                        1.5,
+                        rgba((arc.color << 8) | 0xf0),
+                    );
+                    dot(
+                        window,
+                        point_at(cx, cy, mod_r, angle_deg(arc.end_fraction.clamp(0.0, 1.0))),
+                        1.5,
+                        rgb(arc.color),
+                    );
+                }
+            }
 
             // 2. Active arc with subtle glow; the cap dot marks the exact value.
             if active_to - active_from > f32::EPSILON {

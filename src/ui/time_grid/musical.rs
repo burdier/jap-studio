@@ -18,8 +18,6 @@ pub(in crate::ui) struct MusicalMark {
     pub label: Option<String>,
 }
 
-/// A single sequence of integer ticks avoids duplicate or shifted lines
-/// between the ruler and lanes, even in odd-numerator time signatures.
 pub(in crate::ui) fn marks(
     axis: TimeGrid,
     meter: Meter,
@@ -27,23 +25,54 @@ pub(in crate::ui) fn marks(
     font_size: f64,
     resolution: Option<NoteGrid>,
 ) -> Vec<MusicalMark> {
+    let min_ticks = resolution.map(|r| r.ticks().0.min(meter.ticks_per_beat()));
+    marks_for_grid(axis, meter, width, font_size, min_ticks, false)
+}
+
+pub(in crate::ui) fn marks_for_arrangement(
+    axis: TimeGrid,
+    meter: Meter,
+    width: f64,
+    font_size: f64,
+    fixed_ticks: Option<i64>,
+    triplet: bool,
+) -> Vec<MusicalMark> {
+    marks_for_grid(axis, meter, width, font_size, fixed_ticks, triplet)
+}
+
+/// A single sequence of integer ticks avoids duplicate or shifted lines
+/// between the ruler and lanes, even in odd-numerator time signatures.
+fn marks_for_grid(
+    axis: TimeGrid,
+    meter: Meter,
+    width: f64,
+    font_size: f64,
+    min_ticks: Option<i64>,
+    triplet: bool,
+) -> Vec<MusicalMark> {
     if width <= 0.0 || !width.is_finite() || axis.pixels_per_beat <= 0.0 {
         return Vec::new();
     }
     let bar = meter.ticks_per_bar();
     let beat = meter.ticks_per_beat();
     let pixels = |ticks: i64| ticks as f64 / PPQ as f64 * axis.pixels_per_beat;
-    let mut line_step = if pixels(beat) >= 12.0 { beat } else { bar };
+    let mut line_step = if triplet && pixels(beat / 3) >= 10.0 {
+        beat / 3
+    } else if pixels(beat) >= 12.0 {
+        beat
+    } else {
+        bar
+    };
     while pixels(line_step) < 12.0 {
         line_step *= 2;
     }
-    while line_step <= beat && line_step % 2 == 0 && pixels(line_step / 2) >= 12.0 {
-        line_step /= 2;
+    if !triplet {
+        while line_step <= beat && line_step % 2 == 0 && pixels(line_step / 2) >= 12.0 {
+            line_step /= 2;
+        }
     }
-    // In the piano roll, do not suggest subdivisions finer than the selected grid.
-    // Bars and beats remain structural references under any snap setting.
-    if let Some(resolution) = resolution {
-        line_step = line_step.max(resolution.ticks().0.min(beat));
+    if let Some(min_ticks) = min_ticks {
+        line_step = line_step.max(min_ticks.min(bar));
     }
 
     // Reserve space according to the visible position, not only for single-digit numbers.

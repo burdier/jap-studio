@@ -39,6 +39,9 @@ impl ExplorerDock {
                     this.request_file_import(ImportSource::Path(path.clone()));
                     this.flush_file_import(cx);
                 }
+                ExplorerEvent::SendToDrums(path) => {
+                    this.load_file_into_drums_and_sync(path.clone(), cx);
+                }
                 ExplorerEvent::PreviewPhrase(path, root, cents) => {
                     if let Some(clip) = this.timeline.midi_clip.clone()
                         && let Some(track) = this.tracks.get(clip.track).cloned()
@@ -174,14 +177,17 @@ impl DawApp {
             .midi_clip
             .as_ref()
             .is_some_and(|clip| !clip.notes().is_empty());
+        let bpm = self.timeline.tempo.bpm();
         let explorer = self.explorer.view.read(cx);
         if explorer.has_phrase != has_phrase
             || explorer.style != style
+            || (explorer.project_bpm - bpm).abs() > 0.01
             || explorer.preview_needs_sync(audio, visible)
         {
             self.explorer.view.update(cx, |explorer, cx| {
                 explorer.has_phrase = has_phrase;
                 explorer.style = style;
+                explorer.project_bpm = bpm;
                 explorer.sync_preview(audio, visible);
                 cx.notify();
             });
@@ -232,14 +238,32 @@ impl DawApp {
                 "Unsupported format: use MIDI, WAV, FLAC, MP3, Ogg, AAC, or M4A".into();
             return;
         }
-        if let Some(track) = self
+        let target_track = self
             .tracks
             .iter()
-            .position(|track| Some(track.id) == request.track)
-        {
+            .position(|track| Some(track.id) == request.track);
+        let in_drums_view = self.center_view == CenterView::Session;
+        let on_drum_track = target_track.is_some_and(|track| self.is_pure_drum_track(track));
+
+        if kind == EntryKind::Audio && in_drums_view {
+            self.load_drum_samples_from_paths(vec![path], cx);
+            return;
+        }
+        if kind == EntryKind::Midi && (in_drums_view || on_drum_track) {
+            let piece = target_track.and_then(|track| self.linked_drum_piece_for_track(track));
+            self.import_midi_to_drums_and_arrangement(
+                path,
+                piece,
+                Some(request.beat),
+                on_drum_track && !in_drums_view,
+                cx,
+            );
+            return;
+        }
+        if let Some(track) = target_track {
             self.import_audio(path, track, request.beat, cx);
         } else {
-            self.status_message = "Select an audio/MIDI track to insert the file".into();
+            self.status_message = "Select an audio/MIDI track or switch to Drums to insert".into();
         }
     }
 }

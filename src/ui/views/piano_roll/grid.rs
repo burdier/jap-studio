@@ -19,6 +19,7 @@ use gpui::{
 use std::collections::HashSet;
 
 struct GhostNote {
+    clip_id: elevate::musical::clip::ClipId,
     beat: f64,
     duration: f64,
     pitch: u8,
@@ -500,6 +501,7 @@ fn ghost_notes_for(active: &MidiClip, clips: &[MidiClip]) -> Vec<GhostNote> {
                 continue;
             }
             result.push(GhostNote {
+                clip_id: clip.id,
                 beat: offset + (start - source_start) as f64 / PPQ as f64,
                 duration: (end - start) as f64 / PPQ as f64,
                 pitch: note.pitch,
@@ -509,17 +511,37 @@ fn ghost_notes_for(active: &MidiClip, clips: &[MidiClip]) -> Vec<GhostNote> {
     result
 }
 
+fn ghost_note_bounds(grid: &Grid, note: &GhostNote) -> Bounds<gpui::Pixels> {
+    let x = grid.x(note.beat) + px(2.0);
+    let width = (note.duration as f32 * grid.pixels_per_beat - 3.0).max(2.0);
+    let y = grid.y(note.pitch) + px(grid.row_height * 0.2);
+    Bounds::new(
+        point(x, y),
+        size(px(width), px((grid.row_height * 0.6).max(1.0))),
+    )
+}
+
+pub(in crate::ui) fn find_ghost_clip_at(
+    grid: &Grid,
+    active: &MidiClip,
+    clips: &[MidiClip],
+    position: gpui::Point<gpui::Pixels>,
+) -> Option<elevate::musical::clip::ClipId> {
+    if !grid.notes.contains(&position) {
+        return None;
+    }
+    ghost_notes_for(active, clips)
+        .into_iter()
+        .rev()
+        .find(|note| ghost_note_bounds(grid, note).contains(&position))
+        .map(|note| note.clip_id)
+}
+
 fn paint_ghost_notes(grid: &Grid, ds: &DesignSystem, notes: &[GhostNote], window: &mut Window) {
     window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
         for note in notes {
-            let x = grid.x(note.beat) + px(2.0);
-            let width = (note.duration as f32 * grid.pixels_per_beat - 3.0).max(2.0);
-            let y = grid.y(note.pitch) + px(grid.row_height * 0.2);
             window.paint_quad(fill(
-                Bounds::new(
-                    point(x, y),
-                    size(px(width), px((grid.row_height * 0.6).max(1.0))),
-                ),
+                ghost_note_bounds(grid, note),
                 rgba((ds.muted << 8) | 0x68),
             ));
         }

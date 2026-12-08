@@ -16,6 +16,7 @@ mod components;
 mod cursor_fx;
 mod design;
 mod detached;
+mod env_follower;
 mod explorer;
 mod explorer_host;
 mod export;
@@ -35,6 +36,7 @@ mod mcp;
 mod mixer;
 mod modulation;
 mod navigation;
+mod paint_sample;
 mod palette;
 mod pattern_editor;
 mod piano_instances;
@@ -49,6 +51,10 @@ mod settings;
 mod shortcuts;
 mod spectrum;
 mod synth;
+mod synth_curves;
+mod synth_matrix_presets;
+mod synth_mods;
+mod themes;
 mod time_grid;
 mod timeline;
 mod timing;
@@ -66,6 +72,7 @@ mod utility;
 mod views;
 mod vst;
 mod weave;
+mod wine_installer;
 mod workspace_focus;
 mod workspace_presets;
 
@@ -111,6 +118,9 @@ struct DawApp {
     pattern_loop_beats: Option<f64>,
     metronome: std::sync::Arc<crate::audio::metronome::MetronomeControl>,
     recording_waiting_count_in: bool,
+    punch_in_out: bool,
+    midi_overdub: bool,
+    alt_modifier: bool,
     audio_recorder: Option<audio_record::ActiveAudioRecording>,
     audio_record_stereo: bool,
     input_monitor: Option<audio_record::ActiveInputMonitor>,
@@ -155,6 +165,7 @@ struct DawApp {
     palette: Palette,
     action_form: Option<action_form::ActionForm>,
     general_note: Option<general_note::GeneralNote>,
+    wine_installer: Option<wine_installer::WineInstallerState>,
     settings: SettingsUi,
     toolbar_icons: icons::ToolbarBindings,
     cursor_fx: CursorFx,
@@ -176,6 +187,7 @@ struct DawApp {
     export_job: Option<crate::audio::export::ExportJob>,
     bounce_pending: Option<export::BounceTarget>,
     freeze_pending: Option<export::FreezeTarget>,
+    freeze_queue: Vec<TrackId>,
     frozen_tracks: std::collections::HashMap<elevate::musical::track::TrackId, export::FrozenTrack>,
     utility: elevate::devices::utility_slot::UtilitySlot,
     utility_open: bool,
@@ -184,11 +196,13 @@ struct DawApp {
     focus_handle: FocusHandle,
     timeline: Timeline,
     lfo_ui: modulation::LfoUiState,
+    env_ui: env_follower::EnvUiState,
     automation_picker: Option<automation_picker::AutomationPickerState>,
     vst_param_cache:
         HashMap<automation_picker::VstParamCacheKey, automation_picker::VstParamCacheEntry>,
     vst_param_tasks: HashMap<automation_picker::VstParamCacheKey, gpui::Task<()>>,
     pattern_editor: PatternEditor,
+    paint_sample: paint_sample::PaintSampleTool,
     piano_roll: PianoRoll,
     clip_menu: Option<clip_menu::ClipMenu>,
     /// Color menu opened by right-clicking on a track header.

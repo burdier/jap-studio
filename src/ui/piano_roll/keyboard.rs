@@ -104,8 +104,15 @@ impl DawApp {
         }
         let mut updates = Vec::new();
         let mut audition = None;
+        let scale = self
+            .piano_roll
+            .scale_lock
+            .then(|| self.piano_roll.pitch_scale());
         for note in clip.notes().iter().filter(|n| selected.contains(&n.id)) {
-            let next_pitch = (i32::from(note.pitch) + delta).clamp(0, 127) as u8;
+            let next_pitch = match scale {
+                Some(active_scale) => active_scale.step_in_scale(note.pitch, delta),
+                None => (i32::from(note.pitch) + delta).clamp(0, 127) as u8,
+            };
             if next_pitch != note.pitch {
                 updates.push((note.id, next_pitch));
                 audition = Some(next_pitch);

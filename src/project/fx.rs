@@ -361,3 +361,90 @@ fn order_id(order: &LoroMovableList, index: usize) -> Option<u64> {
         .get(index)
         .and_then(|value| value.get_deep_value().to_json_value().as_u64())
 }
+
+const CHAIN_PRESET_VERSION: i64 = 1;
+const CHAIN_PRESET_TRACK: TrackId = TrackId(0);
+
+/// Serializes an entire `FxChain` (effects, containers, Crossover splits, VST3 state, IRs, sends config).
+pub fn encode_chain_preset(chain: &FxChain) -> Result<Vec<u8>, String> {
+    let doc = LoroDoc::new();
+    let meta = doc.get_map("haychain");
+    meta.insert("preset_kind", "fx_chain")
+        .map_err(|e| e.to_string())?;
+    meta.insert("schema", CHAIN_PRESET_VERSION)
+        .map_err(|e| e.to_string())?;
+    write_chain(&doc, CHAIN_PRESET_TRACK, chain)?;
+    doc.export(loro::ExportMode::Snapshot)
+        .map_err(|e| e.to_string())
+}
+
+/// Restores a `.haychain` FX Chain preset with fresh unique node IDs.
+pub fn decode_chain_preset(bytes: &[u8]) -> Result<FxChain, String> {
+    let doc = LoroDoc::new();
+    doc.import(bytes).map_err(|e| e.to_string())?;
+    let meta = doc.get_map("haychain");
+    let kind = meta.get("preset_kind").and_then(|v| {
+        v.get_deep_value()
+            .to_json_value()
+            .as_str()
+            .map(str::to_owned)
+    });
+    if kind.as_deref() != Some("fx_chain") {
+        return Err("Not a valid .haychain FX preset".into());
+    }
+    let schema = meta
+        .get("schema")
+        .and_then(|v| v.get_deep_value().to_json_value().as_i64())
+        .unwrap_or(0);
+    if schema != CHAIN_PRESET_VERSION {
+        return Err("Unsupported .haychain preset version".into());
+    }
+    let chain = read_chain(&doc, CHAIN_PRESET_TRACK)?;
+    Ok(chain.duplicate())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::musical::fx::VstPreset;
+
+    #[test]
+    fn haychain_preset_round_trips_nested_effects_with_fresh_ids() {
+        let filter = FxNode::new(
+            "Hay Filter",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.fx.filter".into(),
+                },
+                parameters: BTreeMap::from([(0, 1400.0), (1, 0.8)]),
+            },
+        );
+        let mut child = FxNode::new(
+            "Comp",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Vst3 {
+                    class_id: "comp-1".into(),
+                },
+                parameters: BTreeMap::new(),
+            },
+        );
+        child.vst_preset = Some(VstPreset::new(vec![1, 2, 3, 4]).unwrap());
+        let parallel = FxNode::new(
+            "Parallel",
+            FxKind::ParallelChain {
+                branches: vec![filter, child],
+            },
+        );
+        let original = FxChain::restore(vec![parallel]).unwrap();
+        let encoded = encode_chain_preset(&original).unwrap();
+        let decoded = decode_chain_preset(&encoded).unwrap();
+        assert_eq!(decoded.nodes().len(), 1);
+        assert_ne!(decoded.nodes()[0].id, original.nodes()[0].id);
+        let decoded_children = decoded.nodes()[0].children().unwrap();
+        assert_eq!(decoded_children[0].name, "Hay Filter");
+        assert_eq!(
+            decoded_children[1].vst_preset.as_ref().unwrap().bytes(),
+            &[1, 2, 3, 4]
+        );
+    }
+}

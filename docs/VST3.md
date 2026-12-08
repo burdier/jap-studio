@@ -145,6 +145,11 @@ remain reserved for their messages.
   Wine via `distrobox-host-exec` and preserves the prefix chosen by yabridge. Because
   processes live in separate PID namespaces, it disables yabridge's watchdog in that case.
   Neither the installed Wine nor the bridge is modified.
+- From the `[+]` browser or command bar (`:wine-install` / `:wine.install`), Linux users can
+  pick an auto-detected Wine/Proton/yabridge prefix (or choose/create a custom folder), run a
+  Windows `.exe`/`.msi` VST installer, auto-register newly populated VST folders via
+  `yabridgectl add`/`sync`, probe prefix VST3 bundles live (**Test VST3**) to surface missing
+  DLL / Wine stderr failures directly in the UI, and trigger a fresh VST3 scan.
 
 ## Current Scope
 

@@ -114,6 +114,7 @@ impl DawApp {
             }
             return;
         }
+        let resume = self.capture_live_playback();
         self.stop_all();
         let group = &mut self.tracks[self.cursor_row];
         group.hilo = mode;
@@ -128,6 +129,7 @@ impl DawApp {
             self.midi_armed_tracks.insert(group_id);
         }
         self.sync_midi_focus();
+        self.resume_live_playback(resume);
         self.status_message = format!(
             "{name}: {}",
             match mode {
@@ -170,10 +172,12 @@ impl DawApp {
             self.status_message = "Weave: rule references a nonexistent branch".into();
             return;
         }
+        let resume = self.capture_live_playback();
         self.stop_all();
         self.tracks[self.cursor_row].weave_rule = rule;
         self.track_revision = self.track_revision.wrapping_add(1);
         self.sync_midi_focus();
+        self.resume_live_playback(resume);
         self.status_message = if input.eq_ignore_ascii_case("auto") || input.trim().is_empty() {
             "Weave: automatic distribution".into()
         } else {
@@ -227,17 +231,9 @@ impl DawApp {
             self.fx.cut_draft = None;
         }
         if range {
-            let anchor = self
-                .track_anchor
-                .and_then(|id| self.tracks.iter().position(|t| t.id == id))
-                .unwrap_or(index);
-            self.selected_tracks = self
-                .track_layout()
-                .rows
-                .iter()
-                .filter(|row| (anchor.min(index)..=anchor.max(index)).contains(&row.track))
-                .map(|row| self.tracks[row.track].id)
-                .collect();
+            let rows = self.track_layout().rows;
+            self.selected_tracks =
+                visual_range_selection(&self.tracks, &rows, self.track_anchor, index);
         } else if toggle {
             if self.selected_tracks.contains(&id) {
                 self.selected_tracks.retain(|old| *old != id);
@@ -321,5 +317,80 @@ impl DawApp {
         } else {
             format!("{}{}", if t.parent.is_some() { "↳ " } else { "" }, t.name)
         }
+    }
+}
+
+fn visual_row_for_track(
+    tracks: &[elevate::musical::track::Track],
+    rows: &[crate::ui::track_layout::TrackRow],
+    track_idx: usize,
+) -> Option<usize> {
+    rows.iter()
+        .position(|row| row.track == track_idx)
+        .or_else(|| {
+            let parent = tracks.get(track_idx)?.parent?;
+            let parent_idx = tracks.iter().position(|t| t.id == parent)?;
+            rows.iter().position(|row| row.track == parent_idx)
+        })
+}
+
+fn visual_range_selection(
+    tracks: &[elevate::musical::track::Track],
+    rows: &[crate::ui::track_layout::TrackRow],
+    anchor_id: Option<elevate::musical::track::TrackId>,
+    target_idx: usize,
+) -> Vec<elevate::musical::track::TrackId> {
+    let Some(target_vis) = visual_row_for_track(tracks, rows, target_idx) else {
+        return tracks
+            .get(target_idx)
+            .map(|t| vec![t.id])
+            .unwrap_or_default();
+    };
+    let anchor_vis = anchor_id
+        .and_then(|id| tracks.iter().position(|t| t.id == id))
+        .and_then(|idx| visual_row_for_track(tracks, rows, idx))
+        .unwrap_or(target_vis);
+    let lo = anchor_vis.min(target_vis);
+    let hi = anchor_vis.max(target_vis);
+    rows[lo..=hi]
+        .iter()
+        .map(|row| tracks[row.track].id)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::track_layout::{TrackLayout, TrackPresentation};
+    use elevate::musical::track::{Track, TrackKind};
+    use std::collections::HashMap;
+
+    #[test]
+    fn shift_range_selection_follows_visual_rows_when_group_is_folded() {
+        let group = Track::new("Drums", TrackKind::Group);
+        let mut child_a = Track::new("Kick", TrackKind::Audio);
+        child_a.parent = Some(group.id);
+        let mut child_b = Track::new("Snare", TrackKind::Audio);
+        child_b.parent = Some(group.id);
+        let bass = Track::new("Bass", TrackKind::Synth);
+        let tracks = vec![
+            group.clone(),
+            child_a.clone(),
+            child_b.clone(),
+            bass.clone(),
+        ];
+
+        let mut presentation = HashMap::new();
+        presentation.insert(
+            group.id,
+            TrackPresentation {
+                collapsed: true,
+                ..Default::default()
+            },
+        );
+        let layout = TrackLayout::build(&tracks, &presentation, 58.0);
+        // Visible rows are only [Drums(0), Bass(3)]. Anchor on hidden child_a maps cleanly to Drums.
+        let selected = visual_range_selection(&tracks, &layout.rows, Some(child_a.id), 3);
+        assert_eq!(selected, vec![group.id, bass.id]);
     }
 }

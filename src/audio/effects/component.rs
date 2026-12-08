@@ -40,6 +40,74 @@ impl ComponentEffect {
     pub fn sample_rate(&self) -> u32 {
         self.active_rate.load(Ordering::Relaxed)
     }
+    /// Algorithmic lookahead latency in frames at the component's current active sample rate.
+    pub fn latency_samples(&self) -> u64 {
+        let sr = self.sample_rate().max(8_000) as f32;
+        let count = self.descriptor.nodes.len();
+        let param_value = |node_idx: usize, pid: ParameterId| -> f32 {
+            if let Some(control) = self
+                .descriptor
+                .controls
+                .iter()
+                .find(|c| c.targets.contains(&(node_idx, pid)))
+                && let Some((_, atom)) = self.controls.iter().find(|(id, _)| id.0 == control.id)
+            {
+                return f32::from_bits(atom.load(Ordering::Relaxed));
+            }
+            self.descriptor.nodes[node_idx]
+                .values
+                .get(pid.0 as usize)
+                .copied()
+                .unwrap_or(0.0)
+        };
+        let mut incoming = vec![Vec::new(); count + 2];
+        for &(from, to) in &self.descriptor.edges {
+            if to < incoming.len() {
+                incoming[to].push(from);
+            }
+        }
+        let mut latencies = vec![0u64; count + 2];
+        for &node_idx in &self.descriptor.order {
+            if node_idx >= count {
+                continue;
+            }
+            let in_lat = incoming[node_idx]
+                .iter()
+                .map(|&src| latencies.get(src).copied().unwrap_or(0))
+                .max()
+                .unwrap_or(0);
+            let self_lat = match self.descriptor.nodes[node_idx].kind {
+                elevate::scripting::audio_components::NativeKind::Limiter => {
+                    let mode = param_value(node_idx, elevate::primitives::limiter::LOOKAHEAD)
+                        .round()
+                        .clamp(0.0, 2.0) as u8;
+                    let ms = match mode {
+                        0 => 1.5,
+                        2 => 6.0,
+                        _ => 3.0,
+                    };
+                    ((sr * ms * 0.001).round() as usize).clamp(1, 2047) as u64
+                }
+                elevate::scripting::audio_components::NativeKind::Compressor => {
+                    let ms = param_value(node_idx, elevate::primitives::compressor::LOOKAHEAD);
+                    if ms <= 0.05 {
+                        0
+                    } else {
+                        ((sr * ms * 0.001).round() as usize).clamp(1, 4095) as u64
+                    }
+                }
+                _ => 0,
+            };
+            latencies[node_idx] = in_lat.saturating_add(self_lat);
+        }
+        incoming
+            .get(count + 1)
+            .into_iter()
+            .flatten()
+            .map(|&src| latencies.get(src).copied().unwrap_or(0))
+            .max()
+            .unwrap_or(0)
+    }
     pub fn gain_reduction_db(&self) -> f32 {
         f32::from_bits(self.last_gr_db.load(Ordering::Relaxed))
     }
@@ -134,6 +202,7 @@ impl ComponentEffect {
             &elevate::musical::track_automation::TrackAutomation,
             elevate::musical::fx::FxId,
             f64,
+            &elevate::musical::env_follower::EnvLevelMap,
         )>,
         sidechain: Option<&[[f32; 2]]>,
         bpm: Option<f64>,
@@ -161,18 +230,20 @@ impl ComponentEffect {
             self.active_rate.store(rate, Ordering::Relaxed);
             let processor = unsafe { &mut *prepared.processor.get() };
             processor.set_tempo_bpm(effective_bpm);
-            processor
-                .set_transport_beat(transport_beat.or_else(|| automated.map(|(_, _, beat)| beat)));
+            processor.set_transport_beat(
+                transport_beat.or_else(|| automated.map(|(_, _, beat, _)| beat)),
+            );
             for (id, value) in &self.controls {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
-                let effective = if let Some((auto, fx_id, beat)) = automated
+                let effective = if let Some((auto, fx_id, beat, envs)) = automated
                     && let Some(spec) = self.descriptor.controls.iter().find(|c| c.id == id.0)
-                    && let Some(norm) = auto.evaluate_fx_param_modulated(
+                    && let Some(norm) = auto.evaluate_fx_param_modulated_with_envs(
                         fx_id,
                         id.0,
                         beat,
                         effective_bpm,
                         spec.fraction(base_raw),
+                        envs,
                     ) {
                     spec.from_fraction(norm)
                 } else {

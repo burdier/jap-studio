@@ -100,10 +100,13 @@ impl Timeline {
 
     pub(in crate::ui) fn begin_region_drag(&mut self, point: Point<Pixels>, fine: bool) {
         let x = self.ruler_x(point);
-        let step = if fine {
-            self.viewport.grid_step()
+        let grid_step = self.active_grid_step();
+        let step = if grid_step <= 0.0 {
+            1.0 / 64.0
+        } else if fine {
+            grid_step
         } else {
-            self.viewport.grid_step().max(1.0)
+            grid_step.max(1.0)
         };
         let step = ((step * PPQ as f64).round() as i64).max(1);
         let origin = self.loop_tick(x, step).max(0);
@@ -147,8 +150,11 @@ impl Timeline {
             let right = (x - self.viewport.x_at(end)).abs();
             (left.min(right) <= 8.0).then_some(right < left)
         });
-        let step = if fine {
-            self.viewport.grid_step()
+        let grid_step = self.active_grid_step();
+        let step = if grid_step <= 0.0 {
+            1.0 / 64.0
+        } else if fine {
+            grid_step
         } else {
             self.meter.beats_per_bar()
         };
@@ -471,6 +477,8 @@ impl Timeline {
         self.midi_clip = next_midi.pop();
         self.other_midi_clips = next_midi;
 
+        self.automation.insert_time(start_beat, len_beat);
+
         let start_tick = beats_to_ticks(start_beat);
         let len_ticks = beats_to_ticks(len_beat);
         let old_markers = std::mem::take(&mut self.navigation.markers);
@@ -479,6 +487,13 @@ impl Timeline {
                 self.navigation.markers.insert(tick + len_ticks, name);
             } else {
                 self.navigation.markers.insert(tick, name);
+            }
+        }
+        if let Some((l_start, l_end)) = self.navigation.loop_region {
+            if l_start >= start_tick {
+                self.navigation.loop_region = Some((l_start + len_ticks, l_end + len_ticks));
+            } else if l_end > start_tick {
+                self.navigation.loop_region = Some((l_start, l_end + len_ticks));
             }
         }
 

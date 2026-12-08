@@ -80,11 +80,13 @@ pub(crate) fn spawn(
             };
             let restore_parameters = !session.initial_parameters.is_empty();
             let events = ComWrapper::new(Events::new());
-            let changes = ComWrapper::new(Changes::new(256 + session.initial_parameters.len()));
+            // Large synths (e.g. Vital) expose ~800+ parameters synced on preset switches.
+            let change_cap = 4096.max(256 + session.initial_parameters.len());
+            let changes = ComWrapper::new(Changes::new(change_cap));
             for (id, value) in session.initial_parameters.drain(..) {
                 changes.set(id, value);
             }
-            let feedback = ComWrapper::new(Changes::new(256));
+            let feedback = ComWrapper::new(Changes::new(1024));
             let (to_controller, feedback_rx) = rtrb::RingBuffer::new(4096);
             let mut engine = VstEngine {
                 export_latency: None,

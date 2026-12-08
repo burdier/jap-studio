@@ -1,6 +1,7 @@
 //! Per-track automation curves in the Arrangement (headless: no GPUI or CPAL).
 //! Points are stored sorted by musical time (`beat`) with normalized `0.0..=1.0` values.
 use super::{
+    env_follower::EnvLevelMap,
     fx::FxId,
     track::{TrackId, UNITY_LEVEL},
 };
@@ -444,6 +445,23 @@ impl TrackAutomation {
         fallback_gain: f32,
         audible: bool,
     ) -> f32 {
+        self.evaluate_gain_modulated_with_envs(
+            beat,
+            bpm,
+            fallback_gain,
+            audible,
+            &EnvLevelMap::EMPTY,
+        )
+    }
+
+    pub fn evaluate_gain_modulated_with_envs(
+        &self,
+        beat: f64,
+        bpm: f64,
+        fallback_gain: f32,
+        audible: bool,
+        envs: &EnvLevelMap,
+    ) -> f32 {
         if !audible {
             return 0.0;
         }
@@ -455,11 +473,12 @@ impl TrackAutomation {
                 let base_norm = base_lane.unwrap_or_else(|| {
                     (fallback_gain * UNITY_LEVEL as f32 / 100.0).clamp(0.0, 1.0)
                 });
-                let modulated = self.modulation.modulate_normalized(
+                let modulated = self.modulation.modulate_normalized_with_envs(
                     AutomationParam::Volume,
                     base_norm,
                     beat,
                     bpm,
+                    envs,
                 );
                 AutomationParam::volume_to_gain(modulated)
             }
@@ -472,6 +491,16 @@ impl TrackAutomation {
     }
 
     pub fn evaluate_pan_modulated(&self, beat: f64, bpm: f64, fallback_pan: f32) -> Option<f32> {
+        self.evaluate_pan_modulated_with_envs(beat, bpm, fallback_pan, &EnvLevelMap::EMPTY)
+    }
+
+    pub fn evaluate_pan_modulated_with_envs(
+        &self,
+        beat: f64,
+        bpm: f64,
+        fallback_pan: f32,
+        envs: &EnvLevelMap,
+    ) -> Option<f32> {
         let has_mod = self.modulation.has_param(AutomationParam::Pan);
         match (self.pan.evaluate(beat), has_mod) {
             (Some(v), false) => Some(AutomationParam::pan_to_position(v)),
@@ -479,9 +508,13 @@ impl TrackAutomation {
             (base_lane, true) => {
                 let base_norm =
                     base_lane.unwrap_or_else(|| (fallback_pan * 0.5 + 0.5).clamp(0.0, 1.0));
-                let modulated =
-                    self.modulation
-                        .modulate_normalized(AutomationParam::Pan, base_norm, beat, bpm);
+                let modulated = self.modulation.modulate_normalized_with_envs(
+                    AutomationParam::Pan,
+                    base_norm,
+                    beat,
+                    bpm,
+                    envs,
+                );
                 Some(AutomationParam::pan_to_position(modulated))
             }
         }
@@ -499,6 +532,23 @@ impl TrackAutomation {
         bpm: f64,
         fallback_gain: f32,
     ) -> f32 {
+        self.evaluate_send_modulated_with_envs(
+            target,
+            beat,
+            bpm,
+            fallback_gain,
+            &EnvLevelMap::EMPTY,
+        )
+    }
+
+    pub fn evaluate_send_modulated_with_envs(
+        &self,
+        target: TrackId,
+        beat: f64,
+        bpm: f64,
+        fallback_gain: f32,
+        envs: &EnvLevelMap,
+    ) -> f32 {
         let key = AutomationParam::Send(target);
         let base = self
             .extra
@@ -507,7 +557,8 @@ impl TrackAutomation {
             .unwrap_or(fallback_gain)
             .clamp(0.0, 1.0);
         if self.modulation.has_param(key) {
-            self.modulation.modulate_normalized(key, base, beat, bpm)
+            self.modulation
+                .modulate_normalized_with_envs(key, base, beat, bpm, envs)
         } else {
             base
         }
@@ -520,7 +571,7 @@ impl TrackAutomation {
             .and_then(|lane| lane.evaluate(beat))
     }
 
-    /// Evaluates an FX parameter considering both automation and LFO routes over `base_norm`.
+    /// Evaluates an FX parameter considering both automation and LFO/Env routes over `base_norm`.
     pub fn evaluate_fx_param_modulated(
         &self,
         fx: FxId,
@@ -528,6 +579,25 @@ impl TrackAutomation {
         beat: f64,
         bpm: f64,
         base_norm: f32,
+    ) -> Option<f32> {
+        self.evaluate_fx_param_modulated_with_envs(
+            fx,
+            param,
+            beat,
+            bpm,
+            base_norm,
+            &EnvLevelMap::EMPTY,
+        )
+    }
+
+    pub fn evaluate_fx_param_modulated_with_envs(
+        &self,
+        fx: FxId,
+        param: u32,
+        beat: f64,
+        bpm: f64,
+        base_norm: f32,
+        envs: &EnvLevelMap,
     ) -> Option<f32> {
         let key = AutomationParam::FxParam { fx, param };
         let auto_val = self.extra.get(&key).and_then(|lane| lane.evaluate(beat));
@@ -537,7 +607,10 @@ impl TrackAutomation {
         }
         let base = auto_val.unwrap_or(base_norm).clamp(0.0, 1.0);
         if has_mod {
-            Some(self.modulation.modulate_normalized(key, base, beat, bpm))
+            Some(
+                self.modulation
+                    .modulate_normalized_with_envs(key, base, beat, bpm, envs),
+            )
         } else {
             Some(base)
         }
@@ -555,6 +628,17 @@ impl TrackAutomation {
         bpm: f64,
         out: &mut [(u32, f64)],
     ) -> usize {
+        self.collect_fx_params_modulated_with_envs(fx, beat, bpm, &EnvLevelMap::EMPTY, out)
+    }
+
+    pub fn collect_fx_params_modulated_with_envs(
+        &self,
+        fx: FxId,
+        beat: f64,
+        bpm: f64,
+        envs: &EnvLevelMap,
+        out: &mut [(u32, f64)],
+    ) -> usize {
         let mut count = 0;
         for (&param, lane) in &self.extra {
             if count >= out.len() {
@@ -568,7 +652,8 @@ impl TrackAutomation {
                 && let Some(val) = lane.evaluate(beat)
             {
                 let effective = if self.modulation.has_param(param) {
-                    self.modulation.modulate_normalized(param, val, beat, bpm)
+                    self.modulation
+                        .modulate_normalized_with_envs(param, val, beat, bpm, envs)
                 } else {
                     val.clamp(0.0, 1.0)
                 };
@@ -587,9 +672,13 @@ impl TrackAutomation {
                 && target_fx == fx
                 && !out[..count].iter().any(|&(id, _)| id == param_id)
             {
-                let effective = self
-                    .modulation
-                    .modulate_normalized(route.param, 0.5, beat, bpm);
+                let effective = self.modulation.modulate_normalized_with_envs(
+                    route.param,
+                    0.5,
+                    beat,
+                    bpm,
+                    envs,
+                );
                 out[count] = (param_id, f64::from(effective));
                 count += 1;
             }
@@ -608,6 +697,16 @@ impl TrackAutomation {
         bpm: f64,
         out: &mut [(u32, f64)],
     ) -> usize {
+        self.collect_instrument_params_modulated_with_envs(beat, bpm, &EnvLevelMap::EMPTY, out)
+    }
+
+    pub fn collect_instrument_params_modulated_with_envs(
+        &self,
+        beat: f64,
+        bpm: f64,
+        envs: &EnvLevelMap,
+        out: &mut [(u32, f64)],
+    ) -> usize {
         let mut count = 0;
         for (&param, lane) in &self.extra {
             if count >= out.len() {
@@ -617,7 +716,8 @@ impl TrackAutomation {
                 && let Some(val) = lane.evaluate(beat)
             {
                 let effective = if self.modulation.has_param(param) {
-                    self.modulation.modulate_normalized(param, val, beat, bpm)
+                    self.modulation
+                        .modulate_normalized_with_envs(param, val, beat, bpm, envs)
                 } else {
                     val.clamp(0.0, 1.0)
                 };
@@ -632,9 +732,13 @@ impl TrackAutomation {
             if let AutomationParam::InstrumentParam(param_id) = route.param
                 && !out[..count].iter().any(|&(id, _)| id == param_id)
             {
-                let effective = self
-                    .modulation
-                    .modulate_normalized(route.param, 0.5, beat, bpm);
+                let effective = self.modulation.modulate_normalized_with_envs(
+                    route.param,
+                    0.5,
+                    beat,
+                    bpm,
+                    envs,
+                );
                 out[count] = (param_id, f64::from(effective));
                 count += 1;
             }
@@ -655,6 +759,18 @@ impl TrackAutomation {
                 | AutomationParam::InstrumentParam(_) => true,
             }
         });
+    }
+
+    pub fn insert_time(&mut self, from_beat: f64, len_beat: f64) {
+        if !from_beat.is_finite() || !len_beat.is_finite() || len_beat <= 0.0 {
+            return;
+        }
+        let threshold = (from_beat - POINT_MERGE_EPS).max(0.0);
+        self.volume.shift_from(threshold, len_beat);
+        self.pan.shift_from(threshold, len_beat);
+        for lane in self.extra.values_mut() {
+            lane.shift_from(threshold, len_beat);
+        }
     }
 }
 
@@ -740,6 +856,16 @@ impl ArrangementAutomation {
 
     pub fn is_empty(&self) -> bool {
         self.tracks.values().all(TrackAutomation::is_empty)
+    }
+
+    /// Shifts automation points at or after `from_beat` right by `len_beat` beats.
+    pub fn insert_time(&mut self, from_beat: f64, len_beat: f64) {
+        if !from_beat.is_finite() || !len_beat.is_finite() || len_beat <= 0.0 {
+            return;
+        }
+        for track in self.tracks.values_mut() {
+            track.insert_time(from_beat, len_beat);
+        }
     }
 }
 
@@ -843,5 +969,42 @@ mod tests {
         assert!(lane.record_live(1.80, 0.80));
         assert_eq!(lane.len(), 3);
         assert!((lane.points()[2].beat - 1.80).abs() < 1e-6);
+    }
+
+    #[test]
+    fn insert_time_shifts_volume_pan_and_extra_lanes_from_cursor() {
+        let mut automation = ArrangementAutomation::default();
+        let track = TrackId(1);
+        let fx_param = AutomationParam::FxParam {
+            fx: FxId(9),
+            param: 2,
+        };
+        automation
+            .lane_mut(track, AutomationParam::Volume)
+            .upsert(2.0, 0.2);
+        automation
+            .lane_mut(track, AutomationParam::Volume)
+            .upsert(8.0, 0.9);
+        automation
+            .lane_mut(track, AutomationParam::Pan)
+            .upsert(8.0, 0.75);
+        automation.lane_mut(track, fx_param).upsert(12.0, 0.6);
+
+        // Inserting 16 beats (4 bars) at beat 8 keeps beat 2 fixed and shifts >= 8 right by 16.
+        automation.insert_time(8.0, 16.0);
+
+        let vol = automation
+            .lane(track, AutomationParam::Volume)
+            .unwrap()
+            .points();
+        assert!((vol[0].beat - 2.0).abs() < 1e-6);
+        assert!((vol[1].beat - 24.0).abs() < 1e-6);
+        let pan = automation
+            .lane(track, AutomationParam::Pan)
+            .unwrap()
+            .points();
+        assert!((pan[0].beat - 24.0).abs() < 1e-6);
+        let fx = automation.lane(track, fx_param).unwrap().points();
+        assert!((fx[0].beat - 28.0).abs() < 1e-6);
     }
 }

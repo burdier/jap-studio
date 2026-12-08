@@ -152,6 +152,10 @@ impl Track {
         self.kind != TrackKind::Group || self.hilo.is_some()
     }
 
+    pub fn is_pure_drum(&self) -> bool {
+        self.kind == TrackKind::Drum && self.instrument.is_none() && self.hilo.is_none()
+    }
+
     pub fn is_audible(&self, solo_active: bool) -> bool {
         !self.muted && (!solo_active || self.solo)
     }

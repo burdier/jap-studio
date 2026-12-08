@@ -9,6 +9,7 @@ mod events;
 pub(crate) use editor::{EditorHandle, EditorMidiKey, PendingState, PluginState, VstParamInfo};
 pub(crate) mod environment;
 mod host;
+pub(crate) mod installer;
 mod lifecycle;
 mod message;
 mod module;

@@ -33,6 +33,10 @@ impl DawApp {
         let time_sel = self.timeline.visible_time_selection();
         let has_region = self.timeline.active_region_ticks().is_some();
         let region_tool = self.timeline.region_tool;
+        let follow_playhead = self.timeline.follow_playhead;
+        let follow_auto = self.timeline.automation_follow_clips;
+        let snap = self.timeline.snap;
+        let snap_on = snap != crate::ui::timeline::viewport::ArrangementSnap::Off;
         let auto_mode = self.timeline.automation_mode;
         let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
         let auto_param = active_track_id
@@ -63,7 +67,7 @@ impl DawApp {
             .cursor(gpui::CursorStyle::IBeam)
             .tooltip(|window, cx| {
                 Tooltip::new(
-                    "Drag: select region · Double-click: add Locator · Ctrl+L: Loop · Ctrl+Shift+D: Duplicate time",
+                    "Drag: select region · Double-click: add Locator · Ctrl+I: Insert bars · Ctrl+L: Loop · Ctrl+Shift+D: Duplicate time",
                 )
                 .build(window, cx)
             })
@@ -301,6 +305,11 @@ impl DawApp {
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
                                             this.timeline.region_tool = !this.timeline.region_tool;
+                                            if this.timeline.region_tool {
+                                                this.paint_sample.active = false;
+                                                this.paint_sample.stroke = None;
+                                                this.timeline.paint_preview = None;
+                                            }
                                             this.status_message = if this.timeline.region_tool {
                                                 "Region Tool active · drag across tracks (Ctrl+L loop · Ctrl+Shift+D duplicate time)".into()
                                             } else {
@@ -512,6 +521,188 @@ impl DawApp {
                                 })
                             }),
                     )
+                    // Automation Follow Clips + Playhead Auto-Follow + Snap Grid toggles
+                    .child(
+                        div()
+                            .id("arrangement-follow-automation")
+                            .px(px(5.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(if follow_auto {
+                                rgba((ds.accent << 8) | 0x2a)
+                            } else {
+                                rgba((ds.text << 8) | 0x0d)
+                            })
+                            .border_1()
+                            .border_color(if follow_auto {
+                                rgba((ds.accent << 8) | 0x88)
+                            } else {
+                                rgba((ds.text << 8) | 0x22)
+                            })
+                            .hover(|b| b.bg(rgba((ds.accent << 8) | 0x38)))
+                            .text_size(px(10.))
+                            .text_color(rgb(if follow_auto { ds.accent } else { ds.muted }))
+                            .cursor_pointer()
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Automation Follows Clips · Move, copy, or delete track automation with clips",
+                                )
+                                .build(window, cx)
+                            })
+                            .child("🔗")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.timeline.automation_follow_clips =
+                                        !this.timeline.automation_follow_clips;
+                                    this.status_message =
+                                        if this.timeline.automation_follow_clips {
+                                            "Automation follows clips: ON".into()
+                                        } else {
+                                            "Automation follows clips: OFF".into()
+                                        };
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    // Playhead Auto-Follow toggle
+                    .child(
+                        div()
+                            .id("arrangement-follow-playhead")
+                            .px(px(5.))
+                            .py(px(2.))
+                            .rounded(px(3.))
+                            .bg(if follow_playhead {
+                                rgba((ds.cyan << 8) | 0x30)
+                            } else {
+                                rgba((ds.text << 8) | 0x0d)
+                            })
+                            .border_1()
+                            .border_color(if follow_playhead {
+                                rgb(ds.cyan)
+                            } else {
+                                rgba((ds.text << 8) | 0x22)
+                            })
+                            .hover(|b| b.bg(rgba((ds.cyan << 8) | 0x2e)))
+                            .text_size(px(10.))
+                            .text_color(rgb(if follow_playhead { ds.cyan } else { ds.muted }))
+                            .cursor_pointer()
+                            .tooltip(|window, cx| {
+                                Tooltip::new(
+                                    "Follow Playhead · Auto-scroll timeline horizontally during playback",
+                                )
+                                .build(window, cx)
+                            })
+                            .child("⌖")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.timeline.follow_playhead = !this.timeline.follow_playhead;
+                                    if this.timeline.follow_playhead {
+                                        this.timeline.follow_arrangement_playhead();
+                                    }
+                                    this.status_message = if this.timeline.follow_playhead {
+                                        "Timeline: Follow playhead ON".into()
+                                    } else {
+                                        "Timeline: Follow playhead OFF".into()
+                                    };
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    // Arrangement Grid Snap toggle + resolution cycle
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .id("arrangement-snap-toggle")
+                                    .px(px(4.))
+                                    .py(px(2.))
+                                    .rounded(px(3.))
+                                    .bg(if snap_on {
+                                        rgba((ds.warning << 8) | 0x28)
+                                    } else {
+                                        rgba((ds.text << 8) | 0x0d)
+                                    })
+                                    .border_1()
+                                    .border_color(if snap_on {
+                                        rgba((ds.warning << 8) | 0x88)
+                                    } else {
+                                        rgba((ds.text << 8) | 0x22)
+                                    })
+                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x3c)))
+                                    .text_size(px(10.))
+                                    .text_color(rgb(if snap_on { ds.warning } else { ds.muted }))
+                                    .cursor_pointer()
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new(
+                                            "Toggle Grid Snap · Hold Ctrl/Cmd while dragging to temporarily bypass",
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .child("🧲")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.toggle_snap();
+                                            this.status_message = format!(
+                                                "Grid snap: {}",
+                                                this.timeline.snap.label()
+                                            );
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("arrangement-snap-grid")
+                                    .px(px(5.))
+                                    .py(px(2.))
+                                    .rounded(px(3.))
+                                    .bg(rgba((ds.text << 8) | 0x0d))
+                                    .border_1()
+                                    .border_color(rgba((ds.text << 8) | 0x22))
+                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x2e)))
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(if snap_on { ds.text } else { ds.muted }))
+                                    .cursor_pointer()
+                                    .tooltip(|window, cx| {
+                                        Tooltip::new(
+                                            "Snap resolution · Click: cycle (Auto / Bar / 1/4 / 1/8 / 1/16 / 1/32 / 1/8T) · Right-click: Auto",
+                                        )
+                                        .build(window, cx)
+                                    })
+                                    .child(snap.label())
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.cycle_snap();
+                                            this.status_message = format!(
+                                                "Grid snap: {}",
+                                                this.timeline.snap.label()
+                                            );
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .on_mouse_down(
+                                        MouseButton::Right,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.timeline.snap =
+                                                crate::ui::timeline::viewport::ArrangementSnap::Auto;
+                                            this.status_message = "Grid snap: Auto".into();
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            ),
+                    )
                     // Quick actions when a region or selection is active
                     .when(has_region, |left| {
                         left.child(
@@ -608,11 +799,12 @@ impl DawApp {
     }
 
     pub(super) fn render_wave_zoom(&self, cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
         div()
             .flex()
             .items_center()
             .gap_1()
-            .child(div().text_xs().text_color(rgb(self.ds.muted)).child("Wave"))
+            .child(div().text_xs().text_color(rgb(ds.muted)).child("Wave"))
             .children([("−", 0.5), ("+", 2.0)].into_iter().enumerate().map(
                 |(i, (label, factor))| {
                     Button::new(("arrangement-wave-zoom", i))
@@ -630,7 +822,7 @@ impl DawApp {
                     Button::new("arrangement-zoom-clip")
                         .small()
                         .ghost()
-                        .label("Zoom to clip")
+                        .label("Zoom")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.timeline.zoom_to_clip();
                             cx.notify();
@@ -744,6 +936,7 @@ impl DawApp {
                 }
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
+                self.exit_paint_sample();
                 self.status_message =
                     format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
@@ -756,6 +949,7 @@ impl DawApp {
                     .set_track_automation_param(track, AutomationParam::FxParam { fx, param });
                 self.timeline.automation_mode = true;
                 self.timeline.region_tool = false;
+                self.exit_paint_sample();
                 self.status_message =
                     format!("⚡ Automation ready: {label} · click on the track to draw the curve");
             }
@@ -767,6 +961,9 @@ impl DawApp {
         self.timeline.automation_mode = !self.timeline.automation_mode;
         if self.timeline.automation_mode {
             self.timeline.region_tool = false;
+            self.paint_sample.active = false;
+            self.paint_sample.stroke = None;
+            self.timeline.paint_preview = None;
             let active_label = self
                 .tracks
                 .get(self.cursor_row)
@@ -795,6 +992,9 @@ impl DawApp {
         }
         self.timeline.automation_mode = true;
         self.timeline.region_tool = false;
+        self.paint_sample.active = false;
+        self.paint_sample.stroke = None;
+        self.timeline.paint_preview = None;
         self.status_message = format!(
             "Automation: {} · click on the track to draw the curve",
             self.automation_param_label(param)
@@ -835,7 +1035,6 @@ impl DawApp {
         };
         let (start, end) = loop_beats(range_ticks);
         self.timeline.end_clip_drag();
-        self.stop_audio();
         let cloned = self.timeline.duplicate_time(start, end);
         self.publish_clip_edit();
         self.refresh_project_dirty();
@@ -853,7 +1052,6 @@ impl DawApp {
         };
         let (start, end) = loop_beats(range_ticks);
         self.timeline.end_clip_drag();
-        self.stop_audio();
         let affected = self.timeline.delete_time(start, end);
         self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
@@ -862,26 +1060,6 @@ impl DawApp {
             "Time deleted ({:.2}–{:.2} beats · {affected} clips adjusted)",
             start, end
         );
-    }
-
-    /// Ableton-style Ctrl+I: inserts silence matching the region length (or 1 bar), shifting everything after it.
-    pub(in crate::ui) fn insert_arrangement_time(&mut self) {
-        let (start, len) = if let Some(range_ticks) = self.timeline.active_region_ticks() {
-            let (s, e) = loop_beats(range_ticks);
-            (s, e - s)
-        } else {
-            (
-                self.timeline.edit_beat(),
-                self.timeline.meter.beats_per_bar(),
-            )
-        };
-        self.timeline.end_clip_drag();
-        self.stop_audio();
-        self.timeline.insert_silence(start, len);
-        self.sync_roll_cursor_from_timeline();
-        self.publish_clip_edit();
-        self.refresh_project_dirty();
-        self.status_message = format!("Time inserted: +{len:.2} beats at {start:.2}");
     }
 
     pub(in crate::ui) fn edit_arrangement_marker(

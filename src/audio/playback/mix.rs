@@ -1,9 +1,11 @@
 //! Per-track and master summing: prepared resources and bounded work per block.
+mod env_meter;
 mod retirement;
+use env_meter::{EnvMeterSlot, TrackEnvState};
 use retirement::Retirement;
 
 use super::super::drums::{DrumBlock, DrumInput, DrumPreview, LiveDrums, PreparedDrums};
-use super::super::piano::{PreparedArrangementVoice, VoiceSource};
+use super::super::piano::{LiveControl, PreparedArrangementVoice, VoiceSource};
 use super::super::vst3::TransportContext;
 use super::*;
 use elevate::{
@@ -77,6 +79,8 @@ pub(super) struct TrackControl {
     pub pan: StereoPan,
     pub fx: super::super::fx_gain::FxGain,
     pub automation: Publication<elevate::musical::track_automation::TrackAutomation>,
+    pub has_external_env: AtomicBool,
+    pub env_meters: [EnvMeterSlot; elevate::musical::env_follower::MAX_TRACK_ENVS],
 }
 pub(super) struct PreparedTrack {
     midi: Option<PreparedArrangementVoice>,
@@ -84,6 +88,7 @@ pub(super) struct PreparedTrack {
     pub control: Arc<TrackControl>,
     volume: Volume,
     fx: super::super::fx_gain::PreparedFxGain,
+    env_state: TrackEnvState,
     bus: Box<[StereoFrame; 256]>,
     rendered_frames: usize,
 }
@@ -121,6 +126,7 @@ impl PreparedTrack {
             self.control.peak_r.store(0, Ordering::Relaxed);
             self.control.rms_l.store(0, Ordering::Relaxed);
             self.control.rms_r.store(0, Ordering::Relaxed);
+            env_meter::clear_meters(&self.control.env_meters);
             return;
         }
         let bus = &mut self.bus[..frames];
@@ -152,10 +158,18 @@ impl PreparedTrack {
             }
         }
         let beat = p.time.frame as f64 / f64::from(p.rate) * (p.bpm / 60.0);
+        let has_midi = self.midi.is_some();
         if let Some(voice) = &mut self.midi {
             let mut inst_params = [(0u32, 0.0f64); 32];
             let param_count = self.control.automation.read(|auto| {
-                auto.collect_instrument_params_modulated(beat, p.bpm, &mut inst_params)
+                self.env_state
+                    .eval_external(&auto.modulation.env_followers, sidechain, p.rate);
+                auto.collect_instrument_params_modulated_with_envs(
+                    beat,
+                    p.bpm,
+                    &self.env_state.last_envs,
+                    &mut inst_params,
+                )
             });
             let active_params = &inst_params[..param_count];
             if p.tail || remaining.is_some() {
@@ -191,13 +205,22 @@ impl PreparedTrack {
         let base_pan = self.control.pan.position();
         let audible = self.control.audible.load(Ordering::Relaxed);
         let (gain, auto_pan) = self.control.automation.read(|auto| {
-            let g = auto.evaluate_gain_modulated(beat, p.bpm, base_gain, audible);
-            let pan = auto.evaluate_pan_modulated(beat, p.bpm, base_pan);
+            self.env_state.eval_bus_and_publish(
+                &auto.modulation.env_followers,
+                bus,
+                sidechain,
+                p.rate,
+                has_midi,
+                &self.control.env_meters,
+            );
+            let envs = &self.env_state.last_envs;
+            let g = auto.evaluate_gain_modulated_with_envs(beat, p.bpm, base_gain, audible, envs);
+            let pan = auto.evaluate_pan_modulated_with_envs(beat, p.bpm, base_pan, envs);
             self.fx.process_timed_automated_sidechain(
                 &self.control.fx,
                 bus,
                 Some(p.time),
-                Some((auto, beat)),
+                Some((auto, beat, envs)),
                 sidechain,
             );
             (g, pan)
@@ -288,7 +311,13 @@ fn accumulate_sends(
                     .iter()
                     .find(|&&(idx, _)| idx == dest)
                     .map_or(0.0, |&(_, g)| g);
-                let send_gain = auto.evaluate_send_modulated(dest_id, beat, bpm, static_gain);
+                let send_gain = auto.evaluate_send_modulated_with_envs(
+                    dest_id,
+                    beat,
+                    bpm,
+                    static_gain,
+                    &track.env_state.last_envs,
+                );
                 if send_gain <= 0.0 {
                     continue;
                 }
@@ -482,6 +511,25 @@ impl Mix {
             }
         }
     }
+    pub fn live_control(
+        &mut self,
+        id: InstrumentId,
+        control: LiveControl,
+    ) -> Option<Arc<elevate::devices::synth::CustomWavetable>> {
+        for track in &mut self.tracks {
+            if track.retirement.remaining().is_none()
+                && let Some(voice) = &mut track.midi
+                && voice.id() == id
+            {
+                return voice.live_control(control);
+            }
+        }
+        if let LiveControl::SynthWavetable { table, .. } = control {
+            table
+        } else {
+            None
+        }
+    }
     pub fn all_live_notes_off(&mut self) {
         for track in &mut self.tracks {
             if track.retirement.remaining().is_none()
@@ -585,6 +633,7 @@ impl Mix {
                     })
                     .collect()
             };
+            let has_ext_env = input.automation.modulation.has_external_env_source();
             let control = Arc::new(TrackControl {
                 id: input.id,
                 parent,
@@ -604,6 +653,10 @@ impl Mix {
                 pan: StereoPan::new(input.pan),
                 fx: super::super::fx_gain::FxGain::new(input.fx_gain),
                 automation: Publication::new(input.automation),
+                has_external_env: AtomicBool::new(has_ext_env),
+                env_meters: std::array::from_fn(|_| {
+                    (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0))
+                }),
             });
             control.fx.set_rack(input.rack, rate);
             let midi = input
@@ -620,6 +673,7 @@ impl Mix {
                 control,
                 volume,
                 fx,
+                env_state: TrackEnvState::default(),
                 bus: Box::new([[0.; 2]; 256]),
                 rendered_frames: 0,
             });
@@ -886,7 +940,12 @@ impl Mix {
             let mut leaf_consumers = [0usize; MAX_TRACKS];
             let mut cons_count = 0usize;
             for &index in leaf_parallel {
-                if tracks[index].control.fx.has_track_sidechain() {
+                if tracks[index].control.fx.has_track_sidechain()
+                    || tracks[index]
+                        .control
+                        .has_external_env
+                        .load(Ordering::Relaxed)
+                {
                     leaf_consumers[cons_count] = index;
                     cons_count += 1;
                 } else {

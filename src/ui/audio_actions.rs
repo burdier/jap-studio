@@ -13,35 +13,136 @@ use elevate::musical::{
 
 impl DawApp {
     pub(super) fn toggle_track_mute(&mut self, track: usize) {
-        let (name, muted) = {
-            let Some(track_state) = self.tracks.get_mut(track) else {
+        let (target_id, name, muted) = {
+            let Some(track_state) = self.tracks.get(track) else {
                 return;
             };
-            track_state.muted = !track_state.muted;
-            (track_state.name.clone(), track_state.muted)
+            (track_state.id, track_state.name.clone(), !track_state.muted)
         };
+        let ganged = self.selected_tracks.len() > 1 && self.selected_tracks.contains(&target_id);
+        let mut count = 0usize;
+        for item in &mut self.tracks {
+            if item.id == target_id || (ganged && self.selected_tracks.contains(&item.id)) {
+                item.muted = muted;
+                count += 1;
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.apply_track_gains();
         if self.pattern_editor.session.source == DrumPlaybackSource::Arrangement {
             self.publish_drum_edit();
         }
-        self.status_message = format!("{name}: {}", if muted { "Mute ON" } else { "Mute OFF" });
+        let state = if muted { "Mute ON" } else { "Mute OFF" };
+        self.status_message = if ganged && count > 1 {
+            format!("{count} tracks: {state}")
+        } else {
+            format!("{name}: {state}")
+        };
     }
 
     pub(super) fn toggle_track_solo(&mut self, track: usize) {
-        let (name, solo) = {
-            let Some(track_state) = self.tracks.get_mut(track) else {
+        let (target_id, name, solo) = {
+            let Some(track_state) = self.tracks.get(track) else {
                 return;
             };
-            track_state.solo = !track_state.solo;
-            (track_state.name.clone(), track_state.solo)
+            (track_state.id, track_state.name.clone(), !track_state.solo)
         };
+        let ganged = self.selected_tracks.len() > 1 && self.selected_tracks.contains(&target_id);
+        let mut count = 0usize;
+        for item in &mut self.tracks {
+            if item.id == target_id || (ganged && self.selected_tracks.contains(&item.id)) {
+                item.solo = solo;
+                count += 1;
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.apply_track_gains();
         if self.pattern_editor.session.source == DrumPlaybackSource::Arrangement {
             self.publish_drum_edit();
         }
-        self.status_message = format!("{name}: {}", if solo { "Solo ON" } else { "Solo OFF" });
+        let state = if solo { "Solo ON" } else { "Solo OFF" };
+        self.status_message = if ganged && count > 1 {
+            format!("{count} tracks: {state}")
+        } else {
+            format!("{name}: {state}")
+        };
+    }
+
+    pub(in crate::ui) fn soloed_count(&self) -> usize {
+        self.tracks.iter().filter(|t| t.solo).count()
+            + self
+                .pattern_editor
+                .session
+                .kit
+                .pieces
+                .iter()
+                .filter(|p| p.mix.solo)
+                .count()
+            + usize::from(self.pattern_editor.session.kit.bus.solo)
+    }
+
+    pub(in crate::ui) fn muted_count(&self) -> usize {
+        self.tracks.iter().filter(|t| t.muted).count()
+            + self
+                .pattern_editor
+                .session
+                .kit
+                .pieces
+                .iter()
+                .filter(|p| p.mix.muted)
+                .count()
+            + usize::from(self.pattern_editor.session.kit.bus.muted)
+    }
+
+    pub(in crate::ui) fn clear_all_solo(&mut self) {
+        let cleared = clear_mix_flags(&mut self.tracks, &mut self.pattern_editor.session.kit, true);
+        if cleared == 0 {
+            return;
+        }
+        self.track_revision = self.track_revision.wrapping_add(1);
+        self.apply_track_gains();
+        self.publish_drum_mix();
+        self.commit_history_now("Unsolo all tracks");
+        self.status_message = format!("Unsoloed {cleared} channel(s)");
+    }
+
+    pub(in crate::ui) fn clear_all_mute(&mut self) {
+        let cleared = clear_mix_flags(
+            &mut self.tracks,
+            &mut self.pattern_editor.session.kit,
+            false,
+        );
+        if cleared == 0 {
+            return;
+        }
+        self.track_revision = self.track_revision.wrapping_add(1);
+        self.apply_track_gains();
+        self.publish_drum_mix();
+        self.commit_history_now("Unmute all tracks");
+        self.status_message = format!("Unmuted {cleared} channel(s)");
+    }
+
+    pub(in crate::ui) fn master_true_peak_hold(&self) -> f32 {
+        self.player.as_ref().map_or(0.0, |player| {
+            let m = player.master_telemetry();
+            m.true_peak_hold[0].max(m.true_peak_hold[1])
+        })
+    }
+
+    pub(in crate::ui) fn reset_master_peak(&mut self) {
+        if let Some(player) = &mut self.player {
+            player.reset_master_meter();
+        }
+        self.status_message = "Master true-peak / CLIP indicator reset".into();
+    }
+
+    pub(in crate::ui) fn toggle_midi_overdub(&mut self) {
+        self.midi_overdub = !self.midi_overdub;
+        self.status_message = if self.midi_overdub {
+            "MIDI Overdub ON · recording merges into overlapping track clip".into()
+        } else {
+            "MIDI Overdub OFF · recording creates a new clip".into()
+        };
     }
 
     pub(super) fn toggle_track_record(&mut self, track: usize) {
@@ -87,8 +188,39 @@ impl DawApp {
             self.midi_armed_tracks.remove(&id);
             false
         };
+        let mut count = 1usize;
+        if let Some(peers) = self.ganged_track_indices(track) {
+            let eligible_ids: Vec<_> = peers
+                .into_iter()
+                .filter_map(|idx| {
+                    let t = &self.tracks[idx];
+                    let has_child_inst = t.hilo.is_some()
+                        && self
+                            .tracks
+                            .iter()
+                            .any(|child| child.parent == Some(t.id) && child.instrument.is_some());
+                    (t.instrument.is_some() || has_child_inst).then_some(t.id)
+                })
+                .collect();
+            count = 0;
+            for peer_id in eligible_ids {
+                if enabled {
+                    self.midi_armed_tracks.insert(peer_id);
+                } else {
+                    self.midi_armed_tracks.remove(&peer_id);
+                }
+                count += 1;
+            }
+        }
         self.sync_midi_focus();
-        self.status_message = format!("{name}: MIDI {}", if enabled { "ON" } else { "OFF" });
+        self.status_message = if count > 1 {
+            format!(
+                "{count} tracks: MIDI {}",
+                if enabled { "ON" } else { "OFF" }
+            )
+        } else {
+            format!("{name}: MIDI {}", if enabled { "ON" } else { "OFF" })
+        };
     }
 
     pub(super) fn set_track_pan(&mut self, track: usize, value: i32) {
@@ -248,6 +380,8 @@ impl DawApp {
                             );
                         } else if let Some(id) = track.instrument {
                             targets.push(MidiTarget::Instrument(id));
+                        } else if track.kind == TrackKind::Drum {
+                            targets.push(MidiTarget::Sequencer);
                         }
                     }
                 }
@@ -1255,18 +1389,18 @@ impl DawApp {
         self.midi_capture.record(message, now, bpm);
     }
 
-    /// Inserts the latest take into the track where it played, identified by TrackId.
+    /// Inserts the latest take into the track where it played, or syncs Drum hits
+    /// into both Stepper/MPC and Arrangement when targeting Drums or a Drum track.
     pub(super) fn capture_midi_to_track(&mut self) {
         if !self.midi_capture.has_events() {
             self.status_message = "No recent MIDI notes to insert · play something first".into();
             return;
         }
-        if self.midi_capture_is_mpc {
-            if self.center_view == CenterView::Session {
-                self.recover_mpc_midi_into_pattern();
-                return;
-            }
-            self.insert_recorded_midi();
+        let targeting_drums = self.midi_capture_is_mpc
+            || self.center_view == CenterView::Session
+            || self.is_pure_drum_track(self.cursor_row);
+        if targeting_drums {
+            self.recover_mpc_midi_into_pattern();
             return;
         }
         let Some((id, track_id)) = self.midi_capture_source else {
@@ -1297,8 +1431,11 @@ impl DawApp {
         self.insert_midi_capture(track, id, title);
     }
 
-    fn insert_recorded_midi(&mut self) {
-        if self.midi_capture_is_mpc && self.center_view == CenterView::Session {
+    pub(in crate::ui) fn insert_recorded_midi(&mut self) {
+        if self.midi_capture_is_mpc
+            || self.center_view == CenterView::Session
+            || self.is_pure_drum_track(self.cursor_row)
+        {
             self.recover_mpc_midi_into_pattern();
             return;
         }
@@ -1307,11 +1444,7 @@ impl DawApp {
             self.status_message = "Select an audio/MIDI track".into();
             return;
         }
-        let title = if self.midi_capture_is_mpc {
-            format!("MPC · {}", self.tracks[track].name)
-        } else {
-            format!("MIDI · {}", self.active_instrument_name())
-        };
+        let title = format!("MIDI · {}", self.active_instrument_name());
         let id = self.tracks[track]
             .instrument
             .unwrap_or_else(|| self.active_instrument_id());
@@ -1319,90 +1452,80 @@ impl DawApp {
     }
 
     fn recover_mpc_midi_into_pattern(&mut self) {
-        let now = self.now_ns();
-        let bpm = self.timeline.tempo.bpm();
-        let notes = self.midi_capture.normalized_notes(now, bpm);
-        if notes.is_empty() {
-            self.status_message = "No captured MPC hits to recover · play the pads first".into();
-            return;
-        }
-        if self.pattern_editor.session.kit.pieces.is_empty() {
-            self.status_message = "Load kit pieces into Drums before recovering hits".into();
-            return;
-        }
-        let step_ticks = self.pattern_editor.ticks_per_step().max(1);
-        let bar_ticks = self.timeline.meter.ticks_per_bar().max(step_ticks);
-        let max_end = notes
-            .iter()
-            .map(|n| n.start.0 + n.duration.0.max(step_ticks))
-            .max()
-            .unwrap_or(bar_ticks);
-        let cur_len = self.pattern_editor.pattern().length().0;
-        if max_end > cur_len {
-            let needed = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
-            let _ = self
-                .pattern_editor
-                .session
-                .active_pattern_mut()
-                .notes
-                .resize(elevate::musical::time::Tick(needed));
-        }
-        let length = self.pattern_editor.pattern().length().0.max(step_ticks);
-        let pieces: Vec<(InstrumentId, u8)> = self
+        let Some(&first_piece) = self
             .pattern_editor
             .session
             .kit
             .pieces
-            .iter()
-            .map(|p| (p.id, p.base_note()))
-            .collect();
-        let selected_piece = self.pattern_editor.roll.piece;
-        let mut added = 0usize;
-        for captured in notes {
-            let (piece, pitch) = if let Some(roll_piece) = selected_piece {
-                (roll_piece, captured.pitch)
-            } else {
-                let lane = usize::from(captured.pitch.saturating_sub(36));
-                if let Some(&(id, base)) = pieces.get(lane) {
-                    (id, base)
-                } else if let Some(&(id, base)) =
-                    pieces.iter().find(|&&(_, base)| base == captured.pitch)
-                {
-                    (id, base)
-                } else {
-                    pieces[0]
-                }
-            };
-            let start = captured.start.0.rem_euclid(length);
-            let dur = captured.duration.0.min(length - start).max(1);
-            if self
-                .pattern_editor
-                .session
-                .active_pattern_mut()
-                .notes
-                .add_note(
-                    piece,
-                    elevate::musical::time::Tick(start),
-                    elevate::musical::time::Tick(dur),
-                    pitch,
-                    captured.velocity,
-                )
-                .is_ok()
-            {
-                added += 1;
-            }
-        }
-        self.reset_midi_capture();
-        if added > 0 {
-            let active = self.pattern_editor.session.active;
-            let _ = self
-                .timeline
-                .refresh_drum_links(&self.pattern_editor.session, active);
-            self.publish_drum_edit();
-            self.refresh_project_dirty();
-            self.status_message = format!("↶ MIDI recovered into the Drums pattern ({added} hits)");
+            .first()
+            .map(|p| &p.id)
+        else {
+            self.status_message =
+                "Load at least 1 sample or kit in Drums before recovering hits".into();
+            return;
+        };
+        let now = self.now_ns();
+        let bpm = self.timeline.tempo.bpm();
+        let clip = if self.pattern_loop_beats.is_some() {
+            self.midi_capture.to_clip_with_meter(
+                "MPC",
+                0,
+                self.timeline.edit_beat(),
+                first_piece,
+                now,
+                bpm,
+                self.timeline.meter,
+            )
         } else {
-            self.status_message = "Could not insert the MPC hits into the pattern".into();
+            self.midi_capture.to_clip_aligned(
+                "MPC",
+                0,
+                self.timeline.edit_beat(),
+                first_piece,
+                now,
+                bpm,
+                self.timeline.meter,
+            )
+        };
+        let Some(clip) = clip else {
+            self.status_message = "No captured Drum hits to recover · play the pads first".into();
+            return;
+        };
+        let captured = Self::notes_to_captured(clip.notes());
+        let prefer_mpc_linear = self.midi_capture_is_mpc;
+        let unique_pitches: std::collections::HashSet<u8> =
+            captured.iter().map(|note| note.pitch).collect();
+        let roll_piece = self.pattern_editor.roll.piece;
+        let drum_track_piece = (self.center_view != CenterView::Session
+            && !self.midi_capture_is_mpc
+            && unique_pitches.len() <= 1)
+            .then(|| self.linked_drum_piece_for_track(self.cursor_row))
+            .flatten();
+        let target_piece = roll_piece.or(drum_track_piece);
+        let switch_source = self.center_view == CenterView::Arrangement;
+
+        match self.apply_midi_notes_to_drums_and_sync(
+            &captured,
+            crate::ui::timeline::drum_clips::DrumMidiSyncOptions {
+                target_piece,
+                prefer_mpc_linear,
+                start_beat: clip.start_beat,
+                replace_target_piece: false,
+                switch_source,
+            },
+            "Recover MIDI into Drums & Arrangement",
+        ) {
+            Ok((added, synced)) => {
+                self.reset_midi_capture();
+                self.status_message = if added > 0 {
+                    format!(
+                        "↶ MIDI recovered ({added} hits) → Stepper/MPC & {synced} Arrangement clips synced"
+                    )
+                } else {
+                    format!("✓ Stepper/MPC & {synced} Arrangement clips synced")
+                };
+            }
+            Err(error) => self.status_message = error,
         }
     }
 
@@ -1438,6 +1561,22 @@ impl DawApp {
         }
         if let Some(instrument) = self.tracks[target_track].instrument {
             self.midi_capture_source = Some((instrument, Some(self.tracks[target_track].id)));
+        }
+        if self.midi_overdub
+            && !self.midi_capture_is_mpc
+            && let Some(merged_name) = self.try_overdub_into_track(target_track, &clip)
+        {
+            self.publish_clip_edit();
+            self.sync_midi_focus();
+            self.commit_history_now("Overdub MIDI clip");
+            let ctrl_suffix = if ctrl_count > 0 {
+                format!(", {ctrl_count} CC/Pitch")
+            } else {
+                String::new()
+            };
+            self.status_message =
+                format!("● Overdubbed +{note_count} notes{ctrl_suffix} into \"{merged_name}\"");
+            return;
         }
         self.timeline.insert_midi_clip(clip);
         self.sync_midi_focus();
@@ -1510,8 +1649,13 @@ impl DawApp {
     /// Starts or stops explicit MIDI output recording into a `MidiClip`.
     /// If count-in is active (1 or 2 bars), starts transport with an RT count-in.
     pub(super) fn toggle_midi_record(&mut self) {
-        if !self.midi_capture.is_recording() && !self.track_accepts_clips(self.cursor_row) {
-            self.status_message = "Select a child track to record MIDI".into();
+        let on_drum_focus =
+            self.center_view == CenterView::Session || self.is_pure_drum_track(self.cursor_row);
+        if !self.midi_capture.is_recording()
+            && !on_drum_focus
+            && !self.track_accepts_clips(self.cursor_row)
+        {
+            self.status_message = "Select a track or open Drums to record MIDI".into();
             return;
         }
         if self.midi_capture.is_recording() {
@@ -1534,6 +1678,9 @@ impl DawApp {
         } else {
             self.all_notes_off();
             self.reset_midi_capture();
+            if on_drum_focus {
+                self.midi_capture_is_mpc = true;
+            }
             self.midi_capture.start_recording();
             self.metronome.set_keep_running(true);
             if !self.controller.enabled() {
@@ -1549,15 +1696,73 @@ impl DawApp {
                 self.request_file_playback_with_count_in(self.timeline.edit_beat(), bars);
             } else {
                 self.recording_waiting_count_in = false;
-                self.status_message = format!(
-                    "● Recording MIDI on {} · play and press REC / Space to insert clip",
-                    self.tracks[self.cursor_row].name
-                );
+                let target_name = if self.center_view == CenterView::Session {
+                    "Drums (Stepper/MPC & Arrangement)"
+                } else {
+                    self.tracks
+                        .get(self.cursor_row)
+                        .map_or("track", |track| track.name.as_ref())
+                };
+                self.status_message =
+                    format!("● Recording MIDI on {target_name} · press REC / Space to finish");
             }
         }
     }
     pub(super) fn set_piano_param(&mut self, id: ParamId, value: f32) {
         let restart = self.instrument.set_param(id, value);
+        let applied = self.instrument.param(id);
+        let piano_id = self.instrument.id();
+        if let Some(player) = &self.player
+            && player.has_instrument(piano_id)
+        {
+            match piano_params::spec_of(id).applies {
+                Applies::Live => {
+                    for control in piano_params::controls(id, applied) {
+                        match control {
+                            crate::instruments::piano_params::Control::Midi(
+                                command,
+                                data1,
+                                data2,
+                            ) => {
+                                let msg = match command & 0xf0 {
+                                    0xb0 => Some(MidiMessage::ControlChange {
+                                        cc: data1,
+                                        value: data2,
+                                    }),
+                                    0xc0 => Some(MidiMessage::ProgramChange { program: data1 }),
+                                    _ => None,
+                                };
+                                if let Some(msg) = msg {
+                                    player.send_live_midi(piano_id, msg);
+                                }
+                            }
+                            crate::instruments::piano_params::Control::MasterVolume(vol) => {
+                                player.send_piano_volume(piano_id, vol);
+                            }
+                        }
+                    }
+                    if matches!(
+                        id,
+                        ParamId::FilterEnabled
+                            | ParamId::FilterMode
+                            | ParamId::Cutoff
+                            | ParamId::Resonance
+                    ) {
+                        player.send_piano_filter(piano_id, self.instrument.filter_settings());
+                    }
+                }
+                Applies::Restart if crate::audio::piano::fluidsynth_available() => match id {
+                    ParamId::Polyphony => {
+                        player.send_piano_polyphony(piano_id, applied as usize);
+                    }
+                    ParamId::Effects => {
+                        player.send_piano_effects(piano_id, applied >= 0.5);
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         let spec = piano_params::spec_of(id);
         self.status_message = format!(
@@ -1589,22 +1794,49 @@ impl DawApp {
             Err(error) => self.status_message = format!("SoundFont bank: {error}"),
         }
     }
-    pub(super) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
+    pub(in crate::ui) fn poll_piano_resources(&mut self, cx: &mut gpui::Context<Self>) {
         if let Some(result) = self.instrument.poll_resources() {
+            let active_id = self.instrument.id();
+            let playing_bank = result.is_ok()
+                && self
+                    .player
+                    .as_ref()
+                    .is_some_and(|p| p.has_instrument(active_id));
+            if playing_bank {
+                let resume = self.capture_live_playback();
+                self.resume_live_playback(resume);
+            }
             self.status_message = match result {
                 Ok(()) => format!("{} · ready", self.instrument.active_name()),
                 Err(error) => format!("Piano: {error}"),
             };
             cx.notify();
         }
-        for piano in self.piano_instances.values_mut() {
+        let mut resume_other = false;
+        let ids: Vec<_> = self.piano_instances.keys().copied().collect();
+        for id in ids {
+            let Some(piano) = self.piano_instances.get_mut(&id) else {
+                continue;
+            };
             if let Some(result) = piano.poll_resources() {
+                if result.is_ok()
+                    && self
+                        .player
+                        .as_ref()
+                        .is_some_and(|p| p.has_instrument(piano.id()))
+                {
+                    resume_other = true;
+                }
                 self.status_message = match result {
                     Ok(()) => format!("{} · ready", piano.active_name()),
                     Err(error) => format!("Piano: {error}"),
                 };
                 cx.notify();
             }
+        }
+        if resume_other {
+            let resume = self.capture_live_playback();
+            self.resume_live_playback(resume);
         }
     }
     pub(super) fn select_soundfont_bank(&mut self, index: usize) {
@@ -1628,7 +1860,27 @@ impl DawApp {
             .instrument
             .presets()
             .get(self.instrument.preset_index())
+            .cloned()
         {
+            let piano_id = self.instrument.id();
+            if let Some(player) = &self.player
+                && player.has_instrument(piano_id)
+            {
+                player.send_live_midi(piano_id, MidiMessage::AllNotesOff);
+                player.send_live_midi(
+                    piano_id,
+                    MidiMessage::ControlChange {
+                        cc: 0x00,
+                        value: preset.bank,
+                    },
+                );
+                player.send_live_midi(
+                    piano_id,
+                    MidiMessage::ProgramChange {
+                        program: preset.patch,
+                    },
+                );
+            }
             self.status_message = format!(
                 "Preset: {:03}:{:03} {} ({}/{})",
                 preset.bank,
@@ -1784,10 +2036,12 @@ impl DawApp {
             let now = self.now_ns();
             self.midi_capture
                 .stop_recording(now, self.timeline.tempo.bpm());
-            if self.midi_capture.has_notes() {
+            if self.midi_capture.has_events() {
                 self.insert_recorded_midi();
+            } else if self.timeline.automation_mode {
+                self.status_message = "● Recording stopped · MIDI automation saved on track".into();
             } else {
-                self.status_message = "Recording stopped (no notes)".into();
+                self.status_message = "Recording stopped (no notes or controls)".into();
             }
         } else {
             self.status_message = "Stopped".into();
@@ -1962,5 +2216,292 @@ impl DawApp {
     }
     pub(super) fn toggle_bypass(&mut self) {
         self.apply_utility_action(elevate::devices::utility_slot::UtilityAction::ToggleBypass);
+    }
+
+    fn try_overdub_into_track(
+        &mut self,
+        target_track: usize,
+        recorded: &elevate::musical::clip::MidiClip,
+    ) -> Option<String> {
+        let ticks_per_bar = self.timeline.meter.ticks_per_bar().max(1);
+        let overlaps = |candidate: &elevate::musical::clip::MidiClip| {
+            candidate.track == target_track
+                && !candidate.props.locked
+                && candidate.start_beat < recorded.end_beat() + 0.25
+                && candidate.end_beat() + 0.25 > recorded.start_beat
+        };
+        if let Some(active) = self.timeline.midi_clip.as_ref().filter(|c| overlaps(c))
+            && let Some(merged) = merge_midi_clip_overdub(active, recorded, ticks_per_bar)
+        {
+            let name = merged.name.clone();
+            self.timeline.selected_midi = vec![merged.id];
+            self.timeline.midi_clip = Some(merged);
+            if self.piano_roll.open {
+                self.open_piano_roll();
+            }
+            return Some(name);
+        }
+        let idx = self.timeline.other_midi_clips.iter().rposition(overlaps)?;
+        let merged = merge_midi_clip_overdub(
+            &self.timeline.other_midi_clips[idx],
+            recorded,
+            ticks_per_bar,
+        )?;
+        let name = merged.name.clone();
+        self.timeline.other_midi_clips.remove(idx);
+        self.timeline.insert_midi_clip(merged);
+        if self.piano_roll.open {
+            self.open_piano_roll();
+        }
+        Some(name)
+    }
+}
+
+fn clear_mix_flags(
+    tracks: &mut [elevate::musical::track::Track],
+    kit: &mut elevate::musical::drums::DrumKit,
+    solo: bool,
+) -> usize {
+    let mut cleared = 0usize;
+    for track in tracks {
+        let flag = if solo {
+            &mut track.solo
+        } else {
+            &mut track.muted
+        };
+        if *flag {
+            *flag = false;
+            cleared += 1;
+        }
+    }
+    for piece in &mut kit.pieces {
+        let flag = if solo {
+            &mut piece.mix.solo
+        } else {
+            &mut piece.mix.muted
+        };
+        if *flag {
+            *flag = false;
+            cleared += 1;
+        }
+    }
+    let bus_flag = if solo {
+        &mut kit.bus.solo
+    } else {
+        &mut kit.bus.muted
+    };
+    if *bus_flag {
+        *bus_flag = false;
+        cleared += 1;
+    }
+    cleared
+}
+
+/// Merges `recorded` notes & controls into `existing` at beat-aligned offsets, expanding length if needed.
+pub(in crate::ui) fn merge_midi_clip_overdub(
+    existing: &elevate::musical::clip::MidiClip,
+    recorded: &elevate::musical::clip::MidiClip,
+    ticks_per_bar: i64,
+) -> Option<elevate::musical::clip::MidiClip> {
+    use elevate::musical::time::{PPQ, Tick};
+    if existing.props.locked {
+        return None;
+    }
+    let bar = ticks_per_bar.max(PPQ);
+    let content_origin = existing.start_beat - existing.trim_start;
+    let new_origin = content_origin.min(recorded.start_beat);
+    let shift_existing = ((content_origin - new_origin) * PPQ as f64)
+        .round()
+        .max(0.0) as i64;
+    let shift_recorded = ((recorded.start_beat - new_origin) * PPQ as f64)
+        .round()
+        .max(0.0) as i64;
+
+    let mut pattern = if shift_existing == 0 {
+        existing.pattern.clone()
+    } else {
+        let needed_existing = existing.pattern.length().0.saturating_add(shift_existing);
+        let shifted_len = Tick(((needed_existing + bar - 1) / bar).max(1) * bar);
+        let shifted_notes: Vec<_> = existing
+            .pattern
+            .notes()
+            .iter()
+            .cloned()
+            .map(|mut note| {
+                note.start = Tick(note.start.0 + shift_existing);
+                note
+            })
+            .collect();
+        let mut resized = existing.pattern.clone();
+        resized.resize(shifted_len).ok()?;
+        let mut pat = resized
+            .with_notes(shifted_notes, existing.pattern.next_id())
+            .ok()?;
+        let shifted_controls: Vec<_> = existing
+            .pattern
+            .controls()
+            .points()
+            .iter()
+            .cloned()
+            .map(|mut pt| {
+                pt.at = Tick(pt.at.0 + shift_existing);
+                pt
+            })
+            .collect();
+        let next_ctrl_id = shifted_controls
+            .iter()
+            .map(|p| p.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        let _ = pat.restore_controls(shifted_controls, next_ctrl_id);
+        pat
+    };
+
+    let rec_max_note = recorded
+        .pattern
+        .notes()
+        .iter()
+        .map(|n| n.start.0 + n.duration.0 + shift_recorded)
+        .max()
+        .unwrap_or(0);
+    let rec_max_ctrl = recorded
+        .pattern
+        .controls()
+        .points()
+        .iter()
+        .map(|p| p.at.0 + 1 + shift_recorded)
+        .max()
+        .unwrap_or(0);
+    let required_end = pattern
+        .length()
+        .0
+        .max(rec_max_note)
+        .max(rec_max_ctrl)
+        .max(recorded.pattern.length().0 + shift_recorded);
+    let target_len = Tick(((required_end + bar - 1) / bar).max(1) * bar);
+    if target_len > pattern.length() {
+        let _ = pattern.resize(target_len);
+    }
+
+    for note in recorded.pattern.notes() {
+        let _ = pattern.add_note_copy(
+            note,
+            Tick(note.start.0 + shift_recorded),
+            note.duration,
+            note.instrument,
+        );
+    }
+    for pt in recorded.pattern.controls().points() {
+        let _ = pattern.set_control(pt.lane, Tick(pt.at.0 + shift_recorded), pt.value);
+    }
+
+    let mut out = existing.clone();
+    out.start_beat = new_origin.max(0.0);
+    out.trim_start = if shift_existing > 0 {
+        0.0
+    } else {
+        existing.trim_start
+    };
+    if let Some(len) = out.trim_len {
+        let needed_beats = (required_end as f64 / PPQ as f64) - out.trim_start;
+        if needed_beats > len {
+            out.trim_len = None;
+        }
+    }
+    out.replace_pattern(pattern);
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{clear_mix_flags, merge_midi_clip_overdub};
+    use elevate::musical::{
+        automation::ControlLane,
+        clip::MidiClip,
+        drums::DrumKit,
+        model::{InstrumentId, Pattern},
+        time::{PPQ, Tick},
+        track::{Track, TrackKind},
+    };
+
+    #[test]
+    fn overdub_merge_combines_notes_preserves_ids_and_extends_bounds() {
+        let inst = InstrumentId(10);
+        let mut base_pat = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let orig_id = base_pat
+            .add_note(inst, Tick(0), Tick(PPQ), 60, 100)
+            .unwrap();
+        let existing = MidiClip::new("Chords", 0, 4.0, base_pat);
+
+        let mut rec_pat = Pattern::new(Tick(4 * PPQ)).unwrap();
+        rec_pat
+            .add_note(inst, Tick(PPQ), Tick(PPQ), 64, 110)
+            .unwrap();
+        rec_pat
+            .set_control(ControlLane::Cc(1), Tick(2 * PPQ), 90)
+            .unwrap();
+        let recorded = MidiClip::new("Rec", 0, 6.0, rec_pat);
+
+        let merged = merge_midi_clip_overdub(&existing, &recorded, 4 * PPQ).expect("merged");
+        assert_eq!(merged.id, existing.id);
+        assert_eq!(merged.start_beat, 4.0);
+        assert_eq!(merged.pattern.notes().len(), 2);
+        assert!(
+            merged
+                .pattern
+                .notes()
+                .iter()
+                .any(|n| n.id == orig_id && n.pitch == 60)
+        );
+        assert!(
+            merged
+                .pattern
+                .notes()
+                .iter()
+                .any(|n| n.pitch == 64 && n.start == Tick(3 * PPQ))
+        );
+        assert_eq!(merged.pattern.controls().points().len(), 1);
+
+        // Recording starting earlier shifts existing notes forward without dropping them.
+        let mut earlier_pat = Pattern::new(Tick(2 * PPQ)).unwrap();
+        earlier_pat
+            .add_note(inst, Tick(0), Tick(PPQ), 55, 95)
+            .unwrap();
+        let earlier = MidiClip::new("Early", 0, 2.0, earlier_pat);
+        let merged_earlier = merge_midi_clip_overdub(&existing, &earlier, 4 * PPQ).expect("early");
+        assert_eq!(merged_earlier.start_beat, 2.0);
+        assert!(
+            merged_earlier
+                .pattern
+                .notes()
+                .iter()
+                .any(|n| n.id == orig_id && n.start == Tick(2 * PPQ))
+        );
+        assert!(
+            merged_earlier
+                .pattern
+                .notes()
+                .iter()
+                .any(|n| n.pitch == 55 && n.start == Tick(0))
+        );
+    }
+
+    #[test]
+    fn clear_mix_flags_resets_both_tracks_and_drum_kit() {
+        let mut t1 = Track::new("Bass", TrackKind::Synth);
+        t1.solo = true;
+        t1.muted = true;
+        let mut tracks = vec![t1];
+        let mut kit = DrumKit::default();
+        kit.add_sample("/tmp/kick.wav".into()).unwrap();
+        kit.pieces[0].mix.solo = true;
+        kit.bus.muted = true;
+
+        assert_eq!(clear_mix_flags(&mut tracks, &mut kit, true), 2);
+        assert!(!tracks[0].solo && !kit.pieces[0].mix.solo);
+        assert!(tracks[0].muted && kit.bus.muted);
+        assert_eq!(clear_mix_flags(&mut tracks, &mut kit, false), 2);
+        assert!(!tracks[0].muted && !kit.bus.muted);
     }
 }

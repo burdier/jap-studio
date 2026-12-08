@@ -1,7 +1,7 @@
 //! Local project management: save, prepare candidate, and publish without losing the current session.
 pub(in crate::ui) mod autosave;
 mod dialogs;
-mod effects;
+pub(in crate::ui) mod effects;
 mod install;
 #[cfg(feature = "p2p")]
 mod live;
@@ -188,6 +188,27 @@ impl DawApp {
         automation.retain_tracks(&valid_ids);
         let mut modulation = self.timeline.modulation.clone();
         modulation.routes.retain(|r| valid_ids.contains(&r.track));
+        let mut frozen_tracks: Vec<_> = self
+            .frozen_tracks
+            .iter()
+            .filter_map(|(&track_id, frozen)| {
+                frozen
+                    .path
+                    .to_str()
+                    .map(|p| elevate::project::ProjectFrozenTrack {
+                        track_id,
+                        wav_path: p.into(),
+                        start_beat: frozen.clip.start_beat,
+                    })
+            })
+            .collect();
+        frozen_tracks.sort_by_key(|entry| entry.track_id.0);
+        let mut track_colors = std::collections::BTreeMap::new();
+        for (i, track) in tracks.iter().enumerate() {
+            if let Some(Some(color)) = self.ds.track_color_override.get(i).copied() {
+                track_colors.insert(track.id, color);
+            }
+        }
         Ok(Snapshot {
             tracks,
             midi,
@@ -207,6 +228,8 @@ impl DawApp {
             midi_bindings: self.midi_mapper.bindings().to_vec(),
             levels: self.track_levels.clone(),
             pans: self.track_pans.clone(),
+            track_colors,
+            frozen_tracks,
         })
     }
 
@@ -344,8 +367,9 @@ impl DawApp {
             )?;
             let samplers = snapshot.prepare_samplers(&[])?;
             let vsts = snapshot.prepare_vsts(&config)?;
+            let frozen = snapshot.prepare_frozen();
             Ok::<_, String>((
-                snapshot, audio, document, effects, components, samplers, vsts,
+                snapshot, audio, document, effects, components, samplers, vsts, frozen,
             ))
         });
         self.project.task = Some(cx.spawn(async move |this, cx| {
@@ -356,13 +380,27 @@ impl DawApp {
                     this.status_message = "Open cancelled: session changed while loading".into();
                 } else {
                     this.status_message = match result {
-                        Ok((snapshot, audio, document, effects, components, samplers, vsts)) => {
-                            this.install_project(
+                        Ok((
+                            snapshot,
+                            audio,
+                            document,
+                            effects,
+                            components,
+                            samplers,
+                            vsts,
+                            frozen,
+                        )) => {
+                            let warnings = frozen.warnings.clone();
+                            match this.install_project(
                                 snapshot, audio, path, document, effects, components, samplers,
-                                vsts,
-                            )
-                            .map(|()| "Project opened · Arrangement restored".into())
-                            .unwrap_or_else(|e| e)
+                                vsts, frozen,
+                            ) {
+                                Ok(()) if warnings.is_empty() => {
+                                    "Project opened · Arrangement restored".into()
+                                }
+                                Ok(()) => warnings.join(" · "),
+                                Err(e) => e,
+                            }
                         }
                         Err(e) => {
                             format!("Could not open project: {e}. Current session preserved")

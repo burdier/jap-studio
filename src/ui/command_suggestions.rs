@@ -39,6 +39,12 @@ const KNOWN: &[(&str, &str)] = &[
     ("lfo.polarity", "Change LFO polarity (bipolar / unipolar)"),
     ("lfo.remove", "Remove LFO by ID or clear track routes"),
     ("lfo.list", "Show active LFO routes in project"),
+    ("env", "Open Hay Env Follower visual panel (Ableton-style)"),
+    ("env.open", "Open Hay Env Follower panel in Track FX"),
+    (
+        "env.add",
+        "Create Envelope Follower and map it to track (e.g. env.add vol | pan)",
+    ),
     ("keymap jap", "Shortcuts: Jap Studio preset (default)"),
     (
         "keymap ableton",
@@ -106,6 +112,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("midi-scan", "Scan for hardware MIDI controllers"),
     ("mix", "Mixer view"),
     ("mixer", "Mixer view"),
+    (
+        "paint.sample",
+        "Paint selected sample anywhere on Arrangement (Snap grid or Free)",
+    ),
     ("pat", "Pattern view"),
     ("pattern", "Pattern view"),
     ("piano", "Open piano editor"),
@@ -137,10 +147,14 @@ const KNOWN: &[(&str, &str)] = &[
     ("tempo", "Change tempo"),
     (
         "theme",
-        "Change theme (cyberpunk / daylight / cuaderno / cuaderno-oscuro)",
+        "Change theme (cyberpunk / daylight / daylight-dark / cuaderno / cuaderno-oscuro)",
     ),
     ("theme cyberpunk", "Cyberpunk Studio theme (dark)"),
     ("theme daylight", "Daylight Studio theme (light)"),
+    (
+        "theme daylight-dark",
+        "Daylight Dark theme (anodized slate and cobalt)",
+    ),
     (
         "theme cuaderno",
         "Cuaderno Light theme (paper and graphite)",
@@ -165,10 +179,25 @@ const KNOWN: &[(&str, &str)] = &[
     ("track.rename", "Rename track"),
     ("track.solo", "Solo track"),
     ("track.ungroup", "Ungroup tracks"),
+    ("time.insert", "Insert empty bars before cursor (Ctrl+I)"),
+    (
+        "insert.silence",
+        "Prompt for bars to insert before cursor (Ctrl+I)",
+    ),
+    ("time.insert", "Insert empty bars before cursor (Ctrl+I)"),
+    (
+        "insert.silence",
+        "Prompt for bars to insert before cursor (Ctrl+I)",
+    ),
     ("utility", "Open Hay Utility"),
     ("utility.bypass", "Toggle Utility bypass"),
     ("utility.remove", "Remove Hay Utility"),
     ("utility.reset", "Reset Utility gain"),
+    #[cfg(target_os = "linux")]
+    (
+        "wine-install",
+        "Launch a Windows .exe/.msi VST installer in a Wine prefix",
+    ),
 ];
 
 pub(super) fn completions(

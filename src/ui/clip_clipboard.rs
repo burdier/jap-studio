@@ -2,7 +2,16 @@
 #![deny(clippy::type_complexity)]
 #![deny(clippy::fn_params_excessive_bools)]
 #![warn(clippy::too_many_lines)]
-use super::{DawApp, timeline::DragKind};
+use super::{
+    DawApp,
+    timeline::{
+        DragKind,
+        automation_follow::{
+            ClipAutomationMove, TrackAutomationSlice, copy_track_automation_range,
+            delete_track_automation_range, paste_track_automation_range,
+        },
+    },
+};
 use elevate::musical::{
     clip::ClipId,
     track::{TrackEdit, TrackId, edit_tracks},
@@ -55,7 +64,11 @@ impl DawApp {
         (audio_ids, midi_ids)
     }
 
-    fn selection_is_locked(&self, audio_ids: &[ClipId], midi_ids: &[ClipId]) -> bool {
+    pub(in crate::ui) fn selection_is_locked(
+        &self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) -> bool {
         selection_has_locked(
             self.timeline
                 .midi_clips()
@@ -78,7 +91,6 @@ impl DawApp {
         if total == 0 {
             return 0;
         }
-        self.stop_audio();
         let mut new_audio_ids = Vec::with_capacity(audio_copies.len());
         for copy in audio_copies {
             new_audio_ids.push(copy.id);
@@ -128,6 +140,40 @@ impl DawApp {
         if total == 0 {
             return;
         }
+        let auto_board = if self.timeline.automation_follow_clips {
+            let bpm = self.timeline.tempo.bpm();
+            let first_beat = midi_board
+                .iter()
+                .map(|(_, c)| c.start_beat)
+                .chain(audio_board.iter().map(|(_, c)| c.start_beat))
+                .reduce(f64::min)
+                .unwrap_or(0.0);
+            midi_board
+                .iter()
+                .map(|(tid, c)| (*tid, c.start_beat, c.end_beat()))
+                .chain(
+                    audio_board
+                        .iter()
+                        .map(|(tid, c)| (*tid, c.start_beat, c.end_beat(bpm))),
+                )
+                .filter_map(|(track_id, start, end)| {
+                    let lanes = copy_track_automation_range(
+                        &self.timeline.automation,
+                        track_id,
+                        start,
+                        end,
+                    );
+                    (!lanes.is_empty()).then_some(TrackAutomationSlice {
+                        track_id,
+                        relative_start: (start - first_beat).max(0.0),
+                        span_beats: (end - start).max(0.0),
+                        lanes,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         if cut {
             let any_locked = selection_has_locked(
                 midi_board.iter().map(|(_, c)| c.props.locked),
@@ -137,6 +183,20 @@ impl DawApp {
                 self.status_message = self.tr("clip.locked_selection").into();
                 return;
             }
+            let bpm = self.timeline.tempo.bpm();
+            let cut_ranges: Vec<_> = if self.timeline.automation_follow_clips {
+                midi_board
+                    .iter()
+                    .map(|(tid, c)| (*tid, c.start_beat, c.end_beat()))
+                    .chain(
+                        audio_board
+                            .iter()
+                            .map(|(tid, c)| (*tid, c.start_beat, c.end_beat(bpm))),
+                    )
+                    .collect()
+            } else {
+                Vec::new()
+            };
             if !midi_ids.is_empty() && !self.remove_arrangement_midi(&midi_ids) {
                 return;
             }
@@ -144,10 +204,17 @@ impl DawApp {
                 self.remove_arrangement_audio(&audio_ids);
                 self.timeline.mark_history_dirty();
             }
+            for (tid, s, e) in cut_ranges {
+                delete_track_automation_range(&mut self.timeline.automation, tid, s, e);
+            }
+            if self.timeline.automation_follow_clips {
+                self.publish_all_automation();
+            }
             self.commit_history_now("Cut clips");
         }
         self.timeline.midi_clipboard = midi_board;
         self.timeline.audio_clipboard = audio_board;
+        self.timeline.automation_clipboard = auto_board;
         self.status_message = format!(
             "{total} {} {}",
             if total == 1 { "clip" } else { "clips" },
@@ -186,6 +253,7 @@ impl DawApp {
                 used_fallback |= fb;
                 let mut copy = clip.duplicate();
                 copy.track = dest;
+                copy.clear_non_drum_target(&self.tracks);
                 copy.start_beat = pasted_clip_start(beat, first, clip.start_beat);
                 Some(copy)
             })
@@ -210,6 +278,26 @@ impl DawApp {
         let total = self.insert_clip_copies(audio_copies, midi_copies, "Paste clips");
         if total == 0 {
             return;
+        }
+        if self.timeline.automation_follow_clips && !self.timeline.automation_clipboard.is_empty() {
+            let slices = self.timeline.automation_clipboard.clone();
+            let base = beat.max(0.0);
+            for slice in &slices {
+                if let Some((dest_idx, _)) =
+                    plan_paste_target(&self.tracks, slice.track_id, fallback_track)
+                    && let Some(dest_id) = self.tracks.get(dest_idx).map(|t| t.id)
+                {
+                    paste_track_automation_range(
+                        &mut self.timeline.automation,
+                        dest_id,
+                        base + slice.relative_start,
+                        slice.span_beats,
+                        &slice.lanes,
+                    );
+                }
+            }
+            self.publish_all_automation();
+            self.commit_history_now("Paste clips");
         }
         let unit = if total == 1 { "clip" } else { "clips" };
         self.status_message = if used_fallback {
@@ -236,20 +324,67 @@ impl DawApp {
     /// Duplicates the entire active selection (MIDI, Audio, or mixed) immediately after it.
     pub(in crate::ui) fn duplicate_arrangement_selection(&mut self) {
         let (audio_ids, midi_ids) = self.arrangement_selection_or_cursor();
+        self.duplicate_clip_ids(&audio_ids, &midi_ids);
+    }
+
+    /// Duplicates `audio_ids` and `midi_ids` immediately after their combined span.
+    pub(in crate::ui) fn duplicate_clip_ids(&mut self, audio_ids: &[ClipId], midi_ids: &[ClipId]) {
         if audio_ids.is_empty() && midi_ids.is_empty() {
             return;
         }
-        if self.selection_is_locked(&audio_ids, &midi_ids) {
-            self.status_message = self.tr("clip.locked_selection").into();
+        let total_selected = audio_ids.len() + midi_ids.len();
+        if self.selection_is_locked(audio_ids, midi_ids) {
+            self.status_message = self
+                .tr(if total_selected > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return;
         }
-        if audio_ids.is_empty() {
-            self.duplicate_arrangement_midi(&midi_ids);
-            return;
-        }
-        let Some(span) = self.selection_span_beats(&audio_ids, &midi_ids) else {
+        let Some(span) = self.selection_span_beats(audio_ids, midi_ids) else {
             return;
         };
+        let auto_moves: Vec<ClipAutomationMove> = if self.timeline.automation_follow_clips {
+            let bpm = self.timeline.tempo.bpm();
+            self.timeline
+                .audio_clips()
+                .filter(|c| audio_ids.contains(&c.id))
+                .filter_map(|c| {
+                    let tid = self.tracks.get(c.track)?.id;
+                    Some(ClipAutomationMove {
+                        src_track: tid,
+                        src_start: c.start_beat,
+                        src_end: c.end_beat(bpm),
+                        dest_track: tid,
+                        dest_start: c.start_beat + span,
+                    })
+                })
+                .chain(
+                    self.timeline
+                        .midi_clips()
+                        .filter(|c| midi_ids.contains(&c.id))
+                        .filter_map(|c| {
+                            let tid = self.tracks.get(c.track)?.id;
+                            Some(ClipAutomationMove {
+                                src_track: tid,
+                                src_start: c.start_beat,
+                                src_end: c.end_beat(),
+                                dest_track: tid,
+                                dest_start: c.start_beat + span,
+                            })
+                        }),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if audio_ids.is_empty() {
+            self.duplicate_arrangement_midi(midi_ids);
+            self.duplicate_clip_automation(&auto_moves);
+            return;
+        }
         let audio_copies: Vec<_> = self
             .timeline
             .audio_clips()
@@ -272,10 +407,40 @@ impl DawApp {
             .collect();
         let total = self.insert_clip_copies(audio_copies, midi_copies, "Duplicate clips");
         if total > 0 {
+            self.duplicate_clip_automation(&auto_moves);
             self.status_message = format!(
                 "{total} {} duplicated",
                 if total == 1 { "clip" } else { "clips" }
             );
+        }
+    }
+
+    fn duplicate_clip_automation(&mut self, moves: &[ClipAutomationMove]) {
+        if moves.is_empty() || !self.timeline.automation_follow_clips {
+            return;
+        }
+        let mut changed = false;
+        for m in moves {
+            let lanes = copy_track_automation_range(
+                &self.timeline.automation,
+                m.src_track,
+                m.src_start,
+                m.src_end,
+            );
+            if !lanes.is_empty() {
+                paste_track_automation_range(
+                    &mut self.timeline.automation,
+                    m.dest_track,
+                    m.dest_start,
+                    (m.src_end - m.src_start).max(0.0),
+                    &lanes,
+                );
+                changed = true;
+            }
+        }
+        if changed {
+            self.publish_all_automation();
+            self.commit_history_now("Duplicate clips");
         }
     }
 
@@ -311,31 +476,75 @@ impl DawApp {
     /// Deletes all selected clips (MIDI, Audio, or mixed), respecting locks.
     pub(in crate::ui) fn delete_arrangement_selection(&mut self) -> bool {
         let (audio_ids, midi_ids) = self.arrangement_selection();
+        self.delete_clip_ids(&audio_ids, &midi_ids)
+    }
+
+    /// Deletes all specified clips (MIDI, Audio, or mixed), respecting locks.
+    pub(in crate::ui) fn delete_clip_ids(
+        &mut self,
+        audio_ids: &[ClipId],
+        midi_ids: &[ClipId],
+    ) -> bool {
         if audio_ids.is_empty() && midi_ids.is_empty() {
             return false;
         }
-        if self.selection_is_locked(&audio_ids, &midi_ids) {
-            self.status_message = self.tr("clip.locked_selection").into();
+        let total_selected = audio_ids.len() + midi_ids.len();
+        if self.selection_is_locked(audio_ids, midi_ids) {
+            self.status_message = self
+                .tr(if total_selected > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return true;
         }
+        let delete_ranges: Vec<_> = if self.timeline.automation_follow_clips {
+            let bpm = self.timeline.tempo.bpm();
+            self.timeline
+                .midi_clips()
+                .filter(|c| midi_ids.contains(&c.id) && !c.props.locked)
+                .filter_map(|c| Some((self.tracks.get(c.track)?.id, c.start_beat, c.end_beat())))
+                .chain(
+                    self.timeline
+                        .audio_clips()
+                        .filter(|c| audio_ids.contains(&c.id) && !c.props.locked)
+                        .filter_map(|c| {
+                            Some((self.tracks.get(c.track)?.id, c.start_beat, c.end_beat(bpm)))
+                        }),
+                )
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut removed = 0usize;
         if !midi_ids.is_empty()
-            && let Ok(n) = self.timeline.delete_selected_midi(&midi_ids)
+            && let Ok(n) = self.timeline.delete_selected_midi(midi_ids)
         {
             removed += n;
             self.reconcile_arrangement_midi_focus();
         }
         if !audio_ids.is_empty() {
-            removed += self.remove_arrangement_audio(&audio_ids);
+            removed += self.remove_arrangement_audio(audio_ids);
         }
         if removed > 0 {
+            for (tid, s, e) in delete_ranges {
+                delete_track_automation_range(&mut self.timeline.automation, tid, s, e);
+            }
+            if self.timeline.automation_follow_clips {
+                self.publish_all_automation();
+            }
             self.timeline.mark_history_dirty();
             self.publish_clip_edit();
             self.commit_history_now("Delete clips");
-            self.status_message = format!(
-                "{removed} {} deleted",
-                if removed == 1 { "clip" } else { "clips" }
-            );
+            self.status_message = if removed == 1 && !audio_ids.is_empty() && midi_ids.is_empty() {
+                self.tr("clip.audio_deleted").into()
+            } else {
+                format!(
+                    "{removed} {} deleted",
+                    if removed == 1 { "clip" } else { "clips" }
+                )
+            };
         }
         removed > 0
     }
@@ -486,11 +695,17 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn separate_active_clips_to_new_track(&mut self, kind: DragKind) {
-        if self.active_clip_props(kind).is_some_and(|p| p.locked) {
-            self.status_message = self.tr("clip.locked").into();
+        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+        if self.selection_is_locked(&audio_ids, &midi_ids) {
+            self.status_message = self
+                .tr(if audio_ids.len() + midi_ids.len() > 1 {
+                    "clip.locked_selection"
+                } else {
+                    "clip.locked"
+                })
+                .into();
             return;
         }
-        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
         self.separate_clips_to_new_track(&audio_ids, &midi_ids);
     }
 }

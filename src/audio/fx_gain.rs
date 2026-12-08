@@ -59,7 +59,7 @@ impl PreparedFxGain {
         state: &FxGain,
         frames: &mut [[f32; 2]],
         time: Option<super::vst3::TransportContext>,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<super::effects::FxAutomation<'_>>,
     ) {
         self.process_timed_automated_sidechain(state, frames, time, automation, None);
     }
@@ -68,7 +68,7 @@ impl PreparedFxGain {
         state: &FxGain,
         frames: &mut [[f32; 2]],
         time: Option<super::vst3::TransportContext>,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<super::effects::FxAutomation<'_>>,
         sidechain: Option<super::effects::SidechainInputs<'_>>,
     ) {
         let target = state.get();

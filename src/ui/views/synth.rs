@@ -1,17 +1,15 @@
-//! Hay Synth view: 3 tabs (`Stage` human XY · `Voice` Vital-style lab · `Matrix` 12 slots).
+//! Synth window host: Vital-inspired header, presets browser, Voice / Matrix / Stage tabs, and keyboard.
+use super::synth_knob::VitalKnobConfig;
 use crate::ui::{
     DawApp,
     components::{
         button::pill_button,
         keyboard::{NotePress, midi_keyboard},
-        knob::{KnobSpec, rotary_knob},
     },
-    synth::{PresetCategory, PresetSource, SynthKnobDrag, SynthTab, format_synth_param_value},
+    synth::{PresetCategory, PresetSource, SynthTab},
 };
 use elevate::devices::synth::{
-    DistMode, EnvelopeMode, FACTORY_PRESETS, FilterKind, LfoShape, MATRIX_SLOTS, ModSource,
-    ModTarget, RoomKind, SynthEngineKind, WarpMode, WavetableKind, cc, param,
-    vital_factory_presets,
+    EnvelopeMode, FACTORY_PRESETS, ModSource, ModTarget, RoomKind, cc, param, vital_factory_presets,
 };
 use gpui::{
     Bounds, Context, Corners, Edges, FontWeight, IntoElement, MouseButton, canvas, div, fill,
@@ -80,20 +78,34 @@ impl DawApp {
                     .gap_2()
                     .child(
                         div()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.accent))
-                            .child("HAY SYNTH"),
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(ds.cyan))
+                                    .child("VITALIS"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(ds.muted))
+                                    .child("SYNTH"),
+                            ),
                     )
                     .child(
                         div()
-                            .w(px(80.))
                             .px(px(6.))
                             .py(px(1.))
                             .rounded(px(3.))
                             .bg(rgb(ds.panel_dark))
+                            .border_1()
+                            .border_color(rgb(ds.border))
                             .text_center()
-                            .text_size(px(10.))
-                            .text_color(rgb(ds.cyan))
+                            .text_size(px(9.5))
+                            .text_color(rgb(ds.accent))
                             .truncate()
                             .child(params.engine.label()),
                     )
@@ -181,20 +193,6 @@ impl DawApp {
                             .gap_1()
                             .ml_2()
                             .child(
-                                pill_button(ds, "Stage", tab == SynthTab::Stage, ds.accent)
-                                    .id("synth-tab-stage")
-                                    .w(px(58.))
-                                    .justify_center()
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.synth_ui.tab = SynthTab::Stage;
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
                                 pill_button(ds, "Voice", tab == SynthTab::Voice, ds.cyan)
                                     .id("synth-tab-voice")
                                     .w(px(58.))
@@ -226,6 +224,20 @@ impl DawApp {
                                         cx.notify();
                                     }),
                                 ),
+                            )
+                            .child(
+                                pill_button(ds, "Stage", tab == SynthTab::Stage, ds.accent)
+                                    .id("synth-tab-stage")
+                                    .w(px(58.))
+                                    .justify_center()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.synth_ui.tab = SynthTab::Stage;
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
                             ),
                     ),
             )
@@ -234,8 +246,9 @@ impl DawApp {
                     .flex()
                     .items_center()
                     .gap_1()
+                    .child(self.render_synth_header_scope())
                     .child(
-                        pill_button(ds, "Reset", false, ds.muted)
+                        pill_button(ds, "Init", false, ds.muted)
                             .id("synth-reset-init")
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -273,159 +286,12 @@ impl DawApp {
                     .child(self.render_window_button(cx)),
             );
 
-        // ── Engine selector + clear signal flow (which layers feed into Stage) ──
-        let osc_b_on = params.voice.osc_b_level > 0.01;
-        let sub_on = params.voice.sub_level > 0.01;
-        let noise_on = params.voice.noise_level > 0.01;
-        let engine_bar = div()
-            .flex_shrink_0()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .px_3()
-            .py(px(6.))
-            .bg(rgb(ds.panel_dark))
-            .border_b_1()
-            .border_color(rgb(ds.border))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.muted))
-                            .mr_1()
-                            .child("SOURCE"),
-                    )
-                    .children(SynthEngineKind::ALL.into_iter().map(|engine| {
-                        let active = params.engine == engine;
-                        pill_button(
-                            ds,
-                            engine.label(),
-                            active,
-                            if engine == SynthEngineKind::Wavetable {
-                                ds.cyan
-                            } else {
-                                ds.accent
-                            },
-                        )
-                        .id(("synth-engine", engine as usize))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.set_synth_engine(engine);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .text_size(px(9.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.muted))
-                            .child("LAYERS:"),
-                    )
-                    .child(
-                        pill_button(
-                            ds,
-                            if osc_b_on { "OSC B ON" } else { "OSC B" },
-                            osc_b_on,
-                            ds.cyan,
-                        )
-                        .id("synth-flow-oscb")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                let next = if this.synth.params.voice.osc_b_level > 0.01 {
-                                    0.0
-                                } else {
-                                    0.48
-                                };
-                                this.set_synth_voice_param(param::OSC_B_LEVEL, next);
-                                this.status_message = format!(
-                                    "Hay Synth · OSC B {}",
-                                    if next > 0.0 { "enabled" } else { "muted" }
-                                );
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(
-                        pill_button(ds, if sub_on { "SUB ON" } else { "SUB" }, sub_on, ds.accent)
-                            .id("synth-flow-sub")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    let next = if this.synth.params.voice.sub_level > 0.01 {
-                                        0.0
-                                    } else {
-                                        0.45
-                                    };
-                                    this.set_synth_voice_param(param::SUB_LEVEL, next);
-                                    this.status_message = format!(
-                                        "Hay Synth · SUB {}",
-                                        if next > 0.0 { "enabled" } else { "muted" }
-                                    );
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        pill_button(
-                            ds,
-                            if noise_on { "NOISE ON" } else { "NOISE" },
-                            noise_on,
-                            ds.muted,
-                        )
-                        .id("synth-flow-noise")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                let next = if this.synth.params.voice.noise_level > 0.01 {
-                                    0.0
-                                } else {
-                                    0.18
-                                };
-                                this.set_synth_voice_param(param::NOISE_LEVEL, next);
-                                this.status_message = format!(
-                                    "Hay Synth · Noise {}",
-                                    if next > 0.0 { "enabled" } else { "muted" }
-                                );
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(9.))
-                            .text_color(rgb(ds.cyan))
-                            .ml(px(2.))
-                            .child("→ STAGE"),
-                    ),
-            );
-
         let tab_content = match tab {
+            SynthTab::Voice => self.render_synth_voice_tab(cx).into_any_element(),
+            SynthTab::Matrix => self.render_synth_matrix_tab(cx).into_any_element(),
             SynthTab::Stage => self
                 .render_synth_stage_tab(active_notes, last_vel, cx)
                 .into_any_element(),
-            SynthTab::Voice => self.render_synth_voice_tab(cx).into_any_element(),
-            SynthTab::Matrix => self.render_synth_matrix_tab(cx).into_any_element(),
         };
 
         // ── Bottom clickable keyboard ──
@@ -442,6 +308,10 @@ impl DawApp {
             press,
         );
 
+        let mod_menu_overlay = self
+            .synth_ui
+            .knob_mod_menu
+            .map(|menu| self.render_knob_mod_menu(menu, cx));
         let preset_overlay = menu_open.then(|| self.render_synth_preset_menu(cx));
 
         div()
@@ -457,8 +327,10 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.synth_ui.preset_menu_open {
-                        this.synth_ui.preset_menu_open = false;
+                    let closed_menu = this.synth_ui.preset_menu_open;
+                    let closed_kmod = this.synth_ui.knob_mod_menu.take().is_some();
+                    this.synth_ui.preset_menu_open = false;
+                    if closed_menu || closed_kmod {
                         cx.notify();
                     }
                 }),
@@ -493,8 +365,6 @@ impl DawApp {
                 }),
             )
             .child(header)
-            .child(engine_bar)
-            .child(self.render_synth_live_strip())
             .child(
                 div()
                     .id("synth-body")
@@ -509,15 +379,15 @@ impl DawApp {
                             .flex_shrink_0()
                             .px_3()
                             .pb_1()
-                            .text_size(px(10.))
+                            .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
-                            .child("Drag knobs or use scroll wheel · Shift: fine precision · double-click: reset"),
+                            .child("Drag knobs/curves · Drag :: Mod onto any knob · Right-click knob: Modulate · Shift: precision · Double-click: reset"),
                     )
                     .child(
                         div()
-                            .h(px(112.))
+                            .h(px(104.))
                             .flex_shrink_0()
-                            .py_2()
+                            .py_1()
                             .px_3()
                             .flex()
                             .child(keyboard),
@@ -534,467 +404,8 @@ impl DawApp {
                     .truncate()
                     .child(self.status_message.clone()),
             )
+            .when_some(mod_menu_overlay, |root, overlay| root.child(overlay))
             .when_some(preset_overlay, |root, overlay| root.child(overlay))
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Live display (60 fps): Oscilloscope + Scrolling transient + Live ADSR/LFO curve
-    // Fixed height (74 px) -> zero layout jumps.
-    // ──────────────────────────────────────────────────────────────────────────
-    fn render_synth_live_strip(&self) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let params = &self.synth.params;
-        let vp = &params.voice;
-        let active_notes = self.synth.active_note_count();
-
-        let wave: Vec<f32> = if self.synth_ui.scope_active() && !self.synth_ui.scope_wave.is_empty()
-        {
-            self.synth_ui.scope_wave.clone()
-        } else if let Some(custom) = &params.custom_wt_a {
-            let fi = ((params.shape.clamp(0.0, 1.0) * 7.0).round() as usize).min(7);
-            (0..128)
-                .map(|i| custom.frames[fi][(i * 2).min(255)] * 0.72)
-                .collect()
-        } else {
-            (0..128)
-                .map(|i| {
-                    let ph = i as f32 / 128.0;
-                    ((ph * std::f32::consts::TAU).sin() * (1.0 - params.shape * 0.5)
-                        + (2.0 * ph - 1.0) * (params.shape * 0.5))
-                        * 0.60
-                })
-                .collect()
-        };
-        let live_audio = self.synth_ui.scope_active();
-        let trail = if self.synth_ui.transient_trail.is_empty() {
-            vec![0.0; 56]
-        } else {
-            self.synth_ui.transient_trail.clone()
-        };
-        let meter_l = self.synth_ui.meter_l;
-        let meter_r = self.synth_ui.meter_r;
-
-        // Actual ADSR times used to draw the curve and compute the luminous playhead position.
-        let (atk_s, dec_s, sus_lvl, rel_s) = if vp.env1_override {
-            (
-                0.0035 + vp.env1_attack * vp.env1_attack * 2.4,
-                0.02 + vp.env1_decay * vp.env1_decay * 3.5,
-                vp.env1_sustain.clamp(0.0, 1.0),
-                0.02 + vp.env1_release * vp.env1_release * 4.0,
-            )
-        } else {
-            let t = params.time;
-            match params.mode {
-                EnvelopeMode::Hit => (0.004, 0.08 + t * t * 2.2, 0.0, 0.04 + t * 0.45),
-                EnvelopeMode::Hold => (0.004 + t * 0.035, 0.14 + t * 0.9, 0.76, 0.08 + t * 1.1),
-                EnvelopeMode::Swell => {
-                    (0.12 + t * t * 1.6, 0.30 + t * 1.2, 0.85, 0.28 + t * t * 2.6)
-                }
-            }
-        };
-
-        // Normalized [0..1] playhead position along the ADSR curve [A:0..0.25, D:0.25..0.55, S:0.55..0.72, R:0.72..1.0].
-        let env_playhead: Option<(f32, f32)> = if active_notes > 0 {
-            let dt = self
-                .synth_ui
-                .note_started_at
-                .map_or(0.0, |t| t.elapsed().as_secs_f32());
-            if dt < atk_s {
-                let f = (dt / atk_s.max(0.004)).clamp(0.0, 1.0);
-                Some((f * 0.25, f))
-            } else if dt < atk_s + dec_s {
-                let f = ((dt - atk_s) / dec_s.max(0.02)).clamp(0.0, 1.0);
-                let y = 1.0 - (1.0 - sus_lvl) * f;
-                Some((0.25 + f * 0.30, y))
-            } else {
-                Some((0.64, sus_lvl))
-            }
-        } else if let Some(rel_t) = self.synth_ui.note_released_at {
-            let dt = rel_t.elapsed().as_secs_f32();
-            if dt < rel_s.min(1.6) {
-                let f = (dt / rel_s.max(0.03)).clamp(0.0, 1.0);
-                let y = sus_lvl * (1.0 - f).powi(2);
-                Some((0.72 + f * 0.28, y))
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-
-        // Live pulse of LFO 1 (0..1)
-        let lfo_hz = if vp.lfo1_sync {
-            const MULT: [f32; 8] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
-            let idx = ((vp.lfo1_rate * 7.0).round() as usize).min(7);
-            (self.timeline.tempo.bpm() as f32 / 60.0) * MULT[idx]
-        } else {
-            0.05 * (320.0_f32).powf(vp.lfo1_rate)
-        };
-        let lfo_phase = self
-            .synth_ui
-            .lfo_epoch
-            .map_or(0.0, |t| (t.elapsed().as_secs_f32() * lfo_hz).fract());
-        let lfo_val = ((lfo_phase * std::f32::consts::TAU).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-
-        let bg_col = ds.bg;
-        let border_col = ds.border;
-        let cyan_col = ds.cyan;
-        let accent_col = ds.accent;
-        let muted_col = ds.muted;
-
-        let scope_canvas = canvas(
-            move |_, _, _| (),
-            move |bounds, (), window, _| {
-                let w = f32::from(bounds.size.width).max(1.0);
-                let h = f32::from(bounds.size.height).max(1.0);
-                let mid = h * 0.5;
-                // Center baseline
-                window.paint_quad(fill(
-                    Bounds::new(
-                        point(bounds.left(), bounds.top() + px(mid)),
-                        size(px(w), px(1.0)),
-                    ),
-                    rgba((border_col << 8) | 0x90),
-                ));
-                let n = wave.len().max(2);
-                let dx = w / n as f32;
-                let glow = if live_audio {
-                    rgba((cyan_col << 8) | 0x38)
-                } else {
-                    rgba((muted_col << 8) | 0x24)
-                };
-                let stroke = if live_audio {
-                    rgb(cyan_col)
-                } else {
-                    rgba((cyan_col << 8) | 0x88)
-                };
-                for i in 0..n {
-                    let s = wave[i].clamp(-1.0, 1.0);
-                    let y = mid - s * (mid - 4.0);
-                    let prev_y = if i > 0 {
-                        mid - wave[i - 1].clamp(-1.0, 1.0) * (mid - 4.0)
-                    } else {
-                        y
-                    };
-                    let x = i as f32 * dx;
-                    // Soft fill toward the center axis
-                    let fill_top = y.min(mid);
-                    let fill_h = (y - mid).abs().max(1.0);
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(x), bounds.top() + px(fill_top)),
-                            size(px(dx.max(1.2)), px(fill_h)),
-                        ),
-                        glow,
-                    ));
-                    // Continuous stroke between consecutive samples
-                    let seg_top = y.min(prev_y);
-                    let seg_h = (y - prev_y).abs().max(2.0);
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(x), bounds.top() + px(seg_top - 0.5)),
-                            size(px((dx + 0.8).max(1.8)), px(seg_h)),
-                        ),
-                        stroke,
-                    ));
-                }
-            },
-        )
-        .w_full()
-        .h(px(46.));
-
-        let transient_canvas = canvas(
-            move |_, _, _| (),
-            move |bounds, (), window, _| {
-                let w = f32::from(bounds.size.width).max(1.0);
-                let h = f32::from(bounds.size.height).max(1.0);
-                let meter_w = 18.0;
-                let plot_w = (w - meter_w - 6.0).max(10.0);
-                let n = trail.len().max(1);
-                let dx = plot_w / n as f32;
-                for (i, &lv) in trail.iter().enumerate() {
-                    let shaped = lv.clamp(0.0, 1.0).sqrt();
-                    let bh = (shaped * (h - 4.0)).max(1.5);
-                    let is_hot = lv > 0.45;
-                    let is_recent = i + 4 >= n;
-                    let col = if is_hot {
-                        rgb(accent_col)
-                    } else if is_recent && live_audio {
-                        rgb(cyan_col)
-                    } else {
-                        rgba((cyan_col << 8) | 0x9a)
-                    };
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(i as f32 * dx), bounds.top() + px(h - bh)),
-                            size(px((dx - 1.0).max(1.2)), px(bh)),
-                        ),
-                        col,
-                    ));
-                }
-                // Real-time stereo L / R meters
-                let mx = plot_w + 6.0;
-                for (ch, lv) in [(0, meter_l), (1, meter_r)] {
-                    let cx_pos = mx + ch as f32 * 8.0;
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(cx_pos), bounds.top() + px(2.0)),
-                            size(px(5.0), px(h - 4.0)),
-                        ),
-                        rgba((border_col << 8) | 0x70),
-                    ));
-                    let mh = (lv.clamp(0.0, 1.0).sqrt() * (h - 4.0)).max(1.0);
-                    let mcol = if lv > 0.85 {
-                        rgb(accent_col)
-                    } else {
-                        rgb(cyan_col)
-                    };
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(cx_pos), bounds.top() + px(h - 2.0 - mh)),
-                            size(px(5.0), px(mh)),
-                        ),
-                        mcol,
-                    ));
-                }
-            },
-        )
-        .w_full()
-        .h(px(46.));
-
-        let adsr_canvas = canvas(
-            move |_, _, _| (),
-            move |bounds, (), window, _| {
-                let w = f32::from(bounds.size.width).max(1.0);
-                let h = f32::from(bounds.size.height).max(1.0);
-                let pad_y = 4.0;
-                let usable_h = (h - pad_y * 2.0).max(6.0);
-                // Sample ADSR curve across 48 columns
-                let cols = 48usize;
-                let dx = w / cols as f32;
-                let sample_env = |u: f32| -> f32 {
-                    if u < 0.25 {
-                        (u / 0.25).clamp(0.0, 1.0)
-                    } else if u < 0.55 {
-                        let f = ((u - 0.25) / 0.30).clamp(0.0, 1.0);
-                        1.0 - (1.0 - sus_lvl) * f.powf(0.75)
-                    } else if u < 0.72 {
-                        sus_lvl
-                    } else {
-                        let f = ((u - 0.72) / 0.28).clamp(0.0, 1.0);
-                        sus_lvl * (1.0 - f).powi(2)
-                    }
-                };
-                for i in 0..cols {
-                    let u = i as f32 / (cols - 1) as f32;
-                    let val = sample_env(u);
-                    let y = pad_y + (1.0 - val) * usable_h;
-                    let fill_h = (h - y).max(1.0);
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(i as f32 * dx), bounds.top() + px(y)),
-                            size(px(dx.max(1.2)), px(fill_h)),
-                        ),
-                        rgba((accent_col << 8) | 0x30),
-                    ));
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(
-                                bounds.left() + px(i as f32 * dx),
-                                bounds.top() + px(y - 1.0),
-                            ),
-                            size(px((dx + 0.8).max(1.6)), px(2.0)),
-                        ),
-                        rgb(accent_col),
-                    ));
-                }
-                // Live dot tracing the ADSR transient
-                if let Some((pu, py_val)) = env_playhead {
-                    let px_x = (pu * w).clamp(2.0, w - 3.0);
-                    let py_y = pad_y + (1.0 - py_val.clamp(0.0, 1.0)) * usable_h;
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left() + px(px_x - 0.5), bounds.top() + px(2.0)),
-                            size(px(1.5), px(h - 4.0)),
-                        ),
-                        rgba((cyan_col << 8) | 0x80),
-                    ));
-                    window.paint_quad(quad(
-                        Bounds::new(
-                            point(
-                                bounds.left() + px(px_x - 4.0),
-                                bounds.top() + px(py_y - 4.0),
-                            ),
-                            size(px(8.0), px(8.0)),
-                        ),
-                        Corners::all(px(4.0)),
-                        rgb(cyan_col),
-                        Edges::all(px(1.0)),
-                        rgb(bg_col),
-                        gpui::BorderStyle::default(),
-                    ));
-                }
-            },
-        )
-        .w_full()
-        .h(px(46.));
-
-        let peak_db = if self.synth_ui.transient_peak > 1e-4 {
-            format!("{:+.0} dB", 20.0 * self.synth_ui.transient_peak.log10())
-        } else {
-            "-∞ dB".into()
-        };
-
-        div()
-            .flex_shrink_0()
-            .h(px(74.))
-            .px_3()
-            .py(px(5.))
-            .bg(rgb(ds.panel))
-            .border_b_1()
-            .border_color(rgb(ds.border))
-            .flex()
-            .items_stretch()
-            .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px_2()
-                    .py(px(3.))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.bg))
-                    .border_1()
-                    .border_color(rgb(if live_audio { ds.cyan } else { ds.border }))
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .text_size(px(9.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(ds.cyan))
-                                    .child(if live_audio {
-                                        "OSCILLOSCOPE · LIVE"
-                                    } else {
-                                        "WAVETABLE · OSC A"
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .font_family("monospace")
-                                    .text_color(rgb(
-                                        if active_notes > 0 || self.midi_last_note.is_some() {
-                                            ds.cyan
-                                        } else {
-                                            ds.muted
-                                        },
-                                    ))
-                                    .child(if let Some(badge) = self.midi_live_pitch_badge() {
-                                        if active_notes > 0 {
-                                            format!("{badge} · {active_notes}v")
-                                        } else {
-                                            badge
-                                        }
-                                    } else if active_notes > 0 {
-                                        format!("{active_notes} voice")
-                                    } else {
-                                        "ready".into()
-                                    }),
-                            ),
-                    )
-                    .child(scope_canvas),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px_2()
-                    .py(px(3.))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.bg))
-                    .border_1()
-                    .border_color(rgb(ds.border))
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .text_size(px(9.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(ds.accent))
-                                    .child("TRANSIENT · L/R"),
-                            )
-                            .child(
-                                div()
-                                    .w(px(46.))
-                                    .text_right()
-                                    .font_family("monospace")
-                                    .text_color(rgb(if live_audio { ds.text } else { ds.muted }))
-                                    .child(peak_db),
-                            ),
-                    )
-                    .child(transient_canvas),
-            )
-            .child(
-                div()
-                    .w(px(210.))
-                    .flex_shrink_0()
-                    .px_2()
-                    .py(px(3.))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.bg))
-                    .border_1()
-                    .border_color(rgb(ds.border))
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .text_size(px(9.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(ds.accent))
-                                    .child("ENV 1 · ADSR"),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(div().text_color(rgb(ds.muted)).child("LFO"))
-                                    .child(
-                                        div()
-                                            .w(px(34.))
-                                            .h(px(5.))
-                                            .rounded(px(3.))
-                                            .bg(rgb(ds.panel_dark))
-                                            .overflow_hidden()
-                                            .child(
-                                                div()
-                                                    .h_full()
-                                                    .w(px((lfo_val * 34.0).clamp(2.0, 34.0)))
-                                                    .bg(rgb(ds.cyan)),
-                                            ),
-                                    ),
-                            ),
-                    )
-                    .child(adsr_canvas),
-            )
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -1157,7 +568,7 @@ impl DawApp {
         let show_categories = active_src != PresetSource::Components;
         let categories_col = div()
             .id("synth-menu-categories")
-            .w(px(124.))
+            .w(px(136.))
             .flex_shrink_0()
             .min_h_0()
             .overflow_y_scroll()
@@ -1171,6 +582,22 @@ impl DawApp {
             .gap(px(3.))
             .children(PresetCategory::ALL.into_iter().map(|cat| {
                 let selected = active_cat == cat;
+                let cat_label = match active_src {
+                    PresetSource::HayNative | PresetSource::User => {
+                        let count = all_native
+                            .iter()
+                            .enumerate()
+                            .filter(|(idx, p)| {
+                                let is_user = *idx >= factory_count;
+                                ((active_src == PresetSource::User && is_user)
+                                    || (active_src == PresetSource::HayNative && !is_user))
+                                    && cat.matches(&p.name, &p.category)
+                            })
+                            .count();
+                        format!("{} ({count})", cat.label())
+                    }
+                    _ => cat.label().to_owned(),
+                };
                 div()
                     .id(("synth-menu-cat", cat as usize))
                     .w_full()
@@ -1198,7 +625,7 @@ impl DawApp {
                             cx.notify();
                         }),
                     )
-                    .child(cat.label())
+                    .child(cat_label)
             }));
 
         let list_body: gpui::AnyElement = match active_src {
@@ -1863,1029 +1290,7 @@ impl DawApp {
             .child(controls_col)
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // Tab 2: VOICE LAB (OSC A/B Wavetable + Warp + Unison + Sub/Noise + Filter 24dB + Envs + LFOs + FX)
-    // ──────────────────────────────────────────────────────────────────────────
-    fn render_synth_voice_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let params = &self.synth.params;
-        let vp = &params.voice;
-        let is_wt = params.engine == SynthEngineKind::Wavetable;
-
-        let card = |title: &'static str, accent: u32| {
-            div()
-                .flex_1()
-                .min_w(px(260.))
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p(px(10.))
-                .rounded(px(ds.radius_md))
-                .bg(rgb(ds.panel_dark))
-                .border_1()
-                .border_color(rgb(ds.border))
-                .child(
-                    div()
-                        .text_size(px(10.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(accent))
-                        .child(title),
-                )
-        };
-
-        // ── OSC A ──
-        let osc_a_wt_label = params
-            .custom_wt_a
-            .as_ref()
-            .map(|w| format!("★ {}", w.name))
-            .unwrap_or_else(|| vp.osc_a_table.label().to_owned());
-        let osc_a_card = card("OSC A · WAVETABLE / WARP / UNISON", ds.accent)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .child(div().w(px(148.)).flex_shrink_0().child(self.step_selector(
-                        "osc-a-table",
-                        &osc_a_wt_label,
-                        ds.cyan,
-                        cx,
-                        |this, delta| {
-                            let cur = this.synth.params.voice.osc_a_table as u8 as isize;
-                            let next = (cur + delta).rem_euclid(WavetableKind::ALL.len() as isize);
-                            this.set_synth_voice_param(param::OSC_A_TABLE, next as f32);
-                            this.status_message = format!(
-                                "OSC A · Table: {}",
-                                this.synth.params.voice.osc_a_table.label()
-                            );
-                        },
-                    )))
-                    .child(div().w(px(110.)).flex_shrink_0().child(self.step_selector(
-                        "osc-a-warp",
-                        vp.osc_a_warp_mode.label(),
-                        ds.accent,
-                        cx,
-                        |this, delta| {
-                            let cur = this.synth.params.voice.osc_a_warp_mode as u8 as isize;
-                            let next = (cur + delta).rem_euclid(WarpMode::ALL.len() as isize);
-                            this.set_synth_voice_param(param::OSC_A_WARP_MODE, next as f32);
-                            this.status_message = format!(
-                                "OSC A · Warp: {}",
-                                this.synth.params.voice.osc_a_warp_mode.label()
-                            );
-                        },
-                    )))
-                    .child(
-                        pill_button(ds, "Wavetable", is_wt, ds.cyan)
-                            .id("osc-a-enable-wt")
-                            .w(px(76.))
-                            .justify_center()
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.set_synth_engine(SynthEngineKind::Wavetable);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .child(self.synth_param_knob(
-                        param::SHAPE,
-                        "Frame",
-                        "WT Pos",
-                        0.0,
-                        1.0,
-                        0.45,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_WARP,
-                        "Warp",
-                        vp.osc_a_warp_mode.label(),
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_UNISON,
-                        "Unison",
-                        "1–7 voices",
-                        1.0,
-                        7.0,
-                        1.0,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_DETUNE,
-                        "Detune",
-                        "Cents",
-                        0.0,
-                        1.0,
-                        0.22,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_SPREAD,
-                        "Spread",
-                        "Stereo",
-                        0.0,
-                        1.0,
-                        0.70,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_SEMI,
-                        "Semi",
-                        "±24 st",
-                        -24.0,
-                        24.0,
-                        0.0,
-                        true,
-                        ds.muted,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_A_LEVEL,
-                        "Level",
-                        "Level A",
-                        0.0,
-                        1.0,
-                        1.0,
-                        false,
-                        ds.text,
-                        cx,
-                    )),
-            );
-
-        // ── OSC B + SUB + NOISE ──
-        let osc_b_wt_label = params
-            .custom_wt_b
-            .as_ref()
-            .map(|w| format!("★ {}", w.name))
-            .unwrap_or_else(|| vp.osc_b_table.label().to_owned());
-        let osc_b_card = card("OSC B · WAVETABLE / FM SOURCE + SUB / NOISE", ds.cyan)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .child(div().w(px(148.)).flex_shrink_0().child(self.step_selector(
-                        "osc-b-table",
-                        &osc_b_wt_label,
-                        ds.cyan,
-                        cx,
-                        |this, delta| {
-                            let cur = this.synth.params.voice.osc_b_table as u8 as isize;
-                            let next = (cur + delta).rem_euclid(WavetableKind::ALL.len() as isize);
-                            this.set_synth_voice_param(param::OSC_B_TABLE, next as f32);
-                            this.status_message = format!(
-                                "OSC B · Table: {}",
-                                this.synth.params.voice.osc_b_table.label()
-                            );
-                        },
-                    )))
-                    .child(
-                        pill_button(
-                            ds,
-                            if vp.sub_octave == 0 {
-                                "Sub -1 Oct"
-                            } else {
-                                "Sub -2 Oct"
-                            },
-                            vp.sub_level > 0.01,
-                            ds.accent,
-                        )
-                        .id("synth-sub-oct")
-                        .w(px(80.))
-                        .justify_center()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                let next = if this.synth.params.voice.sub_octave == 0 {
-                                    1.0
-                                } else {
-                                    0.0
-                                };
-                                this.set_synth_voice_param(param::SUB_OCTAVE, next);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .child(self.synth_param_knob(
-                        param::OSC_B_LEVEL,
-                        "Level B",
-                        "0 = FM only",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_B_POS,
-                        "Frame B",
-                        "WT Pos",
-                        0.0,
-                        1.0,
-                        0.35,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_B_SEMI,
-                        "Semi B",
-                        "±24 st",
-                        -24.0,
-                        24.0,
-                        0.0,
-                        true,
-                        ds.muted,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_B_FINE,
-                        "Fine B",
-                        "±50 ct",
-                        -1.0,
-                        1.0,
-                        0.0,
-                        true,
-                        ds.muted,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::OSC_B_UNISON,
-                        "Uni B",
-                        "1–7",
-                        1.0,
-                        7.0,
-                        1.0,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::SUB_LEVEL,
-                        "Sub",
-                        "Sub sine",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::NOISE_LEVEL,
-                        "Noise",
-                        "Air / Grain",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.text,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::NOISE_COLOR,
-                        "Color",
-                        "Dark ↔ Air",
-                        0.0,
-                        1.0,
-                        0.55,
-                        false,
-                        ds.muted,
-                        cx,
-                    )),
-            );
-
-        // ── FILTER (TPT SVF) ──
-        let filter_card = card("FILTER · TPT SVF 12 / 24 dB", ds.accent)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .children(FilterKind::ALL.into_iter().map(|kind| {
-                        pill_button(ds, kind.label(), vp.filter_kind == kind, ds.accent)
-                            .id(("synth-filter-kind", kind as usize))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.set_synth_voice_param(
-                                        param::FILTER_KIND,
-                                        kind as u8 as f32,
-                                    );
-                                    this.status_message =
-                                        format!("Hay Synth · Filter: {}", kind.label());
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(self.synth_param_knob(
-                        param::TONE,
-                        "Cutoff",
-                        "70–19k Hz",
-                        0.0,
-                        1.0,
-                        0.55,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::FILTER_RES,
-                        "Res",
-                        "Q / Peak",
-                        0.0,
-                        1.0,
-                        0.12,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::FILTER_DRIVE,
-                        "Drive",
-                        "Pre-sat",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::FILTER_KEYTRACK,
-                        "Keytrack",
-                        "Tracking",
-                        0.0,
-                        1.0,
-                        0.25,
-                        false,
-                        ds.muted,
-                        cx,
-                    )),
-            );
-
-        // ── FX BUS (Chorus + Distortion + Space) ──
-        let fx_card = card("FX BUS · DISTORTION / CHORUS / SPACE", ds.cyan)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .children(DistMode::ALL.into_iter().map(|mode| {
-                        pill_button(
-                            ds,
-                            mode.label(),
-                            vp.dist_mode == mode && vp.dist_mix > 0.01,
-                            ds.accent,
-                        )
-                        .id(("synth-dist-mode", mode as usize))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.set_synth_voice_param(param::DIST_MODE, mode as u8 as f32);
-                                if this.synth.params.voice.dist_mix < 0.05 {
-                                    this.set_synth_voice_param(param::DIST_MIX, 0.40);
-                                    this.set_synth_voice_param(param::DIST_DRIVE, 0.35);
-                                }
-                                this.status_message = format!("Distortion · {}", mode.label());
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )
-                    })),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(self.synth_param_knob(
-                        param::DIST_DRIVE,
-                        "Dist Drv",
-                        vp.dist_mode.label(),
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::DIST_MIX,
-                        "Dist Mix",
-                        "Dry/Wet",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.accent,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::CHORUS_MIX,
-                        "Chorus",
-                        "Dimension",
-                        0.0,
-                        1.0,
-                        0.0,
-                        false,
-                        ds.cyan,
-                        cx,
-                    ))
-                    .child(self.synth_param_knob(
-                        param::CHORUS_RATE,
-                        "Ch Rate",
-                        "Speed",
-                        0.0,
-                        1.0,
-                        0.32,
-                        false,
-                        ds.cyan,
-                        cx,
-                    )),
-            );
-
-        // ── ENVELOPES (ENV 1 + ENV 2 + ENV 3) ──
-        let env_card = card(
-            "ENVELOPES · ENV 1 (AMP) / ENV 2 (MOD) / ENV 3 (PUNCH)",
-            ds.text,
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    pill_button(ds, "Manual ADSR", vp.env1_override, ds.accent)
-                        .id("synth-env1-override")
-                        .w(px(96.))
-                        .justify_center()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                let next = if this.synth.params.voice.env1_override {
-                                    0.0
-                                } else {
-                                    1.0
-                                };
-                                this.set_synth_voice_param(param::ENV1_OVERRIDE, next);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-                .child(
-                    div()
-                        .text_size(px(9.))
-                        .text_color(rgb(ds.muted))
-                        .child("ENV 2 and ENV 3 are always available in Matrix"),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_1()
-                .child(self.synth_param_knob(
-                    param::ENV1_ATTACK,
-                    "E1 Atk",
-                    "Amp",
-                    0.0,
-                    1.0,
-                    0.02,
-                    false,
-                    ds.accent,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV1_DECAY,
-                    "E1 Dec",
-                    "Amp",
-                    0.0,
-                    1.0,
-                    0.35,
-                    false,
-                    ds.accent,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV1_SUSTAIN,
-                    "E1 Sus",
-                    "Amp",
-                    0.0,
-                    1.0,
-                    0.75,
-                    false,
-                    ds.accent,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV1_RELEASE,
-                    "E1 Rel",
-                    "Amp",
-                    0.0,
-                    1.0,
-                    0.30,
-                    false,
-                    ds.accent,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV2_ATTACK,
-                    "E2 Atk",
-                    "Mod",
-                    0.0,
-                    1.0,
-                    0.01,
-                    false,
-                    ds.cyan,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV2_DECAY,
-                    "E2 Dec",
-                    "Mod",
-                    0.0,
-                    1.0,
-                    0.32,
-                    false,
-                    ds.cyan,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV2_SUSTAIN,
-                    "E2 Sus",
-                    "Mod",
-                    0.0,
-                    1.0,
-                    0.0,
-                    false,
-                    ds.cyan,
-                    cx,
-                ))
-                .child(self.synth_param_knob(
-                    param::ENV3_DECAY,
-                    "E3 Punch",
-                    "Pitch",
-                    0.0,
-                    1.0,
-                    0.12,
-                    false,
-                    ds.text,
-                    cx,
-                )),
-        );
-
-        // ── LFO 1 & LFO 2 ──
-        let lfo_card = card("LFO 1 & LFO 2 · MODULATORS", ds.cyan).child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_3()
-                .child(self.render_lfo_block(
-                    1,
-                    vp.lfo1_shape,
-                    vp.lfo1_sync,
-                    vp.lfo1_retrigger,
-                    param::LFO1_SHAPE,
-                    param::LFO1_RATE,
-                    param::LFO1_SYNC,
-                    param::LFO1_RETRIGGER,
-                    cx,
-                ))
-                .child(self.render_lfo_block(
-                    2,
-                    vp.lfo2_shape,
-                    vp.lfo2_sync,
-                    vp.lfo2_retrigger,
-                    param::LFO2_SHAPE,
-                    param::LFO2_RATE,
-                    param::LFO2_SYNC,
-                    param::LFO2_RETRIGGER,
-                    cx,
-                )),
-        );
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(osc_a_card)
-                    .child(osc_b_card),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(filter_card)
-                    .child(fx_card),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(env_card)
-                    .child(lfo_card),
-            )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn render_lfo_block(
-        &self,
-        num: usize,
-        shape: LfoShape,
-        sync: bool,
-        retrig: bool,
-        shape_pid: u16,
-        rate_pid: u16,
-        sync_pid: u16,
-        retrig_pid: u16,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .p_2()
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.bg))
-            .border_1()
-            .border_color(rgb(ds.border))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.cyan))
-                            .child(format!("LFO {num}")),
-                    )
-                    .child(self.step_selector(
-                        if num == 1 { "lfo1-shape" } else { "lfo2-shape" },
-                        shape.label(),
-                        ds.accent,
-                        cx,
-                        move |this, delta| {
-                            let cur = this.synth.params.get_param(shape_pid).round() as isize;
-                            let next = (cur + delta).rem_euclid(LfoShape::ALL.len() as isize);
-                            this.set_synth_voice_param(shape_pid, next as f32);
-                        },
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(
-                                pill_button(ds, "BPM", sync, ds.cyan)
-                                    .id(("lfo-sync", num))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            let cur = this.synth.params.get_param(sync_pid) >= 0.5;
-                                            this.set_synth_voice_param(
-                                                sync_pid,
-                                                if cur { 0.0 } else { 1.0 },
-                                            );
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                pill_button(ds, "Retrig", retrig, ds.accent)
-                                    .id(("lfo-retrig", num))
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            let cur =
-                                                this.synth.params.get_param(retrig_pid) >= 0.5;
-                                            this.set_synth_voice_param(
-                                                retrig_pid,
-                                                if cur { 0.0 } else { 1.0 },
-                                            );
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            ),
-                    ),
-            )
-            .child(self.synth_param_knob(
-                rate_pid,
-                "Rate",
-                if sync { "Sync" } else { "Hz" },
-                0.0,
-                1.0,
-                0.35,
-                false,
-                ds.cyan,
-                cx,
-            ))
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
     // Tab 3: MOD MATRIX (12 bipolar routing slots + templates)
-    // ──────────────────────────────────────────────────────────────────────────
-    fn render_synth_matrix_tab(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let matrix = &self.synth.params.voice.matrix;
-
-        let toolbar = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .p(px(8.))
-            .rounded(px(ds.radius_md))
-            .bg(rgb(ds.panel_dark))
-            .border_1()
-            .border_color(rgb(ds.border))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.accent))
-                            .child("MOD MATRIX · 12 ROUTING SLOTS"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(9.5))
-                            .text_color(rgb(ds.muted))
-                            .child("Route ENV/LFO/Velocity or your own macros (Distance, Tone, Shape, Body, Motion) to any parameter"),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
-                    .child(
-                        pill_button(ds, "Vital Wobble", false, ds.cyan)
-                            .id("matrix-tpl-0")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.apply_matrix_template(0);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        pill_button(ds, "XY Space Morph", false, ds.accent)
-                            .id("matrix-tpl-1")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.apply_matrix_template(1);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        pill_button(ds, "Expressive Touch", false, ds.cyan)
-                            .id("matrix-tpl-2")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.apply_matrix_template(2);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    ),
-            );
-
-        let render_row = |slot: usize, cx: &mut Context<Self>| {
-            let entry = matrix[slot];
-            let active = entry.source != ModSource::None
-                && entry.target != ModTarget::None
-                && entry.amount.abs() > 0.005;
-            let amt_pid = param::matrix_amount(slot);
-            let amt_frac = (entry.amount + 1.0) * 0.5;
-            div()
-                .id(("matrix-row", slot))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .px_2()
-                .py(px(5.))
-                .rounded(px(ds.radius_sm))
-                .bg(rgb(ds.panel_dark))
-                .border_1()
-                .border_color(rgb(if active { ds.cyan } else { ds.border }))
-                .child(
-                    div()
-                        .w(px(20.))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(if active { ds.cyan } else { ds.muted }))
-                        .child(format!("#{}", slot + 1)),
-                )
-                .child(div().flex_1().min_w(px(120.)).child(self.step_selector(
-                    match slot {
-                        0 => "mx-s0",
-                        1 => "mx-s1",
-                        2 => "mx-s2",
-                        3 => "mx-s3",
-                        4 => "mx-s4",
-                        5 => "mx-s5",
-                        6 => "mx-s6",
-                        7 => "mx-s7",
-                        8 => "mx-s8",
-                        9 => "mx-s9",
-                        10 => "mx-s10",
-                        _ => "mx-s11",
-                    },
-                    entry.source.label(),
-                    if entry.source != ModSource::None {
-                        ds.accent
-                    } else {
-                        ds.muted
-                    },
-                    cx,
-                    move |this, delta| this.step_matrix_source(slot, delta),
-                )))
-                .child(
-                    div()
-                        .id(("matrix-amt", slot))
-                        .w(px(84.))
-                        .flex_shrink_0()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .cursor(gpui::CursorStyle::ResizeUpDown)
-                        .child(rotary_knob(
-                            ds,
-                            KnobSpec {
-                                fraction: amt_frac,
-                                bipolar: true,
-                                color: if active { ds.cyan } else { ds.muted },
-                                diameter: 22.,
-                            },
-                        ))
-                        .child(
-                            div()
-                                .w(px(44.))
-                                .flex_shrink_0()
-                                .font_family("monospace")
-                                .text_right()
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(if active { ds.cyan } else { ds.muted }))
-                                .child(format!("{:+.0}%", entry.amount * 100.0)),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                                if event.click_count == 2 {
-                                    this.set_synth_voice_param(amt_pid, 0.0);
-                                } else {
-                                    this.synth_ui.knob_drag = Some(SynthKnobDrag {
-                                        param_id: amt_pid,
-                                        origin_y: event.position.y,
-                                        start_val: this.synth.params.get_param(amt_pid),
-                                        min: -1.0,
-                                        max: 1.0,
-                                    });
-                                }
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )
-                        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                            let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
-                            if delta != 0.0 {
-                                let step = if event.modifiers.shift { 0.02 } else { 0.06 };
-                                let cur = this.synth.params.get_param(amt_pid);
-                                this.set_synth_voice_param(amt_pid, cur + delta.signum() * step);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }
-                        })),
-                )
-                .child(div().text_color(rgb(ds.muted)).child("→"))
-                .child(div().flex_1().min_w(px(130.)).child(self.step_selector(
-                    match slot {
-                        0 => "mx-t0",
-                        1 => "mx-t1",
-                        2 => "mx-t2",
-                        3 => "mx-t3",
-                        4 => "mx-t4",
-                        5 => "mx-t5",
-                        6 => "mx-t6",
-                        7 => "mx-t7",
-                        8 => "mx-t8",
-                        9 => "mx-t9",
-                        10 => "mx-t10",
-                        _ => "mx-t11",
-                    },
-                    entry.target.label(),
-                    if entry.target != ModTarget::None {
-                        ds.cyan
-                    } else {
-                        ds.muted
-                    },
-                    cx,
-                    move |this, delta| this.step_matrix_target(slot, delta),
-                )))
-                .child(
-                    pill_button(ds, "×", false, ds.muted)
-                        .id(("matrix-clear", slot))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.clear_matrix_slot(slot);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-        };
-
-        let left_col = div()
-            .flex_1()
-            .min_w(px(410.))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .children((0..MATRIX_SLOTS / 2).map(|i| render_row(i, cx)));
-        let right_col = div()
-            .flex_1()
-            .min_w(px(410.))
-            .flex()
-            .flex_col()
-            .gap_1()
-            .children((MATRIX_SLOTS / 2..MATRIX_SLOTS).map(|i| render_row(i, cx)));
-
-        div().flex().flex_col().gap_2().p_3().child(toolbar).child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_2()
-                .child(left_col)
-                .child(right_col),
-        )
-    }
-
     // ──────────────────────────────────────────────────────────────────────────
     // Interactive XY pad (Stage)
     // ──────────────────────────────────────────────────────────────────────────
@@ -3145,7 +1550,7 @@ impl DawApp {
     // ──────────────────────────────────────────────────────────────────────────
     // Reusable controls (parameter knob + ◀ Value ▶ selector)
     // ──────────────────────────────────────────────────────────────────────────
-    fn step_selector<F: Fn(&mut DawApp, isize) + Copy + 'static>(
+    pub(super) fn step_selector<F: Fn(&mut DawApp, isize) + Copy + 'static>(
         &self,
         id: &'static str,
         label: &str,
@@ -3239,102 +1644,20 @@ impl DawApp {
         color: u32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let value = self.synth.params.get_param(param_id);
-        let span = (max - min).max(1e-4);
-        let fraction = ((value - min) / span).clamp(0.0, 1.0);
-        let readout = format_synth_param_value(param_id, value);
-        div()
-            .id(("synth-vparam", param_id as usize))
-            .w(px(76.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .items_center()
-            .cursor(gpui::CursorStyle::ResizeUpDown)
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .truncate()
-                    .text_size(px(10.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.text))
-                    .child(label),
-            )
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction,
-                    bipolar,
-                    color,
-                    diameter: 26.,
-                },
-            ))
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .font_family("monospace")
-                    .text_size(px(9.5))
-                    .text_color(rgb(color))
-                    .child(readout),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .text_size(px(8.5))
-                    .text_color(rgb(ds.muted))
-                    .truncate()
-                    .child(hint),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if event.click_count == 2 {
-                        this.set_synth_voice_param(param_id, default_val);
-                    } else {
-                        let cur = this.synth.params.get_param(param_id);
-                        this.synth_ui.knob_drag = Some(SynthKnobDrag {
-                            param_id,
-                            origin_y: event.position.y,
-                            start_val: cur,
-                            min,
-                            max,
-                        });
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
-                if delta != 0.0 {
-                    let step = if matches!(
-                        param_id,
-                        param::OSC_A_UNISON
-                            | param::OSC_B_UNISON
-                            | param::OSC_A_SEMI
-                            | param::OSC_B_SEMI
-                    ) {
-                        1.0
-                    } else if event.modifiers.shift {
-                        span * 0.01
-                    } else {
-                        span * 0.04
-                    };
-                    let cur = this.synth.params.get_param(param_id);
-                    let next = (cur + delta.signum() * step).clamp(min, max);
-                    this.set_synth_voice_param(param_id, next);
-                    this.status_message = format!(
-                        "Hay Synth · {label}: {}",
-                        format_synth_param_value(param_id, next)
-                    );
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
+        self.render_vital_knob(
+            VitalKnobConfig {
+                param_id,
+                label,
+                hint,
+                min,
+                max,
+                default_val,
+                bipolar,
+                color,
+                diameter: 26.,
+                width: 76.,
+            },
+            cx,
+        )
     }
 }

@@ -35,6 +35,47 @@ impl Timeline {
         self.other_audio_clips.clear();
     }
 
+    /// Promotes `id` to the active audio slot (`self.clip`). When `focus` is true, also updates `focused_audio`.
+    pub(in crate::ui) fn activate_audio_clip_by_id(&mut self, id: ClipId, focus: bool) -> bool {
+        if self.clip.as_ref().is_some_and(|clip| clip.id == id) {
+            if focus {
+                self.focused_audio = Some(id);
+            }
+            return true;
+        }
+        if let Some(index) = self.other_audio_clips.iter().position(|clip| clip.id == id) {
+            let clip = self.other_audio_clips.remove(index);
+            if let Some(previous) = self.clip.replace(clip) {
+                self.other_audio_clips.push(previous);
+            }
+            if focus {
+                self.focused_audio = Some(id);
+            }
+            return true;
+        }
+        false
+    }
+
+    /// Mutates every audio clip matching `ids` and marks timeline history dirty when any changed.
+    pub(in crate::ui) fn change_audio_clips_by_ids(
+        &mut self,
+        ids: &[ClipId],
+        mut mutate: impl FnMut(&mut AudioClip),
+    ) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        let mut count = 0usize;
+        for clip in self.audio_clips_mut().filter(|clip| ids.contains(&clip.id)) {
+            mutate(clip);
+            count += 1;
+        }
+        if count > 0 {
+            self.mark_history_dirty();
+        }
+        count
+    }
+
     /// Promotes to active the last secondary clip matching `predicate` (top Z-order).
     pub(in crate::ui) fn activate_other_audio_matching(
         &mut self,

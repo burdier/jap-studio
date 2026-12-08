@@ -166,6 +166,14 @@ impl DawApp {
                     .then(|| self.file_playback.as_ref().map(|pending| pending.beat))
                     .flatten()
             });
+        if self.midi_capture.is_recording()
+            && self.punch_in_out
+            && let Some((p_start, p_end)) = self.active_punch_range()
+            && let Some(beat) = anchor.or_else(|| self.player.as_ref().map(|p| p.beat()))
+            && (beat < p_start || beat >= p_end)
+        {
+            return;
+        }
         let capture = if self.midi_capture.is_recording() {
             &mut self.midi_capture
         } else {
@@ -207,6 +215,25 @@ impl DawApp {
             capture.set_transport_anchor(beat, now, bpm);
         }
         capture.record(message, now, bpm);
+    }
+
+    pub(in crate::ui) fn poll_midi_punch(&mut self, beat: f64, counting_in: bool) {
+        if !self.midi_capture.is_recording() || !self.punch_in_out || counting_in {
+            return;
+        }
+        let Some((_p_start, p_end)) = self.active_punch_range() else {
+            return;
+        };
+        if beat >= p_end {
+            let now = self.now_ns();
+            self.midi_capture
+                .stop_recording(now, self.timeline.tempo.bpm());
+            if self.midi_capture.has_events() {
+                self.insert_recorded_midi();
+            }
+            self.metronome.set_keep_running(self.is_audio_recording());
+            self.status_message = "● MIDI Punch-Out saved".into();
+        }
     }
 
     pub(in crate::ui) fn should_capture_unrouted_notes(&self) -> bool {

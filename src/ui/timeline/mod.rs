@@ -5,11 +5,12 @@
 mod appearance;
 mod audio_clips;
 mod automation;
+pub(in crate::ui) mod automation_follow;
 mod clip_edit;
 #[cfg(test)]
 mod clip_edit_tests;
 mod clip_frame;
-mod drum_clips;
+pub(in crate::ui) mod drum_clips;
 mod fades;
 #[cfg(test)]
 mod gesture_tests;
@@ -30,7 +31,7 @@ mod tests;
 mod time_ruler;
 mod track_edit;
 mod trim;
-mod viewport;
+pub(in crate::ui) mod viewport;
 mod visual_transport;
 mod waveform;
 
@@ -40,7 +41,7 @@ use elevate::musical::clip::MidiClip;
 use elevate::musical::time::{Meter, Tempo};
 use gpui::{Bounds, Pixels, Point};
 use navigation::{LoopDrag, RegionDrag};
-pub(in crate::ui) use navigation::{MarkerEdit, loop_beats};
+pub(in crate::ui) use navigation::{MarkerEdit, beats_to_ticks, loop_beats};
 use particles::ParticleTrail;
 use std::{cell::Cell, rc::Rc};
 use viewport::Viewport;
@@ -127,6 +128,7 @@ pub(crate) struct Timeline {
     pub(in crate::ui) automation: elevate::musical::track_automation::ArrangementAutomation,
     pub(in crate::ui) modulation: elevate::musical::modulation::ModulationMatrix,
     pub(in crate::ui) automation_mode: bool,
+    pub(in crate::ui) automation_follow_clips: bool,
     pub(in crate::ui) automation_param: elevate::musical::track_automation::AutomationParam,
     pub(in crate::ui) track_automation_params: std::collections::HashMap<
         elevate::musical::track::TrackId,
@@ -174,10 +176,15 @@ pub(crate) struct Timeline {
     midi_box: Option<midi_edit::SelectionBox>,
     pub(super) midi_clipboard: Vec<(elevate::musical::track::TrackId, MidiClip)>,
     pub(super) audio_clipboard: Vec<(elevate::musical::track::TrackId, AudioClip)>,
+    pub(super) automation_clipboard: Vec<automation_follow::TrackAutomationSlice>,
     pub playhead: Option<f64>,
+    pub follow_playhead: bool,
     pub(super) last_stop_beat: Option<f64>,
     visual_transport: visual_transport::VisualTransport,
     viewport: Viewport,
+    pub snap: viewport::ArrangementSnap,
+    snap_last_active: viewport::ArrangementSnap,
+    pub snap_bypass: bool,
     edit_beat: f64,
     ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
     time_ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -185,6 +192,7 @@ pub(crate) struct Timeline {
     particles: ParticleTrail,
     snap_guide: crate::ui::components::snap_guide::SnapGuide,
     pub(crate) import_preview: Option<import_preview::ImportPreview>,
+    pub(crate) paint_preview: Option<super::paint_sample::PaintPreview>,
 }
 
 impl Timeline {
@@ -194,6 +202,7 @@ impl Timeline {
             automation: Default::default(),
             modulation: Default::default(),
             automation_mode: false,
+            automation_follow_clips: true,
             automation_param: elevate::musical::track_automation::AutomationParam::Volume,
             track_automation_params: Default::default(),
             automation_drag: None,
@@ -240,13 +249,18 @@ impl Timeline {
             midi_box: None,
             midi_clipboard: Vec::new(),
             audio_clipboard: Vec::new(),
+            automation_clipboard: Vec::new(),
             playhead: None,
+            follow_playhead: true,
             last_stop_beat: None,
             visual_transport: Default::default(),
             viewport: Viewport {
                 first_beat: 0.0,
                 pixels_per_beat: f64::from(pixels_per_beat).clamp(8.0, viewport::MAX_SCALE),
             },
+            snap: viewport::ArrangementSnap::Auto,
+            snap_last_active: viewport::ArrangementSnap::Auto,
+            snap_bypass: false,
             edit_beat: 0.0,
             ruler_bounds: Rc::default(),
             time_ruler_bounds: Rc::default(),
@@ -254,6 +268,7 @@ impl Timeline {
             particles: ParticleTrail::default(),
             snap_guide: Default::default(),
             import_preview: None,
+            paint_preview: None,
         }
     }
     pub(crate) fn set_scale(&mut self, pixels_per_beat: f32) {
@@ -331,5 +346,82 @@ impl Timeline {
             design,
             visible,
         )
+    }
+
+    /// Active grid step in beats (`0.0` when snap is Off or temporarily bypassed).
+    pub(in crate::ui) fn active_grid_step(&self) -> f64 {
+        if self.snap_bypass {
+            return 0.0;
+        }
+        self.snap.step_beats(self.viewport.grid_step(), self.meter)
+    }
+
+    /// Resolves `(Option<track_index>, quantized_or_free_beat, grid_step)` for Paint Sample.
+    pub(in crate::ui) fn paint_beat_and_track(
+        &self,
+        position: Point<Pixels>,
+        track_height: f32,
+        track_count: usize,
+        bypass_snap: bool,
+    ) -> Option<(Option<usize>, f64, f64)> {
+        let raw_beat = self.beat_at_position(position, TimelineArea::Lanes)?;
+        let step = if bypass_snap {
+            0.0
+        } else {
+            self.active_grid_step()
+        };
+        let (beat, step) = super::paint_sample::quantize_paint_beat(raw_beat, step);
+        let bounds = self.lanes_bounds.get();
+        let track = self
+            .row_at_y(f32::from(position.y - bounds.top()), track_height)
+            .map(|row| row.track)
+            .filter(|&track| track < track_count);
+        Some((track, beat, step))
+    }
+
+    pub(in crate::ui) fn toggle_snap(&mut self) {
+        if self.snap == viewport::ArrangementSnap::Off {
+            self.snap = if self.snap_last_active == viewport::ArrangementSnap::Off {
+                viewport::ArrangementSnap::Auto
+            } else {
+                self.snap_last_active
+            };
+        } else {
+            self.snap_last_active = self.snap;
+            self.snap = viewport::ArrangementSnap::Off;
+        }
+    }
+
+    pub(in crate::ui) fn cycle_snap(&mut self) {
+        let next = self.snap.next();
+        self.snap = next;
+        if next != viewport::ArrangementSnap::Off {
+            self.snap_last_active = next;
+        }
+    }
+
+    pub(in crate::ui) fn follow_arrangement_playhead(&mut self) {
+        if !self.follow_playhead
+            || self.holds_clip_layout()
+            || self.region_drag.is_some()
+            || self.loop_drag.is_some()
+            || self.automation_drag.is_some()
+            || self.fade_drag.is_some()
+        {
+            return;
+        }
+        let Some(beat) = self.playhead else {
+            return;
+        };
+        let width = f64::from(f32::from(self.lanes_bounds.get().size.width));
+        if width <= 0.0 || self.viewport.pixels_per_beat <= 0.0 {
+            return;
+        }
+        let visible_beats = width / self.viewport.pixels_per_beat;
+        if beat < self.viewport.first_beat
+            || beat >= self.viewport.first_beat + visible_beats * 0.88
+        {
+            self.viewport.first_beat = (beat - visible_beats * 0.15).max(0.0);
+        }
     }
 }

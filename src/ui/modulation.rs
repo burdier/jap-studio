@@ -9,13 +9,22 @@ use elevate::musical::{
     track_automation::{AutomationParam, TrackAutomation},
 };
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum ModulatorTab {
+    #[default]
+    Lfo,
+    Env,
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct LfoUiState {
-    /// Visual Hay LFO panel expanded in the Track FX column.
+    /// Visual Hay LFO / Env Follower modulator panel expanded in the Track FX column.
     pub open: bool,
+    /// Active modulator view when `open` is true (`Lfo` or `Env`).
+    pub tab: ModulatorTab,
     /// Currently selected LFO for editing in the visual panel.
     pub selected_lfo: Option<ModSourceId>,
-    /// Armed Ableton-style `Map` mode: next click on Vol/Pan/Send/FX links to this LFO.
+    /// Armed Ableton-style `Map` mode: next click on Vol/Pan/Send/FX links to this modulator.
     pub mapping_lfo: Option<ModSourceId>,
     /// Expanded multi-destination view (`≡` Multimap).
     pub multimap_open: bool,
@@ -45,14 +54,13 @@ impl DawApp {
     pub(in crate::ui) fn open_lfo_panel(&mut self, ensure_one: bool) {
         self.show_fx();
         self.lfo_ui.open = true;
+        self.lfo_ui.tab = ModulatorTab::Lfo;
         // Prefer an LFO already modulating the selected track if one exists.
         if let Some(track) = self.tracks.get(self.cursor_row)
-            && let Some(route) = self
-                .timeline
-                .modulation
-                .routes
-                .iter()
-                .find(|r| r.track == track.id)
+            && let Some(route) =
+                self.timeline.modulation.routes.iter().find(|r| {
+                    r.track == track.id && self.timeline.modulation.lfo(r.source).is_some()
+                })
         {
             self.lfo_ui.selected_lfo = Some(route.source);
         }
@@ -62,7 +70,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_lfo_panel(&mut self) {
-        if self.lfo_ui.open {
+        if self.lfo_ui.open && !self.env_tab_active() {
             self.close_lfo_panel();
         } else {
             self.open_lfo_panel(true);
@@ -134,18 +142,34 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_lfo_map_mode(&mut self, lfo_id: ModSourceId) {
+        let is_env = self.timeline.modulation.env_follower(lfo_id).is_some();
         if self.lfo_ui.mapping_lfo == Some(lfo_id) {
             self.lfo_ui.mapping_lfo = None;
-            self.status_message = self.tr("lfo.status.map_cancelled").to_string();
+            let key = if is_env {
+                "env.status.map_cancelled"
+            } else {
+                "lfo.status.map_cancelled"
+            };
+            self.status_message = self.tr(key).to_string();
         } else {
-            self.lfo_ui.selected_lfo = Some(lfo_id);
+            if is_env {
+                self.env_ui.selected_env = Some(lfo_id);
+                self.lfo_ui.tab = ModulatorTab::Env;
+            } else {
+                self.lfo_ui.selected_lfo = Some(lfo_id);
+                self.lfo_ui.tab = ModulatorTab::Lfo;
+            }
             self.lfo_ui.mapping_lfo = Some(lfo_id);
-            self.status_message =
-                self.tr_fmt("lfo.status.map_armed", &[("id", &lfo_id.0.to_string())]);
+            let key = if is_env {
+                "env.status.map_armed"
+            } else {
+                "lfo.status.map_armed"
+            };
+            self.status_message = self.tr_fmt(key, &[("id", &lfo_id.0.to_string())]);
         }
     }
 
-    /// If the `Map` button is armed, binds `(track, param)` to the active LFO and returns `true`.
+    /// If the `Map` button is armed, binds `(track, param)` to the active LFO or Env Follower and returns `true`.
     pub(in crate::ui) fn complete_lfo_map(
         &mut self,
         track: TrackId,
@@ -165,6 +189,7 @@ impl DawApp {
         track: TrackId,
         param: AutomationParam,
     ) {
+        let is_env = self.timeline.modulation.env_follower(lfo_id).is_some();
         let existing_depth = self
             .timeline
             .modulation
@@ -182,8 +207,13 @@ impl DawApp {
                 self.lfo_ui.mapping_lfo = None;
                 self.publish_all_modulation();
                 let target_name = self.lfo_param_display_name(track, param);
+                let key = if is_env {
+                    "env.status.mapped"
+                } else {
+                    "lfo.status.mapped"
+                };
                 self.status_message = self.tr_fmt(
-                    "lfo.status.mapped",
+                    key,
                     &[("id", &lfo_id.0.to_string()), ("target", &target_name)],
                 );
             }
@@ -194,6 +224,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn map_lfo_last_touched_vst(&mut self, lfo_id: ModSourceId) {
+        let is_env = self.timeline.modulation.env_follower(lfo_id).is_some();
         let Some((target, label)) = self.last_touched_vst_target() else {
             self.status_message = self.tr("lfo.status.no_vst").to_string();
             return;
@@ -222,10 +253,13 @@ impl DawApp {
         }
         self.lfo_ui.mapping_lfo = None;
         self.publish_all_modulation();
-        self.status_message = self.tr_fmt(
-            "lfo.status.mapped",
-            &[("id", &lfo_id.0.to_string()), ("target", &label)],
-        );
+        let key = if is_env {
+            "env.status.mapped"
+        } else {
+            "lfo.status.mapped"
+        };
+        self.status_message =
+            self.tr_fmt(key, &[("id", &lfo_id.0.to_string()), ("target", &label)]);
     }
 
     pub(in crate::ui) fn set_lfo_enabled(&mut self, lfo_id: ModSourceId, enabled: bool) {

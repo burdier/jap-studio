@@ -19,6 +19,7 @@ pub(crate) struct ChannelMeter {
 }
 use super::drums::{DrumBlock, DrumInput, DrumPreview, DrumScore, LiveDrums};
 use super::metronome::{MetronomeControl, MetronomeSynth};
+use super::piano::LiveControl;
 use super::publication::Publication;
 use super::{
     AudioClip, clip_source::ClipSource, output::choose_output_config, stereo_pan::StereoPan,
@@ -62,6 +63,8 @@ struct PlaybackState {
     finished: AtomicBool,
     stopping: AtomicBool,
     failed: AtomicBool,
+    dsp_load_pct: AtomicU32,
+    xrun_count: AtomicU32,
 }
 
 pub(crate) struct Player {
@@ -70,6 +73,8 @@ pub(crate) struct Player {
     stream: Option<cpal::Stream>,
     vsts: Vec<Arc<super::vst3::SharedInstrument>>,
     live_midi: Mutex<Producer<(InstrumentId, MidiMessage)>>,
+    live_controls: Mutex<Producer<(InstrumentId, LiveControl)>>,
+    retired_controls: Mutex<rtrb::Consumer<Arc<elevate::devices::synth::CustomWavetable>>>,
     all_off: Arc<AtomicBool>,
     state: Arc<PlaybackState>,
     track_indices: HashMap<TrackId, usize>,
@@ -146,6 +151,8 @@ impl PreparedPlayback {
             .map(|(index, track)| (track.control.id, index))
             .collect();
         let (live_midi, live_rx) = RingBuffer::new(512);
+        let (live_controls, live_ctrl_rx) = RingBuffer::new(2048);
+        let (retired_ctrl_tx, retired_controls) = RingBuffer::new(64);
         let all_off = Arc::new(AtomicBool::new(false));
         let beats_per_second = Tempo::new(bpm)
             .map_err(|error| error.to_string())?
@@ -191,6 +198,8 @@ impl PreparedPlayback {
             finished: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             failed: AtomicBool::new(false),
+            dsp_load_pct: AtomicU32::new(0.0_f32.to_bits()),
+            xrun_count: AtomicU32::new(0),
         });
         let (edits, audio_edits) = score::Edits::new(mix.score.clone());
         let stream = match setup.format {
@@ -201,6 +210,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -212,6 +223,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -223,6 +236,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -234,6 +249,8 @@ impl PreparedPlayback {
                 mix,
                 audio_edits,
                 live_rx,
+                live_ctrl_rx,
+                retired_ctrl_tx,
                 all_off.clone(),
                 state.clone(),
                 metro_synth,
@@ -266,6 +283,8 @@ impl PreparedPlayback {
             stream: Some(stream),
             vsts,
             live_midi: Mutex::new(live_midi),
+            live_controls: Mutex::new(live_controls),
+            retired_controls: Mutex::new(retired_controls),
             all_off,
             state,
             track_indices,
@@ -375,6 +394,44 @@ impl Player {
         }
         sent
     }
+    pub fn send_live_control(&self, id: InstrumentId, control: LiveControl) -> bool {
+        if !self.has_instrument(id) {
+            return false;
+        }
+        self.live_controls
+            .try_lock()
+            .is_ok_and(|mut queue| queue.push((id, control)).is_ok())
+    }
+    pub fn send_synth_control(&self, id: InstrumentId, param_id: u16, value: f32) -> bool {
+        self.send_live_control(id, LiveControl::SynthParam(param_id, value))
+    }
+    pub fn send_synth_wavetable(
+        &self,
+        id: InstrumentId,
+        slot: u8,
+        table: Option<Arc<elevate::devices::synth::CustomWavetable>>,
+    ) -> bool {
+        self.send_live_control(id, LiveControl::SynthWavetable { slot, table })
+    }
+    pub fn send_sampler_control(&self, id: InstrumentId, cc: u8, value: f32) -> bool {
+        self.send_live_control(id, LiveControl::SamplerControl(cc, value))
+    }
+    pub fn send_piano_filter(
+        &self,
+        id: InstrumentId,
+        settings: elevate::devices::filter::FilterSettings,
+    ) -> bool {
+        self.send_live_control(id, LiveControl::PianoFilter(settings))
+    }
+    pub fn send_piano_volume(&self, id: InstrumentId, volume: f32) -> bool {
+        self.send_live_control(id, LiveControl::PianoVolume(volume))
+    }
+    pub fn send_piano_polyphony(&self, id: InstrumentId, polyphony: usize) -> bool {
+        self.send_live_control(id, LiveControl::PianoPolyphony(polyphony))
+    }
+    pub fn send_piano_effects(&self, id: InstrumentId, enabled: bool) -> bool {
+        self.send_live_control(id, LiveControl::PianoEffects(enabled))
+    }
     pub fn all_live_notes_off(&self) {
         self.all_off.store(true, Ordering::Release);
     }
@@ -410,6 +467,11 @@ impl Player {
     }
 
     pub fn poll_edits(&mut self) -> Result<(), String> {
+        if let Ok(mut retired) = self.retired_controls.try_lock() {
+            while let Ok(old) = retired.pop() {
+                drop(old);
+            }
+        }
         self.edits
             .poll(self.sample_rate, self.beats_per_second * 60.)?;
         self.drums
@@ -446,6 +508,8 @@ impl Player {
         mut mix: Mix,
         mut edits: score::AudioEdits,
         mut live_midi: rtrb::Consumer<(InstrumentId, MidiMessage)>,
+        mut live_ctrl: rtrb::Consumer<(InstrumentId, LiveControl)>,
+        mut retired_ctrl: Producer<Arc<elevate::devices::synth::CustomWavetable>>,
         all_off: Arc<AtomicBool>,
         state: Arc<PlaybackState>,
         mut metro: MetronomeSynth,
@@ -468,6 +532,8 @@ impl Player {
             .build_output_stream(
                 config,
                 move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                    let cb_start = std::time::Instant::now();
+                    let cb_frames = output.len() / channels.max(1);
                     let live_bpm = f64::from_bits(state.bpm.load(Ordering::Relaxed));
                     if live_bpm.is_finite() && live_bpm > 0.0 && (live_bpm - bpm).abs() > 1e-6 {
                         bpm = live_bpm;
@@ -523,6 +589,14 @@ impl Player {
                         edits.apply(&mut mix, cursor.frame());
                         let retire = state.retire.read(|mask| *mask);
                         let tail = mix.begin_retirements(&retire);
+                        for _ in 0..2048 {
+                            let Ok((id, control)) = live_ctrl.pop() else {
+                                break;
+                            };
+                            if let Some(old) = mix.live_control(id, control) {
+                                let _ = retired_ctrl.push(old);
+                            }
+                        }
                         for _ in 0..512 {
                             let Ok((id, message)) = live_midi.pop() else {
                                 break;
@@ -652,6 +726,22 @@ impl Player {
                     state
                         .applied_request
                         .store(request.revision, Ordering::Release);
+                    let budget_secs = cb_frames as f32 / (rate.max(1) as f32);
+                    if budget_secs > 0.0 {
+                        let instant_pct = (cb_start.elapsed().as_secs_f32() / budget_secs) * 100.0;
+                        let prev = f32::from_bits(state.dsp_load_pct.load(Ordering::Relaxed));
+                        let smoothed = if prev <= 0.0 {
+                            instant_pct
+                        } else {
+                            prev * 0.85 + instant_pct * 0.15
+                        };
+                        state
+                            .dsp_load_pct
+                            .store(smoothed.clamp(0.0, 999.0).to_bits(), Ordering::Relaxed);
+                        if instant_pct > 100.0 {
+                            state.xrun_count.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                 },
                 move |error| {
                     eprintln!("Audio output error: {error}");
@@ -786,8 +876,32 @@ impl Player {
         automation: elevate::musical::track_automation::TrackAutomation,
     ) {
         if let Some(t) = self.track_control(track) {
+            t.has_external_env.store(
+                automation.modulation.has_external_env_source(),
+                Ordering::Relaxed,
+            );
             t.automation.publish(automation);
         }
+    }
+
+    pub fn track_env_levels(
+        &self,
+        track: TrackId,
+    ) -> [(u32, f32, f32); elevate::musical::env_follower::MAX_TRACK_ENVS] {
+        let mut out = [(0u32, 0.0_f32, 0.0_f32); elevate::musical::env_follower::MAX_TRACK_ENVS];
+        if let Some(t) = self.track_control(track) {
+            for (dst, slot) in out.iter_mut().zip(t.env_meters.iter()) {
+                let id = slot.0.load(Ordering::Relaxed);
+                if id != 0 {
+                    *dst = (
+                        id,
+                        f32::from_bits(slot.1.load(Ordering::Relaxed)),
+                        f32::from_bits(slot.2.load(Ordering::Relaxed)),
+                    );
+                }
+            }
+        }
+        out
     }
     pub fn set_track_sends(&self, track: TrackId, sends: &[(TrackId, f32)]) {
         let Some(control) = self.track_control(track) else {
@@ -836,5 +950,18 @@ impl Player {
     }
     pub fn failed(&self) -> bool {
         self.state.failed.load(Ordering::Relaxed) || self.vsts.iter().any(|vst| vst.failed())
+    }
+    pub fn dsp_load_pct(&self) -> f32 {
+        f32::from_bits(self.state.dsp_load_pct.load(Ordering::Relaxed))
+    }
+    pub fn xrun_count(&self) -> u32 {
+        self.state.xrun_count.load(Ordering::Relaxed)
+    }
+    pub fn reset_xruns(&self) {
+        self.state.xrun_count.store(0, Ordering::Relaxed);
+    }
+    pub fn track_latency_samples(&self, track: TrackId) -> u64 {
+        self.track_control(track)
+            .map_or(0, |t| t.rack_latency.load(Ordering::Relaxed))
     }
 }

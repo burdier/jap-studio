@@ -105,6 +105,21 @@ impl DawApp {
         let mut defaults = self.action_defaults(spec.command, fx_target);
         let export = (spec.command == "export").then(|| self.init_export_form(&mut defaults));
         let mut form = ActionForm::new(entry.name.into(), spec.to_owned(), defaults, window, cx);
+        if spec.command == "time.insert" {
+            self.center_view = super::CenterView::Arrangement;
+            let beat = self.timeline.edit_beat();
+            let pos = self
+                .timeline
+                .meter
+                .position_label(elevate::musical::time::Tick(
+                    super::timeline::beats_to_ticks(beat),
+                ));
+            form.spec.description = format!(
+                "Insert empty bars before cursor at {pos} ({} · {:.2} beats) — shifts clips, automation, markers, and loop.",
+                self.timeline.meter.label(),
+                beat
+            );
+        }
         form.fx_target = fx_target;
         form.export = export;
         self.show_action_form(form, window, cx);
