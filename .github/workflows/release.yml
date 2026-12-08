@@ -83,6 +83,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space on Ubuntu runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+
       - name: Install native audio, graphics, and Flatpak dependencies
         run: |
           sudo apt-get update

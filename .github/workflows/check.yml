@@ -24,6 +24,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "line-tables-only"
 
 jobs:
   check:
@@ -34,7 +35,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install native audio and graphics dependencies
+      - name: Free disk space on Ubuntu runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -125,7 +127,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install native audio and graphics dependencies
+      - name: Free disk space on Ubuntu runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
