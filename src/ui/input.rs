@@ -35,7 +35,10 @@ impl DawApp {
         if self.shared_invite_open() {
             return;
         }
-        if self.action_form.is_some() || self.automation_picker.is_some() {
+        if self.action_form.is_some()
+            || self.automation_picker.is_some()
+            || self.wine_installer.is_some()
+        {
             // Kit controls consume text editing/IME; no form key reaches the DAW.
             return;
         }
@@ -563,6 +566,20 @@ impl DawApp {
                 );
             }
             self.status_message = "⚡ Hay Arp opened".into();
+            return;
+        }
+        if cmd.split_whitespace().next().is_some_and(|word| {
+            word.eq_ignore_ascii_case("wine.install") || word.eq_ignore_ascii_case("wine-install")
+        }) {
+            match elevate::actions::tokenize(cmd) {
+                Ok(parts) if parts.len() == 1 => {
+                    self.open_wine_installer(None, window, cx);
+                }
+                Ok(parts) if parts.len() == 2 && !parts[1].trim().is_empty() => {
+                    self.open_wine_installer(Some(parts[1].clone().into()), window, cx);
+                }
+                _ => self.status_message = "Usage: wine-install ['/path/Setup.exe']".into(),
+            }
             return;
         }
         if cmd

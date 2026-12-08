@@ -127,6 +127,7 @@ impl DawApp {
             clip_menu: None,
             action_form: None,
             general_note: None,
+            wine_installer: None,
             track_color_menu: None,
             piano_roll_focus: cx.focus_handle(),
             piano_roll_window: None,

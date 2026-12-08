@@ -147,6 +147,10 @@ impl Palette {
         self.scan_task.is_some()
     }
 
+    pub fn request_plugin_rescan(&mut self) {
+        self.scan_needed = true;
+    }
+
     pub fn target_track(&self) -> Option<usize> {
         self.target_track
     }

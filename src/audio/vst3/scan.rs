@@ -34,35 +34,40 @@ pub(crate) fn worker() -> bool {
     true
 }
 
+type ScanCache =
+    std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, Vec<InstalledInstrument>)>;
+
+fn scan_cache() -> &'static Mutex<ScanCache> {
+    static CACHE: OnceLock<Mutex<ScanCache>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+pub(crate) fn clear_cache() {
+    if let Ok(mut cache) = scan_cache().lock() {
+        cache.clear();
+    }
+}
+
 pub(crate) fn discover() -> Vec<InstalledInstrument> {
     // Cache avoids starting Wine every time [+] is opened. Invalidated by mtime.
-    type Cache = std::collections::HashMap<
-        PathBuf,
-        (Option<std::time::SystemTime>, Vec<InstalledInstrument>),
-    >;
-    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
     let mut result = Vec::new();
     for candidate in discover_instruments() {
         let modified = std::fs::metadata(&candidate.bundle)
             .and_then(|m| m.modified())
             .ok();
-        let cached = CACHE
-            .get_or_init(Default::default)
-            .lock()
-            .ok()
-            .and_then(|cache| {
-                cache
-                    .get(&candidate.bundle)
-                    .filter(|(time, _)| *time == modified)
-                    .map(|(_, entries)| entries.clone())
-            });
+        let cached = scan_cache().lock().ok().and_then(|cache| {
+            cache
+                .get(&candidate.bundle)
+                .filter(|(time, _)| *time == modified)
+                .map(|(_, entries)| entries.clone())
+        });
         if let Some(entries) = cached {
             result.extend(entries);
             continue;
         }
         match inspect(&candidate) {
             Ok(entries) => {
-                if let Ok(mut cache) = CACHE.get().unwrap().lock() {
+                if let Ok(mut cache) = scan_cache().lock() {
                     cache.insert(candidate.bundle.clone(), (modified, entries.clone()));
                 }
                 result.extend(entries);

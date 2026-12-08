@@ -316,6 +316,14 @@ impl Render for DawApp {
                 self.render_general_note(window.viewport_size(), cx)
                     .into_any_element()
             });
+        let wine_installer = self
+            .wine_installer
+            .as_ref()
+            .filter(|installer| installer.window_id == window.window_handle().window_id())
+            .map(|_| {
+                self.render_wine_installer(window.viewport_size(), cx)
+                    .into_any_element()
+            });
         let fx_menu = self
             .fx
             .menu
@@ -387,6 +395,9 @@ impl Render for DawApp {
                 }),
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.wine_installer_key(event, window, cx) {
+                    return;
+                }
                 if this.automation_picker_key(event, window, cx) {
                     return;
                 }
@@ -896,6 +907,7 @@ impl Render for DawApp {
                 |root, overlay| root.child(overlay),
             )
             .when_some(general_note, |root, overlay| root.child(overlay))
+            .when_some(wine_installer, |root, overlay| root.child(overlay))
             .when_some(share_invite, |root, overlay| root.child(overlay))
             .when_some(command_bar, |root, bar| root.child(bar))
             .when_some(cursor_overlay, |root, cursor| root.child(cursor))

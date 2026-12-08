@@ -52,6 +52,7 @@ pub(super) mod tracks;
 mod transport;
 mod utility;
 mod welcome;
+mod wine_installer;
 mod workspace;
 mod workspace_focus;
 

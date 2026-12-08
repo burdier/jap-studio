@@ -193,6 +193,11 @@ const KNOWN: &[(&str, &str)] = &[
     ("utility.bypass", "Toggle Utility bypass"),
     ("utility.remove", "Remove Hay Utility"),
     ("utility.reset", "Reset Utility gain"),
+    #[cfg(target_os = "linux")]
+    (
+        "wine-install",
+        "Launch a Windows .exe/.msi VST installer in a Wine prefix",
+    ),
 ];
 
 pub(super) fn completions(

@@ -164,6 +164,27 @@ pub const CATALOG: &[CatalogEntry] = &[
         keywords: &["lua", "vst3", "script", "track", "effect"],
         action: CatalogAction::Invoke("vst3.script"),
     },
+    #[cfg(target_os = "linux")]
+    CatalogEntry {
+        id: "action.wine.install",
+        kind: EntryKind::Action,
+        name: "Wine: launch Windows VST installer (.exe / .msi)…",
+        summary: "Select an existing Wine/Proton prefix or create a new one, run a .exe/.msi installer, and sync yabridge",
+        keywords: &[
+            "wine",
+            "install",
+            "installer",
+            "exe",
+            "msi",
+            "prefix",
+            "yabridge",
+            "windows",
+            "vst",
+            "vst3",
+            "linux",
+        ],
+        action: CatalogAction::Invoke("wine.install"),
+    },
     CatalogEntry {
         id: "action.audio.settings",
         kind: EntryKind::Action,

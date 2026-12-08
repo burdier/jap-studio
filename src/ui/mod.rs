@@ -72,6 +72,7 @@ mod utility;
 mod views;
 mod vst;
 mod weave;
+mod wine_installer;
 mod workspace_focus;
 mod workspace_presets;
 
@@ -164,6 +165,7 @@ struct DawApp {
     palette: Palette,
     action_form: Option<action_form::ActionForm>,
     general_note: Option<general_note::GeneralNote>,
+    wine_installer: Option<wine_installer::WineInstallerState>,
     settings: SettingsUi,
     toolbar_icons: icons::ToolbarBindings,
     cursor_fx: CursorFx,
