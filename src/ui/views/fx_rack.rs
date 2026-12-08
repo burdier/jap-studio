@@ -103,6 +103,56 @@ fn device_card(ds: &DesignSystem, selected: bool, enabled: bool) -> Div {
 }
 
 impl DawApp {
+    fn fx_device_card_width(&self, node: &FxNode) -> f32 {
+        if node.children().is_some() {
+            return 340.0;
+        }
+        let id = node.id;
+        if let Some(comp) = self.lua_components.instances.get(&id) {
+            let sc_open = self.fx.sidechain_open.contains(&id);
+            return match comp.descriptor().id.as_str() {
+                "hay.fx.double_volume" => 220.0,
+                "hay.fx.limiter" => 380.0,
+                "hay.fx.multiband_filter" => 700.0,
+                "hay.fx.compressor" => {
+                    if sc_open {
+                        865.0
+                    } else {
+                        615.0
+                    }
+                }
+                "hay.fx.transient" => {
+                    if sc_open {
+                        815.0
+                    } else {
+                        565.0
+                    }
+                }
+                "hay.fx.ott" | "hay.fx.echo" | "hay.fx.reverb" => 610.0,
+                _ => 560.0,
+            };
+        }
+        match &node.kind {
+            FxKind::Effect {
+                plugin_id: TrackDevice::Vst3 { .. },
+                ..
+            } => {
+                if self.fx.sidechain_open.contains(&id) {
+                    520.0
+                } else {
+                    290.0
+                }
+            }
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay { catalog_id },
+                ..
+            } if catalog_id == cabinet::ID => 500.0,
+            _ if crate::ui::fx::analyzers::is_analyzer(node) => 360.0,
+            FxKind::Effect { .. } => 210.0,
+            _ => 340.0,
+        }
+    }
+
     pub(in crate::ui) fn render_fx_rack(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let ds = &self.ds;
         let master = self.fx.master_focus;
@@ -617,22 +667,35 @@ impl DawApp {
                         .items_stretch()
                         .gap(px(6.0))
                         .when_some(lua_component, |row, target| {
+                            let w = target
+                                .node
+                                .and_then(|nid| {
+                                    self.fx_node(target)
+                                        .map(|n| (nid, self.fx_device_card_width(n)))
+                                })
+                                .map_or(560.0, |(_, w)| w);
                             row.child(
                                 device_card(ds, true, true)
+                                    .w(px(w))
                                     .id("fx-tree-lua-detail")
                                     .overflow_y_scroll()
                                     .child(self.render_lua_component_controls(target, cx)),
                             )
                         })
                         .when_some(vst3_fx, |row, target| {
+                            let w = self
+                                .fx_node(target)
+                                .map_or(290.0, |n| self.fx_device_card_width(n));
                             row.child(
                                 device_card(ds, true, true)
+                                    .w(px(w))
                                     .child(self.render_vst3_fx_controls(target, cx)),
                             )
                         })
                         .when_some(cabinet, |row, cab| {
                             row.child(
                                 device_card(ds, true, true)
+                                    .w(px(500.0))
                                     .id("fx-tree-cab-detail")
                                     .overflow_y_scroll()
                                     .child(cab),
@@ -641,6 +704,7 @@ impl DawApp {
                         .when(analyzers, |row| {
                             row.child(
                                 device_card(ds, false, true)
+                                    .w(px(360.0))
                                     .id("fx-tree-analyzers-detail")
                                     .overflow_y_scroll()
                                     .child(self.render_fx_analyzers(cx)),
@@ -649,6 +713,7 @@ impl DawApp {
                         .when(self.lfo_ui.open, |row| {
                             row.child(
                                 device_card(ds, false, true)
+                                    .w(px(540.0))
                                     .id("fx-tree-lfo-detail")
                                     .overflow_y_scroll()
                                     .child(self.render_modulator_dock_panel(cx)),
@@ -1153,6 +1218,7 @@ impl DawApp {
             }
             strip = strip.child(
                 device_card(ds, true, true)
+                    .w(px(540.0))
                     .id("fx-rack-lfo-card")
                     .overflow_y_scroll()
                     .child(self.render_modulator_dock_panel(cx)),
@@ -1431,37 +1497,29 @@ impl DawApp {
                 .into_any_element()
         } else if let FxKind::Effect { parameters, .. } = &node.kind {
             let gain = parameters.get(&0).copied().unwrap_or(1.0);
-            div()
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(ds.text))
-                        .child(format!("Main parameter: {:.2}×", gain)),
-                )
-                .child(
-                    flat_control(ds, false, ds.accent)
-                        .id(("fx-edit-params", id.0 as usize))
-                        .h(px(24.0))
-                        .px(px(8.0))
-                        .justify_center()
-                        .rounded(px(ds.radius_sm))
-                        .text_xs()
-                        .text_color(rgb(ds.accent))
-                        .child("Edit parameters…")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                let _ = this.execute_fx_at(target, "fx.parameters");
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-                .into_any_element()
+            super::lua_component::knobs::render_generic_gain_controls(
+                self, ds, track_id, id, gain, cx,
+            )
+            .child(
+                flat_control(ds, false, ds.accent)
+                    .id(("fx-edit-params", id.0 as usize))
+                    .h(px(22.0))
+                    .px(px(8.0))
+                    .justify_center()
+                    .rounded(px(ds.radius_sm))
+                    .text_xs()
+                    .text_color(rgb(ds.accent))
+                    .child("Edit parameters…")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            let _ = this.execute_fx_at(target, "fx.parameters");
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .into_any_element()
         } else {
             div().into_any_element()
         };
@@ -1474,10 +1532,7 @@ impl DawApp {
             style,
         };
         let drop_accent = if is_container { ds.cyan } else { ds.accent };
-        let mut card = device_card(ds, selected, node.enabled);
-        if is_container {
-            card = card.w(px(336.0));
-        }
+        let card = device_card(ds, selected, node.enabled).w(px(self.fx_device_card_width(node)));
         card.id(("fx-device-card", id.0 as usize))
             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
             .drag_over::<FxDrag>(move |s, _, _, _| s.border_color(rgb(drop_accent)))

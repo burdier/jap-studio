@@ -29,8 +29,40 @@ pub(in crate::ui) fn param_slider(
     on_set: FractionSet,
     on_reset: Reset,
 ) -> impl IntoElement + use<> {
+    param_slider_with_width(
+        ds,
+        Some(WIDTH),
+        label,
+        value_text,
+        fraction,
+        on_set,
+        on_reset,
+    )
+}
+
+pub(in crate::ui) fn param_slider_compact(
+    ds: &DesignSystem,
+    width: Option<f32>,
+    label: SharedString,
+    value_text: String,
+    fraction: f32,
+    on_set: FractionSet,
+    on_reset: Reset,
+) -> impl IntoElement + use<> {
+    param_slider_with_width(ds, width, label, value_text, fraction, on_set, on_reset)
+}
+
+fn param_slider_with_width(
+    ds: &DesignSystem,
+    width: Option<f32>,
+    label: SharedString,
+    value_text: String,
+    fraction: f32,
+    on_set: FractionSet,
+    on_reset: Reset,
+) -> impl IntoElement + use<> {
     let state_id = ElementId::from((ElementId::from("param-slider"), label.clone()));
-    frame(ds, label, value_text, on_reset.clone()).child(slider_bar(
+    frame(ds, width, label, value_text, on_reset.clone()).child(slider_bar(
         TreeStyle::from(ds),
         ds.cyan,
         state_id,
@@ -156,8 +188,18 @@ fn normalized_x(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
     (f32::from(position.x - bounds.left()) / w).clamp(0.0, 1.0)
 }
 
-fn frame(ds: &DesignSystem, label: SharedString, value_text: String, on_reset: Reset) -> gpui::Div {
-    div().w(px(WIDTH)).flex().flex_col().gap(px(2.0)).child(
+fn frame(
+    ds: &DesignSystem,
+    width: Option<f32>,
+    label: SharedString,
+    value_text: String,
+    on_reset: Reset,
+) -> gpui::Div {
+    let container = match width {
+        Some(w) => div().w(px(w)),
+        None => div().w_full().min_w(px(90.0)),
+    };
+    container.flex().flex_col().gap(px(2.0)).child(
         div()
             .flex()
             .justify_between()

@@ -148,10 +148,13 @@ impl DawApp {
         if !routes.is_empty() {
             if multimap_open || routes.len() > 1 {
                 let mut list = div()
+                    .id(("mod-multimap-list", mod_id.0 as usize))
+                    .max_h(px(78.0))
+                    .overflow_y_scroll()
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .p(px(6.0))
+                    .p(px(5.0))
                     .rounded(px(ds.radius_sm))
                     .bg(rgb(ds.panel))
                     .border_1()

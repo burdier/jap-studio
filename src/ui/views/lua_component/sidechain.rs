@@ -1,5 +1,5 @@
 //! Ableton-style collapsible Sidechain drawer: source track picker + trigger signal shaping.
-use super::render_lua_control_slider;
+use super::knobs::render_lua_control_knob;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
@@ -354,7 +354,7 @@ impl DawApp {
         let mut card = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(5.))
             .p(px(6.))
             .rounded(px(ds.radius_sm))
             .bg(rgb(ds.panel))
@@ -366,6 +366,7 @@ impl DawApp {
             } else {
                 ds.frame_border()
             }))
+            .when(is_open, |d| d.w(px(248.0)).flex_shrink_0())
             .child(header_row);
 
         if !is_open {
@@ -492,17 +493,38 @@ impl DawApp {
         if !info.sc_controls.is_empty()
             && let Some(params) = info.parameters
         {
-            let sc_sliders: Vec<_> = info
+            let sc_knobs: Vec<_> = info
                 .sc_controls
                 .iter()
                 .filter(|c| c.choices.is_empty())
                 .map(|c| {
                     let val = params.get(&c.id).copied().unwrap_or(c.default);
-                    render_lua_control_slider(ds, track, fx_id, c, val, cx)
+                    render_lua_control_knob(
+                        self,
+                        ds,
+                        track,
+                        fx_id,
+                        if is_comp {
+                            "hay.fx.compressor"
+                        } else {
+                            "hay.fx.transient"
+                        },
+                        c,
+                        val,
+                        60.0,
+                        cx,
+                    )
                 })
                 .collect();
-            if !sc_sliders.is_empty() {
-                card = card.child(div().flex().flex_wrap().gap_2().children(sc_sliders));
+            if !sc_knobs.is_empty() {
+                card = card.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(4.))
+                        .children(sc_knobs),
+                );
             }
         }
 
