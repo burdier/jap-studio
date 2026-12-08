@@ -37,6 +37,8 @@ jobs:
 
       - name: Free disk space on Ubuntu runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+
+      - name: Install native audio and graphics dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -129,6 +131,8 @@ jobs:
 
       - name: Free disk space on Ubuntu runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+
+      - name: Install native audio and graphics dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
