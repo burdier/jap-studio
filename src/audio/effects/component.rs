@@ -202,6 +202,7 @@ impl ComponentEffect {
             &elevate::musical::track_automation::TrackAutomation,
             elevate::musical::fx::FxId,
             f64,
+            &elevate::musical::env_follower::EnvLevelMap,
         )>,
         sidechain: Option<&[[f32; 2]]>,
         bpm: Option<f64>,
@@ -229,18 +230,20 @@ impl ComponentEffect {
             self.active_rate.store(rate, Ordering::Relaxed);
             let processor = unsafe { &mut *prepared.processor.get() };
             processor.set_tempo_bpm(effective_bpm);
-            processor
-                .set_transport_beat(transport_beat.or_else(|| automated.map(|(_, _, beat)| beat)));
+            processor.set_transport_beat(
+                transport_beat.or_else(|| automated.map(|(_, _, beat, _)| beat)),
+            );
             for (id, value) in &self.controls {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
-                let effective = if let Some((auto, fx_id, beat)) = automated
+                let effective = if let Some((auto, fx_id, beat, envs)) = automated
                     && let Some(spec) = self.descriptor.controls.iter().find(|c| c.id == id.0)
-                    && let Some(norm) = auto.evaluate_fx_param_modulated(
+                    && let Some(norm) = auto.evaluate_fx_param_modulated_with_envs(
                         fx_id,
                         id.0,
                         beat,
                         effective_bpm,
                         spec.fraction(base_raw),
+                        envs,
                     ) {
                     spec.from_fraction(norm)
                 } else {

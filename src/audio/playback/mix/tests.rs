@@ -1228,3 +1228,79 @@ fn lfo_modulation_drives_pan_and_filter_cutoff_deterministically_in_mix() {
         second_half[255]
     );
 }
+
+#[test]
+fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
+    use elevate::musical::{
+        env_follower::EnvInputSource,
+        modulation::ModulationMatrix,
+        track_automation::{AutomationParam, TrackAutomation},
+    };
+
+    let mut matrix = ModulationMatrix::default();
+    let env_id = matrix.add_env_follower(None, TrackId(1)).unwrap();
+    if let Some(spec) = matrix.env_follower_mut(env_id) {
+        spec.input = EnvInputSource::Track(TrackId(1));
+        spec.gain = 1.0;
+        spec.rise_ms = 0.5;
+        spec.fall_ms = 20.0;
+    }
+    // Negative depth ducks Track 2 volume when Track 1 plays.
+    matrix
+        .add_route(env_id, TrackId(2), AutomationParam::Volume, -0.85)
+        .unwrap();
+
+    // Put Track 2 BEFORE Track 1 to also verify Phase 1a consumer ordering!
+    let mut pad = track(2, vec![clip([0.4, 0.4], 0.0, 20_000)]);
+    let mut auto = TrackAutomation::default();
+    auto.modulation = matrix.compile_for_track(TrackId(2));
+    pad.automation = auto;
+
+    // Track 1 plays a loud pulse during frames 0..4096, then falls silent after 4096.
+    let key = track(1, vec![clip([0.8, 0.8], 0.0, 4096)]);
+
+    let mut mix = Mix::prepare(
+        vec![pad, key],
+        None,
+        48_000,
+        120.0,
+        elevate::musical::time::Meter::default(),
+    )
+    .unwrap();
+
+    let mut master = [[0.0_f32; 2]; 256];
+    let mut stems = std::collections::HashMap::new();
+    stems.insert(Stem::Track(TrackId(2)), Box::new([[0.0_f32; 2]; 256]));
+
+    for block_idx in 0..16 {
+        mix.render_block(
+            block_idx * 256,
+            &mut master,
+            None,
+            None,
+            false,
+            Some(&mut stems),
+        );
+    }
+    let ducked = stems[&Stem::Track(TrackId(2))][255][0].abs();
+    assert!(
+        ducked < 0.05,
+        "Track 2 should duck smoothly while Track 1 sounds, got {ducked}"
+    );
+
+    for block_idx in 16..56 {
+        mix.render_block(
+            block_idx * 256,
+            &mut master,
+            None,
+            None,
+            false,
+            Some(&mut stems),
+        );
+    }
+    let recovered = stems[&Stem::Track(TrackId(2))][255][0].abs();
+    assert!(
+        recovered > 0.30,
+        "Track 2 should recover once Track 1 stops, got {recovered}"
+    );
+}

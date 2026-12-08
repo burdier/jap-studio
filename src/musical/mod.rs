@@ -7,6 +7,7 @@ pub mod chord;
 pub mod clip;
 pub mod controller;
 pub mod drums;
+pub mod env_follower;
 pub mod fx;
 pub mod grid;
 pub mod hilo;

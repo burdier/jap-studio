@@ -176,10 +176,30 @@ impl DawApp {
             }
         });
 
-        let lfo_open = self.lfo_ui.open;
-        let lfo_armed = self.lfo_map_armed();
+        let is_env_tab = self.env_tab_active();
+        let lfo_open = self.lfo_ui.open && !is_env_tab;
+        let lfo_armed = self
+            .lfo_ui
+            .mapping_lfo
+            .is_some_and(|id| self.timeline.modulation.lfo(id).is_some());
         let lfo_total = self.timeline.modulation.lfos.len();
-        let lfo_routes = active_track.map_or(0, |t| self.track_lfo_count(t.id));
+        let lfo_routes = active_track.map_or(0, |t| {
+            self.timeline
+                .modulation
+                .routes
+                .iter()
+                .filter(|r| {
+                    r.track == t.id
+                        && r.enabled
+                        && r.depth.abs() > 1e-6
+                        && self
+                            .timeline
+                            .modulation
+                            .lfo(r.source)
+                            .is_some_and(|l| l.enabled)
+                })
+                .count()
+        });
         let lfo_accent = if lfo_armed { MAP_AMBER } else { ds.cyan };
         let lfo_badge = if lfo_armed {
             self.tr("lfo.map_armed_short").to_string()
@@ -187,6 +207,24 @@ impl DawApp {
             format!("{lfo_routes}·ON")
         } else if lfo_total > 0 {
             format!("{lfo_total}")
+        } else {
+            String::new()
+        };
+
+        let env_open = self.lfo_ui.open && is_env_tab;
+        let env_armed = self
+            .lfo_ui
+            .mapping_lfo
+            .is_some_and(|id| self.timeline.modulation.env_follower(id).is_some());
+        let env_total = self.timeline.modulation.env_followers.len();
+        let env_routes = active_track.map_or(0, |t| self.track_env_count(t.id));
+        let env_accent = if env_armed { MAP_AMBER } else { ds.accent };
+        let env_badge = if env_armed {
+            self.tr("lfo.map_armed_short").to_string()
+        } else if env_routes > 0 {
+            format!("{env_routes}·ON")
+        } else if env_total > 0 {
+            format!("{env_total}")
         } else {
             String::new()
         };
@@ -468,6 +506,40 @@ impl DawApp {
                             ),
                     )
                     .child(
+                        flat_control(ds, env_open || env_armed, env_accent)
+                            .id("fx-rack-toggle-env")
+                            .h(px(22.0))
+                            .px(px(7.0))
+                            .gap(px(4.0))
+                            .rounded(px(ds.radius_sm))
+                            .text_size(px(10.0))
+                            .text_color(rgb(if env_open || env_armed || env_routes > 0 {
+                                env_accent
+                            } else {
+                                ds.muted
+                            }))
+                            .when(env_open || env_armed || env_routes > 0, |el| {
+                                el.child(led_dot(env_accent, 4.5, true))
+                            })
+                            .child("∿ Env")
+                            .when(!env_badge.is_empty(), |el| {
+                                el.child(
+                                    div()
+                                        .font_family("monospace")
+                                        .text_size(px(9.5))
+                                        .child(env_badge),
+                                )
+                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.toggle_env_follower_panel();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
                         flat_control(ds, !self.fx.rack_tree_mode, ds.accent)
                             .id("fx-mode-horizontal")
                             .h(px(22.0))
@@ -579,7 +651,7 @@ impl DawApp {
                                 device_card(ds, false, true)
                                     .id("fx-tree-lfo-detail")
                                     .overflow_y_scroll()
-                                    .child(self.render_lfo_panel(cx)),
+                                    .child(self.render_modulator_dock_panel(cx)),
                             )
                         }),
                 )
@@ -1083,7 +1155,7 @@ impl DawApp {
                 device_card(ds, true, true)
                     .id("fx-rack-lfo-card")
                     .overflow_y_scroll()
-                    .child(self.render_lfo_panel(cx)),
+                    .child(self.render_modulator_dock_panel(cx)),
             );
         }
 

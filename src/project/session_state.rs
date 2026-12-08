@@ -359,9 +359,12 @@ impl ProjectDoc {
     }
 
     pub fn modulation(&self) -> Result<crate::musical::modulation::ModulationMatrix, String> {
-        use crate::musical::modulation::{
-            LfoDivision, LfoPolarity, LfoRate, LfoShape, LfoSpec, ModRoute, ModSourceId,
-            ModulationMatrix,
+        use crate::musical::{
+            env_follower::{EnvFollowerSpec, EnvInputSource},
+            modulation::{
+                LfoDivision, LfoPolarity, LfoRate, LfoShape, LfoSpec, ModRoute, ModSourceId,
+                ModulationMatrix,
+            },
         };
         use loro::{LoroValue, ValueOrContainer::Value};
 
@@ -414,6 +417,51 @@ impl ProjectDoc {
                 phase: (*phase as f32).rem_euclid(1.0),
                 polarity,
                 enabled,
+            });
+        }
+
+        let env_map = self.doc.get_map("modulation_env_followers");
+        let mut env_keys: Vec<String> = env_map.keys().map(|k| k.to_string()).collect();
+        env_keys.sort();
+        for key in env_keys {
+            let Some(Value(LoroValue::List(items))) = env_map.get(&key) else {
+                continue;
+            };
+            if items.len() < 9 {
+                continue;
+            }
+            let (
+                LoroValue::I64(raw_id),
+                LoroValue::String(name),
+                LoroValue::I64(raw_owner),
+                LoroValue::String(input_key),
+                LoroValue::Double(gain),
+                LoroValue::Double(rise_ms),
+                LoroValue::Double(fall_ms),
+                LoroValue::String(pol_key),
+                LoroValue::Bool(enabled),
+            ) = (
+                &items[0], &items[1], &items[2], &items[3], &items[4], &items[5], &items[6],
+                &items[7], &items[8],
+            )
+            else {
+                continue;
+            };
+            let (Ok(id), Ok(owner)) = (u32::try_from(*raw_id), u32::try_from(*raw_owner)) else {
+                continue;
+            };
+            matrix.env_followers.push(EnvFollowerSpec {
+                id: ModSourceId(id),
+                name: name.to_string(),
+                owner: TrackId(owner),
+                input: EnvInputSource::parse(input_key.as_str()),
+                gain: (*gain as f32).clamp(EnvFollowerSpec::MIN_GAIN, EnvFollowerSpec::MAX_GAIN),
+                rise_ms: (*rise_ms as f32)
+                    .clamp(EnvFollowerSpec::MIN_RISE_MS, EnvFollowerSpec::MAX_RISE_MS),
+                fall_ms: (*fall_ms as f32)
+                    .clamp(EnvFollowerSpec::MIN_FALL_MS, EnvFollowerSpec::MAX_FALL_MS),
+                polarity: LfoPolarity::parse(pol_key.as_str()).unwrap_or(LfoPolarity::Unipolar),
+                enabled: *enabled,
             });
         }
 
@@ -495,6 +543,33 @@ impl ProjectDoc {
         for key in existing_lfos {
             if !desired_lfos.contains(&key) {
                 lfo_map.delete(&key).map_err(|e| e.to_string())?;
+            }
+        }
+
+        let env_map = self.doc.get_map("modulation_env_followers");
+        let existing_envs: Vec<String> = env_map.keys().map(|k| k.to_string()).collect();
+        let mut desired_envs = std::collections::BTreeSet::new();
+        for env in &matrix.env_followers {
+            let key = format!("env:{:04}", env.id.0);
+            desired_envs.insert(key.clone());
+            let entry = vec![
+                LoroValue::I64(i64::from(env.id.0)),
+                LoroValue::String(env.name.clone().into()),
+                LoroValue::I64(i64::from(env.owner.0)),
+                LoroValue::String(env.input.key().into()),
+                LoroValue::Double(f64::from(env.gain)),
+                LoroValue::Double(f64::from(env.rise_ms)),
+                LoroValue::Double(f64::from(env.fall_ms)),
+                LoroValue::String(env.polarity.key().into()),
+                LoroValue::Bool(env.enabled),
+            ];
+            env_map
+                .insert(&key, LoroValue::List(entry.into()))
+                .map_err(|e| e.to_string())?;
+        }
+        for key in existing_envs {
+            if !desired_envs.contains(&key) {
+                env_map.delete(&key).map_err(|e| e.to_string())?;
             }
         }
 

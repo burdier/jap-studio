@@ -16,6 +16,7 @@ mod components;
 mod cursor_fx;
 mod design;
 mod detached;
+mod env_follower;
 mod explorer;
 mod explorer_host;
 mod export;
@@ -193,6 +194,7 @@ struct DawApp {
     focus_handle: FocusHandle,
     timeline: Timeline,
     lfo_ui: modulation::LfoUiState,
+    env_ui: env_follower::EnvUiState,
     automation_picker: Option<automation_picker::AutomationPickerState>,
     vst_param_cache:
         HashMap<automation_picker::VstParamCacheKey, automation_picker::VstParamCacheEntry>,

@@ -132,7 +132,7 @@ impl CrossoverHistory {
         rate: u32,
         time: Option<TransportContext>,
         delays: &super::convolver::StreamDsp,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<super::FxAutomation<'_>>,
         sidechain: Option<super::SidechainInputs<'_>>,
     ) {
         let sr = rate.max(1);

@@ -760,6 +760,11 @@ impl DawApp {
             cmd if cmd.starts_with("lfo.remove ") => {
                 self.run_lfo_remove(cmd.trim_start_matches("lfo.remove ").trim());
             }
+            "env.open" | "env" | "env.follower" => self.open_env_follower_panel(true),
+            "env.add" => self.run_env_add(""),
+            cmd if cmd.starts_with("env.add ") => {
+                self.run_env_add(cmd.trim_start_matches("env.add ").trim());
+            }
             "keymap" | "shortcuts" => self.show_shortcuts(),
             cmd if cmd.starts_with("keymap ") => {
                 let raw = cmd.trim_start_matches("keymap ").trim();

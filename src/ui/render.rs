@@ -111,6 +111,12 @@ impl Render for DawApp {
             self.synth_ui.ingest_scope(&scratch);
             self.synth_ui.scope_scratch = scratch;
         }
+        if self.lfo_ui.open
+            && (self.fx.width > 0.0
+                || self.is_module_detached(super::detached::DetachedModuleKind::Fx))
+        {
+            self.poll_env_follower_telemetry();
+        }
         if let Some(tail) = &mut self.tail_player
             && (tail.finished() || tail.failed())
         {

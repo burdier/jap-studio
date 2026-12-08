@@ -39,6 +39,12 @@ const KNOWN: &[(&str, &str)] = &[
     ("lfo.polarity", "Change LFO polarity (bipolar / unipolar)"),
     ("lfo.remove", "Remove LFO by ID or clear track routes"),
     ("lfo.list", "Show active LFO routes in project"),
+    ("env", "Open Hay Env Follower visual panel (Ableton-style)"),
+    ("env.open", "Open Hay Env Follower panel in Track FX"),
+    (
+        "env.add",
+        "Create Envelope Follower and map it to track (e.g. env.add vol | pan)",
+    ),
     ("keymap jap", "Shortcuts: Jap Studio preset (default)"),
     (
         "keymap ableton",

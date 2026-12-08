@@ -117,6 +117,7 @@ impl DawApp {
         let mut app = Self {
             timeline: Timeline::new(ds.timeline_pixels_per_beat),
             lfo_ui: super::modulation::LfoUiState::default(),
+            env_ui: super::env_follower::EnvUiState::default(),
             automation_picker: None,
             vst_param_cache: Default::default(),
             vst_param_tasks: Default::default(),

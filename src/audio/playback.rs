@@ -876,8 +876,32 @@ impl Player {
         automation: elevate::musical::track_automation::TrackAutomation,
     ) {
         if let Some(t) = self.track_control(track) {
+            t.has_external_env.store(
+                automation.modulation.has_external_env_source(),
+                Ordering::Relaxed,
+            );
             t.automation.publish(automation);
         }
+    }
+
+    pub fn track_env_levels(
+        &self,
+        track: TrackId,
+    ) -> [(u32, f32, f32); elevate::musical::env_follower::MAX_TRACK_ENVS] {
+        let mut out = [(0u32, 0.0_f32, 0.0_f32); elevate::musical::env_follower::MAX_TRACK_ENVS];
+        if let Some(t) = self.track_control(track) {
+            for (dst, slot) in out.iter_mut().zip(t.env_meters.iter()) {
+                let id = slot.0.load(Ordering::Relaxed);
+                if id != 0 {
+                    *dst = (
+                        id,
+                        f32::from_bits(slot.1.load(Ordering::Relaxed)),
+                        f32::from_bits(slot.2.load(Ordering::Relaxed)),
+                    );
+                }
+            }
+        }
+        out
     }
     pub fn set_track_sends(&self, track: TrackId, sends: &[(TrackId, f32)]) {
         let Some(control) = self.track_control(track) else {

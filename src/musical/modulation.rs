@@ -3,7 +3,14 @@
 //! Each LFO source has a stable identity (`ModSourceId`) and is evaluated purely and
 //! deterministically from musical time (`beat`) and tempo (`bpm`), guaranteeing
 //! identical results across RT playback, seek, loop, and offline export with zero allocations.
-use super::{track::TrackId, track_automation::AutomationParam};
+use super::{
+    env_follower::{
+        CompiledEnvFollower, EnvFollowerSpec, EnvInputSource, EnvLevelMap, MAX_ENV_FOLLOWERS,
+        MAX_TRACK_ENVS,
+    },
+    track::TrackId,
+    track_automation::AutomationParam,
+};
 use std::f64::consts::TAU;
 
 pub const MAX_LFOS: usize = 64;
@@ -334,13 +341,25 @@ pub struct ModRoute {
     pub enabled: bool,
 }
 
+/// Precompiled modulator source snapshot for RT evaluation without table lookups.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompiledModSource {
+    Lfo {
+        shape: LfoShape,
+        rate: LfoRate,
+        phase: f32,
+        polarity: LfoPolarity,
+    },
+    Env {
+        id: ModSourceId,
+        polarity: LfoPolarity,
+    },
+}
+
 /// Precompiled per-track route for RT evaluation without allocations or table lookups.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompiledModRoute {
-    pub shape: LfoShape,
-    pub rate: LfoRate,
-    pub phase: f32,
-    pub polarity: LfoPolarity,
+    pub source: CompiledModSource,
     pub param: AutomationParam,
     pub depth: f32,
 }
@@ -348,16 +367,37 @@ pub struct CompiledModRoute {
 impl CompiledModRoute {
     #[inline]
     pub fn evaluate(&self, beat: f64, bpm: f64) -> f32 {
-        let phase_offset = if self.phase.is_finite() {
-            f64::from(self.phase.rem_euclid(1.0))
-        } else {
-            0.0
-        };
-        let cycles = self.rate.cycles_at(beat, bpm) + phase_offset;
-        let raw = self.shape.sample(cycles);
-        let signal = match self.polarity {
-            LfoPolarity::Bipolar => raw,
-            LfoPolarity::Unipolar => (raw * 0.5 + 0.5).clamp(0.0, 1.0),
+        self.evaluate_with_envs(beat, bpm, &EnvLevelMap::EMPTY)
+    }
+
+    #[inline]
+    pub fn evaluate_with_envs(&self, beat: f64, bpm: f64, envs: &EnvLevelMap) -> f32 {
+        let signal = match self.source {
+            CompiledModSource::Lfo {
+                shape,
+                rate,
+                phase,
+                polarity,
+            } => {
+                let phase_offset = if phase.is_finite() {
+                    f64::from(phase.rem_euclid(1.0))
+                } else {
+                    0.0
+                };
+                let cycles = rate.cycles_at(beat, bpm) + phase_offset;
+                let raw = shape.sample(cycles);
+                match polarity {
+                    LfoPolarity::Bipolar => raw,
+                    LfoPolarity::Unipolar => (raw * 0.5 + 0.5).clamp(0.0, 1.0),
+                }
+            }
+            CompiledModSource::Env { id, polarity } => {
+                let env = envs.get(id).clamp(0.0, 1.0);
+                match polarity {
+                    LfoPolarity::Unipolar => env,
+                    LfoPolarity::Bipolar => (env * 2.0 - 1.0).clamp(-1.0, 1.0),
+                }
+            }
         };
         signal * self.depth
     }
@@ -366,24 +406,42 @@ impl CompiledModRoute {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrackModulation {
     pub routes: Vec<CompiledModRoute>,
+    pub env_followers: Vec<CompiledEnvFollower>,
 }
 
 impl TrackModulation {
     pub fn is_empty(&self) -> bool {
-        self.routes.is_empty()
+        self.routes.is_empty() && self.env_followers.is_empty()
     }
 
     pub fn has_param(&self, param: AutomationParam) -> bool {
         self.routes.iter().any(|r| r.param == param)
     }
 
-    /// Sums contributions from all LFOs targeting `param` in normalized `[-1.0, 1.0]` domain.
+    pub fn has_external_env_source(&self) -> bool {
+        self.env_followers
+            .iter()
+            .any(|env| !matches!(env.input, EnvInputSource::SelfTrack))
+    }
+
+    /// Sums contributions from all modulators targeting `param` in normalized `[-1.0, 1.0]` domain.
     #[inline]
     pub fn offset_for(&self, param: AutomationParam, beat: f64, bpm: f64) -> f32 {
+        self.offset_for_with_envs(param, beat, bpm, &EnvLevelMap::EMPTY)
+    }
+
+    #[inline]
+    pub fn offset_for_with_envs(
+        &self,
+        param: AutomationParam,
+        beat: f64,
+        bpm: f64,
+        envs: &EnvLevelMap,
+    ) -> f32 {
         let mut sum = 0.0_f32;
         for route in &self.routes {
             if route.param == param {
-                sum += route.evaluate(beat, bpm);
+                sum += route.evaluate_with_envs(beat, bpm, envs);
             }
         }
         sum.clamp(-1.0, 1.0)
@@ -398,7 +456,19 @@ impl TrackModulation {
         beat: f64,
         bpm: f64,
     ) -> f32 {
-        let delta = self.offset_for(param, beat, bpm);
+        self.modulate_normalized_with_envs(param, base, beat, bpm, &EnvLevelMap::EMPTY)
+    }
+
+    #[inline]
+    pub fn modulate_normalized_with_envs(
+        &self,
+        param: AutomationParam,
+        base: f32,
+        beat: f64,
+        bpm: f64,
+        envs: &EnvLevelMap,
+    ) -> f32 {
+        let delta = self.offset_for_with_envs(param, beat, bpm, envs);
         apply_normalized(base, delta)
     }
 }
@@ -423,17 +493,23 @@ pub fn apply_log_range(base_norm: f32, delta: f32, min_val: f32, max_val: f32) -
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModulationMatrix {
     pub lfos: Vec<LfoSpec>,
+    pub env_followers: Vec<EnvFollowerSpec>,
     pub routes: Vec<ModRoute>,
 }
 
 impl ModulationMatrix {
     pub fn is_empty(&self) -> bool {
-        self.lfos.is_empty() && self.routes.is_empty()
+        self.lfos.is_empty() && self.env_followers.is_empty() && self.routes.is_empty()
+    }
+
+    pub fn next_source_id(&self) -> ModSourceId {
+        let max_lfo = self.lfos.iter().map(|l| l.id.0).max().unwrap_or(0);
+        let max_env = self.env_followers.iter().map(|e| e.id.0).max().unwrap_or(0);
+        ModSourceId(max_lfo.max(max_env).saturating_add(1))
     }
 
     pub fn next_lfo_id(&self) -> ModSourceId {
-        let max_id = self.lfos.iter().map(|l| l.id.0).max().unwrap_or(0);
-        ModSourceId(max_id.saturating_add(1))
+        self.next_source_id()
     }
 
     pub fn next_route_id(&self) -> u32 {
@@ -478,6 +554,48 @@ impl ModulationMatrix {
         self.lfos.len() != before
     }
 
+    pub fn add_env_follower(
+        &mut self,
+        name: Option<String>,
+        owner: TrackId,
+    ) -> Result<ModSourceId, String> {
+        if self.env_followers.len() >= MAX_ENV_FOLLOWERS {
+            return Err(format!(
+                "Limit of {MAX_ENV_FOLLOWERS} envelope followers reached"
+            ));
+        }
+        let owner_count = self
+            .env_followers
+            .iter()
+            .filter(|e| e.owner == owner)
+            .count();
+        if owner_count >= MAX_TRACK_ENVS {
+            return Err(format!(
+                "Limit of {MAX_TRACK_ENVS} envelope followers per track reached"
+            ));
+        }
+        let id = self.next_source_id();
+        let label = name.unwrap_or_else(|| format!("Env {}", self.env_followers.len() + 1));
+        self.env_followers
+            .push(EnvFollowerSpec::new(id, label, owner));
+        Ok(id)
+    }
+
+    pub fn env_follower(&self, id: ModSourceId) -> Option<&EnvFollowerSpec> {
+        self.env_followers.iter().find(|e| e.id == id)
+    }
+
+    pub fn env_follower_mut(&mut self, id: ModSourceId) -> Option<&mut EnvFollowerSpec> {
+        self.env_followers.iter_mut().find(|e| e.id == id)
+    }
+
+    pub fn remove_env_follower(&mut self, id: ModSourceId) -> bool {
+        let before = self.env_followers.len();
+        self.env_followers.retain(|e| e.id != id);
+        self.routes.retain(|r| r.source != id);
+        self.env_followers.len() != before
+    }
+
     pub fn add_route(
         &mut self,
         source: ModSourceId,
@@ -485,8 +603,8 @@ impl ModulationMatrix {
         param: AutomationParam,
         depth: f32,
     ) -> Result<u32, String> {
-        if self.lfo(source).is_none() {
-            return Err(format!("LFO #{} does not exist", source.0));
+        if self.lfo(source).is_none() && self.env_follower(source).is_none() {
+            return Err(format!("Modulator #{} does not exist", source.0));
         }
         let clamped_depth = if depth.is_finite() {
             depth.clamp(-1.0, 1.0)
@@ -536,14 +654,35 @@ impl ModulationMatrix {
                 r.track == track
                     && r.enabled
                     && r.depth.abs() > 1e-6
-                    && self.lfo(r.source).is_some_and(|l| l.enabled)
+                    && (self.lfo(r.source).is_some_and(|l| l.enabled)
+                        || self.env_follower(r.source).is_some_and(|e| e.enabled))
             })
             .count()
     }
 
-    /// Compiles the flat snapshot of active routes for `track` (lock-free publication to the RT engine).
+    /// Compiles the flat snapshot of active routes and envelope followers for `track`.
     pub fn compile_for_track(&self, track: TrackId) -> TrackModulation {
         let mut routes = Vec::new();
+        let mut env_followers: Vec<CompiledEnvFollower> = Vec::new();
+        let mut push_env = |env: &EnvFollowerSpec| {
+            if !env.enabled
+                || env_followers.len() >= MAX_TRACK_ENVS
+                || env_followers.iter().any(|item| item.id == env.id)
+            {
+                return;
+            }
+            let input = match env.input {
+                EnvInputSource::SelfTrack if env.owner != track => EnvInputSource::Track(env.owner),
+                other => other,
+            };
+            env_followers.push(env.compile_with_input(input));
+        };
+        // Compile track-owned enabled followers even before routing so live scope metering runs.
+        for env in &self.env_followers {
+            if env.owner == track {
+                push_env(env);
+            }
+        }
         for route in &self.routes {
             if route.track != track || !route.enabled || route.depth.abs() <= 1e-6 {
                 continue;
@@ -552,16 +691,37 @@ impl ModulationMatrix {
                 && lfo.enabled
             {
                 routes.push(CompiledModRoute {
-                    shape: lfo.shape,
-                    rate: lfo.rate,
-                    phase: lfo.phase,
-                    polarity: lfo.polarity,
+                    source: CompiledModSource::Lfo {
+                        shape: lfo.shape,
+                        rate: lfo.rate,
+                        phase: lfo.phase,
+                        polarity: lfo.polarity,
+                    },
+                    param: route.param,
+                    depth: route.depth.clamp(-1.0, 1.0),
+                });
+            } else if let Some(env) = self.env_follower(route.source)
+                && env.enabled
+            {
+                push_env(env);
+                routes.push(CompiledModRoute {
+                    source: CompiledModSource::Env {
+                        id: env.id,
+                        polarity: env.polarity,
+                    },
                     param: route.param,
                     depth: route.depth.clamp(-1.0, 1.0),
                 });
             }
         }
-        TrackModulation { routes }
+        routes.retain(|r| match r.source {
+            CompiledModSource::Env { id, .. } => env_followers.iter().any(|e| e.id == id),
+            CompiledModSource::Lfo { .. } => true,
+        });
+        TrackModulation {
+            routes,
+            env_followers,
+        }
     }
 
     /// Generates `count` samples of one full LFO cycle for UI preview.
@@ -645,5 +805,38 @@ mod tests {
         let hz_up = apply_log_range(0.5, 0.5, 20.0, 20_000.0);
         assert!((hz_mid - 632.4555).abs() < 1.0);
         assert!((hz_up - 20_000.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn env_follower_compiles_for_owner_and_ducks_cross_track() {
+        let mut matrix = ModulationMatrix::default();
+        let lfo1 = matrix
+            .add_lfo(None, LfoShape::Sine, LfoRate::hz(1.0))
+            .unwrap();
+        let env1 = matrix.add_env_follower(None, TrackId(1)).unwrap();
+        assert_ne!(lfo1, env1);
+        matrix
+            .add_route(env1, TrackId(2), AutomationParam::Volume, -0.5)
+            .unwrap();
+
+        // Owner receives unmapped follower for UI scope telemetry.
+        let owner_compiled = matrix.compile_for_track(TrackId(1));
+        assert_eq!(owner_compiled.env_followers.len(), 1);
+        assert_eq!(
+            owner_compiled.env_followers[0].input,
+            EnvInputSource::SelfTrack
+        );
+
+        // Consumer track resolves owner's SelfTrack to Track(1) and ducks negatively.
+        let compiled = matrix.compile_for_track(TrackId(2));
+        assert!(compiled.has_external_env_source());
+        assert_eq!(
+            compiled.env_followers[0].input,
+            EnvInputSource::Track(TrackId(1))
+        );
+        let mut envs = EnvLevelMap::EMPTY;
+        envs.set(env1, 0.8);
+        let delta = compiled.offset_for_with_envs(AutomationParam::Volume, 0.0, 120.0, &envs);
+        assert!((delta + 0.4).abs() < 1e-5);
     }
 }

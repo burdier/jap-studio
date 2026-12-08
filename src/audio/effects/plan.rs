@@ -168,7 +168,7 @@ impl Plan {
         time: Option<TransportContext>,
         history: &mut super::CrossoverHistory,
         delays: &StreamDsp,
-        automation: Option<(&elevate::musical::track_automation::TrackAutomation, f64)>,
+        automation: Option<super::FxAutomation<'_>>,
         sidechain: Option<super::SidechainInputs<'_>>,
     ) {
         match self {
@@ -184,13 +184,14 @@ impl Plan {
             Self::UtilityGain(fx_id, base_gain) => {
                 let bpm = time.map_or(120.0, |t| t.bpm);
                 let gain = automation
-                    .and_then(|(auto, beat)| {
-                        auto.evaluate_fx_param_modulated(
+                    .and_then(|(auto, beat, envs)| {
+                        auto.evaluate_fx_param_modulated_with_envs(
                             *fx_id,
                             0,
                             beat,
                             bpm,
                             (*base_gain * 0.5).clamp(0.0, 1.0),
+                            envs,
                         )
                     })
                     .map_or(*base_gain, |norm| (norm * 2.0).clamp(0.0, 2.0));
@@ -206,8 +207,8 @@ impl Plan {
                 }
                 let mut params = [(0u32, 0.0f64); 32];
                 let bpm = time.map_or(120.0, |t| t.bpm);
-                let count = automation.map_or(0, |(auto, beat)| {
-                    auto.collect_fx_params_modulated(*fx_id, beat, bpm, &mut params)
+                let count = automation.map_or(0, |(auto, beat, envs)| {
+                    auto.collect_fx_params_modulated_with_envs(*fx_id, beat, bpm, envs, &mut params)
                 });
                 let sc_frames = sc_src.and_then(|src| sidechain.and_then(|s| s.resolve(src)));
                 if time.is_some() || count > 0 || sc_frames.is_some() {
@@ -226,7 +227,7 @@ impl Plan {
                 effect.process_automated_sidechain(
                     frames,
                     rate,
-                    automation.map(|(a, beat)| (a, *fx_id, beat)),
+                    automation.map(|(a, beat, envs)| (a, *fx_id, beat, envs)),
                     sc_frames,
                     time.map(|t| t.bpm),
                     time.filter(|t| t.playing).map(|t| t.beat()),
