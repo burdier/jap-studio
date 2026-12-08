@@ -12,6 +12,15 @@ use elevate::musical::{
 };
 use std::{ffi::CString, sync::Arc};
 
+// Serialize non-RT sfizz synth construction, loading, and destruction across worker/test threads.
+static SFIZZ_LIFECYCLE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_lifecycle() -> std::sync::MutexGuard<'static, ()> {
+    SFIZZ_LIFECYCLE_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
 const PITCH_RAMP_STEP_FRAMES: usize = 32;
 const CLASSIC_BEND_CENTS: f32 = 200.0;
 
@@ -88,10 +97,27 @@ impl SfizzEngine {
             .collect::<Vec<_>>()
             .join("\n");
         let text = CString::new(text).map_err(|e| e.to_string())?;
-        let synth = unsafe { (api.create)() };
-        if synth.is_null() {
-            return Err("sfizz could not create the sampler".into());
-        }
+        let synth = {
+            let _guard = lock_lifecycle();
+            let synth = unsafe { (api.create)() };
+            if synth.is_null() {
+                return Err("sfizz could not create the sampler".into());
+            }
+            unsafe {
+                (api.block)(synth, 512);
+                (api.rate)(synth, rate as f32);
+                (api.voices)(synth, params.get(VOICES) as i32);
+                if !(api.load)(synth, path.as_ptr(), text.as_ptr()) {
+                    (api.free)(synth);
+                    return Err("sfizz could not load the sample".into());
+                }
+                // The DAW sampler and mixer control gain. Sfizz starts with a global
+                // trim and MIDI volume (CC7) below unity.
+                (api.volume)(synth, 0.0);
+                (api.cc)(synth, 0, 7, 127);
+            }
+            synth
+        };
         let mut result = Self {
             api,
             synth,
@@ -104,18 +130,6 @@ impl SfizzEngine {
             _assets: layers.into_iter().map(|(asset, _, _, _)| asset).collect(),
             params,
         };
-        unsafe {
-            (result.api.block)(synth, 512);
-            (result.api.rate)(synth, rate as f32);
-            (result.api.voices)(synth, result.params.get(VOICES) as i32);
-            if !(result.api.load)(synth, path.as_ptr(), text.as_ptr()) {
-                return Err("sfizz could not load the sample".into());
-            }
-            // The DAW sampler and mixer control gain. Sfizz starts with a global
-            // trim and MIDI volume (CC7) below unity.
-            (result.api.volume)(synth, 0.0);
-            (result.api.cc)(synth, 0, 7, 127);
-        }
         let params = result.params.clone();
         result.parameters(&params);
         Ok(result)
@@ -329,6 +343,7 @@ impl SfizzEngine {
 }
 impl Drop for SfizzEngine {
     fn drop(&mut self) {
+        let _guard = lock_lifecycle();
         unsafe {
             (self.api.free)(self.synth);
         }

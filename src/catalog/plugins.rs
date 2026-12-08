@@ -117,8 +117,8 @@ fn visit(
                 class_id: String::new(),
                 instrument: false,
             });
+            return;
         }
-        return;
     }
     let Ok(entries) = std::fs::read_dir(path) else {
         return;
@@ -128,5 +128,57 @@ fn visit(
             break;
         }
         visit(&entry.path(), depth + 1, budget, seen, instruments);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn create_test_binary(bundle: &Path, name: &str) {
+        #[cfg(target_os = "linux")]
+        let bin = bundle
+            .join("Contents")
+            .join(format!("{}-linux", std::env::consts::ARCH))
+            .join(format!("{name}.so"));
+        #[cfg(target_os = "windows")]
+        let bin = {
+            let arch = match std::env::consts::ARCH {
+                "x86_64" => "x86_64-win",
+                "aarch64" => "arm64-win",
+                other => other,
+            };
+            bundle
+                .join("Contents")
+                .join(arch)
+                .join(format!("{name}.vst3"))
+        };
+        #[cfg(target_os = "macos")]
+        let bin = bundle.join("Contents").join("MacOS").join(name);
+        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        std::fs::write(bin, b"stub").unwrap();
+    }
+
+    #[test]
+    fn visit_recurses_into_nested_vst3_when_outer_dir_has_no_binary() {
+        let root = std::env::temp_dir().join(format!("hay-vst3-nested-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let nested = root
+            .join("yabridge")
+            .join("Outer.vst3")
+            .join("Contents")
+            .join("x86_64-win")
+            .join("Inner.vst3");
+        create_test_binary(&nested, "Inner");
+
+        let mut seen = HashSet::new();
+        let mut instruments = Vec::new();
+        let mut budget = 1024;
+        visit(&root, 0, &mut budget, &mut seen, &mut instruments);
+        let _ = std::fs::remove_dir_all(&root);
+
+        assert_eq!(instruments.len(), 1);
+        assert_eq!(instruments[0].name, "Inner");
+        assert!(instruments[0].bridged);
     }
 }
