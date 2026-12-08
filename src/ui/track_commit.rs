@@ -78,15 +78,16 @@ impl DawApp {
                 .ne(self.tracks.iter().map(|track| track.id));
         let added_only = added_tracks_only(&self.tracks, &tracks, &sources);
         let active_player = revision.is_none()
-            && self.pattern_loop_beats.is_none()
             && self
                 .player
                 .as_ref()
                 .is_some_and(|player| !player.finished() && !player.failed());
-        let added_preserving_playback = active_player && added_only;
+        let pending_playback = revision.is_none() && self.file_playback.is_some();
+        let added_preserving_playback = (active_player || pending_playback) && added_only;
         let retired = if reordered || added_preserving_playback {
             0
         } else if active_player
+            && self.pattern_loop_beats.is_none()
             && let Some(removed) = removed_hilo_branches(&self.tracks, &tracks, &sources)
         {
             self.player.as_ref().unwrap().retire_tracks(&removed);

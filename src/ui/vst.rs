@@ -205,6 +205,7 @@ impl DawApp {
                             this.utility.clone(),
                         ) {
                             Ok(()) => {
+                                let resume = this.capture_live_playback();
                                 this.stop_all();
                                 let index = index.unwrap_or_else(|| {
                                     this.edit_track_structure(TrackEdit::Insert);
@@ -221,6 +222,7 @@ impl DawApp {
                                 this.cursor_row = index;
                                 this.open_track_instrument(this.tracks[index].id);
                                 this.sync_midi_focus();
+                                this.resume_live_playback(resume);
                                 this.status_message = format!(
                                     "{} loaded · M: MIDI keyboard · Space: Play/Stop",
                                     this.vst.name
