@@ -1241,13 +1241,13 @@ fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
     let env_id = matrix.add_env_follower(None, TrackId(1)).unwrap();
     if let Some(spec) = matrix.env_follower_mut(env_id) {
         spec.input = EnvInputSource::Track(TrackId(1));
-        spec.gain = 1.0;
+        spec.gain = 1.5;
         spec.rise_ms = 0.5;
         spec.fall_ms = 20.0;
     }
     // Negative depth ducks Track 2 volume when Track 1 plays.
     matrix
-        .add_route(env_id, TrackId(2), AutomationParam::Volume, -0.85)
+        .add_route(env_id, TrackId(2), AutomationParam::Volume, -0.95)
         .unwrap();
 
     // Put Track 2 BEFORE Track 1 to also verify Phase 1a consumer ordering!
@@ -1269,8 +1269,7 @@ fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
     .unwrap();
 
     let mut master = [[0.0_f32; 2]; 256];
-    let mut stems = std::collections::HashMap::new();
-    stems.insert(Stem::Track(TrackId(2)), Box::new([[0.0_f32; 2]; 256]));
+    let mut stems = StemBuffers::from([(Stem::Track(TrackId(2)), [[0.0_f32; 2]; 256])]);
 
     for block_idx in 0..16 {
         mix.render_block(
@@ -1284,7 +1283,7 @@ fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
     }
     let ducked = stems[&Stem::Track(TrackId(2))][255][0].abs();
     assert!(
-        ducked < 0.05,
+        ducked < 0.04,
         "Track 2 should duck smoothly while Track 1 sounds, got {ducked}"
     );
 

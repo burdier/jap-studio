@@ -346,9 +346,6 @@ impl DawApp {
 
         // 5. Ableton-style Map button + Multimap (≡) + primary target
         let multimap_open = self.lfo_ui.multimap_open;
-        let primary_label = primary_route
-            .map(|r| self.lfo_param_display_name(r.track, r.param))
-            .unwrap_or_else(|| self.tr("lfo.unmapped").to_string());
         let map_text = if is_mapping {
             self.tr("lfo.map_waiting").to_string()
         } else {
