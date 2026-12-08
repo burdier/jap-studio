@@ -393,5 +393,13 @@
   "wine.done_prefix": "Completado en {prefix}",
   "wine.new_plugins": "Plugins nuevos: {list}",
   "wine.hint": "↑↓ prefix · Enter lanzar · Esc cerrar",
-  "wine.close": "Cerrar"
+  "wine.close": "Cerrar",
+  "wine.test_vst3": "Probar VST3",
+  "wine.probing": "Probando plugins VST3 del prefix en Wine/yabridge…",
+  "wine.probe_empty": "No hay wrappers VST3 de yabridge enlazados a {prefix} todavía — ejecuta Sync yabridge primero.",
+  "wine.probe_summary_ok": "Los {count} plugin(s) VST3 de este prefix cargaron correctamente.",
+  "wine.probe_summary_fail": "{ok} OK · {fail} plugin(s) VST3 fallaron al cargar — revisa el detalle abajo.",
+  "wine.probe_failed_count": "Instalado, pero {count} plugin(s) VST3 fallaron al cargar en Wine/yabridge — revisa el detalle abajo.",
+  "wine.probe_results_title": "Resultados de prueba VST3 ({count})",
+  "wine.probe_fail_badge": "ERROR"
 }

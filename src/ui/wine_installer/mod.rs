@@ -1,13 +1,18 @@
-//! Controller and modal state for launching Windows VST installers inside a Wine/Proton prefix.
-use crate::audio::vst3::installer::{self, InstallOutcome, WinePrefix};
-use crate::ui::i18n::{active_language, tr, tr_fmt};
+//! Modal state, prefix picking, and keyboard navigation for the Wine VST installer.
+mod runner;
+
+use super::DawApp;
+use crate::audio::vst3::{
+    installer::{self, InstallOutcome, Vst3ProbeItem, WinePrefix},
+    scan,
+};
+use crate::ui::i18n::{active_language, tr};
 use gpui::{
-    AppContext, Context, FocusHandle, KeyDownEvent, PathPromptOptions, ScrollHandle, Task, Window,
-    WindowId,
+    Context, FocusHandle, KeyDownEvent, PathPromptOptions, ScrollHandle, Task, Window, WindowId,
 };
 use std::path::{Path, PathBuf};
 
-pub(super) struct WineInstallerState {
+pub(in crate::ui) struct WineInstallerState {
     pub window_id: WindowId,
     pub focus: FocusHandle,
     return_focus: Option<FocusHandle>,
@@ -17,20 +22,23 @@ pub(super) struct WineInstallerState {
     pub auto_sync: bool,
     pub running: bool,
     pub syncing: bool,
+    pub probing: bool,
     pub status_ok: Option<String>,
     pub error: Option<String>,
     pub outcome: Option<InstallOutcome>,
+    pub probe_results: Vec<Vst3ProbeItem>,
     pub scroll: ScrollHandle,
+    pub results_scroll: ScrollHandle,
     picker_task: Option<Task<()>>,
     run_task: Option<Task<()>>,
 }
 
 impl WineInstallerState {
-    pub(super) fn is_busy(&self) -> bool {
-        self.running || self.syncing
+    pub(in crate::ui) fn is_busy(&self) -> bool {
+        self.running || self.syncing || self.probing
     }
 
-    pub(super) fn selected_index(&self) -> Option<usize> {
+    pub(in crate::ui) fn selected_index(&self) -> Option<usize> {
         let selected = self.selected_prefix.as_ref()?;
         let selected_canon = selected.canonicalize().ok();
         self.prefixes.iter().position(|entry| {
@@ -46,15 +54,24 @@ fn is_supported_installer(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi"))
 }
 
-fn format_plugin_list(plugins: &[String]) -> String {
-    if plugins.len() <= 4 {
-        return plugins.join(", ");
-    }
-    let shown = plugins[..4].join(", ");
-    format!("{shown} (+{})", plugins.len() - 4)
+fn cached_error_probes() -> Vec<Vst3ProbeItem> {
+    scan::recent_errors()
+        .into_iter()
+        .map(|(bundle, detail)| Vst3ProbeItem {
+            name: bundle
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("VST3")
+                .to_owned(),
+            bundle,
+            bridged: true,
+            ok: false,
+            detail,
+        })
+        .collect()
 }
 
-impl super::DawApp {
+impl DawApp {
     pub(in crate::ui) fn open_wine_installer(
         &mut self,
         initial_installer: Option<PathBuf>,
@@ -107,12 +124,15 @@ impl super::DawApp {
             auto_sync: true,
             running: false,
             syncing: false,
+            probing: false,
             status_ok: None,
             error: initial_error.or_else(|| {
                 (!cfg!(target_os = "linux")).then(|| tr(lang, "wine.linux_only").to_string())
             }),
             outcome: None,
+            probe_results: cached_error_probes(),
             scroll: ScrollHandle::new(),
+            results_scroll: ScrollHandle::new(),
             picker_task: None,
             run_task: None,
         });
@@ -287,132 +307,6 @@ impl super::DawApp {
                 }
             });
         }));
-    }
-
-    pub(in crate::ui) fn launch_wine_installer(&mut self, cx: &mut Context<Self>) {
-        let Some(state) = self.wine_installer.as_mut() else {
-            return;
-        };
-        if state.is_busy() {
-            return;
-        }
-        let Some(prefix) = state.selected_prefix.clone() else {
-            state.error = Some(tr(active_language(), "wine.no_prefixes").to_string());
-            cx.notify();
-            return;
-        };
-        let Some(installer_path) = state.installer_path.clone() else {
-            self.pick_wine_installer_file(true, cx);
-            return;
-        };
-
-        let auto_sync = state.auto_sync;
-        state.running = true;
-        state.error = None;
-        state.status_ok = None;
-        state.outcome = None;
-        self.status_message = tr(active_language(), "wine.running").into();
-        cx.notify();
-
-        let prefix_for_task = prefix.clone();
-        let work = cx.background_spawn(async move {
-            installer::run_installer(&prefix_for_task, &installer_path, auto_sync)
-        });
-        if let Some(state) = self.wine_installer.as_mut() {
-            state.run_task = Some(cx.spawn(async move |this, cx| {
-                let result = work.await;
-                let _ = this.update(cx, |this, cx| {
-                    this.finish_wine_installer(prefix, result, cx);
-                });
-            }));
-        }
-    }
-
-    fn finish_wine_installer(
-        &mut self,
-        prefix: PathBuf,
-        result: Result<InstallOutcome, String>,
-        cx: &mut Context<Self>,
-    ) {
-        let lang = active_language();
-        if let Some(state) = self.wine_installer.as_mut() {
-            state.run_task = None;
-            state.running = false;
-            match result {
-                Ok(outcome) => {
-                    let prefix_name = installer::prefixes::friendly_prefix_name(&prefix);
-                    let mut summary = tr_fmt(lang, "wine.done_prefix", &[("prefix", &prefix_name)]);
-                    if !outcome.new_plugins.is_empty() {
-                        let list = format_plugin_list(&outcome.new_plugins);
-                        summary.push_str(" · ");
-                        summary.push_str(&tr_fmt(lang, "wine.new_plugins", &[("list", &list)]));
-                    }
-                    state.status_ok = Some(summary.clone());
-                    state.outcome = Some(outcome);
-                    self.status_message = summary;
-                    self.palette.request_plugin_rescan();
-                    self.scan_palette_plugins(cx);
-                }
-                Err(err) => {
-                    state.error = Some(err.clone());
-                    self.status_message = err;
-                }
-            }
-        }
-        self.refresh_wine_prefixes(cx);
-        cx.notify();
-    }
-
-    pub(in crate::ui) fn run_wine_yabridge_sync(&mut self, cx: &mut Context<Self>) {
-        let Some(state) = self.wine_installer.as_mut() else {
-            return;
-        };
-        if state.is_busy() {
-            return;
-        }
-        let prefix = state.selected_prefix.clone();
-        state.syncing = true;
-        state.error = None;
-        state.status_ok = None;
-        self.status_message = tr(active_language(), "wine.syncing").into();
-        cx.notify();
-
-        let prefix_for_task = prefix.clone();
-        let work = cx
-            .background_spawn(async move { installer::sync_yabridge(prefix_for_task.as_deref()) });
-        if let Some(state) = self.wine_installer.as_mut() {
-            state.run_task = Some(cx.spawn(async move |this, cx| {
-                let result = work.await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(state) = this.wine_installer.as_mut() {
-                        state.run_task = None;
-                        state.syncing = false;
-                        match result {
-                            Ok((added, note)) => {
-                                let msg = if added.is_empty() {
-                                    note
-                                } else {
-                                    format!(
-                                        "+{dir_count} yabridge dir · {note}",
-                                        dir_count = added.len()
-                                    )
-                                };
-                                state.status_ok = Some(msg.clone());
-                                this.status_message = msg;
-                                this.palette.request_plugin_rescan();
-                                this.scan_palette_plugins(cx);
-                            }
-                            Err(err) => {
-                                state.error = Some(err.clone());
-                                this.status_message = err;
-                            }
-                        }
-                    }
-                    this.refresh_wine_prefixes(cx);
-                    cx.notify();
-                });
-            }));
-        }
     }
 
     pub(in crate::ui) fn wine_installer_key(

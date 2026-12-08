@@ -1,4 +1,6 @@
-//! Floating modal overlay for installing Windows VST plugins into Linux Wine/Proton prefixes.
+//! Floating modal overlay for installing Windows VST plugins and testing Wine/yabridge loading.
+mod feedback;
+
 use crate::audio::vst3::installer::prefixes::{PrefixSource, WinePrefix};
 use crate::ui::{
     DawApp,
@@ -68,8 +70,8 @@ impl DawApp {
         };
 
         let card = div()
-            .w((viewport.width - px(32.0)).min(px(700.0)))
-            .max_h((viewport.height - px(32.0)).min(px(640.0)))
+            .w((viewport.width - px(32.0)).min(px(740.0)))
+            .max_h((viewport.height - px(32.0)).min(px(720.0)))
             .flex()
             .flex_col()
             .overflow_hidden()
@@ -159,6 +161,14 @@ impl DawApp {
                     )
                     .child(div().flex().items_center().gap_2().when(!busy, |actions| {
                         actions
+                            .child(
+                                Button::new("wine-test-vst3")
+                                    .small()
+                                    .label(tr(lang, "wine.test_vst3"))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.run_wine_prefix_probe(cx);
+                                    })),
+                            )
                             .child(
                                 Button::new("wine-sync-yabridge")
                                     .small()
@@ -261,8 +271,8 @@ impl DawApp {
             }
             div()
                 .id("wine-prefix-scroll")
-                .min_h(px(140.0))
-                .max_h(px(230.0))
+                .min_h(px(110.0))
+                .max_h(px(185.0))
                 .overflow_y_scroll()
                 .track_scroll(scroll)
                 .flex()
@@ -482,92 +492,5 @@ impl DawApp {
                 ),
             )
             .into_any_element()
-    }
-
-    fn render_wine_feedback(
-        &self,
-        state: &super::super::wine_installer::WineInstallerState,
-        lang: Language,
-    ) -> Option<gpui::AnyElement> {
-        let ds = &self.ds;
-        if state.running {
-            return Some(
-                recessed_well(ds)
-                    .px_3()
-                    .py_2()
-                    .border_color(rgb(ds.cyan))
-                    .text_xs()
-                    .text_color(rgb(ds.cyan))
-                    .child(tr(lang, "wine.running"))
-                    .into_any_element(),
-            );
-        }
-        if state.syncing {
-            return Some(
-                recessed_well(ds)
-                    .px_3()
-                    .py_2()
-                    .border_color(rgb(ds.cyan))
-                    .text_xs()
-                    .text_color(rgb(ds.cyan))
-                    .child(tr(lang, "wine.syncing"))
-                    .into_any_element(),
-            );
-        }
-        if let Some(err) = &state.error {
-            return Some(
-                recessed_well(ds)
-                    .px_3()
-                    .py_2()
-                    .border_color(rgb(ds.pink))
-                    .text_xs()
-                    .text_color(rgb(ds.pink))
-                    .child(err.clone())
-                    .into_any_element(),
-            );
-        }
-        if let Some(ok) = &state.status_ok {
-            let outcome_detail = state.outcome.as_ref().map(|outcome| {
-                let sync_tag = if outcome.synced_yabridge {
-                    "yabridge OK"
-                } else {
-                    "yabridge"
-                };
-                format!(
-                    "exit {} · +{} dirs · {} · {}",
-                    outcome.exit_code,
-                    outcome.added_dirs.len(),
-                    sync_tag,
-                    outcome.sync_note
-                )
-            });
-            return Some(
-                recessed_well(ds)
-                    .px_3()
-                    .py_2()
-                    .border_color(rgb(ds.success))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(ds.success))
-                            .child(ok.clone()),
-                    )
-                    .when_some(outcome_detail, |box_el, detail| {
-                        box_el.child(
-                            div()
-                                .text_size(px(10.))
-                                .font_family("monospace")
-                                .text_color(rgb(ds.muted))
-                                .truncate()
-                                .child(detail),
-                        )
-                    })
-                    .into_any_element(),
-            );
-        }
-        None
     }
 }

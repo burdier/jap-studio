@@ -148,7 +148,8 @@ remain reserved for their messages.
 - From the `[+]` browser or command bar (`:wine-install` / `:wine.install`), Linux users can
   pick an auto-detected Wine/Proton/yabridge prefix (or choose/create a custom folder), run a
   Windows `.exe`/`.msi` VST installer, auto-register newly populated VST folders via
-  `yabridgectl add`/`sync`, and trigger a fresh VST3 scan.
+  `yabridgectl add`/`sync`, probe prefix VST3 bundles live (**Test VST3**) to surface missing
+  DLL / Wine stderr failures directly in the UI, and trigger a fresh VST3 scan.
 
 ## Current Scope
 

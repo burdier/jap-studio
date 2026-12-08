@@ -393,5 +393,13 @@
   "wine.done_prefix": "{prefix} で完了しました",
   "wine.new_plugins": "新規プラグイン: {list}",
   "wine.hint": "↑↓ プレフィックス · Enter 起動 · Esc 閉じる",
-  "wine.close": "閉じる"
+  "wine.close": "閉じる",
+  "wine.test_vst3": "VST3 テスト",
+  "wine.probing": "Wine/yabridge でプレフィックス内の VST3 プラグインを検証中…",
+  "wine.probe_empty": "{prefix} にリンクされた yabridge VST3 ラッパーがありません — 先に Sync yabridge を実行してください。",
+  "wine.probe_summary_ok": "このプレフィックス内の {count} 個の VST3 プラグインは正常に読み込まれました。",
+  "wine.probe_summary_fail": "{ok} 正常 · {fail} 個の VST3 の読み込みに失敗 — 下の詳細を確認してください。",
+  "wine.probe_failed_count": "インストール完了しましたが {count} 個の VST3 が Wine/yabridge で読み込めませんでした — 下の詳細を参照。",
+  "wine.probe_results_title": "VST3 テスト結果 ({count})",
+  "wine.probe_fail_badge": "失敗"
 }

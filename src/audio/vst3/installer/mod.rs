@@ -1,7 +1,9 @@
 //! Linux Wine plugin installer runner with automatic prefix/yabridge integration.
 pub(crate) mod prefixes;
+pub(crate) mod probe;
 
 pub(crate) use prefixes::{WinePrefix, discover_prefixes};
+pub(crate) use probe::{Vst3ProbeItem, probe_prefix};
 
 #[cfg(target_os = "linux")]
 use prefixes::{home_dir, load_yabridgectl_plugin_dirs, scan_dir_plugins, standard_vst_dirs};
@@ -17,6 +19,7 @@ pub(crate) struct InstallOutcome {
     pub synced_yabridge: bool,
     pub sync_note: String,
     pub new_plugins: Vec<String>,
+    pub probe_results: Vec<Vst3ProbeItem>,
 }
 
 fn state_file() -> Option<PathBuf> {
@@ -130,18 +133,21 @@ pub(crate) fn run_installer(
             synced_yabridge: false,
             sync_note: "yabridge sync skipped (enable auto-sync or press Sync)".into(),
             new_plugins,
+            probe_results: Vec::new(),
         });
     }
 
     match sync_prefix_with_yabridge(Some(prefix)) {
         Ok((added_dirs, sync_note)) => {
             super::scan::clear_cache();
+            let probe_results = probe::probe_matching_plugins(prefix, &new_plugins);
             Ok(InstallOutcome {
                 exit_code,
                 added_dirs,
                 synced_yabridge: true,
                 sync_note,
                 new_plugins,
+                probe_results,
             })
         }
         Err(err) => Ok(InstallOutcome {
@@ -150,6 +156,7 @@ pub(crate) fn run_installer(
             synced_yabridge: false,
             sync_note: err,
             new_plugins,
+            probe_results: Vec::new(),
         }),
     }
 }
