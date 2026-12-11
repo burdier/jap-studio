@@ -68,9 +68,7 @@ impl DawApp {
                     } else {
                         raw
                     };
-                    if self.piano_roll.audition_note != Some(target_pitch) {
-                        self.audition_roll_pitch(target_pitch);
-                    }
+                    self.audition_roll_pitch(target_pitch);
                 }
             }
             Some(RollDrag::Length { current, .. }) => {
@@ -82,6 +80,9 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn finish_roll_drag(&mut self, position: Point<Pixels>) {
+        if self.piano_roll.drag.is_some() {
+            self.drag_roll_to(position);
+        }
         self.stop_roll_audition();
         if std::mem::take(&mut self.piano_roll.ruler_drag) {
             self.seek_roll_to(position, true);
@@ -94,7 +95,6 @@ impl DawApp {
         let had_control = std::mem::take(&mut self.piano_roll.control_drag);
         let had_span = self.piano_roll.lane_span.take().is_some();
         let step = self.piano_roll.resolution.ticks().0;
-        self.drag_roll_to(position);
         let Some(drag) = self.piano_roll.drag.take() else {
             if had_stroke || had_control || had_span {
                 self.commit_history_now(if had_stroke {

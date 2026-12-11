@@ -128,6 +128,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn open_piano_roll(&mut self) {
+        self.stop_roll_audition();
         self.release_chord_audition();
         let Some(clip) = &self.timeline.midi_clip else {
             return;
@@ -230,6 +231,7 @@ impl DawApp {
                 self.toggle_piano_roll_window(cx)
             }
             RollAction::Close => {
+                self.stop_roll_audition();
                 self.release_chord_audition();
                 self.piano_roll.open = false;
                 window.focus(&self.focus_handle, cx);
