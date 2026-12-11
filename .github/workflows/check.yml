@@ -166,4 +166,6 @@ jobs:
         with:
           name: linux-preview-binary
           path: daw-gpui-linux-x86_64.tar.gz
-          retention-days: 7
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

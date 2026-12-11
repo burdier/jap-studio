@@ -140,7 +140,9 @@ jobs:
           path: |
             JapStudio-Linux-x86_64.tar.xz
             jap-studio-*.flatpak
-          retention-days: 14
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   build-windows:
     name: Windows x64 Portable
@@ -185,7 +187,9 @@ jobs:
         with:
           name: windows-release
           path: JapStudio-Windows-x64.zip
-          retention-days: 14
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   build-macos:
     name: macOS Apple Silicon (.app + .zip)
@@ -300,7 +304,9 @@ jobs:
         with:
           name: macos-release
           path: JapStudio-macOS-AppleSilicon.zip
-          retention-days: 14
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
