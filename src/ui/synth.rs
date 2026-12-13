@@ -271,7 +271,7 @@ pub(super) struct SynthUi {
     pub transient_peak: f32,
     pub note_started_at: Option<std::time::Instant>,
     pub note_released_at: Option<std::time::Instant>,
-    pub lfo_epoch: Option<std::time::Instant>,
+    pub lfo_epoch: [Option<std::time::Instant>; 2],
 }
 
 impl SynthUi {
@@ -575,9 +575,7 @@ impl DawApp {
         let now = std::time::Instant::now();
         self.synth_ui.note_started_at = Some(now);
         self.synth_ui.note_released_at = None;
-        if self.synth_ui.lfo_epoch.is_none() || self.synth.params.voice.lfo1_retrigger {
-            self.synth_ui.lfo_epoch = Some(now);
-        }
+        self.start_lfo_preview(now);
         let id = self.active_synth_id;
         if self
             .player

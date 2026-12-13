@@ -357,42 +357,8 @@ impl FilterKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LfoShape {
-    #[default]
-    Sine = 0,
-    Tri = 1,
-    SawUp = 2,
-    SawDown = 3,
-    Square = 4,
-    Random = 5,
-}
-
-impl LfoShape {
-    pub const ALL: [Self; 6] = [
-        Self::Sine,
-        Self::Tri,
-        Self::SawUp,
-        Self::SawDown,
-        Self::Square,
-        Self::Random,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Sine => "Sine",
-            Self::Tri => "Tri",
-            Self::SawUp => "Saw ↑",
-            Self::SawDown => "Saw ↓",
-            Self::Square => "Square",
-            Self::Random => "S&H",
-        }
-    }
-
-    pub fn from_u8(v: u8) -> Self {
-        Self::ALL.get(usize::from(v)).copied().unwrap_or_default()
-    }
-}
+mod lfo;
+pub use lfo::{LFO_POINTS, LfoShape, LfoTiming, lfo_rate_hz};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DistMode {
@@ -642,7 +608,7 @@ pub struct VoiceParams {
 
     // ── LFO 1 & LFO 2 ──
     pub lfo1_shape: LfoShape,
-    /// 0.0..1.0 (0.05 Hz .. 18 Hz or BPM divisions when sync=true).
+    /// 0.0..1.0 (0.05 Hz .. 16 Hz or BPM divisions when sync=true).
     pub lfo1_rate: f32,
     pub lfo1_sync: bool,
     pub lfo1_retrigger: bool,
@@ -651,6 +617,8 @@ pub struct VoiceParams {
     pub lfo2_rate: f32,
     pub lfo2_sync: bool,
     pub lfo2_retrigger: bool,
+    pub lfo_timing: [LfoTiming; 2],
+    pub lfo_points: [[f32; LFO_POINTS]; 2],
 
     // ── INTERNAL FX (Chorus + Distortion) ──
     pub chorus_mix: f32,
@@ -715,6 +683,8 @@ impl Default for VoiceParams {
             lfo2_rate: 0.22,
             lfo2_sync: false,
             lfo2_retrigger: false,
+            lfo_timing: [LfoTiming::Straight; 2],
+            lfo_points: [lfo::INITIAL_PATTERN; 2],
 
             chorus_mix: 0.0,
             chorus_rate: 0.32,
@@ -764,6 +734,13 @@ impl VoiceParams {
 
         self.env3_decay = self.env3_decay.clamp(0.0, 1.0);
 
+        for point in self.lfo_points.iter_mut().flatten() {
+            *point = if point.is_finite() {
+                point.clamp(-1., 1.)
+            } else {
+                0.
+            };
+        }
         self.lfo1_rate = self.lfo1_rate.clamp(0.0, 1.0);
         self.lfo2_rate = self.lfo2_rate.clamp(0.0, 1.0);
 
@@ -914,7 +891,7 @@ pub mod param {
     pub const ENV2_RELEASE: u16 = 68;
     pub const ENV3_DECAY: u16 = 69;
 
-    // LFOS (70..77)
+    // LFOS (70..79, 100..131)
     pub const LFO1_SHAPE: u16 = 70;
     pub const LFO1_RATE: u16 = 71;
     pub const LFO1_SYNC: u16 = 72;
@@ -923,6 +900,11 @@ pub mod param {
     pub const LFO2_RATE: u16 = 75;
     pub const LFO2_SYNC: u16 = 76;
     pub const LFO2_RETRIGGER: u16 = 77;
+
+    pub const LFO1_TIMING: u16 = 78;
+    pub const LFO2_TIMING: u16 = 79;
+    pub const LFO_POINTS_BASE: u16 = 100;
+    pub const LFO_POINTS_END: u16 = LFO_POINTS_BASE + (super::LFO_POINTS * 2) as u16 - 1;
 
     // FX (80..84)
     pub const CHORUS_MIX: u16 = 80;
@@ -1200,7 +1182,9 @@ impl SynthParams {
             param::OSC_A_UNISON | param::OSC_B_UNISON => 1.0 + n * 6.0,
             param::ENGINE | param::OSC_A_TABLE | param::OSC_B_TABLE => n * 7.0,
             param::ROOM | param::DIST_MODE => n * 3.0,
-            param::MODE => n * 2.0,
+            param::MODE | param::LFO1_TIMING | param::LFO2_TIMING => n * 2.0,
+            param::LFO_POINTS_BASE..=param::LFO_POINTS_END => n * 2. - 1.,
+            // Keep normalized automation on the original six shapes for saved lanes.
             param::OSC_A_WARP_MODE | param::LFO1_SHAPE | param::LFO2_SHAPE => n * 5.0,
             param::FILTER_KIND => n * 4.0,
             other if other >= param::MATRIX_BASE && (other - param::MATRIX_BASE) % 3 == 2 => {
@@ -1279,18 +1263,26 @@ impl SynthParams {
             param::ENV3_DECAY => v.env3_decay = value.clamp(0.0, 1.0),
 
             param::LFO1_SHAPE => {
-                v.lfo1_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8)
+                v.lfo1_shape = LfoShape::from_u8(value.round().clamp(0.0, 7.0) as u8)
             }
             param::LFO1_RATE => v.lfo1_rate = value.clamp(0.0, 1.0),
             param::LFO1_SYNC => v.lfo1_sync = value >= 0.5,
             param::LFO1_RETRIGGER => v.lfo1_retrigger = value >= 0.5,
             param::LFO2_SHAPE => {
-                v.lfo2_shape = LfoShape::from_u8(value.round().clamp(0.0, 5.0) as u8)
+                v.lfo2_shape = LfoShape::from_u8(value.round().clamp(0.0, 7.0) as u8)
             }
             param::LFO2_RATE => v.lfo2_rate = value.clamp(0.0, 1.0),
             param::LFO2_SYNC => v.lfo2_sync = value >= 0.5,
             param::LFO2_RETRIGGER => v.lfo2_retrigger = value >= 0.5,
 
+            param::LFO1_TIMING | param::LFO2_TIMING => {
+                v.lfo_timing[(id - param::LFO1_TIMING) as usize] =
+                    LfoTiming::ALL[value.round().clamp(0., 2.) as usize]
+            }
+            param::LFO_POINTS_BASE..=param::LFO_POINTS_END => {
+                let i = (id - param::LFO_POINTS_BASE) as usize;
+                v.lfo_points[i / LFO_POINTS][i % LFO_POINTS] = value.clamp(-1., 1.);
+            }
             param::CHORUS_MIX => v.chorus_mix = value.clamp(0.0, 1.0),
             param::CHORUS_RATE => v.chorus_rate = value.clamp(0.0, 1.0),
             param::DIST_MODE => {
@@ -1378,37 +1370,20 @@ impl SynthParams {
 
             param::LFO1_SHAPE => v.lfo1_shape as u8 as f32,
             param::LFO1_RATE => v.lfo1_rate,
-            param::LFO1_SYNC => {
-                if v.lfo1_sync {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            param::LFO1_RETRIGGER => {
-                if v.lfo1_retrigger {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
+            param::LFO1_SYNC => f32::from(v.lfo1_sync),
+            param::LFO1_RETRIGGER => f32::from(v.lfo1_retrigger),
             param::LFO2_SHAPE => v.lfo2_shape as u8 as f32,
             param::LFO2_RATE => v.lfo2_rate,
-            param::LFO2_SYNC => {
-                if v.lfo2_sync {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
-            param::LFO2_RETRIGGER => {
-                if v.lfo2_retrigger {
-                    1.0
-                } else {
-                    0.0
-                }
-            }
+            param::LFO2_SYNC => f32::from(v.lfo2_sync),
+            param::LFO2_RETRIGGER => f32::from(v.lfo2_retrigger),
 
+            param::LFO1_TIMING | param::LFO2_TIMING => {
+                v.lfo_timing[(id - param::LFO1_TIMING) as usize] as u8 as f32
+            }
+            param::LFO_POINTS_BASE..=param::LFO_POINTS_END => {
+                let i = (id - param::LFO_POINTS_BASE) as usize;
+                v.lfo_points[i / LFO_POINTS][i % LFO_POINTS]
+            }
             param::CHORUS_MIX => v.chorus_mix,
             param::CHORUS_RATE => v.chorus_rate,
             param::DIST_MODE => v.dist_mode as u8 as f32,
@@ -1431,7 +1406,7 @@ impl SynthParams {
     }
 
     pub fn all_param_pairs(&self) -> Vec<(u16, f32)> {
-        let mut out = Vec::with_capacity(96);
+        let mut out = Vec::with_capacity(128);
         let static_ids: &[u16] = &[
             param::ENGINE,
             param::ROOM,
@@ -1486,13 +1461,19 @@ impl SynthParams {
             param::LFO2_RATE,
             param::LFO2_SYNC,
             param::LFO2_RETRIGGER,
+            param::LFO1_TIMING,
+            param::LFO2_TIMING,
             param::CHORUS_MIX,
             param::CHORUS_RATE,
             param::DIST_MODE,
             param::DIST_DRIVE,
             param::DIST_MIX,
         ];
-        for &id in static_ids {
+        for id in static_ids
+            .iter()
+            .copied()
+            .chain(param::LFO_POINTS_BASE..=param::LFO_POINTS_END)
+        {
             out.push((id, self.get_param(id)));
         }
         for i in 0..MATRIX_SLOTS {

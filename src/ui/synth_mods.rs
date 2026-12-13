@@ -50,6 +50,12 @@ pub(in crate::ui) enum SynthCanvasDrag {
     },
     /// The shared curve surface dispatches moves and owns its pointer session.
     Filter,
+    LfoDraw {
+        index: usize,
+        bounds: gpui::Bounds<Pixels>,
+        stepped: bool,
+        previous: Option<(usize, f32)>,
+    },
     Rail {
         axis: super::components::fader::Rail,
         bounds: gpui::Bounds<Pixels>,
@@ -271,6 +277,20 @@ impl DawApp {
         );
     }
 
+    pub(in crate::ui) fn start_lfo_preview(&mut self, now: std::time::Instant) {
+        let voice = &self.synth.params.voice;
+        for (epoch, retrigger) in self
+            .synth_ui
+            .lfo_epoch
+            .iter_mut()
+            .zip([voice.lfo1_retrigger, voice.lfo2_retrigger])
+        {
+            if epoch.is_none() || retrigger {
+                *epoch = Some(now);
+            }
+        }
+    }
+
     pub(in crate::ui) fn apply_synth_canvas_drag(
         &mut self,
         drag: SynthCanvasDrag,
@@ -340,6 +360,54 @@ impl DawApp {
                 }
             }
             SynthCanvasDrag::Filter => {}
+            SynthCanvasDrag::LfoDraw {
+                index,
+                bounds,
+                stepped,
+                previous,
+            } => {
+                use elevate::devices::synth::LFO_POINTS;
+                let x = (f32::from(position.x - bounds.left())
+                    / f32::from(bounds.size.width).max(1.))
+                .clamp(0., 1.)
+                    * LFO_POINTS as f32;
+                let y = (1.
+                    - 2. * f32::from(position.y - bounds.top())
+                        / f32::from(bounds.size.height).max(1.))
+                .clamp(-1., 1.);
+                let col = if stepped {
+                    (x as usize).min(LFO_POINTS - 1)
+                } else {
+                    x.round() as usize
+                };
+                let (last, level) = previous.unwrap_or((col, y));
+                let distance = last.abs_diff(col);
+                // Fill skipped columns on fast strokes, including the shared loop endpoint.
+                for n in 1..=distance.max(1) {
+                    let i = if distance == 0 {
+                        col
+                    } else if col > last {
+                        last + n
+                    } else {
+                        last - n
+                    };
+                    let value = if n >= distance {
+                        y
+                    } else {
+                        level + (y - level) * n as f32 / distance as f32
+                    };
+                    let id = param::LFO_POINTS_BASE + (index * LFO_POINTS + i % LFO_POINTS) as u16;
+                    if self.synth.params.get_param(id) != value {
+                        self.set_synth_voice_param(id, value);
+                    }
+                }
+                self.synth_ui.canvas_drag = Some(SynthCanvasDrag::LfoDraw {
+                    index,
+                    bounds,
+                    stepped,
+                    previous: Some((col, y)),
+                });
+            }
             SynthCanvasDrag::Rail {
                 axis,
                 bounds,

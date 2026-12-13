@@ -1,9 +1,9 @@
 //! Real-time polyphonic DSP engine for Hay Synth (Stage + Vital-style Voice Lab + Mod Matrix).
 //! 0 allocations in render, 0 locks, 0 external dependencies.
 use elevate::devices::synth::{
-    CUSTOM_WT_MIPS, CustomWavetable, DistMode, EnvelopeMode, FilterKind, LfoShape, ModSource,
-    ModTarget, RoomKind, SynthEngineKind, SynthParams, WarpMode, WavetableKind,
-    build_bandlimited_mips, cc,
+    CUSTOM_WT_MIPS, CustomWavetable, DistMode, EnvelopeMode, FilterKind, ModSource, ModTarget,
+    RoomKind, SynthEngineKind, SynthParams, WarpMode, WavetableKind, build_bandlimited_mips, cc,
+    lfo_rate_hz,
 };
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
@@ -1328,8 +1328,12 @@ impl NativeSynthEngine {
                 v.lfo_phase = (v.lfo_phase + lfo_inc).fract();
                 let lfo = (v.lfo_phase * TAU).sin();
 
-                let lfo1_val = eval_lfo(vp.lfo1_shape, v.lfo1_phase, v.lfo1_sh);
-                let lfo2_val = eval_lfo(vp.lfo2_shape, v.lfo2_phase, v.lfo2_sh);
+                let lfo1_val = vp
+                    .lfo1_shape
+                    .sample(v.lfo1_phase, v.lfo1_sh, &vp.lfo_points[0]);
+                let lfo2_val = vp
+                    .lfo2_shape
+                    .sample(v.lfo2_phase, v.lfo2_sh, &vp.lfo_points[1]);
 
                 // ── Mod Matrix evaluation (12 slots) ──
                 let key_norm = ((f32::from(v.note) - 60.0) / 36.0).clamp(-1.0, 1.0);
@@ -1389,6 +1393,7 @@ impl NativeSynthEngine {
                     (vp.lfo1_rate + m.lfo1_rate).clamp(0.0, 1.0),
                     vp.lfo1_sync,
                     self.bpm,
+                    vp.lfo_timing[0],
                 );
                 let next_p1 = v.lfo1_phase + lfo1_hz * inv_sr;
                 if next_p1 >= 1.0 {
@@ -1400,6 +1405,7 @@ impl NativeSynthEngine {
                     (vp.lfo2_rate + m.lfo2_rate).clamp(0.0, 1.0),
                     vp.lfo2_sync,
                     self.bpm,
+                    vp.lfo_timing[1],
                 );
                 let next_p2 = v.lfo2_phase + lfo2_hz * inv_sr;
                 if next_p2 >= 1.0 {
@@ -1836,36 +1842,6 @@ impl NativeSynthEngine {
     }
 }
 
-#[inline]
-fn eval_lfo(shape: LfoShape, phase: f32, sh: f32) -> f32 {
-    match shape {
-        LfoShape::Sine => (phase * TAU).sin(),
-        LfoShape::Tri => 4.0 * (phase - 0.5).abs() - 1.0,
-        LfoShape::SawUp => phase * 2.0 - 1.0,
-        LfoShape::SawDown => 1.0 - phase * 2.0,
-        LfoShape::Square => {
-            if phase < 0.5 {
-                1.0
-            } else {
-                -1.0
-            }
-        }
-        LfoShape::Random => sh,
-    }
-}
-
-#[inline]
-fn lfo_rate_hz(rate: f32, sync: bool, bpm: f32) -> f32 {
-    if sync {
-        // Musical divisions: 4 bars, 2 bars, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32
-        const MULT: [f32; 8] = [0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
-        let idx = ((rate * 7.0).round() as usize).min(7);
-        (bpm / 60.0) * MULT[idx]
-    } else {
-        0.05 * (320.0_f32).powf(rate) // 0.05 Hz .. 16 Hz
-    }
-}
-
 /// Transparent soft saturation: completely linear below 0.72.
 #[inline]
 fn soft_sat(x: f32) -> f32 {
@@ -2031,6 +2007,34 @@ mod tests {
         let soft = render_rms(35);
         let hard = render_rms(120);
         assert!(hard > soft * 1.8, "soft={soft}, hard={hard}");
+    }
+
+    #[test]
+    fn drawn_lfo_modulates_audio_only_when_routed() {
+        use elevate::devices::synth::{LFO_POINTS, LfoShape};
+        let energy = |shape, level, amount| {
+            let mut params = SynthParams::default();
+            params.voice.lfo2_shape = shape;
+            params.voice.lfo_points[1] = [level; LFO_POINTS];
+            params.voice.matrix = [ModSlot::default(); 12];
+            params.voice.matrix[0] = ModSlot {
+                source: ModSource::Lfo2,
+                target: ModTarget::OutGain,
+                amount,
+            };
+            let mut engine = NativeSynthEngine::new(params, 48_000);
+            engine.note_on(60, 110, 0.);
+            let mut left = vec![0.; 8192];
+            let mut right = vec![0.; 8192];
+            engine.render(&mut left, &mut right);
+            left.iter().map(|x| x * x).sum::<f32>()
+        };
+        for shape in [LfoShape::Curve, LfoShape::Steps] {
+            let quiet = energy(shape, -1., 1.);
+            let loud = energy(shape, 1., 1.);
+            assert!(quiet > 0. && loud.is_finite() && loud > quiet * 2.);
+            assert_eq!(energy(shape, -1., 0.), energy(shape, 1., 0.));
+        }
     }
 
     #[test]
