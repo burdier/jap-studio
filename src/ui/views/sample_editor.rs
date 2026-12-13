@@ -1337,39 +1337,32 @@ impl DawApp {
             .unwrap_or(c.processing.edit.bell);
         let rate = c.file.sample_rate;
         let max_hz = (f64::from(rate) * 0.49).clamp(21., 20000.);
-        let span = max_hz / 20.;
-        let hz = move |x: f32| 20. * span.powf(f64::from(x));
+        use crate::ui::components::frequency;
+        let hz = move |x| f64::from(frequency::hz(x)).min(max_hz);
         let coeff = Coefficients::bell(b, rate);
         let points = (0..=128)
             .map(|i| {
-                let x = i as f32 / 128.;
-                (x, (0.5 + coeff.db(hz(x), rate) / 36.) as f32)
+                let x = frequency::x(max_hz as f32) * i as f32 / 128.;
+                (x, frequency::gain_y(coeff.db(hz(x), rate) as f32))
             })
             .collect();
         let model = CurveModel {
-            wave: Vec::new(),
-            wave_dim_until: 0.0,
-            spectrum: Vec::new(),
             header: "Bell · wheel for Q".into(),
             readout: format!("{:.0} Hz   {:+.1} dB   Q {:.2}", b.hz, b.db, b.q).into(),
             curves: vec![CurvePath {
                 points,
-                color: self.ds.cyan,
+                color: self.ds.focus_ink(),
                 stroke_px: 2.,
                 fill_alpha: 32,
             }],
-            grid_x: vec![0.25, 0.5, 0.75],
-            grid_y: vec![0.25, 0.75],
-            baseline: Some(0.5),
             anchors: vec![CurveAnchor {
-                x: ((b.hz / 20.).ln() / span.ln()).clamp(0., 1.) as f32,
-                y: (0.5 + b.db / 36.) as f32,
+                x: frequency::x(b.hz.min(max_hz) as f32),
+                y: frequency::gain_y(b.db as f32),
                 stem: false,
                 crosshair: false,
-                color: self.ds.accent,
+                color: self.ds.focus_ink(),
             }],
-            x_labels: vec!["20 Hz".into(), format!("{:.1} kHz", max_hz / 1000.).into()],
-            height_px: 110.,
+            ..frequency::response()
         };
         let id = c.id;
         let weak = cx.weak_entity();
@@ -1387,7 +1380,7 @@ impl DawApp {
                     match *g {
                         CurveGesture::Move { x, y } => {
                             bell.hz = hz(x);
-                            bell.db = f64::from(y * 36. - 18.);
+                            bell.db = f64::from(frequency::gain_db(y).clamp(-18., 18.));
                             s.timeline.sample_editor.draft = Some(bell);
                         }
                         CurveGesture::Commit => {

@@ -110,15 +110,19 @@ fn warp_phase(p: f32, mode: WarpMode, amount: f32) -> f32 {
     }
 }
 
+pub(in crate::ui) fn synth_cutoff_hz(tone: f32) -> f32 {
+    70. * 250f32.powf(tone.clamp(0., 1.))
+}
+
 pub(in crate::ui) fn sample_filter_response(
     kind: FilterKind,
     cutoff_norm: f32,
     res_norm: f32,
     u: f32,
 ) -> f32 {
-    let fc = cutoff_norm.clamp(0.02, 0.98);
+    use crate::ui::components::frequency;
     let q = 0.7 + res_norm.clamp(0.0, 1.0) * 3.2;
-    let ratio = 2.0_f32.powf((u.clamp(0.0, 1.0) - fc) * 7.5);
+    let ratio = frequency::hz(u) / synth_cutoff_hz(cutoff_norm);
     let r2 = ratio * ratio;
     let denom = ((1.0 - r2).powi(2) + (ratio / q).powi(2)).sqrt().max(1e-3);
     let mag = match kind {
@@ -131,7 +135,7 @@ pub(in crate::ui) fn sample_filter_response(
         FilterKind::Bp12 => (ratio / q) / denom,
         FilterKind::Notch => (1.0 - r2).abs() / denom,
     };
-    (mag / 2.6).clamp(0.0, 1.0)
+    frequency::magnitude_y(mag)
 }
 
 pub(in crate::ui) fn sample_adsr_curve(a: f32, d: f32, s: f32, r: f32, u: f32) -> f32 {

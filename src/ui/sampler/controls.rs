@@ -145,21 +145,19 @@ impl DawApp {
         let hi_f = params.get(EQ_HIGH_FREQ);
         let hi_g = params.get(EQ_HIGH_GAIN);
 
+        use crate::ui::components::frequency;
+        let rate = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48000));
         let filter_resp = if params.filter {
-            Filter::response(48_000.0, [cutoff, q, mode_idx])
+            Filter::response(rate, [cutoff, q, mode_idx])
         } else {
             (0..160).map(|i| (i as f32 / 159.0, 0.0_f32)).collect()
         };
-        let eq1 = Filter::response_eq(48_000.0, [low_f, 0.95, MODE_BELL as f32, low_g]);
-        let eq2 = Filter::response_eq(48_000.0, [mid_f, 1.20, MODE_BELL as f32, mid_g]);
-        let eq3 = Filter::response_eq(48_000.0, [hi_f, 0.95, MODE_BELL as f32, hi_g]);
+        let eq1 = Filter::response_eq(rate, [low_f, 0.95, MODE_BELL as f32, low_g]);
+        let eq2 = Filter::response_eq(rate, [mid_f, 1.20, MODE_BELL as f32, mid_g]);
+        let eq3 = Filter::response_eq(rate, [hi_f, 0.95, MODE_BELL as f32, hi_g]);
 
-        let min_db = -36.0_f32;
-        let max_db = 24.0_f32;
-        let db_span = max_db - min_db;
-        let db_to_y = |db: f32| ((db - min_db) / db_span).clamp(0.0, 1.0);
-        let hz_to_x = |hz: f32| ((hz / 20.0).ln() / 1000.0_f32.ln()).clamp(0.0, 1.0);
-
+        let db_to_y = frequency::gain_y;
+        let hz_to_x = frequency::x;
         let points: Vec<(f32, f32)> = (0..160)
             .map(|i| {
                 let x = filter_resp[i].0;
@@ -179,7 +177,7 @@ impl DawApp {
         let anchors = vec![
             CurveAnchor {
                 x: hz_to_x(cutoff),
-                y: db_to_y(res_db.min(20.0)),
+                y: params.fraction(RESONANCE),
                 stem: false,
                 crosshair: band == 0,
                 color: if band == 0 {
@@ -236,12 +234,6 @@ impl DawApp {
             _ => "3-Band EQ · drag Hz/dB · Double-click: reset",
         };
 
-        let grid_x = [100_f32, 1000., 10000.].into_iter().map(hz_to_x).collect();
-        let grid_y = [12.0_f32, 0.0, -12.0, -24.0]
-            .into_iter()
-            .map(db_to_y)
-            .collect();
-
         let has_eq = low_g.abs() > 0.1 || mid_g.abs() > 0.1 || hi_g.abs() > 0.1;
         let mut curves = Vec::with_capacity(2);
         if has_eq && params.filter {
@@ -255,7 +247,7 @@ impl DawApp {
         curves.push(CurvePath {
             points,
             color: if params.filter || has_eq {
-                ds.accent
+                ds.focus_ink()
             } else {
                 ds.muted
             },
@@ -264,18 +256,11 @@ impl DawApp {
         });
 
         let model = CurveModel {
-            wave: Vec::new(),
-            wave_dim_until: 0.0,
-            spectrum: Vec::new(),
-            grid_x,
-            grid_y,
-            baseline: Some(db_to_y(0.0)),
             curves,
             anchors,
             header: header.into(),
             readout: readout.into(),
-            x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-            height_px: 124.0,
+            ..frequency::response()
         };
 
         let on_gesture: GestureHandler =
@@ -283,8 +268,8 @@ impl DawApp {
                 let active_band = this.sampler_ui.eq_band.min(3);
                 match *gesture {
                     CurveGesture::Move { x, y, .. } => {
-                        let hz = 20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0));
-                        let db = min_db + y.clamp(0.0, 1.0) * db_span;
+                        let hz = frequency::hz(x);
+                        let db = frequency::gain_db(y);
                         match active_band {
                             0 => {
                                 if !this.sampler.params.filter {

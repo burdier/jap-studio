@@ -10,8 +10,8 @@ pub(in crate::ui) fn data(
     ds: &DesignSystem,
 ) -> SpectrumData {
     let mut data = SpectrumData {
-        color: ds.cyan,
-        hot: ds.accent,
+        color: ds.spectrum_ink(),
+        hot: ds.focus_ink(),
         background: ds.panel_dark,
         border: ds.border,
         muted: ds.muted,

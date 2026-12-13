@@ -6,8 +6,8 @@ use crate::ui::{
 };
 use elevate::devices::synth::{DistMode, FilterKind, param};
 use gpui::{
-    Bounds, Context, Corners, Div, Edges, FontWeight, MouseButton, MouseDownEvent, canvas,
-    component::tooltip::Tooltip, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+    Context, Div, FontWeight, MouseButton, MouseDownEvent, canvas, component::tooltip::Tooltip,
+    div, prelude::*, px, rgb,
 };
 
 impl DawApp {
@@ -18,18 +18,41 @@ impl DawApp {
         let fkind = vp.filter_kind;
         let cutoff = params.tone;
         let res = vp.filter_res;
-        let col = ds.accent;
-        let cyan = ds.cyan;
-        let bg_surf = ds.arrangement_surface();
-        let grid_col = ds.border;
-        let bg_node = ds.bg;
-
+        use crate::ui::components::{
+            curve_overlay::{CurveAnchor, CurveModel, CurvePath, paint},
+            frequency,
+        };
+        let color = ds.focus_ink();
+        let style = ds.clone();
+        let x = frequency::x(crate::ui::synth_curves::synth_cutoff_hz(cutoff));
+        let response = |u| sample_filter_response(fkind, cutoff, res, u);
+        let model = CurveModel {
+            curves: vec![CurvePath {
+                points: (0..=128)
+                    .map(|i| {
+                        let u = i as f32 / 128.;
+                        (u, response(u))
+                    })
+                    .collect(),
+                color,
+                stroke_px: 2.,
+                fill_alpha: 24,
+            }],
+            anchors: vec![CurveAnchor {
+                x,
+                y: response(x),
+                color,
+                stem: false,
+                crosshair: false,
+            }],
+            ..frequency::response()
+        };
         let filter_canvas = div()
             .id("vital-filter-curve")
             .w_full()
             .h(px(62.))
             .rounded(px(ds.radius_sm))
-            .bg(rgb(bg_surf))
+            .bg(rgb(ds.panel_dark))
             .border_1()
             .border_color(rgb(ds.border))
             .overflow_hidden()
@@ -54,67 +77,7 @@ impl DawApp {
                 canvas(
                     |_, _, _| (),
                     move |bounds, (), window, _| {
-                        let w = f32::from(bounds.size.width).max(1.0);
-                        let h = f32::from(bounds.size.height).max(1.0);
-                        let cols = 64usize;
-                        let dx = w / cols as f32;
-                        for step in 1..4 {
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(bounds.left() + px(w * step as f32 * 0.25), bounds.top()),
-                                    size(px(1.0), bounds.size.height),
-                                ),
-                                rgba((grid_col << 8) | 0x2c),
-                            ));
-                        }
-                        let pad = 6.0;
-                        let usable_h = (h - pad * 2.0).max(6.0);
-                        for i in 0..cols {
-                            let u = i as f32 / (cols - 1) as f32;
-                            let mag = sample_filter_response(fkind, cutoff, res, u);
-                            let y = pad + (1.0 - mag) * usable_h;
-                            let prev = if i > 0 {
-                                let pu = (i - 1) as f32 / (cols - 1) as f32;
-                                pad + (1.0 - sample_filter_response(fkind, cutoff, res, pu))
-                                    * usable_h
-                            } else {
-                                y
-                            };
-                            let fill_h = (h - y).max(1.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(bounds.left() + px(i as f32 * dx), bounds.top() + px(y)),
-                                    size(px(dx.max(1.2)), px(fill_h)),
-                                ),
-                                rgba((col << 8) | 0x28),
-                            ));
-                            let top = y.min(prev);
-                            let seg_h = (y - prev).abs().max(2.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(top - 0.6),
-                                    ),
-                                    size(px((dx + 0.7).max(1.8)), px(seg_h)),
-                                ),
-                                rgb(col),
-                            ));
-                        }
-                        let hx = (cutoff.clamp(0.02, 0.98) * w).clamp(4.0, w - 4.0);
-                        let hy = pad
-                            + (1.0 - sample_filter_response(fkind, cutoff, res, cutoff)) * usable_h;
-                        window.paint_quad(quad(
-                            Bounds::new(
-                                point(bounds.left() + px(hx - 4.5), bounds.top() + px(hy - 4.5)),
-                                size(px(9.0), px(9.0)),
-                            ),
-                            Corners::all(px(4.5)),
-                            rgb(cyan),
-                            Edges::all(px(1.2)),
-                            rgb(bg_node),
-                            gpui::BorderStyle::default(),
-                        ));
+                        paint::paint_model(bounds, &style, &model, window);
                     },
                 )
                 .size_full(),

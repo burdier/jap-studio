@@ -19,33 +19,6 @@ pub struct CurvePath {
     pub fill_alpha: u8,
 }
 
-pub(in crate::ui) fn spectrum_legend(
-    ds: &DesignSystem,
-    input: &'static str,
-    output: SharedString,
-    response: &'static str,
-) -> gpui::Div {
-    let key = |label: SharedString, color, height| {
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .flex_shrink_0()
-            .child(div().w(px(12.)).h(px(height)).bg(rgb(color)))
-            .child(label)
-    };
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .text_xs()
-        .text_color(rgb(ds.text))
-        .flex_wrap()
-        .child(key(input.into(), ds.muted, 2.))
-        .child(key(output, ds.cyan, 6.))
-        .child(key(response.into(), ds.accent, 2.))
-}
-
 #[derive(Clone, Debug)]
 pub struct CurveAnchor {
     pub x: f32,
@@ -64,7 +37,7 @@ pub struct CurveModel {
     pub wave: Vec<[f32; 2]>,
     /// Leading `0..1` fraction of the waveform that does not play (dimmed).
     pub wave_dim_until: f32,
-    pub spectrum: Vec<CurvePath>,
+    pub spectrum: Vec<super::frequency::Trace>,
     pub curves: Vec<CurvePath>,
     pub anchors: Vec<CurveAnchor>,
     pub header: SharedString,
@@ -136,7 +109,7 @@ pub fn interactive_curve_box(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .text_xs()
+                .text_size(px(ds.caption()))
                 .child(div().text_color(rgb(ds.muted)).child(header))
                 .child(div().text_color(rgb(ds.cyan)).child(readout)),
         )
@@ -268,7 +241,7 @@ pub fn interactive_curve_box(
                 div()
                     .flex()
                     .justify_between()
-                    .text_xs()
+                    .text_size(px(ds.caption()))
                     .text_color(rgb(ds.muted))
                     .children(x_labels.into_iter().map(|s| div().child(s))),
             )

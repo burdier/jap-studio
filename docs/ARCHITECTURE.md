@@ -161,6 +161,12 @@ of existing profiles.
 
 ## Spectrum inside the FX plan
 
+`ui/components/frequency` owns the log axis and its inverse for pointer edits.
+Transfer functions map ±24 dB around unity. The FFT spans −84 to 0 dBFS
+and ends at the lower of Nyquist and 20 kHz. `ui/fx/analyzers` supplies
+the selected signal layers to the editors. Layer visibility is UI state and
+does not change the effect graph or the audio mix.
+
 `devices/spectrum` declares `hay.spectrum` without importing UI or audio. The
 tree stores a `TrackDevice::Hay` and preserves existing operations by `FxId`.
 `audio/effects` compiles a capture node at its signal position, including each

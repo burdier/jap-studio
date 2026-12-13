@@ -310,9 +310,11 @@ impl DawApp {
             FilterMode::HighPass => 1.0,
             FilterMode::BandPass => 2.0,
         };
-        let points = Filter::response(48_000.0, [cutoff, q, mode_idx])
+        use crate::ui::components::frequency;
+        let rate = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48000));
+        let points = Filter::response(rate, [cutoff, q, mode_idx])
             .into_iter()
-            .map(|(x, db)| (x, ((db + 60.0) / 84.0).clamp(0.0, 1.0)))
+            .map(|(x, db)| (x, frequency::gain_y(db)))
             .collect();
         let on = sampler.filter;
         let wave = piece
@@ -339,33 +341,22 @@ impl DawApp {
         let model = CurveModel {
             wave: wave.0.to_vec(),
             wave_dim_until: wave.1,
-            spectrum: Vec::new(),
-            grid_x: [100_f32, 1000., 10000.]
-                .into_iter()
-                .map(|hz| (hz / 20.0).ln() / 1000.0_f32.ln())
-                .collect(),
-            grid_y: [0.0_f32, -24., -48.]
-                .into_iter()
-                .map(|db| (db + 60.0) / 84.0)
-                .collect(),
-            baseline: Some(60.0 / 84.0),
             curves: vec![CurvePath {
                 points,
-                color: if on { ds.accent } else { ds.muted },
+                color: if on { ds.focus_ink() } else { ds.muted },
                 stroke_px: 2.0,
                 fill_alpha: if on { 0x24 } else { 0x0c },
             }],
             anchors: vec![CurveAnchor {
-                x: sampler.fraction(CUTOFF),
+                x: frequency::x(cutoff),
                 y: sampler.fraction(RESONANCE),
                 stem: false,
                 crosshair: true,
-                color: if on { ds.cyan } else { ds.muted },
+                color: if on { ds.focus_ink() } else { ds.muted },
             }],
             header: "Wave · drag to filter (Hz / Res) · Shift: fine".into(),
             readout: format!("{mode_label} · {hz_label} · {res_db:.1} dB").into(),
-            x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-            height_px: 120.0,
+            ..frequency::response()
         };
         let on_gesture: GestureHandler =
             Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
@@ -392,7 +383,7 @@ impl DawApp {
                         if !sampler.filter {
                             this.apply_pattern_action(PatternAction::Filter(id));
                         }
-                        set(this, CUTOFF, SamplerParams::value_at(CUTOFF, x));
+                        set(this, CUTOFF, frequency::hz(x));
                         set(this, RESONANCE, SamplerParams::value_at(RESONANCE, y));
                     }
                     CurveGesture::Wheel { delta, fine } => {

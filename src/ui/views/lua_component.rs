@@ -2,7 +2,10 @@
 //! laid out as horizontal studio workstations (visualizer on the left, rotary knobs on the right).
 mod compressor;
 pub(super) mod knobs;
+mod multiband;
 mod response;
+use crate::ui::components::frequency;
+use multiband::render_multiband_filter_curve;
 mod sidechain;
 use self::sidechain::SidechainDrawerCtx;
 use crate::ui::{
@@ -385,10 +388,25 @@ impl DawApp {
                 parameters.get(&14).copied().unwrap_or(0.0),
             ];
             let mix = parameters.get(&15).copied().unwrap_or(100.0);
-            let sr = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48_000));
-            left_visual = left_visual.child(render_multiband_filter_curve(
-                ds, track, id, sr, low_xover, high_xover, solo, modes, cutoffs, qs, gains, mix, cx,
-            ));
+            let sr = f64::from(effect.sample_rate());
+            left_visual = left_visual
+                .child(render_multiband_filter_curve(
+                    ds,
+                    track,
+                    id,
+                    sr,
+                    low_xover,
+                    high_xover,
+                    solo,
+                    modes,
+                    cutoffs,
+                    qs,
+                    gains,
+                    mix,
+                    self.fx.analyzers.comparison(id, id, ds),
+                    cx,
+                ))
+                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx));
             has_left_visual = true;
         }
         if is_echo {
@@ -440,12 +458,7 @@ impl DawApp {
                     self.fx.analyzers.comparison(id, id, ds),
                     on_edit,
                 ))
-                .child(crate::ui::components::curve_overlay::spectrum_legend(
-                    ds,
-                    "Input",
-                    "Output".into(),
-                    "Curve",
-                ));
+                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx));
             has_left_visual = true;
         }
 
@@ -1265,8 +1278,8 @@ fn render_ott_curve(
     downward_pct: f32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
-    let hz_to_x = |hz: f32| ((hz / 20.0).ln() / (20_000.0_f32 / 20.0).ln()).clamp(0.0, 1.0);
-    let db_to_y = |db: f32| ((db + 12.0) / 24.0).clamp(0.04, 0.96);
+    let hz_to_x = frequency::x;
+    let db_to_y = frequency::gain_y;
     let x_lo = hz_to_x(120.0);
     let x_hi = hz_to_x(2_500.0);
     let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
@@ -1292,7 +1305,7 @@ fn render_ott_curve(
     );
 
     let model = CurveModel {
-        grid_x: vec![x_lo, x_hi],
+        grid_x: frequency::grid_x().into(),
         grid_y: vec![0.25, 0.5, 0.75],
         baseline: Some(0.5),
         curves: vec![
@@ -1304,7 +1317,7 @@ fn render_ott_curve(
             },
             CurvePath {
                 points: main_pts,
-                color: 0xa78bfa,
+                color: ds.focus_ink(),
                 stroke_px: 2.3,
                 fill_alpha: 30,
             },
@@ -1322,7 +1335,7 @@ fn render_ott_curve(
                 y: db_to_y(mid_db),
                 stem: true,
                 crosshair: false,
-                color: 0xa78bfa,
+                color: ds.focus_ink(),
             },
             CurveAnchor {
                 x: 0.5 * (x_hi + 1.0),
@@ -1334,13 +1347,7 @@ fn render_ott_curve(
         ],
         header: "Drag L / M / H dB · Wheel: Depth · Double-click: reset".into(),
         readout: readout.into(),
-        x_labels: vec![
-            "20".into(),
-            "120 Hz".into(),
-            "Mid".into(),
-            "2.5 kHz".into(),
-            "20k".into(),
-        ],
+        x_labels: frequency::labels(),
         height_px: 96.0,
         ..Default::default()
     };
@@ -1349,7 +1356,7 @@ fn render_ott_curve(
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
                 CurveGesture::Move { x, y } => {
-                    let db = (((y.clamp(0.0, 1.0) - 0.5) * 24.0) * 2.0).round() * 0.5;
+                    let db = (frequency::gain_db(y) * 2.0).round() * 0.5;
                     let db = db.clamp(-12.0, 12.0);
                     let param = if x < x_lo {
                         4
@@ -1396,14 +1403,14 @@ fn render_utility_pro_curve(
     bass_freq_hz: f32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
-    let hz_to_x = |hz: f32| ((hz / 20.0).ln() / (20_000.0_f32 / 20.0).ln()).clamp(0.0, 1.0);
+    let hz_to_x = frequency::x;
     let width_norm = (width_pct / 200.0).clamp(0.0, 1.0);
     let cut_x = hz_to_x(bass_freq_hz);
 
     let pts: Vec<(f32, f32)> = (0..=64)
         .map(|i| {
             let nx = i as f32 / 64.0;
-            let hz = 20.0 * (1000.0_f32).powf(nx);
+            let hz = frequency::hz(nx);
             let side_mag = if bass_mono {
                 // Magnitude of a 4th-order Linkwitz-Riley high-pass filter: r^2 / (1 + r^2)
                 let r2 = (hz / bass_freq_hz.max(20.0)).powi(2);
@@ -1431,7 +1438,7 @@ fn render_utility_pro_curve(
     let color = if bass_mono { ds.cyan } else { ds.accent };
 
     let model = CurveModel {
-        grid_x: vec![cut_x, hz_to_x(1_000.0), hz_to_x(10_000.0)],
+        grid_x: frequency::grid_x().into(),
         grid_y: vec![0.25, 0.5, 0.75],
         baseline: Some(0.5),
         curves: vec![CurvePath {
@@ -1449,13 +1456,7 @@ fn render_utility_pro_curve(
         }],
         header: "Drag X: Bass Freq · Y: Width · Wheel: Gain · Double-click: reset".into(),
         readout: readout.into(),
-        x_labels: vec![
-            "20".into(),
-            "120 Hz".into(),
-            "1k".into(),
-            "5k".into(),
-            "20k".into(),
-        ],
+        x_labels: frequency::labels(),
         height_px: 94.0,
         ..Default::default()
     };
@@ -1467,9 +1468,7 @@ fn render_utility_pro_curve(
                     let next_width = (y.clamp(0.0, 1.0) * 200.0).round().clamp(0.0, 200.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_width));
                     // X adjusts Bass Freq within the 50..300 Hz range.
-                    let hz = (20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0)))
-                        .round()
-                        .clamp(50.0, 300.0);
+                    let hz = frequency::hz(x).round().clamp(50.0, 300.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, hz));
                 }
                 CurveGesture::Wheel { delta, fine } => {
@@ -1617,7 +1616,7 @@ fn render_disperser_curve(
 ) -> impl IntoElement {
     use elevate::primitives::disperser::group_delay_profile;
 
-    let hz_to_x = |hz: f32| ((hz / 20.0).ln() / (20_000.0_f32 / 20.0).ln()).clamp(0.0, 1.0);
+    let hz_to_x = frequency::x;
     let anchor_x = hz_to_x(freq_hz);
     let anchor_y = (0.08 + (pinch_pct / 100.0).clamp(0.0, 1.0) * 0.84).clamp(0.08, 0.92);
     let spread = (spread_pct / 100.0).clamp(0.0, 1.0);
@@ -1625,7 +1624,7 @@ fn render_disperser_curve(
     let pts_l: Vec<(f32, f32)> = (0..=72)
         .map(|i| {
             let nx = i as f32 / 72.0;
-            let hz = 20.0 * 1000.0_f32.powf(nx);
+            let hz = frequency::hz(nx);
             let fc = (freq_hz * (1.0 - spread * 0.14)).max(20.0);
             let y = 0.06 + group_delay_profile(hz, fc, amount, pinch_pct) * 0.88;
             (nx, y)
@@ -1641,7 +1640,7 @@ fn render_disperser_curve(
         let pts_r: Vec<(f32, f32)> = (0..=72)
             .map(|i| {
                 let nx = i as f32 / 72.0;
-                let hz = 20.0 * 1000.0_f32.powf(nx);
+                let hz = frequency::hz(nx);
                 let fc = (freq_hz * (1.0 + spread * 0.14)).min(18_000.0);
                 let y = 0.06 + group_delay_profile(hz, fc, amount, pinch_pct) * 0.88;
                 (nx, y)
@@ -1660,7 +1659,7 @@ fn render_disperser_curve(
         amount.round()
     );
     let model = CurveModel {
-        grid_x: vec![hz_to_x(100.0), hz_to_x(1_000.0), hz_to_x(10_000.0)],
+        grid_x: frequency::grid_x().into(),
         grid_y: vec![0.25, 0.5, 0.75],
         curves,
         anchors: vec![CurveAnchor {
@@ -1672,13 +1671,7 @@ fn render_disperser_curve(
         }],
         header: "Drag X: Frequency · Y: Pinch · Wheel: Stages · Double-click: reset".into(),
         readout: readout.into(),
-        x_labels: vec![
-            "20".into(),
-            "100".into(),
-            "1k".into(),
-            "5k".into(),
-            "20k".into(),
-        ],
+        x_labels: frequency::labels(),
         height_px: 94.0,
         ..Default::default()
     };
@@ -1687,9 +1680,7 @@ fn render_disperser_curve(
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
                 CurveGesture::Move { x, y } => {
-                    let hz = (20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0)))
-                        .round()
-                        .clamp(20.0, 12_000.0);
+                    let hz = frequency::hz(x).round().clamp(20.0, 12_000.0);
                     let next_pinch = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, hz));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_pinch));
@@ -1864,7 +1855,7 @@ fn render_erosion_curve(
 ) -> impl IntoElement {
     use elevate::primitives::erosion::{MODE_SINE, MODE_WIDE_NOISE};
 
-    let hz_to_x = |hz: f32| ((hz / 200.0).ln() / (18_000.0_f32 / 200.0).ln()).clamp(0.0, 1.0);
+    let hz_to_x = frequency::x;
     let anchor_x = hz_to_x(freq_hz);
     let amt = (amount_pct / 100.0).clamp(0.0, 1.0);
     let q_eff = if mode == MODE_SINE {
@@ -1876,7 +1867,7 @@ fn render_erosion_curve(
     let pts: Vec<(f32, f32)> = (0..=72)
         .map(|i| {
             let nx = i as f32 / 72.0;
-            let hz = 200.0 * (18_000.0_f32 / 200.0).powf(nx);
+            let hz = frequency::hz(nx);
             let ratio = hz / freq_hz.max(200.0);
             let diff = ratio - 1.0 / ratio;
             let mag = 1.0 / (1.0 + (q_eff * diff).powi(2)).sqrt();
@@ -1892,7 +1883,7 @@ fn render_erosion_curve(
     let readout = format!("{mode_name} · {freq_hz:.0} Hz · Q {width_q:.1} · Amt {amount_pct:.0}%");
 
     let model = CurveModel {
-        grid_x: vec![hz_to_x(500.0), hz_to_x(2_000.0), hz_to_x(8_000.0)],
+        grid_x: frequency::grid_x().into(),
         grid_y: vec![0.25, 0.5, 0.75],
         curves: vec![CurvePath {
             points: pts,
@@ -1909,13 +1900,7 @@ fn render_erosion_curve(
         }],
         header: "Drag X: Frequency · Y: Amount · Wheel: Width Q · Double-click: reset".into(),
         readout: readout.into(),
-        x_labels: vec![
-            "200".into(),
-            "1k".into(),
-            "4k".into(),
-            "10k".into(),
-            "18k".into(),
-        ],
+        x_labels: frequency::labels(),
         height_px: 94.0,
         ..Default::default()
     };
@@ -1924,9 +1909,7 @@ fn render_erosion_curve(
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
                 CurveGesture::Move { x, y } => {
-                    let hz = (200.0 * (18_000.0_f32 / 200.0).powf(x.clamp(0.0, 1.0)))
-                        .round()
-                        .clamp(200.0, 18_000.0);
+                    let hz = frequency::hz(x).round().clamp(200.0, 18_000.0);
                     let next_amt = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, hz));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_amt));
@@ -1948,195 +1931,6 @@ fn render_erosion_curve(
 
     interactive_curve_box(
         gpui::ElementId::Name(format!("erosion-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Exact analytical 3-band LR4 + SVF response curve for Hay Multiband Filter.
-#[allow(clippy::too_many_arguments)]
-fn render_multiband_filter_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    sample_rate: f64,
-    low_xover: f32,
-    high_xover: f32,
-    solo: usize,
-    modes: [usize; 3],
-    cutoffs: [f32; 3],
-    qs: [f32; 3],
-    gains: [f32; 3],
-    mix: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    use elevate::primitives::multiband_filter::{MultibandFilter, SOLO_ALL};
-
-    let hz_to_x =
-        |hz: f32| ((hz.clamp(20.0, 20_000.0) / 20.0).ln() / 1000.0_f32.ln()).clamp(0.0, 1.0);
-    let db_to_y = |db: f32| ((db.clamp(-36.0, 18.0) + 36.0) / 54.0).clamp(0.02, 0.98);
-    let map_pts = |pts: Vec<(f32, f32)>| -> Vec<(f32, f32)> {
-        pts.into_iter().map(|(x, db)| (x, db_to_y(db))).collect()
-    };
-
-    let resp = MultibandFilter::response_curves(
-        sample_rate,
-        low_xover,
-        high_xover,
-        solo,
-        modes,
-        cutoffs,
-        qs,
-        gains,
-        mix,
-    );
-
-    let band_colors = [ds.orange, ds.cyan, ds.pink];
-    let anchors: Vec<CurveAnchor> = (0..3)
-        .map(|b| CurveAnchor {
-            x: hz_to_x(cutoffs[b]),
-            y: db_to_y(gains[b]),
-            stem: solo == SOLO_ALL || solo == b + 1,
-            crosshair: solo == b + 1,
-            color: band_colors[b],
-        })
-        .collect();
-
-    let fmt_hz = |hz: f32| {
-        if hz >= 1000.0 {
-            format!("{:.1}k", hz / 1000.0)
-        } else {
-            format!("{hz:.0}")
-        }
-    };
-    let solo_tag = match solo {
-        1 => "SOLO LOW",
-        2 => "SOLO MID",
-        3 => "SOLO HIGH",
-        _ => "3-Band LR4",
-    };
-    let readout = format!(
-        "{solo_tag} · Xover {} / {} Hz · Mix {mix:.0}%",
-        fmt_hz(low_xover),
-        fmt_hz(high_xover)
-    );
-
-    let model = CurveModel {
-        grid_x: vec![hz_to_x(low_xover), hz_to_x(high_xover)],
-        grid_y: vec![db_to_y(-24.0), db_to_y(-12.0), db_to_y(0.0), db_to_y(12.0)],
-        baseline: Some(db_to_y(0.0)),
-        curves: vec![
-            CurvePath {
-                points: map_pts(resp.low),
-                color: ds.orange,
-                stroke_px: 1.5,
-                fill_alpha: if solo == 1 { 36 } else { 14 },
-            },
-            CurvePath {
-                points: map_pts(resp.mid),
-                color: ds.cyan,
-                stroke_px: 1.5,
-                fill_alpha: if solo == 2 { 36 } else { 14 },
-            },
-            CurvePath {
-                points: map_pts(resp.high),
-                color: ds.pink,
-                stroke_px: 1.5,
-                fill_alpha: if solo == 3 { 36 } else { 14 },
-            },
-            CurvePath {
-                points: map_pts(resp.total),
-                color: ds.text,
-                stroke_px: 2.3,
-                fill_alpha: 18,
-            },
-        ],
-        anchors,
-        header: "Drag node: Cutoff (X) + Gain (Y) · Wheel: Res Q · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "20".into(),
-            "100".into(),
-            "500".into(),
-            "2k".into(),
-            "10k".into(),
-            "20k".into(),
-        ],
-        height_px: 108.0,
-        ..Default::default()
-    };
-
-    let anchor_xs = [
-        hz_to_x(cutoffs[0]),
-        hz_to_x(cutoffs[1]),
-        hz_to_x(cutoffs[2]),
-    ];
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            let pick_band = |x: f32| -> usize {
-                if (1..=3).contains(&solo) {
-                    return solo - 1;
-                }
-                let mut best = 0usize;
-                let mut best_d = (x - anchor_xs[0]).abs();
-                for (b, &ax) in anchor_xs.iter().enumerate().skip(1) {
-                    let d = (x - ax).abs();
-                    if d < best_d {
-                        best_d = d;
-                        best = b;
-                    }
-                }
-                best
-            };
-            match *gesture {
-                CurveGesture::Move { x, y } => {
-                    let b = pick_band(x);
-                    let cutoff_id = (4 + b * 4) as u32;
-                    let gain_id = (6 + b * 4) as u32;
-                    let hz = (20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0)))
-                        .round()
-                        .clamp(20.0, 20_000.0);
-                    let db = ((y.clamp(0.0, 1.0) * 54.0) - 36.0).clamp(-36.0, 12.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, cutoff_id, hz));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, gain_id, db));
-                }
-                CurveGesture::Wheel { delta, fine } => {
-                    let b = if (1..=3).contains(&solo) { solo - 1 } else { 1 };
-                    let q_id = (5 + b * 4) as u32;
-                    let step = if fine { 0.08 } else { 0.35 };
-                    let next_q = (qs[b] + delta.signum() * step).clamp(0.5, 12.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, q_id, next_q));
-                }
-                CurveGesture::Reset => {
-                    for &(p, v) in &[
-                        (0u32, 200.0f32),
-                        (1, 2400.0),
-                        (2, 0.0),
-                        (3, 0.0),
-                        (4, 180.0),
-                        (5, 0.71),
-                        (6, 0.0),
-                        (7, 0.0),
-                        (8, 1200.0),
-                        (9, 0.71),
-                        (10, 0.0),
-                        (11, 0.0),
-                        (12, 6500.0),
-                        (13, 0.71),
-                        (14, 0.0),
-                        (15, 100.0),
-                    ] {
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, p, v));
-                    }
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("multiband-filter-vis-{}", fx_id.0).into()),
         ds,
         model,
         on_gesture,
