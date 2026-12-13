@@ -331,7 +331,8 @@ impl DawApp {
                         );
                     }
                     EnvDragZone::Release => {
-                        let r = (start_r + dx).clamp(0.0, 1.0);
+                        // Longer releases start further left on the graph.
+                        let r = (start_r - dx).clamp(0.0, 1.0);
                         self.set_synth_voice_param(rel_id, r);
                         self.status_message =
                             format!("ENV {} · Release {:.0}%", env + 1, r * 100.0);

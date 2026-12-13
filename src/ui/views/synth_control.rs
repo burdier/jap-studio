@@ -18,7 +18,7 @@ pub(super) enum ControlFace {
     Steps,
     Value,
     Rail(Rail),
-    Wave(Box<[f32; 96]>),
+    Wave(CurvePath),
 }
 
 pub(super) struct VoiceControl {
@@ -33,7 +33,21 @@ pub(super) struct VoiceControl {
 }
 
 impl VoiceControl {
-    pub fn new(
+    pub fn wave(id: u16, default: f32, color: u32, samples: &[f32; 96]) -> Self {
+        let wave = CurvePath {
+            points: samples
+                .iter()
+                .enumerate()
+                .map(|(i, sample)| (i as f32 / (samples.len() - 1) as f32, 0.5 + sample * 0.45))
+                .collect(),
+            color,
+            stroke_px: 1.8,
+            fill_alpha: 42,
+        };
+        Self::new(id, "Frame", default, color, ControlFace::Wave(wave))
+    }
+
+    fn new(
         param_id: u16,
         label: &'static str,
         default_val: f32,
@@ -234,19 +248,7 @@ impl DawApp {
                         .child(rail.h(px(14.))),
                 }
             }
-            ControlFace::Wave(samples) => {
-                let wave = CurvePath {
-                    points: samples
-                        .iter()
-                        .enumerate()
-                        .map(|(i, sample)| {
-                            (i as f32 / (samples.len() - 1) as f32, 0.5 + sample * 0.45)
-                        })
-                        .collect(),
-                    color,
-                    stroke_px: 1.8,
-                    fill_alpha: 42,
-                };
+            ControlFace::Wave(wave) => {
                 let grid = ds.border;
                 frame
                     .flex_1()

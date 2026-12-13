@@ -1,5 +1,5 @@
 //! Vital-inspired main VOICE screen: OSC 1, OSC 2, Filter, and Mod Rack.
-use super::synth_control::{ControlFace, VoiceControl};
+use super::synth_control::VoiceControl;
 use crate::ui::{
     DawApp, components::button::pill_button, synth_curves::sample_wavetable_preview,
     synth_mods::mod_source_color,
@@ -198,13 +198,7 @@ impl DawApp {
                     .flex_wrap()
                     .gap_2()
                     .child(self.render_voice_control(
-                        VoiceControl::new(
-                            param::SHAPE,
-                            "Frame",
-                            0.45,
-                            ds.cyan,
-                            ControlFace::Wave(Box::new(wave)),
-                        ),
+                        VoiceControl::wave(param::SHAPE, 0.45, ds.cyan, &wave),
                         cx,
                     ))
                     .child(
@@ -407,13 +401,7 @@ impl DawApp {
                     .flex_wrap()
                     .gap_2()
                     .child(self.render_voice_control(
-                        VoiceControl::new(
-                            param::OSC_B_POS,
-                            "Frame",
-                            0.35,
-                            wave_col,
-                            ControlFace::Wave(Box::new(wave)),
-                        ),
+                        VoiceControl::wave(param::OSC_B_POS, 0.35, wave_col, &wave),
                         cx,
                     ))
                     .child(

@@ -1,5 +1,6 @@
 //! Vital-style modulation rack: drag/arm source handles, LFOs, macros, and active routes.
 use super::synth_control::VoiceControl;
+use crate::ui::components::curve_overlay::{CurvePath, paint::paint_curve};
 use crate::ui::{
     DawApp,
     components::button::pill_button,
@@ -179,43 +180,22 @@ impl DawApp {
                             ),
                             rgba((border_col << 8) | 0x60),
                         ));
-                        let cols = 72usize;
-                        let dx = w / cols as f32;
-                        for i in 0..cols {
-                            let u = (i as f32 / (cols - 1) as f32) * 2.0;
-                            let val = sample_lfo_preview(shape, u);
-                            let y = mid - val * (mid - 6.0);
-                            let prev = if i > 0 {
-                                let pu = ((i - 1) as f32 / (cols - 1) as f32) * 2.0;
-                                mid - sample_lfo_preview(shape, pu) * (mid - 6.0)
-                            } else {
-                                y
-                            };
-                            let fill_top = y.min(mid);
-                            let fill_h = (y - mid).abs().max(1.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(fill_top),
-                                    ),
-                                    size(px(dx.max(1.2)), px(fill_h)),
-                                ),
-                                rgba((color << 8) | 0x26),
-                            ));
-                            let seg_top = y.min(prev);
-                            let seg_h = (y - prev).abs().max(2.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(seg_top - 0.5),
-                                    ),
-                                    size(px((dx + 0.8).max(1.8)), px(seg_h)),
-                                ),
-                                rgb(color),
-                            ));
-                        }
+                        let plot = Bounds::new(
+                            point(bounds.left(), bounds.top() + px(6.)),
+                            size(bounds.size.width, px((h - 12.).max(1.))),
+                        );
+                        let curve = CurvePath {
+                            points: (0..=192)
+                                .map(|i| {
+                                    let u = i as f32 / 192.;
+                                    (u, 0.5 + sample_lfo_preview(shape, u * 2.) * 0.5)
+                                })
+                                .collect(),
+                            color,
+                            stroke_px: 1.8,
+                            fill_alpha: 38,
+                        };
+                        paint_curve(plot, &curve, 0.5, window);
                         let px_x = (live_phase * 0.5 * w).clamp(3.0, w - 3.0);
                         let p_val = sample_lfo_preview(shape, live_phase);
                         let py_y = mid - p_val * (mid - 6.0);
