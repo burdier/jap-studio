@@ -25,12 +25,7 @@ impl DawApp {
         cx: &mut Context<Self>,
         action: impl Fn(&mut DawApp, &mut Context<DawApp>) + 'static,
     ) -> Div {
-        flat_control(&self.ds, active, self.ds.accent)
-            .px_2()
-            .py(px(3.))
-            .text_size(px(11.))
-            .text_color(rgb(if active { self.ds.accent } else { self.ds.text }))
-            .child(label)
+        crate::ui::components::button::pill_button(&self.ds, label, active, self.ds.accent)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {

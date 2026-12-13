@@ -1,13 +1,12 @@
 //! Compact mix controls, bound to the track fader and pan.
 use super::{DawApp, TRACK_UNITY_LEVEL, TcpControlStyle};
-use crate::ui::{
-    DesignSystem,
-    components::knob::{KnobSpec, rotary_knob},
-    design::blend_color,
+use crate::ui::components::{
+    fader::{Scale, track_bar},
+    knob::{KnobSpec, rotary_knob},
 };
 use elevate::musical::midi_map::MidiBindTarget;
 use gpui::{
-    AnyElement, Context, CursorStyle, Div, IntoElement, MouseButton, MouseDownEvent, Pixels, Point,
+    AnyElement, Context, CursorStyle, IntoElement, MouseButton, MouseDownEvent, Pixels, Point,
     ScrollEvent, div, prelude::*, px, rgb,
 };
 
@@ -158,7 +157,11 @@ impl DawApp {
         };
         let fraction = value as f32 / 100.0;
         let bar = ds.track_header.control_style() == TcpControlStyle::Bars;
-        let color = if pan { ds.cyan } else { ds.warning };
+        let color = if pan {
+            ds.focus_ink()
+        } else {
+            ds.track_color(i)
+        };
         let width = if pan {
             ds.pan_bar_width.clamp(18., 36.)
         } else {
@@ -170,12 +173,12 @@ impl DawApp {
             .is_some_and(|d| d.track == i && d.pan == pan);
         let hover_group = gpui::SharedString::from(format!("track-volume-{}", track.id.0));
         let control = if bar {
-            if pan {
-                pan_groove(ds, fraction, width, color)
+            let scale = if pan {
+                Scale::Pan
             } else {
-                volume_groove(ds, fraction, width, color)
-            }
-            .into_any_element()
+                Scale::Level(TRACK_UNITY_LEVEL as f32 / 100.)
+            };
+            track_bar(ds, width, scale, fraction, color).into_any_element()
         } else {
             rotary_knob(
                 ds,
@@ -328,79 +331,4 @@ fn level_db(level: i32) -> String {
             20.0 * (level as f32 / TRACK_UNITY_LEVEL as f32).log10()
         )
     }
-}
-
-fn volume_groove(ds: &DesignSystem, fraction: f32, width: f32, color: u32) -> Div {
-    let height = ds.control_bar_height.clamp(4.0, 7.0);
-    div()
-        .relative()
-        .w(px(width))
-        .h(px(height))
-        .rounded(px(2.))
-        .bg(rgb(ds.panel_dark))
-        .child(
-            div()
-                .h_full()
-                .w(px(width * fraction))
-                .rounded(px(2.))
-                .bg(rgb(blend_color(ds.panel_dark, color, 52))),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px(width * (TRACK_UNITY_LEVEL as f32 / 100.)))
-                .top_0()
-                .bottom_0()
-                .w(px(1.))
-                .bg(rgb(blend_color(ds.panel_dark, ds.text, 36))),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px((width - 3.0) * fraction))
-                .top(px(-1.0))
-                .w(px(3.0))
-                .h(px(height + 2.0))
-                .rounded(px(1.0))
-                .bg(rgb(color)),
-        )
-}
-
-fn pan_groove(ds: &DesignSystem, fraction: f32, width: f32, color: u32) -> Div {
-    let center = width * 0.5;
-    let x = fraction * width;
-    div()
-        .relative()
-        .w(px(width))
-        .h(px(4.0))
-        .rounded(px(2.0))
-        .bg(rgb(ds.panel_dark))
-        .child(
-            div()
-                .absolute()
-                .left(px(x.min(center)))
-                .top_0()
-                .bottom_0()
-                .w(px((x - center).abs()))
-                .bg(rgb(blend_color(ds.panel_dark, color, 60))),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px(center - 0.5))
-                .top(px(-1.0))
-                .h(px(6.0))
-                .w(px(1.0))
-                .bg(rgb(ds.muted)),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px((width - 2.0) * fraction))
-                .top(px(-1.0))
-                .h(px(6.0))
-                .w(px(2.0))
-                .rounded(px(1.0))
-                .bg(rgb(color)),
-        )
 }

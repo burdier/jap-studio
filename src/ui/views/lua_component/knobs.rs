@@ -3,7 +3,7 @@ use super::render_lua_component_choices_inline;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::flat_control,
+        button::choice_button,
         fx_knob::{FxKnobConfig, fx_knob},
         knob::ModKnobArc,
         slider::{FractionSet, Reset},
@@ -377,13 +377,8 @@ fn flat_mode_cycle(
     let count = control.choices.len().max(1);
     let next = ((idx + 1) % count) as f32;
     let param = control.id;
-    flat_control(ds, idx > 0, accent)
+    choice_button(ds, label, idx > 0, accent)
         .id(("mb-mode-cycle", (fx_id.0 as usize) * 32 + param as usize))
-        .px(px(6.0))
-        .py(px(1.5))
-        .text_size(px(9.5))
-        .text_color(rgb(if idx > 0 { accent } else { ds.text }))
-        .child(label)
         .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(move |this, _, _, cx| {

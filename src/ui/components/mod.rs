@@ -5,6 +5,7 @@ pub(super) mod button;
 pub(super) mod color_picker;
 pub(super) mod context_menu;
 pub(super) mod curve_overlay;
+pub(super) mod fader;
 pub(super) mod frequency;
 pub(super) mod fx_knob;
 pub(super) mod keyboard;

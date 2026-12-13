@@ -5,7 +5,7 @@ pub(in crate::ui) use mix_controls::TrackControlDrag;
 use crate::ui::{
     DawApp,
     components::{
-        button::{etched_grain, machined_bevel, machined_fill, toggle_badge},
+        button::{etched_grain, machined_bevel, machined_fill, mix_badge, toggle_badge},
         meter::track_peak_meter,
     },
     design::blend_color,
@@ -1047,7 +1047,7 @@ impl DawApp {
                     .child(format!("{volume_percent}%"))
                     .into_any_element()
             }
-            TcpWidget::Mute => toggle_badge(ds, "M", track.muted, ds.mix_switch(false))
+            TcpWidget::Mute => mix_badge(ds, false, track.muted)
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -1057,7 +1057,7 @@ impl DawApp {
                     }),
                 )
                 .into_any_element(),
-            TcpWidget::Solo => toggle_badge(ds, "S", track.solo, ds.mix_switch(true))
+            TcpWidget::Solo => mix_badge(ds, true, track.solo)
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {

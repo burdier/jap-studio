@@ -101,7 +101,7 @@ impl DawApp {
             .track_presentation
             .get(&track)
             .is_some_and(|p| p.band_solo == Some(band));
-        toggle_badge(&self.ds, "S", active, self.ds.warning).on_mouse_down(
+        crate::ui::components::button::mix_badge(&self.ds, true, active).on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, _, _, cx| {
                 let slot = &mut this.track_presentation.entry(track).or_default().band_solo;

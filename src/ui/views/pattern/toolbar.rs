@@ -2,7 +2,7 @@
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::{machined_bevel, machined_fill, recessed_fill},
+        button::{choice_control, machined_fill, recessed_fill},
         meter::track_peak_meter,
     },
     design::blend_color,
@@ -32,95 +32,23 @@ pub(super) fn studio_segmented_group(ds: &DesignSystem) -> Div {
         .overflow_hidden()
 }
 
-/// Segment inside a `studio_segmented_group` with a bottom indicator bar when active.
+/// Equal-height choices within a shared toolbar group.
 pub(super) fn studio_segment(ds: &DesignSystem, active: bool, first: bool, accent: u32) -> Div {
-    let dark = ds.is_dark();
-    let active_bg = if dark {
-        blend_color(ds.panel_hover, ds.text, 8)
-    } else {
-        blend_color(ds.panel, 0xffffff, 48)
-    };
-    let hover_bg = if dark {
-        blend_color(ds.panel_hover, ds.text, 4)
-    } else {
-        blend_color(ds.panel_hover, 0xffffff, 24)
-    };
-    div()
-        .relative()
+    choice_control(ds, active, accent)
         .h_full()
-        .px(px(8.0))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(4.0))
-        .text_size(px(10.5))
-        .font_weight(if active {
-            FontWeight::SEMIBOLD
-        } else {
-            FontWeight::MEDIUM
-        })
-        .text_color(rgb(if active { ds.text } else { ds.muted }))
+        .px(px(8.))
+        .py_0()
         .when(!first, |el| {
             el.border_l_1().border_color(rgba(hairline(ds)))
-        })
-        .when(active, |el| el.bg(rgb(active_bg)))
-        .hover(move |style| style.bg(rgb(hover_bg)))
-        .cursor_pointer()
-        .when(active, |el| {
-            el.child(
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(2.0))
-                    .bg(rgb(accent)),
-            )
         })
 }
 
 /// Standalone flat studio control button aligned to the 22px strip height.
 pub(super) fn studio_tool_btn(ds: &DesignSystem, active: bool, accent: u32) -> Div {
-    let dark = ds.is_dark();
-    let bg = if active {
-        blend_color(ds.panel_hover, accent, if dark { 16 } else { 12 })
-    } else if dark {
-        ds.panel_dark
-    } else {
-        blend_color(ds.panel_hover, 0xffffff, 35)
-    };
-    let hover_bg = machined_fill(
-        ds,
-        blend_color(ds.panel_hover, accent, if dark { 12 } else { 8 }),
-    );
-    let border = if active {
-        rgba((accent << 8) | if dark { 0x62 } else { 0x54 })
-    } else {
-        rgba(hairline(ds))
-    };
-    div()
-        .h(px(22.0))
-        .px(px(8.0))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(4.0))
-        .rounded(px(2.5))
-        .text_size(px(10.5))
-        .font_weight(if active {
-            FontWeight::SEMIBOLD
-        } else {
-            FontWeight::MEDIUM
-        })
-        .text_color(rgb(if active { ds.text } else { ds.muted }))
-        .bg(machined_fill(ds, bg))
-        .border_1()
-        .border_color(border)
-        .shadow(machined_bevel(ds, active))
-        .hover(move |style| style.bg(hover_bg))
-        .cursor_pointer()
+    choice_control(ds, active, accent)
+        .h(px(22.))
+        .px(px(8.))
+        .py_0()
 }
 
 pub(super) fn studio_divider(ds: &DesignSystem) -> Div {

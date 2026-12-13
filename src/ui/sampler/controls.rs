@@ -383,19 +383,24 @@ impl DawApp {
                                 .into_iter()
                                 .enumerate()
                                 .map(|(idx, (mode, label))| {
-                                    pill_button(ds, label, params.filter_mode == mode, ds.cyan)
-                                        .id(("sampler-filter-mode", idx))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.sampler.params.filter = true;
-                                                this.sampler.params.filter_mode = mode;
-                                                this.sampler_ui.eq_band = 0;
-                                                this.prepare_sampler(cx);
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        )
+                                    crate::ui::components::button::choice_button(
+                                        ds,
+                                        label,
+                                        params.filter_mode == mode,
+                                        ds.accent,
+                                    )
+                                    .id(("sampler-filter-mode", idx))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.sampler.params.filter = true;
+                                            this.sampler.params.filter_mode = mode;
+                                            this.sampler_ui.eq_band = 0;
+                                            this.prepare_sampler(cx);
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    )
                                 }),
                             ),
                     )

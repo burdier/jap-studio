@@ -4,7 +4,7 @@ use crate::{
     ui::{
         DawApp,
         components::{
-            button::{led_dot, machined_fill, panel_shadow, toggle_badge},
+            button::{led_dot, machined_fill, mix_badge, panel_shadow, toggle_badge},
             meter::{format_peak_db, stereo_mixer_meter},
             spectrum::{SpectrumMode, spectrum_graph_mode},
         },
@@ -435,13 +435,17 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let ds = &self.ds;
-        let (label, hint, color) = match switch {
-            MixSwitch::Mute => ("M", "Mute", ds.mix_switch(false)),
-            MixSwitch::Solo => ("S", "Solo", ds.mix_switch(true)),
-            MixSwitch::Bypass => ("BYP", "Utility bypass", ds.warning),
+        let (button, key, hint) = match switch {
+            MixSwitch::Mute => (mix_badge(ds, false, active), "M", "Mute"),
+            MixSwitch::Solo => (mix_badge(ds, true, active), "S", "Solo"),
+            MixSwitch::Bypass => (
+                toggle_badge(ds, "BYP", active, ds.warning),
+                "BYP",
+                "Utility bypass",
+            ),
         };
-        toggle_badge(ds, label, active, color)
-            .id(label)
+        button
+            .id(key)
             .h(px(18.0))
             .px_1()
             .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
@@ -468,18 +472,10 @@ impl DawApp {
             std::cmp::Ordering::Equal => "C".into(),
             std::cmp::Ordering::Greater => format!("R{signed}"),
         };
-        div()
+        crate::ui::components::button::flat_control(ds, signed != 0, ds.focus_ink())
             .id("channel-pan")
-            .h(px(18.0))
-            .px(px(5.0))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel_dark))
-            .border_1()
-            .border_color(rgba((ds.cyan << 8) | if signed == 0 { 0x33 } else { 0x88 }))
+            .h(px(18.))
+            .px(px(5.))
             .cursor(CursorStyle::ResizeUpDown)
             .tooltip(|window, cx| {
                 Tooltip::new("Pan · drag or scroll · double-click to center").build(window, cx)
@@ -550,17 +546,10 @@ impl DawApp {
             .border_color(rgba((ds.cyan << 8) | if active { 0x88 } else { 0x26 }))
             .cursor(CursorStyle::ResizeUpDown)
             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .when(active, |row| {
-                row.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(gpui::relative(fill_pct))
-                        .bg(rgba((ds.cyan << 8) | 0x44)),
-                )
-            })
+            .child(crate::ui::components::fader::send_fill(
+                fill_pct,
+                ds.focus_ink(),
+            ))
             .child(
                 div()
                     .relative()

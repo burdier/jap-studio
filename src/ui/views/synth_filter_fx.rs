@@ -110,19 +110,24 @@ impl DawApp {
                     )
                     .child(div().flex().flex_wrap().gap(px(3.)).children(
                         FilterKind::ALL.into_iter().map(|kind| {
-                            pill_button(ds, kind.label(), fkind == kind, ds.accent)
-                                .id(("vital-filter-kind", kind as usize))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        this.set_synth_voice_param(
-                                            param::FILTER_KIND,
-                                            kind as u8 as f32,
-                                        );
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                )
+                            crate::ui::components::button::choice_button(
+                                ds,
+                                kind.label(),
+                                fkind == kind,
+                                ds.accent,
+                            )
+                            .id(("vital-filter-kind", kind as usize))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.set_synth_voice_param(
+                                        param::FILTER_KIND,
+                                        kind as u8 as f32,
+                                    );
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
                         }),
                     )),
             )

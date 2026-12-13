@@ -138,10 +138,7 @@ impl DawApp {
         let owner = draft.owner;
         let count = draft.members.len();
         let button = |active, label: &'static str| {
-            flat_control(ds, active, ds.focus_ink())
-                .h(px(22.))
-                .px(px(8.))
-                .child(label)
+            crate::ui::components::button::pill_button(ds, label, active, ds.focus_ink()).h(px(22.))
         };
         let bus = self.tracks.iter().find(|t| Some(t.id) == draft.group);
         let candidates: Vec<_> = self

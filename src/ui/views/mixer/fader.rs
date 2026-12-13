@@ -1,18 +1,17 @@
 //! Vertical channel strip fader. Rendering and picking share the rail geometry.
 use crate::ui::{
     DawApp,
+    components::{
+        fader::{Rail, Scale},
+        tree::TreeStyle,
+    },
     mixer::{MixParam, MixerTarget},
 };
 use gpui::{
-    Bounds, Context, CursorStyle, Div, MouseButton, MouseDownEvent, Pixels, Point, ScrollEvent,
-    Stateful, canvas, component::tooltip::Tooltip, div, fill, point, prelude::*, px, rgb, rgba,
-    size,
+    Bounds, Context, CursorStyle, Div, MouseButton, MouseDownEvent, Pixels, ScrollEvent, Stateful,
+    canvas, component::tooltip::Tooltip, div, prelude::*, px,
 };
 use std::{cell::Cell, rc::Rc};
-
-const THUMB_HEIGHT: f32 = 14.0;
-const THUMB_WIDTH: f32 = 24.0;
-const INSET: f32 = 9.0;
 
 impl DawApp {
     pub(super) fn render_mixer_fader(
@@ -23,16 +22,7 @@ impl DawApp {
         color: u32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let ds = &self.ds;
-        let is_dark = ds.is_dark();
-        let rail_color = ds.panel_dark;
-        let fill_color = color;
-        let tick_color = ds.border;
-        let unity_color = ds.text;
-        // Sculpted fader cap made of the same matte material as the chassis, without a hard border.
-        let thumb_body = ds.panel;
-        let thumb_light = rgba(ds.shadow_light());
-        let thumb_shadow = rgba(ds.shadow_dark());
+        let style = TreeStyle::from(&self.ds);
         let geometry = Rc::new(Cell::new(Bounds::<Pixels>::default()));
         let painted = geometry.clone();
         div()
@@ -61,16 +51,14 @@ impl DawApp {
                         this.reset_mixer_fraction(target, MixParam::Level, unity);
                     } else {
                         if !event.modifiers.shift {
-                            let fraction =
-                                f32::from(bounds.bottom() - px(INSET) - event.position.y)
-                                    / travel(bounds);
+                            let fraction = Rail::Vertical.pick(bounds, event.position);
                             this.set_mixer_fraction(target, MixParam::Level, fraction);
                         }
                         this.begin_mixer_drag(
                             target,
                             MixParam::Level,
                             event.position.y,
-                            travel(bounds),
+                            Rail::Vertical.travel(bounds),
                         );
                     }
                     cx.stop_propagation();
@@ -94,91 +82,17 @@ impl DawApp {
                 canvas(
                     move |bounds, _, _| painted.set(bounds),
                     move |bounds, (), window, _| {
-                        let x = bounds.left() + bounds.size.width * 0.5;
-                        let top = bounds.top() + px(INSET);
-                        let height = travel(bounds);
-                        let at =
-                            |fraction: f32| top + px(height * (1.0 - fraction.clamp(0.0, 1.0)));
-                        let y = at(level);
-                        let rail_bottom = top + px(height);
-                        // Clean minimalist slot (Braun / OP-1 style).
-                        window.paint_quad(
-                            fill(rect(point(x - px(2.0), top), 4.0, height), rgb(rail_color))
-                                .corner_radii(px(2.0)),
-                        );
-                        // Surgical active-level stroke.
-                        window.paint_quad(
-                            fill(
-                                rect(point(x - px(1.5), y), 3.0, f32::from(rail_bottom - y)),
-                                rgba((fill_color << 8) | if is_dark { 0xdd } else { 0xcc }),
-                            )
-                            .corner_radii(px(1.5)),
-                        );
-                        // Clean geometric tick marks.
-                        for fraction in [0.0, 0.25, 0.5, 0.75, 1.0] {
-                            let marker = fraction == unity;
-                            window.paint_quad(fill(
-                                rect(
-                                    point(x - px(11.0), at(fraction)),
-                                    if marker { 5.0 } else { 2.5 },
-                                    if marker { 1.5 } else { 1.0 },
-                                ),
-                                rgb(if marker { unity_color } else { tick_color }),
-                            ));
-                        }
-                        let thumb = rect(
-                            point(x - px(THUMB_WIDTH * 0.5), y - px(THUMB_HEIGHT * 0.5)),
-                            THUMB_WIDTH,
-                            THUMB_HEIGHT,
-                        );
-                        // Dual Soft UI shadow: soft top-left highlight + cast bottom-right shadow.
-                        window.paint_quad(
-                            fill(
-                                rect(
-                                    point(thumb.left() - px(1.5), thumb.top() - px(1.5)),
-                                    THUMB_WIDTH,
-                                    THUMB_HEIGHT,
-                                ),
-                                thumb_light,
-                            )
-                            .corner_radii(px(5.0)),
-                        );
-                        window.paint_quad(
-                            fill(
-                                rect(
-                                    point(thumb.left() + px(2.0), thumb.top() + px(2.5)),
-                                    THUMB_WIDTH,
-                                    THUMB_HEIGHT,
-                                ),
-                                thumb_shadow,
-                            )
-                            .corner_radii(px(5.0)),
-                        );
-                        // Sculpted matte body rising from the base.
-                        window.paint_quad(fill(thumb, rgb(thumb_body)).corner_radii(px(5.0)));
-                        // Surgical center indicator.
-                        window.paint_quad(
-                            fill(
-                                rect(
-                                    point(thumb.left() + px(5.0), y - px(1.0)),
-                                    THUMB_WIDTH - 10.0,
-                                    2.0,
-                                ),
-                                rgb(color),
-                            )
-                            .corner_radii(px(1.0)),
-                        );
+                        Rail::Vertical.paint(
+                            bounds,
+                            style,
+                            Scale::Level(unity),
+                            level,
+                            color,
+                            window,
+                        )
                     },
                 )
                 .size_full(),
             )
     }
-}
-
-fn travel(bounds: Bounds<Pixels>) -> f32 {
-    (f32::from(bounds.size.height) - 2.0 * INSET).max(1.0)
-}
-
-fn rect(origin: Point<Pixels>, width: f32, height: f32) -> Bounds<Pixels> {
-    Bounds::new(origin, size(px(width), px(height)))
 }

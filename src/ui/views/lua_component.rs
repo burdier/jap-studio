@@ -582,13 +582,7 @@ pub(super) fn render_lua_component_choices_inline(
     }
     row.children(control.choices.iter().enumerate().map(|(i, label)| {
         let active = value == i as f32;
-        let accent = if i >= 4 { ds.cyan } else { ds.accent };
-        flat_control(ds, active, accent)
-            .px(px(6.))
-            .py(px(2.))
-            .text_size(px(10.))
-            .text_color(rgb(if active { accent } else { ds.text }))
-            .child(label.clone())
+        crate::ui::components::button::choice_button(ds, label.clone(), active, ds.accent)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
