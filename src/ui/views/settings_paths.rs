@@ -52,7 +52,7 @@ impl DawApp {
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, window, cx| {
-                                        this.settings.open = false;
+                                        this.close_settings_overlay();
                                         this.open_wine_installer(None, window, cx);
                                         cx.stop_propagation();
                                     }),

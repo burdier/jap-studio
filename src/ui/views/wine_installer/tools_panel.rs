@@ -261,10 +261,10 @@ impl DawApp {
                     }),
             );
 
-        for (verb, label) in WINETRICKS_VERBS {
+        for (idx, (verb, label)) in WINETRICKS_VERBS.into_iter().enumerate() {
             util_row = util_row.child(
                 choice_control(ds, false, ds.orange)
-                    .id(("wine-tricks", verb))
+                    .id(("wine-tricks", idx))
                     .h(px(22.0))
                     .px(px(7.0))
                     .text_size(px(9.5))
