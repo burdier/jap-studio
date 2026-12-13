@@ -1,9 +1,11 @@
 //! GPU-native rotary knob for TCP headers and instruments.
 //! Arcs are rendered with continuous vector geometry: no dotted trails.
-use crate::ui::DesignSystem;
+mod gesture;
+use crate::ui::{DesignSystem, design::blend_color};
+pub(in crate::ui) use gesture::drag_surface;
 use gpui::{
-    Bounds, ColorSpace, IntoElement, PathBuilder, Styled, canvas, fill, linear_color_stop,
-    linear_gradient, point, px, rgb, rgba, size,
+    Bounds, Div, FontWeight, IntoElement, PathBuilder, SharedString, canvas, div, fill, point,
+    prelude::*, px, rgb, rgba, size,
 };
 
 const START_ANGLE_DEG: f32 = 135.0;
@@ -24,6 +26,76 @@ pub(in crate::ui) struct ModKnobArc {
     pub color: u32,
 }
 
+/// All continuous dials use a full turn over 160 logical pixels.
+pub(in crate::ui) fn drag_delta(pixels: f32, fine: bool) -> f32 {
+    pixels / if fine { 1600. } else { 160. }
+}
+
+pub(in crate::ui) fn wheel_step(fine: bool) -> f32 {
+    if fine { 0.01 } else { 0.04 }
+}
+
+pub(in crate::ui) fn frame(ds: &DesignSystem, width: f32) -> Div {
+    let hover = blend_color(ds.panel, ds.text, 6);
+    div()
+        .w(px(width))
+        .min_w_0()
+        .flex_shrink_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(1.5))
+        .py(px(2.))
+        .px(px(2.))
+        .rounded(px(ds.radius_sm))
+        .border_1()
+        .border_color(rgba(0))
+        .cursor(gpui::CursorStyle::ResizeUpDown)
+        .hover(move |s| s.bg(rgb(hover)))
+}
+
+pub(in crate::ui) fn label(ds: &DesignSystem, text: impl Into<SharedString>) -> Div {
+    div()
+        .w_full()
+        .truncate()
+        .text_center()
+        .font_weight(FontWeight::MEDIUM)
+        .text_size(px(ds.caption()))
+        .line_height(px(ds.caption() + 2.))
+        .text_color(rgb(ds.muted))
+        .child(text.into())
+}
+
+pub(in crate::ui) fn readout(ds: &DesignSystem, text: impl Into<SharedString>, color: u32) -> Div {
+    div()
+        .w_full()
+        .truncate()
+        .text_center()
+        .font_family("monospace")
+        .text_size(px(ds.caption() - 0.5))
+        .line_height(px(ds.caption() + 2.))
+        .text_color(rgb(blend_color(
+            color,
+            ds.text,
+            if ds.is_dark() { 24 } else { 38 },
+        )))
+        .child(text.into())
+}
+
+pub(in crate::ui) fn labeled_knob(
+    ds: &DesignSystem,
+    width: f32,
+    title: impl Into<SharedString>,
+    value: impl Into<SharedString>,
+    spec: KnobSpec,
+    mods: &[ModKnobArc],
+) -> Div {
+    frame(ds, width)
+        .child(label(ds, title))
+        .child(rotary_knob_with_mods(ds, spec, mods))
+        .child(readout(ds, value, spec.color))
+}
+
 pub(in crate::ui) fn rotary_knob(ds: &DesignSystem, spec: KnobSpec) -> impl IntoElement + use<> {
     rotary_knob_with_mods(ds, spec, &[])
 }
@@ -33,7 +105,9 @@ pub(in crate::ui) fn rotary_knob_with_mods(
     spec: KnobSpec,
     mods: &[ModKnobArc],
 ) -> impl IntoElement + use<> {
-    let ds = ds.clone();
+    let track = blend_color(ds.panel_dark, ds.text, 20);
+    let cap = blend_color(ds.panel, ds.text, 8);
+    let needle = ds.text;
     let fraction = spec.fraction.clamp(0.0, 1.0);
     let diameter = spec.diameter.max(14.0);
     let mod_arcs: Vec<ModKnobArc> = mods.iter().copied().take(4).collect();
@@ -49,7 +123,7 @@ pub(in crate::ui) fn rotary_knob_with_mods(
             let track_w = track_w(r);
             let body_r = (track_r - 2.6).max(4.4);
             let cap_r = (body_r - 0.9).max(3.2);
-            let hub_r = (cap_r * 0.52).max(2.1);
+
             let needle_angle = angle_deg(fraction);
             let (active_from, active_to) = active_range(fraction, spec.bipolar);
 
@@ -62,7 +136,7 @@ pub(in crate::ui) fn rotary_knob_with_mods(
                 START_ANGLE_DEG,
                 END_ANGLE_DEG,
                 track_w,
-                rgba((ds.border << 8) | 0x66),
+                rgb(track),
             );
 
             // 1b. Vital-style modulation depth arcs on outer halo track.
@@ -130,45 +204,15 @@ pub(in crate::ui) fn rotary_knob_with_mods(
                 rgba((spec.color << 8) | 0xf2),
             );
 
-            // 3. Body: shadow, bezel, and cap with reduced vertical contrast.
-            let bezel = linear_gradient(
-                180.0,
-                linear_color_stop(rgb(ds.panel_dark), 0.0),
-                linear_color_stop(rgba((ds.border << 8) | 0x80), 1.0),
-            )
-            .color_space(ColorSpace::Oklab);
-            let cap = linear_gradient(
-                180.0,
-                linear_color_stop(rgba((ds.panel_hover << 8) | 0xff), 0.0),
-                linear_color_stop(rgba((ds.panel_dark << 8) | 0xff), 1.0),
-            )
-            .color_space(ColorSpace::Oklab);
-            dot(
-                window,
-                point(cx, cy),
-                body_r + 0.75,
-                rgba((ds.bg << 8) | 0x3f),
-            );
-            dot(window, point(cx, cy), body_r, bezel);
-            dot(window, point(cx, cy), cap_r, cap);
-
-            // 4. Indicator: needle from center hub to edge, with centered hub cap.
-            let tip_radius = (cap_r - 0.7).max(hub_r + 1.0);
-            let tip = point_at(cx, cy, tip_radius, needle_angle);
-            let inner = point_at(cx, cy, hub_r * 0.45, needle_angle);
+            // Matte face and a single high-contrast pointer at every density.
+            dot(window, point(cx, cy), body_r, rgb(track));
+            dot(window, point(cx, cy), cap_r, rgb(cap));
             stroke_line(
                 window,
-                inner,
-                tip,
-                (track_w * 0.38).max(1.3),
-                rgba((ds.text << 8) | 0xd9),
-            );
-            dot(window, point(cx, cy), hub_r, rgba((ds.bg << 8) | 0xaa));
-            dot(
-                window,
-                point(cx, cy),
-                hub_r * 0.48,
-                rgba((ds.border << 8) | 0xd2),
+                point_at(cx, cy, cap_r * 0.18, needle_angle),
+                point_at(cx, cy, cap_r * 0.92, needle_angle),
+                (track_w * 0.65).max(1.3),
+                rgb(needle),
             );
         },
     )

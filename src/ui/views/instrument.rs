@@ -184,17 +184,7 @@ impl DawApp {
                 }
                 this.cursor_fx.on_mouse_move(event.position);
                 cx.notify();
-                if let Some((id, origin, fraction)) = this.piano_ui.drag {
-                    if event.dragging() {
-                        let delta = f32::from(origin - event.position.y)
-                            / if event.modifiers.shift { 1600. } else { 160. };
-                        let spec = crate::instruments::piano_params::spec_of(id);
-                        this.set_piano_param(id, spec.from_fraction(fraction + delta));
-                    } else {
-                        this.piano_ui.drag = None;
-                    }
-                    cx.notify();
-                }
+                this.update_piano_knob_drag(event, cx);
             }))
             .on_mouse_up(
                 MouseButton::Left,

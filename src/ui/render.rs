@@ -499,7 +499,11 @@ impl Render for DawApp {
                         cx.notify();
                         return;
                     }
-                    this.update_track_control_drag(event.position, event.dragging());
+                    this.update_track_control_drag(
+                        event.position,
+                        event.dragging(),
+                        event.modifiers.shift,
+                    );
                     let track_drag_changed =
                         this.update_track_reorder_drag(event.position, event.dragging());
                     let sampler_visible = this.arrangement_visible()
@@ -527,33 +531,8 @@ impl Render for DawApp {
                         this.sampler_ui.drop_hover = None;
                     }
                     this.update_sampler_wave_drag(event.position, event.dragging(), cx);
-                    if let Some((id, origin, fraction)) = this.sampler_ui.drag {
-                        if event.dragging() {
-                            let delta = f32::from(origin - event.position.y)
-                                / if event.modifiers.shift { 1600. } else { 160. };
-                            this.set_sample_param(
-                                id,
-                                elevate::devices::sampler::SamplerParams::value_at(
-                                    id,
-                                    fraction + delta,
-                                ),
-                                cx,
-                            );
-                        } else {
-                            this.finish_sample_drag(cx);
-                        }
-                    }
-                    if let Some((id, origin, fraction)) = this.piano_ui.drag {
-                        if event.dragging() {
-                            let delta = f32::from(origin - event.position.y)
-                                / if event.modifiers.shift { 1600. } else { 160. };
-                            let spec = crate::instruments::piano_params::spec_of(id);
-                            this.set_piano_param(id, spec.from_fraction(fraction + delta));
-                        } else {
-                            this.piano_ui.drag = None;
-                        }
-                        cx.notify();
-                    }
+                    this.update_sample_knob_drag(event, cx);
+                    this.update_piano_knob_drag(event, cx);
                     if this.update_synth_drag(
                         event.position,
                         event.dragging(),

@@ -1165,9 +1165,9 @@ impl DawApp {
             return true;
         }
         if let Some(drag) = self.synth_ui.knob_drag {
-            let scale = if fine { 900.0 } else { 150.0 };
             let span = (drag.max - drag.min).max(1e-4);
-            let delta = (f32::from(drag.origin_y - position.y) / scale) * span;
+            let pixels = f32::from(drag.origin_y - position.y);
+            let delta = crate::ui::components::knob::drag_delta(pixels, fine) * span;
             let next = (drag.start_val + delta).clamp(drag.min, drag.max);
             self.set_synth_voice_param(drag.param_id, next);
             self.status_message = format!(

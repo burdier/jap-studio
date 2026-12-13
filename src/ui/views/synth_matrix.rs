@@ -286,15 +286,14 @@ impl DawApp {
                             },
                         ))
                         .child(
-                            div()
-                                .w(px(44.))
-                                .flex_shrink_0()
-                                .font_family("monospace")
-                                .text_right()
-                                .text_size(px(10.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(if active { ds.cyan } else { ds.muted }))
-                                .child(format!("{:+.0}%", entry.amount * 100.0)),
+                            crate::ui::components::knob::readout(
+                                ds,
+                                format!("{:+.0}%", entry.amount * 100.),
+                                if active { ds.cyan } else { ds.muted },
+                            )
+                            .w(px(44.))
+                            .text_right()
+                            .flex_shrink_0(),
                         )
                         .on_mouse_down(
                             MouseButton::Left,

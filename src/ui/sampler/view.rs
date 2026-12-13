@@ -258,12 +258,7 @@ impl DawApp {
                 }
                 this.cursor_fx.on_mouse_move(event.position);
                 this.update_sampler_wave_drag(event.position, event.dragging(), cx);
-                if let Some((id, origin, fraction)) = this.sampler_ui.drag {
-                    if event.dragging() {
-                        let delta = f32::from(origin - event.position.y) / if event.modifiers.shift { 1600. } else { 160. };
-                        this.set_sample_param(id, elevate::devices::sampler::SamplerParams::value_at(id, fraction + delta), cx);
-                    } else { this.finish_sample_drag(cx); }
-                }
+                this.update_sample_knob_drag(event,cx);
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| { this.finish_sample_drag(cx); this.release_mouse_note(); cx.notify(); }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| { this.finish_sample_drag(cx); this.release_mouse_note(); cx.notify(); }))

@@ -4,7 +4,7 @@ use crate::ui::{
     DawApp,
     components::{
         button::pill_button,
-        knob::{KnobSpec, rotary_knob},
+        knob::{KnobSpec, labeled_knob},
     },
 };
 use gpui::{Context, IntoElement, MouseButton, Pixels, div, prelude::*, px, rgb};
@@ -20,6 +20,26 @@ pub(in crate::ui) struct PianoUi {
 }
 
 impl DawApp {
+    pub(in crate::ui) fn update_piano_knob_drag(
+        &mut self,
+        event: &gpui::MouseMoveEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((id, origin, fraction)) = self.piano_ui.drag {
+            if event.dragging() {
+                let delta = crate::ui::components::knob::drag_delta(
+                    f32::from(origin - event.position.y),
+                    event.modifiers.shift,
+                );
+                let spec = crate::instruments::piano_params::spec_of(id);
+                self.set_piano_param(id, spec.from_fraction(fraction + delta));
+            } else {
+                self.piano_ui.drag = None;
+            }
+            cx.notify();
+        }
+    }
+
     pub(in crate::ui) fn render_instrument_params(
         &self,
         cx: &mut Context<Self>,
@@ -148,66 +168,60 @@ impl DawApp {
                 )
                 .into_any_element();
         }
-        div()
-            .id(("piano-param", id as usize))
-            .w(px(87.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_1()
-            .cursor(gpui::CursorStyle::ResizeUpDown)
-            .child(div().text_color(rgb(ds.muted)).child(spec.label))
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction: spec.fraction(value),
-                    bipolar: spec.min < 0. || id == ParamId::Pan,
-                    color: ds.accent,
-                    diameter: 26.,
-                },
-            ))
-            .child(div().text_color(rgb(ds.cyan)).child(spec.display(value)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if !this.learn_piano_param(id) {
-                        if event.click_count == 2 {
-                            this.set_piano_param(id, spec.default);
-                        } else {
-                            this.piano_ui.drag = Some((
-                                id,
-                                event.position.y,
-                                spec.fraction(this.instrument.param(id)),
-                            ));
-                        }
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
-                if delta != 0. && !this.learn_piano_param(id) {
-                    let value = this.instrument.param(id);
-                    let next = if id == ParamId::Cutoff {
-                        spec.from_fraction(
-                            spec.fraction(value)
-                                + delta.signum() / if event.modifiers.shift { 1000. } else { 100. },
-                        )
+        labeled_knob(
+            ds,
+            87.,
+            spec.label,
+            spec.display(value),
+            KnobSpec {
+                fraction: spec.fraction(value),
+                bipolar: spec.min < 0. || id == ParamId::Pan,
+                color: ds.accent,
+                diameter: 26.,
+            },
+            &[],
+        )
+        .id(("piano-param", id as usize))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                if !this.learn_piano_param(id) {
+                    if event.click_count == 2 {
+                        this.set_piano_param(id, spec.default);
                     } else {
-                        let step = if event.modifiers.shift {
-                            spec.step
-                        } else {
-                            spec.step.max((spec.max - spec.min) / 100.)
-                        };
-                        value + delta.signum() * step
-                    };
-                    this.set_piano_param(id, next);
+                        this.piano_ui.drag = Some((
+                            id,
+                            event.position.y,
+                            spec.fraction(this.instrument.param(id)),
+                        ));
+                    }
                 }
                 cx.stop_propagation();
                 cx.notify();
-            }))
-            .into_any_element()
+            }),
+        )
+        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+            let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
+            if delta != 0. && !this.learn_piano_param(id) {
+                let value = this.instrument.param(id);
+                let next = if id == ParamId::Cutoff {
+                    spec.from_fraction(
+                        spec.fraction(value)
+                            + delta.signum() / if event.modifiers.shift { 1000. } else { 100. },
+                    )
+                } else {
+                    let step = if event.modifiers.shift {
+                        spec.step
+                    } else {
+                        spec.step.max((spec.max - spec.min) / 100.)
+                    };
+                    value + delta.signum() * step
+                };
+                this.set_piano_param(id, next);
+            }
+            cx.stop_propagation();
+            cx.notify();
+        }))
+        .into_any_element()
     }
 }

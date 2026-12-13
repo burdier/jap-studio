@@ -6,7 +6,7 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        knob::{KnobSpec, rotary_knob},
+        knob::{KnobSpec, labeled_knob, rotary_knob},
     },
     pattern_editor::{DrumSampleTarget, PatternAction},
 };
@@ -427,15 +427,14 @@ impl DawApp {
             .tooltip(|window, cx| {
                 Tooltip::new("Skip the start of this sample · drag or scroll · Shift for fine adjustment · double-click to reset to zero").build(window, cx)
             })
-            .child(div().text_color(rgb(ds.muted)).child("Offset"))
+            .child(crate::ui::components::knob::label(ds,"Offset").w(px(46.)))
             .child(rotary_knob(ds, KnobSpec {
                 fraction: f32::from(offset) / f32::from(DrumLayer::MAX_START_OFFSET),
                 bipolar: false,
                 color: ds.accent,
                 diameter: 20.0,
             }))
-            .child(div().w(px(40.0)).font_family("monospace").text_color(rgb(ds.cyan))
-                .child(format!("{:.1}%", f32::from(offset) / 10.0)))
+            .child(crate::ui::components::knob::readout(ds,format!("{:.1}%", f32::from(offset) / 10.0),ds.accent).w(px(40.)))
             .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
                 if event.click_count == 2 {
                     this.apply_pattern_action(PatternAction::LayerOffset { piece, layer, value: 0 });
@@ -471,72 +470,72 @@ impl DawApp {
             TUNE | PITCH_ENV => format!("{value:+.1} st"),
             _ => format!("{value:.1} {}", spec.unit),
         };
-        div()
-            .w(px(63.0))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_1()
-            .cursor(CursorStyle::ResizeUpDown)
-            .child(div().text_color(rgb(ds.muted)).child(spec.name))
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction,
-                    bipolar: matches!(param, TUNE | PITCH_ENV | PAN),
-                    color: ds.accent,
-                    diameter: 24.0,
-                },
-            ))
-            .child(
-                div()
-                    .font_family("monospace")
-                    .text_color(rgb(ds.cyan))
-                    .child(display),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let scroll = f32::from(event.delta.pixel_delta(px(16.0)).y);
-                if scroll == 0.0 {
-                    return;
-                }
-                let direction = scroll.signum();
-                let fine = event.modifiers.shift;
-                let adjusted = match param {
-                    ROOT => value + direction,
-                    ATTACK | HOLD => value + direction * if fine { 0.5 } else { 5.0 },
-                    DECAY | RELEASE | PITCH_DECAY => {
-                        value + direction * if fine { 5.0 } else { 50.0 }
-                    }
-                    START | END | LOOP_START | LOOP_END => {
-                        value + direction * if fine { 0.2 } else { 1.5 }
-                    }
-                    _ => {
-                        let scale = if fine { 0.004 } else { 0.025 };
-                        SamplerParams::value_at(param, fraction + direction * scale)
-                    }
-                };
+        labeled_knob(
+            ds,
+            63.,
+            spec.name,
+            display,
+            KnobSpec {
+                fraction,
+                bipolar: matches!(param, TUNE | PITCH_ENV | PAN),
+                color: ds.accent,
+                diameter: 24.0,
+            },
+            &[],
+        )
+        .relative()
+        .child(crate::ui::components::knob::drag_surface(
+            gpui::ElementId::from((
+                gpui::ElementId::from(("drum-knob", id.0 as usize)),
+                param.to_string(),
+            )),
+            fraction,
+            false,
+            Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
                 this.apply_pattern_action(PatternAction::SampleParam {
                     piece: id,
                     param,
-                    value: adjusted,
+                    value: SamplerParams::value_at(param, f),
                 });
-                cx.stop_propagation();
                 cx.notify();
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if event.click_count == 2 && param != ROOT {
-                        let value = spec.default;
-                        this.apply_pattern_action(PatternAction::SampleParam {
-                            piece: id,
-                            param,
-                            value,
-                        });
-                        cx.notify();
-                    }
-                }),
-            )
+            })),
+            Rc::new(cx.listener(move |this, _, _, cx| {
+                if param != ROOT {
+                    this.apply_pattern_action(PatternAction::SampleParam {
+                        piece: id,
+                        param,
+                        value: spec.default,
+                    });
+                    cx.notify();
+                }
+            })),
+        ))
+        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+            let scroll = f32::from(event.delta.pixel_delta(px(16.0)).y);
+            if scroll == 0.0 {
+                return;
+            }
+            let direction = scroll.signum();
+            let fine = event.modifiers.shift;
+            let adjusted = match param {
+                ROOT => value + direction,
+                ATTACK | HOLD => value + direction * if fine { 0.5 } else { 5.0 },
+                DECAY | RELEASE | PITCH_DECAY => value + direction * if fine { 5.0 } else { 50.0 },
+                START | END | LOOP_START | LOOP_END => {
+                    value + direction * if fine { 0.2 } else { 1.5 }
+                }
+                _ => {
+                    let scale = if fine { 0.004 } else { 0.025 };
+                    SamplerParams::value_at(param, fraction + direction * scale)
+                }
+            };
+            this.apply_pattern_action(PatternAction::SampleParam {
+                piece: id,
+                param,
+                value: adjusted,
+            });
+            cx.stop_propagation();
+            cx.notify();
+        }))
     }
 }

@@ -6,7 +6,7 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        knob::{KnobSpec, rotary_knob},
+        knob::{KnobSpec, labeled_knob},
     },
 };
 use elevate::{
@@ -23,6 +23,28 @@ use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
 use std::rc::Rc;
 
 impl DawApp {
+    pub(in crate::ui) fn update_sample_knob_drag(
+        &mut self,
+        event: &gpui::MouseMoveEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((id, origin, fraction)) = self.sampler_ui.drag {
+            if event.dragging() {
+                let delta = crate::ui::components::knob::drag_delta(
+                    f32::from(origin - event.position.y),
+                    event.modifiers.shift,
+                );
+                self.set_sample_param(
+                    id,
+                    elevate::devices::sampler::SamplerParams::value_at(id, fraction + delta),
+                    cx,
+                );
+            } else {
+                self.finish_sample_drag(cx);
+            }
+        }
+    }
+
     pub(super) fn sample_knob(
         &self,
         id: usize,
@@ -46,83 +68,68 @@ impl DawApp {
         } else {
             format!("{value:.1} {}", spec.unit)
         };
-        div()
-            .id(("sampler-param", id))
-            .w(px(82.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .items_center()
-            .cursor(gpui::CursorStyle::ResizeUpDown)
-            .child(div().text_color(rgb(ds.muted)).child(spec.name))
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction: self.sampler.params.fraction(id),
-                    bipolar: matches!(
-                        id,
-                        TUNE | PAN
-                            | PITCH_ENV
-                            | VEL_FILTER
-                            | EQ_LOW_GAIN
-                            | EQ_MID_GAIN
-                            | EQ_HIGH_GAIN
-                    ),
-                    color: if matches!(
-                        id,
-                        EQ_LOW_FREQ
-                            | EQ_LOW_GAIN
-                            | EQ_MID_FREQ
-                            | EQ_MID_GAIN
-                            | EQ_HIGH_FREQ
-                            | EQ_HIGH_GAIN
-                    ) {
-                        ds.cyan
-                    } else {
-                        ds.accent
-                    },
-                    diameter: 25.,
+        labeled_knob(
+            ds,
+            82.,
+            spec.name,
+            text,
+            KnobSpec {
+                fraction: self.sampler.params.fraction(id),
+                bipolar: matches!(
+                    id,
+                    TUNE | PAN | PITCH_ENV | VEL_FILTER | EQ_LOW_GAIN | EQ_MID_GAIN | EQ_HIGH_GAIN
+                ),
+                color: if matches!(
+                    id,
+                    EQ_LOW_FREQ
+                        | EQ_LOW_GAIN
+                        | EQ_MID_FREQ
+                        | EQ_MID_GAIN
+                        | EQ_HIGH_FREQ
+                        | EQ_HIGH_GAIN
+                ) {
+                    ds.cyan
+                } else {
+                    ds.accent
                 },
-            ))
-            .child(div().text_color(rgb(ds.cyan)).child(text))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if event.click_count == 2 {
-                        this.set_sample_param(id, PARAMS[id].default, cx);
-                    } else {
-                        this.sampler_ui.drag =
-                            Some((id, event.position.y, this.sampler.params.fraction(id)));
-                    }
-                    cx.stop_propagation();
-                }),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
-                let step = match id {
-                    ROOT | VOICES => 1.,
-                    TUNE | PITCH_ENV => {
-                        if event.modifiers.shift {
-                            0.1
-                        } else {
-                            1.
-                        }
-                    }
-                    _ => {
-                        (PARAMS[id].max - PARAMS[id].min)
-                            / if event.modifiers.shift { 1000. } else { 100. }
-                    }
-                };
-                if delta != 0. {
-                    this.set_sample_param(
-                        id,
-                        this.sampler.params.get(id) + delta.signum() * step,
-                        cx,
-                    );
+                diameter: 25.,
+            },
+            &[],
+        )
+        .id(("sampler-param", id))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                if event.click_count == 2 {
+                    this.set_sample_param(id, PARAMS[id].default, cx);
+                } else {
+                    this.sampler_ui.drag =
+                        Some((id, event.position.y, this.sampler.params.fraction(id)));
                 }
                 cx.stop_propagation();
-            }))
+            }),
+        )
+        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+            let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
+            let step = match id {
+                ROOT | VOICES => 1.,
+                TUNE | PITCH_ENV => {
+                    if event.modifiers.shift {
+                        0.1
+                    } else {
+                        1.
+                    }
+                }
+                _ => {
+                    (PARAMS[id].max - PARAMS[id].min)
+                        / if event.modifiers.shift { 1000. } else { 100. }
+                }
+            };
+            if delta != 0. {
+                this.set_sample_param(id, this.sampler.params.get(id) + delta.signum() * step, cx);
+            }
+            cx.stop_propagation();
+        }))
     }
 
     /// Combined live Hay Filter + 3-Band Parametric EQ (Low / Mid / High) card.

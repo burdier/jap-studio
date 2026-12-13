@@ -81,6 +81,7 @@ impl DawApp {
         &mut self,
         position: Point<Pixels>,
         dragging: bool,
+        fine: bool,
     ) {
         let Some(mut drag) = self.track_control_drag.take() else {
             return;
@@ -91,9 +92,10 @@ impl DawApp {
             return;
         }
         let delta = if let Some(span) = drag.span {
-            f32::from(position.x - drag.origin.x) * 100.0 / span
+            f32::from(position.x - drag.origin.x) * if fine { 10. } else { 100. } / span
         } else {
-            f32::from(drag.origin.y - position.y) * 0.8
+            crate::ui::components::knob::drag_delta(f32::from(drag.origin.y - position.y), fine)
+                * 100.
         };
         let delta_steps = delta.round() as i32;
         drag.moved |= delta.abs() >= 0.5;
