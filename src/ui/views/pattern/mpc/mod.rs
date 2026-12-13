@@ -2,6 +2,7 @@
 //! interactive Visual Sample / Loop / Chop / FX Editor on the right.
 mod chop;
 mod editor;
+mod fx_tab;
 mod pad_tile;
 
 use crate::ui::{
