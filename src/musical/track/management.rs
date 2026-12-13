@@ -141,7 +141,7 @@ pub fn edit_tracks(
             if member_ids.len() < 2 {
                 return Err("Select at least two tracks with Ctrl+click or Shift+click".into());
             }
-            let mut group = Track::new("Weave", TrackKind::Group);
+            let mut group = Track::new("Thread", TrackKind::Group);
             group.hilo = Some(HiloMode::RoundRobin);
             let id = group.id;
             for t in &mut output {

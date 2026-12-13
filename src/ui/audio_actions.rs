@@ -408,7 +408,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(targets.len()))
         {
-            self.status_message = "Weave: rule references a nonexistent branch".into();
+            self.status_message = "Thread order refers to a missing instrument".into();
             let released = self.midi_server.focus_targets_mode([], HiloMode::Layer);
             self.dispatch_routed_midi(released);
             return;
@@ -887,7 +887,7 @@ impl DawApp {
             .position(|t| t.instrument == Some(id))
             .map_or(1, |idx| idx + 1);
         let branch_name = self.tracks[branch_idx].name.as_ref();
-        self.status_message = format!("🧵 Weave → Branch #{branch_pos} · {branch_name}");
+        self.status_message = format!("Thread → Instrument #{branch_pos} · {branch_name}");
     }
 
     pub(in crate::ui) fn dispatch_routed_midi(

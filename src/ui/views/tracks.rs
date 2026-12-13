@@ -743,8 +743,8 @@ impl DawApp {
                                 .is_some_and(|at| at.elapsed().as_millis() < 400)
                         });
                         let mode_name = match mode {
-                            elevate::musical::track::HiloMode::Layer => "Thread",
-                            elevate::musical::track::HiloMode::RoundRobin => "Weave",
+                            elevate::musical::track::HiloMode::Layer => "Together",
+                            elevate::musical::track::HiloMode::RoundRobin => "Alternate",
                         };
                         let pill_color = if active { ds.accent } else { ds.cyan };
                         el.child(
@@ -761,7 +761,7 @@ impl DawApp {
                                 ))
                                 .text_size(px(9.0))
                                 .text_color(rgb(pill_color))
-                                .child(format!("🧵 {mode_name}·{total}")),
+                                .child(format!("Thread · {mode_name} · {total}")),
                         )
                     },
                 )
@@ -1160,7 +1160,7 @@ impl DawApp {
                             r.child(
                                 toggle_badge(
                                     ds,
-                                    if split { "Weave" } else { "+ Band" },
+                                    if split { "Bands" } else { "+ Band" },
                                     false,
                                     ds.cyan,
                                 )

@@ -137,7 +137,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("stop", "Stop playback"),
     ("hilo.layer", "Selected Thread in layers"),
     ("hilo.rr", "Selected Thread in round robin"),
-    ("tejer.selection", "Group instruments and enable Weave"),
+    (
+        "tejer.selection",
+        "Alternate notes across selected instruments",
+    ),
     ("hilo.off", "Disable selected Thread"),
     (
         "track.template.hilo",

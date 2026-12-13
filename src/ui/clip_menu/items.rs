@@ -67,7 +67,7 @@ impl DawApp {
                 {
                     items.push(
                         MenuItem::new(
-                            format!("Thread {} · {}", index + 1, group.name),
+                            format!("{} · {}", index + 1, group.name),
                             A::RouteMidi(Some(group.id)),
                         )
                         .checked(selected == Some(group.id)),

@@ -74,7 +74,7 @@ selection sequence per NoteOn during playback.
 
 - **Thread in Track FX** links instruments from the current track. **+ Thread**
   opens a checklist in both rack and tree views. **Apply** keeps the current track
-  selected and arms the shared bus. **Thread · Edit** changes membership in place.
+  selected and arms the shared bus. The **Thread** button displays the mode and reopens the checklist.
   The bus stores a per-Thread sequence. **Order…** changes
   the order across 2–16 branches. A global Lua rule loaded on open remains optional. It applies both
   to live MIDI and to group clips prepared for Play. The example

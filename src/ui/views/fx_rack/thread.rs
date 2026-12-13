@@ -4,18 +4,22 @@ use crate::ui::fx::ThreadDraft;
 use elevate::musical::track::{HiloMode, Track};
 
 impl DawApp {
-    pub(super) fn render_rack_hilo_strip(&self, group_id: TrackId, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_rack_hilo_strip(
+        &self,
+        group_id: TrackId,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let ds = &self.ds;
-        let branches: Vec<_> = self
+        let branches = self
             .tracks
             .iter()
             .enumerate()
-            .filter(|(_, child)| child.parent == Some(group_id))
-            .collect();
+            .filter(|(_, child)| child.parent == Some(group_id));
         div()
             .flex_shrink_0()
             .flex()
-            .flex_wrap()
+            .id(("thread-mix", group_id.0))
+            .overflow_x_scroll()
             .items_center()
             .gap(px(5.0))
             .px(px(10.0))
@@ -28,12 +32,13 @@ impl DawApp {
                     .text_size(px(9.5))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(ds.cyan))
-                    .child("🧵 THREAD:"),
+                    .child("THREAD MIX"),
             )
-            .children(branches.into_iter().map(|(index, branch)| {
+            .children(branches.map(|(index, branch)| {
                 let level = self.track_levels.get(index).copied().unwrap_or(75);
                 let muted = branch.muted;
                 div()
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
                     .gap(px(4.0))
@@ -106,14 +111,18 @@ impl DawApp {
 
     pub(super) fn thread_button(&self, track: &Track, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
-        let linked = self.thread_bus(track).is_some_and(|bus| bus.hilo.is_some());
+        let mode = self.thread_bus(track).and_then(|bus| bus.hilo);
         let open = self.fx.thread.as_ref().is_some_and(|d| d.owner == track.id);
-        flat_control(ds, linked || open, ds.cyan)
+        flat_control(ds, mode.is_some() || open, ds.cyan)
             .h(px(22.))
             .px(px(8.))
             .text_size(px(10.))
             .text_color(rgb(ds.text))
-            .child(if linked { "Thread · Edit" } else { "+ Thread" })
+            .child(match mode {
+                None => "+ Thread",
+                Some(HiloMode::Layer) => "Thread · Together",
+                Some(HiloMode::RoundRobin) => "Thread · Alternate",
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -142,7 +151,7 @@ impl DawApp {
             .filter(|(_, t)| ThreadDraft::eligible(t, draft.group))
             .collect();
         device_card(ds, true, true)
-            .w(px(290.))
+            .w(px(310.))
             .p(px(8.))
             .gap(px(5.))
             .text_size(px(11.))
@@ -151,7 +160,11 @@ impl DawApp {
                 div()
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(ds.cyan))
-                    .child(format!("Thread · {} instruments", count)),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child("MIDI THREAD")
+                    .child(format!("{count} selected")),
             )
             .child(
                 div().flex().gap(px(4.)).children(
@@ -175,6 +188,16 @@ impl DawApp {
             )
             .child(
                 div()
+                    .text_color(rgb(ds.muted))
+                    .text_size(px(10.))
+                    .truncate()
+                    .child(match bus {
+                        Some(bus) => format!("Shared bus · {}", bus.name),
+                        None => "Choose instruments to share MIDI input".into(),
+                    }),
+            )
+            .child(
+                div()
                     .id(("thread-members", owner.0))
                     .flex_1()
                     .min_h_0()
@@ -195,16 +218,19 @@ impl DawApp {
                             .items_center()
                             .gap(px(6.))
                             .h(px(24.))
+                            .when(checked, |row| {
+                                row.bg(rgb(blend_color(ds.panel_dark, ds.cyan, 12)))
+                            })
                             .px(px(5.))
                             .rounded(px(ds.radius_sm))
                             .text_color(rgb(if checked { ds.cyan } else { ds.text }))
-                            .child(if checked { "☑" } else { "☐" })
+                            .child(if checked { "✓" } else { "○" })
                             .child(div().flex_1().truncate().child(format!(
                                 "{} · {}",
                                 i + 1,
                                 t.name
                             )))
-                            .when(fixed, |row| row.child("Current"))
+                            .when(fixed, |row| row.child("Current track"))
                             .when(!fixed, |row| {
                                 row.cursor_pointer()
                                     .hover(|s| s.bg(rgb(ds.panel_hover)))
@@ -228,25 +254,19 @@ impl DawApp {
                 div()
                     .flex()
                     .gap(px(4.))
+                    .flex_wrap()
                     .child(
-                        button(
-                            count >= 2,
-                            if count < 2 {
-                                "Select at least 2"
-                            } else {
-                                "Apply"
-                            },
-                        )
-                        .when(count < 2, |b| b.opacity(0.55).cursor_default())
-                        .when(count >= 2, |b| {
-                            b.on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.apply_thread_editor();
-                                    cx.notify();
-                                }),
-                            )
-                        }),
+                        button(count >= 2, if count < 2 { "Choose 2+" } else { "Apply" })
+                            .when(count < 2, |b| b.opacity(0.55).cursor_default())
+                            .when(count >= 2, |b| {
+                                b.on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.apply_thread_editor();
+                                        cx.notify();
+                                    }),
+                                )
+                            }),
                     )
                     .child(button(false, "Cancel").on_mouse_down(
                         MouseButton::Left,

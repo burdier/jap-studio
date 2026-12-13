@@ -6,7 +6,7 @@
 2. Check the other instruments to link. A track already on another bus stays with that bus.
 3. Choose **Alternate notes** for round robin or **Play together** for layers. Click **Apply** to arm the shared MIDI input. **Cancel** discards the draft.
 
-**Thread · Edit** reopens the container on any linked instrument. **Bus FX** selects the shared group for mix controls. Open **Thread · Edit** on the bus to edit all members, change the note order, or use **To folder** to bring its members together as an ordinary group. Move bus clips and clear explicit MIDI routes before converting it.
+**Thread · Alternate** or **Thread · Together** reopens the container on any linked instrument. **Bus FX** selects the shared group for mix controls. Open **Thread** on the bus to edit all members, change the note order, or use **To folder** to bring its members together as an ordinary group. Move bus clips and clear explicit MIDI routes before converting it.
 
 To play a clip from any lane, right-click it, open
 **MIDI Output**, and choose the Thread by name. If there are multiple Threads,

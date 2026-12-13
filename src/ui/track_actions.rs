@@ -50,7 +50,7 @@ impl DawApp {
                     .count(),
             )
         {
-            return Err("Weave: rule references a nonexistent branch".into());
+            return Err("Thread order refers to a missing instrument".into());
         }
         let levels = sources
             .iter()
@@ -118,7 +118,7 @@ impl DawApp {
         if mode == HiloMode::RoundRobin {
             match self.rule_for_hilo(group.id) {
                 Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
-                    self.status_message = "Weave: rule references a nonexistent branch".into();
+                    self.status_message = "Thread order refers to a missing instrument".into();
                     return;
                 }
                 Err(error) => {
@@ -154,8 +154,8 @@ impl DawApp {
         self.status_message = format!(
             "{name}: {}",
             match mode {
-                HiloMode::Layer => "Layered Thread",
-                HiloMode::RoundRobin => "Auto Weave",
+                HiloMode::Layer => "Thread · Play together",
+                HiloMode::RoundRobin => "Thread · Alternate notes",
             }
         );
     }
@@ -164,7 +164,7 @@ impl DawApp {
             return;
         };
         if group.hilo != Some(HiloMode::RoundRobin) {
-            self.status_message = "Select a Thread group in Weave mode".into();
+            self.status_message = "Select a Thread bus in Alternate notes mode".into();
             return;
         }
         let rule = match elevate::musical::weave::WeaveRule::parse_steps(input) {
@@ -189,7 +189,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|rule| !rule.valid_for(plan.instruments().count()))
         {
-            self.status_message = "Weave: rule references a nonexistent branch".into();
+            self.status_message = "Thread order refers to a missing instrument".into();
             return;
         }
         let resume = self.capture_live_playback();
@@ -199,9 +199,9 @@ impl DawApp {
         self.sync_midi_focus();
         self.resume_live_playback(resume);
         self.status_message = if input.eq_ignore_ascii_case("auto") || input.trim().is_empty() {
-            "Weave: automatic distribution".into()
+            "Thread · Automatic order".into()
         } else {
-            format!("Weave: sequence {input}")
+            format!("Thread · Note order {input}")
         };
     }
     pub(in crate::ui) fn track_selected(&self, index: usize) -> bool {

@@ -99,7 +99,7 @@ impl DawApp {
                     .get(self.cursor_row)
                     .ok_or("Select a Thread group")?;
                 if group.hilo != Some(elevate::musical::track::HiloMode::RoundRobin) {
-                    return Err("Select a Thread group in Weave mode".into());
+                    return Err("Select a Thread bus in Alternate notes mode".into());
                 }
                 let plan = elevate::musical::hilo::HiloPlan::compile(
                     &self.tracks,
@@ -110,7 +110,7 @@ impl DawApp {
                     .as_ref()
                     .is_some_and(|rule| !rule.valid_for(plan.instruments().count()))
                 {
-                    return Err("Weave: rule references a nonexistent branch".into());
+                    return Err("Thread order refers to a missing instrument".into());
                 }
                 Ok(command)
             } else {
