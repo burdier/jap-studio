@@ -1,6 +1,6 @@
 //! Track operations shared by menus, catalog, and commands.
 use super::{CenterView, DawApp};
-use elevate::musical::track::{HiloMode, TrackEdit, TrackKind, edit_tracks};
+use elevate::musical::track::{HiloMode, Track, TrackEdit, TrackId, TrackKind, edit_tracks};
 
 impl DawApp {
     /// Marks the selection as branches of a Weave Thread without moving the tracks.
@@ -24,24 +24,33 @@ impl DawApp {
             self.status_message = "Could not create the Thread".into();
             return;
         };
-        let plan =
-            match elevate::musical::hilo::HiloPlan::compile(&tracks, group, HiloMode::RoundRobin) {
-                Ok(plan) => plan,
-                Err(error) => {
-                    self.status_message = error;
-                    return;
-                }
-            };
-        match self.rule_for_hilo(group) {
-            Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
-                self.status_message = "Weave: rule references a nonexistent branch".into();
-                return;
-            }
-            Err(error) => {
-                self.status_message = error;
-                return;
-            }
-            _ => {}
+        if let Err(error) = self.commit_thread(tracks, sources, group, group) {
+            self.status_message = error;
+        }
+    }
+
+    pub(in crate::ui) fn commit_thread(
+        &mut self,
+        tracks: Vec<Track>,
+        sources: Vec<Option<usize>>,
+        group: TrackId,
+        focus: TrackId,
+    ) -> Result<(), String> {
+        let bus = tracks
+            .iter()
+            .find(|t| t.id == group)
+            .ok_or("Missing Thread bus")?;
+        if bus.hilo == Some(HiloMode::RoundRobin)
+            && bus.weave_rule.is_none()
+            && let Some(rule) = self.weave_rule.as_ref().map_err(Clone::clone)?
+            && !rule.valid_for(
+                tracks
+                    .iter()
+                    .filter(|t| t.parent == Some(group) && t.instrument.is_some())
+                    .count(),
+            )
+        {
+            return Err("Weave: rule references a nonexistent branch".into());
         }
         let levels = sources
             .iter()
@@ -51,12 +60,23 @@ impl DawApp {
             .iter()
             .map(|source| source.map_or(50, |i| self.track_pans[i]))
             .collect();
-        self.commit_track_plan(tracks, sources, levels, pans, selected, false, true, None);
+        self.commit_track_plan(
+            tracks,
+            sources,
+            levels,
+            pans,
+            vec![focus],
+            false,
+            false,
+            None,
+        );
         self.midi_armed_tracks.clear();
         self.midi_armed_tracks.insert(group);
         self.sync_midi_focus();
         self.status_message =
-            "🧵 Weave active: tracks linked in place · each note routes to the next branch".into();
+            "Thread active · MIDI input armed · choose the bus in a clip’s MIDI Output to route it"
+                .into();
+        Ok(())
     }
 
     pub(in crate::ui) fn set_hilo_mode(&mut self, mode: Option<HiloMode>) {
@@ -82,31 +102,34 @@ impl DawApp {
             self.status_message = "Remove clips from the Thread before disabling it".into();
             return;
         }
-        if let Some(mode) = mode {
-            let plan = match elevate::musical::hilo::HiloPlan::compile(&self.tracks, group.id, mode)
-            {
-                Ok(plan) => plan,
+        let Some(mode) = mode else {
+            if group.hilo.is_some() {
+                self.edit_track_structure(TrackEdit::DisableThread);
+            }
+            return;
+        };
+        let plan = match elevate::musical::hilo::HiloPlan::compile(&self.tracks, group.id, mode) {
+            Ok(plan) => plan,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        if mode == HiloMode::RoundRobin {
+            match self.rule_for_hilo(group.id) {
+                Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
+                    self.status_message = "Weave: rule references a nonexistent branch".into();
+                    return;
+                }
                 Err(error) => {
                     self.status_message = error;
                     return;
                 }
-            };
-            if mode == HiloMode::RoundRobin {
-                match self.rule_for_hilo(group.id) {
-                    Ok(Some(rule)) if !rule.valid_for(plan.instruments().count()) => {
-                        self.status_message = "Weave: rule references a nonexistent branch".into();
-                        return;
-                    }
-                    Err(error) => {
-                        self.status_message = error;
-                        return;
-                    }
-                    _ => {}
-                }
+                _ => {}
             }
         }
-        if group.hilo == mode {
-            if mode == Some(HiloMode::RoundRobin) {
+        if group.hilo == Some(mode) {
+            if mode == HiloMode::RoundRobin {
                 let id = group.id;
                 self.midi_armed_tracks.clear();
                 self.midi_armed_tracks.insert(id);
@@ -117,14 +140,12 @@ impl DawApp {
         let resume = self.capture_live_playback();
         self.stop_all();
         let group = &mut self.tracks[self.cursor_row];
-        group.hilo = mode;
-        if mode.is_none() {
-            group.weave_rule = None;
-        }
+        group.hilo = Some(mode);
+
         let group_id = group.id;
         let name = group.name.to_string();
         self.track_revision = self.track_revision.wrapping_add(1);
-        if mode == Some(HiloMode::RoundRobin) {
+        if mode == HiloMode::RoundRobin {
             self.midi_armed_tracks.clear();
             self.midi_armed_tracks.insert(group_id);
         }
@@ -133,9 +154,8 @@ impl DawApp {
         self.status_message = format!(
             "{name}: {}",
             match mode {
-                Some(HiloMode::Layer) => "Layered Thread",
-                Some(HiloMode::RoundRobin) => "Auto Weave",
-                None => "Thread disabled",
+                HiloMode::Layer => "Layered Thread",
+                HiloMode::RoundRobin => "Auto Weave",
             }
         );
     }
@@ -226,6 +246,14 @@ impl DawApp {
             return;
         };
         let id = track.id;
+        if self
+            .fx
+            .thread
+            .as_ref()
+            .is_some_and(|draft| draft.owner != id)
+        {
+            self.fx.thread = None;
+        }
         if self.fx.tejer.is_some_and(|t| t.track != id) {
             self.fx.tejer = None;
             self.fx.cut_draft = None;

@@ -9,6 +9,10 @@ ID, and Play prepares a separate snapshot per track. Musical assignment still
 requires a unique ID per track: inserting the same type creates a new ID. Output
 changes, Stop, and track deletion iterate over all instances.
 
+## Thread routing in the FX rack
+
+The Thread container edits MIDI routing at the track level. Both FX views share a draft keyed by track ID and revision. Apply validates instrument membership, preserves existing bus IDs and per-track processing, then arms the bus. The project still stores group and child relationships. A Thread precedes the audio effects and cannot be nested in a serial or parallel audio chain.
+
 ## PR-09: Weave routing and activation from selection
 
 `scripting/weave` evaluates a Lua table in the sandbox at application startup.

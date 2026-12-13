@@ -2,10 +2,13 @@
 
 ## Normal Usage
 
-Select two or more tracks with different instruments using Ctrl+click or
-Shift+click and choose **Weave selected tracks** in the track menu or in `[+]`.
-Hay creates the Thread (Hilo), enables its **MIDI** input, and distributes each
-NoteOn to the next branch. To play a clip from any lane, right-click it, open
+1. Select an instrument track and open **FX → + Thread**. The current instrument stays checked.
+2. Check the other instruments to link. A track already on another bus stays with that bus.
+3. Choose **Alternate notes** for round robin or **Play together** for layers. Click **Apply** to arm the shared MIDI input. **Cancel** discards the draft.
+
+**Thread · Edit** reopens the container on any linked instrument. **Bus FX** selects the shared group for mix controls. Open **Thread · Edit** on the bus to edit all members, change the note order, or use **To folder** to bring its members together as an ordinary group. Move bus clips and clear explicit MIDI routes before converting it.
+
+To play a clip from any lane, right-click it, open
 **MIDI Output**, and choose the Thread by name. If there are multiple Threads,
 the menu lists them. The clip keeps its lane and position; its title displays
 **→ Thread name**. **Lane output** restores automatic routing: on a Thread's
@@ -13,9 +16,7 @@ lane it distributes across its branches, and on a child track only that track
 plays. Both Play and export use the same selected output. Neither an environment
 variable nor a Lua file is required for this workflow.
 
-If you already have a group, choose **Weave · automatic** in its menu; this also
-enables its MIDI input. Without a custom rule, the order is A-B-C-A-B-C for
-three instruments. In the group menu, **Weave · branch sequence…** accepts
+An existing group can become a Thread from its FX rack. In **Alternate notes** mode, the default order is A-B-C-A-B-C for three instruments. On the bus, **Order…** accepts
 `1,3,2` to repeat A-C-B. The project stores the sequence per Thread. If you
 delete a branch, its steps are removed and the remaining steps continue pointing
 to the same instruments. `auto` clears the group's sequence and returns to

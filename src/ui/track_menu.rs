@@ -1,6 +1,6 @@
 //! Track menu; uses the catalog and the same controllers as commands.
 use super::DawApp;
-use elevate::musical::track::{HiloMode, TrackKind};
+use elevate::musical::track::TrackKind;
 use gpui::{Context, KeyDownEvent, Pixels, Point, Size, Window, point, px};
 
 pub(super) const ITEMS: &[(&str, &str)] = &[
@@ -59,12 +59,8 @@ impl DawApp {
             .tracks
             .get(self.cursor_row)
             .is_some_and(|t| t.is_return());
-        if !is_group {
-            items.insert(7, ("Weave selected tracks", "action.track.tejer.selection"));
-        }
-        let height_at = if is_group { 7 } else { 8 };
         items.splice(
-            height_at..height_at,
+            7..7,
             [
                 ("Height · compact", "action.track.height.compact"),
                 ("Height · default", "action.track.height.default"),
@@ -82,17 +78,8 @@ impl DawApp {
             items.insert(1, (freeze_label, "action.track.freeze"));
         }
         if is_group {
-            items.splice(
-                7..7,
-                [
-                    ("Thread · layers", "action.track.hilo.layer"),
-                    ("Weave · auto", "action.track.hilo.round_robin"),
-                    ("Weave · branch sequence…", "action.track.hilo.rule"),
-                    ("Thread · disable", "action.track.hilo.off"),
-                ],
-            );
             items.insert(
-                10,
+                7,
                 (
                     if self.track_collapsed(self.cursor_row) {
                         "Unfold group"
@@ -183,22 +170,6 @@ impl DawApp {
             }
             if *command == "action.palette.open" {
                 self.open_palette();
-                cx.notify();
-                return;
-            }
-            if *command == "action.track.tejer.selection" {
-                self.tejer_selected_tracks();
-                cx.notify();
-                return;
-            }
-            let mode = match *command {
-                "action.track.hilo.layer" => Some(Some(HiloMode::Layer)),
-                "action.track.hilo.round_robin" => Some(Some(HiloMode::RoundRobin)),
-                "action.track.hilo.off" => Some(None),
-                _ => None,
-            };
-            if let Some(mode) = mode {
-                self.set_hilo_mode(mode);
                 cx.notify();
                 return;
             }

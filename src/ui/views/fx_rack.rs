@@ -21,6 +21,8 @@ use gpui::{
 };
 use std::rc::Rc;
 
+mod thread;
+
 const MAP_AMBER: u32 = 0xf59e0b;
 
 const QUICK_FX: &[(&str, &str)] = &[
@@ -521,6 +523,13 @@ impl DawApp {
                             )
                         },
                     )
+                    .when_some(
+                        active_track.filter(|t| {
+                            t.instrument.is_some()
+                                || t.kind == elevate::musical::track::TrackKind::Group
+                        }),
+                        |bar, track| bar.child(self.thread_button(track, cx)),
+                    )
                     .child(
                         flat_control(ds, lfo_open || lfo_armed, lfo_accent)
                             .id("fx-rack-toggle-lfo")
@@ -752,7 +761,18 @@ impl DawApp {
             .when_some(active_track.filter(|t| t.hilo.is_some()), |rack, group| {
                 rack.child(self.render_rack_hilo_strip(group.id, cx))
             })
-            .child(body)
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .when_some(
+                        self.fx.thread.as_ref().filter(|d| d.owner == track_id),
+                        |row, draft| row.child(self.thread_card(draft, cx)),
+                    )
+                    .child(body),
+            )
     }
 
     fn render_container_mode_switch(
@@ -963,108 +983,6 @@ impl DawApp {
                         }),
                     ),
             )
-    }
-
-    fn render_rack_hilo_strip(&self, group_id: TrackId, cx: &mut Context<Self>) -> Div {
-        let ds = &self.ds;
-        let branches: Vec<_> = self
-            .tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, child)| child.parent == Some(group_id))
-            .collect();
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(5.0))
-            .px(px(10.0))
-            .py(px(4.0))
-            .bg(rgb(ds.panel_dark))
-            .border_b_1()
-            .border_color(rgb(ds.frame_border()))
-            .child(
-                div()
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(ds.cyan))
-                    .child("🧵 THREAD:"),
-            )
-            .children(branches.into_iter().map(|(index, branch)| {
-                let id = branch.id;
-                let level = self.track_levels.get(index).copied().unwrap_or(75);
-                let muted = branch.muted;
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.0))
-                    .px(px(6.0))
-                    .py(px(2.0))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.panel))
-                    .border_1()
-                    .border_color(rgb(ds.frame_border()))
-                    .text_size(px(10.0))
-                    .child(
-                        div()
-                            .cursor_pointer()
-                            .text_color(rgb(ds.text))
-                            .child(branch.name.to_string())
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.select_track(index, false, false);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(div().text_color(rgb(ds.muted)).child(format!("{level}%")))
-                    .child(
-                        div()
-                            .cursor_pointer()
-                            .text_color(rgb(ds.accent))
-                            .child("−")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.set_track_level(index, level - 5);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .cursor_pointer()
-                            .text_color(rgb(ds.accent))
-                            .child("+")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.set_track_level(index, level + 5);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .cursor_pointer()
-                            .text_color(rgb(if muted { ds.muted } else { ds.success }))
-                            .child(if muted { "OFF" } else { "ON" })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    let _ = id;
-                                    this.toggle_track_mute(index);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-            }))
     }
 
     #[allow(clippy::too_many_arguments)]

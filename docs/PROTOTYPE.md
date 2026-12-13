@@ -72,9 +72,10 @@ selection sequence per NoteOn during playback.
 - **MPE Pitch** edits per-note curves in the Piano Roll. They are saved in the project
   and played back via per-channel pitch bend on VST3 with independent mappings.
 
-- **PR-09, Weave:** **Weave selected tracks** groups the chosen
-  instruments and enables note distribution from the UI. A
-  per-Thread (Hilo) sequence, edited from its menu and represented in the musical document, changes
+- **Thread in Track FX** links instruments from the current track. **+ Thread**
+  opens a checklist in both rack and tree views. **Apply** keeps the current track
+  selected and arms the shared bus. **Thread · Edit** changes membership in place.
+  The bus stores a per-Thread sequence. **Order…** changes
   the order across 2–16 branches. A global Lua rule loaded on open remains optional. It applies both
   to live MIDI and to group clips prepared for Play. The example
   file and limits are in [Weave](TEJER.md). Physical MIDI
@@ -88,8 +89,8 @@ selection sequence per NoteOn during playback.
   and can target any of several Threads. The target is saved by
   TrackId in the document and applied during Play and export.
 
-- **PR-07, fixed routing closed:** group two instrument tracks, open the group
-  menu, and choose **Thread · layers** or **Thread · round robin**. Insert a MIDI clip on
+- **PR-07, fixed routing closed:** open **FX → + Thread**, select two or more instruments
+  and choose **Play together** or **Alternate notes**. Insert a MIDI clip on
   the group or enable its MIDI button. Child tracks retain level, pan, and FX;
   round robin alternates NoteOn and returns each NoteOff to its original branch. During Play,
   they sound through the shared transport and output. The mode is saved in Loro and
