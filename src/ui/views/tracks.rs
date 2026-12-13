@@ -350,7 +350,7 @@ impl DawApp {
         let dark = ds.is_dark();
         let header = ds.panel;
         let base = if selected {
-            blend_color(ds.panel_hover, color, if dark { 16 } else { 10 })
+            blend_color(ds.panel, ds.accent, 10)
         } else if hovered {
             ds.panel_hover
         } else {
@@ -388,10 +388,10 @@ impl DawApp {
         };
         let stripe = if self.is_track_frozen(self.tracks[i].id) || hilo_active {
             ds.cyan
-        } else if selected || drag_glow {
-            color
+        } else if drag_glow {
+            ds.focus_ink()
         } else {
-            blend_color(header, color, 58)
+            color
         };
         let separator = if selected {
             gpui::rgba((color << 8) | if dark { 0x55 } else { 0x44 })
@@ -439,7 +439,7 @@ impl DawApp {
                     .left(px(2.0))
                     .top(px(4.0))
                     .bottom(px(4.0))
-                    .w(px(if selected { 3.0 } else { 2.0 }))
+                    .w(px(4.))
                     .rounded(px(1.5))
                     .bg(rgb(stripe)),
             )
@@ -823,7 +823,7 @@ impl DawApp {
                     div()
                         .min_w_0()
                         .truncate()
-                        .text_xs()
+                        .text_size(px(ds.heading()))
                         .font_weight(gpui::FontWeight::BOLD)
                         .text_color(rgb(ds.text))
                         .on_mouse_down(
@@ -1047,7 +1047,7 @@ impl DawApp {
                     .child(format!("{volume_percent}%"))
                     .into_any_element()
             }
-            TcpWidget::Mute => toggle_badge(ds, "M", track.muted, ds.danger)
+            TcpWidget::Mute => toggle_badge(ds, "M", track.muted, ds.mix_switch(false))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -1057,7 +1057,7 @@ impl DawApp {
                     }),
                 )
                 .into_any_element(),
-            TcpWidget::Solo => toggle_badge(ds, "S", track.solo, ds.warning)
+            TcpWidget::Solo => toggle_badge(ds, "S", track.solo, ds.mix_switch(true))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {

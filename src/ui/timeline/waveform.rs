@@ -149,7 +149,7 @@ pub(super) fn paint(
                 rgb(if clip.props.muted {
                     design.muted
                 } else {
-                    track_color
+                    design.clip_ink(track_color)
                 }),
             ));
 
@@ -287,7 +287,7 @@ pub(super) fn paint(
                     let wave_col = if clip.props.muted {
                         design.muted
                     } else {
-                        track_color
+                        design.clip_ink(track_color)
                     };
                     if hi_peak + lo_peak >= 0.8 {
                         window.paint_quad(fill(
@@ -457,7 +457,7 @@ pub(super) fn paint_midi(
             let note_color = if clip.props.muted {
                 design.muted
             } else {
-                clip_color
+                design.clip_ink(clip_color)
             };
             let cycle_beats = clip.cycle_beats();
             let clip_end = clip.end_beat();

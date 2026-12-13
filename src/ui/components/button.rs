@@ -27,6 +27,9 @@ pub(in crate::ui) fn machined_fill(ds: &DesignSystem, base: u32) -> Background {
 
 /// Inverted pocket gradient (darker upper shadow -> lighter lower floor).
 pub(in crate::ui) fn recessed_fill(ds: &DesignSystem, base: u32) -> Background {
+    if ds.studio() {
+        return machined_fill(ds, base);
+    }
     let dark = ds.is_dark();
     let top = blend_color(base, 0x000000, if dark { 22 } else { 10 });
     let bottom = blend_color(base, ds.panel, if dark { 14 } else { 20 });
@@ -39,6 +42,9 @@ pub(in crate::ui) fn recessed_fill(ds: &DesignSystem, base: u32) -> Background {
 
 /// Zero-blur 1px top specular catch + 1px bottom dark etched rim bevel.
 pub(in crate::ui) fn machined_bevel(ds: &DesignSystem, strong: bool) -> Vec<BoxShadow> {
+    if ds.studio() {
+        return Vec::new();
+    }
     let (top_rim, bot_rim) = if ds.is_dark() {
         (
             if strong { 0xffffff14 } else { 0xffffff0b },
@@ -58,6 +64,9 @@ pub(in crate::ui) fn machined_bevel(ds: &DesignSystem, strong: bool) -> Vec<BoxS
 
 /// Fine 1px powder-coat / bead-blasted mineral grain overlay locked to physical pixels.
 pub(in crate::ui) fn etched_grain(ds: &DesignSystem) -> Div {
+    if ds.studio() {
+        return div().absolute();
+    }
     div().absolute().inset_0().bg(checkerboard(
         rgba(if ds.is_dark() { 0xffffff02 } else { 0x00000004 }),
         1.0,
@@ -66,6 +75,9 @@ pub(in crate::ui) fn etched_grain(ds: &DesignSystem) -> Div {
 
 /// Crisp machined bevel + tight 1px seam for seated hardware frames (no plastic blur).
 pub(in crate::ui) fn panel_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
+    if ds.studio() {
+        return Vec::new();
+    }
     let mut shadows = machined_bevel(ds, false);
     shadows.push(BoxShadow::new(
         px(0.0),
@@ -115,18 +127,13 @@ pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
 
 /// Recessed matte-glass LCD readout pocket.
 pub(in crate::ui) fn hardware_lcd(ds: &DesignSystem) -> Div {
-    let screen_bg = if ds.is_dark() { 0x0e1014 } else { 0x151821 };
     div()
-        .bg(recessed_fill(ds, screen_bg))
         .rounded(px(ds.radius_md))
+        .bg(rgb(ds.panel_dark))
         .border_1()
-        .border_color(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a2c }))
-        .shadow(vec![
-            BoxShadow::new(px(0.0), px(1.0), rgba(0x00000068).into()).inset(),
-        ])
+        .border_color(rgb(ds.module_border()))
 }
 
-/// Low-profile chamfered toggle chip.
 pub(in crate::ui) fn pill_button(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
@@ -208,6 +215,19 @@ pub(in crate::ui) fn badge_tag(
 
 /// Machined hardware control button with 1px top highlight and etched edge seam.
 pub(in crate::ui) fn flat_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
+    if ds.studio() {
+        let ink = if active { color } else { ds.text };
+        let hover = blend_color(ds.panel, ink, if active { 28 } else { 12 });
+        return div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(blend_color(ds.panel, ink, if active { 18 } else { 5 })))
+            .hover(move |s| s.bg(rgb(hover)))
+            .cursor_pointer();
+    }
     let dark = ds.is_dark();
     if active {
         let bg = blend_color(ds.panel_hover, color, if dark { 20 } else { 14 });
@@ -260,6 +280,8 @@ pub(in crate::ui) fn toggle_badge(
     active: bool,
     color: u32,
 ) -> Div {
+    let label = label.into();
+    let lit = ds.studio() && active && matches!(label.as_ref(), "M" | "S");
     flat_control(ds, active, color)
         .min_w(px(19.0))
         .h(px(17.0))
@@ -270,7 +292,12 @@ pub(in crate::ui) fn toggle_badge(
             FontWeight::MEDIUM
         })
         .text_color(rgb(if active { color } else { ds.muted }))
-        .text_size(px(ds.font_size_xs - 1.0))
+        .when(lit, |b| {
+            b.bg(rgb(color))
+                .text_color(rgb(0x242329))
+                .hover(move |s| s.bg(rgb(blend_color(color, 0xffffff, 15))))
+        })
+        .text_size(px(ds.caption()))
         .line_height(px(13.0))
-        .child(label.into())
+        .child(label)
 }

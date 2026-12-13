@@ -39,9 +39,11 @@ fn every_theme_survives_reload_with_legacy_color_overrides_and_unrelated_setting
     design.cursor_fx = CursorFxMode::Starlight;
     for theme in ThemePreset::ALL {
         design.apply_theme(theme);
+        design.clip_tint = 42;
         save_appearance_at(&fixture.path(), &design).unwrap();
         let reloaded = fixture.reload();
         assert_eq!(reloaded.theme, theme);
+        assert_eq!(reloaded.clip_tint, 42);
         assert_eq!(reloaded.cursor_fx, CursorFxMode::Starlight);
         assert_eq!(
             (reloaded.bg, reloaded.accent, reloaded.panel, reloaded.grid),

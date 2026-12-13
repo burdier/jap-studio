@@ -52,6 +52,7 @@ fn save_appearance_at(path: &Path, design: &DesignSystem) -> io::Result<()> {
     let mut values = vec![
         ("THEME", design.theme.token().to_string()),
         ("CURSOR_FX", design.cursor_fx.token().to_string()),
+        ("CLIP_TINT", design.clip_tint.to_string()),
         ("SELECTION_CONTRAST", design.selection_contrast.to_string()),
     ];
     let strip_palette = design.matches_theme_palette();

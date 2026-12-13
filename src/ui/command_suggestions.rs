@@ -148,24 +148,9 @@ const KNOWN: &[(&str, &str)] = &[
     ),
     ("tap", "Tap Tempo · tap the beat to calculate BPM"),
     ("tempo", "Change tempo"),
-    (
-        "theme",
-        "Change theme (cyberpunk / daylight / daylight-dark / cuaderno / cuaderno-oscuro)",
-    ),
-    ("theme cyberpunk", "Cyberpunk Studio theme (dark)"),
-    ("theme daylight", "Daylight Studio theme (light)"),
-    (
-        "theme daylight-dark",
-        "Daylight Dark theme (anodized slate and cobalt)",
-    ),
-    (
-        "theme cuaderno",
-        "Cuaderno Light theme (paper and graphite)",
-    ),
-    (
-        "theme cuaderno-oscuro",
-        "Cuaderno Dark theme (charcoal and chalk)",
-    ),
+    ("theme", "Change theme (daylight / nightly)"),
+    ("theme daylight", "Daylight Studio"),
+    ("theme nightly", "Nightly Studio"),
     ("toolbar", "Toolbar icon picker"),
     ("track.delete", "Delete selected track"),
     ("track.duplicate", "Duplicate selected track"),

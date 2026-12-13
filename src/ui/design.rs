@@ -98,6 +98,7 @@ pub(super) struct DesignSystem {
     pub radius_lg: f32,
     /// Clip border thickness in px (`CLIP_BORDER`). Selected state reinforces the border per SELECTION_CONTRAST.
     pub clip_border: f32,
+    pub clip_tint: u32,
     pub playhead_particle_rate: f32,
     pub playhead_particle_life: f32,
     pub playhead_particle_size: f32,
@@ -203,6 +204,7 @@ impl DesignSystem {
             radius_sm: get("RADIUS_SM", layout.radius_sm),
             radius_md: get("RADIUS_MD", layout.radius_md),
             radius_lg: get("RADIUS_LG", layout.radius_lg),
+            clip_tint: get("CLIP_TINT", 31.).clamp(12., 55.).round() as u32,
             clip_border: get("CLIP_BORDER", 1.0).clamp(0.0, 4.0),
             playhead_particle_rate: get("PLAYHEAD_PARTICLE_RATE", 120.0).min(2000.0),
             playhead_particle_life: get("PLAYHEAD_PARTICLE_LIFE", 0.6).clamp(0.05, 3.0),
@@ -268,6 +270,43 @@ impl DesignSystem {
             && self.playhead_particle_color == pal.success
     }
 
+    pub(in crate::ui) fn studio(&self) -> bool {
+        matches!(
+            self.theme,
+            ThemePreset::DaylightStudio | ThemePreset::DaylightDark
+        )
+    }
+    pub(in crate::ui) fn caption(&self) -> f32 {
+        self.font_size_xs * (11. / 12.)
+    }
+    pub(in crate::ui) fn heading(&self) -> f32 {
+        self.font_size_xs * (14. / 12.)
+    }
+    pub(in crate::ui) fn focus_ink(&self) -> u32 {
+        if !self.studio() {
+            return self.accent;
+        }
+        blend_color(self.accent, self.text, if self.is_dark() { 36 } else { 18 })
+    }
+    pub(in crate::ui) fn spectrum_ink(&self) -> u32 {
+        if self.is_dark() { 0x64c8ae } else { 0x258c82 }
+    }
+    pub(in crate::ui) fn mix_switch(&self, solo: bool) -> u32 {
+        if self.studio() {
+            if solo { 0xffda70 } else { 0xe6a045 }
+        } else if solo {
+            self.warning
+        } else {
+            self.danger
+        }
+    }
+    pub(in crate::ui) fn clip_ink(&self, color: u32) -> u32 {
+        if self.studio() {
+            blend_color(color, self.text, 31)
+        } else {
+            color
+        }
+    }
     /// Top-left soft highlight color (Soft UI / Dieter Rams).
     pub(in crate::ui) fn shadow_light(&self) -> u32 {
         if self.is_dark() {
@@ -288,11 +327,17 @@ impl DesignSystem {
 
     /// Machined top edge color derived from any base surface.
     pub(in crate::ui) fn surface_top(&self, base: u32) -> u32 {
+        if self.studio() {
+            return base;
+        }
         blend_color(base, 0xffffff, if self.is_dark() { 5 } else { 22 })
     }
 
     /// Machined bottom edge color derived from any base surface.
     pub(in crate::ui) fn surface_bottom(&self, base: u32) -> u32 {
+        if self.studio() {
+            return base;
+        }
         blend_color(base, self.panel_dark, if self.is_dark() { 26 } else { 14 })
     }
 
@@ -317,6 +362,9 @@ impl DesignSystem {
 
     /// Visible architectural border delineating docked modules and windows.
     pub(in crate::ui) fn module_border(&self) -> u32 {
+        if self.studio() {
+            return self.border;
+        }
         if self.is_dark() {
             blend_color(self.border, self.text, 18)
         } else {
@@ -356,10 +404,25 @@ impl DesignSystem {
     }
 
     pub(in crate::ui) fn band_color(&self, selected: bool) -> u32 {
-        if selected { self.accent } else { self.cyan }
+        if selected {
+            self.focus_ink()
+        } else {
+            self.muted
+        }
     }
 
     pub(in crate::ui) fn track_palette(&self) -> [u32; 7] {
+        if self.studio() {
+            return if self.is_dark() {
+                [
+                    0x82acff, 0xd196db, 0x64c8ae, 0xefab72, 0xa4adff, 0xf393a6, 0xd1be7f,
+                ]
+            } else {
+                [
+                    0x4674ce, 0xae64bf, 0x258c82, 0xcc7837, 0x6773c3, 0xcc5e75, 0x9c8024,
+                ]
+            };
+        }
         [
             self.accent,
             self.success,

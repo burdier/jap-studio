@@ -90,7 +90,7 @@ impl DawApp {
         let meter = channel.meter;
         let is_master = matches!(target, MixerTarget::Master);
         let strip_width = if is_master { 136.0 } else { 108.0 };
-        let section_border = rgba((ds.text << 8) | 0x1c);
+        let section_border = rgba((ds.text << 8) | 0x10);
         let section_bg = rgba((ds.panel_dark << 8) | 0x66);
         let clipped = meter.is_some_and(|m| m.hold >= 1.0);
         let peak_text = meter.map(|m| {
@@ -266,12 +266,11 @@ impl DawApp {
                         .child(format!("I {}", fmt(lufs.integrated))),
                 )
         });
-        let strip_bg =
-            if channel.selected || matches!(target, MixerTarget::Drums | MixerTarget::Master) {
-                blend_color(ds.panel, color, if ds.is_dark() { 10 } else { 7 })
-            } else {
-                ds.panel
-            };
+        let strip_bg = match target {
+            _ if channel.selected => blend_color(ds.panel, ds.accent, 10),
+            MixerTarget::Master => ds.panel_dark,
+            _ => ds.panel,
+        };
         div()
             .id(key)
             .w(px(strip_width))
@@ -331,7 +330,7 @@ impl DawApp {
             .child(
                 div()
                     .w_full()
-                    .h(px(3.0))
+                    .h(px(4.0))
                     .flex_shrink_0()
                     .bg(rgb(color))
                     .rounded(px(1.5)),
@@ -356,7 +355,7 @@ impl DawApp {
                     .border_1()
                     .border_color(section_border)
                     .font_family("monospace")
-                    .text_size(px(9.5))
+                    .text_size(px(ds.caption()))
                     .child(div().text_color(rgb(ds.text)).child(gain_db(level / unity)))
                     .when_some(peak_text, |row, text| {
                         row.child(
@@ -437,8 +436,8 @@ impl DawApp {
     ) -> Stateful<Div> {
         let ds = &self.ds;
         let (label, hint, color) = match switch {
-            MixSwitch::Mute => ("M", "Mute", ds.danger),
-            MixSwitch::Solo => ("S", "Solo", ds.cyan),
+            MixSwitch::Mute => ("M", "Mute", ds.mix_switch(false)),
+            MixSwitch::Solo => ("S", "Solo", ds.mix_switch(true)),
             MixSwitch::Bypass => ("BYP", "Utility bypass", ds.warning),
         };
         toggle_badge(ds, label, active, color)

@@ -29,9 +29,9 @@ impl DawApp {
             .border_color(rgb(ds.frame_border()))
             .child(
                 div()
-                    .text_size(px(9.5))
+                    .text_size(px(ds.caption()))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(ds.cyan))
+                    .text_color(rgb(ds.focus_ink()))
                     .child("THREAD MIX"),
             )
             .children(branches.map(|(index, branch)| {
@@ -48,7 +48,7 @@ impl DawApp {
                     .bg(rgb(ds.panel))
                     .border_1()
                     .border_color(rgb(ds.frame_border()))
-                    .text_size(px(10.0))
+                    .text_size(px(ds.caption()))
                     .child(
                         div()
                             .cursor_pointer()
@@ -113,10 +113,10 @@ impl DawApp {
         let ds = &self.ds;
         let mode = self.thread_bus(track).and_then(|bus| bus.hilo);
         let open = self.fx.thread.as_ref().is_some_and(|d| d.owner == track.id);
-        flat_control(ds, mode.is_some() || open, ds.cyan)
+        flat_control(ds, mode.is_some() || open, ds.focus_ink())
             .h(px(22.))
             .px(px(8.))
-            .text_size(px(10.))
+            .text_size(px(ds.caption()))
             .text_color(rgb(ds.text))
             .child(match mode {
                 None => "+ Thread",
@@ -138,7 +138,7 @@ impl DawApp {
         let owner = draft.owner;
         let count = draft.members.len();
         let button = |active, label: &'static str| {
-            flat_control(ds, active, ds.cyan)
+            flat_control(ds, active, ds.focus_ink())
                 .h(px(22.))
                 .px(px(8.))
                 .child(label)
@@ -159,7 +159,7 @@ impl DawApp {
             .child(
                 div()
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(ds.cyan))
+                    .text_color(rgb(ds.focus_ink()))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -189,7 +189,7 @@ impl DawApp {
             .child(
                 div()
                     .text_color(rgb(ds.muted))
-                    .text_size(px(10.))
+                    .text_size(px(ds.caption()))
                     .truncate()
                     .child(match bus {
                         Some(bus) => format!("Shared bus · {}", bus.name),
@@ -219,11 +219,11 @@ impl DawApp {
                             .gap(px(6.))
                             .h(px(24.))
                             .when(checked, |row| {
-                                row.bg(rgb(blend_color(ds.panel_dark, ds.cyan, 12)))
+                                row.bg(rgb(blend_color(ds.panel_dark, ds.focus_ink(), 12)))
                             })
                             .px(px(5.))
                             .rounded(px(ds.radius_sm))
-                            .text_color(rgb(if checked { ds.cyan } else { ds.text }))
+                            .text_color(rgb(if checked { ds.focus_ink() } else { ds.text }))
                             .child(if checked { "✓" } else { "○" })
                             .child(div().flex_1().truncate().child(format!(
                                 "{} · {}",

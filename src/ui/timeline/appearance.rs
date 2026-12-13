@@ -3,6 +3,13 @@ use crate::ui::{DesignSystem, design::blend_color};
 
 impl DesignSystem {
     pub(in crate::ui) fn arrangement_surface(&self) -> u32 {
+        if self.studio() {
+            return if self.is_dark() {
+                blend_color(self.bg, self.panel_dark, 40)
+            } else {
+                blend_color(self.bg, 0xffffff, 56)
+            };
+        }
         let brightness = |color: u32| {
             54 * ((color >> 16) & 255) + 183 * ((color >> 8) & 255) + 19 * (color & 255)
         };

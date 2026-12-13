@@ -209,6 +209,11 @@ impl DawApp {
         self.save_appearance(format!("Cursor: {}", mode.label()));
     }
 
+    pub(in crate::ui) fn set_clip_tint(&mut self, percent: u32) {
+        self.ds.clip_tint = percent.clamp(12, 55);
+        self.save_appearance(format!("Clip tint · {}%", self.ds.clip_tint));
+    }
+
     pub(in crate::ui) fn set_selection_contrast(&mut self, value: f32) {
         self.ds.selection_contrast = value.clamp(0.0, 0.4);
         self.save_appearance(format!("Selection contrast: {:.0}%", value * 100.0));

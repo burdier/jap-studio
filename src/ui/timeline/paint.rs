@@ -662,7 +662,7 @@ impl Timeline {
                                     point(bounds.left() + px(x as f32), bounds.top()),
                                     size(px(2.0), bounds.size.height),
                                 ),
-                                rgb(design.success),
+                                rgb(design.focus_ink()),
                             ));
                         }
                     }

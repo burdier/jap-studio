@@ -24,7 +24,7 @@ fn tint(color: u32, alpha: u32) -> gpui::Rgba {
     rgba((color << 8) | alpha)
 }
 
-/// 1 px square outline, thin bar, and trim handles.
+/// Shared tinted body, two-pixel identity stripe and trim handles.
 pub(super) fn paint_frame_without_top_border(
     clip: Bounds<Pixels>,
     color: u32,
@@ -36,74 +36,26 @@ pub(super) fn paint_frame_without_top_border(
 ) {
     let accent = if muted { design.muted } else { color };
     let frame = design.clip_border.clamp(0.75, 1.0);
-    let border = tint(
-        if selected { accent } else { design.border },
-        if selected { 0xe0 } else { 0xb0 },
-    );
-    let side_width = px(frame.max(1.0));
-    window.paint_quad(fill(
-        Bounds::new(clip.origin, size(clip.size.width, side_width)),
-        border,
-    ));
-    window.paint_quad(fill(
-        Bounds::new(clip.origin, size(side_width, clip.size.height)),
-        border,
-    ));
-    window.paint_quad(fill(
-        Bounds::new(
-            point(clip.right() - side_width, clip.top()),
-            size(side_width, clip.size.height),
-        ),
-        border,
-    ));
-    window.paint_quad(fill(
-        Bounds::new(
-            point(clip.left(), clip.bottom() - side_width),
-            size(clip.size.width, side_width),
-        ),
-        border,
-    ));
-
+    let side_width = px(frame);
     let inner = Bounds::new(
-        point(clip.left() + px(frame), clip.top() + px(frame)),
+        point(clip.left() + side_width, clip.top() + side_width),
         size(
-            (clip.size.width - px(frame * 2.0)).max(px(1.0)),
-            (clip.size.height - px(frame * 2.0)).max(px(1.0)),
+            (clip.size.width - side_width * 2.).max(px(1.)),
+            (clip.size.height - side_width * 2.).max(px(1.)),
         ),
     );
-    window.paint_quad(
-        fill(
-            inner,
-            rgb(if muted {
-                design.panel_dark
-            } else {
-                design.panel_hover
-            }),
-        )
-        .corner_radii(px(0.0)),
-    );
-    // Integrated top bar: just the separator line, no extra panel.
     let title_h = title_height(design).min(f32::from(inner.size.height) - 1.0);
-    // A faint hairline identifies the clip; selection strengthens the outline.
-    if !muted {
-        window.paint_quad(fill(
-            Bounds::new(inner.origin, size(inner.size.width, px(1.0))),
-            tint(accent, if selected { 0x80 } else { 0x38 }),
-        ));
-        window.paint_quad(fill(
-            Bounds::new(
-                point(inner.left(), inner.bottom() - px(1.0)),
-                size(inner.size.width, px(1.0)),
-            ),
-            tint(accent, if selected { 0x60 } else { 0x28 }),
-        ));
-    }
+    let body = if muted {
+        design.panel_dark
+    } else {
+        crate::ui::design::blend_color(design.arrangement_surface(), color, design.clip_tint)
+    };
+    let outline = if selected { design.focus_ink() } else { body };
+    window.paint_quad(fill(clip, rgb(outline)).corner_radii(px(design.radius_md)));
+    window.paint_quad(fill(inner, rgb(body)).corner_radii(px(design.radius_sm)));
     window.paint_quad(fill(
-        Bounds::new(
-            point(inner.left(), inner.top() + px(title_h)),
-            size(inner.size.width, px(1.0)),
-        ),
-        border,
+        Bounds::new(inner.origin, size(inner.size.width, px(2.))),
+        rgb(if selected { outline } else { accent }),
     ));
     // Vertical handles at both ends to indicate trimming without boxing the clip in.
     let grip_h = (f32::from(inner.size.height) - title_h - 3.0)
