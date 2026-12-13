@@ -372,6 +372,65 @@ pub(crate) fn run_winetricks(
     Err("winetricks is only available on Linux".into())
 }
 
+const WEBVIEW2_OFFLINE_URL: &str = "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/79f5276c-391e-481d-9e0f-50d730ae66a9/MicrosoftEdgeWebView2RuntimeInstallerX64.exe";
+
+#[cfg(target_os = "linux")]
+pub(crate) fn install_webview2(prefix: &Path, runner: Option<&Path>) -> Result<String, String> {
+    if !prefix.is_dir() {
+        return Err("Select an existing Wine prefix first".into());
+    }
+    let cache_root = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| super::prefixes::home_dir().map(|h| h.join(".cache")))
+        .ok_or_else(|| "Cannot resolve cache directory for WebView2".to_string())?;
+    let cache_dir = cache_root.join("hay-daw/webview2");
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|e| format!("Cannot create WebView2 cache dir: {e}"))?;
+    let exe = cache_dir.join("MicrosoftEdgeWebView2RuntimeInstallerX64.exe");
+
+    let cached_ok = std::fs::metadata(&exe).is_ok_and(|m| m.len() > 50_000_000);
+    if !cached_ok {
+        let part = cache_dir.join("MicrosoftEdgeWebView2RuntimeInstallerX64.exe.part");
+        let mut dl = host_command("curl")?;
+        dl.args(["-fL", "--retry", "3", "-o"])
+            .arg(&part)
+            .arg(WEBVIEW2_OFFLINE_URL);
+        let out = dl
+            .output()
+            .map_err(|e| format!("Failed to download WebView2 Runtime: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "WebView2 download failed ({}): {}",
+                out.status,
+                summarize_stderr(&out.stderr)
+            ));
+        }
+        std::fs::rename(&part, &exe)
+            .map_err(|e| format!("Cannot finalize WebView2 installer file: {e}"))?;
+    }
+
+    let mut cmd = wine_command(runner)?;
+    configure_wine_env(&mut cmd, prefix);
+    cmd.arg(&exe).args(["/silent", "/install"]);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("Failed to run WebView2 installer: {e}"))?;
+    if !out.status.success() {
+        let detail = summarize_stderr(&out.stderr);
+        return Err(format!(
+            "WebView2 install failed ({}): {detail}",
+            out.status
+        ));
+    }
+    Ok("Microsoft Edge WebView2 Runtime installed".into())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn install_webview2(_prefix: &Path, _runner: Option<&Path>) -> Result<String, String> {
+    Err("WebView2 Wine installer is only available on Linux".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

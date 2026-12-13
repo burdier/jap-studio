@@ -392,4 +392,51 @@ impl DawApp {
             }));
         }
     }
+
+    pub(in crate::ui) fn run_webview2_install(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        if state.is_busy() {
+            return;
+        }
+        let Some(prefix) = state.selected_prefix.clone() else {
+            state.error = Some(tr(active_language(), "wine.no_prefixes").to_string());
+            cx.notify();
+            return;
+        };
+        let runner = state.selected_runner.clone();
+        state.active_tool_label = Some("Installing Microsoft Edge WebView2 Runtime…".into());
+        state.error = None;
+        state.status_ok = None;
+        self.status_message = "Installing Microsoft Edge WebView2 Runtime…".into();
+        cx.notify();
+
+        let work =
+            cx.background_spawn(
+                async move { installer::install_webview2(&prefix, runner.as_deref()) },
+            );
+        if let Some(state) = self.wine_installer.as_mut() {
+            state.run_task = Some(cx.spawn(async move |this, cx| {
+                let result = work.await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(state) = this.wine_installer.as_mut() {
+                        state.run_task = None;
+                        state.active_tool_label = None;
+                        match result {
+                            Ok(msg) => {
+                                state.status_ok = Some(msg.clone());
+                                this.status_message = msg;
+                            }
+                            Err(err) => {
+                                state.error = Some(err.clone());
+                                this.status_message = err;
+                            }
+                        }
+                    }
+                    cx.notify();
+                });
+            }));
+        }
+    }
 }

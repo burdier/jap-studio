@@ -281,6 +281,24 @@ impl DawApp {
             );
         }
 
+        util_row = util_row.child(
+            choice_control(ds, false, ds.success)
+                .id("wine-install-webview2")
+                .h(px(22.0))
+                .px(px(7.0))
+                .text_size(px(9.5))
+                .child("+ WebView2")
+                .when(has_prefix && !busy, |el| {
+                    el.on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.run_webview2_install(cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                }),
+        );
+
         recessed_well(ds)
             .px_3()
             .py_2()
