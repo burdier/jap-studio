@@ -114,6 +114,10 @@ pub(in crate::ui) fn synth_cutoff_hz(tone: f32) -> f32 {
     70. * 250f32.powf(tone.clamp(0., 1.))
 }
 
+pub(in crate::ui) fn synth_tone(hz: f32) -> f32 {
+    ((hz.clamp(70., 17500.) / 70.).ln() / 250f32.ln()).clamp(0., 1.)
+}
+
 pub(in crate::ui) fn sample_filter_response(
     kind: FilterKind,
     cutoff_norm: f32,
@@ -182,6 +186,14 @@ pub(in crate::ui) fn sample_lfo_preview(shape: LfoShape, u: f32) -> f32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn cutoff_drag_round_trips_and_clamps_to_oscillator_limits() {
+        for tone in [0., 0.25, 0.5, 0.75, 1.] {
+            assert!((synth_tone(synth_cutoff_hz(tone)) - tone).abs() < 1e-5);
+        }
+        assert_eq!(synth_tone(20.), 0.);
+        assert_eq!(synth_tone(20000.), 1.);
+    }
     #[test]
     fn curves_stay_bounded_across_domain() {
         let mut wave = [0.0_f32; 96];

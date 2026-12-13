@@ -1373,7 +1373,7 @@ impl DawApp {
                     };
                     let mut bell = clip.processing.edit.bell;
                     match *g {
-                        CurveGesture::Move { x, y } => {
+                        CurveGesture::Move { x, y, .. } => {
                             bell.hz = hz(x);
                             bell.db = f64::from(frequency::gain_db(y).clamp(-18., 18.));
                             s.timeline.sample_editor.draft = Some(bell);
@@ -1383,7 +1383,7 @@ impl DawApp {
                                 s.commit_bell(draft, cx)
                             }
                         }
-                        CurveGesture::Wheel { delta, fine } => {
+                        CurveGesture::Wheel { delta, fine, .. } => {
                             bell.q = (bell.q + f64::from(delta) * if fine { 0.05 } else { 0.25 })
                                 .clamp(0.25, 8.);
                             s.commit_bell(bell, cx)

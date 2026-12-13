@@ -6,8 +6,7 @@ use crate::ui::{
 };
 use elevate::devices::synth::{DistMode, FilterKind, param};
 use gpui::{
-    Context, Div, FontWeight, MouseButton, MouseDownEvent, canvas, component::tooltip::Tooltip,
-    div, prelude::*, px, rgb,
+    Context, Div, FontWeight, MouseButton, component::tooltip::Tooltip, div, prelude::*, px, rgb,
 };
 
 impl DawApp {
@@ -19,11 +18,13 @@ impl DawApp {
         let cutoff = params.tone;
         let res = vp.filter_res;
         use crate::ui::components::{
-            curve_overlay::{CurveAnchor, CurveModel, CurvePath, paint},
+            curve_overlay::{
+                CurveAnchor, CurveGesture, CurveModel, CurvePath, interactive_curve_surface,
+            },
             frequency,
         };
         let color = ds.focus_ink();
-        let style = ds.clone();
+
         let x = frequency::x(crate::ui::synth_curves::synth_cutoff_hz(cutoff));
         let response = |u| sample_filter_response(fkind, cutoff, res, u);
         let model = CurveModel {
@@ -40,48 +41,59 @@ impl DawApp {
             }],
             anchors: vec![CurveAnchor {
                 x,
-                y: response(x),
+                y: res,
                 color,
                 stem: false,
                 crosshair: false,
             }],
             ..frequency::response()
         };
-        let filter_canvas = div()
-            .id("vital-filter-curve")
-            .w_full()
-            .h(px(62.))
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel_dark))
-            .border_1()
-            .border_color(rgb(ds.border))
-            .overflow_hidden()
-            .cursor(gpui::CursorStyle::Crosshair)
-            .tooltip(|window, cx| {
-                Tooltip::new("Drag horizontally: Cutoff · Vertically: Resonance").build(window, cx)
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                    this.synth_ui.canvas_drag = Some(SynthCanvasDrag::Filter {
-                        origin_x: e.position.x,
-                        origin_y: e.position.y,
-                        start_cutoff: this.synth.params.tone,
-                        start_res: this.synth.params.voice.filter_res,
-                    });
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
+        const DEFAULT_TONE: f32 = 0.55;
+        const DEFAULT_RES: f32 = 0.12;
+        let edit = std::rc::Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
+            match *gesture {
+                CurveGesture::Move { x, y, .. } => {
+                    this.synth_ui.canvas_drag = Some(SynthCanvasDrag::Filter);
+                    let hz = frequency::hz(x);
+                    let tone = crate::ui::synth_curves::synth_tone(hz);
+                    this.set_synth_voice_param(param::TONE, tone);
+                    this.set_synth_voice_param(param::FILTER_RES, y);
+                    this.status_message = format!(
+                        "Filter · {:.0} Hz · Res {:.0}%",
+                        crate::ui::synth_curves::synth_cutoff_hz(tone),
+                        y * 100.
+                    );
+                }
+                CurveGesture::Wheel { delta, fine, .. } => {
+                    let current = this.synth.params.voice.filter_res;
+                    let next = (current + delta * crate::ui::components::knob::wheel_step(fine))
+                        .clamp(0., 1.);
+                    this.set_synth_voice_param(param::FILTER_RES, next);
+                }
+                CurveGesture::Reset => {
+                    this.set_synth_voice_param(param::TONE, DEFAULT_TONE);
+                    this.set_synth_voice_param(param::FILTER_RES, DEFAULT_RES);
+                }
+                CurveGesture::Commit => {
+                    this.synth_ui.canvas_drag = None;
+                }
+            }
+            cx.notify();
+        }));
+        let filter_canvas =
+            interactive_curve_surface("vital-filter-curve".into(), ds, model, 62., edit)
+                .id("vital-filter-curve")
+                .rounded(px(ds.radius_sm))
+                .bg(rgb(ds.panel_dark))
+                .border_1()
+                .border_color(rgb(ds.border))
+                .overflow_hidden()
+                .tooltip(|window, cx| {
+                    Tooltip::new(
+                "Drag cutoff and resonance · Wheel resonance · Shift fine · Double-click reset",
             )
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, (), window, _| {
-                        paint::paint_model(bounds, &style, &model, window);
-                    },
-                )
-                .size_full(),
-            );
+            .build(window, cx)
+                });
 
         div()
             .flex_1()
@@ -142,10 +154,10 @@ impl DawApp {
                         VitalKnobConfig {
                             param_id: param::TONE,
                             label: "CUTOFF",
-                            hint: "70–19k",
+                            hint: "70–17.5k",
                             min: 0.0,
                             max: 1.0,
-                            default_val: 0.55,
+                            default_val: DEFAULT_TONE,
                             bipolar: false,
                             color: ds.accent,
                             diameter: 25.,
@@ -160,7 +172,7 @@ impl DawApp {
                             hint: "Q Peak",
                             min: 0.0,
                             max: 1.0,
-                            default_val: 0.12,
+                            default_val: DEFAULT_RES,
                             bipolar: false,
                             color: ds.accent,
                             diameter: 25.,

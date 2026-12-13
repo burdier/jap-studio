@@ -38,6 +38,7 @@ pub(in crate::ui) fn fx_knob(
     let reset_lbl = on_reset.clone();
     let map_armed = cfg.map_armed;
 
+    let tip = format!("{} · {}", cfg.label, cfg.value_text);
     let label_el = knob::label(ds, cfg.label)
         .when(map_armed, |l| l.text_color(rgb(ds.warning)))
         .cursor_pointer()
@@ -71,6 +72,9 @@ pub(in crate::ui) fn fx_knob(
     let readout_el = knob::readout(ds, cfg.value_text, accent);
     knob::frame(ds, cfg.width)
         .id(knob_id)
+        .tooltip(move |window, cx| {
+            gpui::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+        })
         .when(map_armed, |el| {
             el.bg(rgba((accent << 8) | 0x16))
                 .border_color(rgba((accent << 8) | 0xaa))

@@ -720,7 +720,7 @@ fn render_echo_visualizer(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     if sync {
                         let next_div = (x.clamp(0.0, 1.0) * 8.0).round().clamp(0.0, 8.0);
                         let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 10, next_div));
@@ -734,7 +734,7 @@ fn render_echo_visualizer(
                     let next_fb = (y.clamp(0.0, 1.0) * 95.0).clamp(0.0, 95.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_fb));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let mult = if delta > 0.0 {
                         if fine { 1.05 } else { 1.18 }
                     } else if fine {
@@ -867,7 +867,7 @@ fn render_reverb_visualizer(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     if sync {
                         let next_div = (x.clamp(0.0, 1.0) * 5.0).round().clamp(0.0, 5.0);
                         let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 11, next_div));
@@ -878,7 +878,7 @@ fn render_reverb_visualizer(
                     let next_mix = (y.clamp(0.0, 1.0) * 100.0).clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 8, next_mix));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 2.0 } else { 6.0 };
                     let next_size = (size_pct + delta.signum() * step).clamp(10.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_size));
@@ -1066,7 +1066,7 @@ fn render_transient_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let bipolar = ((y.clamp(0.0, 1.0) - 0.5) * 200.0)
                         .round()
                         .clamp(-100.0, 100.0);
@@ -1076,7 +1076,7 @@ fn render_transient_curve(
                         let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, bipolar));
                     }
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 2.0 } else { 6.0 };
                     let next_speed = (speed_pct + delta.signum() * step).clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_speed));
@@ -1226,7 +1226,7 @@ fn render_saturator_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let next_drive = (x.clamp(0.0, 1.0) * 36.0 * 2.0).round() * 0.5;
                     let next_tone = ((y.clamp(0.0, 1.0) - 0.5) * 200.0)
                         .round()
@@ -1234,7 +1234,7 @@ fn render_saturator_curve(
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_drive));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_tone));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 2.0 } else { 8.0 };
                     let next_bias = (bias_pct + delta.signum() * step).clamp(-100.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_bias));
@@ -1349,7 +1349,7 @@ fn render_ott_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let db = (frequency::gain_db(y) * 2.0).round() * 0.5;
                     let db = db.clamp(-12.0, 12.0);
                     let param = if x < x_lo {
@@ -1361,7 +1361,7 @@ fn render_ott_curve(
                     };
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, param, db));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 2.0 } else { 6.0 };
                     let next_depth = (depth_pct + delta.signum() * step).clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_depth));
@@ -1458,14 +1458,14 @@ fn render_utility_pro_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let next_width = (y.clamp(0.0, 1.0) * 200.0).round().clamp(0.0, 200.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_width));
                     // X adjusts Bass Freq within the 50..300 Hz range.
                     let hz = frequency::hz(x).round().clamp(50.0, 300.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, hz));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 0.5 } else { 1.5 };
                     let next_gain = (gain_db + delta.signum() * step).clamp(-60.0, 24.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_gain));
@@ -1561,7 +1561,7 @@ fn render_shaper_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let next_curve = ((x.clamp(0.0, 1.0) * 200.0) - 100.0)
                         .round()
                         .clamp(-100.0, 100.0);
@@ -1571,7 +1571,7 @@ fn render_shaper_curve(
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_depth));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_curve));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 1.0 } else { 4.0 };
                     let next_phase = (phase_pct + delta.signum() * step)
                         .round()
@@ -1673,13 +1673,13 @@ fn render_disperser_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let hz = frequency::hz(x).round().clamp(20.0, 12_000.0);
                     let next_pinch = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, hz));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_pinch));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 1.0 } else { 2.0 };
                     let next_amt = (amount + delta.signum() * step).round().clamp(1.0, 32.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_amt));
@@ -1798,7 +1798,7 @@ fn render_modulation_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let next_depth = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, next_depth));
                     if sync {
@@ -1810,7 +1810,7 @@ fn render_modulation_curve(
                         let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, hz));
                     }
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 2.0 } else { 6.0 };
                     let next_fb = (feedback_pct + delta.signum() * step)
                         .round()
@@ -1902,13 +1902,13 @@ fn render_erosion_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let hz = frequency::hz(x).round().clamp(200.0, 18_000.0);
                     let next_amt = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, hz));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_amt));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 0.1 } else { 0.35 };
                     let next_q = (width_q + delta.signum() * step).clamp(0.2, 8.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_q));

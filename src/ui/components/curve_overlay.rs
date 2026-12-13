@@ -50,9 +50,17 @@ pub struct CurveModel {
 #[derive(Clone, Copy, Debug)]
 pub enum CurveGesture {
     /// Drag or click of a normalized node `x, y` in `0.0..=1.0`.
-    Move { x: f32, y: f32 },
+    Move {
+        x: f32,
+        y: f32,
+        anchor: Option<usize>,
+    },
     /// Scroll wheel over the canvas to adjust the secondary axis or Q/tension.
-    Wheel { delta: f32, fine: bool },
+    Wheel {
+        delta: f32,
+        fine: bool,
+        anchor: Option<usize>,
+    },
     /// Double-click to restore the node's default values.
     Reset,
     /// End of gesture (allows preparing resources off the RT thread on release).
@@ -63,6 +71,7 @@ pub type GestureHandler = Rc<dyn Fn(&CurveGesture, &mut Window, &mut App)>;
 
 #[derive(Clone, Copy)]
 struct DragSession {
+    anchor: Option<usize>,
     last_pos: Point<Pixels>,
     x: f32,
     y: f32,
@@ -75,15 +84,6 @@ pub fn interactive_curve_box(
     on_gesture: GestureHandler,
 ) -> impl IntoElement + use<> {
     let element_id = id.clone();
-    let state_id = id;
-
-    let anchors = model.anchors.clone();
-    let on_down = on_gesture.clone();
-    let on_move = on_gesture.clone();
-    let on_up = on_gesture.clone();
-    let on_wheel = on_gesture;
-
-    let ds_paint = ds.clone();
     let border = ds.frame_border();
     // The docked FX card also needs room for all three layer toggles.
     let compact = matches!(model.axes, super::frequency::Axes::Both);
@@ -140,130 +140,7 @@ pub fn interactive_curve_box(
                         .child(readout),
                 ),
         )
-        .child(
-            div()
-                .w_full()
-                .h(px(height))
-                .cursor_pointer()
-                .child(
-                    canvas(
-                        move |bounds, window, cx| {
-                            let state = window.use_keyed_state(state_id.clone(), cx, |_, _| {
-                                Rc::new(Cell::new(None::<DragSession>))
-                            });
-                            (bounds, state.read(cx).clone())
-                        },
-                        move |bounds, (_, session_cell), window, cx| {
-                            paint::paint_model(bounds, &ds_paint, &model, window);
-                            model.axes.paint(bounds, ds_paint.muted, window, cx);
-
-                            let down_session = session_cell.clone();
-                            let down_anchors = anchors.clone();
-                            let on_down = on_down.clone();
-                            window.on_mouse_event(
-                                move |event: &MouseDownEvent, phase, window, cx| {
-                                    if phase != DispatchPhase::Bubble
-                                        || event.button != MouseButton::Left
-                                        || !bounds.contains(&event.position)
-                                    {
-                                        return;
-                                    }
-                                    if event.click_count >= 2 {
-                                        down_session.set(None);
-                                        on_down(&CurveGesture::Reset, window, cx);
-                                        return;
-                                    }
-                                    let (nx, ny) = normalized_point(bounds, event.position);
-                                    let target = nearest_anchor(&down_anchors, nx, ny);
-                                    let (x, y) = if event.modifiers.shift {
-                                        (target.0, target.1)
-                                    } else {
-                                        (nx, ny)
-                                    };
-                                    down_session.set(Some(DragSession {
-                                        last_pos: event.position,
-                                        x,
-                                        y,
-                                    }));
-                                    on_down(&CurveGesture::Move { x, y }, window, cx);
-                                },
-                            );
-
-                            let move_session = session_cell.clone();
-                            let on_move = on_move.clone();
-                            window.on_mouse_event(
-                                move |event: &MouseMoveEvent, phase, window, cx| {
-                                    if phase != DispatchPhase::Capture {
-                                        return;
-                                    }
-                                    let Some(mut session) = move_session.get() else {
-                                        return;
-                                    };
-                                    if !event.dragging() {
-                                        move_session.set(None);
-                                        on_move(&CurveGesture::Commit, window, cx);
-                                        return;
-                                    }
-                                    let w = f32::from(bounds.size.width).max(1.0);
-                                    let h = f32::from(bounds.size.height).max(1.0);
-                                    if event.modifiers.shift {
-                                        let dx = f32::from(event.position.x - session.last_pos.x)
-                                            / w
-                                            * 0.15;
-                                        let dy = f32::from(session.last_pos.y - event.position.y)
-                                            / h
-                                            * 0.15;
-                                        session.x = (session.x + dx).clamp(0.0, 1.0);
-                                        session.y = (session.y + dy).clamp(0.0, 1.0);
-                                    } else {
-                                        let (nx, ny) = normalized_point(bounds, event.position);
-                                        session.x = nx;
-                                        session.y = ny;
-                                    }
-                                    session.last_pos = event.position;
-                                    move_session.set(Some(session));
-                                    on_move(
-                                        &CurveGesture::Move {
-                                            x: session.x,
-                                            y: session.y,
-                                        },
-                                        window,
-                                        cx,
-                                    );
-                                },
-                            );
-
-                            let up_session = session_cell;
-                            let on_up = on_up.clone();
-                            window.on_mouse_event(
-                                move |event: &MouseUpEvent, phase, window, cx| {
-                                    if phase == DispatchPhase::Capture
-                                        && event.button == MouseButton::Left
-                                        && up_session.take().is_some()
-                                    {
-                                        on_up(&CurveGesture::Commit, window, cx);
-                                    }
-                                },
-                            );
-                        },
-                    )
-                    .size_full(),
-                )
-                .on_scroll(move |event: &ScrollEvent, window, cx| {
-                    let delta = f32::from(event.delta.pixel_delta(px(20.0)).y);
-                    if delta.abs() <= f32::EPSILON {
-                        return;
-                    }
-                    on_wheel(
-                        &CurveGesture::Wheel {
-                            delta: delta.signum(),
-                            fine: event.modifiers.shift,
-                        },
-                        window,
-                        cx,
-                    );
-                }),
-        )
+        .child(interactive_curve_surface(id, ds, model, height, on_gesture))
         .when(!x_labels.is_empty(), |el| {
             el.child(
                 div()
@@ -276,7 +153,156 @@ pub fn interactive_curve_box(
         })
 }
 
-fn normalized_point(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f32) {
+/// A plot without the header and footer, also used by compact instrument panels.
+pub fn interactive_curve_surface(
+    id: ElementId,
+    ds: &DesignSystem,
+    model: CurveModel,
+    height: f32,
+    on_gesture: GestureHandler,
+) -> gpui::Div {
+    let state_id = id;
+
+    let anchors: Rc<[CurveAnchor]> = model.anchors.clone().into();
+    let on_down = on_gesture.clone();
+    let on_move = on_gesture.clone();
+    let on_up = on_gesture.clone();
+    let on_wheel = on_gesture;
+
+    let ds_paint = ds.clone();
+
+    let wheel_anchors = anchors.clone();
+    let area = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+    let wheel_area = area.clone();
+    div()
+        .w_full()
+        .h(px(height))
+        .cursor_pointer()
+        .child(
+            canvas(
+                move |bounds, window, cx| {
+                    let state = window.use_keyed_state(state_id.clone(), cx, |_, _| {
+                        Rc::new(Cell::new(None::<DragSession>))
+                    });
+                    area.set(bounds);
+                    (
+                        bounds.intersect(&window.content_mask().bounds),
+                        state.read(cx).clone(),
+                    )
+                },
+                move |bounds, (visible, session_cell), window, cx| {
+                    paint::paint_model(bounds, &ds_paint, &model, window, cx);
+
+                    let down_session = session_cell.clone();
+                    let down_anchors = anchors.clone();
+                    let on_down = on_down.clone();
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Bubble
+                            || event.button != MouseButton::Left
+                            || !visible.contains(&event.position)
+                        {
+                            return;
+                        }
+                        if event.click_count >= 2 {
+                            down_session.set(None);
+                            on_down(&CurveGesture::Reset, window, cx);
+                            return;
+                        }
+                        let (nx, ny) = normalized_point(bounds, event.position);
+                        let anchor = nearest_anchor(&down_anchors, bounds, event.position);
+                        let (x, y) = if event.modifiers.shift {
+                            anchor.map_or((nx, ny), |i| (down_anchors[i].x, down_anchors[i].y))
+                        } else {
+                            (nx, ny)
+                        };
+                        down_session.set(Some(DragSession {
+                            anchor,
+                            last_pos: event.position,
+                            x,
+                            y,
+                        }));
+                        on_down(&CurveGesture::Move { x, y, anchor }, window, cx);
+                    });
+
+                    let move_session = session_cell.clone();
+                    let on_move = on_move.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture {
+                            return;
+                        }
+                        let Some(mut session) = move_session.get() else {
+                            return;
+                        };
+                        if !event.dragging() {
+                            move_session.set(None);
+                            on_move(&CurveGesture::Commit, window, cx);
+                            return;
+                        }
+                        let w = f32::from(bounds.size.width).max(1.0);
+                        let h = f32::from(bounds.size.height).max(1.0);
+                        if event.modifiers.shift {
+                            let dx = f32::from(event.position.x - session.last_pos.x) / w * 0.15;
+                            let dy = f32::from(session.last_pos.y - event.position.y) / h * 0.15;
+                            session.x = (session.x + dx).clamp(0.0, 1.0);
+                            session.y = (session.y + dy).clamp(0.0, 1.0);
+                        } else {
+                            let (nx, ny) = normalized_point(bounds, event.position);
+                            session.x = nx;
+                            session.y = ny;
+                        }
+                        session.last_pos = event.position;
+                        move_session.set(Some(session));
+                        on_move(
+                            &CurveGesture::Move {
+                                anchor: session.anchor,
+                                x: session.x,
+                                y: session.y,
+                            },
+                            window,
+                            cx,
+                        );
+                    });
+
+                    let up_session = session_cell;
+                    let on_up = on_up.clone();
+                    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Capture
+                            && event.button == MouseButton::Left
+                            && up_session.take().is_some()
+                        {
+                            on_up(&CurveGesture::Commit, window, cx);
+                        }
+                    });
+                },
+            )
+            .size_full(),
+        )
+        .on_scroll(move |event: &ScrollEvent, window, cx| {
+            let scroll = event.delta.pixel_delta(px(20.));
+            if scroll.x.abs() > scroll.y.abs() {
+                return;
+            }
+            let delta = f32::from(scroll.y);
+            if delta.abs() <= f32::EPSILON {
+                return;
+            }
+            cx.stop_propagation();
+            on_wheel(
+                &CurveGesture::Wheel {
+                    anchor: nearest_anchor(&wheel_anchors, wheel_area.get(), event.position),
+                    delta: delta.signum(),
+                    fine: event.modifiers.shift,
+                },
+                window,
+                cx,
+            );
+        })
+}
+
+pub(in crate::ui) fn normalized_point(
+    bounds: Bounds<Pixels>,
+    position: Point<Pixels>,
+) -> (f32, f32) {
     let w = f32::from(bounds.size.width).max(1.0);
     let h = f32::from(bounds.size.height).max(1.0);
     let nx = (f32::from(position.x - bounds.left()) / w).clamp(0.0, 1.0);
@@ -284,13 +310,50 @@ fn normalized_point(bounds: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f3
     (nx, ny)
 }
 
-fn nearest_anchor(anchors: &[CurveAnchor], nx: f32, ny: f32) -> (f32, f32) {
+// Distance in screen pixels avoids bias toward one axis in wide rack panels.
+fn nearest_anchor(
+    anchors: &[CurveAnchor],
+    bounds: Bounds<Pixels>,
+    position: Point<Pixels>,
+) -> Option<usize> {
+    let (x, y) = normalized_point(bounds, position);
+    let dist = |a: &CurveAnchor| {
+        ((a.x - x) * f32::from(bounds.size.width)).powi(2)
+            + ((a.y - y) * f32::from(bounds.size.height)).powi(2)
+    };
     anchors
         .iter()
-        .min_by(|a, b| {
-            let da = (a.x - nx).powi(2) + (a.y - ny).powi(2);
-            let db = (b.x - nx).powi(2) + (b.y - ny).powi(2);
-            da.total_cmp(&db)
-        })
-        .map_or((nx, ny), |a| (a.x, a.y))
+        .enumerate()
+        .min_by(|(_, a), (_, b)| dist(a).total_cmp(&dist(b)))
+        .map(|(i, _)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn nearest_node_uses_screen_distance_and_flipped_y() {
+        let bounds = Bounds::new(
+            gpui::point(px(20.), px(40.)),
+            gpui::size(px(400.), px(100.)),
+        );
+        let node = |x, y| CurveAnchor {
+            x,
+            y,
+            crosshair: false,
+            stem: false,
+            color: 0,
+        };
+        let anchors = [node(0.35, 0.8), node(0.5, 0.5), node(0.35, 0.1)];
+        // Pointer at (0.45,0.8) is 40 px from the first node and 36 from the second.
+        assert_eq!(
+            nearest_anchor(&anchors, bounds, gpui::point(px(200.), px(60.))),
+            Some(1)
+        );
+        assert_eq!(
+            nearest_anchor(&anchors, bounds, gpui::point(px(160.), px(130.))),
+            Some(2)
+        );
+        assert_eq!(nearest_anchor(&[], bounds, bounds.origin), None);
+    }
 }

@@ -172,6 +172,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | Piano: parameter blocks, knobs, and MIDI Learn | `src/ui/views/instrument_params.rs` | `ui/components/{knob,button}.rs`; indices in `piano_params::SPECS` preserved |
 | Piano: lazy loading and cancellation of pending notes/Play | `src/instruments/piano/loading.rs` | `audio/piano/prepare.rs`, `ui/render.rs`; single worker, versioned results, no preload on startup |
 | Piano: LP/HP/BP filters and export | `src/devices/filter.rs`, `src/audio/piano/filter.rs` | `instruments/piano_params.rs`, `audio/piano/{render,offline}.rs`; stereo filter after voices |
+| Jap Studio UI Kit | `src/ui/components/{button,knob,fader,curve_overlay}.rs` | `knob/gesture.rs` handles continuous edits. Use `choice_button` and `mix_badge` for modes and mix switches. Use the same `Rail` for drawing and picking. `interactive_curve_surface` embeds the same gestures as a full curve editor. |
 | Native GPU rotary knob | `src/ui/components/knob.rs` | `views/tracks.rs`, `KNOB_SIZE` in `design.rs` |
 | Reusable buttons, pills, chips, and labels | `src/ui/components/button.rs` | `views/{transport,tracks,mixer,instrument,settings,palette}.rs` |
 | Vertical meters and horizontal bars | `src/ui/components/meter.rs` | `views/{tracks,mixer}.rs` |

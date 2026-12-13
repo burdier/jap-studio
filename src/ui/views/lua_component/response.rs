@@ -114,8 +114,6 @@ pub(super) fn plot(
     };
 
     let mut model = CurveModel {
-        axes: frequency::Axes::Both,
-        spectrum: overlay.traces,
         curves: vec![CurvePath {
             points,
             color: ds.focus_ink(),
@@ -133,9 +131,7 @@ pub(super) fn plot(
         readout: readout.into(),
         ..frequency::response()
     };
-    if !overlay.response_visible {
-        model.curves.clear();
-    }
+    overlay.apply(&mut model);
 
     let handler: GestureHandler = Rc::new(move |gesture, window, cx| match *gesture {
         CurveGesture::Move { x, y, .. } => {

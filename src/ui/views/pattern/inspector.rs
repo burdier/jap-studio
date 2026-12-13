@@ -379,14 +379,14 @@ impl DawApp {
                     });
                 };
                 match *gesture {
-                    CurveGesture::Move { x, y } => {
+                    CurveGesture::Move { x, y, .. } => {
                         if !sampler.filter {
                             this.apply_pattern_action(PatternAction::Filter(id));
                         }
                         set(this, CUTOFF, frequency::hz(x));
                         set(this, RESONANCE, SamplerParams::value_at(RESONANCE, y));
                     }
-                    CurveGesture::Wheel { delta, fine } => {
+                    CurveGesture::Wheel { delta, fine, .. } => {
                         let step = if fine { 0.01 } else { 0.04 };
                         let next = (sampler.fraction(RESONANCE) + delta * step).clamp(0.0, 1.0);
                         set(this, RESONANCE, SamplerParams::value_at(RESONANCE, next));

@@ -299,6 +299,11 @@ selection sequence per NoteOn during playback.
   and `daynight` profiles select Nightly Studio. Theme changes retain track sizes,
   user font size, selection contrast and clip tint. The arrangement and mixer
   share M/S colors and meter thresholds at −12 and 0 dBFS.
+- Native instrument and effect dials share label and value styles. Shift slows
+  a continuous drag. Drum sample controls also accept vertical dragging.
+  The synth filter supports the same pointer, wheel and reset gestures as the FX
+  filter. The multiband editor keeps the selected node during a drag and adjusts
+  Q on the nearest band with the wheel. An explicit solo takes precedence.
 - Native frequency plots share a logarithmic 20 Hz to 20 kHz axis. Input,
   output and response can be toggled independently in the filter, EQ,
   multiband filter and Weave band editors. Input is dashed and output is filled.

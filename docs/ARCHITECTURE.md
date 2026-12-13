@@ -161,6 +161,15 @@ of existing profiles.
 
 ## Spectrum inside the FX plan
 
+The Jap Studio UI Kit lives in `ui/components`. Parameter views supply
+normalized values, IDs, text and callbacks. `knob` owns dial geometry, captions,
+readouts and drag sensitivity. Instrument controllers retain MIDI learning and
+undo sessions. `fader::Rail` maps one fraction to the horizontal or vertical
+axis for drawing and picking. Each caller supplies its own unity mark.
+`button` owns mode selection and mix switch states. `curve_overlay` binds the
+nearest node in screen space on press and keeps it throughout a drag.
+The DAW still uses `ui/kit.rs` for GPUI Kit initialization and theme projection.
+
 `ui/components/frequency` owns the log axis and its inverse for pointer edits.
 Transfer functions map ±24 dB around unity. The FFT spans −84 to 0 dBFS
 and ends at the lower of Nyquist and 20 kHz. `ui/fx/analyzers` supplies

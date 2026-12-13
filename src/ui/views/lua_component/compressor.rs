@@ -146,14 +146,14 @@ pub(super) fn render_compressor_section(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let next_thresh = (-60.0 + x.clamp(0.0, 1.0) * 60.0).clamp(-60.0, 0.0);
                     let pull = (x - y).clamp(0.0, 1.0);
                     let next_ratio = (1.0 + pull * 19.0).clamp(1.0, 20.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_thresh));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_ratio));
                 }
-                CurveGesture::Wheel { delta, fine } => {
+                CurveGesture::Wheel { delta, fine, .. } => {
                     let step = if fine { 0.5 } else { 1.5 };
                     let next_knee = (knee + delta.signum() * step).clamp(0.0, 18.0);
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, next_knee));

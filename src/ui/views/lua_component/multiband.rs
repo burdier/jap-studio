@@ -68,8 +68,6 @@ pub(super) fn render_multiband_filter_curve(
     );
 
     let mut model = CurveModel {
-        axes: frequency::Axes::Both,
-        spectrum: overlay.traces,
         curves: vec![
             CurvePath {
                 points: map_pts(resp.low),
@@ -104,35 +102,20 @@ pub(super) fn render_multiband_filter_curve(
     model
         .grid_x
         .extend([hz_to_x(low_xover), hz_to_x(high_xover)]);
-    if !overlay.response_visible {
-        model.curves.clear();
-    }
+    overlay.apply(&mut model);
 
-    let anchor_xs = [
-        hz_to_x(cutoffs[0]),
-        hz_to_x(cutoffs[1]),
-        hz_to_x(cutoffs[2]),
-    ];
+    let band = move |anchor: Option<usize>| {
+        if (1..=3).contains(&solo) {
+            solo - 1
+        } else {
+            anchor.unwrap_or(1).min(2)
+        }
+    };
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            let pick_band = |x: f32| -> usize {
-                if (1..=3).contains(&solo) {
-                    return solo - 1;
-                }
-                let mut best = 0usize;
-                let mut best_d = (x - anchor_xs[0]).abs();
-                for (b, &ax) in anchor_xs.iter().enumerate().skip(1) {
-                    let d = (x - ax).abs();
-                    if d < best_d {
-                        best_d = d;
-                        best = b;
-                    }
-                }
-                best
-            };
             match *gesture {
-                CurveGesture::Move { x, y } => {
-                    let b = pick_band(x);
+                CurveGesture::Move { x, y, anchor } => {
+                    let b = band(anchor);
                     let cutoff_id = (4 + b * 4) as u32;
                     let gain_id = (6 + b * 4) as u32;
                     let hz = frequency::hz(x).round().clamp(20.0, 20_000.0);
@@ -140,8 +123,12 @@ pub(super) fn render_multiband_filter_curve(
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, cutoff_id, hz));
                     let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, gain_id, db));
                 }
-                CurveGesture::Wheel { delta, fine } => {
-                    let b = if (1..=3).contains(&solo) { solo - 1 } else { 1 };
+                CurveGesture::Wheel {
+                    delta,
+                    fine,
+                    anchor,
+                } => {
+                    let b = band(anchor);
                     let q_id = (5 + b * 4) as u32;
                     let step = if fine { 0.08 } else { 0.35 };
                     let next_q = (qs[b] + delta.signum() * step).clamp(0.5, 12.0);

@@ -162,12 +162,37 @@ pub(super) fn render_lua_control_knob(
         cx.notify();
     }));
 
+    let (label, value_text) =
+        if desc_id == "hay.fx.multiband_filter" && (4..=14).contains(&parameter) && width <= 44. {
+            // Band identity is already in the column header.
+            match parameter % 4 {
+                0 => (
+                    "Freq",
+                    if value >= 1000. {
+                        format!("{:.1}k", value / 1000.)
+                    } else {
+                        format!("{value:.0}")
+                    },
+                ),
+                1 => ("Q", format!("{value:.2}")),
+                2 => ("dB", format!("{value:+.1}")),
+                _ => (
+                    control.label.as_str(),
+                    format_fx_value(&control.unit, value),
+                ),
+            }
+        } else {
+            (
+                control.label.as_str(),
+                format_fx_value(&control.unit, value),
+            )
+        };
     fx_knob(
         ds,
         FxKnobConfig {
             id: ElementId::from(("lua-fx-knob", (fx_id.0 as usize) * 64 + parameter as usize)),
-            label: control.label.clone().into(),
-            value_text: format_fx_value(&control.unit, value),
+            label: label.to_owned().into(),
+            value_text,
             fraction: frac,
             bipolar: is_bipolar_control(control),
             color,

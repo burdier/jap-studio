@@ -48,6 +48,17 @@ pub struct Overlay {
     pub response_visible: bool,
 }
 
+impl Overlay {
+    pub fn apply(self, model: &mut CurveModel) {
+        model.axes = Axes::Both;
+        model.spectrum = self.traces;
+        // The handles remain usable even when the response layer is hidden.
+        if !self.response_visible {
+            model.curves.clear();
+        }
+    }
+}
+
 pub fn trace(levels: &[f32], upper_hz: f32, color: u32, input: bool) -> Trace {
     // The FFT covers up to Nyquist. Never stretch a low-rate recording to 20 kHz.
     let step = x(upper_hz) / levels.len().max(1) as f32;

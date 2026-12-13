@@ -8,6 +8,7 @@ pub fn paint_model(
     ds: &DesignSystem,
     model: &CurveModel,
     window: &mut Window,
+    cx: &mut gpui::App,
 ) {
     let h = f32::from(bounds.size.height).max(1.);
     paint_wave(bounds, ds, &model.wave, model.wave_dim_until, window);
@@ -31,6 +32,7 @@ pub fn paint_model(
         paint_curve(bounds, curve, model.baseline.unwrap_or(0.0), window);
     }
 
+    model.axes.paint(bounds, ds.muted, window, cx);
     for anchor in &model.anchors {
         paint_anchor(bounds, ds, anchor, model.baseline.unwrap_or(0.0), window);
     }
