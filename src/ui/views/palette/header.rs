@@ -105,6 +105,27 @@ impl DawApp {
                         ),
                 )
             })
+            .when(cfg!(target_os = "linux"), |bar| {
+                bar.child(
+                    flat_control(ds, true, ds.cyan)
+                        .id("palette-wine-install-btn")
+                        .h(px(22.0))
+                        .px(px(9.0))
+                        .rounded(px(999.0))
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(ds.cyan))
+                        .child(self.tr("wine.open_btn"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| {
+                                this.palette.close();
+                                this.open_wine_installer(None, window, cx);
+                                cx.stop_propagation();
+                            }),
+                        ),
+                )
+            })
             .child(
                 flat_control(ds, false, ds.muted)
                     .id("palette-close-btn")

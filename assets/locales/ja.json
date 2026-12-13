@@ -419,5 +419,16 @@
   "mpc.tab_pad": "パッド & FX",
   "mpc.wave_hint": "Start / End をドラッグ · Shift: 微調整 · ダブルクリック: 全体 · スライスクリック: パッド切替",
   "mpc.wave_loading": "波形を読み込み中…",
-  "mpc.wave_loop_hint": "Start / End (上) · Loop ハンドルまたは範囲 (下) をドラッグ · Shift: 微調整 · ダブルクリック: リセット"
+  "mpc.wave_loop_hint": "Start / End (上) · Loop ハンドルまたは範囲 (下) をドラッグ · Shift: 微調整 · ダブルクリック: リセット",
+  "wine.choose_vst3": ".vst3 をコピー…",
+  "wine.create_prefix_go": "win64 作成",
+  "wine.new_prefix": "+ 新規 Prefix",
+  "wine.new_prefix_placeholder": "Prefix 名を入力 (例: vst-shared) して Enter…",
+  "wine.open_btn": "Wine VST…",
+  "wine.open_vst3_dir": "VST3 フォルダ",
+  "wine.prefix_created": "win64 Prefix {prefix} を作成し yabridge に VST3 を登録しました",
+  "wine.prompt_vst3": "インストールする Windows .vst3 フォルダを選択",
+  "wine.runner_default": "自動 (wine)",
+  "wine.runner_label": "ランナー:",
+  "wine.tools_label": "ツール:"
 }

@@ -32,6 +32,7 @@ impl DawApp {
         };
 
         let auto_sync = state.auto_sync;
+        let runner = state.selected_runner.clone();
         state.running = true;
         state.error = None;
         state.status_ok = None;
@@ -42,7 +43,12 @@ impl DawApp {
 
         let prefix_for_task = prefix.clone();
         let work = cx.background_spawn(async move {
-            installer::run_installer(&prefix_for_task, &installer_path, auto_sync)
+            installer::run_installer(
+                &prefix_for_task,
+                &installer_path,
+                runner.as_deref(),
+                auto_sync,
+            )
         });
         if let Some(state) = self.wine_installer.as_mut() {
             state.run_task = Some(cx.spawn(async move |this, cx| {
@@ -226,5 +232,164 @@ impl DawApp {
             }
         }
         cx.notify();
+    }
+
+    pub(in crate::ui) fn create_new_wine_prefix(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        if state.is_busy() {
+            return;
+        }
+        let raw_name = state.new_prefix_name.trim().to_string();
+        let name = if raw_name.is_empty() {
+            "vst-shared".to_string()
+        } else {
+            raw_name
+        };
+        let runner = state.selected_runner.clone();
+        state.new_prefix_open = false;
+        state.new_prefix_name.clear();
+        state.active_tool_label = Some(format!("Creating prefix `{name}`…"));
+        state.error = None;
+        state.status_ok = None;
+        self.status_message = format!("Creating Wine prefix {name}…");
+        cx.notify();
+
+        let work =
+            cx.background_spawn(
+                async move { installer::create_clean_prefix(&name, runner.as_deref()) },
+            );
+        if let Some(state) = self.wine_installer.as_mut() {
+            state.run_task = Some(cx.spawn(async move |this, cx| {
+                let result = work.await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(state) = this.wine_installer.as_mut() {
+                        state.run_task = None;
+                        state.active_tool_label = None;
+                        match result {
+                            Ok(prefix) => {
+                                let label = installer::prefixes::friendly_prefix_name(&prefix);
+                                state.selected_prefix = Some(prefix);
+                                let msg = tr_fmt(
+                                    active_language(),
+                                    "wine.prefix_created",
+                                    &[("prefix", &label)],
+                                );
+                                state.status_ok = Some(msg.clone());
+                                this.status_message = msg;
+                            }
+                            Err(err) => {
+                                state.error = Some(err.clone());
+                                this.status_message = err;
+                            }
+                        }
+                    }
+                    this.refresh_wine_prefixes(cx);
+                    cx.notify();
+                });
+            }));
+        }
+    }
+
+    pub(in crate::ui) fn run_winecfg_for_prefix(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        if state.is_busy() {
+            return;
+        }
+        let Some(prefix) = state.selected_prefix.clone() else {
+            state.error = Some(tr(active_language(), "wine.no_prefixes").to_string());
+            cx.notify();
+            return;
+        };
+        let runner = state.selected_runner.clone();
+        match installer::launch_winecfg(&prefix, runner.as_deref()) {
+            Ok(msg) => {
+                state.error = None;
+                state.status_ok = Some(msg.clone());
+                self.status_message = msg;
+            }
+            Err(err) => {
+                state.error = Some(err.clone());
+                self.status_message = err;
+            }
+        }
+        cx.notify();
+    }
+
+    pub(in crate::ui) fn open_wine_vst3_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        let Some(prefix) = state.selected_prefix.clone() else {
+            state.error = Some(tr(active_language(), "wine.no_prefixes").to_string());
+            cx.notify();
+            return;
+        };
+        match installer::open_prefix_vst3_dir(&prefix) {
+            Ok(dir) => {
+                let msg = format!("Opened {}", dir.display());
+                state.error = None;
+                state.status_ok = Some(msg.clone());
+                self.status_message = msg;
+            }
+            Err(err) => {
+                state.error = Some(err.clone());
+                self.status_message = err;
+            }
+        }
+        cx.notify();
+    }
+
+    pub(in crate::ui) fn run_winetricks_verb(
+        &mut self,
+        verb: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        if state.is_busy() {
+            return;
+        }
+        let Some(prefix) = state.selected_prefix.clone() else {
+            state.error = Some(tr(active_language(), "wine.no_prefixes").to_string());
+            cx.notify();
+            return;
+        };
+        let runner = state.selected_runner.clone();
+        state.active_tool_label = Some(format!("winetricks -q {verb}…"));
+        state.error = None;
+        state.status_ok = None;
+        self.status_message = format!("Running winetricks {verb}…");
+        cx.notify();
+
+        let work = cx.background_spawn(async move {
+            installer::run_winetricks(&prefix, verb, runner.as_deref())
+        });
+        if let Some(state) = self.wine_installer.as_mut() {
+            state.run_task = Some(cx.spawn(async move |this, cx| {
+                let result = work.await;
+                let _ = this.update(cx, |this, cx| {
+                    if let Some(state) = this.wine_installer.as_mut() {
+                        state.run_task = None;
+                        state.active_tool_label = None;
+                        match result {
+                            Ok(msg) => {
+                                state.status_ok = Some(msg.clone());
+                                this.status_message = msg;
+                            }
+                            Err(err) => {
+                                state.error = Some(err.clone());
+                                this.status_message = err;
+                            }
+                        }
+                    }
+                    cx.notify();
+                });
+            }));
+        }
     }
 }

@@ -419,5 +419,16 @@
   "mpc.tab_pad": "Pad e FX",
   "mpc.wave_hint": "Arraste Start / End · Shift: fino · Duplo clique: completo · Clique no slice: trocar pad",
   "mpc.wave_loading": "Carregando onda…",
-  "mpc.wave_loop_hint": "Arraste Start / End (topo) · Arraste Loop ou o corpo (base) · Shift: fino · Duplo clique: reset"
+  "mpc.wave_loop_hint": "Arraste Start / End (topo) · Arraste Loop ou o corpo (base) · Shift: fino · Duplo clique: reset",
+  "wine.choose_vst3": "Copiar .vst3…",
+  "wine.create_prefix_go": "Criar win64",
+  "wine.new_prefix": "+ Novo Prefix",
+  "wine.new_prefix_placeholder": "Digite o nome do prefix (ex. vst-shared) e pressione Enter…",
+  "wine.open_btn": "Wine VST…",
+  "wine.open_vst3_dir": "Pasta VST3",
+  "wine.prefix_created": "Prefix win64 {prefix} criado e pasta VST3 registrada no yabridge",
+  "wine.prompt_vst3": "Selecione uma pasta .vst3 do Windows para instalar",
+  "wine.runner_default": "Auto (wine)",
+  "wine.runner_label": "RUNNER:",
+  "wine.tools_label": "FERRAMENTAS:"
 }
