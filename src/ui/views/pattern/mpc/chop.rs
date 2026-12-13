@@ -142,8 +142,15 @@ impl DawApp {
             .tooltip(move |window, cx| Tooltip::new(tip_open).build(window, cx))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.chop_sample_dialog(window, cx);
+                cx.listener(|this, _, _, cx| {
+                    this.chop_sample_dialog(false, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _, _, cx| {
+                    this.chop_sample_dialog(true, cx);
                     cx.stop_propagation();
                 }),
             );
@@ -159,7 +166,7 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.rechop_selected_mpc_sample(cx);
+                    this.rechop_selected_mpc_sample(true, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }),

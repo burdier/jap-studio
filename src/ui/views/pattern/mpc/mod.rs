@@ -183,7 +183,11 @@ impl DawApp {
             .gap(px(5.0))
             .text_size(px(10.0))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(led_dot(full_level, ds.warning, ds.muted))
+            .child(led_dot(
+                if full_level { ds.warning } else { ds.muted },
+                6.0,
+                full_level,
+            ))
             .child(self.tr("mpc.full_level"))
             .tooltip(move |window, cx| Tooltip::new(tip_full_level).build(window, cx))
             .on_mouse_down(

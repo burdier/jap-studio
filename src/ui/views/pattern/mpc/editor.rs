@@ -400,8 +400,8 @@ impl DawApp {
                             .child(self.tr("mpc.chop_open_file"))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(|this, _, window, cx| {
-                                    this.chop_sample_dialog(window, cx);
+                                cx.listener(|this, _, _, cx| {
+                                    this.chop_sample_dialog(false, cx);
                                     cx.stop_propagation();
                                 }),
                             ),
