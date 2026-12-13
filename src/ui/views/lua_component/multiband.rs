@@ -62,7 +62,7 @@ pub(super) fn render_multiband_filter_curve(
         _ => "3-Band LR4",
     };
     let readout = format!(
-        "{solo_tag} · Xover {} / {} Hz · Mix {mix:.0}%",
+        "{solo_tag} · {}/{} Hz · {mix:.0}%",
         fmt_hz(low_xover),
         fmt_hz(high_xover)
     );

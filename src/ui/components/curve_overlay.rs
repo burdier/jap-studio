@@ -85,12 +85,17 @@ pub fn interactive_curve_box(
 
     let ds_paint = ds.clone();
     let border = ds.frame_border();
-    let height = if model.height_px > 0.0 {
+    // The docked FX card also needs room for all three layer toggles.
+    let compact = matches!(model.axes, super::frequency::Axes::Both);
+    let height = if compact {
+        92.
+    } else if model.height_px > 0.0 {
         model.height_px
     } else {
         134.0
     };
     let header = model.header.clone();
+    let tip = header.clone();
     let readout = model.readout.clone();
     let x_labels = model.x_labels.clone();
 
@@ -98,9 +103,14 @@ pub fn interactive_curve_box(
         .id(element_id)
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(px(if compact { 2. } else { 4. }))
         .w_full()
-        .p_2()
+        .p(px(if compact { 3. } else { 8. }))
+        .when(compact, |el| {
+            el.line_height(px(14.)).tooltip(move |window, cx| {
+                gpui::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+            })
+        })
         .bg(rgb(ds.panel_dark))
         .border_1()
         .border_color(rgb(border))
@@ -112,9 +122,19 @@ pub fn interactive_curve_box(
                 .flex_wrap()
                 .gap_2()
                 .text_size(px(ds.caption()))
-                .child(div().text_color(rgb(ds.muted)).child(header))
+                .when(!compact, |row| {
+                    row.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(ds.muted))
+                            .child(header),
+                    )
+                })
                 .child(
                     div()
+                        .min_w_0()
+                        .truncate()
                         .font_family("monospace")
                         .text_color(rgb(ds.focus_ink()))
                         .child(readout),

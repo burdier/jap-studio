@@ -190,7 +190,8 @@ impl DawApp {
                 crate::ui::components::button::flat_control(ds, active, color)
                     .gap_1()
                     .px_1()
-                    .py(px(3.))
+                    .py(px(2.))
+                    .line_height(px(14.))
                     .text_color(rgb(if active { ds.text } else { ds.muted }))
                     .child(
                         div()
@@ -215,7 +216,7 @@ impl DawApp {
                     ),
             );
         }
-        row.child(div().text_color(rgb(ds.muted)).child("−84…0 dBFS · ±24 dB"))
+        row
     }
 
     pub(in crate::ui) fn poll_fx_analyzers(&mut self) {

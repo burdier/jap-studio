@@ -101,7 +101,7 @@ pub(super) fn plot(
     };
     let readout = if is_eq_band {
         format!(
-            "{mode_label} · {hz_text} · {:+.1} dB · Q {:.2}",
+            "{mode_label}  {hz_text}  {:+.1} dB  Q {:.2}",
             values[3], values[1]
         )
     } else {

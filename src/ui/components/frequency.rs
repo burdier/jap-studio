@@ -88,8 +88,8 @@ impl Axes {
         }
         let height = px(12.);
         for (right, labels) in [
-            (false, ["+24", "+12", "0", "−12", "−24"]),
-            (true, ["0", "−21", "−42", "−63", "−84"]),
+            (false, ["+24 dB", "+12", "0", "−12", "−24"]),
+            (true, ["0 dBFS", "−21", "−42", "−63", "−84"]),
         ] {
             if (right && matches!(self, Self::Gain)) || (!right && matches!(self, Self::Signal)) {
                 continue;

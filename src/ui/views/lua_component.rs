@@ -390,6 +390,7 @@ impl DawApp {
             let mix = parameters.get(&15).copied().unwrap_or(100.0);
             let sr = f64::from(effect.sample_rate());
             left_visual = left_visual
+                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx))
                 .child(render_multiband_filter_curve(
                     ds,
                     track,
@@ -405,8 +406,7 @@ impl DawApp {
                     mix,
                     self.fx.analyzers.comparison(id, id, ds),
                     cx,
-                ))
-                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx));
+                ));
             has_left_visual = true;
         }
         if is_echo {
@@ -449,6 +449,7 @@ impl DawApp {
                 },
             ));
             left_visual = left_visual
+                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx))
                 .child(response::plot(
                     ds,
                     desc,
@@ -457,8 +458,7 @@ impl DawApp {
                     rate,
                     self.fx.analyzers.comparison(id, id, ds),
                     on_edit,
-                ))
-                .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx));
+                ));
             has_left_visual = true;
         }
 
