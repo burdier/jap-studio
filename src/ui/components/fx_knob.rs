@@ -39,7 +39,18 @@ pub(in crate::ui) fn fx_knob(
     let map_armed = cfg.map_armed;
 
     let tip = format!("{} · {}", cfg.label, cfg.value_text);
-    let label_el = knob::label(ds, cfg.label)
+    let caption = if cfg.width <= 60. {
+        match cfg.label.as_str() {
+            "Frequency" => "Freq".into(),
+            "Resonance" => "Res".into(),
+            "Low Xover" => "Lo Xover".into(),
+            "High Xover" => "Hi Xover".into(),
+            _ => cfg.label,
+        }
+    } else {
+        cfg.label
+    };
+    let label_el = knob::label(ds, caption)
         .when(map_armed, |l| l.text_color(rgb(ds.warning)))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
