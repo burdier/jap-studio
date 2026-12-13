@@ -1,7 +1,7 @@
 //! Log-frequency geometry shared by native analyzers, EQs and filters.
 //! FFT energy is absolute dBFS. Transfer functions use relative gain around unity.
 use super::curve_overlay::{CurveModel, CurvePath};
-use gpui::SharedString;
+use gpui::{App, Bounds, Pixels, SharedString, TextRun, Window, point, px, rgb};
 
 pub fn x(hz: f32) -> f32 {
     (hz.clamp(20., 20000.) / 20.).log10() / 3.
@@ -28,6 +28,7 @@ pub fn labels() -> Vec<SharedString> {
 
 pub fn response() -> CurveModel {
     CurveModel {
+        axes: Axes::Gain,
         grid_x: grid_x().into(),
         grid_y: GRID_Y.into(),
         baseline: Some(gain_y(0.)),
@@ -63,6 +64,65 @@ pub fn trace(levels: &[f32], upper_hz: f32, color: u32, input: bool) -> Trace {
             stroke_px: if input { 1.25 } else { 1.6 },
             fill_alpha: if input { 0 } else { 52 },
         },
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Axes {
+    #[default]
+    None,
+    Gain,
+    Signal,
+    Both,
+}
+
+impl Axes {
+    /// Keep short in-strip previews free of labels. The plot still spans the
+    /// full width, so pointer coordinates and crossover handles stay aligned.
+    pub fn paint(self, bounds: Bounds<Pixels>, color: u32, window: &mut Window, cx: &mut App) {
+        if matches!(self, Self::None)
+            || bounds.size.height < px(86.)
+            || bounds.size.width < px(210.)
+        {
+            return;
+        }
+        let height = px(12.);
+        for (right, labels) in [
+            (false, ["+24", "+12", "0", "−12", "−24"]),
+            (true, ["0", "−21", "−42", "−63", "−84"]),
+        ] {
+            if (right && matches!(self, Self::Gain)) || (!right && matches!(self, Self::Signal)) {
+                continue;
+            }
+            for (i, text) in labels.into_iter().enumerate() {
+                let run = TextRun {
+                    len: text.len(),
+                    font: window.text_style().font(),
+                    color: rgb(color).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = window
+                    .text_system()
+                    .shape_line(text.into(), px(10.), &[run], None);
+                let left = if right {
+                    bounds.right() - line.width - px(4.)
+                } else {
+                    bounds.left() + px(4.)
+                };
+                let top = (bounds.top() + bounds.size.height * (i as f32 / 4.) - height * 0.5)
+                    .clamp(bounds.top(), bounds.bottom() - height);
+                let _ = line.paint(
+                    point(left, top),
+                    height,
+                    gpui::TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+            }
+        }
     }
 }
 

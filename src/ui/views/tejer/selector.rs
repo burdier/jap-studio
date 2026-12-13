@@ -152,6 +152,7 @@ impl DawApp {
         let ds = &self.ds;
         let accent = ds.accent;
         let grid = ds.frame_border();
+        let muted = ds.muted;
         let panel = div()
             .id("tejer-editor")
             .size_full()
@@ -266,7 +267,7 @@ impl DawApp {
             .child(
                 canvas(
                     move |rect, _, _| layout.set(rect),
-                    move |rect, _, window, _| {
+                    move |rect, _, window, cx| {
                         let width = f32::from(rect.size.width);
                         let stripe = |x: f32, w: f32, c: u32| {
                             fill(
@@ -299,6 +300,12 @@ impl DawApp {
                                 paint_curve(rect, curve, 0.5, window);
                             }
                         }
+                        let axes = if spectrum.is_some() {
+                            frequency::Axes::Both
+                        } else {
+                            frequency::Axes::Gain
+                        };
+                        axes.paint(rect, muted, window, cx);
                         for (_, hz) in &markers {
                             let x = x_at(*hz) * width;
                             window.paint_quad(stripe(x, 1.5, (accent << 8) | 0xba));

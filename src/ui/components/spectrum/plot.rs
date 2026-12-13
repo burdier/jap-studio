@@ -7,7 +7,7 @@ pub(super) fn graph(data: SpectrumData, mode: SpectrumMode) -> impl IntoElement 
     let height = data.height;
     canvas(
         move |_, _, _| (),
-        move |bounds, (), window, _| {
+        move |bounds, (), window, cx| {
             let w = f32::from(bounds.size.width).max(1.);
             let h = f32::from(bounds.size.height).max(1.);
             let mut rect = |x: f32, y: f32, width: f32, height: f32, color| {
@@ -30,6 +30,7 @@ pub(super) fn graph(data: SpectrumData, mode: SpectrumMode) -> impl IntoElement 
                         window,
                     );
                     paint::paint_traces(bounds, &[trace], window);
+                    frequency::Axes::Signal.paint(bounds, data.muted, window, cx);
                 }
                 SpectrumMode::Visualizer => {
                     let dx = w / data.wave_min.len().max(1) as f32;

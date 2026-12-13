@@ -68,6 +68,7 @@ pub(super) fn render_multiband_filter_curve(
     );
 
     let mut model = CurveModel {
+        axes: frequency::Axes::Both,
         spectrum: overlay.traces,
         curves: vec![
             CurvePath {

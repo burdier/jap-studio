@@ -30,6 +30,7 @@ pub struct CurveAnchor {
 
 #[derive(Clone, Debug, Default)]
 pub struct CurveModel {
+    pub axes: super::frequency::Axes,
     pub grid_x: Vec<f32>,
     pub grid_y: Vec<f32>,
     pub baseline: Option<f32>,
@@ -108,10 +109,16 @@ pub fn interactive_curve_box(
                 .flex()
                 .items_center()
                 .justify_between()
+                .flex_wrap()
                 .gap_2()
                 .text_size(px(ds.caption()))
                 .child(div().text_color(rgb(ds.muted)).child(header))
-                .child(div().text_color(rgb(ds.cyan)).child(readout)),
+                .child(
+                    div()
+                        .font_family("monospace")
+                        .text_color(rgb(ds.focus_ink()))
+                        .child(readout),
+                ),
         )
         .child(
             div()
@@ -126,8 +133,9 @@ pub fn interactive_curve_box(
                             });
                             (bounds, state.read(cx).clone())
                         },
-                        move |bounds, (_, session_cell), window, _| {
+                        move |bounds, (_, session_cell), window, cx| {
                             paint::paint_model(bounds, &ds_paint, &model, window);
+                            model.axes.paint(bounds, ds_paint.muted, window, cx);
 
                             let down_session = session_cell.clone();
                             let down_anchors = anchors.clone();

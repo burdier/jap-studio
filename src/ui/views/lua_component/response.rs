@@ -114,6 +114,7 @@ pub(super) fn plot(
     };
 
     let mut model = CurveModel {
+        axes: frequency::Axes::Both,
         spectrum: overlay.traces,
         curves: vec![CurvePath {
             points,
