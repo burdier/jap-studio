@@ -9,6 +9,7 @@ pub enum TrackEdit {
     Duplicate,
     Group,
     Tejer,
+    DisableThread,
     Ungroup,
     Move { target: TrackId, after: bool },
 }
@@ -154,6 +155,16 @@ pub fn edit_tracks(
                 .unwrap_or(output.len());
             output.insert(position, group);
         }
+        TrackEdit::DisableThread => {
+            // Ordinary folders require contiguous children. The common ordering
+            // pass below restores that layout and maps all clips by track ID.
+            let bus = output
+                .get_mut(cursor)
+                .filter(|t| t.hilo.is_some())
+                .ok_or("Select an active Thread")?;
+            bus.hilo = None;
+            bus.weave_rule = None;
+        }
         TrackEdit::Ungroup => {
             let groups: Vec<_> = tracks
                 .iter()
@@ -240,7 +251,7 @@ pub fn edit_tracks(
     Ok((ordered, sources))
 }
 
-/// A local sequence follows the branch identity when a child track is deleted.
+/// Keep sequence steps tied to instruments when membership changes.
 fn remap_removed_weave_steps(before: &[Track], after: &mut [Track]) -> Result<(), String> {
     for index in 0..after.len() {
         let group = &after[index];
@@ -256,7 +267,7 @@ fn remap_removed_weave_steps(before: &[Track], after: &mut [Track]) -> Result<()
         };
         let original = instrument_branches(before);
         let surviving = instrument_branches(after);
-        if surviving.len() == original.len() {
+        if surviving == original {
             continue;
         }
         let steps = rule
@@ -277,4 +288,52 @@ fn remap_removed_weave_steps(before: &[Track], after: &mut [Track]) -> Result<()
         };
     }
     Ok(())
+}
+
+/// The FX rack names individual instruments, never whole folders. Existing
+/// buses keep their clips, audio children, FX and stable routing identity.
+pub fn set_thread_members(
+    tracks: &[Track],
+    group: Option<TrackId>,
+    selected: &[TrackId],
+    mode: HiloMode,
+) -> Result<(Vec<Track>, Vec<Option<usize>>, TrackId), String> {
+    for id in selected {
+        let track = tracks
+            .iter()
+            .find(|t| t.id == *id)
+            .ok_or("Track no longer exists")?;
+        if track.instrument.is_none()
+            || track.is_return()
+            || (track.parent.is_some() && track.parent != group)
+        {
+            return Err("Choose ungrouped instrument tracks".into());
+        }
+    }
+    let Some(group) = group else {
+        let (mut output, sources) = edit_tracks(tracks, selected, TrackEdit::Tejer, 0)?;
+        let index = sources
+            .iter()
+            .position(Option::is_none)
+            .ok_or("Missing Thread bus")?;
+        output[index].hilo = Some(mode);
+        let id = output[index].id;
+        return Ok((output, sources, id));
+    };
+    let mut output = tracks.to_vec();
+    let bus = output
+        .iter_mut()
+        .find(|t| t.id == group && t.kind == TrackKind::Group)
+        .ok_or("Select an existing group")?;
+    bus.hilo = Some(mode);
+    for track in &mut output {
+        if selected.contains(&track.id) {
+            track.parent = Some(group);
+        } else if track.parent == Some(group) && track.instrument.is_some() {
+            track.parent = None;
+        }
+    }
+    remap_removed_weave_steps(tracks, &mut output)?;
+    validate_track_structure(&output)?;
+    Ok((output, (0..tracks.len()).map(Some).collect(), group))
 }

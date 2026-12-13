@@ -14,7 +14,7 @@ mod validation;
 pub use batch::{
     TrackBatch, TrackBatchEdit, TrackBatchError, TrackBatchResult, TrackRef, apply_track_batch,
 };
-pub use management::{TrackEdit, edit_tracks};
+pub use management::{TrackEdit, edit_tracks, set_thread_members};
 pub use snapshot::{TrackMix, TrackSnapshot, TrackSnapshotEntry};
 pub use validation::{
     validate_track_layout, validate_track_layout_with_hilos, validate_track_structure,
