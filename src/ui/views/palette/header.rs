@@ -7,7 +7,9 @@ use crate::ui::{
     icons::render_svg_icon,
     palette::BrowserTag,
 };
-use gpui::{Context, Div, FontWeight, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{
+    Context, Div, FontWeight, MouseButton, component::input::Input, div, prelude::*, px, rgb, rgba,
+};
 
 impl DawApp {
     pub(super) fn render_palette_header(
@@ -173,7 +175,14 @@ impl DawApp {
                     .items_center()
                     .gap(px(9.0))
                     .child(render_svg_icon(ICON_SEARCH, 15.0, ds.accent))
-                    .child(
+                    .child(if let Some(input) = &self.palette.search_input {
+                        div().flex_1().min_w_0().child(
+                            Input::new(input)
+                                .appearance(false)
+                                .w_full()
+                                .aria_label("Search browser"),
+                        )
+                    } else {
                         div()
                             .flex_1()
                             .min_w_0()
@@ -184,8 +193,8 @@ impl DawApp {
                                 self.tr("palette.search_placeholder").to_string()
                             } else {
                                 format!("{query}▌")
-                            }),
-                    ),
+                            })
+                    }),
             )
             .child(
                 div()
@@ -205,8 +214,14 @@ impl DawApp {
                                 .cursor_pointer()
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _, _, cx| {
+                                    cx.listener(|this, _, window, cx| {
                                         this.palette.handle_key_input("u", false, true, false);
+                                        if let Some(input) = this.palette.search_input.clone() {
+                                            input.update(cx, |s, cx| {
+                                                s.set_value("", window, cx);
+                                                s.focus(window, cx);
+                                            });
+                                        }
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),

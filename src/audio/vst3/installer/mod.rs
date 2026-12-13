@@ -2,13 +2,15 @@
 pub(crate) mod prefixes;
 pub(crate) mod probe;
 pub(crate) mod tools;
+pub(crate) mod webview2;
 
 pub(crate) use prefixes::{WinePrefix, discover_prefixes};
 pub(crate) use probe::{Vst3ProbeItem, probe_prefix};
 pub(crate) use tools::{
     WINETRICKS_VERBS, WineRunner, WineToolStatus, create_clean_prefix, detect_tool_status,
-    discover_runners, install_webview2, launch_winecfg, open_prefix_vst3_dir, run_winetricks,
+    discover_runners, launch_winecfg, open_prefix_vst3_dir, run_winetricks,
 };
+pub(crate) use webview2::install_webview2;
 
 #[cfg(target_os = "linux")]
 use prefixes::{home_dir, load_yabridgectl_plugin_dirs, scan_dir_plugins, standard_vst_dirs};

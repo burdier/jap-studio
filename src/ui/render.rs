@@ -278,6 +278,7 @@ impl Render for DawApp {
             window.request_animation_frame();
         }
         self.sync_audio_selectors(window, cx);
+        self.sync_palette_search(window, cx);
         #[cfg(feature = "p2p")]
         let share_invite = self.render_shared_invite(window, cx);
         #[cfg(not(feature = "p2p"))]
@@ -398,6 +399,12 @@ impl Render for DawApp {
                 if this.wine_installer_key(event, window, cx) {
                     return;
                 }
+                if this.palette_capture_key(event, window, cx) {
+                    return;
+                }
+                if this.palette_search_has_focus(window, cx) {
+                    return;
+                }
                 if this.automation_picker_key(event, window, cx) {
                     return;
                 }
@@ -431,6 +438,9 @@ impl Render for DawApp {
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.timeline.marker_edit.is_some() {
+                    return;
+                }
+                if this.palette_search_has_focus(window, cx) {
                     return;
                 }
                 if this.explorer_visible()

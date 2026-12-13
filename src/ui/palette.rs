@@ -74,6 +74,9 @@ pub(super) struct Palette {
     recents: Vec<String>,
     state_file: Option<PathBuf>,
     pub(in crate::ui) scroll: ScrollHandle,
+    pub(in crate::ui) search_input: Option<gpui::Entity<gpui::component::input::InputState>>,
+    pub(in crate::ui) search_sub: Option<gpui::Subscription>,
+    pub(in crate::ui) focus_requested: bool,
     scan_needed: bool,
     scan_task: Option<gpui::Task<()>>,
 }
@@ -132,6 +135,9 @@ impl Palette {
             recents,
             state_file,
             scroll: ScrollHandle::new(),
+            search_input: None,
+            search_sub: None,
+            focus_requested: false,
             scan_needed: false,
             scan_task: None,
         };
@@ -231,6 +237,22 @@ impl Palette {
         &self.query
     }
 
+    pub fn set_query(&mut self, value: &str) {
+        if self.query != value {
+            self.query.clear();
+            self.query.push_str(value);
+            self.refresh();
+        }
+    }
+
+    pub fn selected_entry(&self) -> Option<PaletteEntry> {
+        self.results.get(self.selected).cloned()
+    }
+
+    pub fn toggle_favorite_selected(&mut self) {
+        self.toggle_selected_favorite();
+    }
+
     pub fn results(&self) -> &[PaletteEntry] {
         &self.results
     }
@@ -305,6 +327,7 @@ impl Palette {
 
     pub fn open_for_track(&mut self, track: usize) {
         self.open = true;
+        self.focus_requested = true;
         self.scan_needed = true;
         self.target_track = Some(track);
         self.fx_target = None;
@@ -316,6 +339,7 @@ impl Palette {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.focus_requested = false;
         self.target_track = None;
         self.fx_target = None;
         self.category = PaletteCategory::All;

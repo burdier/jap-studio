@@ -84,6 +84,17 @@ fn configure_wine_host_env() {
             std::env::set_var("WINEDEBUG", "fixme-all");
         }
     }
+    // Embedded Chromium/WebView2 VST3 UIs (e.g. VANIX) abort with 0x00000028 under Wine
+    // unless AppContainer/GPU sandboxing is disabled via WebView2's official env override.
+    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        // SAFETY: configure() runs in main before creating any threads (GPUI/CPAL/workers).
+        unsafe {
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                "--no-sandbox --disable-gpu",
+            );
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
