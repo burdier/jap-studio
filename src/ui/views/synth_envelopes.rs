@@ -1,5 +1,5 @@
 //! Interactive Vital-style ADSR envelope editor card (ENV 1 / ENV 2 / ENV 3).
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::VoiceControl;
 use crate::ui::{
     DawApp,
     components::button::pill_button,
@@ -290,70 +290,26 @@ impl DawApp {
                 .size_full(),
             );
 
-        let knobs = match env_idx {
+        let controls = match env_idx {
             0 => div()
                 .flex()
                 .flex_wrap()
                 .justify_between()
                 .gap_1()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_ATTACK,
-                        label: "ATK",
-                        hint: "Env 1",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.02,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_ATTACK, "Attack", 0.02, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_DECAY,
-                        label: "DEC",
-                        hint: "Env 1",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.35,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_DECAY, "Decay", 0.35, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_SUSTAIN,
-                        label: "SUS",
-                        hint: "Level",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.75,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_SUSTAIN, "Sustain", 0.75, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_RELEASE,
-                        label: "REL",
-                        hint: "Tail",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.30,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_RELEASE, "Release", 0.30, color),
                     cx,
                 )),
             1 => div()
@@ -361,64 +317,20 @@ impl DawApp {
                 .flex_wrap()
                 .justify_between()
                 .gap_1()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_ATTACK,
-                        label: "ATK",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.01,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_ATTACK, "Attack", 0.01, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_DECAY,
-                        label: "DEC",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.32,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_DECAY, "Decay", 0.32, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_SUSTAIN,
-                        label: "SUS",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.0,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_SUSTAIN, "Sustain", 0.0, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_RELEASE,
-                        label: "REL",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.25,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_RELEASE, "Release", 0.25, color),
                     cx,
                 )),
             _ => div()
@@ -426,19 +338,8 @@ impl DawApp {
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV3_DECAY,
-                        label: "PUNCH",
-                        hint: "Transient",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.12,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 72.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV3_DECAY, "Punch", 0.12, color),
                     cx,
                 ))
                 .child(
@@ -537,7 +438,7 @@ impl DawApp {
                             if vp.env1_override {
                                 "Mode: Custom ADSR (active)"
                             } else {
-                                "Quick Shape · drag curve/knobs for Custom ADSR"
+                                "Drag the curve to edit ADSR"
                             },
                         ))
                         .child(
@@ -582,6 +483,6 @@ impl DawApp {
                 )
             })
             .child(env_canvas)
-            .child(knobs)
+            .child(controls)
     }
 }

@@ -1,5 +1,5 @@
 //! Vital-style Filter frequency response curve, Sub/Noise generator, and FX controls.
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::VoiceControl;
 use crate::ui::{
     DawApp, components::button::pill_button, synth_curves::sample_filter_response,
     synth_mods::SynthCanvasDrag,
@@ -81,7 +81,7 @@ impl DawApp {
             cx.notify();
         }));
         let filter_canvas =
-            interactive_curve_surface("vital-filter-curve".into(), ds, model, 62., edit)
+            interactive_curve_surface("vital-filter-curve".into(), ds, model, 108., true, edit)
                 .id("vital-filter-curve")
                 .rounded(px(ds.radius_sm))
                 .bg(rgb(ds.panel_dark))
@@ -90,9 +90,9 @@ impl DawApp {
                 .overflow_hidden()
                 .tooltip(|window, cx| {
                     Tooltip::new(
-                "Drag cutoff and resonance · Wheel resonance · Shift fine · Double-click reset",
-            )
-            .build(window, cx)
+                        "Drag cutoff and resonance · Shift+wheel resonance · Double-click reset",
+                    )
+                    .build(window, cx)
                 });
 
         div()
@@ -150,64 +150,20 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_1()
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::TONE,
-                            label: "CUTOFF",
-                            hint: "70–17.5k",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: DEFAULT_TONE,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 25.,
-                            width: 60.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::value(param::TONE, "Cutoff", DEFAULT_TONE, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::FILTER_RES,
-                            label: "RES",
-                            hint: "Q Peak",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: DEFAULT_RES,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 25.,
-                            width: 60.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::value(param::FILTER_RES, "Res", DEFAULT_RES, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::FILTER_DRIVE,
-                            label: "DRIVE",
-                            hint: "Sat",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 25.,
-                            width: 60.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(param::FILTER_DRIVE, "Drive", 0.0, ds.cyan),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::FILTER_KEYTRACK,
-                            label: "KEYTRK",
-                            hint: "Track",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.25,
-                            bipolar: false,
-                            color: ds.muted,
-                            diameter: 25.,
-                            width: 60.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(param::FILTER_KEYTRACK, "Keytrack", 0.25, ds.muted),
                         cx,
                     )),
             )
@@ -323,64 +279,20 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_1()
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::SUB_LEVEL,
-                            label: "SUB",
-                            hint: "Bass",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::level(param::SUB_LEVEL, "Sub", 0.0, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::NOISE_LEVEL,
-                            label: "NOISE",
-                            hint: "Air",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::level(param::NOISE_LEVEL, "Noise", 0.0, ds.cyan),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::NOISE_COLOR,
-                            label: "COLOR",
-                            hint: "Tone",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.55,
-                            bipolar: false,
-                            color: ds.muted,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::slider(param::NOISE_COLOR, "Color", 0.55, ds.muted),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::GLIDE,
-                            label: "GLIDE",
-                            hint: "Porta",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.muted,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::slider(param::GLIDE, "Glide", 0.0, ds.muted),
                         cx,
                     )),
             )
@@ -393,64 +305,20 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_1()
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::DIST_DRIVE,
-                            label: "DIST",
-                            hint: vp.dist_mode.label(),
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(param::DIST_DRIVE, "Drive", 0.0, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::DIST_MIX,
-                            label: "D.MIX",
-                            hint: "Wet",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(param::DIST_MIX, "D.Mix", 0.0, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::CHORUS_MIX,
-                            label: "CHORUS",
-                            hint: "Width",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.0,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::slider(param::CHORUS_MIX, "Chorus", 0.0, ds.cyan),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::GAIN,
-                            label: "OUT",
-                            hint: "Master",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.80,
-                            bipolar: false,
-                            color: ds.text,
-                            diameter: 22.,
-                            width: 58.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::level(param::GAIN, "Output", 0.80, ds.text),
                         cx,
                     )),
             )

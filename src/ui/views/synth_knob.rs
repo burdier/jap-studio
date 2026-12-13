@@ -1,14 +1,11 @@
-//! Interactive Vital-style rotary knob with outer modulation rings, badges, and mod menu.
+//! Shared parameter gestures, modulation badges and routing menu for Vitalis.
 use crate::ui::{
     DawApp,
-    components::{
-        button::pill_button,
-        knob::{KnobSpec, labeled_knob},
-    },
+    components::button::pill_button,
     synth::{SynthKnobDrag, format_synth_param_value},
     synth_mods::{
         KnobModMenu, MACRO_MOD_SOURCES, MOD_PALETTE_SOURCES, SynthCanvasDrag, SynthModDrag,
-        mod_arcs_for_param, mod_source_color, mod_source_short, param_mod_target, slots_for_param,
+        mod_source_color, mod_source_short, param_mod_target, slots_for_param,
     },
 };
 use elevate::devices::synth::{MATRIX_SLOTS, ModSource, ModTarget, param};
@@ -17,23 +14,13 @@ use gpui::{
     px, rgb, rgba,
 };
 
-pub(super) struct VitalKnobConfig {
-    pub param_id: u16,
-    pub label: &'static str,
-    pub hint: &'static str,
-    pub min: f32,
-    pub max: f32,
-    pub default_val: f32,
-    pub bipolar: bool,
-    pub color: u32,
-    pub diameter: f32,
-    pub width: f32,
-}
+use super::synth_control::{ControlFace, VoiceControl};
+use std::{cell::Cell, rc::Rc};
 
 impl DawApp {
-    pub(super) fn render_vital_knob(
+    pub(super) fn render_voice_control(
         &self,
-        cfg: VitalKnobConfig,
+        cfg: VoiceControl,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
@@ -45,45 +32,32 @@ impl DawApp {
         let value = self.synth.params.get_param(param_id);
         let span = (max - min).max(1e-4);
         let fraction = ((value - min) / span).clamp(0.0, 1.0);
-        let readout = format_synth_param_value(param_id, value);
+        let readout = if param_id == param::TONE && matches!(&cfg.face, ControlFace::Value) {
+            format!("{:.0} Hz", crate::ui::synth_curves::synth_cutoff_hz(value))
+        } else {
+            format_synth_param_value(param_id, value)
+        };
         let target_opt = param_mod_target(param_id);
         let armed = self.synth_ui.armed_mod_source;
         let armed_match = target_opt.is_some() && armed.is_some();
-        let mod_arcs = mod_arcs_for_param(&self.synth.params.voice.matrix, param_id, fraction, ds);
         let active_mods = slots_for_param(&self.synth.params.voice.matrix, param_id);
         let drop_accent = armed.map_or(ds.cyan, |s| mod_source_color(s, ds));
 
-        let mut box_el = labeled_knob(
-            ds,
-            cfg.width,
-            label,
-            readout,
-            KnobSpec {
-                fraction,
-                bipolar: cfg.bipolar,
-                color: cfg.color,
-                diameter: cfg.diameter,
-            },
-            &mod_arcs,
-        )
-        .id(("vital-knob", param_id as usize))
-        .when(armed_match, |el| {
-            el.bg(rgba((drop_accent << 8) | 0x16))
-                .border_color(rgba((drop_accent << 8) | 0xaa))
-                .cursor_pointer()
-        });
+        let rail_bounds = Rc::new(Cell::new(gpui::Bounds::default()));
+        let rail = match cfg.face {
+            ControlFace::Rail(axis) => Some(axis),
+            _ => None,
+        };
+        let mut box_el = self
+            .voice_control_face(cfg, fraction, readout, rail_bounds.clone(), cx)
+            .id(("vital-knob", param_id as usize))
+            .when(armed_match, |el| {
+                el.bg(rgba((drop_accent << 8) | 0x16))
+                    .border_color(rgba((drop_accent << 8) | 0xaa))
+                    .cursor_pointer()
+            });
 
-        if active_mods.is_empty() {
-            box_el = box_el.child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .text_size(px(8.))
-                    .text_color(rgb(ds.muted))
-                    .truncate()
-                    .child(cfg.hint),
-            );
-        } else {
+        if !active_mods.is_empty() {
             box_el = box_el.child(
                 div()
                     .flex()
@@ -99,7 +73,7 @@ impl DawApp {
                             .bg(rgba((mc << 8) | 0x26))
                             .border_1()
                             .border_color(rgba((mc << 8) | 0x88))
-                            .text_size(px(7.5))
+                            .text_size(px(9.))
                             .font_family("monospace")
                             .text_color(rgb(mc))
                             .cursor(gpui::CursorStyle::ResizeUpDown)
@@ -135,9 +109,12 @@ impl DawApp {
                                 }),
                             )
                             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                                if !event.modifiers.shift {
+                                    return;
+                                }
                                 let d = f32::from(event.delta.pixel_delta(px(20.)).y);
                                 if d != 0.0 {
-                                    let amt = if event.modifiers.shift { 0.02 } else { 0.08 };
+                                    let amt = 0.02;
                                     this.step_mod_slot_amount(slot, d.signum() * amt);
                                     cx.stop_propagation();
                                     cx.notify();
@@ -188,6 +165,23 @@ impl DawApp {
                         }
                     } else if event.click_count == 2 {
                         this.set_synth_voice_param(param_id, default_val);
+                    } else if let Some(axis) = rail
+                        && rail_bounds.get().contains(&event.position)
+                    {
+                        let bounds = rail_bounds.get();
+                        let start = if event.modifiers.shift {
+                            fraction
+                        } else {
+                            axis.pick(bounds, event.position)
+                        };
+                        this.set_synth_voice_param(param_id, start);
+                        this.synth_ui.canvas_drag = Some(SynthCanvasDrag::Rail {
+                            axis,
+                            bounds,
+                            param_id,
+                            origin: event.position,
+                            start,
+                        });
                     } else {
                         let cur = this.synth.params.get_param(param_id);
                         this.synth_ui.knob_drag = Some(SynthKnobDrag {
@@ -203,6 +197,9 @@ impl DawApp {
                 }),
             )
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                if !event.modifiers.shift {
+                    return;
+                }
                 let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
                 if delta != 0.0 {
                     let step = if matches!(
@@ -412,7 +409,7 @@ impl DawApp {
                     .flex()
                     .justify_between()
                     .child(
-                        pill_button(ds, "Reset knob to default", false, ds.muted)
+                        pill_button(ds, "Reset to default", false, ds.muted)
                             .id("km-reset-knob")
                             .on_mouse_down(
                                 MouseButton::Left,

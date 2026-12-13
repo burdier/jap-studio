@@ -1,5 +1,5 @@
 //! Vital-style modulation rack: drag/arm source handles, LFOs, macros, and active routes.
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::VoiceControl;
 use crate::ui::{
     DawApp,
     components::button::pill_button,
@@ -77,7 +77,7 @@ impl DawApp {
             .text_color(rgb(if armed || routes > 0 { color } else { ds.text }))
             .cursor(gpui::CursorStyle::OpenHand)
             .tooltip(move |window, cx| {
-                Tooltip::new("Drag onto any knob to modulate, or click to arm target selection")
+                Tooltip::new("Drag onto a control to modulate, or click to arm target selection")
                     .build(window, cx)
             })
             .child(label_text)
@@ -92,7 +92,7 @@ impl DawApp {
                         this.synth_ui.armed_mod_source = Some(source);
                         this.synth_ui.knob_mod_menu = None;
                         this.status_message = format!(
-                            "Mapping {} → click any highlighted knob (Shift: keep armed · Esc: cancel)",
+                            "Mapping {} → click any highlighted control (Shift: keep armed · Esc: cancel)",
                             source.label()
                         );
                     }
@@ -377,19 +377,8 @@ impl DawApp {
                                     ),
                             ),
                     )
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: rate_pid,
-                            label: "RATE",
-                            hint: if sync { "Sync" } else { "Hz" },
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.35,
-                            bipolar: false,
-                            color,
-                            diameter: 24.,
-                            width: 68.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(rate_pid, "Rate", 0.35, color),
                         cx,
                     )),
             )
@@ -432,7 +421,7 @@ impl DawApp {
                         div()
                             .text_size(px(8.5))
                             .text_color(rgb(ds.muted))
-                            .child("Drag onto any knob · Right-click knob"),
+                            .child("Drag onto a control · Right-click to map"),
                     ),
             )
             .child(
@@ -458,79 +447,20 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_1()
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::SHAPE,
-                            label: "SHAPE",
-                            hint: "Macro",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.45,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::BODY, "Body", 0.55, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::BODY,
-                            label: "BODY",
-                            hint: "Density",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.55,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::MOTION, "Motion", 0.30, ds.cyan),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::MOTION,
-                            label: "MOTION",
-                            hint: "Drift",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.30,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::TOUCH, "Touch", 0.55, 0xa78bfa),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::TOUCH,
-                            label: "TOUCH",
-                            hint: "Vel",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.55,
-                            bipolar: false,
-                            color: 0xa78bfa,
-                            diameter: 22.,
-                            width: 64.,
-                        },
-                        cx,
-                    ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::DISTANCE,
-                            label: "SPACE",
-                            hint: "Room",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.25,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::DISTANCE, "Space", 0.25, ds.cyan),
                         cx,
                     )),
             )

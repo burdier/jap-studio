@@ -37,6 +37,7 @@ mod settings_paths;
 mod settings_shortcuts;
 mod settings_tracks;
 mod synth;
+mod synth_control;
 mod synth_envelopes;
 mod synth_filter_fx;
 mod synth_knob;

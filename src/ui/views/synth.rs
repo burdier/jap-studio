@@ -1,5 +1,5 @@
 //! Synth window host: Vital-inspired header, presets browser, Voice / Matrix / Stage tabs, and keyboard.
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::{ControlFace, VoiceControl};
 use crate::ui::{
     DawApp,
     components::{
@@ -381,7 +381,7 @@ impl DawApp {
                             .pb_1()
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
-                            .child("Drag knobs/curves · Drag :: Mod onto any knob · Right-click knob: Modulate · Shift: precision · Double-click: reset"),
+                            .child("Drag controls or curves · Shift for fine adjustments or wheel edits · Double-click to reset · Right-click to modulate"),
                     )
                     .child(
                         div()
@@ -1103,7 +1103,6 @@ impl DawApp {
                     self.synth_param_knob(
                         param::DISTANCE,
                         "Distance",
-                        "Chest ↔ Air",
                         0.0,
                         1.0,
                         0.25,
@@ -1153,7 +1152,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::SHAPE,
                         "Shape",
-                        params.engine.shape_hint(),
                         0.0,
                         1.0,
                         0.45,
@@ -1164,7 +1162,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TONE,
                         "Tone",
-                        "Dark ↔ Bright",
                         0.0,
                         1.0,
                         0.55,
@@ -1175,7 +1172,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::BODY,
                         "Body",
-                        "Mono ↔ Dense",
                         0.0,
                         1.0,
                         0.55,
@@ -1186,7 +1182,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::MOTION,
                         "Motion",
-                        "Static ↔ Alive",
                         0.0,
                         1.0,
                         0.30,
@@ -1227,7 +1222,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TIME,
                         "Time",
-                        "Short ↔ Long",
                         0.0,
                         1.0,
                         0.50,
@@ -1238,7 +1232,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::TOUCH,
                         "Touch",
-                        "Dynamics",
                         0.0,
                         1.0,
                         0.55,
@@ -1249,7 +1242,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::GLIDE,
                         "Glide",
-                        "Portamento",
                         0.0,
                         1.0,
                         0.0,
@@ -1260,7 +1252,6 @@ impl DawApp {
                     .child(self.synth_param_knob(
                         param::GAIN,
                         "Out",
-                        "Level",
                         0.0,
                         1.0,
                         0.80,
@@ -1636,7 +1627,6 @@ impl DawApp {
         &self,
         param_id: u16,
         label: &'static str,
-        hint: &'static str,
         min: f32,
         max: f32,
         default_val: f32,
@@ -1644,17 +1634,18 @@ impl DawApp {
         color: u32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        self.render_vital_knob(
-            VitalKnobConfig {
+        self.render_voice_control(
+            VoiceControl {
                 param_id,
                 label,
-                hint,
                 min,
                 max,
                 default_val,
-                bipolar,
                 color,
-                diameter: 26.,
+                face: ControlFace::Dial {
+                    diameter: 26.,
+                    bipolar,
+                },
                 width: 76.,
             },
             cx,

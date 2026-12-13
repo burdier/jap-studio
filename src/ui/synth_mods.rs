@@ -25,7 +25,7 @@ impl Render for SynthModDrag {
             .text_size(px(10.))
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(self.color))
-            .child(format!("↗ {} · Drop on knob", self.label))
+            .child(format!("↗ {} · Drop on control", self.label))
     }
 }
 
@@ -50,10 +50,12 @@ pub(in crate::ui) enum SynthCanvasDrag {
     },
     /// The shared curve surface dispatches moves and owns its pointer session.
     Filter,
-    Wave {
-        osc: usize,
-        origin_y: Pixels,
-        start_frame: f32,
+    Rail {
+        axis: super::components::fader::Rail,
+        bounds: gpui::Bounds<Pixels>,
+        param_id: u16,
+        origin: Point<Pixels>,
+        start: f32,
     },
     ModDepth {
         slot: usize,
@@ -337,20 +339,23 @@ impl DawApp {
                 }
             }
             SynthCanvasDrag::Filter => {}
-            SynthCanvasDrag::Wave {
-                osc,
-                origin_y,
-                start_frame,
+            SynthCanvasDrag::Rail {
+                axis,
+                bounds,
+                param_id,
+                origin,
+                start,
             } => {
-                let dy = f32::from(origin_y - position.y) / scale;
-                let frame = (start_frame + dy).clamp(0.0, 1.0);
-                let pid = if osc == 0 {
-                    param::SHAPE
+                let next = if fine {
+                    let delta = match axis {
+                        super::components::fader::Rail::Horizontal => position.x - origin.x,
+                        super::components::fader::Rail::Vertical => origin.y - position.y,
+                    };
+                    (start + f32::from(delta) / (axis.travel(bounds) * 10.)).clamp(0., 1.)
                 } else {
-                    param::OSC_B_POS
+                    axis.pick(bounds, position)
                 };
-                self.set_synth_voice_param(pid, frame);
-                self.status_message = format!("OSC {} · Frame {:.0}%", osc + 1, frame * 100.0);
+                self.set_synth_voice_param(param_id, next);
             }
             SynthCanvasDrag::ModDepth {
                 slot,
