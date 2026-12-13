@@ -402,5 +402,22 @@
   "wine.probe_summary_fail": "{ok} OK · {fail} VST3 plugin(s) failed to load — check error details below.",
   "wine.probe_failed_count": "Installed, but {count} VST3 plugin(s) failed to load in Wine/yabridge — see details below.",
   "wine.probe_results_title": "VST3 Test Results ({count})",
-  "wine.probe_fail_badge": "FAILED"
+  "wine.probe_fail_badge": "FAILED",
+  "mpc.choke": "Choke",
+  "mpc.chop_defaults": "NEW CHOPS:",
+  "mpc.chop_visual_hint": "Click any slice on the waveform above to audition, or re-slice with the settings below.",
+  "mpc.cut": "Cut",
+  "mpc.empty_editor_hint": "Drop an audio file onto any pad, load a sample, or slice a full audio file.",
+  "mpc.full": "Full",
+  "mpc.full_sample_tooltip": "Reset Start/End to the full audio file",
+  "mpc.load_sample": "Load Sample…",
+  "mpc.pad": "PAD",
+  "mpc.rev": "Rev",
+  "mpc.rev_seq": "⊞ Rev",
+  "mpc.rev_seq_tooltip": "Sequence sliced pads in reverse order into Stepper & Arrangement",
+  "mpc.tab_chop": "Chop",
+  "mpc.tab_pad": "Pad & FX",
+  "mpc.wave_hint": "Drag Start / End handles · Shift: fine · Double-click: full sample · Click slice: switch pad",
+  "mpc.wave_loading": "Loading waveform…",
+  "mpc.wave_loop_hint": "Drag Start / End (top) · Drag Loop handles or body (bottom) · Shift: fine · Double-click: reset"
 }

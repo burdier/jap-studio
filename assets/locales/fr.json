@@ -402,5 +402,22 @@
   "wine.probe_summary_fail": "{ok} OK · {fail} plugin(s) VST3 ont échoué au chargement — voir les détails ci-dessous.",
   "wine.probe_failed_count": "Installé, mais {count} plugin(s) VST3 ont échoué sous Wine/yabridge — voir les détails ci-dessous.",
   "wine.probe_results_title": "Résultats du test VST3 ({count})",
-  "wine.probe_fail_badge": "ÉCHEC"
+  "wine.probe_fail_badge": "ÉCHEC",
+  "mpc.choke": "Choke",
+  "mpc.chop_defaults": "NOUVEAUX CHOPS :",
+  "mpc.chop_visual_hint": "Cliquez sur une tranche de la forme d’onde pour l’écouter, ou redécoupez ci-dessous.",
+  "mpc.cut": "Coupe",
+  "mpc.empty_editor_hint": "Déposez un fichier audio sur un pad, chargez un sample ou découpez un fichier entier.",
+  "mpc.full": "Entier",
+  "mpc.full_sample_tooltip": "Réinitialiser Start/End sur le fichier audio complet",
+  "mpc.load_sample": "Charger Sample…",
+  "mpc.pad": "PAD",
+  "mpc.rev": "Rev",
+  "mpc.rev_seq": "⊞ Inv",
+  "mpc.rev_seq_tooltip": "Séquencer les tranches en ordre inverse dans Stepper et Arrangement",
+  "mpc.tab_chop": "Chop",
+  "mpc.tab_pad": "Pad & FX",
+  "mpc.wave_hint": "Glissez Start / End · Shift : fin · Double-clic : entier · Clic tranche : changer de pad",
+  "mpc.wave_loading": "Chargement de l’onde…",
+  "mpc.wave_loop_hint": "Glissez Start / End (haut) · Glissez Loop ou la zone (bas) · Shift : fin · Double-clic : reset"
 }

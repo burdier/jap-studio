@@ -402,5 +402,22 @@
   "wine.probe_summary_fail": "{ok} 正常 · {fail} 個の VST3 の読み込みに失敗 — 下の詳細を確認してください。",
   "wine.probe_failed_count": "インストール完了しましたが {count} 個の VST3 が Wine/yabridge で読み込めませんでした — 下の詳細を参照。",
   "wine.probe_results_title": "VST3 テスト結果 ({count})",
-  "wine.probe_fail_badge": "失敗"
+  "wine.probe_fail_badge": "失敗",
+  "mpc.choke": "チョーク",
+  "mpc.chop_defaults": "新規チョップ:",
+  "mpc.chop_visual_hint": "上の波形のスライスをクリックして試聴するか、下の設定で再スライスします。",
+  "mpc.cut": "カット",
+  "mpc.empty_editor_hint": "パッドにオーディオをドロップするか、サンプル読込または全体スライスを実行します。",
+  "mpc.full": "全体",
+  "mpc.full_sample_tooltip": "Start/End をオーディオ全体にリセット",
+  "mpc.load_sample": "サンプル読込…",
+  "mpc.pad": "PAD",
+  "mpc.rev": "逆再生",
+  "mpc.rev_seq": "⊞ 逆順",
+  "mpc.rev_seq_tooltip": "スライスしたパッドを逆順でステッパーとアレンジに配置",
+  "mpc.tab_chop": "チョップ",
+  "mpc.tab_pad": "パッド & FX",
+  "mpc.wave_hint": "Start / End をドラッグ · Shift: 微調整 · ダブルクリック: 全体 · スライスクリック: パッド切替",
+  "mpc.wave_loading": "波形を読み込み中…",
+  "mpc.wave_loop_hint": "Start / End (上) · Loop ハンドルまたは範囲 (下) をドラッグ · Shift: 微調整 · ダブルクリック: リセット"
 }
