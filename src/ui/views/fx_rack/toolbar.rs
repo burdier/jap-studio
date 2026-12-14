@@ -114,21 +114,20 @@ impl DawApp {
             .py(px(4.0))
             .bg(rgb(ds.panel))
             .border_b_1()
-            .border_color(rgb(ds.module_border()))
+            .border_color(rgb(ds.frame_border()))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(5.0))
                     .when(has_tracks, |row| {
                         row.child(
-                            flat_control(ds, !master, ds.accent)
+                            choice_control(ds, !master, ds.accent)
                                 .id("fx-owner-track")
                                 .h(px(22.0))
                                 .px(px(8.0))
                                 .gap(px(4.0))
-                                .rounded(px(ds.radius_sm))
                                 .text_size(px(10.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(if !master { ds.text } else { ds.muted }))
@@ -169,12 +168,11 @@ impl DawApp {
                         )
                     })
                     .child(
-                        flat_control(ds, master, ds.cyan)
+                        choice_control(ds, master, ds.cyan)
                             .id("fx-owner-master")
                             .h(px(22.0))
                             .px(px(8.0))
                             .gap(px(4.0))
-                            .rounded(px(ds.radius_sm))
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if master { ds.text } else { ds.muted }))
@@ -207,11 +205,10 @@ impl DawApp {
                     .when_some(breadcrumb, |row, trail| {
                         let back_accent = ds.cyan;
                         row.child(
-                            flat_control(ds, false, ds.cyan)
+                            choice_control(ds, false, ds.cyan)
                                 .id("fx-rack-back")
                                 .h(px(22.0))
                                 .px(px(7.0))
-                                .rounded(px(ds.radius_sm))
                                 .text_size(px(10.0))
                                 .text_color(rgb(ds.cyan))
                                 .child("↑ Up")
@@ -288,14 +285,12 @@ impl DawApp {
                     .items_center()
                     .gap(px(5.0))
                     .child(
-                        flat_control(ds, false, ds.accent)
+                        choice_control(ds, true, ds.accent)
                             .id("fx-rack-add-palette")
                             .h(px(22.0))
                             .px(px(9.0))
-                            .rounded(px(ds.radius_sm))
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.accent))
                             .child("+ Add FX")
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -315,20 +310,14 @@ impl DawApp {
                         !matches!(container.map(|n| &n.kind), Some(FxKind::Crossover { .. })),
                         |bar| {
                             bar.child(
-                                flat_control(ds, false, ds.cyan)
+                                choice_button(ds, "+ Container", false, ds.cyan)
                                     .id("fx-rack-add-container")
-                                    .h(px(22.0))
-                                    .px(px(8.0))
-                                    .rounded(px(ds.radius_sm))
-                                    .text_size(px(10.0))
-                                    .text_color(rgb(ds.text))
                                     .tooltip(|window, cx| {
                                         Tooltip::new(
                                             "Add container (tree with Series or Parallel mode)",
                                         )
                                         .build(window, cx)
                                     })
-                                    .child("+ Container")
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(move |this, _, _, cx| {
@@ -352,12 +341,11 @@ impl DawApp {
                         |bar, track| bar.child(self.thread_button(track, cx)),
                     )
                     .child(
-                        flat_control(ds, lfo_open || lfo_armed, lfo_accent)
+                        choice_control(ds, lfo_open || lfo_armed, lfo_accent)
                             .id("fx-rack-toggle-lfo")
                             .h(px(22.0))
                             .px(px(7.0))
                             .gap(px(4.0))
-                            .rounded(px(ds.radius_sm))
                             .text_size(px(10.0))
                             .text_color(rgb(if lfo_open || lfo_armed || lfo_routes > 0 {
                                 lfo_accent
@@ -386,12 +374,11 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        flat_control(ds, env_open || env_armed, env_accent)
+                        choice_control(ds, env_open || env_armed, env_accent)
                             .id("fx-rack-toggle-env")
                             .h(px(22.0))
                             .px(px(7.0))
                             .gap(px(4.0))
-                            .rounded(px(ds.radius_sm))
                             .text_size(px(10.0))
                             .text_color(rgb(if env_open || env_armed || env_routes > 0 {
                                 env_accent
@@ -420,18 +407,8 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        flat_control(ds, !self.fx.rack_tree_mode, ds.accent)
+                        choice_button(ds, "Rack →", !self.fx.rack_tree_mode, ds.accent)
                             .id("fx-mode-horizontal")
-                            .h(px(22.0))
-                            .px(px(7.0))
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(10.0))
-                            .text_color(rgb(if !self.fx.rack_tree_mode {
-                                ds.text
-                            } else {
-                                ds.muted
-                            }))
-                            .child("Rack →")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {
@@ -442,18 +419,8 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        flat_control(ds, self.fx.rack_tree_mode, ds.accent)
+                        choice_button(ds, "Tree", self.fx.rack_tree_mode, ds.accent)
                             .id("fx-mode-tree")
-                            .h(px(22.0))
-                            .px(px(7.0))
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(10.0))
-                            .text_color(rgb(if self.fx.rack_tree_mode {
-                                ds.text
-                            } else {
-                                ds.muted
-                            }))
-                            .child("Tree")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {

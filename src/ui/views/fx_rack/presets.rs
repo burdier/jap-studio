@@ -31,21 +31,55 @@ impl DawApp {
         let pdc_tip: gpui::SharedString =
             format!("Track PDC latency: {pdc_ms:.1} ms ({latency_samples} samples @ {rate} Hz)")
                 .into();
+        let node_ids: Vec<FxId> = self
+            .fx_chain(track_id)
+            .map(|c| c.nodes().iter().map(|n| n.id).collect())
+            .unwrap_or_default();
+        let all_folded = !node_ids.is_empty()
+            && node_ids
+                .iter()
+                .all(|id| self.fx.collapsed_cards.contains(id));
+
         div()
             .flex()
             .items_center()
             .gap(px(4.0))
+            .when(!node_ids.is_empty(), |row| {
+                let ids = node_ids.clone();
+                row.child(
+                    choice_button(
+                        ds,
+                        if all_folded { "⊞ Expand" } else { "⊟ Fold" },
+                        all_folded,
+                        ds.accent,
+                    )
+                    .id("fx-rack-fold-all")
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Collapse or expand all FX cards on this track")
+                            .build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            if all_folded {
+                                for id in &ids {
+                                    this.fx.collapsed_cards.remove(id);
+                                }
+                            } else {
+                                for id in &ids {
+                                    this.fx.collapsed_cards.insert(*id);
+                                }
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+                )
+            })
             .child(
-                flat_control(ds, is_b || has_b, ab_color)
+                choice_button(ds, ab_label, is_b || has_b, ab_color)
                     .id("fx-rack-ab-toggle")
-                    .h(px(22.0))
-                    .px(px(6.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if is_b || has_b { ab_color } else { ds.muted }))
                     .tooltip(move |window, cx| Tooltip::new(ab_tip.clone()).build(window, cx))
-                    .child(ab_label)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -64,17 +98,11 @@ impl DawApp {
                     ),
             )
             .child(
-                flat_control(ds, false, ds.accent)
+                choice_button(ds, "Save", false, ds.accent)
                     .id("fx-rack-preset-save")
-                    .h(px(22.0))
-                    .px(px(6.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.0))
-                    .text_color(rgb(ds.text))
                     .tooltip(|window, cx| {
                         Tooltip::new("Save FX chain preset (.haychain)").build(window, cx)
                     })
-                    .child("Save")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -85,17 +113,11 @@ impl DawApp {
                     ),
             )
             .child(
-                flat_control(ds, false, ds.accent)
+                choice_button(ds, "Load", false, ds.accent)
                     .id("fx-rack-preset-load")
-                    .h(px(22.0))
-                    .px(px(6.0))
-                    .rounded(px(ds.radius_sm))
-                    .text_size(px(10.0))
-                    .text_color(rgb(ds.text))
                     .tooltip(|window, cx| {
                         Tooltip::new("Load FX chain preset (.haychain)").build(window, cx)
                     })
-                    .child("Load")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -107,17 +129,9 @@ impl DawApp {
             )
             .when(latency_samples > 0, |row| {
                 row.child(
-                    div()
+                    badge_tag(ds, format!("{pdc_ms:.1}ms PDC"), ds.warning)
                         .id("fx-rack-pdc-pill")
-                        .px(px(6.0))
-                        .py(px(2.0))
-                        .rounded(px(ds.radius_sm))
-                        .bg(rgb(ds.panel_dark))
-                        .font_family("monospace")
-                        .text_size(px(9.5))
-                        .text_color(rgb(ds.warning))
-                        .tooltip(move |window, cx| Tooltip::new(pdc_tip.clone()).build(window, cx))
-                        .child(format!("{pdc_ms:.1}ms PDC")),
+                        .tooltip(move |window, cx| Tooltip::new(pdc_tip.clone()).build(window, cx)),
                 )
             })
     }

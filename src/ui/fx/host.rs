@@ -28,6 +28,10 @@ pub(in crate::ui) struct FxDock {
     pub chain_ab: std::collections::HashMap<TrackId, elevate::musical::fx::FxChain>,
     pub active_ab: std::collections::HashMap<TrackId, bool>,
     pub sidechain_open: std::collections::HashSet<elevate::musical::fx::FxId>,
+    pub collapsed_cards: std::collections::HashSet<elevate::musical::fx::FxId>,
+    pub active_device_preset: std::collections::HashMap<elevate::musical::fx::FxId, &'static str>,
+    pub vst_param_page: std::collections::HashMap<elevate::musical::fx::FxId, usize>,
+    pub vst_knob_overrides: std::collections::HashMap<(elevate::musical::fx::FxId, u32), f32>,
     _subscription: Subscription,
 }
 impl FxDock {
@@ -85,6 +89,10 @@ impl FxDock {
             chain_ab: Default::default(),
             active_ab: Default::default(),
             sidechain_open: Default::default(),
+            collapsed_cards: Default::default(),
+            active_device_preset: Default::default(),
+            vst_param_page: Default::default(),
+            vst_knob_overrides: Default::default(),
             _subscription: subscription,
         }
     }

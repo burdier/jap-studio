@@ -147,20 +147,14 @@ pub(super) fn card_icon_btn(
     tip: &'static str,
     color: u32,
 ) -> gpui::Stateful<Div> {
-    flat_control(ds, false, color)
+    choice_control(ds, false, color)
         .id(id)
         .h(px(18.0))
         .min_w(px(18.0))
         .px(px(4.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(3.0))
-        .cursor_pointer()
         .text_size(px(ds.caption()))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(color))
-        .hover(move |s| s.bg(rgba((color << 8) | 0x26)))
         .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
         .child(label)
 }

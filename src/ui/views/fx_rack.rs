@@ -2,7 +2,10 @@
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::{flat_control, led_dot, machined_bevel, machined_fill, panel_shadow},
+        button::{
+            badge_tag, choice_button, choice_control, flat_control, led_dot, panel_shadow,
+            toggle_badge,
+        },
         slider::slider_bar,
         tree::TreeStyle,
     },
@@ -76,9 +79,9 @@ fn accepts_card_drop(
 
 fn device_card(ds: &DesignSystem, selected: bool, enabled: bool) -> Div {
     let border = if selected {
-        blend_color(ds.module_border(), ds.accent, 65)
+        ds.accent
     } else {
-        ds.module_border()
+        ds.frame_border()
     };
     div()
         .w(px(312.0))
@@ -87,11 +90,10 @@ fn device_card(ds: &DesignSystem, selected: bool, enabled: bool) -> Div {
         .flex()
         .flex_col()
         .overflow_hidden()
-        .rounded(px(ds.radius_md))
-        .bg(machined_fill(ds, ds.panel_dark))
+        .rounded(px(5.0))
+        .bg(rgb(ds.panel_dark))
         .border_1()
         .border_color(rgb(border))
-        .shadow(machined_bevel(ds, selected))
         .when(!enabled, |card| card.opacity(0.68))
 }
 

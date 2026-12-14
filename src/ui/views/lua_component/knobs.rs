@@ -72,7 +72,7 @@ fn is_bipolar_control(control: &AudioControl) -> bool {
     control.min < 0.0 && control.max > 0.0
 }
 
-fn collect_mod_arcs(
+pub(super) fn collect_mod_arcs(
     app: &DawApp,
     ds: &DesignSystem,
     track: TrackId,

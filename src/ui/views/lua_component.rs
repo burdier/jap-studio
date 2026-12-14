@@ -3,7 +3,9 @@
 mod compressor;
 pub(super) mod knobs;
 mod multiband;
+pub(in crate::ui::views) mod presets_bar;
 mod response;
+mod vst_card;
 use crate::ui::components::frequency;
 use multiband::render_multiband_filter_curve;
 mod sidechain;
@@ -69,72 +71,6 @@ impl DawApp {
             }
         )
         .then_some(target)
-    }
-
-    pub(super) fn render_vst3_fx_controls(&self, target: FxTarget, cx: &mut Context<Self>) -> Div {
-        let id = target.node.unwrap();
-        let node = self.fx_node(target).unwrap();
-        let ds = &self.ds;
-        let main_col = div()
-            .flex_1()
-            .min_w(px(190.0))
-            .flex()
-            .flex_col()
-            .justify_between()
-            .gap_2()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(ds.muted))
-                    .child("VST3 · Aux Bus #2"),
-            )
-            .child(
-                flat_control(ds, true, ds.cyan)
-                    .id(("vst3-gui-open", id.0 as usize))
-                    .h(px(28.))
-                    .px(px(10.))
-                    .justify_center()
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(ds.cyan))
-                    .child("Open VST3 Editor →")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this.execute_fx_at(target, "fx.parameters") {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            );
-
-        let mut panel = div()
-            .p(px(8.))
-            .h_full()
-            .flex()
-            .flex_row()
-            .items_stretch()
-            .gap(px(8.))
-            .bg(rgb(ds.panel_dark))
-            .child(main_col);
-
-        if target.track != MASTER_TRACK_ID {
-            panel = panel.child(self.render_sidechain_drawer(
-                SidechainDrawerCtx {
-                    track: target.track,
-                    fx_id: id,
-                    current: node.sidechain,
-                    title: "SIDECHAIN · VST3 AUX",
-                    is_comp: false,
-                    parameters: None,
-                    sc_controls: &[],
-                },
-                cx,
-            ));
-        }
-        panel
     }
 
     pub(super) fn render_lua_component_controls(

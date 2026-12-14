@@ -3,10 +3,13 @@ use super::*;
 
 impl DawApp {
     pub(super) fn fx_device_card_width(&self, node: &FxNode) -> f32 {
+        let id = node.id;
+        if self.fx.collapsed_cards.contains(&id) {
+            return 90.0;
+        }
         if node.children().is_some() {
             return 340.0;
         }
-        let id = node.id;
         if let Some(comp) = self.lua_components.instances.get(&id) {
             let sc_open = self.fx.sidechain_open.contains(&id);
             return match comp.descriptor().id.as_str() {
@@ -37,9 +40,9 @@ impl DawApp {
                 ..
             } => {
                 if self.fx.sidechain_open.contains(&id) {
-                    520.0
+                    585.0
                 } else {
-                    290.0
+                    355.0
                 }
             }
             FxKind::Effect {
@@ -103,13 +106,17 @@ impl DawApp {
             _ => String::new(),
         };
 
+        let collapsed = self.fx.collapsed_cards.contains(&id);
+
         let header = div()
+            .id(("fx-card-hdr", id.0 as usize))
             .h(px(28.0))
             .flex_shrink_0()
             .flex()
             .items_center()
+            .justify_between()
             .gap(px(4.0))
-            .px(px(7.0))
+            .px(px(6.0))
             .bg(rgb(if selected {
                 blend_color(ds.panel, ds.accent, 14)
             } else {
@@ -119,8 +126,20 @@ impl DawApp {
             .border_color(rgb(if selected {
                 ds.accent
             } else {
-                ds.module_border()
+                ds.frame_border()
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    if event.click_count == 2 {
+                        if !this.fx.collapsed_cards.remove(&id) {
+                            this.fx.collapsed_cards.insert(id);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }),
+            )
             .child(
                 div()
                     .id(("fx-card-power", id.0 as usize))
@@ -151,17 +170,19 @@ impl DawApp {
                         }),
                     ),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_xs()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(if node.enabled { ds.text } else { ds.muted }))
-                    .child(node.name.clone()),
-            )
-            .when(is_mode_container, |bar| {
+            .when(!collapsed, |bar| {
+                bar.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_xs()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(if node.enabled { ds.text } else { ds.muted }))
+                        .child(node.name.clone()),
+                )
+            })
+            .when(!collapsed && is_mode_container, |bar| {
                 bar.child(self.render_container_mode_switch(
                     track_id,
                     id,
@@ -170,55 +191,75 @@ impl DawApp {
                     cx,
                 ))
             })
-            .when(!kind_badge.is_empty(), |bar| {
-                bar.child(
-                    div()
-                        .px(px(4.0))
-                        .py(px(1.0))
-                        .rounded(px(3.0))
-                        .bg(rgb(ds.panel_dark))
-                        .text_size(px(9.0))
-                        .text_color(rgb(ds.muted))
-                        .child(kind_badge),
-                )
+            .when(!collapsed && !kind_badge.is_empty(), |bar| {
+                bar.child(badge_tag(ds, kind_badge, ds.muted))
             })
-            .when_some(prev_id.filter(|_| !locked_band), |bar, target_id| {
-                bar.child(
-                    card_icon_btn(ds, ("fx-left", id.0 as usize), "◀", "Move left", ds.text)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                if let Err(e) = this.edit_fx(
-                                    track_id,
-                                    FxEdit::Move(id, FxPlacement::Before(target_id)),
-                                ) {
-                                    this.status_message = e;
-                                }
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
+            .child(
+                card_icon_btn(
+                    ds,
+                    ("fx-fold", id.0 as usize),
+                    if collapsed { "+" } else { "–" },
+                    if collapsed {
+                        "Expand FX card (or double-click header)"
+                    } else {
+                        "Collapse FX card to compact strip (or double-click header)"
+                    },
+                    ds.accent,
                 )
-            })
-            .when_some(next_id.filter(|_| !locked_band), |bar, target_id| {
-                bar.child(
-                    card_icon_btn(ds, ("fx-right", id.0 as usize), "▶", "Move right", ds.text)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                if let Err(e) = this.edit_fx(
-                                    track_id,
-                                    FxEdit::Move(id, FxPlacement::After(target_id)),
-                                ) {
-                                    this.status_message = e;
-                                }
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-            })
-            .when(is_container, |bar| {
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if !this.fx.collapsed_cards.remove(&id) {
+                            this.fx.collapsed_cards.insert(id);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+            )
+            .when_some(
+                prev_id.filter(|_| !collapsed && !locked_band),
+                |bar, target_id| {
+                    bar.child(
+                        card_icon_btn(ds, ("fx-left", id.0 as usize), "◀", "Move left", ds.text)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    if let Err(e) = this.edit_fx(
+                                        track_id,
+                                        FxEdit::Move(id, FxPlacement::Before(target_id)),
+                                    ) {
+                                        this.status_message = e;
+                                    }
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                },
+            )
+            .when_some(
+                next_id.filter(|_| !collapsed && !locked_band),
+                |bar, target_id| {
+                    bar.child(
+                        card_icon_btn(ds, ("fx-right", id.0 as usize), "▶", "Move right", ds.text)
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    if let Err(e) = this.edit_fx(
+                                        track_id,
+                                        FxEdit::Move(id, FxPlacement::After(target_id)),
+                                    ) {
+                                        this.status_message = e;
+                                    }
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                },
+            )
+            .when(!collapsed && is_container, |bar| {
                 bar.child(
                     card_icon_btn(
                         ds,
@@ -237,7 +278,7 @@ impl DawApp {
                     ),
                 )
             })
-            .when(is_vst, |bar| {
+            .when(!collapsed && is_vst, |bar| {
                 bar.child(
                     card_icon_btn(
                         ds,
@@ -256,17 +297,19 @@ impl DawApp {
                     ),
                 )
             })
-            .child(
-                card_icon_btn(ds, ("fx-menu", id.0 as usize), "⋯", "Device menu", ds.muted)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.open_fx_menu(target, event.position);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
+            .when(!collapsed, |bar| {
+                bar.child(
+                    card_icon_btn(ds, ("fx-menu", id.0 as usize), "⋯", "Device menu", ds.muted)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                this.open_fx_menu(target, event.position);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .when(!locked_band, |bar| {
                 bar.child(
                     card_icon_btn(ds, ("fx-del", id.0 as usize), "×", "Remove", ds.danger)
@@ -283,7 +326,14 @@ impl DawApp {
                 )
             });
 
-        let inner_body: AnyElement = if self.lua_components.instances.contains_key(&id) {
+        let preset_strip = (!collapsed)
+            .then(|| self.render_fx_preset_strip(track_id, id, cx))
+            .flatten();
+
+        let inner_body: AnyElement = if collapsed {
+            self.render_collapsed_fx_strip_body(track_id, node, cx)
+                .into_any_element()
+        } else if self.lua_components.instances.contains_key(&id) {
             self.render_lua_component_controls(target, cx)
                 .into_any_element()
         } else if is_vst {
@@ -317,14 +367,12 @@ impl DawApp {
                 self, ds, track_id, id, gain, cx,
             )
             .child(
-                flat_control(ds, false, ds.accent)
+                choice_control(ds, false, ds.accent)
                     .id(("fx-edit-params", id.0 as usize))
                     .h(px(22.0))
                     .px(px(8.0))
                     .justify_center()
-                    .rounded(px(ds.radius_sm))
                     .text_xs()
-                    .text_color(rgb(ds.accent))
                     .child("Edit parameters…")
                     .on_mouse_down(
                         MouseButton::Left,
@@ -380,11 +428,18 @@ impl DawApp {
                 cx.listener(move |this, _, _, cx| {
                     this.fx.current = Some(target);
                     this.fx.select_request = Some(target);
+                    if is_vst {
+                        this.ensure_vst_params_loaded(
+                            crate::ui::automation_picker::VstParamCacheKey::Fx(id),
+                            cx,
+                        );
+                    }
                     cx.notify();
                 }),
             )
             .child(header)
-            .when_some(band_label, |card, label| {
+            .when_some(preset_strip, |card, bar| card.child(bar))
+            .when_some(band_label.filter(|_| !collapsed), |card, label| {
                 card.child(
                     div()
                         .px(px(8.0))
@@ -398,7 +453,7 @@ impl DawApp {
                         .child(label),
                 )
             })
-            .when_some(parallel_parent, |card, parent_id| {
+            .when_some(parallel_parent.filter(|_| !collapsed), |card, parent_id| {
                 card.child(self.render_parallel_mix_controls(
                     track_id,
                     parent_id,
