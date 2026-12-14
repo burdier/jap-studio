@@ -3,8 +3,8 @@ use crate::ui::{
     DawApp, DesignSystem,
     components::{
         button::{
-            badge_tag, choice_button, choice_control, flat_control, led_dot, panel_shadow,
-            toggle_badge,
+            badge_tag, choice_button, choice_control, flat_control, led_dot, machined_fill,
+            panel_shadow,
         },
         slider::slider_bar,
         tree::TreeStyle,

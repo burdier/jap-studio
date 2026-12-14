@@ -24,7 +24,11 @@ const AMBER: u32 = 0xf59e0b;
 const PAGE_SIZE: usize = 4;
 
 impl DawApp {
-    pub(super) fn render_vst3_fx_controls(&self, target: FxTarget, cx: &mut Context<Self>) -> Div {
+    pub(in crate::ui::views) fn render_vst3_fx_controls(
+        &self,
+        target: FxTarget,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let id = target.node.unwrap();
         let node = self.fx_node(target).unwrap();
         let track = target.track;

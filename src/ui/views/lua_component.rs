@@ -12,11 +12,8 @@ mod sidechain;
 use self::sidechain::SidechainDrawerCtx;
 use crate::ui::{
     DawApp, DesignSystem,
-    components::{
-        button::flat_control,
-        curve_overlay::{
-            CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
-        },
+    components::curve_overlay::{
+        CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
     },
     fx::FxTarget,
 };
