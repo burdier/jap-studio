@@ -1,9 +1,16 @@
 //! Linux Wine plugin installer runner with automatic prefix/yabridge integration.
 pub(crate) mod prefixes;
 pub(crate) mod probe;
+pub(crate) mod tools;
+pub(crate) mod webview2;
 
 pub(crate) use prefixes::{WinePrefix, discover_prefixes};
 pub(crate) use probe::{Vst3ProbeItem, probe_prefix};
+pub(crate) use tools::{
+    WINETRICKS_VERBS, WineRunner, WineToolStatus, create_clean_prefix, detect_tool_status,
+    discover_runners, launch_winecfg, open_prefix_vst3_dir, run_winetricks,
+};
+pub(crate) use webview2::install_webview2;
 
 #[cfg(target_os = "linux")]
 use prefixes::{home_dir, load_yabridgectl_plugin_dirs, scan_dir_plugins, standard_vst_dirs};
@@ -60,8 +67,16 @@ pub(crate) fn save_last_used_prefix(prefix: &Path) {
 pub(crate) fn run_installer(
     prefix: &Path,
     installer: &Path,
+    runner: Option<&Path>,
     auto_sync: bool,
 ) -> Result<InstallOutcome, String> {
+    let is_vst3 = installer
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("vst3"));
+    if is_vst3 && installer.exists() {
+        return tools::install_vst3_bundle(prefix, installer, auto_sync);
+    }
     if !installer.is_file() {
         return Err(format!("Installer not found: {}", installer.display()));
     }
@@ -74,7 +89,7 @@ pub(crate) fn run_installer(
     let need_boot = !prefix.join("system.reg").is_file();
 
     if need_boot {
-        let mut boot = host_command("wine")?;
+        let mut boot = wine_command(runner)?;
         configure_wine_env(&mut boot, prefix);
         boot.arg("wineboot").arg("--init");
         let out = boot
@@ -86,7 +101,7 @@ pub(crate) fn run_installer(
         }
     }
 
-    let mut cmd = host_command("wine")?;
+    let mut cmd = wine_command(runner)?;
     configure_wine_env(&mut cmd, prefix);
     if let Some(parent) = installer.parent().filter(|p| p.is_dir()) {
         cmd.current_dir(parent);
@@ -165,6 +180,7 @@ pub(crate) fn run_installer(
 pub(crate) fn run_installer(
     _prefix: &Path,
     _installer: &Path,
+    _runner: Option<&Path>,
     _auto_sync: bool,
 ) -> Result<InstallOutcome, String> {
     Err("Wine VST installer is only available on Linux".into())
@@ -183,7 +199,9 @@ pub(crate) fn sync_yabridge(_prefix: Option<&Path>) -> Result<(Vec<PathBuf>, Str
 }
 
 #[cfg(target_os = "linux")]
-fn sync_prefix_with_yabridge(prefix: Option<&Path>) -> Result<(Vec<PathBuf>, String), String> {
+pub(super) fn sync_prefix_with_yabridge(
+    prefix: Option<&Path>,
+) -> Result<(Vec<PathBuf>, String), String> {
     let existing = load_yabridgectl_plugin_dirs();
     let existing_canon: Vec<PathBuf> = existing
         .iter()
@@ -295,7 +313,7 @@ fn snapshot_prefix_plugins(prefix: &Path) -> Vec<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn configure_wine_env(cmd: &mut std::process::Command, prefix: &Path) {
+pub(super) fn configure_wine_env(cmd: &mut std::process::Command, prefix: &Path) {
     cmd.env("WINEPREFIX", prefix)
         .env_remove("LD_LIBRARY_PATH")
         .env_remove("LD_PRELOAD")
@@ -327,7 +345,18 @@ fn distrobox_command(host_bin: PathBuf) -> std::process::Command {
 }
 
 #[cfg(target_os = "linux")]
-fn host_command(tool: &str) -> Result<std::process::Command, String> {
+pub(super) fn wine_command(runner: Option<&Path>) -> Result<std::process::Command, String> {
+    if let Some(bin) = runner {
+        if !bin.is_file() {
+            return Err(format!("Selected Wine runner not found: {}", bin.display()));
+        }
+        return Ok(std::process::Command::new(bin));
+    }
+    host_command("wine")
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn host_command(tool: &str) -> Result<std::process::Command, String> {
     if use_distrobox_host()
         && let Some(host_bin) = find_host_binary(tool)
     {
@@ -347,7 +376,7 @@ fn host_command(tool: &str) -> Result<std::process::Command, String> {
 }
 
 #[cfg(target_os = "linux")]
-fn find_binary(tool: &str) -> Option<PathBuf> {
+pub(super) fn find_binary(tool: &str) -> Option<PathBuf> {
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
             let candidate = dir.join(tool);
@@ -387,7 +416,7 @@ fn find_host_binary(tool: &str) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "linux")]
-fn summarize_stderr(stderr: &[u8]) -> String {
+pub(super) fn summarize_stderr(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     text.lines()
         .map(str::trim)

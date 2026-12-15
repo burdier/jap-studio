@@ -1,8 +1,12 @@
 //! Dedicated Gain Reduction meter, interactive Transfer Curve, and status strip for Hay Comp.
 use crate::ui::{
     DawApp, DesignSystem,
-    components::curve_overlay::{
-        CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
+    components::{
+        button::badge_tag,
+        curve_overlay::{
+            CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
+        },
+        device_layout::{DEVICE_DUAL_CURVE_H, MeterBarMode, device_meter_bar},
     },
 };
 use elevate::{
@@ -12,51 +16,29 @@ use elevate::{
     },
     primitives::compressor::Compressor,
 };
-use gpui::{Context, Div, IntoElement, div, prelude::*, px, relative, rgb};
+use gpui::{Context, Div, IntoElement, div, prelude::*, px};
 use std::{collections::BTreeMap, rc::Rc};
 
-/// Ableton-style Gain Reduction (GR) meter: amber bar descending from right to left.
+/// Ableton-style single-line Gain Reduction (GR) meter: amber bar descending from right to left.
 pub(super) fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
     let gr_mag = gr_db.abs().clamp(0.0, 30.0);
     let frac = (gr_mag / 24.0).clamp(0.0, 1.0);
     let amber = 0xf59e0b_u32;
     let active = gr_mag > 0.1;
     let label = if active {
-        format!("-{gr_mag:.1} dB")
+        format!("-{gr_mag:.1}dB")
     } else {
-        "0.0 dB".to_owned()
+        "0.0dB".to_owned()
     };
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child("GR (Reduction)"))
-                .child(
-                    div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(if active { amber } else { ds.muted }))
-                        .child(label),
-                ),
-        )
-        .child(
-            div()
-                .h(px(8.))
-                .w_full()
-                .rounded(px(3.))
-                .bg(rgb(ds.panel))
-                .border_1()
-                .border_color(rgb(ds.frame_border()))
-                .flex()
-                .justify_end()
-                .overflow_hidden()
-                .child(div().h_full().w(relative(frac)).bg(rgb(amber))),
-        )
+    device_meter_bar(
+        ds,
+        "GR",
+        label,
+        frac,
+        MeterBarMode::RightToLeft,
+        active,
+        amber,
+    )
 }
 
 /// Interactive transfer curve (Input vs Output dB) plus active Hay Comp pro telemetry pills.
@@ -98,12 +80,12 @@ pub(super) fn render_compressor_section(
     } else {
         0.0
     };
-    let mut readout = format!("{threshold:.1} dB · {ratio:.1}:1 · Knee {knee:.1} dB");
+    let mut readout = format!("{threshold:.1}dB · {ratio:.1}:1 · K{knee:.0}");
     if range < 59.5 {
-        readout.push_str(&format!(" · Max -{range:.0} dB"));
+        readout.push_str(&format!(" · -{range:.0}"));
     }
     if auto_gain {
-        readout.push_str(&format!(" · Auto +{auto_db:.1} dB"));
+        readout.push_str(&format!(" · +{auto_db:.1}"));
     }
 
     let model = CurveModel {
@@ -137,9 +119,9 @@ pub(super) fn render_compressor_section(
             "-45".into(),
             "-30".into(),
             "-15".into(),
-            "0 dB".into(),
+            "0dB".into(),
         ],
-        height_px: 96.0,
+        height_px: DEVICE_DUAL_CURVE_H,
         ..Default::default()
     };
 
@@ -196,23 +178,11 @@ pub(super) fn render_compressor_section(
     );
     if !badges.is_empty() {
         wrapper = wrapper.child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_1()
-                .children(badges.into_iter().map(|(text, color)| {
-                    div()
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded(px(3.))
-                        .bg(rgb(ds.panel))
-                        .border_1()
-                        .border_color(rgb(color))
-                        .text_xs()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(color))
-                        .child(text)
-                })),
+            div().flex().flex_wrap().gap(px(3.)).children(
+                badges
+                    .into_iter()
+                    .map(|(text, color)| badge_tag(ds, text, color)),
+            ),
         );
     }
     wrapper

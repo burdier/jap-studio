@@ -19,6 +19,8 @@ mod platform {
         x11: Rc<X11>,
         attached: bool,
         space: SpaceShortcut,
+        pub history: Option<bool>,
+        history_key: SpaceShortcut,
         midi_enabled: bool,
         midi_held: [Option<u8>; 256],
     }
@@ -56,6 +58,8 @@ mod platform {
                     x11,
                     attached: false,
                     space: SpaceShortcut::default(),
+                    history: None,
+                    history_key: Default::default(),
                     midi_enabled: false,
                     midi_held: [None; 256],
                 };
@@ -167,6 +171,22 @@ mod platform {
                                         });
                                         continue;
                                     }
+                                }
+                            }
+                            if symbol < 128
+                                && matches!((symbol as u8).to_ascii_lowercase(), b'z' | b'y')
+                            {
+                                if !down {
+                                    self.history_key.key(false, event.key.time as u64);
+                                }
+                                if state & (4 | 8 | 64) == 4 {
+                                    if down && self.history_key.key(true, event.key.time as u64) {
+                                        self.history = Some(
+                                            state & 1 != 0
+                                                || (symbol as u8).eq_ignore_ascii_case(&b'y'),
+                                        );
+                                    }
+                                    continue;
                                 }
                             }
                             if symbol == 0x20 {

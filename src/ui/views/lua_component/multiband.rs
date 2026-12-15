@@ -102,6 +102,7 @@ pub(super) fn render_multiband_filter_curve(
     model
         .grid_x
         .extend([hz_to_x(low_xover), hz_to_x(high_xover)]);
+    model.height_px = crate::ui::components::device_layout::DEVICE_DUAL_CURVE_H;
     overlay.apply(&mut model);
 
     let band = move |anchor: Option<usize>| {

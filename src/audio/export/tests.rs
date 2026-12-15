@@ -125,6 +125,22 @@ fn render(snapshot: &Snapshot, command: &str) -> Vec<[f32; 2]> {
 }
 
 #[test]
+fn silent_stem_is_reported_even_when_the_mix_is_audible() {
+    let mut quiet = clip(vec![[0., 0.]; 4800], 48000);
+    quiet.track = 1;
+    let mix = snapshot(vec![clip(vec![[0.2, 0.1]; 4800], 48000), quiet]);
+    for normalize in [None, Some(-14.)] {
+        let temp = Temp::new();
+        let mut options = temp.options("export -n Check.wav -individuals -bits 32f");
+        options.normalize_lufs = normalize;
+        let report = run(mix.clone(), options);
+        assert_eq!(report.silent_outputs.len(), 1);
+        assert!(report.silent_outputs[0].ends_with("-02-Two"));
+        assert!(report.paths.iter().all(|p| p.exists()));
+    }
+}
+
+#[test]
 fn overlap_trim_gain_pan_and_utility_match_stems_and_master() {
     let temp = Temp::new();
     let make = || {

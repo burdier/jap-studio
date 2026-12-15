@@ -1,5 +1,7 @@
 # Prototype Architecture
 
+VST3 project history uses the same cached plugin snapshots as project saving. The plugin owner captures edits and the history worker prepares changed instances before publishing a revision. Save and autosave require successful live capture requests and replies. The offline meter flags outputs with no samples above 1e-7 after channel conversion and mastering, before encoding.
+
 ## Per-track Hay Piano instances
 
 `Piano` retains its `InstrumentId`, parameters, SoundFont, notes, and player.

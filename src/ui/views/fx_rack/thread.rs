@@ -147,8 +147,7 @@ impl DawApp {
             .enumerate()
             .filter(|(_, t)| ThreadDraft::eligible(t, draft.group))
             .collect();
-        device_card(ds, true, true)
-            .w(px(310.))
+        device_card(ds, DeviceWidth::Compact.px(), true, true)
             .p(px(8.))
             .gap(px(5.))
             .text_size(px(11.))

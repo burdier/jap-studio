@@ -2,6 +2,7 @@
 pub(in crate::ui) mod analyzers;
 mod audio;
 mod commands;
+pub(in crate::ui) mod device_presets;
 mod drag;
 mod host;
 mod input;

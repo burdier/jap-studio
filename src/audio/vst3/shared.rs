@@ -25,6 +25,7 @@ pub(crate) struct SharedInstrument {
     live_rx: UnsafeCell<rtrb::Consumer<(u8, u8, u8)>>,
     pub rate: u32,
     pub tail_frames: u64,
+    pub class_id: String,
     pub editor: EditorHandle,
 }
 
@@ -37,6 +38,7 @@ impl SharedInstrument {
     pub fn new(engine: VstEngine, rate: u32) -> Arc<Self> {
         let (live_tx, live_rx) = rtrb::RingBuffer::new(512);
         let tail_frames = engine.tail_frames(rate);
+        let class_id = engine.class_id.clone();
         Arc::new(Self {
             editor: engine.editor.clone(),
             engine: UnsafeCell::new(engine),
@@ -48,6 +50,7 @@ impl SharedInstrument {
             live_rx: UnsafeCell::new(live_rx),
             rate,
             tail_frames,
+            class_id,
         })
     }
     pub fn in_arrangement(&self) -> bool {

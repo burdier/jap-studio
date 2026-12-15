@@ -1,11 +1,17 @@
-//! **Hay LFO** visual module inspired by Ableton Live LFO:
-//! live scope, 6 shapes, Sync/Hz, Depth/Phase, and 1-click visual mapping (`Map` + `≡`).
+//! **Hay LFO** Ableton-compact `308 px` visual module (`device_layout`):
+//! `24 px` header with instance stepper, live `68 px` scope, 1-line shape/Sync/polarity bar,
+//! dense `fx_knob` row + inline `Map` / `≡ N`, and collapsible right-hand routes wing.
 use crate::ui::{
     DawApp,
     components::{
-        button::{flat_control, led_dot},
+        button::{choice_button, choice_control, toggle_badge},
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
+        },
+        device_layout::{
+            ChoiceStepperConfig, DEVICE_CURVE_H, DEVICE_KNOB_D, DEVICE_KNOB_W, StepCallback,
+            choice_stepper, device_header, device_mode_row, device_scroll_body, device_split_body,
+            device_stack_body,
         },
         fx_knob::{FxKnobConfig, fx_knob},
         slider::{FractionSet, Reset},
@@ -18,90 +24,72 @@ use std::rc::Rc;
 const MAP_AMBER: u32 = 0xf59e0b;
 
 impl DawApp {
-    /// Main **Hay LFO** visual panel (Ableton Live LFO style).
+    /// Main **Hay LFO** visual panel (Ableton Live LFO compact module).
     pub(super) fn render_lfo_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
         let lfos = &self.timeline.modulation.lfos;
         let active_id = self.active_lfo_id();
-        let active_lfo = active_id.and_then(|id| self.timeline.modulation.lfo(id));
+        let active_idx = active_id.and_then(|id| lfos.iter().position(|l| l.id == id));
+        let active_lfo = active_idx.and_then(|i| lfos.get(i));
 
-        let mut panel = div()
-            .id("hay-lfo-panel")
-            .p_2()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .bg(rgb(ds.panel_dark))
-            .border_t_1()
-            .border_color(rgb(if self.lfo_map_armed() {
-                MAP_AMBER
-            } else {
-                ds.frame_border()
-            }));
-
-        // 1. LFO selector row (LFO 1, LFO 2, +, Close)
-        let mut tab_row = div()
+        // 1. Canonical 24px device_header: [〜 LFO | ∿ Env] + instance stepper + [+] + [ON] + [×]
+        let mut left_hdr = div()
             .flex()
             .items_center()
-            .justify_between()
-            .gap_1()
-            .flex_wrap();
-        let mut chips = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .flex_wrap()
+            .gap(px(3.0))
+            .min_w_0()
             .child(self.render_mod_type_switcher(cx));
-        for lfo in lfos {
-            let id = lfo.id;
-            let selected = Some(id) == active_id;
+
+        if let Some((idx, lfo)) = active_idx.zip(active_lfo) {
             let routes_n = self
                 .timeline
                 .modulation
                 .routes
                 .iter()
-                .filter(|r| r.source == id && r.enabled)
+                .filter(|r| r.source == lfo.id && r.enabled)
                 .count();
             let chip_label = if routes_n > 0 {
                 format!("{} ({routes_n})", lfo.name)
             } else {
                 lfo.name.clone()
             };
-            chips = chips.child(
-                flat_control(ds, selected, ds.cyan)
-                    .id(("lfo-tab", id.0 as usize))
-                    .h(px(20.0))
-                    .px(px(6.0))
-                    .gap(px(4.0))
-                    .child(led_dot(
-                        if lfo.enabled { ds.cyan } else { ds.muted },
-                        5.5,
-                        lfo.enabled,
-                    ))
-                    .child(
-                        div()
-                            .text_size(px(10.0))
-                            .text_color(rgb(if selected { ds.cyan } else { ds.text }))
-                            .child(chip_label),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.select_lfo(id);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            );
+            if lfos.len() > 1 {
+                let count = lfos.len();
+                let prev_id = lfos[(idx + count - 1) % count].id;
+                let next_id = lfos[(idx + 1) % count].id;
+                let on_prev: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+                    this.select_lfo(prev_id);
+                    cx.stop_propagation();
+                    cx.notify();
+                }));
+                let on_next: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+                    this.select_lfo(next_id);
+                    cx.stop_propagation();
+                    cx.notify();
+                }));
+                left_hdr = left_hdr.child(choice_stepper(
+                    ds,
+                    ChoiceStepperConfig {
+                        id: ElementId::from("lfo-inst-step"),
+                        prefix: None,
+                        value: chip_label.into(),
+                        tooltip: Some("Switch LFO instance (L-click next / R-click prev)".into()),
+                        active: lfo.enabled,
+                        accent: ds.cyan,
+                        max_val_w: 72.0,
+                    },
+                    on_prev,
+                    on_next.clone(),
+                    on_next,
+                ));
+            } else {
+                left_hdr = left_hdr.child(choice_button(ds, chip_label, lfo.enabled, ds.cyan));
+            }
         }
-        chips = chips.child(
-            flat_control(ds, false, ds.accent)
+
+        left_hdr = left_hdr.child(
+            toggle_badge(ds, "+", false, ds.accent)
                 .id("lfo-add-new")
-                .h(px(20.0))
-                .px(px(6.0))
-                .text_xs()
-                .text_color(rgb(ds.accent))
-                .child("+ LFO")
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
@@ -111,65 +99,69 @@ impl DawApp {
                     }),
                 ),
         );
-        tab_row = tab_row.child(chips);
 
+        let mut right_hdr = div().flex().items_center().gap(px(3.0)).flex_shrink_0();
         if let Some(lfo) = active_lfo {
             let id = lfo.id;
             let enabled = lfo.enabled;
-            tab_row = tab_row.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        flat_control(ds, enabled, ds.cyan)
-                            .id("lfo-power")
-                            .h(px(20.0))
-                            .px(px(6.0))
-                            .text_size(px(10.0))
-                            .text_color(rgb(if enabled { ds.cyan } else { ds.muted }))
-                            .child(if enabled { "ON" } else { "OFF" })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.set_lfo_enabled(id, !enabled);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        flat_control(ds, false, ds.danger)
-                            .id("lfo-delete")
-                            .h(px(20.0))
-                            .px(px(5.0))
-                            .text_size(px(10.0))
-                            .text_color(rgb(ds.muted))
-                            .child("×")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.delete_lfo(id);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    ),
-            );
+            right_hdr = right_hdr
+                .child(
+                    toggle_badge(ds, if enabled { "ON" } else { "OFF" }, enabled, ds.cyan)
+                        .id("lfo-power")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.set_lfo_enabled(id, !enabled);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+                .child(
+                    toggle_badge(ds, "×", false, ds.danger)
+                        .id("lfo-delete")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.delete_lfo(id);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                );
         }
-        panel = panel.child(tab_row);
+
+        let header = device_header(ds, self.lfo_map_armed())
+            .child(left_hdr)
+            .child(right_hdr);
+
+        let root = div()
+            .id("hay-lfo-panel")
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .justify_start()
+            .bg(rgb(ds.panel_dark))
+            .child(header);
 
         let Some(lfo) = active_lfo.cloned() else {
-            return panel.child(
-                div()
-                    .p_2()
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.panel))
-                    .border_1()
-                    .border_color(rgb(ds.frame_border()))
-                    .text_xs()
-                    .text_color(rgb(ds.muted))
-                    .child(self.tr("lfo.empty_hint")),
+            return root.child(
+                device_scroll_body(ElementId::from("hay-lfo-body")).child(
+                    device_stack_body(ds).child(
+                        div()
+                            .p(px(6.0))
+                            .rounded(px(ds.radius_sm))
+                            .bg(rgb(ds.panel))
+                            .border_1()
+                            .border_color(rgb(ds.frame_border()))
+                            .text_xs()
+                            .text_color(rgb(ds.muted))
+                            .child(self.tr("lfo.empty_hint")),
+                    ),
+                ),
             );
         };
 
@@ -186,7 +178,7 @@ impl DawApp {
         let visual_depth = primary_route.map(|r| r.depth).unwrap_or(1.0);
         let is_mapping = self.lfo_ui.mapping_lfo == Some(lfo_id);
 
-        // 2. Horizontal split body: Left (scope + shapes/mode) | Right (knobs + Map + Multimap)
+        // 2. Compact 1-line mode bar: 6 waveform glyphs + Sync/Hz + ±Bip/+Uni
         let shape_glyph = |shape: LfoShape| -> &'static str {
             match shape {
                 LfoShape::Sine => "〜",
@@ -200,21 +192,13 @@ impl DawApp {
         let is_sync = matches!(lfo.rate, LfoRate::Sync(_));
         let is_bipolar = lfo.polarity == LfoPolarity::Bipolar;
 
-        let mode_strip = div()
-            .flex()
-            .items_center()
+        let mode_strip = device_mode_row(ds)
             .justify_between()
-            .gap(px(3.0))
             .child(div().flex().items_center().gap(px(2.0)).children(
                 LfoShape::ALL.into_iter().map(|shape| {
                     let active = lfo.shape == shape;
-                    flat_control(ds, active, ds.cyan)
+                    choice_button(ds, shape_glyph(shape), active, ds.cyan)
                         .id(("lfo-shape", shape as usize))
-                        .h(px(20.0))
-                        .px(px(5.0))
-                        .text_size(px(10.0))
-                        .text_color(rgb(if active { ds.cyan } else { ds.text }))
-                        .child(shape_glyph(shape))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _, _, cx| {
@@ -231,13 +215,8 @@ impl DawApp {
                     .items_center()
                     .gap(px(2.0))
                     .child(
-                        flat_control(ds, is_sync, ds.cyan)
+                        choice_button(ds, if is_sync { "Sync" } else { "Hz" }, is_sync, ds.cyan)
                             .id("lfo-mode-sync")
-                            .h(px(20.0))
-                            .px(px(5.0))
-                            .text_size(px(9.5))
-                            .text_color(rgb(if is_sync { ds.cyan } else { ds.text }))
-                            .child(if is_sync { "Sync" } else { "Hz" })
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -248,39 +227,30 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        flat_control(ds, is_bipolar, ds.accent)
-                            .id("lfo-polarity-toggle")
-                            .h(px(20.0))
-                            .px(px(5.0))
-                            .text_size(px(9.5))
-                            .text_color(rgb(if is_bipolar { ds.accent } else { ds.cyan }))
-                            .child(if is_bipolar { "±Bip" } else { "+Uni" })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    let next = if is_bipolar {
-                                        LfoPolarity::Unipolar
-                                    } else {
-                                        LfoPolarity::Bipolar
-                                    };
-                                    this.set_lfo_polarity(lfo_id, next);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
+                        choice_button(
+                            ds,
+                            if is_bipolar { "±" } else { "+" },
+                            is_bipolar,
+                            ds.accent,
+                        )
+                        .id("lfo-polarity-toggle")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                let next = if is_bipolar {
+                                    LfoPolarity::Unipolar
+                                } else {
+                                    LfoPolarity::Bipolar
+                                };
+                                this.set_lfo_polarity(lfo_id, next);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
                     ),
             );
 
-        let left_col = div()
-            .w(px(236.0))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(5.0))
-            .child(self.render_lfo_scope(&lfo, visual_depth, cx))
-            .child(mode_strip);
-
-        // Rotary knobs on one horizontal row: Rate, Phase, Depth (if mapped)
+        // 3. Dense bottom row: Rate + Phase + Depth knobs on left, Map + ≡ N cluster on right
         let rate_fraction = rate_to_fraction(lfo.rate);
         let rate_readout = lfo.rate.label();
         let set_rate: FractionSet = Rc::new(cx.listener(move |this, frac: &f32, _, cx| {
@@ -311,7 +281,7 @@ impl DawApp {
         let mut knobs = div()
             .flex()
             .items_start()
-            .gap(px(6.0))
+            .gap(px(3.0))
             .child(fx_knob(
                 ds,
                 FxKnobConfig {
@@ -321,8 +291,8 @@ impl DawApp {
                     fraction: rate_fraction,
                     bipolar: false,
                     color: ds.cyan,
-                    width: 68.0,
-                    diameter: 28.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -338,8 +308,8 @@ impl DawApp {
                     fraction: phase_fraction,
                     bipolar: false,
                     color: ds.cyan,
-                    width: 64.0,
-                    diameter: 28.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -367,8 +337,8 @@ impl DawApp {
                     fraction: depth_frac,
                     bipolar: true,
                     color: ds.accent,
-                    width: 64.0,
-                    diameter: 28.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -379,90 +349,88 @@ impl DawApp {
 
         let multimap_open = self.lfo_ui.multimap_open;
         let map_text = if is_mapping {
-            self.tr("lfo.map_waiting").to_string()
+            "Click knob…"
         } else {
-            self.tr("lfo.map_button").to_string()
+            self.tr("lfo.map_button")
         };
 
-        let mut right_col = div()
-            .id("lfo-right-col")
+        let map_cluster = div()
+            .flex_1()
+            .min_w(px(84.0))
+            .flex()
+            .flex_col()
+            .justify_start()
+            .gap(px(3.0))
+            .child(
+                choice_control(ds, is_mapping, MAP_AMBER)
+                    .id("lfo-map-btn")
+                    .w_full()
+                    .h(px(22.0))
+                    .justify_center()
+                    .when(is_mapping, |b| {
+                        b.bg(rgba((MAP_AMBER << 8) | 0x2e))
+                            .border_color(rgb(MAP_AMBER))
+                            .text_color(rgb(MAP_AMBER))
+                    })
+                    .font_weight(FontWeight::BOLD)
+                    .child(map_text.to_string())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.toggle_lfo_map_mode(lfo_id);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                choice_control(ds, multimap_open, ds.cyan)
+                    .id("lfo-multimap-toggle")
+                    .w_full()
+                    .h(px(20.0))
+                    .justify_center()
+                    .child(format!("≡ {} Routes", routes.len()))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.lfo_ui.multimap_open = !this.lfo_ui.multimap_open;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
+
+        let bottom_controls = div()
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(5.0))
+            .child(knobs)
+            .child(map_cluster);
+
+        let mut main_stack = div()
             .flex_1()
             .min_w_0()
             .flex()
             .flex_col()
-            .justify_between()
-            .gap(px(5.0))
-            .child(knobs)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        flat_control(ds, is_mapping, MAP_AMBER)
-                            .id("lfo-map-btn")
-                            .flex_1()
-                            .h(px(24.0))
-                            .px(px(8.0))
-                            .justify_center()
-                            .bg(if is_mapping {
-                                rgba((MAP_AMBER << 8) | 0x33)
-                            } else {
-                                rgb(ds.panel)
-                            })
-                            .border_color(rgb(if is_mapping { MAP_AMBER } else { ds.accent }))
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(if is_mapping { MAP_AMBER } else { ds.text }))
-                            .child(map_text)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    this.toggle_lfo_map_mode(lfo_id);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    .child(
-                        flat_control(ds, multimap_open, ds.cyan)
-                            .id("lfo-multimap-toggle")
-                            .h(px(24.0))
-                            .px(px(8.0))
-                            .text_xs()
-                            .text_color(rgb(if multimap_open { ds.cyan } else { ds.text }))
-                            .child(format!("≡ {}", routes.len()))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.lfo_ui.multimap_open = !this.lfo_ui.multimap_open;
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    ),
-            );
+            .justify_start()
+            .gap(px(4.0))
+            .child(self.render_lfo_scope(&lfo, visual_depth, cx))
+            .child(mode_strip)
+            .child(bottom_controls);
 
-        right_col = self.append_mod_mapping_footer(
-            right_col,
-            lfo_id,
-            &routes,
-            primary_route,
-            is_mapping,
-            cx,
-        );
+        if let Some(pill) = self.render_mod_compact_route_pill(lfo_id, &routes, primary_route, cx) {
+            main_stack = main_stack.child(pill);
+        }
 
-        panel = panel.child(
-            div()
-                .flex()
-                .flex_row()
-                .items_stretch()
-                .gap(px(10.0))
-                .child(left_col)
-                .child(right_col),
-        );
-
-        panel
+        let body = if let Some(wing) = self.render_mod_routes_wing(lfo_id, &routes, is_mapping, cx)
+        {
+            device_split_body(ds).child(main_stack).child(wing)
+        } else {
+            device_stack_body(ds).child(main_stack)
+        };
+        root.child(device_scroll_body(ElementId::from("hay-lfo-body")).child(body))
     }
 
     fn render_lfo_scope(
@@ -478,7 +446,6 @@ impl DawApp {
         let live_x = (cycles_now.rem_euclid(2.0) * 0.5) as f32;
         let phase_offset = f64::from(lfo.phase.rem_euclid(1.0));
 
-        // Maps an LFO signal [-1..1] or [0..1] * depth to the vertical axis [0.08..0.92].
         let map_y = |raw: f32| -> f32 {
             let scaled = (raw * depth).clamp(-1.0, 1.0);
             match lfo.polarity {
@@ -538,7 +505,7 @@ impl DawApp {
             }],
             header: format!("{} · {}", lfo.shape.label(), lfo.rate.label()).into(),
             readout: format!("{live_out:+.2}").into(),
-            height_px: 78.0,
+            height_px: DEVICE_CURVE_H,
             ..Default::default()
         };
 

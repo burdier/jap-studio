@@ -16,7 +16,7 @@ use std::{
     sync::Arc,
 };
 
-pub(super) type PreparedEffects = BTreeMap<FxId, Arc<Effect>>;
+pub(in crate::ui) type PreparedEffects = BTreeMap<FxId, Arc<Effect>>;
 
 pub(super) fn unique_ids(nodes: &[FxNode], ids: &mut HashSet<FxId>) -> bool {
     nodes

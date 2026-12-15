@@ -85,17 +85,24 @@ pub fn interactive_curve_box(
 ) -> impl IntoElement + use<> {
     let element_id = id.clone();
     let border = ds.frame_border();
-    // The docked FX card also needs room for all three layer toggles.
-    let compact = matches!(model.axes, super::frequency::Axes::Both);
-    let height = if compact {
-        92.
-    } else if model.height_px > 0.0 {
-        model.height_px
+    // Compact device displays (`height_px <= 96`) and Pre/Post spectrum overlays use a tight
+    // 1-line readout bar with gesture hints in the tooltip, preventing 2-line header wrapping.
+    let axes_both = matches!(model.axes, super::frequency::Axes::Both);
+    let compact = axes_both || (model.height_px > 0.0 && model.height_px <= 96.0);
+    let height = if model.height_px > 0.0 {
+        if axes_both && model.height_px > 92.0 {
+            76.0
+        } else {
+            model.height_px
+        }
+    } else if compact {
+        76.0
     } else {
         134.0
     };
     let header = model.header.clone();
     let tip = header.clone();
+    let show_inline_header = !axes_both && (!compact || header.len() <= 28);
     let readout = model.readout.clone();
     let x_labels = model.x_labels.clone();
 
@@ -105,12 +112,13 @@ pub fn interactive_curve_box(
         .flex_col()
         .gap(px(if compact { 2. } else { 4. }))
         .w_full()
-        .p(px(if compact { 3. } else { 8. }))
-        .when(compact, |el| {
-            el.line_height(px(14.)).tooltip(move |window, cx| {
+        .p(px(if compact { 4. } else { 8. }))
+        .when(compact && !tip.is_empty(), |el| {
+            el.line_height(px(13.)).tooltip(move |window, cx| {
                 gpui::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
             })
         })
+        .rounded(px(ds.radius_sm))
         .bg(rgb(ds.panel_dark))
         .border_1()
         .border_color(rgb(border))
@@ -119,10 +127,9 @@ pub fn interactive_curve_box(
                 .flex()
                 .items_center()
                 .justify_between()
-                .flex_wrap()
-                .gap_2()
-                .text_size(px(ds.caption()))
-                .when(!compact, |row| {
+                .gap(px(4.))
+                .text_size(px(ds.caption() - if compact { 0.5 } else { 0.0 }))
+                .when(show_inline_header, |row| {
                     row.child(
                         div()
                             .min_w_0()
@@ -148,7 +155,8 @@ pub fn interactive_curve_box(
                 div()
                     .flex()
                     .justify_between()
-                    .text_size(px(ds.caption()))
+                    .text_size(px(ds.caption() - if compact { 0.5 } else { 0.0 }))
+                    .line_height(px(if compact { 11. } else { 14. }))
                     .text_color(rgb(ds.muted))
                     .children(x_labels.into_iter().map(|s| div().child(s))),
             )

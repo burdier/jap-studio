@@ -42,6 +42,7 @@ pub(crate) struct VstEngine {
     mpe_voices: [Option<note_pitch::MpeVoice>; 15],
     held: [[bool; 128]; 16],
     pub name: String,
+    pub class_id: String,
     pub failed: bool,
     export_latency: Option<u32>,
     rate: f64,

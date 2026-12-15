@@ -39,7 +39,7 @@ impl Render for DawApp {
         self.poll_live_midi();
         self.sync_vst_editors();
         if self.vst_task.is_none()
-            && let Some((track, bundle, class)) = self.vst_reloads.pop_front()
+            && let Some((track, bundle, class, preset)) = self.vst_reloads.pop_front()
         {
             let pending = self
                 .tracks
@@ -57,7 +57,7 @@ impl Render for DawApp {
                     !vst.ready() && vst.bundle.as_ref() == Some(&bundle) && vst.class == class
                 });
             if pending {
-                self.load_vst_class(bundle, Some(track), class, cx);
+                self.load_vst_class_with_preset(bundle, Some(track), class, preset, cx);
             }
         }
         if let Some(message) = self.vst.editor_message() {
@@ -278,6 +278,7 @@ impl Render for DawApp {
             window.request_animation_frame();
         }
         self.sync_audio_selectors(window, cx);
+        self.sync_palette_search(window, cx);
         #[cfg(feature = "p2p")]
         let share_invite = self.render_shared_invite(window, cx);
         #[cfg(not(feature = "p2p"))]
@@ -398,6 +399,12 @@ impl Render for DawApp {
                 if this.wine_installer_key(event, window, cx) {
                     return;
                 }
+                if this.palette_capture_key(event, window, cx) {
+                    return;
+                }
+                if this.palette_search_has_focus(window, cx) {
+                    return;
+                }
                 if this.automation_picker_key(event, window, cx) {
                     return;
                 }
@@ -431,6 +438,9 @@ impl Render for DawApp {
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.timeline.marker_edit.is_some() {
+                    return;
+                }
+                if this.palette_search_has_focus(window, cx) {
                     return;
                 }
                 if this.explorer_visible()

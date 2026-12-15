@@ -4,6 +4,7 @@ use crate::ui::{
     DawApp, DesignSystem,
     components::{
         button::choice_button,
+        device_layout::{DEVICE_KNOB_D, DEVICE_KNOB_W, device_mode_row, device_stack_body},
         fx_knob::{FxKnobConfig, fx_knob},
         knob::ModKnobArc,
         slider::{FractionSet, Reset},
@@ -25,18 +26,19 @@ const AMBER: u32 = 0xf59e0b;
 
 pub(super) fn format_fx_value(unit: &str, value: f32) -> String {
     match unit {
-        "Hz" if value >= 1000.0 => format!("{:.2} kHz", value / 1000.0),
-        "Hz" => format!("{value:.0} Hz"),
-        "dB" => format!("{value:+.1} dB"),
-        "ms" if value < 1.0 => format!("{value:.2} ms"),
-        "ms" if value < 10.0 => format!("{value:.1} ms"),
-        "ms" => format!("{value:.0} ms"),
+        "Hz" if value >= 10_000.0 => format!("{:.1}kHz", value / 1000.0),
+        "Hz" if value >= 1000.0 => format!("{:.2}k", value / 1000.0),
+        "Hz" => format!("{value:.0}Hz"),
+        "dB" => format!("{value:+.1}dB"),
+        "ms" if value < 1.0 => format!("{value:.2}ms"),
+        "ms" if value < 10.0 => format!("{value:.1}ms"),
+        "ms" => format!("{value:.0}ms"),
         ":1" => format!("{value:.1}:1"),
         "%" => format!("{value:.0}%"),
-        "s" => format!("{value:.2} s"),
-        "st" => format!("{value:+.0} st"),
+        "s" => format!("{value:.2}s"),
+        "st" => format!("{value:+.0}st"),
         "" => format!("{value:.2}"),
-        other => format!("{value:.1} {other}"),
+        other => format!("{value:.1}{other}"),
     }
 }
 
@@ -72,7 +74,7 @@ fn is_bipolar_control(control: &AudioControl) -> bool {
     control.min < 0.0 && control.max > 0.0
 }
 
-fn collect_mod_arcs(
+pub(super) fn collect_mod_arcs(
     app: &DawApp,
     ds: &DesignSystem,
     track: TrackId,
@@ -197,7 +199,7 @@ pub(super) fn render_lua_control_knob(
             bipolar: is_bipolar_control(control),
             color,
             width,
-            diameter: 28.0,
+            diameter: if width <= 50.0 { DEVICE_KNOB_D } else { 27.0 },
             map_armed: armed,
             mods: &mods,
         },
@@ -220,7 +222,7 @@ pub(super) fn render_multiband_console(
     let find_ctrl = |id: u32| controls.iter().find(|c| c.id == id);
     let val_of = |c: &AudioControl| parameters.get(&c.id).copied().unwrap_or(c.default);
 
-    let mut top = div().flex().items_center().justify_between().gap_2();
+    let mut top = device_mode_row(ds).justify_between();
     if let Some(solo_c) = find_ctrl(2) {
         top = top.child(render_lua_component_choices_inline(
             ds,
@@ -232,7 +234,7 @@ pub(super) fn render_multiband_console(
             cx,
         ));
     }
-    let mut globals = div().flex().items_center().gap_1();
+    let mut globals = div().flex().items_center().gap(px(2.0));
     for id in [0u32, 1, 15] {
         if let Some(c) = find_ctrl(id) {
             globals = globals.child(render_lua_control_knob(
@@ -243,7 +245,7 @@ pub(super) fn render_multiband_console(
                 desc_id,
                 c,
                 val_of(c),
-                58.0,
+                DEVICE_KNOB_W,
                 cx,
             ));
         }
@@ -256,13 +258,13 @@ pub(super) fn render_multiband_console(
     ];
     let solo_val = find_ctrl(2).map(val_of).unwrap_or(0.0).round() as usize;
 
-    let mut band_cols = div().flex().flex_1().gap(px(6.0)).items_stretch();
+    let mut band_cols = div().flex().w_full().gap(px(4.0)).items_start();
     for (b_idx, (band_title, band_col, mode_id, knob_ids)) in bands.into_iter().enumerate() {
         let dimmed = (1..=3).contains(&solo_val) && solo_val != b_idx + 1;
         let mut col = div()
             .flex_1()
-            .min_w(px(124.0))
-            .p(px(5.0))
+            .min_w(px(132.0))
+            .p(px(4.0))
             .rounded(px(ds.radius_sm))
             .bg(rgb(ds.panel))
             .border_1()
@@ -270,7 +272,8 @@ pub(super) fn render_multiband_console(
             .when(dimmed, |d| d.opacity(0.45))
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .justify_start()
+            .gap(px(3.0))
             .child(
                 div()
                     .flex()
@@ -278,7 +281,7 @@ pub(super) fn render_multiband_console(
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(9.5))
+                            .text_size(px(9.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(band_col))
                             .child(band_title),
@@ -295,7 +298,7 @@ pub(super) fn render_multiband_console(
                         ))
                     }),
             );
-        let mut knobs = div().flex().items_center().justify_between().gap(px(2.0));
+        let mut knobs = div().flex().items_start().justify_between().gap(px(2.0));
         for kid in knob_ids {
             if let Some(c) = find_ctrl(kid) {
                 knobs = knobs.child(render_lua_control_knob(
@@ -320,7 +323,8 @@ pub(super) fn render_multiband_console(
         .min_w_0()
         .flex()
         .flex_col()
-        .gap(px(5.0))
+        .justify_start()
+        .gap(px(4.0))
         .child(top.child(globals))
         .child(band_cols)
 }
@@ -361,31 +365,23 @@ pub(in crate::ui::views) fn render_generic_gain_controls(
         cx.notify();
     }));
 
-    div()
-        .p(px(8.0))
-        .h_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_between()
-        .gap_2()
-        .child(fx_knob(
-            ds,
-            FxKnobConfig {
-                id: ElementId::from(("utility-gain-knob", fx_id.0 as usize)),
-                label: "Gain".into(),
-                value_text: format!("{gain:.2}×"),
-                fraction: frac,
-                bipolar: false,
-                color: ds.cyan,
-                width: 72.0,
-                diameter: 32.0,
-                map_armed: armed,
-                mods: &mods,
-            },
-            set,
-            reset,
-        ))
+    device_stack_body(ds).items_center().child(fx_knob(
+        ds,
+        FxKnobConfig {
+            id: ElementId::from(("utility-gain-knob", fx_id.0 as usize)),
+            label: "Gain".into(),
+            value_text: format!("{gain:.2}×"),
+            fraction: frac,
+            bipolar: false,
+            color: ds.cyan,
+            width: 58.0,
+            diameter: 27.0,
+            map_armed: armed,
+            mods: &mods,
+        },
+        set,
+        reset,
+    ))
 }
 
 fn flat_mode_cycle(

@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+VST3 instrument and effect edits participate in project undo and redo when the plugin exposes recoverable state. On Linux, the host handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z received by its editor window. Plugins that consume their own keystrokes can still require focus in the DAW. Older history entries without a captured preset cannot reconstruct it. Export warns about each silent master or stem and keeps the files. Freeze and Bounce leave the source unchanged on silent output.
+
 Each Vitalis LFO has an independent 16-point pattern saved in projects and user presets. Drag across Curve to draw a smooth loop or switch to Steps to hold each point. With Sync on, choose straight, triplet or dotted timing. With Sync off, the arrows halve or double the frequency. The marker previews the base rate on audition, and S&H shows eight example cycles.
 
 Vitalis Voice lets you drag the waveform to set Frame, step through pitch and unison, and adjust levels with faders. Drag numeric envelope values or edit the curve directly. Hold Shift to edit parameters with the wheel. Ordinary scrolling moves through the rack.

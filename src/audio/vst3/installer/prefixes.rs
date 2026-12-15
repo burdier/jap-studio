@@ -294,6 +294,19 @@ pub(crate) fn discover_prefixes(last_used: Option<&Path>) -> Vec<WinePrefix> {
         register_prefix(&mut by_canon, &env_prefix, canon, src, false);
     }
 
+    if let Some(managed_root) = super::tools::managed_prefixes_root()
+        && let Ok(entries) = fs::read_dir(managed_root)
+    {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir()
+                && let Ok(canon) = p.canonicalize()
+            {
+                register_prefix(&mut by_canon, &p, canon, PrefixSource::Wine, false);
+            }
+        }
+    }
+
     for candidate in standard_candidate_dirs() {
         if prefix_looks_valid(&candidate)
             && let Ok(canon) = candidate.canonicalize()

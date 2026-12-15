@@ -1491,6 +1491,8 @@ impl DawApp {
             self.status_message = "No captured Drum hits to recover · play the pads first".into();
             return;
         };
+        let clip_start = clip.start_beat;
+        let clip_end = clip_start + clip.duration_beats();
         let captured = Self::notes_to_captured(clip.notes());
         let prefer_mpc_linear = self.midi_capture_is_mpc;
         let unique_pitches: std::collections::HashSet<u8> =
@@ -1509,7 +1511,7 @@ impl DawApp {
             crate::ui::timeline::drum_clips::DrumMidiSyncOptions {
                 target_piece,
                 prefer_mpc_linear,
-                start_beat: clip.start_beat,
+                start_beat: clip_start,
                 replace_target_piece: false,
                 switch_source,
             },
@@ -1517,6 +1519,7 @@ impl DawApp {
         ) {
             Ok((added, synced)) => {
                 self.reset_midi_capture();
+                self.ensure_recovered_drums_audible(clip_start, clip_end);
                 self.status_message = if added > 0 {
                     format!(
                         "↶ MIDI recovered ({added} hits) → Stepper/MPC & {synced} Arrangement clips synced"
@@ -1566,9 +1569,13 @@ impl DawApp {
             && !self.midi_capture_is_mpc
             && let Some(merged_name) = self.try_overdub_into_track(target_track, &clip)
         {
+            let clip_start = clip.start_beat;
+            let clip_end = clip_start + duration;
+            self.reset_midi_capture();
             self.publish_clip_edit();
             self.sync_midi_focus();
             self.commit_history_now("Overdub MIDI clip");
+            self.ensure_recovered_clip_audible(clip_start, clip_end);
             let ctrl_suffix = if ctrl_count > 0 {
                 format!(", {ctrl_count} CC/Pitch")
             } else {
@@ -1578,17 +1585,66 @@ impl DawApp {
                 format!("● Overdubbed +{note_count} notes{ctrl_suffix} into \"{merged_name}\"");
             return;
         }
+        let clip_start = clip.start_beat;
+        let clip_end = clip_start + duration;
         self.timeline.insert_midi_clip(clip);
+        self.reset_midi_capture();
+        self.publish_clip_edit();
         self.sync_midi_focus();
+        self.commit_history_now("Recover MIDI clip");
+        self.ensure_recovered_clip_audible(clip_start, clip_end);
         let ctrl_suffix = if ctrl_count > 0 {
             format!(", {ctrl_count} CC/Pitch")
         } else {
             String::new()
         };
         self.status_message = format!(
-            "MIDI clip inserted on {} ({note_count} notes{ctrl_suffix}, {duration:.1} beats) · Space: play",
+            "MIDI clip inserted on {} ({note_count} notes{ctrl_suffix}, {duration:.1} beats)",
             self.tracks[target_track].name
         );
+    }
+
+    fn ensure_recovered_clip_audible(&mut self, clip_start: f64, clip_end: f64) {
+        if self.is_any_recording() {
+            return;
+        }
+        let past_clip = self.player.as_ref().is_some_and(|p| {
+            p.finished()
+                || p.failed()
+                || (self.audio_loop.is_none()
+                    && self.pattern_loop_beats.is_none()
+                    && p.beat() >= clip_end)
+        });
+        if past_clip || (self.player.is_none() && self.file_playback.is_none()) {
+            self.play_audio_from(clip_start);
+        }
+    }
+
+    fn ensure_recovered_drums_audible(&mut self, clip_start: f64, clip_end: f64) {
+        if self.is_any_recording() {
+            return;
+        }
+        if self.player.is_none() && self.file_playback.is_none() {
+            self.play_context();
+            return;
+        }
+        let in_arrangement = self.pattern_editor.session.source
+            == elevate::musical::drums::DrumPlaybackSource::Arrangement;
+        let needs_seek = self.player.as_ref().is_some_and(|p| {
+            p.finished()
+                || p.failed()
+                || (in_arrangement
+                    && self.audio_loop.is_none()
+                    && self.pattern_loop_beats.is_none()
+                    && p.beat() >= clip_end)
+        });
+        if needs_seek {
+            if in_arrangement {
+                self.play_audio_from(clip_start);
+            } else {
+                self.play_context();
+            }
+        }
     }
 
     pub(in crate::ui) fn clear_midi_capture_buffer(&mut self) {

@@ -46,6 +46,8 @@ impl DawApp {
             ));
         }
         out.push(("Parameters…".into(), "fx.parameters", false, true));
+        out.push(("Move left".into(), "fx.move.left", false, false));
+        out.push(("Move right".into(), "fx.move.right", false, false));
         out.push(("Rename…".into(), "fx.rename", false, false));
         out.push(("Duplicate".into(), "fx.duplicate", false, false));
         out.push((

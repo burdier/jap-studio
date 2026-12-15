@@ -397,7 +397,10 @@ impl DawApp {
         let mut chain = self.fx_chain(track_id)?.clone();
         for (id, effect) in &self.vst_effects.instances {
             if chain.find(*id).is_some()
-                && let Ok(preset) = effect.editor.project_preset()
+                && let Ok(preset) = effect
+                    .editor
+                    .capture_project_preset()
+                    .or_else(|_| effect.editor.project_preset())
             {
                 chain.set_vst_preset(*id, preset);
             }

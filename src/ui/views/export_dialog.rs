@@ -33,8 +33,17 @@ impl DawApp {
                     div()
                         .text_lg()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(ds.success))
-                        .child(if report.paths.len() == 1 {
+                        .text_color(rgb(if report.silent_outputs.is_empty() {
+                            ds.success
+                        } else {
+                            ds.warning
+                        }))
+                        .child(if !report.silent_outputs.is_empty() {
+                            self.tr_fmt(
+                                "export.silent",
+                                &[("names", &report.silent_outputs.join(", "))],
+                            )
+                        } else if report.paths.len() == 1 {
                             self.tr("export.done_single").into()
                         } else {
                             self.tr_fmt(

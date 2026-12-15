@@ -42,6 +42,8 @@ impl DawApp {
                         self.apply_midi([message]);
                     }
                 }
+                EditorMidiKey::History { redo: true } => self.redo_project(),
+                EditorMidiKey::History { redo: false } => self.undo_project(),
                 EditorMidiKey::Release => {
                     let messages = self.controller.release_all();
                     self.apply_midi(messages);
@@ -125,6 +127,16 @@ impl DawApp {
         class: Option<String>,
         cx: &mut Context<Self>,
     ) {
+        self.load_vst_class_with_preset(bundle, target, class, None, cx);
+    }
+    pub(in crate::ui) fn load_vst_class_with_preset(
+        &mut self,
+        bundle: PathBuf,
+        target: Option<TrackId>,
+        class: Option<String>,
+        preset: Option<elevate::musical::fx::VstPreset>,
+        cx: &mut Context<Self>,
+    ) {
         if self.vst_task.is_some() {
             self.status_message = "Wait for the VST3 to finish loading".into();
             return;
@@ -151,8 +163,14 @@ impl DawApp {
             "native"
         };
         self.status_message = format!("Loading VST3 instrument ({format})…");
-        let work =
-            cx.background_spawn(async move { VstInstrument::prepare(&path, &config, class) });
+        let work = cx.background_spawn(async move {
+            match (class, preset) {
+                (Some(class_id), Some(saved)) if !class_id.is_empty() => {
+                    VstInstrument::prepare_preset(path, class_id, saved, &config)
+                }
+                (class, _) => VstInstrument::prepare(&path, &config, class),
+            }
+        });
         self.vst_task = Some(cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {

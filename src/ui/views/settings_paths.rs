@@ -41,15 +41,35 @@ impl DawApp {
                     ),
             )
             .child(
-                chip_option(ds, "Reset all", false, ds.muted)
-                    .id("paths-reset-all")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.reset_all_config_paths();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(cfg!(target_os = "linux"), |row| {
+                        row.child(
+                            chip_option(ds, self.tr("wine.open_btn"), true, ds.cyan)
+                                .id("paths-open-wine-installer")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, window, cx| {
+                                        this.close_settings_overlay();
+                                        this.open_wine_installer(None, window, cx);
+                                        cx.stop_propagation();
+                                    }),
+                                ),
+                        )
+                    })
+                    .child(
+                        chip_option(ds, "Reset all", false, ds.muted)
+                            .id("paths-reset-all")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.reset_all_config_paths();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
                     ),
             );
 

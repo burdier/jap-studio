@@ -4,6 +4,7 @@
 
 - `CONTRIBUTING.md`: per-layer code budgets (Lua, domain, RT engine, UI), PR workflow, and rules shared with human contributors.
 - `docs/EDITING_GUIDE.md`: task → file map and verification commands.
+- `docs/UI_KIT.md`: canonical UI Kit primitives, `DeviceWidth` tiers, and Ableton-compact device layout rules.
 - `docs/ARCHITECTURE.md`: current boundaries and contracts.
 - `docs/PROTOTYPE.md`: what works and the next increment.
 - `README.md`: philosophy of components, primitives, actions, and events.

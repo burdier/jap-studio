@@ -131,6 +131,7 @@ pub(super) fn plot(
         readout: readout.into(),
         ..frequency::response()
     };
+    model.height_px = crate::ui::components::device_layout::DEVICE_CURVE_H;
     overlay.apply(&mut model);
 
     let handler: GestureHandler = Rc::new(move |gesture, window, cx| match *gesture {

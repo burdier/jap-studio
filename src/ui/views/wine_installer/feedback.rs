@@ -39,6 +39,18 @@ impl DawApp {
                     .into_any_element(),
             );
         }
+        if let Some(tool_msg) = &state.active_tool_label {
+            return Some(
+                recessed_well(ds)
+                    .px_3()
+                    .py_2()
+                    .border_color(rgb(ds.orange))
+                    .text_xs()
+                    .text_color(rgb(ds.orange))
+                    .child(tool_msg.clone())
+                    .into_any_element(),
+            );
+        }
         if state.probing {
             return Some(
                 recessed_well(ds)

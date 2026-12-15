@@ -33,7 +33,7 @@ impl IHostApplicationTrait for Host {
         }
         unsafe {
             *object = std::ptr::null_mut();
-            if *cid != *iid {
+            if *cid != *iid && *iid != FUnknown_iid {
                 return kNoInterface;
             }
             *object = if *cid == IMessage_iid {

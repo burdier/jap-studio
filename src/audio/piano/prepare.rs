@@ -25,6 +25,13 @@ impl PreparedPiano {
             None
         }
     }
+    pub fn vst_class_id(&self) -> Option<String> {
+        if let SynthBackend::Vst(voice) = &self.backend {
+            (!voice.shared.class_id.is_empty()).then(|| voice.shared.class_id.clone())
+        } else {
+            None
+        }
+    }
     pub fn load_vst(
         path: &Path,
         audio: &crate::audio::device::AudioConfig,

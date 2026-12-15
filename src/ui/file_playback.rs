@@ -387,10 +387,15 @@ impl DawApp {
                 let needs_new_track = self.player.as_ref().is_some_and(|player| {
                     !player.finished()
                         && !player.failed()
-                        && inputs.iter().any(|input| {
-                            (!input.clips.is_empty() || input.midi.is_some())
-                                && !player.has_track(input.id)
-                        })
+                        && (inputs.iter().any(|input| {
+                            ((!input.clips.is_empty() || input.midi.is_some())
+                                && !player.has_track(input.id))
+                                || input
+                                    .midi
+                                    .as_ref()
+                                    .is_some_and(|m| !player.has_instrument(m.instrument))
+                        }) || (!player.has_drum_kit()
+                            && self.drum_score().ok().flatten().is_some()))
                 });
                 if needs_new_track {
                     let resume = self.capture_live_playback();

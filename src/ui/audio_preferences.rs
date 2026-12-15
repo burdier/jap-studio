@@ -175,7 +175,13 @@ impl DawApp {
                                 } else {
                                     this.vst_instances.get(&id)
                                 }?;
-                                Some((track.id, vst.bundle.clone()?, vst.class.clone()))
+                                let preset = vst.editor().and_then(|editor| {
+                                    editor
+                                        .capture_project_preset()
+                                        .ok()
+                                        .or_else(|| editor.project_preset().ok())
+                                });
+                                Some((track.id, vst.bundle.clone()?, vst.class.clone(), preset))
                             })
                             .collect();
                         this.vst.unload();

@@ -1,5 +1,6 @@
 //! Floating modal overlay for installing Windows VST plugins and testing Wine/yabridge loading.
 mod feedback;
+mod tools_panel;
 
 use crate::audio::vst3::installer::prefixes::{PrefixSource, WinePrefix};
 use crate::ui::{
@@ -61,6 +62,9 @@ impl DawApp {
             cx,
         );
 
+        let tool_badges = self.render_wine_tool_badges(state);
+        let new_prefix_bar = self.render_wine_new_prefix_bar(state, lang, cx);
+        let tools_section = self.render_wine_tools_section(state, busy, lang, cx);
         let feedback = self.render_wine_feedback(state, lang);
 
         let launch_label = if state.installer_path.is_some() {
@@ -111,6 +115,7 @@ impl DawApp {
                                     )
                                     .child(badge_tag(ds, "Linux · Wine / Proton", ds.cyan)),
                             )
+                            .child(tool_badges)
                             .child(
                                 div()
                                     .text_xs()
@@ -139,7 +144,9 @@ impl DawApp {
                     .gap_3()
                     .overflow_hidden()
                     .child(prefix_list)
+                    .when_some(new_prefix_bar, |body, bar| body.child(bar))
                     .child(installer_row)
+                    .child(tools_section)
                     .when_some(feedback, |body, banner| body.child(banner)),
             )
             .child(
@@ -237,6 +244,23 @@ impl DawApp {
                                     cx.listener(|this, _, _, cx| {
                                         this.refresh_wine_prefixes(cx);
                                         cx.stop_propagation();
+                                    }),
+                                ),
+                        )
+                        .child(
+                            chip_option(ds, tr(lang, "wine.new_prefix"), true, ds.success)
+                                .id("wine-new-prefix")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        if let Some(state) = this.wine_installer.as_mut() {
+                                            state.new_prefix_open = !state.new_prefix_open;
+                                            if state.new_prefix_open {
+                                                state.new_prefix_name.clear();
+                                            }
+                                        }
+                                        cx.stop_propagation();
+                                        cx.notify();
                                     }),
                                 ),
                         )
@@ -434,14 +458,31 @@ impl DawApp {
                     )
                     .when(!busy, |row| {
                         row.child(
-                            chip_option(ds, tr(lang, "wine.choose_exe"), true, ds.accent)
-                                .id("wine-choose-installer")
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _, _, cx| {
-                                        this.pick_wine_installer_file(false, cx);
-                                        cx.stop_propagation();
-                                    }),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(5.0))
+                                .child(
+                                    chip_option(ds, tr(lang, "wine.choose_exe"), true, ds.accent)
+                                        .id("wine-choose-installer")
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.pick_wine_installer_file(false, cx);
+                                                cx.stop_propagation();
+                                            }),
+                                        ),
+                                )
+                                .child(
+                                    chip_option(ds, tr(lang, "wine.choose_vst3"), false, ds.cyan)
+                                        .id("wine-choose-vst3")
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.pick_wine_vst3_bundle(cx);
+                                                cx.stop_propagation();
+                                            }),
+                                        ),
                                 ),
                         )
                     }),

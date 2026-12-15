@@ -1,0 +1,110 @@
+//! Prepare changed plugins before moving the history cursor. Live instances remain
+//! available if a bundle is missing or the new audio stream cannot be started.
+use super::*;
+use crate::instruments::vst::VstInstrument;
+use crate::ui::project::{effects, instruments};
+use gpui::AppContext;
+
+#[derive(Default)]
+pub(super) struct Restored {
+    pub instruments: Vec<VstInstrument>,
+    pub effects: effects::PreparedEffects,
+}
+
+impl DawApp {
+    pub(super) fn restore_history(
+        &mut self,
+        index: usize,
+        message: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let commit = self
+            .history
+            .commits
+            .get(index)
+            .ok_or("Missing history entry")?
+            .clone();
+        let historical = self
+            .history
+            .doc
+            .as_ref()
+            .ok_or("No history")?
+            .checkout_commit(&commit.frontiers)?;
+        let (tracks, _) = historical.materialize_midi_session()?;
+        let master = historical.master_chain()?;
+        let (before, hash) = self.capture_summary();
+        let live = before.vsts?;
+        let mut states = historical.vst_instruments()?;
+        states.retain(|v| tracks.iter().any(|t| t.instrument == Some(v.id)) && !live.contains(v));
+        let changed_fx = (crate::audio::effects::contains_vst(&master)
+            && master.nodes() != before.master_chain.nodes())
+            || tracks.iter().any(|t| {
+                crate::audio::effects::contains_vst(&t.chain)
+                    && !before
+                        .tracks
+                        .iter()
+                        .any(|old| old.id == t.id && old.chain.nodes() == t.chain.nodes())
+            });
+        if states.is_empty() && !changed_fx {
+            self.apply_history(index, message, historical, Restored::default());
+            return Ok(());
+        }
+        let expected = self.settings.audio.saved.clone();
+        let config = expected.clone();
+        let job = cx.background_spawn(async move {
+            let prepared = instruments::prepare_instruments(&states, &config)?;
+            let effects = effects::prepare(
+                &tracks,
+                &before.tracks,
+                &master,
+                Some(&before.master_chain),
+                &config,
+            )?;
+            Ok::<_, String>((prepared, effects))
+        });
+        self.status_message = "Restoring VST3 state…".into();
+        self.project.task = Some(cx.spawn(async move |this, cx| {
+            let result = job.await;
+            let _ = this.update(cx, |this, cx| {
+                this.project.task = None;
+                let staged = result.and_then(|(prepared, effects)| {
+                    if this.settings.audio.saved != expected
+                        || this.current_project_hash() != hash
+                        || this
+                            .history
+                            .commits
+                            .get(index)
+                            .is_none_or(|c| c.frontiers != commit.frontiers)
+                    {
+                        return Err("Project changed during VST3 restore".into());
+                    }
+                    let mut instruments = Vec::new();
+                    for (id, prepared, name, bundle, class) in prepared {
+                        let mut inst = VstInstrument::new(id);
+                        inst.install(
+                            prepared,
+                            name,
+                            bundle,
+                            class,
+                            0.,
+                            0.,
+                            1.,
+                            this.utility.clone(),
+                        )?;
+                        instruments.push(inst);
+                    }
+                    Ok(Restored {
+                        instruments,
+                        effects,
+                    })
+                });
+                match staged {
+                    Ok(restored) => this.apply_history(index, message, historical, restored),
+                    Err(error) => this.status_message = format!("History: {error}"),
+                }
+                cx.notify();
+            });
+        }));
+        Ok(())
+    }
+}

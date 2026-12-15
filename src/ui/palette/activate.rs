@@ -4,7 +4,10 @@ use elevate::{
     catalog::{self, CatalogAction, CatalogEntry, EntryKind},
     musical::track::{TrackEdit, TrackKind},
 };
-use gpui::{Context, Window};
+use gpui::{
+    AppContext, Context, Focusable, KeyDownEvent, Window,
+    component::input::{InputEvent, InputState},
+};
 
 impl DawApp {
     pub(in crate::ui) fn open_palette(&mut self) {
@@ -41,6 +44,187 @@ impl DawApp {
         };
         self.palette.set_category(default_category);
         self.status_message = format!("Browser · add to track {}", self.tracks[track].name);
+    }
+
+    pub(in crate::ui) fn sync_palette_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.palette.is_open() {
+            if self.palette.search_input.take().is_some() {
+                self.palette.search_sub = None;
+                window.focus(&self.focus_handle, cx);
+            }
+            return;
+        }
+        if self.palette.search_input.is_none() {
+            let placeholder = self.tr("palette.search_placeholder").to_string();
+            let initial = self.palette.query().to_string();
+            let input = cx.new(|cx| {
+                let state = InputState::new(window, cx).placeholder(placeholder);
+                if initial.is_empty() {
+                    state
+                } else {
+                    state.default_value(initial)
+                }
+            });
+            let sub = cx.subscribe(&input, |this, input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let val = input.read(cx).value().to_string();
+                    this.palette.set_query(&val);
+                    cx.notify();
+                }
+            });
+            input.update(cx, |s, cx| s.focus(window, cx));
+            self.palette.focus_requested = false;
+            self.palette.search_input = Some(input);
+            self.palette.search_sub = Some(sub);
+            return;
+        }
+        if let Some(input) = self.palette.search_input.clone() {
+            let current_val = input.read(cx).value().to_string();
+            let target_val = self.palette.query().to_string();
+            if current_val != target_val {
+                input.update(cx, |s, cx| s.set_value(target_val, window, cx));
+            }
+            if self.palette.focus_requested {
+                self.palette.focus_requested = false;
+                input.update(cx, |s, cx| s.focus(window, cx));
+            }
+        }
+    }
+
+    pub(in crate::ui) fn palette_search_has_focus(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.palette.is_open()
+            && self
+                .palette
+                .search_input
+                .as_ref()
+                .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    pub(in crate::ui) fn palette_capture_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.palette.is_open() {
+            return false;
+        }
+        let mods = event.keystroke.modifiers;
+        let ctrl = mods.control || mods.platform;
+        let raw = event.keystroke.key.as_str();
+
+        match raw {
+            "escape" => {
+                if !self.palette.query().is_empty() || !self.palette.active_tags().is_empty() {
+                    self.palette.clear_filters();
+                    if let Some(input) = self.palette.search_input.clone() {
+                        input.update(cx, |s, cx| {
+                            s.set_value("", window, cx);
+                            s.focus(window, cx);
+                        });
+                    }
+                    self.status_message = "Browser · filters cleared".into();
+                } else {
+                    self.palette.close();
+                    window.focus(&self.focus_handle, cx);
+                    self.status_message = "Browser closed".into();
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "up" => {
+                self.palette.step_selection(-1);
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "down" => {
+                self.palette.step_selection(1);
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "pageup" => {
+                self.palette.step_selection(-8);
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "pagedown" => {
+                self.palette.step_selection(8);
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "enter" => {
+                if let Some(entry) = self.palette.selected_entry() {
+                    self.activate_palette_entry(entry, window, cx);
+                } else {
+                    self.status_message = "Browser has no matching results".into();
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "tab" | "backtab" => {
+                if raw == "backtab" || mods.shift {
+                    self.palette.cycle_category_backward();
+                } else {
+                    self.palette.cycle_category();
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "d" | "D" if ctrl => {
+                self.palette.toggle_favorite_selected();
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "u" | "U" if ctrl => {
+                self.palette.clear_filters();
+                if let Some(input) = self.palette.search_input.clone() {
+                    input.update(cx, |s, cx| {
+                        s.set_value("", window, cx);
+                        s.focus(window, cx);
+                    });
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            _ => {}
+        }
+
+        // If the search InputState already has focus, let GPUI dispatch typing/editing natively to it.
+        if self.palette_search_has_focus(window, cx) {
+            return false;
+        }
+
+        // Otherwise (e.g. user clicked a category or tag chip), apply this keystroke and refocus search.
+        let key = event
+            .keystroke
+            .key_char
+            .as_deref()
+            .unwrap_or(&event.keystroke.key);
+        let text = !ctrl && !mods.alt;
+        self.handle_palette_key(key, text, ctrl, mods.shift, window, cx);
+        let new_q = self.palette.query().to_string();
+        if let Some(input) = self.palette.search_input.clone() {
+            input.update(cx, |s, cx| {
+                s.set_value(new_q, window, cx);
+                s.focus(window, cx);
+            });
+        }
+        cx.stop_propagation();
+        cx.notify();
+        true
     }
 
     pub(in crate::ui) fn handle_palette_key(

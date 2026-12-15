@@ -3,12 +3,13 @@ mod runner;
 
 use super::DawApp;
 use crate::audio::vst3::{
-    installer::{self, InstallOutcome, Vst3ProbeItem, WinePrefix},
+    installer::{self, InstallOutcome, Vst3ProbeItem, WinePrefix, WineRunner, WineToolStatus},
     scan,
 };
 use crate::ui::i18n::{active_language, tr};
 use gpui::{
-    Context, FocusHandle, KeyDownEvent, PathPromptOptions, ScrollHandle, Task, Window, WindowId,
+    AppContext, Context, FocusHandle, KeyDownEvent, PathPromptOptions, ScrollHandle, Task, Window,
+    WindowId,
 };
 use std::path::{Path, PathBuf};
 
@@ -18,11 +19,17 @@ pub(in crate::ui) struct WineInstallerState {
     return_focus: Option<FocusHandle>,
     pub prefixes: Vec<WinePrefix>,
     pub selected_prefix: Option<PathBuf>,
+    pub runners: Vec<WineRunner>,
+    pub selected_runner: Option<PathBuf>,
+    pub tool_status: WineToolStatus,
+    pub new_prefix_open: bool,
+    pub new_prefix_name: String,
     pub installer_path: Option<PathBuf>,
     pub auto_sync: bool,
     pub running: bool,
     pub syncing: bool,
     pub probing: bool,
+    pub active_tool_label: Option<String>,
     pub status_ok: Option<String>,
     pub error: Option<String>,
     pub outcome: Option<InstallOutcome>,
@@ -31,11 +38,12 @@ pub(in crate::ui) struct WineInstallerState {
     pub results_scroll: ScrollHandle,
     picker_task: Option<Task<()>>,
     run_task: Option<Task<()>>,
+    env_task: Option<Task<()>>,
 }
 
 impl WineInstallerState {
     pub(in crate::ui) fn is_busy(&self) -> bool {
-        self.running || self.syncing || self.probing
+        self.running || self.syncing || self.probing || self.active_tool_label.is_some()
     }
 
     pub(in crate::ui) fn selected_index(&self) -> Option<usize> {
@@ -51,7 +59,11 @@ impl WineInstallerState {
 fn is_supported_installer(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi"))
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case("exe")
+                || ext.eq_ignore_ascii_case("msi")
+                || ext.eq_ignore_ascii_case("vst3")
+        })
 }
 
 fn cached_error_probes() -> Vec<Vst3ProbeItem> {
@@ -80,7 +92,7 @@ impl DawApp {
     ) {
         let lang = active_language();
         let initial_error = initial_installer.as_ref().and_then(|path| {
-            if !path.is_file() {
+            if !path.exists() {
                 Some(format!("Installer not found: {}", path.display()))
             } else if !is_supported_installer(path) {
                 Some(tr(lang, "wine.invalid_ext").to_string())
@@ -114,17 +126,41 @@ impl DawApp {
         let return_focus = window.focused(cx);
         window.focus(&focus, cx);
 
+        let env_work = cx.background_spawn(async move {
+            (
+                installer::detect_tool_status(),
+                installer::discover_runners(),
+            )
+        });
+        let env_task = Some(cx.spawn(async move |this, cx| {
+            let (status, runners) = env_work.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(state) = this.wine_installer.as_mut() {
+                    state.env_task = None;
+                    state.tool_status = status;
+                    state.runners = runners;
+                }
+                cx.notify();
+            });
+        }));
+
         self.wine_installer = Some(WineInstallerState {
             window_id: window.window_handle().window_id(),
             focus,
             return_focus,
             prefixes,
             selected_prefix,
+            runners: Vec::new(),
+            selected_runner: None,
+            tool_status: WineToolStatus::default(),
+            new_prefix_open: false,
+            new_prefix_name: String::new(),
             installer_path: valid_initial,
             auto_sync: true,
             running: false,
             syncing: false,
             probing: false,
+            active_tool_label: None,
             status_ok: None,
             error: initial_error.or_else(|| {
                 (!cfg!(target_os = "linux")).then(|| tr(lang, "wine.linux_only").to_string())
@@ -135,6 +171,7 @@ impl DawApp {
             results_scroll: ScrollHandle::new(),
             picker_task: None,
             run_task: None,
+            env_task,
         });
         cx.notify();
     }
@@ -309,6 +346,43 @@ impl DawApp {
         }));
     }
 
+    pub(in crate::ui) fn pick_wine_vst3_bundle(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.wine_installer.as_mut() else {
+            return;
+        };
+        if state.is_busy() || state.picker_task.is_some() {
+            return;
+        }
+        let prompt = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(tr(active_language(), "wine.prompt_vst3").into()),
+        });
+        state.picker_task = Some(cx.spawn(async move |this, cx| {
+            let result = prompt.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(state) = this.wine_installer.as_mut() {
+                    state.picker_task = None;
+                    if let Ok(Ok(Some(paths))) = result
+                        && let Some(bundle) = paths.into_iter().next()
+                    {
+                        if is_supported_installer(&bundle) {
+                            state.installer_path = Some(bundle);
+                            state.error = None;
+                            state.outcome = None;
+                            state.status_ok = None;
+                        } else {
+                            state.error =
+                                Some(tr(active_language(), "wine.invalid_ext").to_string());
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
     pub(in crate::ui) fn wine_installer_key(
         &mut self,
         event: &KeyDownEvent,
@@ -325,6 +399,48 @@ impl DawApp {
         let modifiers = event.keystroke.modifiers;
         if modifiers.control || modifiers.alt || modifiers.platform {
             return false;
+        }
+        if state.new_prefix_open {
+            match key {
+                "escape" => {
+                    if let Some(state) = self.wine_installer.as_mut() {
+                        state.new_prefix_open = false;
+                        state.new_prefix_name.clear();
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                    return true;
+                }
+                "enter" => {
+                    self.create_new_wine_prefix(cx);
+                    cx.stop_propagation();
+                    return true;
+                }
+                "backspace" => {
+                    if let Some(state) = self.wine_installer.as_mut() {
+                        state.new_prefix_name.pop();
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                    return true;
+                }
+                _ => {
+                    if let Some(ch) = &event.keystroke.key_char
+                        && !ch.is_empty()
+                        && ch.chars().all(|c| !c.is_control())
+                    {
+                        if let Some(state) = self.wine_installer.as_mut()
+                            && state.new_prefix_name.len() < 40
+                        {
+                            state.new_prefix_name.push_str(ch);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                        return true;
+                    }
+                    return false;
+                }
+            }
         }
         if key == "escape" {
             self.close_wine_installer(window, cx);

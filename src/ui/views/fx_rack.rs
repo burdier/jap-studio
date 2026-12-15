@@ -2,7 +2,11 @@
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::{flat_control, led_dot, machined_bevel, machined_fill, panel_shadow},
+        button::{badge_tag, choice_button, choice_control, flat_control, led_dot, panel_shadow},
+        device_layout::{
+            DEVICE_MAX_H, DeviceWidth, SIDECHAIN_WING_W, device_header, device_scroll_body,
+            device_shell, device_stack_body,
+        },
         slider::slider_bar,
         tree::TreeStyle,
     },
@@ -74,25 +78,8 @@ fn accepts_card_drop(
             .is_some_and(|node| target.is_none_or(|id| node.find(id).is_none()))
 }
 
-fn device_card(ds: &DesignSystem, selected: bool, enabled: bool) -> Div {
-    let border = if selected {
-        blend_color(ds.module_border(), ds.accent, 65)
-    } else {
-        ds.module_border()
-    };
-    div()
-        .w(px(312.0))
-        .h_full()
-        .flex_shrink_0()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .rounded(px(ds.radius_md))
-        .bg(machined_fill(ds, ds.panel_dark))
-        .border_1()
-        .border_color(rgb(border))
-        .shadow(machined_bevel(ds, selected))
-        .when(!enabled, |card| card.opacity(0.68))
+fn device_card(ds: &DesignSystem, width_px: f32, selected: bool, enabled: bool) -> Div {
+    device_shell(ds, width_px, selected, enabled)
 }
 
 impl DawApp {
@@ -157,7 +144,7 @@ impl DawApp {
                         .h_full()
                         .overflow_x_scroll()
                         .flex()
-                        .items_stretch()
+                        .items_start()
                         .gap(px(6.0))
                         .when_some(lua_component, |row, target| {
                             let w = target
@@ -166,10 +153,9 @@ impl DawApp {
                                     self.fx_node(target)
                                         .map(|n| (nid, self.fx_device_card_width(n)))
                                 })
-                                .map_or(560.0, |(_, w)| w);
+                                .map_or(DeviceWidth::Compact.px(), |(_, w)| w);
                             row.child(
-                                device_card(ds, true, true)
-                                    .w(px(w))
+                                device_card(ds, w, true, true)
                                     .id("fx-tree-lua-detail")
                                     .overflow_y_scroll()
                                     .child(self.render_lua_component_controls(target, cx)),
@@ -178,17 +164,17 @@ impl DawApp {
                         .when_some(vst3_fx, |row, target| {
                             let w = self
                                 .fx_node(target)
-                                .map_or(290.0, |n| self.fx_device_card_width(n));
+                                .map_or(DeviceWidth::CompactNarrow.px(), |n| {
+                                    self.fx_device_card_width(n)
+                                });
                             row.child(
-                                device_card(ds, true, true)
-                                    .w(px(w))
+                                device_card(ds, w, true, true)
                                     .child(self.render_vst3_fx_controls(target, cx)),
                             )
                         })
                         .when_some(cabinet, |row, cab| {
                             row.child(
-                                device_card(ds, true, true)
-                                    .w(px(500.0))
+                                device_card(ds, DeviceWidth::Medium.px(), true, true)
                                     .id("fx-tree-cab-detail")
                                     .overflow_y_scroll()
                                     .child(cab),
@@ -196,8 +182,7 @@ impl DawApp {
                         })
                         .when(analyzers, |row| {
                             row.child(
-                                device_card(ds, false, true)
-                                    .w(px(360.0))
+                                device_card(ds, DeviceWidth::Medium.px(), false, true)
                                     .id("fx-tree-analyzers-detail")
                                     .overflow_y_scroll()
                                     .child(self.render_fx_analyzers(cx)),
@@ -205,11 +190,14 @@ impl DawApp {
                         })
                         .when(self.lfo_ui.open, |row| {
                             row.child(
-                                device_card(ds, false, true)
-                                    .w(px(540.0))
-                                    .id("fx-tree-lfo-detail")
-                                    .overflow_y_scroll()
-                                    .child(self.render_modulator_dock_panel(cx)),
+                                device_card(
+                                    ds,
+                                    self.modulator_card_width(),
+                                    self.lfo_map_armed(),
+                                    true,
+                                )
+                                .id("fx-tree-lfo-detail")
+                                .child(self.render_modulator_dock_panel(cx)),
                             )
                         }),
                 )

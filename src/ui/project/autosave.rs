@@ -76,24 +76,42 @@ impl DawApp {
             self.project.autosave_last = Some(Instant::now());
             return;
         }
-        let Ok(mut snapshot) = self.session_snapshot() else {
-            self.project.autosave_last = Some(Instant::now());
-            return;
+        let mut snapshot = match self.session_snapshot() {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                self.status_message = format!("Autosave failed: {error}");
+                self.project.autosave_last = Some(Instant::now());
+                return;
+            }
         };
+        let refresh = self.request_live_vst_presets();
         // For emergency autosave, strip only instruments without capturable state
         // so the rest of the project (tracks, VST3, Hay Filter, MIDI, clips, mix) is saved.
         for track in &mut snapshot.tracks {
             if let Some(id) = track.instrument {
                 let supported = snapshot.pianos.iter().any(|p| p.id == id)
+                    || snapshot.synths.iter().any(|s| s.id == id)
                     || snapshot.samplers.iter().any(|s| s.id == id)
                     || snapshot.vsts.iter().any(|v| v.id == id);
                 if !supported {
+                    if self.is_vst_id(id) {
+                        self.status_message =
+                            format!("Autosave failed: missing VST3 state for {}", track.name);
+                        self.project.autosave_last = Some(Instant::now());
+                        return;
+                    }
                     track.instrument = None;
                 }
             }
             if crate::audio::effects::needs_rack(&track.chain)
                 && effects::validate(track.chain.nodes()).is_err()
             {
+                if crate::audio::effects::contains_vst(&track.chain) {
+                    self.status_message =
+                        format!("Autosave failed: invalid FX state for {}", track.name);
+                    self.project.autosave_last = Some(Instant::now());
+                    return;
+                }
                 track.chain = Default::default();
             }
         }
@@ -101,6 +119,7 @@ impl DawApp {
         let base_doc = self.history_doc_bytes();
         let dest = autosave_path();
         let job = cx.background_spawn(async move {
+            super::apply_refreshed_vst_presets(&mut snapshot, refresh?)?;
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
@@ -116,7 +135,9 @@ impl DawApp {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.project.autosave_task = None;
-                if result.is_ok() {
+                if let Err(error) = result {
+                    this.status_message = format!("Autosave failed: {error}");
+                } else {
                     this.project.autosave_hash = hash;
                     this.project.autosave_label = Some(crate::ui::history::local_hhmm());
                 }

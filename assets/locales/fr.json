@@ -232,6 +232,7 @@
   "piano_roll.mpe.invert": "Inverser",
   "piano_roll.mpe.reset_pitch": "Reset Pitch",
   "piano_roll.mpe.quick_expr_heading": "SLIDE (Y) ET PRESSURE (Z)",
+  "export.silent": "Silence détecté dans — {names}",
   "export.done_single": "Fichier exporté",
   "export.done_plural": "{count} fichiers exportés",
   "export.loudness_heading": "MESURE EBU R128",
@@ -419,5 +420,16 @@
   "mpc.tab_pad": "Pad & FX",
   "mpc.wave_hint": "Glissez Start / End · Shift : fin · Double-clic : entier · Clic tranche : changer de pad",
   "mpc.wave_loading": "Chargement de l’onde…",
-  "mpc.wave_loop_hint": "Glissez Start / End (haut) · Glissez Loop ou la zone (bas) · Shift : fin · Double-clic : reset"
+  "mpc.wave_loop_hint": "Glissez Start / End (haut) · Glissez Loop ou la zone (bas) · Shift : fin · Double-clic : reset",
+  "wine.choose_vst3": "Copier .vst3…",
+  "wine.create_prefix_go": "Créer win64",
+  "wine.new_prefix": "+ Nouveau Prefix",
+  "wine.new_prefix_placeholder": "Nom du prefix (ex. vst-shared) puis Entrée…",
+  "wine.open_btn": "Wine VST…",
+  "wine.open_vst3_dir": "Dossier VST3",
+  "wine.prefix_created": "Prefix win64 {prefix} créé et dossier VST3 enregistré dans yabridge",
+  "wine.prompt_vst3": "Sélectionnez un dossier .vst3 Windows à installer",
+  "wine.runner_default": "Auto (wine)",
+  "wine.runner_label": "RUNNER :",
+  "wine.tools_label": "OUTILS :"
 }
