@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+Vitalis Voice lets you drag the waveform to set Frame, step through pitch and unison, and adjust levels with faders. Drag numeric envelope values or edit the curve directly. Hold Shift to edit parameters with the wheel. Ordinary scrolling moves through the rack.
+
 A group's FX button processes the sum of its audio and instrument tracks in the Arrangement. Play and Export share this path and compensate for latency before the group rack and before the master bus. The Drums Latex kit retains its own bus.
 
 On Linux, when mixing two branches of the same rack, Play and Export align the branches according to the latency reported by each VST3 effect. This allows blending a clean 808 with a saturated copy even when one branch uses lookahead. When a VST3 changes its latency during Play, the mixer updates the delays across Arrangement tracks as a batch while preserving transport playback. Export prepares compensation using the plugin setting captured when the master render is requested. The transport `Mon` badge shows the actual live monitoring latency (I/O buffer + ring + FX rack PDC in ms).

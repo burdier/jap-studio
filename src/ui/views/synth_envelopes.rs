@@ -1,9 +1,10 @@
 //! Interactive Vital-style ADSR envelope editor card (ENV 1 / ENV 2 / ENV 3).
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::VoiceControl;
 use crate::ui::{
     DawApp,
     components::button::pill_button,
-    synth_curves::sample_adsr_curve,
+    components::curve_overlay::{CurvePath, paint::paint_curve},
+    synth_curves::{adsr_nodes, sample_adsr_curve},
     synth_mods::{EnvDragZone, SynthCanvasDrag, mod_source_color},
 };
 use elevate::devices::synth::{EnvelopeMode, ModSource, param};
@@ -28,68 +29,30 @@ impl DawApp {
             _ => ModSource::Env3,
         };
 
-        let (a_val, d_val, s_val, r_val, display_a, display_d, display_s, display_r) = match env_idx
-        {
-            0 => {
-                if vp.env1_override {
-                    (
-                        vp.env1_attack,
-                        vp.env1_decay,
-                        vp.env1_sustain,
-                        vp.env1_release,
-                        vp.env1_attack,
-                        vp.env1_decay,
-                        vp.env1_sustain,
-                        vp.env1_release,
-                    )
-                } else {
-                    let t = params.time;
-                    let (a, d, s, r) = match params.mode {
-                        EnvelopeMode::Hit => {
-                            (0.01, (0.15 + t * 0.7).min(1.0), 0.0, 0.12 + t * 0.25)
-                        }
-                        EnvelopeMode::Hold => {
-                            (0.02 + t * 0.08, 0.25 + t * 0.35, 0.76, 0.15 + t * 0.4)
-                        }
-                        EnvelopeMode::Swell => {
-                            (0.28 + t * 0.45, 0.35 + t * 0.3, 0.85, 0.35 + t * 0.45)
-                        }
-                    };
-                    (
-                        vp.env1_attack,
-                        vp.env1_decay,
-                        vp.env1_sustain,
-                        vp.env1_release,
-                        a,
-                        d,
-                        s,
-                        r,
-                    )
+        let (display_a, display_d, display_s, display_r) = match env_idx {
+            0 if !vp.env1_override => {
+                let t = params.time;
+                match params.mode {
+                    EnvelopeMode::Hit => (0.01, (0.15 + t * 0.7).min(1.0), 0.0, 0.12 + t * 0.25),
+                    EnvelopeMode::Hold => (0.02 + t * 0.08, 0.25 + t * 0.35, 0.76, 0.15 + t * 0.4),
+                    EnvelopeMode::Swell => (0.28 + t * 0.45, 0.35 + t * 0.3, 0.85, 0.35 + t * 0.45),
                 }
             }
+            0 => (
+                vp.env1_attack,
+                vp.env1_decay,
+                vp.env1_sustain,
+                vp.env1_release,
+            ),
             1 => (
                 vp.env2_attack,
                 vp.env2_decay,
                 vp.env2_sustain,
                 vp.env2_release,
-                vp.env2_attack,
-                vp.env2_decay,
-                vp.env2_sustain,
-                vp.env2_release,
             ),
-            _ => (
-                0.01,
-                vp.env3_decay,
-                0.0,
-                0.05,
-                0.01,
-                vp.env3_decay,
-                0.0,
-                0.05,
-            ),
+            _ => (0.01, vp.env3_decay, 0., 0.05),
         };
-        let _ = (a_val, d_val, s_val, r_val);
-
+        let (a_end, d_end, r_start) = adsr_nodes(display_a, display_d, display_r);
         let color = mod_source_color(env_source, ds);
         let bg_col = ds.arrangement_surface();
         let grid_col = ds.border;
@@ -149,9 +112,9 @@ impl DawApp {
                         ),
                         _ => (0.0, vp.env3_decay, 0.0, 0.0),
                     };
-                    let zone = if u < 0.30 {
+                    let zone = if u < (a_end + d_end) * 0.5 {
                         EnvDragZone::Attack
-                    } else if u <= 0.72 {
+                    } else if u <= (d_end + r_start) * 0.5 {
                         EnvDragZone::DecaySustain
                     } else {
                         EnvDragZone::Release
@@ -197,50 +160,34 @@ impl DawApp {
                         }
                         let pad = 6.0;
                         let usable_h = (h - pad * 2.0).max(8.0);
-                        let cols = 72usize;
-                        let dx = w / cols as f32;
-                        for i in 0..cols {
-                            let u = i as f32 / (cols - 1) as f32;
-                            let val =
-                                sample_adsr_curve(display_a, display_d, display_s, display_r, u);
-                            let y = pad + (1.0 - val) * usable_h;
-                            let prev = if i > 0 {
-                                let pu = (i - 1) as f32 / (cols - 1) as f32;
-                                pad + (1.0
-                                    - sample_adsr_curve(
-                                        display_a, display_d, display_s, display_r, pu,
-                                    ))
-                                    * usable_h
-                            } else {
-                                y
-                            };
-                            let fill_h = (h - y).max(1.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(bounds.left() + px(i as f32 * dx), bounds.top() + px(y)),
-                                    size(px(dx.max(1.3)), px(fill_h)),
-                                ),
-                                rgba((color << 8) | 0x2a),
-                            ));
-                            let top = y.min(prev);
-                            let seg_h = (y - prev).abs().max(2.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(top - 0.6),
-                                    ),
-                                    size(px((dx + 0.8).max(1.8)), px(seg_h)),
-                                ),
-                                rgb(color),
-                            ));
-                        }
-                        let a_end = (0.04 + display_a.clamp(0.0, 1.0) * 0.28).clamp(0.04, 0.32);
-                        let d_end = (a_end + 0.08 + display_d.clamp(0.0, 1.0) * 0.28)
-                            .clamp(a_end + 0.08, 0.66);
-                        let r_start =
-                            (0.86 - display_r.clamp(0.0, 1.0) * 0.14).clamp(d_end + 0.04, 0.92);
-                        for (nu, nv) in [(a_end, 1.0), (d_end, display_s), (r_start, display_s)] {
+                        let plot = Bounds::new(
+                            point(bounds.left(), bounds.top() + px(pad)),
+                            size(bounds.size.width, px(usable_h)),
+                        );
+                        let curve = CurvePath {
+                            points: (0..=160)
+                                .map(|i| {
+                                    let u = i as f32 / 160.;
+                                    (
+                                        u,
+                                        sample_adsr_curve(
+                                            display_a, display_d, display_s, display_r, u,
+                                        ),
+                                    )
+                                })
+                                .collect(),
+                            color,
+                            stroke_px: 1.8,
+                            fill_alpha: 42,
+                        };
+                        paint_curve(plot, &curve, 0., window);
+                        let nodes = [(a_end, 1.), (d_end, display_s), (r_start, display_s)];
+                        let handles = if env_idx == 2 {
+                            &nodes[1..2]
+                        } else {
+                            &nodes[..]
+                        };
+                        for &(nu, nv) in handles {
                             let nx = (nu * w).clamp(4.0, w - 4.0);
                             let ny = pad + (1.0 - nv) * usable_h;
                             window.paint_quad(quad(
@@ -290,70 +237,26 @@ impl DawApp {
                 .size_full(),
             );
 
-        let knobs = match env_idx {
+        let controls = match env_idx {
             0 => div()
                 .flex()
                 .flex_wrap()
                 .justify_between()
                 .gap_1()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_ATTACK,
-                        label: "ATK",
-                        hint: "Env 1",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.02,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_ATTACK, "Attack", 0.02, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_DECAY,
-                        label: "DEC",
-                        hint: "Env 1",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.35,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_DECAY, "Decay", 0.35, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_SUSTAIN,
-                        label: "SUS",
-                        hint: "Level",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.75,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_SUSTAIN, "Sustain", 0.75, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV1_RELEASE,
-                        label: "REL",
-                        hint: "Tail",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.30,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV1_RELEASE, "Release", 0.30, color),
                     cx,
                 )),
             1 => div()
@@ -361,64 +264,20 @@ impl DawApp {
                 .flex_wrap()
                 .justify_between()
                 .gap_1()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_ATTACK,
-                        label: "ATK",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.01,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_ATTACK, "Attack", 0.01, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_DECAY,
-                        label: "DEC",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.32,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_DECAY, "Decay", 0.32, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_SUSTAIN,
-                        label: "SUS",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.0,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_SUSTAIN, "Sustain", 0.0, color),
                     cx,
                 ))
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV2_RELEASE,
-                        label: "REL",
-                        hint: "Mod Env",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.25,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 68.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV2_RELEASE, "Release", 0.25, color),
                     cx,
                 )),
             _ => div()
@@ -426,19 +285,8 @@ impl DawApp {
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(self.render_vital_knob(
-                    VitalKnobConfig {
-                        param_id: param::ENV3_DECAY,
-                        label: "PUNCH",
-                        hint: "Transient",
-                        min: 0.0,
-                        max: 1.0,
-                        default_val: 0.12,
-                        bipolar: false,
-                        color,
-                        diameter: 24.,
-                        width: 72.,
-                    },
+                .child(self.render_voice_control(
+                    VoiceControl::value(param::ENV3_DECAY, "Punch", 0.12, color),
                     cx,
                 ))
                 .child(
@@ -537,7 +385,7 @@ impl DawApp {
                             if vp.env1_override {
                                 "Mode: Custom ADSR (active)"
                             } else {
-                                "Quick Shape · drag curve/knobs for Custom ADSR"
+                                "Drag to switch to custom ADSR"
                             },
                         ))
                         .child(
@@ -582,6 +430,6 @@ impl DawApp {
                 )
             })
             .child(env_canvas)
-            .child(knobs)
+            .child(controls)
     }
 }

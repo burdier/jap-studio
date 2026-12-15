@@ -64,7 +64,7 @@ impl DawApp {
                                     .text_size(px(9.5))
                                     .text_color(rgb(ds.muted))
                                     .child(if routes_only {
-                                        "Routes Only: applies the 12 Matrix slots without changing your current LFO/ENV/Filter knobs"
+                                        "Routes Only: applies the 12 Matrix slots without changing your current LFO/ENV/Filter controls"
                                     } else {
                                         "Auto-Shape Mods: applies routes + shapes LFO/ENV/Filter/FX (keeps your OSC wavetables)"
                                     }),
@@ -314,9 +314,12 @@ impl DawApp {
                             }),
                         )
                         .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                            if !event.modifiers.shift {
+                                return;
+                            }
                             let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
                             if delta != 0.0 {
-                                let step = if event.modifiers.shift { 0.02 } else { 0.06 };
+                                let step = 0.02;
                                 let cur = this.synth.params.get_param(amt_pid);
                                 this.set_synth_voice_param(amt_pid, cur + delta.signum() * step);
                                 cx.stop_propagation();

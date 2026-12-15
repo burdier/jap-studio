@@ -140,7 +140,9 @@ pub fn interactive_curve_box(
                         .child(readout),
                 ),
         )
-        .child(interactive_curve_surface(id, ds, model, height, on_gesture))
+        .child(interactive_curve_surface(
+            id, ds, model, height, false, on_gesture,
+        ))
         .when(!x_labels.is_empty(), |el| {
             el.child(
                 div()
@@ -159,6 +161,7 @@ pub fn interactive_curve_surface(
     ds: &DesignSystem,
     model: CurveModel,
     height: f32,
+    shift_wheel_only: bool,
     on_gesture: GestureHandler,
 ) -> gpui::Div {
     let state_id = id;
@@ -278,6 +281,9 @@ pub fn interactive_curve_surface(
             .size_full(),
         )
         .on_scroll(move |event: &ScrollEvent, window, cx| {
+            if shift_wheel_only && !event.modifiers.shift {
+                return;
+            }
             let scroll = event.delta.pixel_delta(px(20.));
             if scroll.x.abs() > scroll.y.abs() {
                 return;

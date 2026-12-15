@@ -1,5 +1,6 @@
 //! Vital-style modulation rack: drag/arm source handles, LFOs, macros, and active routes.
-use super::synth_knob::VitalKnobConfig;
+use super::synth_control::VoiceControl;
+use crate::ui::components::curve_overlay::{CurvePath, paint::paint_curve};
 use crate::ui::{
     DawApp,
     components::button::pill_button,
@@ -77,7 +78,7 @@ impl DawApp {
             .text_color(rgb(if armed || routes > 0 { color } else { ds.text }))
             .cursor(gpui::CursorStyle::OpenHand)
             .tooltip(move |window, cx| {
-                Tooltip::new("Drag onto any knob to modulate, or click to arm target selection")
+                Tooltip::new("Drag onto a control to modulate, or click to arm target selection")
                     .build(window, cx)
             })
             .child(label_text)
@@ -92,7 +93,7 @@ impl DawApp {
                         this.synth_ui.armed_mod_source = Some(source);
                         this.synth_ui.knob_mod_menu = None;
                         this.status_message = format!(
-                            "Mapping {} → click any highlighted knob (Shift: keep armed · Esc: cancel)",
+                            "Mapping {} → click any highlighted control (Shift: keep armed · Esc: cancel)",
                             source.label()
                         );
                     }
@@ -179,43 +180,22 @@ impl DawApp {
                             ),
                             rgba((border_col << 8) | 0x60),
                         ));
-                        let cols = 72usize;
-                        let dx = w / cols as f32;
-                        for i in 0..cols {
-                            let u = (i as f32 / (cols - 1) as f32) * 2.0;
-                            let val = sample_lfo_preview(shape, u);
-                            let y = mid - val * (mid - 6.0);
-                            let prev = if i > 0 {
-                                let pu = ((i - 1) as f32 / (cols - 1) as f32) * 2.0;
-                                mid - sample_lfo_preview(shape, pu) * (mid - 6.0)
-                            } else {
-                                y
-                            };
-                            let fill_top = y.min(mid);
-                            let fill_h = (y - mid).abs().max(1.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(fill_top),
-                                    ),
-                                    size(px(dx.max(1.2)), px(fill_h)),
-                                ),
-                                rgba((color << 8) | 0x26),
-                            ));
-                            let seg_top = y.min(prev);
-                            let seg_h = (y - prev).abs().max(2.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(
-                                        bounds.left() + px(i as f32 * dx),
-                                        bounds.top() + px(seg_top - 0.5),
-                                    ),
-                                    size(px((dx + 0.8).max(1.8)), px(seg_h)),
-                                ),
-                                rgb(color),
-                            ));
-                        }
+                        let plot = Bounds::new(
+                            point(bounds.left(), bounds.top() + px(6.)),
+                            size(bounds.size.width, px((h - 12.).max(1.))),
+                        );
+                        let curve = CurvePath {
+                            points: (0..=192)
+                                .map(|i| {
+                                    let u = i as f32 / 192.;
+                                    (u, 0.5 + sample_lfo_preview(shape, u * 2.) * 0.5)
+                                })
+                                .collect(),
+                            color,
+                            stroke_px: 1.8,
+                            fill_alpha: 38,
+                        };
+                        paint_curve(plot, &curve, 0.5, window);
                         let px_x = (live_phase * 0.5 * w).clamp(3.0, w - 3.0);
                         let p_val = sample_lfo_preview(shape, live_phase);
                         let py_y = mid - p_val * (mid - 6.0);
@@ -377,19 +357,8 @@ impl DawApp {
                                     ),
                             ),
                     )
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: rate_pid,
-                            label: "RATE",
-                            hint: if sync { "Sync" } else { "Hz" },
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.35,
-                            bipolar: false,
-                            color,
-                            diameter: 24.,
-                            width: 68.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::dial(rate_pid, "Rate", 0.35, color),
                         cx,
                     )),
             )
@@ -432,7 +401,7 @@ impl DawApp {
                         div()
                             .text_size(px(8.5))
                             .text_color(rgb(ds.muted))
-                            .child("Drag onto any knob · Right-click knob"),
+                            .child("Drag onto a control · Right-click to map"),
                     ),
             )
             .child(
@@ -458,79 +427,20 @@ impl DawApp {
                     .flex_wrap()
                     .justify_between()
                     .gap_1()
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::SHAPE,
-                            label: "SHAPE",
-                            hint: "Macro",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.45,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::BODY, "Body", 0.55, ds.accent),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::BODY,
-                            label: "BODY",
-                            hint: "Density",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.55,
-                            bipolar: false,
-                            color: ds.accent,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::MOTION, "Motion", 0.30, ds.cyan),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::MOTION,
-                            label: "MOTION",
-                            hint: "Drift",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.30,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::TOUCH, "Touch", 0.55, 0xa78bfa),
                         cx,
                     ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::TOUCH,
-                            label: "TOUCH",
-                            hint: "Vel",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.55,
-                            bipolar: false,
-                            color: 0xa78bfa,
-                            diameter: 22.,
-                            width: 64.,
-                        },
-                        cx,
-                    ))
-                    .child(self.render_vital_knob(
-                        VitalKnobConfig {
-                            param_id: param::DISTANCE,
-                            label: "SPACE",
-                            hint: "Room",
-                            min: 0.0,
-                            max: 1.0,
-                            default_val: 0.25,
-                            bipolar: false,
-                            color: ds.cyan,
-                            diameter: 22.,
-                            width: 64.,
-                        },
+                    .child(self.render_voice_control(
+                        VoiceControl::macro_dial(param::DISTANCE, "Space", 0.25, ds.cyan),
                         cx,
                     )),
             )

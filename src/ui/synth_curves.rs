@@ -142,11 +142,16 @@ pub(in crate::ui) fn sample_filter_response(
     frequency::magnitude_y(mag)
 }
 
-pub(in crate::ui) fn sample_adsr_curve(a: f32, d: f32, s: f32, r: f32, u: f32) -> f32 {
-    let u = u.clamp(0.0, 1.0);
+pub(in crate::ui) fn adsr_nodes(a: f32, d: f32, r: f32) -> (f32, f32, f32) {
     let a_end = (0.04 + a.clamp(0.0, 1.0) * 0.28).clamp(0.04, 0.32);
     let d_end = (a_end + 0.08 + d.clamp(0.0, 1.0) * 0.28).clamp(a_end + 0.08, 0.66);
     let r_start = (0.86 - r.clamp(0.0, 1.0) * 0.14).clamp(d_end + 0.04, 0.92);
+    (a_end, d_end, r_start)
+}
+
+pub(in crate::ui) fn sample_adsr_curve(a: f32, d: f32, s: f32, r: f32, u: f32) -> f32 {
+    let u = u.clamp(0.0, 1.0);
+    let (a_end, d_end, r_start) = adsr_nodes(a, d, r);
     let sus = s.clamp(0.0, 1.0);
     if u <= a_end {
         (u / a_end).clamp(0.0, 1.0)
