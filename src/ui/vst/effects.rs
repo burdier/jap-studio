@@ -48,6 +48,13 @@ pub(in crate::ui) struct VstEffects {
     band_monitors: HashMap<TrackId, (Option<FxId>, Option<(FxId, u16)>)>,
     pub task: Option<gpui::Task<()>>,
 }
+impl VstEffects {
+    pub(in crate::ui) fn invalidate_racks(&mut self) {
+        for (revision, _) in self.racks.values_mut() {
+            *revision = u64::MAX;
+        }
+    }
+}
 impl DawApp {
     pub(in crate::ui) fn invalidate_changed_fx(
         &mut self,

@@ -45,39 +45,6 @@ impl DawApp {
         self.project.task.is_some()
     }
 
-    fn autosave_state_hash(&self) -> u64 {
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut h = DefaultHasher::new();
-        self.current_project_hash().hash(&mut h);
-        for id in self
-            .tracks
-            .iter()
-            .filter_map(|t| t.instrument)
-            .filter(|id| self.is_vst_id(*id))
-        {
-            let inst = if id == self.vst.id {
-                Some(&self.vst)
-            } else {
-                self.vst_instances.get(&id)
-            };
-            if let Some(inst) = inst
-                && inst.ready()
-                && let Some(editor) = inst.editor()
-                && let Ok(preset) = editor.project_preset()
-            {
-                id.0.hash(&mut h);
-                format!("{preset:?}").hash(&mut h);
-            }
-        }
-        for (&id, effect) in &self.vst_effects.instances {
-            if let Ok(preset) = effect.editor.project_preset() {
-                id.0.hash(&mut h);
-                format!("{preset:?}").hash(&mut h);
-            }
-        }
-        h.finish()
-    }
-
     pub(in crate::ui) fn tick_autosave(&mut self, cx: &mut Context<Self>) {
         if self.project_busy() || self.project.autosave_task.is_some() || self.is_gesture_active() {
             return;
@@ -104,7 +71,7 @@ impl DawApp {
         {
             return;
         }
-        let hash = self.autosave_state_hash();
+        let hash = self.current_project_hash();
         if hash == self.project.autosave_hash {
             self.project.autosave_last = Some(Instant::now());
             return;
@@ -123,15 +90,28 @@ impl DawApp {
         for track in &mut snapshot.tracks {
             if let Some(id) = track.instrument {
                 let supported = snapshot.pianos.iter().any(|p| p.id == id)
+                    || snapshot.synths.iter().any(|s| s.id == id)
                     || snapshot.samplers.iter().any(|s| s.id == id)
                     || snapshot.vsts.iter().any(|v| v.id == id);
                 if !supported {
+                    if self.is_vst_id(id) {
+                        self.status_message =
+                            format!("Autosave failed: missing VST3 state for {}", track.name);
+                        self.project.autosave_last = Some(Instant::now());
+                        return;
+                    }
                     track.instrument = None;
                 }
             }
             if crate::audio::effects::needs_rack(&track.chain)
                 && effects::validate(track.chain.nodes()).is_err()
             {
+                if crate::audio::effects::contains_vst(&track.chain) {
+                    self.status_message =
+                        format!("Autosave failed: invalid FX state for {}", track.name);
+                    self.project.autosave_last = Some(Instant::now());
+                    return;
+                }
                 track.chain = Default::default();
             }
         }

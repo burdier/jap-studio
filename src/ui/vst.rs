@@ -42,6 +42,8 @@ impl DawApp {
                         self.apply_midi([message]);
                     }
                 }
+                EditorMidiKey::History { redo: true } => self.redo_project(),
+                EditorMidiKey::History { redo: false } => self.undo_project(),
                 EditorMidiKey::Release => {
                     let messages = self.controller.release_all();
                     self.apply_midi(messages);

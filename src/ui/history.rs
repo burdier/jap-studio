@@ -1,6 +1,7 @@
 //! Persistent global history backed by Loro (`ProjectDoc` + `CommitOptions` + `Frontiers`).
 //! Each settled edit (in any view or window) is recorded as a real CRDT commit
 //! stored inside the `.loro` file, enabling Ctrl+Z / Ctrl+Y and instant time-travel.
+mod plugins;
 use super::DawApp;
 use crate::audio::{AudioClip, AudioFile, effects::ComponentEffect};
 use elevate::{
@@ -55,6 +56,7 @@ struct HistorySummary {
     pianos: Vec<ProjectPiano>,
     samplers: Vec<ProjectSampler>,
     synths: Vec<ProjectSynth>,
+    vsts: Result<Vec<elevate::project::ProjectVstInstrument>, String>,
 }
 
 #[derive(Default)]
@@ -73,6 +75,7 @@ pub(in crate::ui) struct ProjectHistory {
     pending: Option<(u64, HistorySummary, Instant)>,
     /// Real timer to settle commits even when GPUI is idle with no new events.
     settle_task: Option<Task<()>>,
+    requested: Option<(usize, Option<String>)>,
     /// O(1) cache of decoded audio files (`Arc<AudioFile>`) for zero-I/O time-travel.
     audio_files: HashMap<PathBuf, Arc<AudioFile>>,
     /// Latest known version of each audio clip (to reuse `Processing` when PCM is unchanged).
@@ -197,6 +200,7 @@ fn copy_project_doc_state(from: &ProjectDoc, dest: &ProjectDoc) -> Result<(), St
     dest.set_pianos(&pianos)?;
     dest.set_samplers(&samplers)?;
     dest.set_synths(&synths)?;
+    dest.set_vst_instruments(&from.vst_instruments()?)?;
     Ok(())
 }
 
@@ -310,7 +314,19 @@ impl DawApp {
         let synths = self.collect_project_synths(&self.tracks);
 
         let mut h = DefaultHasher::new();
-        format!("{:?}", self.tracks).hash(&mut h);
+        let vsts = self.project_instruments(&self.tracks);
+        let mut tracks = self.tracks.clone();
+        let mut master_chain = self.master_chain.clone();
+        for (id, effect) in &self.vst_effects.instances {
+            if let Ok(preset) = effect.editor.project_preset() {
+                master_chain.set_vst_preset(*id, preset.clone());
+                for track in &mut tracks {
+                    track.chain.set_vst_preset(*id, preset.clone());
+                }
+            }
+        }
+        format!("{vsts:?}").hash(&mut h);
+        format!("{tracks:?}").hash(&mut h);
         self.track_levels.hash(&mut h);
         self.track_pans.hash(&mut h);
         format!("{master_utility:?}").hash(&mut h);
@@ -336,13 +352,14 @@ impl DawApp {
         format!("{:?}", self.timeline.automation).hash(&mut h);
         format!("{:?}", self.timeline.modulation).hash(&mut h);
         format!("{midi_bindings:?}").hash(&mut h);
-        format!("{:?}", self.master_chain.nodes()).hash(&mut h);
+        format!("{:?}", master_chain.nodes()).hash(&mut h);
         format!("{pianos:?}").hash(&mut h);
         format!("{samplers:?}").hash(&mut h);
         format!("{synths:?}").hash(&mut h);
 
         let summary = HistorySummary {
-            tracks: self.tracks.clone(),
+            tracks,
+            vsts,
             track_levels: self.track_levels.clone(),
             track_pans: self.track_pans.clone(),
             master_utility,
@@ -356,7 +373,7 @@ impl DawApp {
             automation: self.timeline.automation.clone(),
             modulation: self.timeline.modulation.clone(),
             midi_bindings,
-            master_chain: self.master_chain.clone(),
+            master_chain,
             pianos,
             samplers,
             synths,
@@ -390,17 +407,15 @@ impl DawApp {
     }
 
     /// Synchronizes the complete live DAW state into `doc`.
-    fn write_live_state_to_doc(&self, doc: &ProjectDoc) -> Result<(), String> {
-        let mut tracks = self.tracks.clone();
+    fn write_live_state_to_doc(
+        &self,
+        doc: &ProjectDoc,
+        summary: &HistorySummary,
+    ) -> Result<(), String> {
+        let vsts = summary.vsts.as_ref().map_err(Clone::clone)?;
+        let mut tracks = summary.tracks.clone();
         for track in &mut tracks {
             track.midi_enabled = false;
-            for (id, effect) in &self.vst_effects.instances {
-                if track.chain.find(*id).is_some()
-                    && let Ok(preset) = effect.editor.project_preset()
-                {
-                    track.chain.set_vst_preset(*id, preset);
-                }
-            }
         }
         let mut midi: Vec<_> = self
             .timeline
@@ -438,15 +453,8 @@ impl DawApp {
         doc.set_modulation(&self.timeline.modulation)?;
         doc.set_midi_bindings(self.midi_mapper.bindings())?;
         doc.set_master_utility(self.utility.state())?;
-        let mut master_chain = self.master_chain.clone();
-        for (id, effect) in &self.vst_effects.instances {
-            if master_chain.find(*id).is_some()
-                && let Ok(preset) = effect.editor.project_preset()
-            {
-                master_chain.set_vst_preset(*id, preset);
-            }
-        }
-        doc.set_master_chain(&master_chain)?;
+        doc.set_master_chain(&summary.master_chain)?;
+        doc.set_vst_instruments(vsts)?;
         for entry in track_snapshot.entries {
             doc.set_track_mix(entry.track.id, entry.mix)?;
         }
@@ -473,7 +481,7 @@ impl DawApp {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "session".into());
         if let Ok(doc) = ProjectDoc::new(&name) {
-            let _ = self.write_live_state_to_doc(&doc);
+            let _ = self.write_live_state_to_doc(&doc, &summary);
             doc.commit_change(label, unix_now_secs());
             let commits = doc.history_commits(MAX_COMMITS_SHOWN);
             self.history.cursor = commits.len().saturating_sub(1);
@@ -507,7 +515,7 @@ impl DawApp {
             Ok(doc) => {
                 let mut commits = doc.history_commits(MAX_COMMITS_SHOWN);
                 if commits.is_empty() {
-                    let _ = self.write_live_state_to_doc(&doc);
+                    let _ = self.write_live_state_to_doc(&doc, &summary);
                     doc.commit_change(fallback_label, unix_now_secs());
                     commits = doc.history_commits(MAX_COMMITS_SHOWN);
                 }
@@ -556,7 +564,7 @@ impl DawApp {
         let Some(doc) = self.history.doc.as_ref() else {
             return;
         };
-        if self.write_live_state_to_doc(doc).is_ok() {
+        if self.write_live_state_to_doc(doc, &summary).is_ok() {
             doc.commit_change(&label, unix_now_secs());
             let commits = doc.history_commits(MAX_COMMITS_SHOWN);
             if !commits.is_empty() {
@@ -635,6 +643,14 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn tick_history(&mut self, cx: &mut Context<Self>) {
+        if let Some((index, message)) = self.history.requested.take() {
+            if self.project_busy() {
+                self.status_message = "Wait for the current operation to finish".into();
+            } else if let Err(error) = self.restore_history(index, message, cx) {
+                self.status_message = format!("History: {error}");
+            }
+            return;
+        }
         if self.history.doc.is_none() || self.history.commits.is_empty() {
             self.reset_history("Session start");
             return;
@@ -784,21 +800,20 @@ impl DawApp {
     /// Real Loro time-travel: reconstructs exact state from `doc.checkout_commit(frontiers)`.
     pub(in crate::ui) fn jump_history(&mut self, index: usize, message: Option<String>) {
         self.history.settle_task = None;
+        self.history.requested = Some((index, message));
+    }
+
+    fn apply_history(
+        &mut self,
+        index: usize,
+        message: Option<String>,
+        historical: ProjectDoc,
+        restored: plugins::Restored,
+    ) {
         self.cache_current_audio();
         let Some(commit) = self.history.commits.get(index).cloned() else {
             return;
         };
-        let Some(doc) = self.history.doc.as_ref() else {
-            return;
-        };
-        let historical = match doc.checkout_commit(&commit.frontiers) {
-            Ok(d) => d,
-            Err(error) => {
-                self.status_message = format!("Loro history: {error}");
-                return;
-            }
-        };
-
         let (tracks, midi_clips) = match historical.materialize_midi_session() {
             Ok(pair) => pair,
             Err(error) => {
@@ -930,7 +945,10 @@ impl DawApp {
             || self.tracks.iter().zip(tracks.iter()).any(|(a, b)| {
                 a.id != b.id || a.kind != b.kind || a.instrument != b.instrument || a.hilo != b.hilo
             });
-        let needs_audio_restart = timing_changed || structure_changed;
+        let needs_audio_restart = timing_changed
+            || structure_changed
+            || !restored.instruments.is_empty()
+            || !restored.effects.is_empty();
 
         self.timeline.end_clip_drag();
         self.piano_roll.drag = None;
@@ -946,7 +964,41 @@ impl DawApp {
             None
         };
 
+        self.invalidate_changed_fx(&tracks);
+        if !restored.effects.is_empty() || self.master_chain.nodes() != master_chain.nodes() {
+            self.vst_effects.invalidate_racks();
+        }
+        for (id, effect) in restored.effects {
+            if self
+                .vst_effects
+                .instances
+                .get(&id)
+                .is_some_and(|old| old.editor.is_open())
+            {
+                effect.editor.open();
+            }
+            self.vst_effects.instances.insert(id, effect);
+        }
         self.tracks = tracks;
+        for inst in restored.instruments {
+            let old = if inst.id == self.vst.id {
+                Some(&self.vst)
+            } else {
+                self.vst_instances.get(&inst.id)
+            };
+            if old
+                .and_then(|v| v.editor())
+                .is_some_and(|editor| editor.is_open())
+            {
+                inst.open_editor();
+            }
+            if inst.id == self.vst.id {
+                self.vst = inst;
+            } else {
+                self.vst_instances.insert(inst.id, inst);
+            }
+        }
+        self.prune_vst_instances();
         self.track_levels = levels;
         self.track_pans = pans;
         self.track_revision = self.track_revision.wrapping_add(1);
@@ -1076,6 +1128,7 @@ impl DawApp {
 
         self.sync_lua_component_instances();
         self.sync_vst_effects();
+        self.mix_vst();
         self.publish_track_fx();
         self.publish_all_automation();
         self.publish_all_modulation();
@@ -1426,6 +1479,9 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
     if prev.drums != next.drums {
         return "Edit drum sequencer".into();
     }
+    if prev.vsts != next.vsts {
+        return "Edit VST3 instrument".into();
+    }
     if prev.pianos != next.pianos {
         return "Edit Hay Piano".into();
     }
@@ -1546,6 +1602,37 @@ mod tests {
             1
         );
         assert!((clone_doc.master_utility().unwrap().gain - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
+    fn history_keeps_each_instrument_chunk_when_branching() {
+        let doc = ProjectDoc::new("VST3 history").unwrap();
+        let mut track = Track::new("Keys", TrackKind::Synth);
+        let id = elevate::musical::model::InstrumentId::fresh();
+        track.instrument = Some(id);
+        doc.reconcile_tracks(&[track]).unwrap();
+        let mut vst = elevate::project::ProjectVstInstrument {
+            id,
+            name: "Keys".into(),
+            bundle: "Keys.vst3".into(),
+            class_id: "A".repeat(32),
+            preset: elevate::musical::fx::VstPreset::new(vec![1, 2]).unwrap(),
+        };
+        doc.set_vst_instruments(std::slice::from_ref(&vst)).unwrap();
+        doc.commit_change("First", 100);
+        vst.preset = elevate::musical::fx::VstPreset::new(vec![3, 4]).unwrap();
+        doc.set_vst_instruments(&[vst]).unwrap();
+        doc.commit_change("Second", 200);
+        let commits = doc.history_commits(16);
+        let branch = ProjectDoc::new("Branch").unwrap();
+        for (entry, expected) in commits.iter().zip([[1, 2], [3, 4]]) {
+            let past = doc.checkout_commit(&entry.frontiers).unwrap();
+            copy_project_doc_state(&past, &branch).unwrap();
+            let restored = branch.vst_instruments().unwrap();
+            assert_eq!(restored[0].id, id);
+            assert_eq!(restored[0].preset.bytes(), &expected);
+        }
+        assert_eq!(commits.len(), 2);
     }
 
     #[test]

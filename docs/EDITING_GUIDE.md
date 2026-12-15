@@ -7,6 +7,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | Task | Main file | Also check |
 |---|---|---|
 | Translated landing page and multilingual SEO | `landing/index.html` (EN source) | `scripts/i18n-landing.py build` regenerates `landing/{es,pt,fr,ja}/index.html` and `landing/sitemap.xml`; fix translations in `i18n/landing/<lang>.json` (`t` field); visible JS strings in `L("…")`; `/` redirect in `cloudflare/worker.js` (`run_worker_first` in `wrangler.jsonc`). |
+| VST3 project recall and undo | `ui/project/instruments.rs`, `ui/history/plugins.rs` | Resolve legacy classes, prepare changed instruments and effects, then move the history cursor. `audio/export/job.rs` reports silent outputs. |
 | Crossfade between Z layers | `audio/crossfade.rs` | Play, export, and metering compute weights per frame. `ui/views/arrangement.rs` edits the pair and `project/audio.rs` saves it in Loro. |
 | Fade-ins and fade-outs | `ui/timeline/fades.rs` | On the waveform, drag the square handle to adjust duration or drag the center handle vertically to change the curve. Double-click removes the fade or straightens the curve depending on the handle. |
 | Waveform gain and overlap peak | `ui/timeline/overlap.rs` | Ctrl+Shift and vertical drag over the waveform adjusts gain. `ui/timeline/paint.rs` marks the peak of the stereo sum across layers. |

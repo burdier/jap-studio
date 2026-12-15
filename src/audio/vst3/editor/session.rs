@@ -52,6 +52,7 @@ pub(crate) fn spawn(
         last_touched: Default::default(),
         latency: Default::default(),
         commands,
+        visible: Default::default(),
         closed: Arc::new(AtomicBool::new(false)),
         message: Arc::new(Mutex::new(None)),
         transport_toggles: Arc::new(std::sync::atomic::AtomicU32::new(0)),
@@ -300,6 +301,15 @@ impl Session {
                     &mut preset_dirty,
                     &mut last_state_poll,
                 );
+            }
+            handle.visible.store(window.is_some(), Ordering::Release);
+            #[cfg(target_os = "linux")]
+            if let Some(redo) = window.as_mut().and_then(|w| w.history.take()) {
+                // Capture chunk-only edits before the UI decides which commit to undo.
+                match self.refresh_project_preset(handle) {
+                    Ok(_) => handle.push_midi_key(super::EditorMidiKey::History { redo }),
+                    Err(error) => self.message(handle, error),
+                }
             }
             let flags = self.handler.restart.swap(0, Ordering::Relaxed);
             if flags & RestartFlags_::kLatencyChanged != 0 {

@@ -26,7 +26,7 @@ pub(super) struct ProjectUi {
     saved: Option<String>,
     document: Option<Vec<u8>>,
     checked: Option<Instant>,
-    task: Option<gpui::Task<()>>,
+    pub(super) task: Option<gpui::Task<()>>,
     dialog: Option<gpui::Task<()>>,
     pub autosave_last: Option<Instant>,
     pub autosave_hash: u64,
@@ -266,7 +266,7 @@ impl DawApp {
                 .is_ok_and(|s| s.validate_support().is_err());
     }
 
-    fn project_busy(&self) -> bool {
+    pub(super) fn project_busy(&self) -> bool {
         self.project.task.is_some()
             || self.timeline.sample_editor.job.is_some()
             || self.import_task.is_some()

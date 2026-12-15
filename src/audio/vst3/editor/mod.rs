@@ -25,6 +25,7 @@ use std::sync::{
 pub(crate) enum EditorMidiKey {
     Key { key: u8, down: bool, repeat: bool },
     Release,
+    History { redo: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +61,7 @@ pub(crate) struct EditorHandle {
     pub(super) last_touched: Arc<Mutex<Option<VstTouchedParam>>>,
     pub(super) latency: Arc<latency::ProcessorLatency>,
     pub(super) commands: mpsc::SyncSender<Command>,
+    pub(super) visible: Arc<AtomicBool>,
     pub(super) closed: Arc<AtomicBool>,
     pub(super) message: Arc<Mutex<Option<String>>>,
     pub(super) transport_toggles: Arc<AtomicU32>,
@@ -144,6 +146,9 @@ impl EditorHandle {
         receive
             .recv_timeout(std::time::Duration::from_secs(2))
             .map_err(|e| e.to_string())?
+    }
+    pub fn is_open(&self) -> bool {
+        self.visible.load(Ordering::Acquire)
     }
     pub fn open(&self) {
         let _ = self.commands.try_send(Command::Show);
