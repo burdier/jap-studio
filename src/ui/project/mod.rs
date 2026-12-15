@@ -3,6 +3,7 @@ pub(in crate::ui) mod autosave;
 mod dialogs;
 pub(in crate::ui) mod effects;
 mod install;
+pub(in crate::ui) mod instruments;
 #[cfg(feature = "p2p")]
 mod live;
 mod location;
@@ -55,6 +56,60 @@ impl ProjectUi {
 }
 
 impl DawApp {
+    pub(super) fn project_instruments(
+        &self,
+        tracks: &[elevate::musical::track::Track],
+    ) -> Result<Vec<elevate::project::ProjectVstInstrument>, String> {
+        let mut vsts = Vec::new();
+        for id in tracks
+            .iter()
+            .filter_map(|t| t.instrument)
+            .filter(|id| self.is_vst_id(*id))
+        {
+            if vsts
+                .iter()
+                .any(|v: &elevate::project::ProjectVstInstrument| v.id == id)
+            {
+                continue;
+            }
+            let inst = if id == self.vst.id {
+                Some(&self.vst)
+            } else {
+                self.vst_instances.get(&id)
+            };
+            if let Some(inst) = inst
+                && inst.ready()
+                && let Some(editor) = inst.editor()
+            {
+                let preset = editor.project_preset()?;
+                let bundle = inst
+                    .bundle
+                    .as_ref()
+                    .and_then(|p| p.to_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                vsts.push(elevate::project::ProjectVstInstrument {
+                    id,
+                    name: inst.name.clone(),
+                    class_id: inst.class.clone().unwrap_or_default(),
+                    bundle,
+                    preset,
+                });
+            }
+        }
+        #[cfg(feature = "p2p")]
+        if let Some(shared) = &self.project.shared {
+            for preserved in shared.preserved_vsts() {
+                let in_use = tracks.iter().any(|t| t.instrument == Some(preserved.id));
+                if in_use && !vsts.iter().any(|v| v.id == preserved.id) {
+                    vsts.push(preserved.clone());
+                }
+            }
+        }
+        vsts.sort_by_key(|v| v.id.0);
+        Ok(vsts)
+    }
+
     fn session_snapshot(&self) -> Result<Snapshot, String> {
         let mut tracks = self.tracks.clone();
         let mut master_chain = self.master_chain.clone();
@@ -136,53 +191,7 @@ impl DawApp {
         }
         synths.sort_by_key(|synth| synth.id.0);
         synths.dedup_by_key(|synth| synth.id);
-        let mut vsts = Vec::new();
-        for id in tracks
-            .iter()
-            .filter_map(|t| t.instrument)
-            .filter(|id| self.is_vst_id(*id))
-        {
-            if vsts
-                .iter()
-                .any(|v: &elevate::project::ProjectVstInstrument| v.id == id)
-            {
-                continue;
-            }
-            let inst = if id == self.vst.id {
-                Some(&self.vst)
-            } else {
-                self.vst_instances.get(&id)
-            };
-            if let Some(inst) = inst
-                && inst.ready()
-                && let Some(editor) = inst.editor()
-            {
-                let preset = editor.project_preset()?;
-                let bundle = inst
-                    .bundle
-                    .as_ref()
-                    .and_then(|p| p.to_str())
-                    .unwrap_or_default()
-                    .to_owned();
-                vsts.push(elevate::project::ProjectVstInstrument {
-                    id,
-                    name: inst.name.clone(),
-                    class_id: inst.class.clone().unwrap_or_default(),
-                    bundle,
-                    preset,
-                });
-            }
-        }
-        #[cfg(feature = "p2p")]
-        if let Some(shared) = &self.project.shared {
-            for preserved in shared.preserved_vsts() {
-                let in_use = tracks.iter().any(|t| t.instrument == Some(preserved.id));
-                if in_use && !vsts.iter().any(|v| v.id == preserved.id) {
-                    vsts.push(preserved.clone());
-                }
-            }
-        }
-        vsts.sort_by_key(|v| v.id.0);
+        let vsts = self.project_instruments(&tracks)?;
         let mut automation = self.timeline.automation.clone();
         let valid_ids: Vec<_> = tracks.iter().map(|t| t.id).collect();
         automation.retain_tracks(&valid_ids);
@@ -269,18 +278,7 @@ impl DawApp {
             || self.is_any_recording()
     }
 
-    fn request_live_vst_presets(
-        &self,
-    ) -> (
-        Vec<(
-            elevate::musical::model::InstrumentId,
-            std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
-        )>,
-        Vec<(
-            elevate::musical::fx::FxId,
-            std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
-        )>,
-    ) {
+    fn request_live_vst_presets(&self) -> Result<RefreshRequests, String> {
         let mut insts = Vec::new();
         for id in self
             .tracks
@@ -299,20 +297,19 @@ impl DawApp {
             if let Some(inst) = inst
                 && inst.ready()
                 && let Some(editor) = inst.editor()
-                && let Ok(rx) = editor.request_refresh_preset()
             {
-                insts.push((id, rx));
+                insts.push((id, editor.request_refresh_preset()?));
             }
         }
         let mut effects = Vec::new();
         for (&id, effect) in &self.vst_effects.instances {
             let active = self.master_chain.find(id).is_some()
                 || self.tracks.iter().any(|t| t.chain.find(id).is_some());
-            if active && let Ok(rx) = effect.editor.request_refresh_preset() {
-                effects.push((id, rx));
+            if active {
+                effects.push((id, effect.editor.request_refresh_preset()?));
             }
         }
-        (insts, effects)
+        Ok((insts, effects))
     }
 
     fn save_project_to(&mut self, path: PathBuf, from_picker: bool, cx: &mut Context<Self>) {
@@ -346,11 +343,11 @@ impl DawApp {
         let previous = shared
             .or_else(|| self.history_doc_bytes())
             .or_else(|| self.project.document.clone());
-        let (inst_refresh, fx_refresh) = self.request_live_vst_presets();
+        let refresh = self.request_live_vst_presets();
         self.status_message = "Saving project…".into();
         let job = cx.background_spawn(async move {
             let mut snapshot = snapshot;
-            apply_refreshed_vst_presets(&mut snapshot, inst_refresh, fx_refresh, true)?;
+            apply_refreshed_vst_presets(&mut snapshot, refresh?)?;
             let signature = snapshot.signature();
             let file = if from_picker {
                 location::project_file_path(&path)?
@@ -460,17 +457,14 @@ impl DawApp {
     }
 }
 
+type PresetReply = std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>;
+type RefreshRequests = (
+    Vec<(elevate::musical::model::InstrumentId, PresetReply)>,
+    Vec<(elevate::musical::fx::FxId, PresetReply)>,
+);
 fn apply_refreshed_vst_presets(
     snapshot: &mut Snapshot,
-    insts: Vec<(
-        elevate::musical::model::InstrumentId,
-        std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
-    )>,
-    effects: Vec<(
-        elevate::musical::fx::FxId,
-        std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
-    )>,
-    strict: bool,
+    (insts, effects): RefreshRequests,
 ) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(5);
     for (id, rx) in insts {
@@ -481,11 +475,10 @@ fn apply_refreshed_vst_presets(
                     vst.preset = preset;
                 }
             }
-            Ok(Err(error)) if strict => return Err(error),
-            Err(error) if strict => {
+            Ok(Err(error)) => return Err(error),
+            Err(error) => {
                 return Err(format!("VST3 instrument state capture failed ({error})"));
             }
-            _ => {}
         }
     }
     for (id, rx) in effects {
@@ -501,11 +494,10 @@ fn apply_refreshed_vst_presets(
                     }
                 }
             }
-            Ok(Err(error)) if strict => return Err(error),
-            Err(error) if strict => {
+            Ok(Err(error)) => return Err(error),
+            Err(error) => {
                 return Err(format!("VST3 effect state capture failed ({error})"));
             }
-            _ => {}
         }
     }
     Ok(())

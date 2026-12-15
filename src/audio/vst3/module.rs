@@ -196,7 +196,9 @@ impl Module {
     pub fn audio_class(&self, id: Option<&str>, instrument: bool) -> Result<ClassInfo, String> {
         self.classes()?
             .into_iter()
-            .find(|c| c.instrument == instrument && id.is_none_or(|id| c.id() == id))
+            .find(|c| {
+                c.instrument == instrument && id.is_none_or(|id| c.id().eq_ignore_ascii_case(id))
+            })
             .ok_or("VST3: requested class not found or its type does not match".into())
     }
 }

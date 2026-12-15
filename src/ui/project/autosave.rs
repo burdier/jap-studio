@@ -109,11 +109,15 @@ impl DawApp {
             self.project.autosave_last = Some(Instant::now());
             return;
         }
-        let Ok(mut snapshot) = self.session_snapshot() else {
-            self.project.autosave_last = Some(Instant::now());
-            return;
+        let mut snapshot = match self.session_snapshot() {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                self.status_message = format!("Autosave failed: {error}");
+                self.project.autosave_last = Some(Instant::now());
+                return;
+            }
         };
-        let (inst_refresh, fx_refresh) = self.request_live_vst_presets();
+        let refresh = self.request_live_vst_presets();
         // For emergency autosave, strip only instruments without capturable state
         // so the rest of the project (tracks, VST3, Hay Filter, MIDI, clips, mix) is saved.
         for track in &mut snapshot.tracks {
@@ -135,8 +139,7 @@ impl DawApp {
         let base_doc = self.history_doc_bytes();
         let dest = autosave_path();
         let job = cx.background_spawn(async move {
-            let _ =
-                super::apply_refreshed_vst_presets(&mut snapshot, inst_refresh, fx_refresh, false);
+            super::apply_refreshed_vst_presets(&mut snapshot, refresh?)?;
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
@@ -152,8 +155,10 @@ impl DawApp {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.project.autosave_task = None;
-                if result.is_ok() {
-                    this.project.autosave_hash = this.autosave_state_hash();
+                if let Err(error) = result {
+                    this.status_message = format!("Autosave failed: {error}");
+                } else {
+                    this.project.autosave_hash = hash;
                     this.project.autosave_label = Some(crate::ui::history::local_hhmm());
                 }
                 cx.notify();

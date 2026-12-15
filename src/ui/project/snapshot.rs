@@ -624,13 +624,7 @@ pub(super) type PreparedSampler = (
     crate::audio::sampler::SfizzEngine,
 );
 
-pub(super) type PreparedVst = (
-    elevate::musical::model::InstrumentId,
-    crate::audio::piano::PreparedPiano,
-    String,
-    PathBuf,
-    Option<String>,
-);
+pub(super) use super::instruments::PreparedVst;
 
 impl Snapshot {
     pub fn prepare_samplers(
@@ -648,132 +642,6 @@ impl Snapshot {
                 Ok((state.id, state.params.clone(), asset, engine))
             })
             .collect()
-    }
-
-    pub fn prepare_vsts(
-        &self,
-        config: &crate::audio::device::AudioConfig,
-    ) -> Result<Vec<PreparedVst>, String> {
-        if self.vsts.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut catalog = None;
-        let mut ready = Vec::with_capacity(self.vsts.len());
-        for state in &self.vsts {
-            let mut bundle = PathBuf::from(&state.bundle);
-            let mut class_id = state.class_id.clone();
-            if !bundle.exists() || class_id.is_empty() {
-                let plugins = catalog.get_or_insert_with(crate::audio::vst3::scan::discover);
-                if let Some(found) = plugins
-                    .iter()
-                    .filter(|p| {
-                        p.instrument
-                            && ((!class_id.is_empty()
-                                && p.class_id.eq_ignore_ascii_case(&class_id))
-                                || (class_id.is_empty() && p.name == state.name))
-                    })
-                    .min_by_key(|p| p.bridged)
-                {
-                    bundle = found.bundle.clone();
-                    class_id = found.class_id.clone();
-                }
-            }
-            if !bundle.exists() {
-                return Err(format!(
-                    "Missing VST3 instrument {} on this machine",
-                    state.name
-                ));
-            }
-            let (prepared, name) = if !class_id.is_empty() {
-                crate::audio::piano::PreparedPiano::load_vst_preset(
-                    bundle.clone(),
-                    class_id.clone(),
-                    state.preset.clone(),
-                    config,
-                )?
-            } else {
-                crate::audio::piano::PreparedPiano::load_vst(&bundle, config, None)?
-            };
-            ready.push((
-                state.id,
-                prepared,
-                name,
-                bundle,
-                (!class_id.is_empty()).then_some(class_id),
-            ));
-        }
-        Ok(ready)
-    }
-
-    /// Prepares VST3 instruments in tolerant mode (for P2P): loads those present on
-    /// this machine and preserves missing ones in `missing` so they are not lost from the project.
-    pub fn prepare_vsts_tolerant(
-        &self,
-        previous: &[ProjectVstInstrument],
-        config: &crate::audio::device::AudioConfig,
-    ) -> (Vec<PreparedVst>, Vec<ProjectVstInstrument>, Vec<String>) {
-        if self.vsts.is_empty() {
-            return (Vec::new(), Vec::new(), Vec::new());
-        }
-        let mut catalog = None;
-        let mut ready = Vec::new();
-        let mut missing = Vec::new();
-        let mut warnings = Vec::new();
-        for state in &self.vsts {
-            let mut bundle = PathBuf::from(&state.bundle);
-            let mut class_id = state.class_id.clone();
-            if !bundle.exists() || class_id.is_empty() {
-                let plugins = catalog.get_or_insert_with(crate::audio::vst3::scan::discover);
-                if let Some(found) = plugins
-                    .iter()
-                    .filter(|p| {
-                        p.instrument
-                            && ((!class_id.is_empty()
-                                && p.class_id.eq_ignore_ascii_case(&class_id))
-                                || (class_id.is_empty() && p.name == state.name))
-                    })
-                    .min_by_key(|p| p.bridged)
-                {
-                    bundle = found.bundle.clone();
-                    class_id = found.class_id.clone();
-                }
-            }
-            if !bundle.exists() {
-                warnings.push(format!(
-                    "Missing VST3 instrument {} (muted locally)",
-                    state.name
-                ));
-                missing.push(state.clone());
-                continue;
-            }
-            if previous.contains(state) {
-                continue;
-            }
-            let loaded = if !class_id.is_empty() {
-                crate::audio::piano::PreparedPiano::load_vst_preset(
-                    bundle.clone(),
-                    class_id.clone(),
-                    state.preset.clone(),
-                    config,
-                )
-            } else {
-                crate::audio::piano::PreparedPiano::load_vst(&bundle, config, None)
-            };
-            match loaded {
-                Ok((prepared, name)) => ready.push((
-                    state.id,
-                    prepared,
-                    name,
-                    bundle,
-                    (!class_id.is_empty()).then_some(class_id),
-                )),
-                Err(e) => {
-                    warnings.push(format!("VST3 instrument {} bypassed ({e})", state.name));
-                    missing.push(state.clone());
-                }
-            }
-        }
-        (ready, missing, warnings)
     }
 }
 
