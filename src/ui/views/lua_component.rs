@@ -1,19 +1,42 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts),
-//! laid out as horizontal studio workstations (visualizer on the left, rotary knobs on the right).
+//! laid out via the canonical UI-Kit `device_layout` system (Ableton-compact stacked modules
+//! for single-screen FX, and compact dual-zone modules for high-parameter dynamics).
 mod compressor;
+mod curves_dynamics;
+mod curves_space;
+mod curves_texture;
 pub(super) mod knobs;
 mod multiband;
 pub(in crate::ui::views) mod presets_bar;
 mod response;
-mod vst_card;
-use crate::ui::components::frequency;
-use multiband::render_multiband_filter_curve;
 mod sidechain;
-use self::sidechain::SidechainDrawerCtx;
+mod vst_card;
+
+use self::{
+    curves_dynamics::{
+        render_bipolar_db_meter, render_drive_meter, render_ott_curve, render_saturator_curve,
+        render_transient_curve,
+    },
+    curves_space::{render_echo_visualizer, render_reverb_visualizer, render_utility_pro_curve},
+    curves_texture::{
+        render_disperser_curve, render_erosion_curve, render_modulation_curve, render_shaper_curve,
+    },
+    multiband::render_multiband_filter_curve,
+    sidechain::SidechainDrawerCtx,
+};
 use crate::ui::{
     DawApp, DesignSystem,
-    components::curve_overlay::{
-        CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
+    components::{
+        button::{badge_tag, choice_button},
+        curve_overlay::{
+            CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
+        },
+        device_layout::{
+            ChoiceStepperConfig, DEVICE_DUAL_VISUAL_W, DEVICE_KNOB_W, DEVICE_WIDE_VISUAL_W,
+            StepCallback, choice_stepper, device_knob_grid, device_mode_row, device_split_body,
+            device_stack_body,
+        },
+        frequency,
     },
     fx::FxTarget,
 };
@@ -25,7 +48,8 @@ use elevate::{
     scripting::audio_components::AudioControl,
 };
 use gpui::{
-    AnyElement, Context, Div, IntoElement, MouseButton, div, prelude::*, px, relative, rgb,
+    AnyElement, Context, Div, ElementId, IntoElement, MouseButton, component::tooltip::Tooltip,
+    div, prelude::*, px, rgb,
 };
 use std::rc::Rc;
 
@@ -81,27 +105,23 @@ impl DawApp {
         let FxKind::Effect { parameters, .. } = &node.kind else {
             unreachable!()
         };
-        let location = if target.track == elevate::musical::track::MASTER_TRACK_ID {
-            Some("Master Bus".to_string())
-        } else {
-            self.tracks.get(self.cursor_row).map(|track| {
+        let band_location = (target.track != MASTER_TRACK_ID)
+            .then(|| self.tracks.get(self.cursor_row))
+            .flatten()
+            .and_then(|track| {
                 let bands = track.chain.bands();
-                let band = bands.iter().position(|band| {
+                let idx = bands.iter().position(|band| {
                     track
                         .chain
                         .find(band.chain)
                         .is_some_and(|branch| branch.find(id).is_some())
-                });
-                match band {
-                    Some(i) => format!(
-                        "Track {} · {}",
-                        track.name,
-                        super::tejer::band_name(i, bands.len())
-                    ),
-                    None => format!("Track {}", track.name),
-                }
-            })
-        };
+                })?;
+                Some(format!(
+                    "{} · {}",
+                    track.name,
+                    super::tejer::band_name(idx, bands.len())
+                ))
+            });
 
         let ds = &self.ds;
         let track = target.track;
@@ -119,9 +139,17 @@ impl DawApp {
         let is_modulation = desc.id == MODULATION_ID;
         let is_multiband_filter = desc.id == MULTIBAND_FILTER_ID;
         let is_erosion = desc.id == EROSION_ID;
+        let is_two_col = is_comp || is_ott || is_multiband_filter;
+        let left_visual_w = if is_ott {
+            DEVICE_DUAL_VISUAL_W
+        } else {
+            DEVICE_WIDE_VISUAL_W
+        };
+
         let tempo_sync =
             (is_echo || is_reverb) && parameters.get(&9).copied().unwrap_or(0.0) >= 0.5;
         let mod_sync = is_modulation && parameters.get(&1).copied().unwrap_or(0.0) >= 0.5;
+
         let mut choice_rows = Vec::new();
         let mut knob_items: Vec<AnyElement> = Vec::new();
         let mut sc_controls: Vec<&AudioControl> = Vec::new();
@@ -153,7 +181,8 @@ impl DawApp {
                 .copied()
                 .unwrap_or(control.default);
             if !control.choices.is_empty() {
-                let show_prefix = (is_echo || is_reverb) && (parameter == 10 || parameter == 11);
+                let show_prefix = control.choices.len() > 4
+                    || ((is_echo || is_reverb) && matches!(parameter, 10 | 11));
                 choice_rows.push(render_lua_component_choices_inline(
                     ds,
                     track,
@@ -166,29 +195,38 @@ impl DawApp {
             } else {
                 knob_items.push(
                     knobs::render_lua_control_knob(
-                        self, ds, track, id, &desc.id, control, value, 58.0, cx,
+                        self,
+                        ds,
+                        track,
+                        id,
+                        &desc.id,
+                        control,
+                        value,
+                        DEVICE_KNOB_W,
+                        cx,
                     )
                     .into_any_element(),
                 );
             }
         }
 
-        let mut left_visual = div()
-            .w(px(244.0))
-            .flex_shrink_0()
+        let mut visual_block = div()
+            .when(is_two_col, |d| d.w(px(left_visual_w)).flex_shrink_0())
+            .when(!is_two_col, |d| d.w_full())
             .flex()
             .flex_col()
-            .gap(px(5.));
-        let mut has_left_visual = false;
+            .justify_start()
+            .gap(px(3.0));
+        let mut has_visual = false;
 
         let bpm = self.timeline.tempo.bpm();
         if is_comp || is_limiter {
-            left_visual =
-                left_visual.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
-            has_left_visual = true;
+            visual_block =
+                visual_block.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
+            has_visual = true;
         }
         if is_comp {
-            left_visual = left_visual.child(compressor::render_compressor_section(
+            visual_block = visual_block.child(compressor::render_compressor_section(
                 ds, track, id, parameters, cx,
             ));
         }
@@ -196,16 +234,16 @@ impl DawApp {
             let attack = parameters.get(&0).copied().unwrap_or(0.0);
             let sustain = parameters.get(&1).copied().unwrap_or(0.0);
             let speed = parameters.get(&2).copied().unwrap_or(50.0);
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(render_bipolar_db_meter(
                     ds,
-                    "Transient Gain",
+                    "Trans",
                     effect.gain_reduction_db(),
                 ))
                 .child(render_transient_curve(
                     ds, track, id, attack, sustain, speed, cx,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_saturator {
             let drive = parameters.get(&0).copied().unwrap_or(6.0);
@@ -213,12 +251,12 @@ impl DawApp {
             let tone = parameters.get(&2).copied().unwrap_or(0.0);
             let mode = parameters.get(&5).copied().unwrap_or(0.0).round() as u8;
             let os = parameters.get(&6).copied().unwrap_or(1.0) >= 0.5;
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(render_drive_meter(ds, effect.gain_reduction_db()))
                 .child(render_saturator_curve(
                     ds, track, id, drive, bias, tone, mode, os, cx,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_ott {
             let depth = parameters.get(&0).copied().unwrap_or(50.0);
@@ -228,26 +266,26 @@ impl DawApp {
             let high = parameters.get(&6).copied().unwrap_or(0.0);
             let upward = parameters.get(&7).copied().unwrap_or(100.0);
             let downward = parameters.get(&8).copied().unwrap_or(100.0);
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(render_bipolar_db_meter(
                     ds,
-                    "OTT Dynamics",
+                    "OTT",
                     effect.gain_reduction_db(),
                 ))
                 .child(render_ott_curve(
                     ds, track, id, depth, time, low, mid, high, upward, downward, cx,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_utility_pro {
             let gain = parameters.get(&0).copied().unwrap_or(0.0);
             let width = parameters.get(&1).copied().unwrap_or(100.0);
             let bass_mono = parameters.get(&2).copied().unwrap_or(0.0) >= 0.5;
             let bass_freq = parameters.get(&3).copied().unwrap_or(120.0);
-            left_visual = left_visual.child(render_utility_pro_curve(
+            visual_block = visual_block.child(render_utility_pro_curve(
                 ds, track, id, gain, width, bass_mono, bass_freq, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_shaper {
             let shape = parameters.get(&0).copied().unwrap_or(0.0).round() as u8;
@@ -256,22 +294,22 @@ impl DawApp {
             let curve = parameters.get(&3).copied().unwrap_or(0.0);
             let phase = parameters.get(&5).copied().unwrap_or(0.0);
             let split_hz = parameters.get(&6).copied().unwrap_or(20.0);
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(compressor::render_gr_meter(ds, effect.gain_reduction_db()))
                 .child(render_shaper_curve(
                     ds, track, id, shape, rate, depth, curve, phase, split_hz, cx,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_disperser {
             let freq = parameters.get(&0).copied().unwrap_or(220.0);
             let amount = parameters.get(&1).copied().unwrap_or(16.0);
             let pinch = parameters.get(&2).copied().unwrap_or(50.0);
             let spread = parameters.get(&3).copied().unwrap_or(0.0);
-            left_visual = left_visual.child(render_disperser_curve(
+            visual_block = visual_block.child(render_disperser_curve(
                 ds, track, id, freq, amount, pinch, spread, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_modulation {
             let mode = parameters.get(&0).copied().unwrap_or(0.0).round() as u8;
@@ -281,20 +319,20 @@ impl DawApp {
             let depth = parameters.get(&4).copied().unwrap_or(55.0);
             let feedback = parameters.get(&5).copied().unwrap_or(25.0);
             let stereo = parameters.get(&6).copied().unwrap_or(90.0);
-            left_visual = left_visual.child(render_modulation_curve(
+            visual_block = visual_block.child(render_modulation_curve(
                 ds, track, id, mode, sync, rate_hz, rate_div, depth, feedback, stereo, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_erosion {
             let mode = parameters.get(&0).copied().unwrap_or(1.0).round() as u8;
             let freq = parameters.get(&1).copied().unwrap_or(3500.0);
             let width = parameters.get(&2).copied().unwrap_or(1.5);
             let amount = parameters.get(&3).copied().unwrap_or(35.0);
-            left_visual = left_visual.child(render_erosion_curve(
+            visual_block = visual_block.child(render_erosion_curve(
                 ds, track, id, mode, freq, width, amount, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_multiband_filter {
             let low_xover = parameters.get(&0).copied().unwrap_or(200.0);
@@ -322,7 +360,7 @@ impl DawApp {
             ];
             let mix = parameters.get(&15).copied().unwrap_or(100.0);
             let sr = f64::from(effect.sample_rate());
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx))
                 .child(render_multiband_filter_curve(
                     ds,
@@ -340,7 +378,7 @@ impl DawApp {
                     self.fx.analyzers.comparison(id, id, ds),
                     cx,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_echo {
             let mode = parameters.get(&0).copied().unwrap_or(0.0) as u8;
@@ -350,11 +388,11 @@ impl DawApp {
             let lp_hz = parameters.get(&5).copied().unwrap_or(6500.0);
             let div_l = parameters.get(&10).copied().unwrap_or(3.0).round() as u8;
             let div_r = parameters.get(&11).copied().unwrap_or(3.0).round() as u8;
-            left_visual = left_visual.child(render_echo_visualizer(
+            visual_block = visual_block.child(render_echo_visualizer(
                 ds, track, id, mode, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
                 lp_hz, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if is_reverb {
             let freeze = parameters.get(&0).copied().unwrap_or(0.0) >= 0.5;
@@ -364,11 +402,11 @@ impl DawApp {
             let mix = parameters.get(&8).copied().unwrap_or(32.0);
             let pre_div = parameters.get(&10).copied().unwrap_or(2.0).round() as u8;
             let decay_div = parameters.get(&11).copied().unwrap_or(2.0).round() as u8;
-            left_visual = left_visual.child(render_reverb_visualizer(
+            visual_block = visual_block.child(render_reverb_visualizer(
                 ds, track, id, freeze, tempo_sync, bpm, predelay, decay, pre_div, decay_div, size,
                 mix, cx,
             ));
-            has_left_visual = true;
+            has_visual = true;
         }
         if let Some(resp_node) = desc.response_node {
             let rate = effect.sample_rate() as f64;
@@ -381,7 +419,7 @@ impl DawApp {
                     cx.notify();
                 },
             ));
-            left_visual = left_visual
+            visual_block = visual_block
                 .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx))
                 .child(response::plot(
                     ds,
@@ -392,7 +430,7 @@ impl DawApp {
                     self.fx.analyzers.comparison(id, id, ds),
                     on_edit,
                 ));
-            has_left_visual = true;
+            has_visual = true;
         }
 
         let sc_open = self.fx.sidechain_open.contains(&id);
@@ -415,21 +453,35 @@ impl DawApp {
             )
         });
 
-        let mut panel = div()
-            .p(px(8.))
-            .h_full()
+        let mut controls_col = div()
+            .flex_1()
+            .min_w_0()
             .flex()
-            .flex_row()
-            .items_stretch()
-            .gap(px(10.))
-            .bg(rgb(ds.panel_dark));
+            .flex_col()
+            .justify_start()
+            .gap(px(4.0));
 
-        if has_left_visual {
-            panel = panel.child(left_visual);
+        if !choice_rows.is_empty() || band_location.is_some() {
+            let mut mode_bar = device_mode_row(ds);
+            if let Some(loc) = band_location {
+                mode_bar = mode_bar.child(badge_tag(ds, loc, ds.cyan));
+            }
+            for row in choice_rows {
+                mode_bar = mode_bar.child(row);
+            }
+            controls_col = controls_col.child(mode_bar);
+        }
+
+        if !knob_items.is_empty() {
+            controls_col = controls_col.child(device_knob_grid().children(knob_items));
         }
 
         if is_multiband_filter {
-            panel = panel.child(knobs::render_multiband_console(
+            let mut split = device_split_body(ds);
+            if has_visual {
+                split = split.child(visual_block);
+            }
+            return split.child(knobs::render_multiband_console(
                 self,
                 ds,
                 track,
@@ -439,57 +491,52 @@ impl DawApp {
                 parameters,
                 cx,
             ));
-        } else {
-            let mut right = div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .justify_between()
-                .gap(px(5.));
-            if !choice_rows.is_empty() || location.as_deref().is_some_and(|l| l.contains('·')) {
-                let mut header_strip = div().flex().flex_wrap().items_center().gap_1();
-                if let Some(loc) = location
-                    && loc.contains('·')
-                {
-                    header_strip = header_strip.child(
-                        div()
-                            .px(px(5.))
-                            .py(px(1.5))
-                            .rounded(px(3.))
-                            .bg(rgb(ds.panel))
-                            .text_size(px(9.5))
-                            .text_color(rgb(ds.cyan))
-                            .child(loc),
-                    );
-                }
-                for row in choice_rows {
-                    header_strip = header_strip.child(row);
-                }
-                right = right.child(header_strip);
-            }
-            if !knob_items.is_empty() {
-                right = right.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_start()
-                        .gap(px(4.))
-                        .children(knob_items),
-                );
-            }
-            if !sc_open && let Some(drawer) = sc_drawer {
-                right = right.child(drawer);
-                panel = panel.child(right);
-            } else {
-                panel = panel.child(right);
-                if let Some(drawer) = sc_drawer {
-                    panel = panel.child(drawer);
-                }
-            }
         }
 
-        panel
+        if is_two_col {
+            if is_comp
+                && !sc_open
+                && let Some(drawer) = sc_drawer
+            {
+                visual_block = visual_block.child(drawer);
+                let mut split = device_split_body(ds);
+                if has_visual {
+                    split = split.child(visual_block);
+                }
+                return split.child(controls_col);
+            }
+            let mut split = device_split_body(ds);
+            if has_visual {
+                split = split.child(visual_block);
+            }
+            split = split.child(controls_col);
+            if let Some(drawer) = sc_drawer {
+                split = split.child(drawer);
+            }
+            return split;
+        }
+
+        // Standard Ableton-compact stacked module (top visualizer -> 1-line mode row -> dense knob grid)
+        let mut stack = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .justify_start()
+            .gap(px(4.0));
+        if has_visual {
+            stack = stack.child(visual_block);
+        }
+        stack = stack.child(controls_col);
+
+        if sc_open && let Some(drawer) = sc_drawer {
+            device_split_body(ds).child(stack).child(drawer)
+        } else {
+            if let Some(drawer) = sc_drawer {
+                stack = stack.child(drawer);
+            }
+            device_stack_body(ds).child(stack)
+        }
     }
 }
 
@@ -503,19 +550,106 @@ pub(super) fn render_lua_component_choices_inline(
     cx: &mut Context<DawApp>,
 ) -> Div {
     let parameter = control.id;
-    let mut row = div().flex().flex_wrap().items_center().gap(px(3.));
+    let count = control.choices.len();
+
+    // 1. Binary choice (2 options) -> single toggle pill showing choices[1] (e.g. Sync, Freeze, Auto Rel).
+    if count == 2 {
+        let on = value >= 0.5;
+        let next = if on { 0.0 } else { 1.0 };
+        let label = control.choices[1].clone();
+        let tip = format!(
+            "{}: {} / {}",
+            control.label, control.choices[0], control.choices[1]
+        );
+        return div().child(
+            choice_button(ds, label, on, ds.accent)
+                .id((
+                    "lua-choice-tgl",
+                    (fx_id.0 as usize) * 64 + parameter as usize,
+                ))
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Err(e) =
+                            this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, next))
+                        {
+                            this.status_message = e;
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        );
+    }
+
+    // 2. Large (>4) or verbose (>20 total chars) choice list -> compact neutral choice_stepper.
+    let total_chars: usize = control.choices.iter().map(String::len).sum();
+    if count > 4 || total_chars > 20 {
+        let cur = (value.round() as usize).min(count - 1);
+        let prev_i = (cur + count - 1) % count;
+        let next_i = (cur + 1) % count;
+        let active_label = control.choices[cur].clone();
+        let prefix = show_prefix.then(|| control.label.clone().into());
+        let tip = format!(
+            "{}: {} (L-click next / R-click prev)",
+            control.label, active_label
+        );
+
+        let on_prev: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+            if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, prev_i as f32))
+            {
+                this.status_message = e;
+            }
+            cx.stop_propagation();
+            cx.notify();
+        }));
+        let on_next: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+            if let Err(e) = this.edit_fx(track, FxEdit::Parameter(fx_id, parameter, next_i as f32))
+            {
+                this.status_message = e;
+            }
+            cx.stop_propagation();
+            cx.notify();
+        }));
+        return choice_stepper(
+            ds,
+            ChoiceStepperConfig {
+                id: ElementId::from((
+                    "lua-choice-step",
+                    (fx_id.0 as usize) * 64 + parameter as usize,
+                )),
+                prefix,
+                value: active_label.into(),
+                tooltip: Some(tip.into()),
+                active: false,
+                accent: ds.accent,
+                max_val_w: 84.0,
+            },
+            on_prev,
+            on_next.clone(),
+            on_next,
+        );
+    }
+
+    // 3. Short segmented choice group (3–4 compact labels) -> inline choice_button strip.
+    let mut row = div().flex().flex_wrap().items_center().gap(px(2.5));
     if show_prefix {
         row = row.child(
             div()
-                .text_size(px(10.))
+                .text_size(px(9.0))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(rgb(ds.muted))
                 .child(format!("{}:", control.label)),
         );
     }
     row.children(control.choices.iter().enumerate().map(|(i, label)| {
-        let active = value == i as f32;
-        crate::ui::components::button::choice_button(ds, label.clone(), active, ds.accent)
+        let active = (value - i as f32).abs() < 0.25;
+        choice_button(ds, label.clone(), active, ds.accent)
+            .id((
+                "lua-choice-btn",
+                (fx_id.0 as usize) * 256 + (parameter as usize) * 8 + i,
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
@@ -529,1337 +663,4 @@ pub(super) fn render_lua_component_choices_inline(
                 }),
             )
     }))
-}
-
-/// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.
-#[allow(clippy::too_many_arguments)]
-fn render_echo_visualizer(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    mode: u8,
-    sync: bool,
-    bpm: f64,
-    time_l_ms: f32,
-    time_r_ms: f32,
-    div_l: u8,
-    div_r: u8,
-    feedback_pct: f32,
-    lp_hz: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let eff_l = if sync {
-        elevate::primitives::echo::division_ms(div_l, bpm)
-    } else {
-        time_l_ms
-    };
-    let eff_r = if sync {
-        elevate::primitives::echo::division_ms(div_r, bpm)
-    } else {
-        time_r_ms
-    };
-    let fb = (feedback_pct / 100.0).clamp(0.0, 0.95);
-    let span_ms = (eff_l.max(eff_r) * 5.0).clamp(600.0, 4000.0);
-    let mut left_curve = vec![(0.0, 0.0), (0.0, 0.92), (0.008, 0.0)];
-    let mut right_curve = vec![(0.0, 0.0)];
-
-    for tap in 1..=8 {
-        let amp = (0.92 * fb.powi(tap - 1)).clamp(0.02, 0.92);
-        let tl = (eff_l * tap as f32) / span_ms;
-        let tr = if mode == 1 {
-            (eff_r * (tap as f32 - 0.5)) / span_ms
-        } else {
-            (eff_r * tap as f32) / span_ms
-        };
-        if tl <= 0.99 {
-            left_curve.push(((tl - 0.006).max(0.0), 0.0));
-            left_curve.push((tl, amp));
-            left_curve.push(((tl + 0.008).min(1.0), 0.0));
-        }
-        if tr > 0.0 && tr <= 0.99 {
-            let amp_r = if mode == 1 { amp * 0.92 } else { amp * 0.85 };
-            right_curve.push(((tr - 0.006).max(0.0), 0.0));
-            right_curve.push((tr, amp_r));
-            right_curve.push(((tr + 0.008).min(1.0), 0.0));
-        }
-    }
-    left_curve.push((1.0, 0.0));
-    right_curve.push((1.0, 0.0));
-
-    let norm_x = if sync {
-        (f32::from(div_l) / 8.0).clamp(0.0, 1.0)
-    } else {
-        ((eff_l / 1.0).ln() / 2000.0_f32.ln()).clamp(0.0, 1.0)
-    };
-    let norm_y = (feedback_pct / 95.0).clamp(0.0, 1.0);
-    let mode_tag = match mode {
-        1 => "Ping Pong",
-        2 => "Mid/Side",
-        _ => "Stereo",
-    };
-    let header = if sync {
-        format!("ECHO · {mode_tag} · SYNC {bpm:.0}")
-    } else {
-        format!("ECHO · {mode_tag}")
-    };
-    let readout = if sync {
-        format!(
-            "L {} · R {} · FB {feedback_pct:.0}%",
-            elevate::primitives::echo::division_label(div_l),
-            elevate::primitives::echo::division_label(div_r),
-        )
-    } else {
-        format!("L {eff_l:.0} ms · R {eff_r:.0} ms · FB {feedback_pct:.0}%")
-    };
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.33, 0.66],
-        curves: vec![
-            CurvePath {
-                points: right_curve,
-                color: 0xf59e0b,
-                stroke_px: 1.6,
-                fill_alpha: 20,
-            },
-            CurvePath {
-                points: left_curve,
-                color: ds.cyan,
-                stroke_px: 2.0,
-                fill_alpha: 28,
-            },
-        ],
-        anchors: vec![CurveAnchor {
-            x: norm_x,
-            y: norm_y,
-            stem: true,
-            crosshair: false,
-            color: ds.accent,
-        }],
-        header: header.into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "0".into(),
-            format!("{:.0} ms", span_ms * 0.25).into(),
-            format!("{:.0} ms", span_ms * 0.5).into(),
-            format!("{:.0} ms", span_ms * 0.75).into(),
-            format!("{:.0} ms", span_ms).into(),
-        ],
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let ratio_rl = (time_r_ms / time_l_ms.max(1.0)).clamp(0.25, 4.0);
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    if sync {
-                        let next_div = (x.clamp(0.0, 1.0) * 8.0).round().clamp(0.0, 8.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 10, next_div));
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 11, next_div));
-                    } else {
-                        let next_l = 2000.0_f32.powf(x.clamp(0.0, 1.0)).clamp(1.0, 2000.0);
-                        let next_r = (next_l * ratio_rl).clamp(1.0, 2000.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_l));
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_r));
-                    }
-                    let next_fb = (y.clamp(0.0, 1.0) * 95.0).clamp(0.0, 95.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_fb));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let mult = if delta > 0.0 {
-                        if fine { 1.05 } else { 1.18 }
-                    } else if fine {
-                        1.0 / 1.05
-                    } else {
-                        1.0 / 1.18
-                    };
-                    let next_lp = (lp_hz * mult).clamp(500.0, 20000.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, next_lp));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 375.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 375.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 10, 3.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 11, 3.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, 42.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, 6500.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("echo-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Interactive Pre-Delay + Decay / Freeze envelope visualizer inspired by Ableton Reverb.
-#[allow(clippy::too_many_arguments)]
-fn render_reverb_visualizer(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    freeze: bool,
-    sync: bool,
-    bpm: f64,
-    predelay_ms: f32,
-    decay_s: f32,
-    pre_div: u8,
-    decay_div: u8,
-    size_pct: f32,
-    mix_pct: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let eff_pre = if sync {
-        elevate::primitives::reverb::predelay_sync_ms(pre_div, bpm)
-    } else {
-        predelay_ms
-    };
-    let eff_decay = if sync {
-        elevate::primitives::reverb::decay_sync_s(decay_div, bpm)
-    } else {
-        decay_s
-    };
-    let span_s = (eff_decay * 1.25).clamp(1.0, 22.0);
-    let pre_x = ((eff_pre * 0.001) / span_s).clamp(0.0, 0.25);
-    let wet_h = (0.25 + (mix_pct / 100.0) * 0.7).clamp(0.2, 0.95);
-
-    let mut env = vec![(0.0, 0.0), (0.0, 0.95), (0.006, 0.0), (pre_x, 0.0)];
-    for i in 0..=48 {
-        let t_frac = i as f32 / 48.0;
-        let x = pre_x + t_frac * (1.0 - pre_x);
-        let t_sec = t_frac * (span_s - eff_pre * 0.001).max(0.1);
-        let y = if freeze {
-            wet_h * 0.86
-        } else {
-            let lin = 10.0_f32.powf(-3.0 * t_sec / eff_decay.max(0.2));
-            (wet_h * lin.powf(0.45)).clamp(0.0, 0.95)
-        };
-        env.push((x, y));
-    }
-
-    let decay_norm = if sync {
-        (f32::from(decay_div) / 5.0).clamp(0.0, 1.0)
-    } else {
-        ((eff_decay / 0.2).ln() / (20.0_f32 / 0.2).ln()).clamp(0.0, 1.0)
-    };
-    let mix_norm = (mix_pct / 100.0).clamp(0.0, 1.0);
-    let color = if freeze { 0x38bdf8 } else { ds.cyan };
-    let header = if freeze {
-        "REVERB · FREEZE ∞".to_owned()
-    } else if sync {
-        format!("REVERB · SYNC {bpm:.0}")
-    } else {
-        "REVERB · SPACE".to_owned()
-    };
-    let readout = if sync {
-        format!(
-            "Pre {} ({eff_pre:.0}ms) · {} ({eff_decay:.1}s)",
-            elevate::primitives::reverb::predelay_div_label(pre_div),
-            elevate::primitives::reverb::decay_div_label(decay_div),
-        )
-    } else {
-        format!("Pre {eff_pre:.0} ms · Decay {eff_decay:.1}s · Mix {mix_pct:.0}%")
-    };
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.33, 0.66],
-        curves: vec![CurvePath {
-            points: env,
-            color,
-            stroke_px: 2.0,
-            fill_alpha: if freeze { 44 } else { 30 },
-        }],
-        anchors: vec![CurveAnchor {
-            x: decay_norm,
-            y: mix_norm,
-            stem: false,
-            crosshair: true,
-            color: if freeze { 0x38bdf8 } else { ds.accent },
-        }],
-        header: header.into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "0".into(),
-            format!("{:.1}s", span_s * 0.25).into(),
-            format!("{:.1}s", span_s * 0.5).into(),
-            format!("{:.1}s", span_s * 0.75).into(),
-            format!("{:.1}s", span_s).into(),
-        ],
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    if sync {
-                        let next_div = (x.clamp(0.0, 1.0) * 5.0).round().clamp(0.0, 5.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 11, next_div));
-                    } else {
-                        let next_decay = (0.2 * 100.0_f32.powf(x.clamp(0.0, 1.0))).clamp(0.2, 20.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_decay));
-                    }
-                    let next_mix = (y.clamp(0.0, 1.0) * 100.0).clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 8, next_mix));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 2.0 } else { 6.0 };
-                    let next_size = (size_pct + delta.signum() * step).clamp(10.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_size));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 2.4));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 10, 2.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 11, 2.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, 65.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 8, 32.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("reverb-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Bipolar dynamic shaping meter (+dB cyan to the right, -dB amber to the left).
-fn render_bipolar_db_meter(ds: &DesignSystem, title: &'static str, delta_db: f32) -> Div {
-    let clamped = if delta_db.is_finite() {
-        delta_db.clamp(-18.0, 18.0)
-    } else {
-        0.0
-    };
-    let active = clamped.abs() > 0.15;
-    let boost = clamped >= 0.0;
-    let color = if boost { ds.cyan } else { 0xf59e0b };
-    let half_frac = (clamped.abs() / 18.0).clamp(0.0, 1.0);
-    let label = if active {
-        format!("{clamped:+.1} dB")
-    } else {
-        "0.0 dB".to_owned()
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child(title))
-                .child(
-                    div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(if active { color } else { ds.muted }))
-                        .child(label),
-                ),
-        )
-        .child(
-            div()
-                .h(px(8.))
-                .w_full()
-                .rounded(px(3.))
-                .bg(rgb(ds.panel))
-                .border_1()
-                .border_color(rgb(ds.frame_border()))
-                .flex()
-                .overflow_hidden()
-                .child(
-                    div()
-                        .w(relative(0.5))
-                        .h_full()
-                        .border_r_1()
-                        .border_color(rgb(ds.frame_border()))
-                        .flex()
-                        .justify_end()
-                        .when(!boost && active, |b| {
-                            b.child(div().h_full().w(relative(half_frac)).bg(rgb(color)))
-                        }),
-                )
-                .child(
-                    div()
-                        .w(relative(0.5))
-                        .h_full()
-                        .flex()
-                        .justify_start()
-                        .when(boost && active, |b| {
-                            b.child(div().h_full().w(relative(half_frac)).bg(rgb(color)))
-                        }),
-                ),
-        )
-}
-
-/// Interactive transient envelope plot: drag left (Attack) or right (Sustain).
-fn render_transient_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    attack_pct: f32,
-    sustain_pct: f32,
-    speed_pct: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let atk = (attack_pct / 100.0).clamp(-1.0, 1.0);
-    let sus = (sustain_pct / 100.0).clamp(-1.0, 1.0);
-    let spd = (speed_pct / 100.0).clamp(0.0, 1.0);
-    // Visual width of the attack window based on Speed.
-    let atk_width = 0.08 + 0.14 * spd;
-
-    let mut dry_pts = Vec::with_capacity(65);
-    let mut wet_pts = Vec::with_capacity(65);
-    for i in 0..=64 {
-        let t = i as f32 / 64.0;
-        let dry = if t < 0.04 {
-            t / 0.04 * 0.56
-        } else {
-            let d = (t - 0.04) / 0.96;
-            0.56 * (-d * 3.1).exp()
-        };
-        let atk_weight = if t < 0.02 {
-            0.0
-        } else {
-            let u = ((t - 0.06) / atk_width).abs();
-            (-u * u * 1.4).exp()
-        };
-        let sus_weight = ((t - (0.12 + atk_width * 0.7)) / 0.18).clamp(0.0, 1.0)
-            * (1.0 - ((t - 0.85) / 0.15).clamp(0.0, 1.0) * 0.35);
-        let gain = 2.0_f32.powf((atk * atk_weight + sus * sus_weight) * 0.85);
-        let shaped = (dry * gain).clamp(0.02, 0.96);
-        dry_pts.push((t, dry.clamp(0.02, 0.96)));
-        wet_pts.push((t, shaped));
-    }
-
-    let atk_anchor_y = (0.50 + atk * 0.42).clamp(0.08, 0.94);
-    let sus_anchor_y = (0.36 + sus * 0.36).clamp(0.08, 0.88);
-    let readout = format!("Atk {attack_pct:+.0}% · Sus {sustain_pct:+.0}% · Speed {speed_pct:.0}%");
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.5),
-        curves: vec![
-            CurvePath {
-                points: dry_pts,
-                color: ds.muted,
-                stroke_px: 1.2,
-                fill_alpha: 0,
-            },
-            CurvePath {
-                points: wet_pts,
-                color: ds.cyan,
-                stroke_px: 2.2,
-                fill_alpha: 34,
-            },
-        ],
-        anchors: vec![
-            CurveAnchor {
-                x: 0.12 + 0.08 * spd,
-                y: atk_anchor_y,
-                stem: true,
-                crosshair: false,
-                color: ds.accent,
-            },
-            CurveAnchor {
-                x: 0.62,
-                y: sus_anchor_y,
-                stem: true,
-                crosshair: false,
-                color: ds.cyan,
-            },
-        ],
-        header: "Left: Attack · Right: Sustain · Wheel: Speed · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "0".into(),
-            "Attack".into(),
-            "Body".into(),
-            "Sustain".into(),
-            "Tail".into(),
-        ],
-        height_px: 96.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let bipolar = ((y.clamp(0.0, 1.0) - 0.5) * 200.0)
-                        .round()
-                        .clamp(-100.0, 100.0);
-                    if x < 0.44 {
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, bipolar));
-                    } else {
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, bipolar));
-                    }
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 2.0 } else { 6.0 };
-                    let next_speed = (speed_pct + delta.signum() * step).clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_speed));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 50.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("transient-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Harmonic activity / saturation meter in dB for Hay Saturator.
-fn render_drive_meter(ds: &DesignSystem, sat_db: f32) -> Div {
-    let mag = sat_db.abs().clamp(0.0, 24.0);
-    let frac = (mag / 18.0).clamp(0.0, 1.0);
-    let hot = 0xf97316_u32;
-    let active = mag > 0.1;
-    let label = if active {
-        format!("{mag:.1} dB Sat")
-    } else {
-        "Clean".to_owned()
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(div().text_color(rgb(ds.muted)).child("Saturation"))
-                .child(
-                    div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(rgb(if active { hot } else { ds.muted }))
-                        .child(label),
-                ),
-        )
-        .child(
-            div()
-                .h(px(8.))
-                .w_full()
-                .rounded(px(3.))
-                .bg(rgb(ds.panel))
-                .border_1()
-                .border_color(rgb(ds.frame_border()))
-                .overflow_hidden()
-                .child(div().h_full().w(relative(frac)).bg(rgb(hot))),
-        )
-}
-
-/// Live transfer curve for Hay Saturator (Soft Sine, Tape, Hard Clip, Wavefold, Bitcrush).
-#[allow(clippy::too_many_arguments)]
-fn render_saturator_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    drive_db: f32,
-    bias_pct: f32,
-    tone_pct: f32,
-    mode: u8,
-    oversample: bool,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let mode_name = match mode {
-        1 => "Warm Tape",
-        2 => "Hard Clip",
-        3 => "Wavefold",
-        4 => "Bitcrush",
-        _ => "Soft Sine",
-    };
-    let color = match mode {
-        1 => 0xf59e0b,
-        2 => ds.danger,
-        3 => 0xa78bfa,
-        4 => ds.cyan,
-        _ => 0xf97316,
-    };
-    let curve_pts: Vec<(f32, f32)> = (0..=80)
-        .map(|i| {
-            let nx = i as f32 / 80.0;
-            let x = nx * 2.0 - 1.0;
-            let y = elevate::primitives::saturator::transfer_curve(x, drive_db, bias_pct, mode);
-            (nx, (y * 0.5 + 0.5).clamp(0.02, 0.98))
-        })
-        .collect();
-    let drive_norm = (drive_db / 36.0).clamp(0.0, 1.0);
-    let tone_norm = ((tone_pct + 100.0) / 200.0).clamp(0.0, 1.0);
-    let os_tag = if oversample && mode != 4 {
-        "2x OS"
-    } else {
-        "1x"
-    };
-    let readout = format!("{mode_name} · +{drive_db:.1} dB · Tone {tone_pct:+.0}% · {os_tag}");
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.5),
-        curves: vec![
-            CurvePath {
-                points: vec![(0.0, 0.0), (1.0, 1.0)],
-                color: ds.muted,
-                stroke_px: 1.0,
-                fill_alpha: 0,
-            },
-            CurvePath {
-                points: curve_pts,
-                color,
-                stroke_px: 2.2,
-                fill_alpha: 26,
-            },
-        ],
-        anchors: vec![CurveAnchor {
-            x: drive_norm,
-            y: tone_norm,
-            stem: false,
-            crosshair: true,
-            color,
-        }],
-        header: "Drag X: Drive · Y: Tone · Wheel: Bias · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "-1".into(),
-            "-0.5".into(),
-            "0".into(),
-            "+0.5".into(),
-            "+1".into(),
-        ],
-        height_px: 96.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let next_drive = (x.clamp(0.0, 1.0) * 36.0 * 2.0).round() * 0.5;
-                    let next_tone = ((y.clamp(0.0, 1.0) - 0.5) * 200.0)
-                        .round()
-                        .clamp(-100.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_drive));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_tone));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 2.0 } else { 8.0 };
-                    let next_bias = (bias_pct + delta.signum() * step).clamp(-100.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_bias));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 6.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 0.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("saturator-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Interactive 3-band LR4 visualizer for Hay OTT (Low <120Hz · Mid · High >2.5kHz).
-#[allow(clippy::too_many_arguments)]
-fn render_ott_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    depth_pct: f32,
-    time_pct: f32,
-    low_db: f32,
-    mid_db: f32,
-    high_db: f32,
-    upward_pct: f32,
-    downward_pct: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let hz_to_x = frequency::x;
-    let db_to_y = frequency::gain_y;
-    let x_lo = hz_to_x(120.0);
-    let x_hi = hz_to_x(2_500.0);
-    let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
-    let squeeze = depth * ((upward_pct + downward_pct) * 0.005).clamp(0.0, 1.0);
-
-    // Smooth balance curve of the 3 bands + upward/downward compression band.
-    let mut main_pts = Vec::with_capacity(65);
-    let mut up_pts = Vec::with_capacity(65);
-    for i in 0..=64 {
-        let nx = i as f32 / 64.0;
-        let w_lo = 1.0 / (1.0 + ((nx - x_lo) / 0.045).exp());
-        let w_hi = 1.0 / (1.0 + ((x_hi - nx) / 0.045).exp());
-        let w_mid = (1.0 - w_lo - w_hi).clamp(0.0, 1.0);
-        let gain_db = (low_db * w_lo + mid_db * w_mid + high_db * w_hi) * depth;
-        // Show OTT's characteristic high-end presence and body lift based on Upward/Downward.
-        let ott_lift = (w_hi * 2.8 + w_mid * 1.4 + w_lo * 1.2) * squeeze;
-        main_pts.push((nx, db_to_y(gain_db)));
-        up_pts.push((nx, db_to_y(gain_db + ott_lift)));
-    }
-
-    let readout = format!(
-        "Depth {depth_pct:.0}% · Time {time_pct:.0}% · L {low_db:+.1} / M {mid_db:+.1} / H {high_db:+.1} dB"
-    );
-
-    let model = CurveModel {
-        grid_x: frequency::grid_x().into(),
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.5),
-        curves: vec![
-            CurvePath {
-                points: up_pts,
-                color: ds.cyan,
-                stroke_px: 1.5,
-                fill_alpha: 20,
-            },
-            CurvePath {
-                points: main_pts,
-                color: ds.focus_ink(),
-                stroke_px: 2.3,
-                fill_alpha: 30,
-            },
-        ],
-        anchors: vec![
-            CurveAnchor {
-                x: x_lo * 0.5,
-                y: db_to_y(low_db),
-                stem: true,
-                crosshair: false,
-                color: ds.warning,
-            },
-            CurveAnchor {
-                x: 0.5 * (x_lo + x_hi),
-                y: db_to_y(mid_db),
-                stem: true,
-                crosshair: false,
-                color: ds.focus_ink(),
-            },
-            CurveAnchor {
-                x: 0.5 * (x_hi + 1.0),
-                y: db_to_y(high_db),
-                stem: true,
-                crosshair: false,
-                color: ds.cyan,
-            },
-        ],
-        header: "Drag L / M / H dB · Wheel: Depth · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: frequency::labels(),
-        height_px: 96.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let db = (frequency::gain_db(y) * 2.0).round() * 0.5;
-                    let db = db.clamp(-12.0, 12.0);
-                    let param = if x < x_lo {
-                        4
-                    } else if x < x_hi {
-                        5
-                    } else {
-                        6
-                    };
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, param, db));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 2.0 } else { 6.0 };
-                    let next_depth = (depth_pct + delta.signum() * step).clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_depth));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 50.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 6, 0.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("ott-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Visual stereo width vs frequency profile for Hay Utility Pro (Width + Bass Mono LR4).
-#[allow(clippy::too_many_arguments)]
-fn render_utility_pro_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    gain_db: f32,
-    width_pct: f32,
-    bass_mono: bool,
-    bass_freq_hz: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    let hz_to_x = frequency::x;
-    let width_norm = (width_pct / 200.0).clamp(0.0, 1.0);
-    let cut_x = hz_to_x(bass_freq_hz);
-
-    let pts: Vec<(f32, f32)> = (0..=64)
-        .map(|i| {
-            let nx = i as f32 / 64.0;
-            let hz = frequency::hz(nx);
-            let side_mag = if bass_mono {
-                // Magnitude of a 4th-order Linkwitz-Riley high-pass filter: r^2 / (1 + r^2)
-                let r2 = (hz / bass_freq_hz.max(20.0)).powi(2);
-                let bw2 = r2 / (1.0 + r2);
-                bw2 * bw2
-            } else {
-                1.0
-            };
-            let y = (width_norm * side_mag).clamp(0.02, 0.98);
-            (nx, y)
-        })
-        .collect();
-
-    let bm_tag = if bass_mono {
-        format!("Bass Mono < {bass_freq_hz:.0} Hz")
-    } else {
-        "Full Stereo".into()
-    };
-    let gain_tag = if gain_db <= -59.9 {
-        "−∞ dB".into()
-    } else {
-        format!("{gain_db:+.1} dB")
-    };
-    let readout = format!("Width {width_pct:.0}% · {bm_tag} · {gain_tag}");
-    let color = if bass_mono { ds.cyan } else { ds.accent };
-
-    let model = CurveModel {
-        grid_x: frequency::grid_x().into(),
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.5),
-        curves: vec![CurvePath {
-            points: pts,
-            color,
-            stroke_px: 2.2,
-            fill_alpha: 32,
-        }],
-        anchors: vec![CurveAnchor {
-            x: cut_x,
-            y: width_norm.clamp(0.05, 0.95),
-            stem: true,
-            crosshair: true,
-            color,
-        }],
-        header: "Drag X: Bass Freq · Y: Width · Wheel: Gain · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: frequency::labels(),
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let next_width = (y.clamp(0.0, 1.0) * 200.0).round().clamp(0.0, 200.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_width));
-                    // X adjusts Bass Freq within the 50..300 Hz range.
-                    let hz = frequency::hz(x).round().clamp(50.0, 300.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, hz));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 0.5 } else { 1.5 };
-                    let next_gain = (gain_db + delta.signum() * step).clamp(-60.0, 24.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, next_gain));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 100.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, 120.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("utility-pro-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Interactive rhythmic envelope curve for Hay Shaper (Depth, Curve, Phase, and bass-only Split).
-#[allow(clippy::too_many_arguments)]
-fn render_shaper_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    shape: u8,
-    rate: u8,
-    depth_pct: f32,
-    curve_pct: f32,
-    phase_pct: f32,
-    split_hz: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    use elevate::primitives::shaper::{evaluate_shape, rate_label};
-
-    let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
-    let phase_off = phase_pct / 100.0;
-    let pts: Vec<(f32, f32)> = (0..=80)
-        .map(|i| {
-            let nx = i as f32 / 80.0;
-            let env = evaluate_shape(nx + phase_off, shape, curve_pct);
-            let gain = (1.0 - depth * (1.0 - env)).clamp(0.0, 1.0);
-            (nx, 0.06 + gain * 0.88)
-        })
-        .collect();
-
-    let anchor_x = ((curve_pct + 100.0) / 200.0).clamp(0.06, 0.94);
-    let anchor_y = (0.06 + (1.0 - depth) * 0.88).clamp(0.06, 0.94);
-    let color = if split_hz > 22.0 { ds.cyan } else { ds.warning };
-    let band_tag = if split_hz > 22.0 {
-        format!("Sub < {split_hz:.0} Hz")
-    } else {
-        "Full Band".into()
-    };
-    let readout = format!(
-        "{} · Depth {depth_pct:.0}% · Curve {curve_pct:+.0}% · {band_tag}",
-        rate_label(rate)
-    );
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.94),
-        curves: vec![CurvePath {
-            points: pts,
-            color,
-            stroke_px: 2.3,
-            fill_alpha: 38,
-        }],
-        anchors: vec![CurveAnchor {
-            x: anchor_x,
-            y: anchor_y,
-            stem: true,
-            crosshair: true,
-            color,
-        }],
-        header: "Drag X: Curve · Y: Depth · Wheel: Phase · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "0%".into(),
-            "25%".into(),
-            "50%".into(),
-            "75%".into(),
-            "100%".into(),
-        ],
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let next_curve = ((x.clamp(0.0, 1.0) * 200.0) - 100.0)
-                        .round()
-                        .clamp(-100.0, 100.0);
-                    let next_depth = ((1.0 - y.clamp(0.0, 1.0)) * 100.0)
-                        .round()
-                        .clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_depth));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_curve));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 1.0 } else { 4.0 };
-                    let next_phase = (phase_pct + delta.signum() * step)
-                        .round()
-                        .clamp(-50.0, 50.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, next_phase));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 80.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, 0.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, 0.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("shaper-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Interactive all-pass group delay curve for Hay Disperser.
-#[allow(clippy::too_many_arguments)]
-fn render_disperser_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    freq_hz: f32,
-    amount: f32,
-    pinch_pct: f32,
-    spread_pct: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    use elevate::primitives::disperser::group_delay_profile;
-
-    let hz_to_x = frequency::x;
-    let anchor_x = hz_to_x(freq_hz);
-    let anchor_y = (0.08 + (pinch_pct / 100.0).clamp(0.0, 1.0) * 0.84).clamp(0.08, 0.92);
-    let spread = (spread_pct / 100.0).clamp(0.0, 1.0);
-
-    let pts_l: Vec<(f32, f32)> = (0..=72)
-        .map(|i| {
-            let nx = i as f32 / 72.0;
-            let hz = frequency::hz(nx);
-            let fc = (freq_hz * (1.0 - spread * 0.14)).max(20.0);
-            let y = 0.06 + group_delay_profile(hz, fc, amount, pinch_pct) * 0.88;
-            (nx, y)
-        })
-        .collect();
-    let mut curves = vec![CurvePath {
-        points: pts_l,
-        color: ds.cyan,
-        stroke_px: 2.2,
-        fill_alpha: 34,
-    }];
-    if spread > 0.02 {
-        let pts_r: Vec<(f32, f32)> = (0..=72)
-            .map(|i| {
-                let nx = i as f32 / 72.0;
-                let hz = frequency::hz(nx);
-                let fc = (freq_hz * (1.0 + spread * 0.14)).min(18_000.0);
-                let y = 0.06 + group_delay_profile(hz, fc, amount, pinch_pct) * 0.88;
-                (nx, y)
-            })
-            .collect();
-        curves.push(CurvePath {
-            points: pts_r,
-            color: ds.accent,
-            stroke_px: 1.6,
-            fill_alpha: 0,
-        });
-    }
-
-    let readout = format!(
-        "{freq_hz:.0} Hz · {:.0} stages · Pinch {pinch_pct:.0}%",
-        amount.round()
-    );
-    let model = CurveModel {
-        grid_x: frequency::grid_x().into(),
-        grid_y: vec![0.25, 0.5, 0.75],
-        curves,
-        anchors: vec![CurveAnchor {
-            x: anchor_x,
-            y: anchor_y,
-            stem: true,
-            crosshair: true,
-            color: ds.cyan,
-        }],
-        header: "Drag X: Frequency · Y: Pinch · Wheel: Stages · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: frequency::labels(),
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let hz = frequency::hz(x).round().clamp(20.0, 12_000.0);
-                    let next_pinch = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, hz));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_pinch));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 1.0 } else { 2.0 };
-                    let next_amt = (amount + delta.signum() * step).round().clamp(1.0, 32.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, next_amt));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 0, 220.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 16.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 50.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("disperser-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Stereo L/R sweep visualizer for Hay Mod (Chorus / Flanger / Phaser).
-#[allow(clippy::too_many_arguments)]
-fn render_modulation_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    mode: u8,
-    sync: bool,
-    rate_hz: f32,
-    rate_div: u8,
-    depth_pct: f32,
-    feedback_pct: f32,
-    stereo_deg: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    use elevate::primitives::modulation::{MODE_FLANGER, MODE_PHASER, division_label};
-
-    let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
-    let cycles = if sync {
-        (1.0 + f32::from(rate_div) * 0.45).clamp(1.0, 4.5)
-    } else {
-        (0.8 + rate_hz.ln().max(0.0) * 1.1).clamp(0.8, 4.5)
-    };
-    let phase_r = stereo_deg.to_radians();
-    let pts_l: Vec<(f32, f32)> = (0..=80)
-        .map(|i| {
-            let nx = i as f32 / 80.0;
-            let s = (nx * cycles * std::f32::consts::TAU).sin();
-            (nx, (0.5 + s * 0.40 * depth).clamp(0.06, 0.94))
-        })
-        .collect();
-    let pts_r: Vec<(f32, f32)> = (0..=80)
-        .map(|i| {
-            let nx = i as f32 / 80.0;
-            let s = (nx * cycles * std::f32::consts::TAU + phase_r).sin();
-            (nx, (0.5 + s * 0.40 * depth).clamp(0.06, 0.94))
-        })
-        .collect();
-
-    let (mode_name, primary) = match mode {
-        MODE_FLANGER => ("Flanger", ds.warning),
-        MODE_PHASER => ("Phaser", ds.accent),
-        _ => ("Chorus", ds.cyan),
-    };
-    let rate_tag = if sync {
-        format!("Sync {}", division_label(rate_div))
-    } else {
-        format!("{rate_hz:.2} Hz")
-    };
-    let readout =
-        format!("{mode_name} · {rate_tag} · Depth {depth_pct:.0}% · FB {feedback_pct:+.0}%");
-    let rate_x = if sync {
-        (f32::from(rate_div) / 7.0).clamp(0.05, 0.95)
-    } else {
-        ((rate_hz / 0.05).ln() / (12.0_f32 / 0.05).ln()).clamp(0.05, 0.95)
-    };
-
-    let model = CurveModel {
-        grid_x: vec![0.25, 0.5, 0.75],
-        grid_y: vec![0.25, 0.5, 0.75],
-        baseline: Some(0.5),
-        curves: vec![
-            CurvePath {
-                points: pts_l,
-                color: primary,
-                stroke_px: 2.2,
-                fill_alpha: 28,
-            },
-            CurvePath {
-                points: pts_r,
-                color: ds.success,
-                stroke_px: 1.5,
-                fill_alpha: 0,
-            },
-        ],
-        anchors: vec![CurveAnchor {
-            x: rate_x,
-            y: (0.08 + depth * 0.84).clamp(0.08, 0.92),
-            stem: true,
-            crosshair: true,
-            color: primary,
-        }],
-        header: "Drag X: Rate · Y: Depth · Wheel: Feedback · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: vec![
-            "L / R".into(),
-            "Phase".into(),
-            format!("{stereo_deg:.0}°").into(),
-        ],
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let next_depth = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, next_depth));
-                    if sync {
-                        let div = (x.clamp(0.0, 1.0) * 7.0).round().clamp(0.0, 7.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, div));
-                    } else {
-                        let hz =
-                            (0.05 * (12.0_f32 / 0.05).powf(x.clamp(0.0, 1.0))).clamp(0.05, 12.0);
-                        let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, hz));
-                    }
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 2.0 } else { 6.0 };
-                    let next_fb = (feedback_pct + delta.signum() * step)
-                        .round()
-                        .clamp(-90.0, 90.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, next_fb));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 0.8));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 4, 55.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 5, 25.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("modulation-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
-}
-
-/// Interactive modulation band spectral curve for Hay Erosion.
-#[allow(clippy::too_many_arguments)]
-fn render_erosion_curve(
-    ds: &DesignSystem,
-    track: TrackId,
-    fx_id: FxId,
-    mode: u8,
-    freq_hz: f32,
-    width_q: f32,
-    amount_pct: f32,
-    cx: &mut Context<DawApp>,
-) -> impl IntoElement {
-    use elevate::primitives::erosion::{MODE_SINE, MODE_WIDE_NOISE};
-
-    let hz_to_x = frequency::x;
-    let anchor_x = hz_to_x(freq_hz);
-    let amt = (amount_pct / 100.0).clamp(0.0, 1.0);
-    let q_eff = if mode == MODE_SINE {
-        14.0
-    } else {
-        width_q.clamp(0.2, 8.0)
-    };
-
-    let pts: Vec<(f32, f32)> = (0..=72)
-        .map(|i| {
-            let nx = i as f32 / 72.0;
-            let hz = frequency::hz(nx);
-            let ratio = hz / freq_hz.max(200.0);
-            let diff = ratio - 1.0 / ratio;
-            let mag = 1.0 / (1.0 + (q_eff * diff).powi(2)).sqrt();
-            (nx, (0.06 + mag * amt * 0.88).clamp(0.06, 0.94))
-        })
-        .collect();
-
-    let (mode_name, color) = match mode {
-        MODE_SINE => ("Sine FM", ds.accent),
-        MODE_WIDE_NOISE => ("Wide Noise", ds.cyan),
-        _ => ("Noise", ds.warning),
-    };
-    let readout = format!("{mode_name} · {freq_hz:.0} Hz · Q {width_q:.1} · Amt {amount_pct:.0}%");
-
-    let model = CurveModel {
-        grid_x: frequency::grid_x().into(),
-        grid_y: vec![0.25, 0.5, 0.75],
-        curves: vec![CurvePath {
-            points: pts,
-            color,
-            stroke_px: 2.2,
-            fill_alpha: 36,
-        }],
-        anchors: vec![CurveAnchor {
-            x: anchor_x,
-            y: (0.06 + amt * 0.88).clamp(0.06, 0.94),
-            stem: true,
-            crosshair: true,
-            color,
-        }],
-        header: "Drag X: Frequency · Y: Amount · Wheel: Width Q · Double-click: reset".into(),
-        readout: readout.into(),
-        x_labels: frequency::labels(),
-        height_px: 94.0,
-        ..Default::default()
-    };
-
-    let on_gesture: GestureHandler =
-        Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
-            match *gesture {
-                CurveGesture::Move { x, y, .. } => {
-                    let hz = frequency::hz(x).round().clamp(200.0, 18_000.0);
-                    let next_amt = (y.clamp(0.0, 1.0) * 100.0).round().clamp(0.0, 100.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, hz));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, next_amt));
-                }
-                CurveGesture::Wheel { delta, fine, .. } => {
-                    let step = if fine { 0.1 } else { 0.35 };
-                    let next_q = (width_q + delta.signum() * step).clamp(0.2, 8.0);
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, next_q));
-                }
-                CurveGesture::Reset => {
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 1, 3500.0));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 2, 1.5));
-                    let _ = this.edit_fx(track, FxEdit::Parameter(fx_id, 3, 35.0));
-                }
-                CurveGesture::Commit => {}
-            }
-            cx.notify();
-        }));
-
-    interactive_curve_box(
-        gpui::ElementId::Name(format!("erosion-vis-{}", fx_id.0).into()),
-        ds,
-        model,
-        on_gesture,
-    )
 }

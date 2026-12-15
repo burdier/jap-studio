@@ -6,6 +6,10 @@ use crate::ui::{
     automation_picker::{VstParamCacheEntry, VstParamCacheKey},
     components::{
         button::{badge_tag, choice_button, choice_control},
+        device_layout::{
+            ChoiceStepperConfig, DEVICE_KNOB_D, DEVICE_KNOB_W, StepCallback, choice_stepper,
+            device_knob_grid, device_mode_row, device_split_body, device_stack_body,
+        },
         fx_knob::{FxKnobConfig, fx_knob},
         slider::{FractionSet, Reset},
     },
@@ -47,33 +51,26 @@ impl DawApp {
         };
         let is_loading = matches!(cache_entry, Some(VstParamCacheEntry::Loading));
 
-        // Top action row: Open GUI + Load/Page controls
-        let mut top_row = div()
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(5.0))
-            .child(
-                choice_control(ds, true, ds.cyan)
-                    .id(("vst3-gui-open", id.0 as usize))
-                    .h(px(24.0))
-                    .px(px(9.0))
-                    .text_size(px(10.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Open GUI ↗")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this.execute_fx_at(target, "fx.parameters") {
-                                this.status_message = e;
-                            }
-                            this.ensure_vst_params_loaded(VstParamCacheKey::Fx(id), cx);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            );
+        let mut top_row = device_mode_row(ds).justify_between().child(
+            choice_control(ds, true, ds.cyan)
+                .id(("vst3-gui-open", id.0 as usize))
+                .h(px(19.0))
+                .px(px(7.0))
+                .text_size(px(9.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Open GUI ↗")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Err(e) = this.execute_fx_at(target, "fx.parameters") {
+                            this.status_message = e;
+                        }
+                        this.ensure_vst_params_loaded(VstParamCacheKey::Fx(id), cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        );
 
         if let Some(params) = cached_params {
             let pages = params.len().div_ceil(PAGE_SIZE).max(1);
@@ -85,56 +82,40 @@ impl DawApp {
                 .unwrap_or(0)
                 .min(pages - 1);
             if pages > 1 {
-                top_row = top_row.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(3.0))
-                        .child(
-                            choice_button(ds, "‹", false, ds.accent)
-                                .id(("vst3-pg-prev", id.0 as usize))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        let next = if cur_page == 0 {
-                                            pages - 1
-                                        } else {
-                                            cur_page - 1
-                                        };
-                                        this.fx.vst_param_page.insert(id, next);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .font_family("monospace")
-                                .text_size(px(9.0))
-                                .text_color(rgb(ds.muted))
-                                .child(format!("{}/{pages}", cur_page + 1)),
-                        )
-                        .child(
-                            choice_button(ds, "›", false, ds.accent)
-                                .id(("vst3-pg-next", id.0 as usize))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        let next = (cur_page + 1) % pages;
-                                        this.fx.vst_param_page.insert(id, next);
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                ),
-                        ),
-                );
+                let on_prev: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+                    let next = if cur_page == 0 {
+                        pages - 1
+                    } else {
+                        cur_page - 1
+                    };
+                    this.fx.vst_param_page.insert(id, next);
+                    cx.stop_propagation();
+                    cx.notify();
+                }));
+                let on_next: StepCallback = Rc::new(cx.listener(move |this, _, _, cx| {
+                    let next = (cur_page + 1) % pages;
+                    this.fx.vst_param_page.insert(id, next);
+                    cx.stop_propagation();
+                    cx.notify();
+                }));
+                top_row = top_row.child(choice_stepper(
+                    ds,
+                    ChoiceStepperConfig {
+                        id: ElementId::from(("vst3-pg", id.0 as usize)),
+                        prefix: None,
+                        value: format!("{}/{pages}", cur_page + 1).into(),
+                        tooltip: Some("Parameter bank (L-click next / R-click prev)".into()),
+                        active: false,
+                        accent: ds.accent,
+                        max_val_w: 44.0,
+                    },
+                    on_prev,
+                    on_next.clone(),
+                    on_next,
+                ));
             }
         } else {
-            let load_lbl = if is_loading {
-                "Loading…"
-            } else {
-                "Load Knobs"
-            };
+            let load_lbl = if is_loading { "Loading…" } else { "Knobs" };
             top_row = top_row.child(
                 choice_button(ds, load_lbl, false, ds.accent)
                     .id(("vst3-load-knobs", id.0 as usize))
@@ -149,15 +130,7 @@ impl DawApp {
             );
         }
 
-        // Knobs area: Last Touched (amber) + up to 4 paged parameters
-        let mut knobs_row = div()
-            .flex_1()
-            .w_full()
-            .flex()
-            .items_center()
-            .flex_wrap()
-            .gap(px(6.0));
-
+        let mut knobs_row = device_knob_grid();
         let mut shown_id = None;
         if let Some(t) = &touched {
             shown_id = Some(t.id);
@@ -213,46 +186,23 @@ impl DawApp {
                 ));
             }
         } else if touched.is_none() {
-            knobs_row = knobs_row.child(div().text_size(px(10.0)).text_color(rgb(ds.muted)).child(
-                "Touch any control in the VST3 GUI or click Load Knobs to map LFO / Env / MIDI.",
-            ));
+            knobs_row = knobs_row.child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(rgb(ds.muted))
+                    .child("Touch a VST3 knob or click Knobs to map LFO / Env / MIDI."),
+            );
         }
 
-        let footer_hint = if let Some(t) = &touched {
+        let status_badge = if let Some(t) = &touched {
             badge_tag(ds, format!("Last: {}", t.title), AMBER)
         } else {
             badge_tag(ds, "VST3 · Aux #2", ds.muted)
         };
 
-        let main_col = div()
-            .flex_1()
-            .min_w(px(230.0))
-            .flex()
-            .flex_col()
-            .justify_between()
-            .gap(px(6.0))
-            .child(top_row)
-            .child(knobs_row)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(footer_hint),
-            );
-
-        let mut panel = div()
-            .p(px(8.0))
-            .h_full()
-            .flex()
-            .flex_row()
-            .items_stretch()
-            .gap(px(8.0))
-            .bg(rgb(ds.panel_dark))
-            .child(main_col);
-
-        if track != MASTER_TRACK_ID {
-            panel = panel.child(self.render_sidechain_drawer(
+        let sc_open = self.fx.sidechain_open.contains(&id);
+        let sc_drawer = (track != MASTER_TRACK_ID).then(|| {
+            self.render_sidechain_drawer(
                 SidechainDrawerCtx {
                     track,
                     fx_id: id,
@@ -263,9 +213,28 @@ impl DawApp {
                     sc_controls: &[],
                 },
                 cx,
-            ));
+            )
+        });
+
+        let mut main_col = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .justify_start()
+            .gap(px(4.0))
+            .child(top_row)
+            .child(knobs_row)
+            .child(div().flex().items_center().child(status_badge));
+
+        if sc_open && let Some(drawer) = sc_drawer {
+            device_split_body(ds).child(main_col).child(drawer)
+        } else {
+            if let Some(drawer) = sc_drawer {
+                main_col = main_col.child(drawer);
+            }
+            device_stack_body(ds).child(main_col)
         }
-        panel
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -283,7 +252,7 @@ impl DawApp {
         let ds = &self.ds;
         let mods = collect_mod_arcs(self, ds, track, fx_id, param_id, frac);
         let armed = self.lfo_map_armed();
-        let short_lbl: String = title.chars().take(10).collect();
+        let short_lbl: String = title.chars().take(9).collect();
 
         let on_set: FractionSet = Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
             if this.lfo_map_armed() {
@@ -336,8 +305,8 @@ impl DawApp {
                 fraction: frac,
                 bipolar: false,
                 color,
-                width: 56.0,
-                diameter: 28.0,
+                width: DEVICE_KNOB_W,
+                diameter: DEVICE_KNOB_D,
                 map_armed: armed,
                 mods: &mods,
             },

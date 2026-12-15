@@ -5,62 +5,42 @@ impl DawApp {
     pub(super) fn fx_device_card_width(&self, node: &FxNode) -> f32 {
         let id = node.id;
         if self.fx.collapsed_cards.contains(&id) {
-            return 90.0;
+            return DeviceWidth::Folded.px();
         }
         if node.children().is_some() {
-            return 340.0;
+            return DeviceWidth::Medium.px();
         }
         if let Some(comp) = self.lua_components.instances.get(&id) {
             let sc_open = self.fx.sidechain_open.contains(&id);
             return match comp.descriptor().id.as_str() {
-                "hay.fx.double_volume" => 220.0,
-                "hay.fx.limiter" => 380.0,
-                "hay.fx.multiband_filter" => 700.0,
-                "hay.fx.compressor" => {
-                    if sc_open {
-                        865.0
-                    } else {
-                        615.0
-                    }
-                }
-                "hay.fx.transient" => {
-                    if sc_open {
-                        815.0
-                    } else {
-                        565.0
-                    }
-                }
-                "hay.fx.ott" | "hay.fx.echo" | "hay.fx.reverb" => 610.0,
-                _ => 560.0,
+                "hay.fx.double_volume" => DeviceWidth::Mini.px(),
+                "hay.fx.limiter" => DeviceWidth::CompactNarrow.px(),
+                "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
+                "hay.fx.compressor" => DeviceWidth::Wide.with_wing(sc_open, SIDECHAIN_WING_W),
+                "hay.fx.ott" => DeviceWidth::Dual.px(),
+                "hay.fx.transient" => DeviceWidth::Compact.with_wing(sc_open, SIDECHAIN_WING_W),
+                _ => DeviceWidth::Compact.px(),
             };
         }
         match &node.kind {
             FxKind::Effect {
                 plugin_id: TrackDevice::Vst3 { .. },
                 ..
-            } => {
-                if self.fx.sidechain_open.contains(&id) {
-                    585.0
-                } else {
-                    355.0
-                }
-            }
+            } => DeviceWidth::CompactNarrow
+                .with_wing(self.fx.sidechain_open.contains(&id), SIDECHAIN_WING_W),
             FxKind::Effect {
                 plugin_id: TrackDevice::Hay { catalog_id },
                 ..
-            } if catalog_id == cabinet::ID => 500.0,
-            _ if crate::ui::fx::analyzers::is_analyzer(node) => 360.0,
-            FxKind::Effect { .. } => 210.0,
-            _ => 340.0,
+            } if catalog_id == cabinet::ID => DeviceWidth::Medium.px(),
+            _ if crate::ui::fx::analyzers::is_analyzer(node) => DeviceWidth::Medium.px(),
+            FxKind::Effect { .. } => DeviceWidth::Mini.px(),
+            _ => DeviceWidth::Medium.px(),
         }
     }
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn render_fx_device_card(
         &self,
         track_id: TrackId,
         chain: Option<&FxChain>,
-        siblings: &[FxNode],
-        index: usize,
         node: &FxNode,
         parallel_parent: Option<FxId>,
         band_label: Option<String>,
@@ -73,11 +53,6 @@ impl DawApp {
             node: Some(id),
         };
         let selected = self.fx.current.is_some_and(|c| c.node == Some(id));
-        let prev_id = index
-            .checked_sub(1)
-            .and_then(|i| siblings.get(i))
-            .map(|n| n.id);
-        let next_id = siblings.get(index + 1).map(|n| n.id);
         let is_container = node.children().is_some();
         let locked_band = chain.is_some_and(|c| is_crossover_band(c.nodes(), id));
         let is_mode_container = !locked_band
@@ -102,32 +77,16 @@ impl DawApp {
                 plugin_id: TrackDevice::Vst3 { .. },
                 ..
             } => "VST3".to_string(),
-            FxKind::Effect { .. } => "FX".to_string(),
             _ => String::new(),
         };
 
         let collapsed = self.fx.collapsed_cards.contains(&id);
+        let header_preset = (!collapsed)
+            .then(|| self.render_fx_header_preset_stepper(track_id, id, cx))
+            .flatten();
 
-        let header = div()
+        let header = device_header(ds, selected)
             .id(("fx-card-hdr", id.0 as usize))
-            .h(px(28.0))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(4.0))
-            .px(px(6.0))
-            .bg(rgb(if selected {
-                blend_color(ds.panel, ds.accent, 14)
-            } else {
-                ds.panel
-            }))
-            .border_b_1()
-            .border_color(rgb(if selected {
-                ds.accent
-            } else {
-                ds.frame_border()
-            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -182,6 +141,7 @@ impl DawApp {
                         .child(node.name.clone()),
                 )
             })
+            .when_some(header_preset, |bar, stepper| bar.child(stepper))
             .when(!collapsed && is_mode_container, |bar| {
                 bar.child(self.render_container_mode_switch(
                     track_id,
@@ -217,48 +177,6 @@ impl DawApp {
                     }),
                 ),
             )
-            .when_some(
-                prev_id.filter(|_| !collapsed && !locked_band),
-                |bar, target_id| {
-                    bar.child(
-                        card_icon_btn(ds, ("fx-left", id.0 as usize), "◀", "Move left", ds.text)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    if let Err(e) = this.edit_fx(
-                                        track_id,
-                                        FxEdit::Move(id, FxPlacement::Before(target_id)),
-                                    ) {
-                                        this.status_message = e;
-                                    }
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                },
-            )
-            .when_some(
-                next_id.filter(|_| !collapsed && !locked_band),
-                |bar, target_id| {
-                    bar.child(
-                        card_icon_btn(ds, ("fx-right", id.0 as usize), "▶", "Move right", ds.text)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    if let Err(e) = this.edit_fx(
-                                        track_id,
-                                        FxEdit::Move(id, FxPlacement::After(target_id)),
-                                    ) {
-                                        this.status_message = e;
-                                    }
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                },
-            )
             .when(!collapsed && is_container, |bar| {
                 bar.child(
                     card_icon_btn(
@@ -278,36 +196,23 @@ impl DawApp {
                     ),
                 )
             })
-            .when(!collapsed && is_vst, |bar| {
+            .when(!collapsed, |bar| {
                 bar.child(
                     card_icon_btn(
                         ds,
-                        ("fx-gui", id.0 as usize),
-                        "GUI",
-                        "Open VST3 window",
-                        ds.cyan,
+                        ("fx-menu", id.0 as usize),
+                        "⋯",
+                        "Device menu (Move, Duplicate, Rename)",
+                        ds.muted,
                     )
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            let _ = this.execute_fx_at(target, "fx.parameters");
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            this.open_fx_menu(target, event.position);
                             cx.stop_propagation();
                             cx.notify();
                         }),
                     ),
-                )
-            })
-            .when(!collapsed, |bar| {
-                bar.child(
-                    card_icon_btn(ds, ("fx-menu", id.0 as usize), "⋯", "Device menu", ds.muted)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                                this.open_fx_menu(target, event.position);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
                 )
             })
             .when(!locked_band, |bar| {
@@ -325,10 +230,6 @@ impl DawApp {
                         ),
                 )
             });
-
-        let preset_strip = (!collapsed)
-            .then(|| self.render_fx_preset_strip(track_id, id, cx))
-            .flatten();
 
         let inner_body: AnyElement = if collapsed {
             self.render_collapsed_fx_strip_body(track_id, node, cx)
@@ -396,7 +297,7 @@ impl DawApp {
             style,
         };
         let drop_accent = if is_container { ds.cyan } else { ds.accent };
-        let card = device_card(ds, selected, node.enabled).w(px(self.fx_device_card_width(node)));
+        let card = device_card(ds, self.fx_device_card_width(node), selected, node.enabled);
         card.id(("fx-device-card", id.0 as usize))
             .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
             .drag_over::<FxDrag>(move |s, _, _, _| s.border_color(rgb(drop_accent)))
@@ -438,7 +339,6 @@ impl DawApp {
                 }),
             )
             .child(header)
-            .when_some(preset_strip, |card, bar| card.child(bar))
             .when_some(band_label.filter(|_| !collapsed), |card, label| {
                 card.child(
                     div()
@@ -463,11 +363,7 @@ impl DawApp {
                 ))
             })
             .child(
-                div()
-                    .id(("fx-card-body", id.0 as usize))
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
+                device_scroll_body(ElementId::from(("fx-card-body", id.0 as usize)))
                     .child(inner_body),
             )
     }

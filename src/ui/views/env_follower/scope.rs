@@ -102,7 +102,7 @@ impl DawApp {
             }],
             header: header.into(),
             readout: format!("{live_out:+.2}").into(),
-            height_px: 78.0,
+            height_px: crate::ui::components::device_layout::DEVICE_CURVE_H,
             ..Default::default()
         };
 

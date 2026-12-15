@@ -54,11 +54,8 @@ impl DawApp {
             );
         }
 
-        div()
-            .p(px(8.0))
-            .flex()
-            .flex_col()
-            .gap(px(6.0))
+        device_stack_body(ds)
+            .gap(px(5.0))
             .child(
                 div()
                     .text_size(px(9.5))
@@ -74,18 +71,12 @@ impl DawApp {
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap(px(4.0))
+                    .gap(px(3.0))
                     .when(!is_crossover, |row| {
                         row.child(
-                            flat_control(ds, false, ds.accent)
+                            choice_button(ds, "+ FX", false, ds.accent)
                                 .id(("fx-ct-add-fx", container_id.0 as usize))
-                                .h(px(22.0))
-                                .px(px(8.0))
-                                .rounded(px(ds.radius_sm))
-                                .text_size(px(10.0))
-                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(ds.accent))
-                                .child("+ FX")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _, _, cx| {
@@ -96,14 +87,8 @@ impl DawApp {
                                 ),
                         )
                         .child(
-                            flat_control(ds, false, ds.cyan)
+                            choice_button(ds, "+ Container", false, ds.cyan)
                                 .id(("fx-ct-add-sub", container_id.0 as usize))
-                                .h(px(22.0))
-                                .px(px(7.0))
-                                .rounded(px(ds.radius_sm))
-                                .text_size(px(10.0))
-                                .text_color(rgb(ds.text))
-                                .child("+ Container")
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _, _, cx| {
@@ -119,14 +104,9 @@ impl DawApp {
                         )
                     })
                     .child(
-                        flat_control(ds, false, ds.cyan)
+                        choice_button(ds, format!("Expand ({}) ›", children.len()), false, ds.cyan)
                             .id(("fx-enter-btn", container_id.0 as usize))
-                            .h(px(22.0))
-                            .px(px(8.0))
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(10.0))
                             .text_color(rgb(ds.cyan))
-                            .child(format!("Expand ({}) ›", children.len()))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {

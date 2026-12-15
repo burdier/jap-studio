@@ -41,10 +41,10 @@ impl DawApp {
             .min_h_0()
             .min_w_0()
             .overflow_x_scroll()
-            .p(px(8.0))
+            .p(px(6.0))
             .flex()
-            .items_stretch()
-            .gap(px(6.0));
+            .items_start()
+            .gap(px(5.0));
 
         // 1. Instrument summary card at the start if we are at the root of a track with an instrument
         if container_id.is_none()
@@ -61,32 +61,13 @@ impl DawApp {
                 format!("Hay Piano · {}", self.instrument.active_name())
             };
             let inst_track = track.id;
-            let inst_card = div()
-                .w(px(195.0))
-                .h_full()
-                .flex_shrink_0()
-                .flex()
-                .flex_col()
-                .justify_between()
-                .overflow_hidden()
-                .rounded(px(ds.radius_md))
-                .bg(machined_fill(ds, ds.panel))
-                .border_1()
-                .border_color(rgb(ds.module_border()))
+            let inst_card = device_shell(ds, DeviceWidth::Mini.px(), false, true)
                 .shadow(panel_shadow(ds))
                 .child(
-                    div()
-                        .h(px(26.0))
-                        .px(px(8.0))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .bg(rgb(ds.panel_dark))
-                        .border_b_1()
-                        .border_color(rgb(ds.module_border()))
+                    device_header(ds, false)
                         .child(
                             div()
-                                .text_size(px(10.0))
+                                .text_size(px(9.5))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(ds.accent))
                                 .child("INSTRUMENT"),
@@ -94,12 +75,8 @@ impl DawApp {
                         .child(led_dot(ds.accent, 5.0, true)),
                 )
                 .child(
-                    div()
-                        .flex_1()
-                        .p(px(10.0))
-                        .flex()
-                        .flex_col()
-                        .justify_between()
+                    device_stack_body(ds)
+                        .gap(px(8.0))
                         .child(
                             div()
                                 .text_xs()
@@ -108,15 +85,11 @@ impl DawApp {
                                 .child(inst_name),
                         )
                         .child(
-                            flat_control(ds, true, ds.accent)
+                            choice_control(ds, true, ds.accent)
                                 .id("fx-rack-open-instrument")
-                                .h(px(24.0))
+                                .h(px(22.0))
                                 .px(px(8.0))
                                 .justify_center()
-                                .rounded(px(ds.radius_sm))
-                                .text_size(px(10.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(ds.text))
                                 .child("Open editor →")
                                 .on_mouse_down(
                                     MouseButton::Left,
@@ -149,8 +122,6 @@ impl DawApp {
             strip = strip.child(self.render_fx_device_card(
                 track_id,
                 chain,
-                nodes,
-                index,
                 node,
                 parallel_parent,
                 band_label,
@@ -158,16 +129,14 @@ impl DawApp {
             ));
         }
 
-        // 3. Inline LFO card when open
+        // 3. Inline LFO / Envelope Follower card when open
         if self.lfo_ui.open {
             if !nodes.is_empty() {
                 strip = strip.child(signal_separator(ds, false));
             }
             strip = strip.child(
-                device_card(ds, true, true)
-                    .w(px(540.0))
+                device_card(ds, self.modulator_card_width(), self.lfo_map_armed(), true)
                     .id("fx-rack-lfo-card")
-                    .overflow_y_scroll()
                     .child(self.render_modulator_dock_panel(cx)),
             );
         }
@@ -189,44 +158,27 @@ impl DawApp {
     ) -> Div {
         let ds = &self.ds;
         let can_add = track_id == MASTER_TRACK_ID || !self.tracks.is_empty();
-        div()
-            .w(px(228.0))
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .p(px(10.0))
-            .rounded(px(ds.radius_md))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgb(ds.module_border()))
+        device_shell(ds, 198.0, false, can_add)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
+                device_header(ds, false).child(
+                    div()
+                        .text_size(px(9.5))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(ds.muted))
+                        .child("+ ADD EFFECT"),
+                ),
+            )
+            .child(
+                device_stack_body(ds)
                     .gap(px(6.0))
                     .child(
-                        div()
-                            .text_size(px(10.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(ds.muted))
-                            .child("+ ADD EFFECT"),
-                    )
-                    .child(
-                        div().flex().flex_wrap().gap(px(4.0)).children(
+                        div().flex().flex_wrap().gap(px(3.0)).children(
                             QUICK_FX
                                 .iter()
                                 .enumerate()
                                 .map(|(idx, &(label, catalog_id))| {
-                                    flat_control(ds, false, ds.accent)
+                                    choice_button(ds, label, false, ds.accent)
                                         .id(("quick-fx", idx))
-                                        .h(px(22.0))
-                                        .px(px(7.0))
-                                        .rounded(px(ds.radius_sm))
-                                        .text_size(px(10.0))
-                                        .text_color(rgb(if can_add { ds.text } else { ds.muted }))
-                                        .child(label)
                                         .on_mouse_down(
                                             MouseButton::Left,
                                             cx.listener(move |this, _, _, cx| {
@@ -244,63 +196,54 @@ impl DawApp {
                                         )
                                 }),
                         ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(5.0))
-                    .child(
-                        flat_control(ds, false, ds.cyan)
-                            .id("quick-fx-container")
-                            .h(px(24.0))
-                            .px(px(8.0))
-                            .justify_center()
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(10.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.cyan))
-                            .child("+ Container (Series / Parallel)")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    if !can_add {
-                                        this.status_message =
-                                            "Create or select a track first".into();
-                                    } else if let Err(e) =
-                                        this.execute_fx_at(target, "fx.container")
-                                    {
-                                        this.status_message = e;
-                                    }
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
                     )
                     .child(
-                        flat_control(ds, true, ds.accent)
-                            .id("quick-fx-palette")
-                            .h(px(26.0))
-                            .px(px(8.0))
-                            .justify_center()
-                            .rounded(px(ds.radius_sm))
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.text))
-                            .child("Browser / VST3 [+]")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
-                                    if !can_add {
-                                        this.status_message =
-                                            "Create or select a track first".into();
-                                    } else {
-                                        this.open_fx_palette(target);
-                                    }
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.0))
+                            .child(
+                                choice_control(ds, false, ds.cyan)
+                                    .id("quick-fx-container")
+                                    .h(px(21.0))
+                                    .justify_center()
+                                    .text_color(rgb(ds.cyan))
+                                    .child("+ Container (Series / ∥)")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            if !can_add {
+                                                this.status_message =
+                                                    "Create or select a track first".into();
+                                            } else if let Err(e) =
+                                                this.execute_fx_at(target, "fx.container")
+                                            {
+                                                this.status_message = e;
+                                            }
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                            )
+                            .child(
+                                choice_control(ds, true, ds.accent)
+                                    .id("quick-fx-palette")
+                                    .h(px(22.0))
+                                    .justify_center()
+                                    .child("Browser / VST3 [+]")
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            if !can_add {
+                                                this.status_message =
+                                                    "Create or select a track first".into();
+                                            } else {
+                                                this.open_fx_palette(target);
+                                            }
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
                             ),
                     ),
             )
@@ -310,6 +253,7 @@ fn signal_separator(ds: &DesignSystem, parallel: bool) -> Div {
     div()
         .w(px(14.0))
         .h_full()
+        .max_h(px(DEVICE_MAX_H))
         .flex_shrink_0()
         .flex()
         .items_center()

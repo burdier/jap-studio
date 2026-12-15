@@ -1,7 +1,9 @@
 //! Track FX inspectors: multiple visible instances to compare points in the chain.
 use crate::ui::{
     DawApp,
-    components::spectrum::spectrum_panel,
+    components::{
+        button::toggle_badge, device_layout::device_stack_body, spectrum::spectrum_panel,
+    },
     fx::{FxTarget, analyzers::nodes},
 };
 use gpui::{Context, Div, MouseButton, div, prelude::*, px, rgb};
@@ -20,31 +22,31 @@ impl DawApp {
             .views
             .get(&crate::audio::analyzer::tap::TapPoint::Output(id))?;
         Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .p_2()
+            device_stack_body(&self.ds)
                 .child(
                     div()
                         .flex()
                         .justify_between()
                         .items_center()
-                        .text_size(px(10.))
+                        .text_size(px(self.ds.caption()))
                         .text_color(rgb(self.ds.muted))
                         .child(if enabled {
                             "Spectrum · Output"
                         } else {
                             "Spectrum · Bypass"
                         })
-                        .child(div().cursor_pointer().child("↺").on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                let _ = this.execute_fx_at(target, "fx.spectrum.reset");
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )),
+                        .child(
+                            toggle_badge(&self.ds, "↺", false, self.ds.cyan)
+                                .id(("fx-spec-reset", id.0 as usize))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        let _ = this.execute_fx_at(target, "fx.spectrum.reset");
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
+                        ),
                 )
                 .child(spectrum_panel(
                     crate::ui::spectrum::data(Some(&view.analyzer), view.mode, &self.ds),

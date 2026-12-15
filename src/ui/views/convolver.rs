@@ -2,7 +2,8 @@
 use crate::ui::{
     DawApp,
     components::{
-        button::flat_control,
+        button::choice_button,
+        device_layout::{DEVICE_KNOB_D, DEVICE_KNOB_W, device_knob_grid},
         fx_knob::{FxKnobConfig, fx_knob},
         slider::{FractionSet, Reset},
     },
@@ -58,29 +59,27 @@ impl DawApp {
         let predelay_ms = predelay_ms_value(parameters.get(&PREDELAY_PARAMETER));
         let decay = decay_value(parameters.get(&DECAY_PARAMETER));
 
-        let switches = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .children(MODELS.iter().enumerate().map(|(i, label)| {
-                flat_control(ds, custom.is_none() && i == model, ds.accent)
-                    .px_2()
-                    .py(px(3.))
-                    .text_xs()
-                    .child(*label)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) =
-                                this.edit_fx(target.track, FxEdit::Cabinet(id, i as u8, None))
-                            {
-                                this.status_message = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-            }));
+        let switches =
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(3.))
+                .children(MODELS.iter().enumerate().map(|(i, label)| {
+                    choice_button(ds, *label, custom.is_none() && i == model, ds.accent)
+                        .id(("cab-model", id.0 as usize * 8 + i))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) =
+                                    this.edit_fx(target.track, FxEdit::Cabinet(id, i as u8, None))
+                                {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                }));
 
         let select_mic = |i: usize| {
             cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
@@ -99,8 +98,8 @@ impl DawApp {
         let ring = |diameter: f32, color: u32| {
             div()
                 .absolute()
-                .left(px((76. - diameter) / 2.))
-                .top(px((76. - diameter) / 2.))
+                .left(px((62. - diameter) / 2.))
+                .top(px((62. - diameter) / 2.))
                 .size(px(diameter))
                 .rounded_full()
                 .border_1()
@@ -110,64 +109,65 @@ impl DawApp {
         let speaker = div()
             .relative()
             .flex_shrink_0()
-            .size(px(76.))
+            .size(px(62.))
             .rounded_full()
             .bg(rgb(ds.panel_dark))
-            .child(ring(74., ds.muted))
-            .child(ring(64., ds.border))
-            .child(ring(56., ds.border))
-            .child(ring(27., ds.muted))
-            .children([38., 54., 70.].into_iter().enumerate().map(|(i, x)| {
+            .child(ring(60., ds.muted))
+            .child(ring(51., ds.border))
+            .child(ring(43., ds.border))
+            .child(ring(21., ds.muted))
+            .children([31., 44., 57.].into_iter().enumerate().map(|(i, x)| {
                 div()
                     .absolute()
-                    .left(px(x - 8.))
-                    .top(px(30.))
-                    .size(px(16.))
+                    .left(px(x - 7.))
+                    .top(px(24.))
+                    .size(px(14.))
                     .cursor_pointer()
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(
                         div()
-                            .size(px(if i == mic { 10. } else { 5. }))
+                            .size(px(if i == mic { 8. } else { 4.5 }))
                             .rounded_full()
                             .bg(rgb(if i == mic { ds.cyan } else { ds.muted })),
                     )
                     .on_mouse_down(MouseButton::Left, select_mic(i))
             }));
 
-        let body = div().flex().gap_2().items_center().child(speaker).child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(ds.muted))
-                        .child(if custom.is_some() {
-                            "IR Tone"
-                        } else {
-                            "Position / Tone"
-                        }),
-                )
-                .child(div().flex().flex_wrap().gap_1().children(
-                    MIC_POSITIONS.iter().enumerate().map(|(i, label)| {
-                        flat_control(ds, i == mic, ds.cyan)
-                            .px(px(5.))
-                            .py(px(3.))
-                            .text_xs()
-                            .child(*label)
-                            .on_mouse_down(MouseButton::Left, select_mic(i))
-                    }),
-                ))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(ds.muted))
-                        .child(["Brighter", "Natural response", "Smooth highs"][mic]),
-                ),
-        );
+        let top_cab = div()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .child(speaker)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .justify_start()
+                    .gap(px(4.))
+                    .child(switches)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(3.))
+                            .children(MIC_POSITIONS.iter().enumerate().map(|(i, label)| {
+                                choice_button(ds, *label, i == mic, ds.cyan)
+                                    .id(("cab-mic", id.0 as usize * 4 + i))
+                                    .on_mouse_down(MouseButton::Left, select_mic(i))
+                            }))
+                            .child(
+                                div()
+                                    .text_size(px(9.0))
+                                    .text_color(rgb(ds.muted))
+                                    .child(["Bright", "Natural", "Smooth"][mic]),
+                            ),
+                    ),
+            );
 
         let set_param = move |param: u32, val: f32| {
             move |this: &mut DawApp, cx: &mut Context<DawApp>| {
@@ -205,11 +205,7 @@ impl DawApp {
             set_param(GAIN_PARAMETER, 0.0)(this, cx);
         }));
 
-        let knobs = div()
-            .flex()
-            .flex_wrap()
-            .items_start()
-            .gap(px(6.))
+        let knobs = device_knob_grid()
             .child(fx_knob(
                 ds,
                 FxKnobConfig {
@@ -219,8 +215,8 @@ impl DawApp {
                     fraction: mix,
                     bipolar: false,
                     color: ds.cyan,
-                    width: 62.0,
-                    diameter: 30.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -236,8 +232,8 @@ impl DawApp {
                     fraction: (decay - 0.1) / 0.9,
                     bipolar: false,
                     color: ds.accent,
-                    width: 62.0,
-                    diameter: 30.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -249,12 +245,12 @@ impl DawApp {
                 FxKnobConfig {
                     id: ElementId::from(("cab-predelay", id.0 as usize)),
                     label: "Pre-delay".into(),
-                    value_text: format!("{:.0} ms", predelay_ms),
+                    value_text: format!("{:.0}ms", predelay_ms),
                     fraction: predelay_ms / 120.0,
                     bipolar: false,
                     color: ds.cyan,
-                    width: 62.0,
-                    diameter: 30.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -266,12 +262,12 @@ impl DawApp {
                 FxKnobConfig {
                     id: ElementId::from(("cab-output", id.0 as usize)),
                     label: "Output".into(),
-                    value_text: format!("{gain_db:+.1} dB"),
+                    value_text: format!("{gain_db:+.1}dB"),
                     fraction: (gain_db + 12.0) / 24.0,
                     bipolar: true,
                     color: ds.accent,
-                    width: 62.0,
-                    diameter: 30.0,
+                    width: DEVICE_KNOB_W,
+                    diameter: DEVICE_KNOB_D,
                     map_armed: false,
                     mods: &[],
                 },
@@ -343,36 +339,16 @@ impl DawApp {
                 }),
             );
 
-        let left_cab = div()
-            .w(px(236.0))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .gap(px(6.))
-            .child(div().flex().items_center().gap_2().child(switches))
-            .child(body);
-
-        let right_controls = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .gap(px(6.))
-            .child(knobs)
-            .child(ir_dropzone);
-
         Some(
             div()
                 .relative()
                 .overflow_hidden()
-                .h_full()
-                .p(px(8.))
+                .w_full()
+                .p(px(6.))
                 .flex()
-                .flex_row()
-                .items_stretch()
-                .gap(px(10.))
+                .flex_col()
+                .justify_start()
+                .gap(px(5.))
                 .bg(rgb(wood))
                 .text_color(rgb(ds.text))
                 .child(
@@ -385,8 +361,9 @@ impl DawApp {
                         .size_full()
                         .text_color(rgb(grain)),
                 )
-                .child(left_cab)
-                .child(right_controls),
+                .child(top_cab)
+                .child(knobs)
+                .child(ir_dropzone),
         )
     }
 

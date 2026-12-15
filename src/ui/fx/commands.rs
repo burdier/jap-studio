@@ -151,6 +151,24 @@ impl DawApp {
                 }
                 FxEdit::Parameter(node.id, 0, value)
             }
+            "fx.move.left" | "fx.move.right" => {
+                let id = selected()?;
+                let chain = self
+                    .fx_chain(target.track)
+                    .ok_or("Track no longer exists")?;
+                let left = command == "fx.move.left";
+                let target_id = sibling_neighbor(chain.nodes(), id, left).ok_or(if left {
+                    "Already first in chain"
+                } else {
+                    "Already last in chain"
+                })?;
+                let place = if left {
+                    elevate::musical::fx::FxPlacement::Before(target_id)
+                } else {
+                    elevate::musical::fx::FxPlacement::After(target_id)
+                };
+                FxEdit::Move(id, place)
+            }
             "fx.duplicate" => FxEdit::Duplicate(selected()?),
             "fx.bypass" => FxEdit::Toggle(selected()?),
             "fx.remove" => FxEdit::Remove(selected()?),
@@ -211,4 +229,29 @@ impl DawApp {
             }
         }
     }
+}
+
+fn sibling_neighbor(
+    nodes: &[FxNode],
+    id: elevate::musical::fx::FxId,
+    left: bool,
+) -> Option<elevate::musical::fx::FxId> {
+    if let Some(pos) = nodes.iter().position(|n| n.id == id) {
+        return if left {
+            pos.checked_sub(1).and_then(|i| nodes.get(i)).map(|n| n.id)
+        } else {
+            nodes.get(pos + 1).map(|n| n.id)
+        };
+    }
+    for node in nodes {
+        if matches!(node.kind, FxKind::Crossover { .. }) {
+            continue;
+        }
+        if let Some(children) = node.children()
+            && let Some(found) = sibling_neighbor(children, id, left)
+        {
+            return Some(found);
+        }
+    }
+    None
 }

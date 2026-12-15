@@ -3,10 +3,11 @@ use super::knobs::render_lua_control_knob;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
-        button::{flat_control, led_dot},
+        button::{badge_tag, choice_button, choice_control, led_dot},
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
+        device_layout::{DEVICE_KNOB_W, SIDECHAIN_WING_W, device_knob_grid, device_wing},
     },
 };
 use elevate::{
@@ -16,7 +17,7 @@ use elevate::{
     },
     scripting::audio_components::AudioControl,
 };
-use gpui::{Context, Div, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb, rgba};
+use gpui::{Context, Div, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
 use std::{collections::BTreeMap, rc::Rc};
 
 pub(super) struct SidechainDrawerCtx<'a> {
@@ -66,13 +67,8 @@ fn sc_band_presets(
                     .enumerate()
                     .map(|(i, &(label, p_hp, p_lp))| {
                         let active = (hp - p_hp).abs() < 35.0 && (lp - p_lp).abs() < 600.0;
-                        flat_control(ds, active, ds.cyan)
+                        choice_button(ds, label, active, ds.cyan)
                             .id(("sc-focus-preset", fx_id.0 as usize * 8 + i))
-                            .px(px(6.))
-                            .py(px(2.5))
-                            .text_xs()
-                            .text_color(rgb(if active { ds.cyan } else { ds.text }))
-                            .child(label)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -86,23 +82,14 @@ fn sc_band_presets(
             ),
         )
         .child(
-            flat_control(ds, sc_listen, amber)
+            choice_control(ds, sc_listen, amber)
                 .id(("sc-listen-toggle", fx_id.0 as usize))
-                .px(px(7.))
-                .py(px(2.5))
-                .gap(px(4.))
                 .child(led_dot(
                     if sc_listen { amber } else { ds.muted },
                     5.0,
                     sc_listen,
                 ))
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if sc_listen { amber } else { ds.text }))
-                        .child(if sc_listen { "Listen ON" } else { "Listen" }),
-                )
+                .child(if sc_listen { "Listen ON" } else { "Listen" })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -193,7 +180,7 @@ fn render_sc_eq_curve(
             "5k".into(),
             "20k".into(),
         ],
-        height_px: 64.0,
+        height_px: 52.0,
         ..Default::default()
     };
     let on_gesture: GestureHandler =
@@ -266,9 +253,10 @@ impl DawApp {
                 div()
                     .id(("sc-fold-toggle", fx_id.0 as usize))
                     .flex_1()
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(px(5.))
                     .cursor_pointer()
                     .on_mouse_down(
                         MouseButton::Left,
@@ -284,14 +272,18 @@ impl DawApp {
                     )
                     .child(
                         div()
-                            .text_xs()
+                            .flex_shrink_0()
+                            .text_size(px(ds.caption()))
                             .text_color(rgb(if is_open || active { amber } else { ds.muted }))
                             .child(if is_open { "▾" } else { "▸" }),
                     )
-                    .child(led_dot(if active { amber } else { ds.muted }, 6.0, active))
+                    .child(led_dot(if active { amber } else { ds.muted }, 5.5, active))
                     .child(
                         div()
-                            .text_xs()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(ds.caption()))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if active {
                                 amber
@@ -301,22 +293,17 @@ impl DawApp {
                                 ds.text
                             }))
                             .child(if active {
-                                format!("Sidechain · {source_name}")
+                                format!("SC · {source_name}")
                             } else if is_open {
-                                format!("{} · Choose Track", info.title)
+                                format!("{} · Source", info.title)
                             } else {
                                 "Sidechain".to_owned()
                             }),
                     ),
             )
             .child(if active {
-                flat_control(ds, true, amber)
+                choice_button(ds, "ON · Off", true, amber)
                     .id(("sc-power-off", fx_id.0 as usize))
-                    .px(px(6.))
-                    .py(px(2.))
-                    .text_xs()
-                    .text_color(rgb(amber))
-                    .child("ON · Off")
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -330,48 +317,46 @@ impl DawApp {
                         }),
                     )
             } else {
-                flat_control(ds, is_open, ds.cyan)
-                    .id(("sc-enable-btn", fx_id.0 as usize))
-                    .px(px(6.))
-                    .py(px(2.))
-                    .text_xs()
-                    .text_color(rgb(if is_open { ds.cyan } else { ds.muted }))
-                    .child(if is_open { "Hide" } else { "Activate" })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if this.fx.sidechain_open.contains(&fx_id) {
-                                this.fx.sidechain_open.remove(&fx_id);
-                            } else {
-                                this.fx.sidechain_open.insert(fx_id);
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
+                choice_button(
+                    ds,
+                    if is_open { "Hide" } else { "Activate" },
+                    is_open,
+                    ds.cyan,
+                )
+                .id(("sc-enable-btn", fx_id.0 as usize))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if this.fx.sidechain_open.contains(&fx_id) {
+                            this.fx.sidechain_open.remove(&fx_id);
+                        } else {
+                            this.fx.sidechain_open.insert(fx_id);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
             });
 
-        let mut card = div()
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .p(px(6.))
-            .rounded(px(ds.radius_sm))
-            .bg(rgb(ds.panel))
-            .border_1()
-            .border_color(rgb(if active {
-                amber
-            } else if is_open {
-                ds.cyan
-            } else {
-                ds.frame_border()
-            }))
-            .when(is_open, |d| d.w(px(248.0)).flex_shrink_0())
-            .child(header_row);
-
+        let border_col = if active {
+            amber
+        } else if is_open {
+            ds.cyan
+        } else {
+            ds.frame_border()
+        };
         if !is_open {
-            return card;
+            return div()
+                .w_full()
+                .px(px(5.))
+                .py(px(2.5))
+                .rounded(px(ds.radius_sm))
+                .bg(rgb(ds.panel))
+                .border_1()
+                .border_color(rgb(border_col))
+                .child(header_row);
         }
+        let mut card = device_wing(ds, SIDECHAIN_WING_W - 12.0, border_col).child(header_row);
 
         // Step 1: Audio From Track Picker
         let mut source_pills = vec![(String::from("Drums"), SidechainSource::Drums)];
@@ -398,38 +383,22 @@ impl DawApp {
                         .justify_between()
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(px(ds.caption()))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(if active { ds.muted } else { ds.cyan }))
                                 .child(if active {
-                                    "1. Audio From (Track):"
+                                    "1. Audio From:"
                                 } else {
-                                    "1. Audio From — Selecciona el track para activar:"
+                                    "1. Audio From — Select track:"
                                 }),
                         )
-                        .when(!active, |r| {
-                            r.child(
-                                div()
-                                    .px(px(5.))
-                                    .py(px(1.))
-                                    .rounded(px(3.))
-                                    .bg(rgba((ds.cyan << 8) | 0x22))
-                                    .text_xs()
-                                    .text_color(rgb(ds.cyan))
-                                    .child("Esperando track"),
-                            )
-                        }),
+                        .when(!active, |r| r.child(badge_tag(ds, "Waiting", ds.cyan))),
                 )
-                .child(div().flex().flex_wrap().gap(px(4.)).children(
+                .child(div().flex().flex_wrap().gap(px(3.)).children(
                     source_pills.into_iter().enumerate().map(|(i, (lbl, src))| {
                         let selected = current == Some(src);
-                        flat_control(ds, selected, amber)
+                        choice_button(ds, lbl, selected, amber)
                             .id(("sc-track-pick", fx_id.0 as usize * 32 + i))
-                            .px(px(7.))
-                            .py(px(3.))
-                            .text_xs()
-                            .text_color(rgb(if selected { amber } else { ds.text }))
-                            .child(lbl)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -461,15 +430,13 @@ impl DawApp {
             card = card
                 .child(
                     div()
-                        .pt(px(4.))
+                        .pt(px(3.))
                         .border_t_1()
                         .border_color(rgb(ds.frame_border()))
-                        .text_xs()
+                        .text_size(px(ds.caption()))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(amber))
-                        .child(format!(
-                            "2. Qué entra desde \"{source_name}\" al Sidechain:"
-                        )),
+                        .child(format!("2. Sidechain EQ ({source_name}):")),
                 )
                 .child(sc_band_presets(
                     ds, track, fx_id, sc_hp, sc_lp, sc_listen, cx,
@@ -480,13 +447,13 @@ impl DawApp {
         } else if !info.sc_controls.is_empty() {
             card = card.child(
                 div()
-                    .pt(px(4.))
+                    .pt(px(3.))
                     .border_t_1()
                     .border_color(rgb(ds.frame_border()))
-                    .text_xs()
+                    .text_size(px(ds.caption()))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(amber))
-                    .child(format!("2. Filtro Sidechain para \"{source_name}\":")),
+                    .child(format!("2. Sidechain Filter ({source_name}):")),
             );
         }
 
@@ -511,20 +478,13 @@ impl DawApp {
                         },
                         c,
                         val,
-                        60.0,
+                        DEVICE_KNOB_W,
                         cx,
                     )
                 })
                 .collect();
             if !sc_knobs.is_empty() {
-                card = card.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(px(4.))
-                        .children(sc_knobs),
-                );
+                card = card.child(device_knob_grid().children(sc_knobs));
             }
         }
 

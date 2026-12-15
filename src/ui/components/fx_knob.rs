@@ -45,6 +45,17 @@ pub(in crate::ui) fn fx_knob(
             "Resonance" => "Res".into(),
             "Low Xover" => "Lo Xover".into(),
             "High Xover" => "Hi Xover".into(),
+            "Feedback" => "Feedbk".into(),
+            "Diffusion" => "Diffus".into(),
+            "Pre-Delay" | "Pre-delay" => "PreDly".into(),
+            "Threshold" => "Thresh".into(),
+            "Lookahead" => "Lookahd".into(),
+            "Downward" => "Down".into(),
+            "Upward" => "Upward".into(),
+            "HP Filter" => "HP".into(),
+            "LP Filter" => "LP".into(),
+            "Low Cut" => "Lo Cut".into(),
+            "High Cut" => "Hi Cut".into(),
             _ => cfg.label,
         }
     } else {
