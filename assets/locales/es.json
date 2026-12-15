@@ -232,6 +232,7 @@
   "piano_roll.mpe.invert": "Invertir",
   "piano_roll.mpe.reset_pitch": "Reset Pitch",
   "piano_roll.mpe.quick_expr_heading": "SLIDE (Y) Y PRESSURE (Z)",
+  "export.silent": "Se detectó silencio en — {names}",
   "export.done_single": "Archivo exportado",
   "export.done_plural": "{count} archivos exportados",
   "export.loudness_heading": "MEDICIÓN EBU R128",

@@ -460,6 +460,17 @@ impl DawApp {
         match job.result.try_recv() {
             Ok(result) => {
                 self.export_job = None;
+                let result = result.and_then(|report| {
+                    if (self.freeze_pending.is_some() || self.bounce_pending.is_some())
+                        && !report.silent_outputs.is_empty()
+                    {
+                        return Err(self.tr_fmt(
+                            "export.silent",
+                            &[("names", &report.silent_outputs.join(", "))],
+                        ));
+                    }
+                    Ok(report)
+                });
                 if let Some(freeze) = self.freeze_pending.take() {
                     self.finish_freeze(freeze, result.map(|r| r.paths));
                     return;
@@ -470,6 +481,10 @@ impl DawApp {
                 }
                 self.finish_export_form(result.as_ref().map_err(String::as_str));
                 self.status_message = match result {
+                    Ok(report) if !report.silent_outputs.is_empty() => self.tr_fmt(
+                        "export.silent",
+                        &[("names", &report.silent_outputs.join(", "))],
+                    ),
                     Ok(report) => {
                         let folder = report
                             .paths

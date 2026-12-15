@@ -161,6 +161,7 @@ pub(super) fn run(
     }
     let channels = if options.mono { 1 } else { 2 };
     let mut overs = 0u64;
+    let mut silent_outputs = Vec::new();
     let mut loudness = LoudnessSummary::default();
 
     if let Some(target_lufs) = options.normalize_lufs {
@@ -244,6 +245,9 @@ pub(super) fn run(
             } else {
                 0.0
             };
+            if !post_meter.has_signal {
+                silent_outputs.push(targets[idx].0.clone());
+            }
             let summary = post_meter.summary(gain_db, max_gr);
             if idx == 0 {
                 loudness = summary;
@@ -304,6 +308,9 @@ pub(super) fn run(
             } else {
                 0.0
             };
+            if !meter.has_signal {
+                silent_outputs.push(targets[idx].0.clone());
+            }
             let summary = meter.summary(0.0, max_gr);
             if idx == 0 {
                 loudness = summary;
@@ -322,6 +329,7 @@ pub(super) fn run(
     }
     let paths = batch.commit()?;
     Ok(Report {
+        silent_outputs,
         paths,
         overs,
         loudness,

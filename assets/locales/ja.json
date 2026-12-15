@@ -232,6 +232,7 @@
   "piano_roll.mpe.invert": "反転",
   "piano_roll.mpe.reset_pitch": "ピッチ初期化",
   "piano_roll.mpe.quick_expr_heading": "SLIDE (Y) と PRESSURE (Z)",
+  "export.silent": "無音の出力を検出しました — {names}",
   "export.done_single": "ファイルを書き出しました",
   "export.done_plural": "{count} ファイルを書き出しました",
   "export.loudness_heading": "EBU R128 ラウドネス計測",

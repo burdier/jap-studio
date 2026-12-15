@@ -47,6 +47,7 @@ impl LoudnessSummary {
 /// Offline EBU R128 meter for 1 or 2 interleaved channels (`f32`).
 pub(super) struct ExportMeter {
     ebu: EbuR128,
+    pub has_signal: bool,
     channels: usize,
 }
 
@@ -56,13 +57,19 @@ impl ExportMeter {
         let mode = Mode::I | Mode::LRA | Mode::TRUE_PEAK | Mode::SAMPLE_PEAK;
         let ebu = EbuR128::new(ch as u32, sample_rate.max(8_000), mode)
             .map_err(|e| format!("EBU R128 meter: {e:?}"))?;
-        Ok(Self { ebu, channels: ch })
+        Ok(Self {
+            ebu,
+            channels: ch,
+            has_signal: false,
+        })
     }
 
     pub fn push_interleaved(&mut self, samples: &[f32]) {
         if samples.is_empty() {
             return;
         }
+        // Measure the final PCM before codec dither, including short clips without LUFS.
+        self.has_signal = self.has_signal || samples.iter().any(|s| s.abs() > 1e-7);
         let _ = self.ebu.add_frames_f32(samples);
     }
 
