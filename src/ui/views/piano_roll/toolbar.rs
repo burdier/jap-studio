@@ -16,15 +16,9 @@ impl DawApp {
     ) -> Div {
         let ds = &self.ds;
         pill_button(ds, label, active, ds.accent)
-            .h(px(23.0))
+            .h(px(23.))
             .py_0()
-            .px(px(7.0))
-            .rounded(px(2.0))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .text_size(px(ds.font_size_xs))
-            .text_color(rgb(if active { ds.panel_dark } else { ds.text }))
+            .px(px(7.))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, window, cx| {

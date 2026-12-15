@@ -462,6 +462,32 @@ impl DawApp {
                 )
             })
             .child(theme_card)
+            .child(
+                appearance_card(
+                    ds,
+                    self.tr("settings.appearance.clip_tint"),
+                    format!("{}%", ds.clip_tint),
+                    ds.accent,
+                )
+                .child(div().flex().flex_wrap().gap_2().children(
+                    [12, 22, 31, 42, 55].map(|percent| {
+                        chip_option(
+                            ds,
+                            format!("{percent}%"),
+                            ds.clip_tint == percent,
+                            ds.accent,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.set_clip_tint(percent);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        )
+                    }),
+                )),
+            )
             .child(font_card)
             .child(language_card)
             .child(interaction_card)

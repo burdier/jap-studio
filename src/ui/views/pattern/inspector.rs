@@ -6,7 +6,7 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        knob::{KnobSpec, rotary_knob},
+        knob::{KnobSpec, labeled_knob, rotary_knob},
     },
     pattern_editor::{DrumSampleTarget, PatternAction},
 };
@@ -310,9 +310,11 @@ impl DawApp {
             FilterMode::HighPass => 1.0,
             FilterMode::BandPass => 2.0,
         };
-        let points = Filter::response(48_000.0, [cutoff, q, mode_idx])
+        use crate::ui::components::frequency;
+        let rate = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48000));
+        let points = Filter::response(rate, [cutoff, q, mode_idx])
             .into_iter()
-            .map(|(x, db)| (x, ((db + 60.0) / 84.0).clamp(0.0, 1.0)))
+            .map(|(x, db)| (x, frequency::gain_y(db)))
             .collect();
         let on = sampler.filter;
         let wave = piece
@@ -339,33 +341,22 @@ impl DawApp {
         let model = CurveModel {
             wave: wave.0.to_vec(),
             wave_dim_until: wave.1,
-            spectrum: Vec::new(),
-            grid_x: [100_f32, 1000., 10000.]
-                .into_iter()
-                .map(|hz| (hz / 20.0).ln() / 1000.0_f32.ln())
-                .collect(),
-            grid_y: [0.0_f32, -24., -48.]
-                .into_iter()
-                .map(|db| (db + 60.0) / 84.0)
-                .collect(),
-            baseline: Some(60.0 / 84.0),
             curves: vec![CurvePath {
                 points,
-                color: if on { ds.accent } else { ds.muted },
+                color: if on { ds.focus_ink() } else { ds.muted },
                 stroke_px: 2.0,
                 fill_alpha: if on { 0x24 } else { 0x0c },
             }],
             anchors: vec![CurveAnchor {
-                x: sampler.fraction(CUTOFF),
+                x: frequency::x(cutoff),
                 y: sampler.fraction(RESONANCE),
                 stem: false,
                 crosshair: true,
-                color: if on { ds.cyan } else { ds.muted },
+                color: if on { ds.focus_ink() } else { ds.muted },
             }],
             header: "Wave · drag to filter (Hz / Res) · Shift: fine".into(),
             readout: format!("{mode_label} · {hz_label} · {res_db:.1} dB").into(),
-            x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-            height_px: 120.0,
+            ..frequency::response()
         };
         let on_gesture: GestureHandler =
             Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
@@ -388,14 +379,14 @@ impl DawApp {
                     });
                 };
                 match *gesture {
-                    CurveGesture::Move { x, y } => {
+                    CurveGesture::Move { x, y, .. } => {
                         if !sampler.filter {
                             this.apply_pattern_action(PatternAction::Filter(id));
                         }
-                        set(this, CUTOFF, SamplerParams::value_at(CUTOFF, x));
+                        set(this, CUTOFF, frequency::hz(x));
                         set(this, RESONANCE, SamplerParams::value_at(RESONANCE, y));
                     }
-                    CurveGesture::Wheel { delta, fine } => {
+                    CurveGesture::Wheel { delta, fine, .. } => {
                         let step = if fine { 0.01 } else { 0.04 };
                         let next = (sampler.fraction(RESONANCE) + delta * step).clamp(0.0, 1.0);
                         set(this, RESONANCE, SamplerParams::value_at(RESONANCE, next));
@@ -436,15 +427,14 @@ impl DawApp {
             .tooltip(|window, cx| {
                 Tooltip::new("Skip the start of this sample · drag or scroll · Shift for fine adjustment · double-click to reset to zero").build(window, cx)
             })
-            .child(div().text_color(rgb(ds.muted)).child("Offset"))
+            .child(crate::ui::components::knob::label(ds,"Offset").w(px(46.)))
             .child(rotary_knob(ds, KnobSpec {
                 fraction: f32::from(offset) / f32::from(DrumLayer::MAX_START_OFFSET),
                 bipolar: false,
                 color: ds.accent,
                 diameter: 20.0,
             }))
-            .child(div().w(px(40.0)).font_family("monospace").text_color(rgb(ds.cyan))
-                .child(format!("{:.1}%", f32::from(offset) / 10.0)))
+            .child(crate::ui::components::knob::readout(ds,format!("{:.1}%", f32::from(offset) / 10.0),ds.accent).w(px(40.)))
             .on_mouse_down(MouseButton::Left, cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
                 if event.click_count == 2 {
                     this.apply_pattern_action(PatternAction::LayerOffset { piece, layer, value: 0 });
@@ -480,72 +470,72 @@ impl DawApp {
             TUNE | PITCH_ENV => format!("{value:+.1} st"),
             _ => format!("{value:.1} {}", spec.unit),
         };
-        div()
-            .w(px(63.0))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_1()
-            .cursor(CursorStyle::ResizeUpDown)
-            .child(div().text_color(rgb(ds.muted)).child(spec.name))
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction,
-                    bipolar: matches!(param, TUNE | PITCH_ENV | PAN),
-                    color: ds.accent,
-                    diameter: 24.0,
-                },
-            ))
-            .child(
-                div()
-                    .font_family("monospace")
-                    .text_color(rgb(ds.cyan))
-                    .child(display),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let scroll = f32::from(event.delta.pixel_delta(px(16.0)).y);
-                if scroll == 0.0 {
-                    return;
-                }
-                let direction = scroll.signum();
-                let fine = event.modifiers.shift;
-                let adjusted = match param {
-                    ROOT => value + direction,
-                    ATTACK | HOLD => value + direction * if fine { 0.5 } else { 5.0 },
-                    DECAY | RELEASE | PITCH_DECAY => {
-                        value + direction * if fine { 5.0 } else { 50.0 }
-                    }
-                    START | END | LOOP_START | LOOP_END => {
-                        value + direction * if fine { 0.2 } else { 1.5 }
-                    }
-                    _ => {
-                        let scale = if fine { 0.004 } else { 0.025 };
-                        SamplerParams::value_at(param, fraction + direction * scale)
-                    }
-                };
+        labeled_knob(
+            ds,
+            63.,
+            spec.name,
+            display,
+            KnobSpec {
+                fraction,
+                bipolar: matches!(param, TUNE | PITCH_ENV | PAN),
+                color: ds.accent,
+                diameter: 24.0,
+            },
+            &[],
+        )
+        .relative()
+        .child(crate::ui::components::knob::drag_surface(
+            gpui::ElementId::from((
+                gpui::ElementId::from(("drum-knob", id.0 as usize)),
+                param.to_string(),
+            )),
+            fraction,
+            false,
+            Rc::new(cx.listener(move |this, &f: &f32, _, cx| {
                 this.apply_pattern_action(PatternAction::SampleParam {
                     piece: id,
                     param,
-                    value: adjusted,
+                    value: SamplerParams::value_at(param, f),
                 });
-                cx.stop_propagation();
                 cx.notify();
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if event.click_count == 2 && param != ROOT {
-                        let value = spec.default;
-                        this.apply_pattern_action(PatternAction::SampleParam {
-                            piece: id,
-                            param,
-                            value,
-                        });
-                        cx.notify();
-                    }
-                }),
-            )
+            })),
+            Rc::new(cx.listener(move |this, _, _, cx| {
+                if param != ROOT {
+                    this.apply_pattern_action(PatternAction::SampleParam {
+                        piece: id,
+                        param,
+                        value: spec.default,
+                    });
+                    cx.notify();
+                }
+            })),
+        ))
+        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+            let scroll = f32::from(event.delta.pixel_delta(px(16.0)).y);
+            if scroll == 0.0 {
+                return;
+            }
+            let direction = scroll.signum();
+            let fine = event.modifiers.shift;
+            let adjusted = match param {
+                ROOT => value + direction,
+                ATTACK | HOLD => value + direction * if fine { 0.5 } else { 5.0 },
+                DECAY | RELEASE | PITCH_DECAY => value + direction * if fine { 5.0 } else { 50.0 },
+                START | END | LOOP_START | LOOP_END => {
+                    value + direction * if fine { 0.2 } else { 1.5 }
+                }
+                _ => {
+                    let scale = if fine { 0.004 } else { 0.025 };
+                    SamplerParams::value_at(param, fraction + direction * scale)
+                }
+            };
+            this.apply_pattern_action(PatternAction::SampleParam {
+                piece: id,
+                param,
+                value: adjusted,
+            });
+            cx.stop_propagation();
+            cx.notify();
+        }))
     }
 }

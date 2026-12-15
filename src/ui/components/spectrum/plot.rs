@@ -1,12 +1,13 @@
 //! Single canvas; history is a frequency/time map, not thousands of layout elements.
 use super::{SpectrumData, SpectrumMode, db};
+use crate::ui::components::{curve_overlay::paint, frequency};
 use gpui::{Bounds, IntoElement, Pixels, Styled, Window, canvas, fill, point, px, rgb, rgba, size};
 
 pub(super) fn graph(data: SpectrumData, mode: SpectrumMode) -> impl IntoElement {
     let height = data.height;
     canvas(
         move |_, _, _| (),
-        move |bounds, (), window, _| {
+        move |bounds, (), window, cx| {
             let w = f32::from(bounds.size.width).max(1.);
             let h = f32::from(bounds.size.height).max(1.);
             let mut rect = |x: f32, y: f32, width: f32, height: f32, color| {
@@ -20,17 +21,16 @@ pub(super) fn graph(data: SpectrumData, mode: SpectrumMode) -> impl IntoElement 
             };
             match mode {
                 SpectrumMode::Spectrum => {
-                    let dx = w / data.spectrum.len().max(1) as f32;
-                    for (i, level) in data.spectrum.iter().enumerate() {
-                        let height = level.clamp(0., 1.) * h;
-                        rect(
-                            i as f32 * dx,
-                            h - height,
-                            (dx - 0.6).max(0.5),
-                            height,
-                            rgb(data.color),
-                        );
-                    }
+                    let trace = frequency::trace(&data.spectrum, data.upper_hz, data.color, false);
+                    paint::paint_grid(
+                        bounds,
+                        &frequency::grid_x(),
+                        &frequency::GRID_Y,
+                        data.border,
+                        window,
+                    );
+                    paint::paint_traces(bounds, &[trace], window);
+                    frequency::Axes::Signal.paint(bounds, data.muted, window, cx);
                 }
                 SpectrumMode::Visualizer => {
                     let dx = w / data.wave_min.len().max(1) as f32;
@@ -88,19 +88,20 @@ pub(super) fn graph(data: SpectrumData, mode: SpectrumMode) -> impl IntoElement 
 fn guides(bounds: Bounds<Pixels>, data: &SpectrumData, mode: SpectrumMode, window: &mut Window) {
     let w = f32::from(bounds.size.width);
     let h = f32::from(bounds.size.height);
-    for fraction in [0.25, 0.5, 0.75] {
-        window.paint_quad(fill(
-            Bounds::new(
-                point(bounds.left(), bounds.top() + px(h * fraction)),
-                size(px(w), px(1.)),
-            ),
-            rgba((data.border << 8) | 0x50),
-        ));
+    if mode != SpectrumMode::Spectrum {
+        for fraction in frequency::GRID_Y {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(bounds.left(), bounds.top() + px(h * fraction)),
+                    size(px(w), px(1.)),
+                ),
+                rgba((data.border << 8) | 0x50),
+            ));
+        }
     }
     if mode == SpectrumMode::Spectrum {
         if let Some(hz) = data.guide_hz {
-            let fraction =
-                ((hz.max(20.) / 20.).ln() / (data.upper_hz.max(21.) / 20.).ln()).clamp(0., 1.);
+            let fraction = frequency::x(hz);
             window.paint_quad(fill(
                 Bounds::new(
                     point(bounds.left() + px((fraction * w).min(w - 1.)), bounds.top()),

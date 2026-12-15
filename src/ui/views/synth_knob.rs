@@ -3,7 +3,7 @@ use crate::ui::{
     DawApp,
     components::{
         button::pill_button,
-        knob::{KnobSpec, rotary_knob_with_mods},
+        knob::{KnobSpec, labeled_knob},
     },
     synth::{SynthKnobDrag, format_synth_param_value},
     synth_mods::{
@@ -53,57 +53,25 @@ impl DawApp {
         let active_mods = slots_for_param(&self.synth.params.voice.matrix, param_id);
         let drop_accent = armed.map_or(ds.cyan, |s| mod_source_color(s, ds));
 
-        let mut box_el = div()
-            .id(("vital-knob", param_id as usize))
-            .w(px(cfg.width))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(1.5))
-            .py(px(3.))
-            .px(px(2.))
-            .rounded(px(ds.radius_sm))
-            .when(armed_match, |el| {
-                el.bg(rgba((drop_accent << 8) | 0x16))
-                    .border_1()
-                    .border_color(rgba((drop_accent << 8) | 0xaa))
-                    .cursor_pointer()
-            })
-            .when(!armed_match, |el| {
-                el.border_1()
-                    .border_color(rgba(0x00000000))
-                    .cursor(gpui::CursorStyle::ResizeUpDown)
-            })
-            .items_center()
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .truncate()
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(ds.text))
-                    .child(label),
-            )
-            .child(rotary_knob_with_mods(
-                ds,
-                KnobSpec {
-                    fraction,
-                    bipolar: cfg.bipolar,
-                    color: cfg.color,
-                    diameter: cfg.diameter,
-                },
-                &mod_arcs,
-            ))
-            .child(
-                div()
-                    .w_full()
-                    .text_center()
-                    .font_family("monospace")
-                    .text_size(px(9.))
-                    .text_color(rgb(cfg.color))
-                    .child(readout),
-            );
+        let mut box_el = labeled_knob(
+            ds,
+            cfg.width,
+            label,
+            readout,
+            KnobSpec {
+                fraction,
+                bipolar: cfg.bipolar,
+                color: cfg.color,
+                diameter: cfg.diameter,
+            },
+            &mod_arcs,
+        )
+        .id(("vital-knob", param_id as usize))
+        .when(armed_match, |el| {
+            el.bg(rgba((drop_accent << 8) | 0x16))
+                .border_color(rgba((drop_accent << 8) | 0xaa))
+                .cursor_pointer()
+        });
 
         if active_mods.is_empty() {
             box_el = box_el.child(
@@ -245,10 +213,8 @@ impl DawApp {
                             | param::OSC_B_SEMI
                     ) {
                         1.0
-                    } else if event.modifiers.shift {
-                        span * 0.01
                     } else {
-                        span * 0.04
+                        span * crate::ui::components::knob::wheel_step(event.modifiers.shift)
                     };
                     let cur = this.synth.params.get_param(param_id);
                     let next = (cur + delta.signum() * step).clamp(min, max);

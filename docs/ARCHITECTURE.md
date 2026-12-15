@@ -9,6 +9,10 @@ ID, and Play prepares a separate snapshot per track. Musical assignment still
 requires a unique ID per track: inserting the same type creates a new ID. Output
 changes, Stop, and track deletion iterate over all instances.
 
+## Thread routing in the FX rack
+
+The Thread container edits MIDI routing at the track level. Both FX views share a draft keyed by track ID and revision. Apply validates instrument membership, preserves existing bus IDs and per-track processing, then arms the bus. The project still stores group and child relationships. A Thread precedes the audio effects and cannot be nested in a serial or parallel audio chain.
+
 ## PR-09: Weave routing and activation from selection
 
 `scripting/weave` evaluates a Lua table in the sandbox at application startup.
@@ -156,6 +160,21 @@ Settings → Shortcuts. Vim remains enabled by default to preserve the behavior
 of existing profiles.
 
 ## Spectrum inside the FX plan
+
+The Jap Studio UI Kit lives in `ui/components`. Parameter views supply
+normalized values, IDs, text and callbacks. `knob` owns dial geometry, captions,
+readouts and drag sensitivity. Instrument controllers retain MIDI learning and
+undo sessions. `fader::Rail` maps one fraction to the horizontal or vertical
+axis for drawing and picking. Each caller supplies its own unity mark.
+`button` owns mode selection and mix switch states. `curve_overlay` binds the
+nearest node in screen space on press and keeps it throughout a drag.
+The DAW still uses `ui/kit.rs` for GPUI Kit initialization and theme projection.
+
+`ui/components/frequency` owns the log axis and its inverse for pointer edits.
+Transfer functions map ±24 dB around unity. The FFT spans −84 to 0 dBFS
+and ends at the lower of Nyquist and 20 kHz. `ui/fx/analyzers` supplies
+the selected signal layers to the editors. Layer visibility is UI state and
+does not change the effect graph or the audio mix.
 
 `devices/spectrum` declares `hay.spectrum` without importing UI or audio. The
 tree stores a `TrackDevice::Hay` and preserves existing operations by `FxId`.

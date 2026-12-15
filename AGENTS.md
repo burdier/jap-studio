@@ -64,9 +64,14 @@ to integrate shared files. Concentrate joint verification at integration time.
 
 ## Verification
 
-From the repository root: `bash scripts/repo-health.sh --changed` (boundaries and per-layer budget)
-and `distrobox enter gpui-dev -- bash scripts/check.sh`.
-For a localized change, run the targeted commands from the guide first.
+Run lightweight checks such as `bash scripts/repo-health.sh --changed` locally.
+Use GitHub Actions for compilation and the full test suite. Do not run Cargo builds,
+Cargo tests, or `scripts/check.sh` on the user's PC unless explicitly requested.
+For a Linux build, open the PR with the `preview-binary` label. Download
+`linux-preview-binary` from **Check** for the exact PR commit and verify its digest.
+When installing it, keep the previous build and update the shared `.local/bin/hay-daw`
+target used by both existing desktop launchers. Keep the GPU wrapper and icons intact.
+Do not copy a separate executable to the desktop or substitute an older build silently.
 The temporary MVP test suite is enabled; do not add tests that merely repeat the implementation.
 
 This directory is a Git repository. Make small commits and check `git status` before

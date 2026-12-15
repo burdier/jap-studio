@@ -2,8 +2,8 @@
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(in crate::ui) enum ThemePreset {
-    #[default]
     Cyberpunk,
+    #[default]
     DaylightStudio,
     DaylightDark,
     Cuaderno,
@@ -31,19 +31,14 @@ pub(in crate::ui) struct ThemePalette {
 }
 
 impl ThemePreset {
-    pub const ALL: [Self; 5] = [
-        Self::Cyberpunk,
-        Self::DaylightStudio,
-        Self::DaylightDark,
-        Self::Cuaderno,
-        Self::CuadernoOscuro,
-    ];
+    // Legacy profile tokens remain readable, but only the studio pair is offered.
+    pub const ALL: [Self; 2] = [Self::DaylightStudio, Self::DaylightDark];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Cyberpunk => "Cyberpunk Studio",
             Self::DaylightStudio => "Daylight Studio",
-            Self::DaylightDark => "Daylight Dark",
+            Self::DaylightDark => "Nightly Studio",
             Self::Cuaderno => "Cuaderno Light",
             Self::CuadernoOscuro => "Cuaderno Dark",
         }
@@ -68,7 +63,8 @@ impl ThemePreset {
         match cleaned.as_str() {
             "daylight" | "daylight-studio" | "daylight studio" | "daylight_studio"
             | "daylightlatte" | "latte" | "light" | "claro" => Self::DaylightStudio,
-            "daylight-dark" | "daylight dark" | "daylight_dark" | "daylight-night"
+            "nightly" | "nightly studio" | "nightly-studio" | "nightly_studio"
+            | "daylight-dark" | "daylight dark" | "daylight_dark" | "daylight-night"
             | "daylight-oscuro" | "daylight oscuro" | "daynight" | "daynight-studio"
             | "daynight studio" | "daynight_studio" => Self::DaylightDark,
             "cuaderno" | "cuaderno-claro" | "cuaderno claro" | "cuaderno_claro" | "sketchbook"
@@ -77,7 +73,8 @@ impl ThemePreset {
             | "cuaderno dark" | "sketchbook-dark" | "sketchbook dark" | "pizarra" => {
                 Self::CuadernoOscuro
             }
-            _ => Self::Cyberpunk,
+            "cyberpunk" | "cyberpunk studio" | "cyberpunk-studio" => Self::Cyberpunk,
+            _ => Self::default(),
         }
     }
 
@@ -130,7 +127,7 @@ impl ThemePreset {
                 panel_dark: 0x181a1e,
                 border: 0x3a3f49,
                 text: 0xe6e8ec,
-                muted: 0x8e95a1,
+                muted: 0xa1a9b7,
                 accent: 0x4b87e8,
                 accent_dim: 0x21314a,
                 success: 0x24b869,

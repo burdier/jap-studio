@@ -253,6 +253,7 @@
   "settings.cat.shortcuts": "Raccourcis",
   "settings.appearance.autosave": "L'apparence et la langue sont enregistrées automatiquement.",
   "settings.appearance.language": "LANGUE DE L'INTERFACE",
+  "settings.appearance.clip_tint": "TEINTE DES CLIPS",
   "settings.appearance.selection_contrast": "CONTRASTE DE SÉLECTION",
   "settings.appearance.intensity": "Intensité : {pct}%",
   "settings.appearance.contrast_soft": "Doux",

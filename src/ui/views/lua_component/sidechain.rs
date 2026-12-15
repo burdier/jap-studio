@@ -199,7 +199,7 @@ fn render_sc_eq_curve(
     let on_gesture: GestureHandler =
         Rc::new(cx.listener(move |this, gesture: &CurveGesture, _, cx| {
             match *gesture {
-                CurveGesture::Move { x, y } => {
+                CurveGesture::Move { x, y, .. } => {
                     let f = norm_to_freq(x);
                     if (x - hp_x).abs() <= (x - lp_x).abs() {
                         let _ = this

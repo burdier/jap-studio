@@ -253,6 +253,7 @@
   "settings.cat.shortcuts": "Atajos",
   "settings.appearance.autosave": "La apariencia y el idioma se guardan automáticamente.",
   "settings.appearance.language": "IDIOMA DE LA INTERFAZ",
+  "settings.appearance.clip_tint": "INTENSIDAD DE LOS CLIPS",
   "settings.appearance.selection_contrast": "CONTRASTE DE SELECCIÓN",
   "settings.appearance.intensity": "Intensidad: {pct}%",
   "settings.appearance.contrast_soft": "Suave",

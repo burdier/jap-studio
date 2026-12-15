@@ -110,15 +110,23 @@ fn warp_phase(p: f32, mode: WarpMode, amount: f32) -> f32 {
     }
 }
 
+pub(in crate::ui) fn synth_cutoff_hz(tone: f32) -> f32 {
+    70. * 250f32.powf(tone.clamp(0., 1.))
+}
+
+pub(in crate::ui) fn synth_tone(hz: f32) -> f32 {
+    ((hz.clamp(70., 17500.) / 70.).ln() / 250f32.ln()).clamp(0., 1.)
+}
+
 pub(in crate::ui) fn sample_filter_response(
     kind: FilterKind,
     cutoff_norm: f32,
     res_norm: f32,
     u: f32,
 ) -> f32 {
-    let fc = cutoff_norm.clamp(0.02, 0.98);
+    use crate::ui::components::frequency;
     let q = 0.7 + res_norm.clamp(0.0, 1.0) * 3.2;
-    let ratio = 2.0_f32.powf((u.clamp(0.0, 1.0) - fc) * 7.5);
+    let ratio = frequency::hz(u) / synth_cutoff_hz(cutoff_norm);
     let r2 = ratio * ratio;
     let denom = ((1.0 - r2).powi(2) + (ratio / q).powi(2)).sqrt().max(1e-3);
     let mag = match kind {
@@ -131,7 +139,7 @@ pub(in crate::ui) fn sample_filter_response(
         FilterKind::Bp12 => (ratio / q) / denom,
         FilterKind::Notch => (1.0 - r2).abs() / denom,
     };
-    (mag / 2.6).clamp(0.0, 1.0)
+    frequency::magnitude_y(mag)
 }
 
 pub(in crate::ui) fn sample_adsr_curve(a: f32, d: f32, s: f32, r: f32, u: f32) -> f32 {
@@ -178,6 +186,14 @@ pub(in crate::ui) fn sample_lfo_preview(shape: LfoShape, u: f32) -> f32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn cutoff_drag_round_trips_and_clamps_to_oscillator_limits() {
+        for tone in [0., 0.25, 0.5, 0.75, 1.] {
+            assert!((synth_tone(synth_cutoff_hz(tone)) - tone).abs() < 1e-5);
+        }
+        assert_eq!(synth_tone(20.), 0.);
+        assert_eq!(synth_tone(20000.), 1.);
+    }
     #[test]
     fn curves_stay_bounded_across_domain() {
         let mut wave = [0.0_f32; 96];

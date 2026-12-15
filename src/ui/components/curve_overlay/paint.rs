@@ -8,36 +8,18 @@ pub fn paint_model(
     ds: &DesignSystem,
     model: &CurveModel,
     window: &mut Window,
+    cx: &mut gpui::App,
 ) {
-    let w = f32::from(bounds.size.width).max(1.0);
-    let h = f32::from(bounds.size.height).max(1.0);
-    let at = |nx: f32, ny: f32| {
-        point(
-            bounds.left() + px(nx.clamp(0.0, 1.0) * w),
-            bounds.top() + px((1.0 - ny.clamp(0.0, 1.0)) * h),
-        )
-    };
-    let border = ds.frame_border();
+    let h = f32::from(bounds.size.height).max(1.);
     paint_wave(bounds, ds, &model.wave, model.wave_dim_until, window);
-    for spectrum in &model.spectrum {
-        paint_curve(bounds, spectrum, 0., window);
-    }
-
-    if !model.grid_x.is_empty() || !model.grid_y.is_empty() {
-        let mut grid = PathBuilder::stroke(px(1.0));
-        for &gx in &model.grid_x {
-            grid.move_to(at(gx, 0.0));
-            grid.line_to(at(gx, 1.0));
-        }
-        for &gy in &model.grid_y {
-            grid.move_to(at(0.0, gy));
-            grid.line_to(at(1.0, gy));
-        }
-        if let Ok(path) = grid.build() {
-            window.paint_path(path, rgba((border << 8) | 0x38));
-        }
-    }
-
+    paint_grid(
+        bounds,
+        &model.grid_x,
+        &model.grid_y,
+        ds.frame_border(),
+        window,
+    );
+    paint_traces(bounds, &model.spectrum, window);
     if let Some(base_y) = model.baseline {
         let py = bounds.top() + px((1.0 - base_y.clamp(0.0, 1.0)) * h);
         window.paint_quad(fill(
@@ -50,12 +32,63 @@ pub fn paint_model(
         paint_curve(bounds, curve, model.baseline.unwrap_or(0.0), window);
     }
 
+    model.axes.paint(bounds, ds.muted, window, cx);
     for anchor in &model.anchors {
         paint_anchor(bounds, ds, anchor, model.baseline.unwrap_or(0.0), window);
     }
 }
 
+pub fn paint_grid(
+    bounds: Bounds<Pixels>,
+    grid_x: &[f32],
+    grid_y: &[f32],
+    border: u32,
+    window: &mut Window,
+) {
+    let w = f32::from(bounds.size.width).max(1.0);
+    let h = f32::from(bounds.size.height).max(1.0);
+    let at = |nx: f32, ny: f32| {
+        point(
+            bounds.left() + px(nx.clamp(0.0, 1.0) * w),
+            bounds.top() + px((1.0 - ny.clamp(0.0, 1.0)) * h),
+        )
+    };
+    if !grid_x.is_empty() || !grid_y.is_empty() {
+        let mut grid = PathBuilder::stroke(px(1.0));
+        for &gx in grid_x {
+            grid.move_to(at(gx, 0.0));
+            grid.line_to(at(gx, 1.0));
+        }
+        for &gy in grid_y {
+            grid.move_to(at(0.0, gy));
+            grid.line_to(at(1.0, gy));
+        }
+        if let Ok(path) = grid.build() {
+            window.paint_path(path, rgba((border << 8) | 0x68));
+        }
+    }
+}
+pub fn paint_traces(
+    bounds: Bounds<Pixels>,
+    traces: &[crate::ui::components::frequency::Trace],
+    window: &mut Window,
+) {
+    for trace in traces.iter().rev() {
+        paint_path(bounds, &trace.path, 0., trace.input, window);
+    }
+}
+
 pub fn paint_curve(bounds: Bounds<Pixels>, curve: &CurvePath, baseline: f32, window: &mut Window) {
+    paint_path(bounds, curve, baseline, false, window);
+}
+
+fn paint_path(
+    bounds: Bounds<Pixels>,
+    curve: &CurvePath,
+    baseline: f32,
+    dashed: bool,
+    window: &mut Window,
+) {
     if curve.points.len() < 2 {
         return;
     }
@@ -86,7 +119,7 @@ pub fn paint_curve(bounds: Bounds<Pixels>, curve: &CurvePath, baseline: f32, win
     let mut stroke = PathBuilder::stroke(px(curve.stroke_px.max(1.0)));
     for (i, &(nx, ny)) in curve.points.iter().enumerate() {
         let p = at(nx, ny);
-        if i == 0 {
+        if i == 0 || (dashed && i % 3 == 0) {
             stroke.move_to(p);
         } else {
             stroke.line_to(p);
@@ -130,20 +163,26 @@ fn paint_anchor(
         ));
     }
 
-    window.paint_quad(fill(
-        Bounds::new(
-            point(px_x - px(5.0), px_y - px(5.0)),
-            size(px(10.0), px(10.0)),
-        ),
-        rgb(ds.panel_dark),
-    ));
-    window.paint_quad(fill(
-        Bounds::new(
-            point(px_x - px(3.5), px_y - px(3.5)),
-            size(px(7.0), px(7.0)),
-        ),
-        rgb(anchor.color),
-    ));
+    window.paint_quad(
+        fill(
+            Bounds::new(
+                point(px_x - px(5.0), px_y - px(5.0)),
+                size(px(10.0), px(10.0)),
+            ),
+            rgb(ds.panel_dark),
+        )
+        .corner_radii(px(5.)),
+    );
+    window.paint_quad(
+        fill(
+            Bounds::new(
+                point(px_x - px(3.5), px_y - px(3.5)),
+                size(px(7.0), px(7.0)),
+            ),
+            rgb(anchor.color),
+        )
+        .corner_radii(px(3.5)),
+    );
 }
 
 /// Mirrored sample-editor waveform; the region skipped by the offset is dimmed.

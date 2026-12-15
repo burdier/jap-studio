@@ -1,10 +1,10 @@
 //! Continuous 60 fps parameter slider. Works with 0..1 fractions; the caller
 //! maps to its range. Click, continuous drag (Shift: fine), or double-click to reset.
+use super::fader::{Rail, Scale};
 use crate::ui::{DesignSystem, components::tree::TreeStyle};
 use gpui::{
-    App, Bounds, DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Window, canvas, div,
-    fill, point, prelude::*, px, rgb, size,
+    App, DispatchPhase, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Window, canvas, div, prelude::*, px, rgb,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -88,9 +88,7 @@ pub(in crate::ui) fn slider_bar(
         .h(px(14.0))
         .w_full()
         .cursor_pointer()
-        .border_1()
-        .border_color(rgb(style.border))
-        .bg(rgb(style.panel))
+        .rounded(px(2.))
         .child(
             canvas(
                 move |bounds, window, cx| {
@@ -101,24 +99,7 @@ pub(in crate::ui) fn slider_bar(
                     (visible, state.read(cx).clone())
                 },
                 move |bounds, (visible, drag_cell), window, _| {
-                    let w = f32::from(bounds.size.width).max(1.0);
-                    let fill_w = (w * clamped).clamp(0.0, w);
-                    if fill_w > 0.0 {
-                        window.paint_quad(fill(
-                            Bounds::new(bounds.origin, size(px(fill_w), bounds.size.height)),
-                            rgb(style.accent),
-                        ));
-                    }
-                    let thumb_x = (bounds.left() + px(fill_w - 1.5))
-                        .clamp(bounds.left(), bounds.right() - px(3.0));
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(thumb_x, bounds.top()),
-                            size(px(3.0), bounds.size.height),
-                        ),
-                        rgb(thumb),
-                    ));
-
+                    Rail::Horizontal.paint(bounds, style, Scale::Linear, clamped, thumb, window);
                     let down_cell = drag_cell.clone();
                     let on_down = on_down.clone();
                     let reset_dbl = reset_dbl.clone();
@@ -137,7 +118,7 @@ pub(in crate::ui) fn slider_bar(
                         let next = if event.modifiers.shift {
                             clamped
                         } else {
-                            normalized_x(bounds, event.position)
+                            Rail::Horizontal.pick(bounds, event.position)
                         };
                         down_cell.set(Some(SliderDrag {
                             last_x: event.position.x,
@@ -159,12 +140,12 @@ pub(in crate::ui) fn slider_bar(
                             move_cell.set(None);
                             return;
                         }
-                        let w = f32::from(bounds.size.width).max(1.0);
+                        let w = Rail::Horizontal.travel(bounds);
                         if event.modifiers.shift {
                             let dx = f32::from(event.position.x - session.last_x) / w * 0.15;
                             session.fraction = (session.fraction + dx).clamp(0.0, 1.0);
                         } else {
-                            session.fraction = normalized_x(bounds, event.position);
+                            session.fraction = Rail::Horizontal.pick(bounds, event.position);
                         }
                         session.last_x = event.position.x;
                         move_cell.set(Some(session));
@@ -183,11 +164,6 @@ pub(in crate::ui) fn slider_bar(
         )
 }
 
-fn normalized_x(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
-    let w = f32::from(bounds.size.width).max(1.0);
-    (f32::from(position.x - bounds.left()) / w).clamp(0.0, 1.0)
-}
-
 fn frame(
     ds: &DesignSystem,
     width: Option<f32>,
@@ -203,7 +179,7 @@ fn frame(
         div()
             .flex()
             .justify_between()
-            .text_xs()
+            .text_size(px(ds.caption()))
             .child(
                 div()
                     .text_color(rgb(ds.muted))
@@ -213,6 +189,11 @@ fn frame(
                     })
                     .child(label),
             )
-            .child(div().text_color(rgb(ds.text)).child(value_text)),
+            .child(
+                div()
+                    .font_family("monospace")
+                    .text_color(rgb(ds.text))
+                    .child(value_text),
+            ),
     )
 }

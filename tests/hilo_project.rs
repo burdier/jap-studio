@@ -206,3 +206,34 @@ fn insert_track_always_creates_root_track_outside_groups_and_hilos() {
     assert_eq!(after_woven[1].name, "New Track");
     assert_eq!(after_woven[2].id, s2.id);
 }
+
+#[test]
+fn rack_replaces_a_branch_without_redirecting_saved_steps_or_moving_lanes() {
+    use elevate::musical::track::set_thread_members;
+    let tracks: Vec<_> = (1..=4)
+        .map(|n| {
+            let mut t = Track::new("Piano", TrackKind::Synth);
+            t.instrument = Some(InstrumentId(n));
+            t
+        })
+        .collect();
+    let [a, b, c, d] = std::array::from_fn(|i| tracks[i].id);
+    let (mut linked, _, bus) =
+        set_thread_members(&tracks, None, &[a, b, d], HiloMode::RoundRobin).unwrap();
+    linked[4].weave_rule = WeaveRule::parse_steps("3,2,1,2").unwrap();
+    let (edited, sources, id) =
+        set_thread_members(&linked, Some(bus), &[b, c, d], HiloMode::Layer).unwrap();
+    assert_eq!(id, bus);
+    assert_eq!(sources, (0..5).map(Some).collect::<Vec<_>>());
+    assert_eq!(edited[0].parent, None);
+    assert_eq!(edited[2].parent, Some(bus));
+    assert_eq!(edited[4].hilo, Some(HiloMode::Layer));
+    assert_eq!(edited[4].weave_rule.as_ref().unwrap().steps(), &[2, 0, 0]);
+    assert!(set_thread_members(&edited, None, &[a, b], HiloMode::Layer).is_err());
+    assert!(set_thread_members(&edited, Some(bus), &[b], HiloMode::Layer).is_err());
+    let (folder, sources) = edit_tracks(&edited, &[bus], TrackEdit::DisableThread, 4).unwrap();
+    assert_eq!(sources, vec![Some(0), Some(4), Some(1), Some(2), Some(3)]);
+    assert_eq!(folder[1].id, bus);
+    assert_eq!(folder[1].hilo, None);
+    assert_eq!(folder[1].weave_rule, None);
+}

@@ -11,6 +11,8 @@ use gpui::{
     SharedString, component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba,
 };
 
+mod timing;
+use timing::lcd_step_button;
 impl DawApp {
     pub(in crate::ui) fn render_transport(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
@@ -280,7 +282,7 @@ impl DawApp {
 
         transport_group(ds)
             .child(
-                transport_action_btn(ds, "|◀", false, ds.muted, btn_h).on_mouse_down(
+                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-skip-backward.svg"), false, ds.muted, btn_h).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         if let Err(err) = this.seek_audio(0.) {
@@ -294,7 +296,7 @@ impl DawApp {
                 let play_color = if !playing && self.audio_feedback.output_error.is_some() {
                     ds.warning
                 } else {
-                    ds.success
+                    ds.accent
                 };
                 let play_tip: SharedString = self
                     .audio_feedback
@@ -307,7 +309,7 @@ impl DawApp {
                     })
                     .unwrap_or_else(|| "Play (Space)".into())
                     .into();
-                transport_action_btn(ds, "▶", playing, play_color, btn_h)
+                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-playback-start.svg"), playing, play_color, btn_h)
                     .id("transport-play")
                     .when(!playing && self.audio_feedback.output_error.is_some(), |btn| {
                         btn.text_color(rgb(ds.warning))
@@ -322,7 +324,7 @@ impl DawApp {
                     )
             })
             .child(
-                transport_action_btn(ds, "■", false, ds.text, btn_h).on_mouse_down(
+                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-playback-stop.svg"), false, ds.text, btn_h).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.stop_transport();
@@ -331,7 +333,7 @@ impl DawApp {
                 ),
             )
             .child(
-                transport_action_btn(ds, "●", rec, if rec { ds.danger } else { ds.muted }, btn_h)
+                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-record.svg"), rec, ds.danger, btn_h)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
@@ -547,149 +549,6 @@ impl DawApp {
             })
     }
 
-    fn render_timing_lcd(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
-        let bpm_text = format!("{:.2}", self.timeline.tempo.bpm());
-        let meter_label = self.timeline.meter.label();
-        let count_in_rem = self.metronome.count_in_remaining();
-        let (pos_unit, pos_label) = if count_in_rem > 0 {
-            ("PRE", format!("-{count_in_rem}"))
-        } else {
-            ("POS", self.timeline.position_label())
-        };
-
-        let lcd_pos_color = if count_in_rem > 0 { 0xff4769 } else { 0x38e8ff };
-        let lcd_bpm_color = if ds.is_dark() { ds.accent } else { 0xff8a3d };
-        let lcd_meter_color = 0xf4f6fb;
-        let pos_readout = div()
-            .id("transport-pos-lcd")
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .px(px(3.0))
-            .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    if let Err(err) = this.seek_audio(0.) {
-                        this.status_message = err;
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .child(lcd_unit(pos_unit))
-            .child(lcd_value(ds, lcd_pos_color, 50.0, pos_label));
-
-        let bpm_readout = div()
-            .id("transport-bpm-lcd")
-            .px(px(5.0))
-            .py(px(2.0))
-            .rounded(px(ds.radius_sm))
-            .when(self.timeline.tempo_drag.is_some(), |display| {
-                display.bg(rgb(0x282d3d))
-            })
-            .flex()
-            .items_center()
-            .gap(px(4.0))
-            .cursor(CursorStyle::ResizeUpDown)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    if event.click_count >= 2 {
-                        this.timeline.tempo_drag = None;
-                        this.open_tempo_form(window, cx);
-                    } else {
-                        this.begin_tempo_drag(event.position.y);
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| {
-                    this.reset_tempo();
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
-                let dy = f32::from(event.delta.pixel_delta(px(20.0)).y);
-                if dy != 0.0 {
-                    let step = if event.modifiers.shift { 0.1 } else { 1.0 };
-                    this.step_tempo(f64::from(dy.signum()) * step);
-                }
-                cx.stop_propagation();
-                cx.notify();
-            }))
-            .child(lcd_value(ds, lcd_bpm_color, 48.0, bpm_text))
-            .child(lcd_unit("BPM"));
-
-        let meter_readout = div()
-            .id("transport-meter-lcd")
-            .px(px(5.0))
-            .py(px(2.0))
-            .rounded(px(ds.radius_sm))
-            .cursor_pointer()
-            .flex()
-            .items_center()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| {
-                    this.open_meter_form(window, cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(|this, _, _, cx| {
-                    this.cycle_meter(true);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
-                let dy = f32::from(event.delta.pixel_delta(px(20.0)).y);
-                if dy != 0.0 {
-                    this.cycle_meter(dy > 0.0);
-                }
-                cx.stop_propagation();
-                cx.notify();
-            }))
-            .child(lcd_value(ds, lcd_meter_color, 28.0, meter_label));
-
-        hardware_lcd(ds)
-            .h(px(ds.transport_btn_size + 6.0))
-            .px(px(10.0))
-            .rounded(px(ds.radius_md))
-            .shadow(panel_shadow(ds))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .child(pos_readout)
-            .child(lcd_step_button(ds, "−").on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                    this.step_tempo(if ev.modifiers.shift { -0.1 } else { -1.0 });
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            ))
-            .child(bpm_readout)
-            .child(lcd_step_button(ds, "+").on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                    this.step_tempo(if ev.modifiers.shift { 0.1 } else { 1.0 });
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            ))
-            .child(meter_readout)
-    }
-
     fn render_utility_capsule(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let state = self.utility.state();
@@ -837,14 +696,19 @@ fn transport_group(ds: &DesignSystem) -> Div {
         .shadow(machined_bevel(ds, false))
 }
 
-fn transport_action_btn(ds: &DesignSystem, icon: &'static str, on: bool, c: u32, sz: f32) -> Div {
+fn transport_action_btn(ds: &DesignSystem, icon: &'static [u8], on: bool, c: u32, sz: f32) -> Div {
+    let hover = crate::ui::design::blend_color(c, ds.text, 12);
     flat_control(ds, on, c)
         .w(px(sz + 2.0))
         .h(px(sz))
         .rounded(px(ds.radius_md))
-        .text_size(px(12.0))
-        .text_color(rgb(if on { c } else { ds.text }))
-        .child(icon)
+        .when(on, |b| b.bg(rgb(c)).hover(move |s| s.bg(rgb(hover))))
+        .child(
+            gpui::svg()
+                .data(icon)
+                .size(px(15.))
+                .text_color(rgb(if on { 0xffffff } else { c })),
+        )
 }
 
 fn capsule_toggle(
@@ -872,42 +736,6 @@ fn capsule_toggle(
         .text_color(rgb(if active { ds.text } else { ds.muted }))
         .when(active, |el| el.child(led_dot(color, 5.0, true)))
         .child(label.into())
-}
-
-fn lcd_step_button(ds: &DesignSystem, symbol: &'static str) -> Div {
-    let hover = ds.panel_hover;
-    div()
-        .w(px(18.0))
-        .h(px(18.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ds.radius_sm))
-        .bg(rgb(0x1e2230))
-        .border_1()
-        .border_color(rgba(0xffffff12))
-        .hover(move |el| el.bg(rgb(hover)))
-        .cursor_pointer()
-        .text_color(rgb(0xd8deeb))
-        .text_size(px(ds.font_size_xs))
-        .child(symbol.to_owned())
-}
-
-fn lcd_unit(text: &'static str) -> Div {
-    div()
-        .text_size(px(9.5))
-        .text_color(rgb(0x7c859e))
-        .child(text)
-}
-
-fn lcd_value(ds: &DesignSystem, color: u32, min_w: f32, text: impl Into<SharedString>) -> Div {
-    div()
-        .font_family("monospace")
-        .min_w(px(min_w))
-        .text_size(px(ds.font_size_xs + 1.0))
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(color))
-        .child(text.into())
 }
 
 impl DawApp {

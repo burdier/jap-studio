@@ -168,6 +168,6 @@ impl SpectrumAnalyzer {
             .fold(0., f32::max)
             .sqrt();
         let db = 20. * (peak * 4. / WINDOW as f32).max(1e-6).log10();
-        ((db + 80.) / 80.).clamp(0., 1.)
+        ((db + 84.) / 84.).clamp(0., 1.)
     }
 }

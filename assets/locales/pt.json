@@ -253,6 +253,7 @@
   "settings.cat.shortcuts": "Atalhos",
   "settings.appearance.autosave": "Aparência e idioma são salvos automaticamente.",
   "settings.appearance.language": "IDIOMA DA INTERFACE",
+  "settings.appearance.clip_tint": "INTENSIDADE DOS CLIPES",
   "settings.appearance.selection_contrast": "CONTRASTE DE SELEÇÃO",
   "settings.appearance.intensity": "Intensidade: {pct}%",
   "settings.appearance.contrast_soft": "Suave",

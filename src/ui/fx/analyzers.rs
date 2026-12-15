@@ -1,4 +1,5 @@
 //! Per-FxId state and capture → view bridge; agnostic to VST3 instances.
+use crate::ui::components::frequency;
 use crate::{
     audio::analyzer::{
         SpectrumAnalyzer,
@@ -9,6 +10,7 @@ use crate::{
 use TapPoint::{Input, Output};
 use elevate::musical::fx::{FxChain, FxId, FxKind, FxNode};
 use elevate::musical::track::TrackDevice;
+use gpui::{Context, MouseButton, SharedString, div, prelude::*, px, rgb};
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -61,6 +63,7 @@ impl AnalyzerView {
 }
 #[derive(Default)]
 pub(in crate::ui) struct Analyzers {
+    hidden: [bool; 3],
     pub taps: BTreeMap<TapPoint, Arc<Tap>>,
     pub views: BTreeMap<TapPoint, AnalyzerView>,
 }
@@ -78,8 +81,10 @@ impl Analyzers {
         let filters = components
             .iter()
             .filter_map(|(&id, component)| {
-                (component.descriptor().response_node.is_some() && chain.find(id).is_some())
-                    .then_some([Input(id), Output(id)])
+                let desc = component.descriptor();
+                ((desc.response_node.is_some() || desc.id == "hay.fx.multiband_filter")
+                    && chain.find(id).is_some())
+                .then_some([Input(id), Output(id)])
             })
             .flatten();
         for id in devices.chain(bands).chain(filters) {
@@ -111,39 +116,34 @@ impl Analyzers {
         input: FxId,
         output: FxId,
         ds: &crate::ui::DesignSystem,
-    ) -> Vec<crate::ui::components::curve_overlay::CurvePath> {
-        [
-            self.spectrum_curve(Input(input), ds.muted),
-            self.spectrum_curve(Output(output), ds.cyan),
+    ) -> frequency::Overlay {
+        let traces = [
+            (Input(input), ds.muted),
+            (Output(output), ds.spectrum_ink()),
         ]
         .into_iter()
-        .flatten()
-        .collect()
+        .enumerate()
+        .filter(|(i, _)| !self.hidden[*i])
+        .filter_map(|(_, (id, color))| self.spectrum_curve(id, color))
+        .collect();
+        frequency::Overlay {
+            traces,
+            response_visible: !self.hidden[2],
+        }
     }
 
-    fn spectrum_curve(
-        &self,
-        id: TapPoint,
-        color: u32,
-    ) -> Option<crate::ui::components::curve_overlay::CurvePath> {
+    fn spectrum_curve(&self, id: TapPoint, color: u32) -> Option<frequency::Trace> {
         let view = self.views.get(&id)?;
         let levels = view.analyzer.bands();
         if !view.visible || !levels.iter().any(|&level| level > 0.005) {
             return None;
         }
-        // Bins are logarithmic up to Nyquist; both editors go up to 20 kHz.
-        let span = (view.analyzer.upper_hz() / 20.).log10() / 3.;
-        let points = levels
-            .iter()
-            .enumerate()
-            .map(|(i, &level)| ((i as f32 + 0.5) * span / levels.len() as f32, level))
-            .collect();
-        Some(crate::ui::components::curve_overlay::CurvePath {
-            points,
+        Some(frequency::trace(
+            levels,
+            view.analyzer.upper_hz(),
             color,
-            stroke_px: if matches!(id, Input(_)) { 2. } else { 1. },
-            fill_alpha: if matches!(id, Input(_)) { 0 } else { 58 },
-        })
+            matches!(id, Input(_)),
+        ))
     }
 
     pub fn reset(&mut self, id: FxId) {
@@ -163,6 +163,62 @@ impl Analyzers {
     }
 }
 impl DawApp {
+    pub(in crate::ui) fn spectrum_legend(
+        &self,
+        input: &'static str,
+        output: SharedString,
+        response: &'static str,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let ds = &self.ds;
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .flex_wrap()
+            .text_size(px(ds.caption()));
+        for (index, (label, color)) in [
+            (input.into(), ds.muted),
+            (output, ds.spectrum_ink()),
+            (response.into(), ds.focus_ink()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let active = !self.fx.analyzers.hidden[index];
+            row = row.child(
+                crate::ui::components::button::flat_control(ds, active, color)
+                    .gap_1()
+                    .px_1()
+                    .py(px(2.))
+                    .line_height(px(14.))
+                    .text_color(rgb(if active { ds.text } else { ds.muted }))
+                    .child(
+                        div()
+                            .text_color(rgb(if active { color } else { ds.muted }))
+                            .child(if !active {
+                                "○"
+                            } else if index == 0 {
+                                "┄"
+                            } else {
+                                "━"
+                            }),
+                    )
+                    .child(label)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            let hidden = &mut this.fx.analyzers.hidden[index];
+                            *hidden = !*hidden;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            );
+        }
+        row
+    }
+
     pub(in crate::ui) fn poll_fx_analyzers(&mut self) {
         let shown = self.is_module_detached(crate::ui::detached::DetachedModuleKind::Fx)
             || (self.fx.width > 0.

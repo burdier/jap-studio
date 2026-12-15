@@ -27,6 +27,9 @@ pub(in crate::ui) fn machined_fill(ds: &DesignSystem, base: u32) -> Background {
 
 /// Inverted pocket gradient (darker upper shadow -> lighter lower floor).
 pub(in crate::ui) fn recessed_fill(ds: &DesignSystem, base: u32) -> Background {
+    if ds.studio() {
+        return machined_fill(ds, base);
+    }
     let dark = ds.is_dark();
     let top = blend_color(base, 0x000000, if dark { 22 } else { 10 });
     let bottom = blend_color(base, ds.panel, if dark { 14 } else { 20 });
@@ -39,6 +42,9 @@ pub(in crate::ui) fn recessed_fill(ds: &DesignSystem, base: u32) -> Background {
 
 /// Zero-blur 1px top specular catch + 1px bottom dark etched rim bevel.
 pub(in crate::ui) fn machined_bevel(ds: &DesignSystem, strong: bool) -> Vec<BoxShadow> {
+    if ds.studio() {
+        return Vec::new();
+    }
     let (top_rim, bot_rim) = if ds.is_dark() {
         (
             if strong { 0xffffff14 } else { 0xffffff0b },
@@ -58,6 +64,9 @@ pub(in crate::ui) fn machined_bevel(ds: &DesignSystem, strong: bool) -> Vec<BoxS
 
 /// Fine 1px powder-coat / bead-blasted mineral grain overlay locked to physical pixels.
 pub(in crate::ui) fn etched_grain(ds: &DesignSystem) -> Div {
+    if ds.studio() {
+        return div().absolute();
+    }
     div().absolute().inset_0().bg(checkerboard(
         rgba(if ds.is_dark() { 0xffffff02 } else { 0x00000004 }),
         1.0,
@@ -66,6 +75,9 @@ pub(in crate::ui) fn etched_grain(ds: &DesignSystem) -> Div {
 
 /// Crisp machined bevel + tight 1px seam for seated hardware frames (no plastic blur).
 pub(in crate::ui) fn panel_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
+    if ds.studio() {
+        return Vec::new();
+    }
     let mut shadows = machined_bevel(ds, false);
     shadows.push(BoxShadow::new(
         px(0.0),
@@ -115,74 +127,67 @@ pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
 
 /// Recessed matte-glass LCD readout pocket.
 pub(in crate::ui) fn hardware_lcd(ds: &DesignSystem) -> Div {
-    let screen_bg = if ds.is_dark() { 0x0e1014 } else { 0x151821 };
     div()
-        .bg(recessed_fill(ds, screen_bg))
         .rounded(px(ds.radius_md))
+        .bg(rgb(ds.panel_dark))
         .border_1()
-        .border_color(rgba(if ds.is_dark() { 0xffffff14 } else { 0x0f172a2c }))
-        .shadow(vec![
-            BoxShadow::new(px(0.0), px(1.0), rgba(0x00000068).into()).inset(),
-        ])
+        .border_color(rgb(ds.module_border()))
 }
 
-/// Low-profile chamfered toggle chip.
 pub(in crate::ui) fn pill_button(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
     active: bool,
     color: u32,
 ) -> Div {
-    let dark = ds.is_dark();
-    let (bg, border, text_col) = if active {
-        (
-            blend_color(ds.panel_hover, color, if dark { 22 } else { 16 }),
-            rgba((color << 8) | if dark { 0x70 } else { 0x5c }),
-            if dark { ds.text } else { color },
-        )
-    } else {
-        (
-            if dark {
-                ds.panel
-            } else {
-                blend_color(ds.panel_hover, 0xffffff, 28)
-            },
-            rgba(if dark { 0xffffff12 } else { 0x0f172a1a }),
-            ds.text,
-        )
-    };
-    let hover_bg = machined_fill(
-        ds,
-        blend_color(ds.panel_hover, color, if dark { 14 } else { 10 }),
-    );
-    div()
-        .px(px(9.0))
-        .py(px(3.0))
-        .text_xs()
-        .rounded(px(ds.radius_md))
-        .bg(machined_fill(ds, bg))
-        .border_1()
-        .border_color(border)
-        .text_color(rgb(text_col))
-        .shadow(machined_bevel(ds, active))
-        .hover(move |style| style.bg(hover_bg))
-        .cursor_pointer()
-        .child(label.into())
+    choice_button(ds, label, active, color)
+        .px(px(8.))
+        .py(px(3.))
 }
 
-/// Machined selector chip for settings panels and categories.
+/// One selection treatment for toggles and groups of mutually exclusive options.
+pub(in crate::ui) fn choice_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
+    let ink = if active {
+        blend_color(color, ds.text, if ds.is_dark() { 42 } else { 52 })
+    } else {
+        ds.text
+    };
+    flat_control(ds, active, color)
+        .gap(px(4.))
+        .px(px(5.))
+        .py(px(2.))
+        .text_size(px(ds.caption()))
+        .line_height(px(ds.caption() + 4.))
+        .font_weight(if active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .text_color(rgb(ink))
+}
+
+pub(in crate::ui) fn choice_button(
+    ds: &DesignSystem,
+    label: impl Into<SharedString>,
+    active: bool,
+    color: u32,
+) -> Div {
+    choice_control(ds, active, color).child(label.into())
+}
+
+/// Selector chip for settings panels and categories.
 pub(in crate::ui) fn chip_option(
     ds: &DesignSystem,
     label: impl Into<SharedString>,
     selected: bool,
     accent_color: u32,
 ) -> Div {
-    flat_control(ds, selected, accent_color)
+    choice_control(ds, selected, accent_color)
         .px_3()
         .py(px(5.0))
         .gap(px(6.0))
         .rounded(px(ds.radius_md))
-        .when(selected, |el| el.child(led_dot(accent_color, 5.5, true)))
+        .when(selected, |el| el.child(led_dot(accent_color, 5.5, false)))
         .text_xs()
         .text_color(rgb(if selected { ds.text } else { ds.muted }))
         .child(label.into())
@@ -208,6 +213,19 @@ pub(in crate::ui) fn badge_tag(
 
 /// Machined hardware control button with 1px top highlight and etched edge seam.
 pub(in crate::ui) fn flat_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
+    if ds.studio() {
+        let ink = if active { color } else { ds.text };
+        let hover = blend_color(ds.panel, ink, if active { 28 } else { 12 });
+        return div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .rounded(px(ds.radius_sm))
+            .bg(rgb(blend_color(ds.panel, ink, if active { 18 } else { 5 })))
+            .hover(move |s| s.bg(rgb(hover)))
+            .cursor_pointer();
+    }
     let dark = ds.is_dark();
     if active {
         let bg = blend_color(ds.panel_hover, color, if dark { 20 } else { 14 });
@@ -270,7 +288,17 @@ pub(in crate::ui) fn toggle_badge(
             FontWeight::MEDIUM
         })
         .text_color(rgb(if active { color } else { ds.muted }))
-        .text_size(px(ds.font_size_xs - 1.0))
+        .text_size(px(ds.caption()))
         .line_height(px(13.0))
         .child(label.into())
+}
+
+/// Mute and Solo must stay legible even on the bright active fill.
+pub(in crate::ui) fn mix_badge(ds: &DesignSystem, solo: bool, active: bool) -> Div {
+    let color = ds.mix_switch(solo);
+    toggle_badge(ds, if solo { "S" } else { "M" }, active, color).when(active && ds.studio(), |b| {
+        b.bg(rgb(color))
+            .text_color(rgb(0x242329))
+            .hover(move |s| s.bg(rgb(blend_color(color, 0xffffff, 15))))
+    })
 }

@@ -1,4 +1,5 @@
 //! Filter/EQ response and Pre/Post spectrum on the same logarithmic frequency axis.
+use crate::ui::components::frequency;
 use crate::ui::{
     DesignSystem,
     components::curve_overlay::{
@@ -21,7 +22,7 @@ pub(super) fn plot(
     parameters: &BTreeMap<u32, f32>,
     node: usize,
     rate: f64,
-    spectrum: Vec<CurvePath>,
+    overlay: frequency::Overlay,
     on_edit: ParameterEditFn,
 ) -> impl IntoElement + use<> {
     let mut values = [
@@ -64,25 +65,13 @@ pub(super) fn plot(
     let mode = values[2] as usize;
     let is_eq_band = mode >= MODE_BELL && gain_control.is_some();
 
-    let (min_db, max_db) = if is_eq_band {
-        (-24.0_f32, 24.0_f32)
-    } else {
-        (-60.0_f32, 24.0_f32)
-    };
-    let db_span = max_db - min_db;
-    let db_to_y = move |db: f32| ((db - min_db) / db_span).clamp(0.0, 1.0);
-
+    let db_to_y = frequency::gain_y;
     let points: Vec<(f32, f32)> = Filter::response_eq(rate, values)
         .into_iter()
         .map(|(x, db)| (x, db_to_y(db)))
         .collect();
 
-    let nx = x_control
-        .as_ref()
-        .map_or((values[0] / 20.0).ln() / 1000.0_f32.ln(), |c| {
-            c.fraction(values[0])
-        })
-        .clamp(0.0, 1.0);
+    let nx = frequency::x(values[0]);
     let ny = if is_eq_band {
         db_to_y(values[3])
     } else {
@@ -112,62 +101,50 @@ pub(super) fn plot(
     };
     let readout = if is_eq_band {
         format!(
-            "{mode_label} · {hz_text} · {:+.1} dB · Q {:.2}",
+            "{mode_label}  {hz_text}  {:+.1} dB  Q {:.2}",
             values[3], values[1]
         )
     } else {
         format!("{mode_label} · {hz_text} · Q {:.2}", values[1])
     };
     let header = if is_eq_band {
-        "Drag Hz / dB · Wheel: Q · Double-click: reset"
+        "Drag Hz / dB · Wheel Q · Shift fine · Double-click reset"
     } else {
-        "Drag Hz / Q · Wheel: Q · Double-click: reset"
+        "Drag Hz / Q · Wheel Q · Shift fine · Double-click reset"
     };
 
-    let grid_x = [100_f32, 1000., 10000.]
-        .into_iter()
-        .map(|hz| (hz / 20.0).ln() / 1000.0_f32.ln())
-        .collect();
-    let grid_y = if is_eq_band {
-        [12.0_f32, 0.0, -12.0].into_iter().map(db_to_y).collect()
-    } else {
-        [0.0_f32, -24., -48.].into_iter().map(db_to_y).collect()
-    };
-
-    let model = CurveModel {
-        wave: Vec::new(),
-        wave_dim_until: 0.0,
-        spectrum,
-        grid_x,
-        grid_y,
-        baseline: Some(db_to_y(0.0)),
+    let mut model = CurveModel {
         curves: vec![CurvePath {
             points,
-            color: ds.accent,
+            color: ds.focus_ink(),
             stroke_px: 2.2,
-            fill_alpha: 0x2c,
+            fill_alpha: 16,
         }],
         anchors: vec![CurveAnchor {
             x: nx,
             y: ny,
             stem: is_eq_band,
             crosshair: true,
-            color: ds.cyan,
+            color: ds.focus_ink(),
         }],
         header: header.into(),
         readout: readout.into(),
-        x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-        height_px: 110.0,
+        ..frequency::response()
     };
+    overlay.apply(&mut model);
 
     let handler: GestureHandler = Rc::new(move |gesture, window, cx| match *gesture {
         CurveGesture::Move { x, y, .. } => {
             if let Some(ctrl) = &x_control {
-                on_edit(&(ctrl.id, ctrl.from_fraction(x)), window, cx);
+                on_edit(
+                    &(ctrl.id, frequency::hz(x).clamp(ctrl.min, ctrl.max)),
+                    window,
+                    cx,
+                );
             }
             if is_eq_band {
                 if let Some(ctrl) = &gain_control {
-                    let db = (min_db + y * db_span).clamp(ctrl.min, ctrl.max);
+                    let db = frequency::gain_db(y).clamp(ctrl.min, ctrl.max);
                     on_edit(&(ctrl.id, db), window, cx);
                 }
             } else if let Some(ctrl) = &q_control {

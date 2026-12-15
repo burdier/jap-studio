@@ -1,19 +1,11 @@
 //! Vertical meters for the Mixer and Arrangement.
-use crate::ui::{DesignSystem, design::blend_color};
+use crate::ui::DesignSystem;
 use gpui::{Div, div, prelude::*, px, relative, rgb, rgba};
 
 /// Narrow track bus meter (Arrangement TCP).
 pub(in crate::ui) fn track_peak_meter(ds: &DesignSystem, peak: f32) -> Div {
-    let floor = -48.0;
-    let normalized = |db: f32| (db - floor) / -floor;
-    let level = normalized(20.0 * peak.max(0.000_001).log10()).clamp(0.0, 1.0);
-    let amber = normalized(-12.0);
-    let red = normalized(-1.0);
-    let ranges = [
-        (0.0, amber, blend_color(ds.success, 0x75c98c, 65)),
-        (amber, red, ds.warning),
-        (red, 1.0, ds.danger),
-    ];
+    let level = db_fraction(peak);
+    let ranges = meter_ranges(ds);
     div()
         .absolute()
         .right(px(4.0))
@@ -54,6 +46,16 @@ fn db_mark_fraction(db: f32) -> f32 {
     ((db - METER_FLOOR_DB) / (METER_CEIL_DB - METER_FLOOR_DB)).clamp(0.0, 1.0)
 }
 
+fn meter_ranges(ds: &DesignSystem) -> [(f32, f32, u32); 3] {
+    let amber = db_mark_fraction(-12.);
+    let red = db_mark_fraction(0.);
+    [
+        (0., amber, ds.success),
+        (amber, red, ds.warning),
+        (red, 1., ds.danger),
+    ]
+}
+
 /// Studio stereo L/R meter for the Mixer: Peak + RMS + Peak Hold + dBFS/dBTP scale.
 pub(in crate::ui) fn stereo_mixer_meter(
     ds: &DesignSystem,
@@ -62,19 +64,11 @@ pub(in crate::ui) fn stereo_mixer_meter(
     hold: f32,
     show_scale: bool,
 ) -> Div {
-    let green_hi = db_mark_fraction(-18.0);
-    let yellow_hi = db_mark_fraction(-6.0);
     let zero_db = db_mark_fraction(0.0);
     let hold_frac = db_fraction(hold);
     let clipped = hold >= 1.0;
 
-    let ranges = [
-        (0.0, green_hi, blend_color(ds.success, 0x52d68a, 50)),
-        (green_hi, yellow_hi, blend_color(ds.success, ds.warning, 45)),
-        (yellow_hi, zero_db, ds.warning),
-        (zero_db, 1.0, ds.danger),
-    ];
-
+    let ranges = meter_ranges(ds);
     let bar = |p: f32, r: f32| {
         let p_frac = db_fraction(p);
         let r_frac = db_fraction(r).min(p_frac);

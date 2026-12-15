@@ -8,6 +8,7 @@ mod input;
 mod menu;
 mod presentation;
 mod presets;
+mod thread;
 mod view;
 use super::components::tree::TreeStyle;
 pub(in crate::ui) use drag::FxDrag;
@@ -19,6 +20,7 @@ use elevate::musical::{
 use gpui::{Context, EventEmitter, FocusHandle, Pixels, Point, UniformListScrollHandle};
 pub(super) use host::FxDock;
 use std::collections::{HashMap, HashSet};
+pub(in crate::ui) use thread::ThreadDraft;
 
 #[derive(Clone, Copy)]
 pub(in crate::ui) struct FxTarget {

@@ -887,7 +887,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "action.track.tejer.selection",
         kind: EntryKind::Action,
-        name: "Weave selected tracks",
+        name: "Thread selected instruments",
         summary: "Group instruments and automatically distribute one note per branch",
         keywords: &["weave", "thread", "round robin", "track", "midi"],
         action: CatalogAction::Invoke("tejer.selection"),
@@ -911,7 +911,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "action.track.hilo.rule",
         kind: EntryKind::Action,
-        name: "Weave branch sequence",
+        name: "Thread note order",
         summary: "Define the note distribution order inside the Thread",
         keywords: &["thread", "weave", "round robin", "sequence", "branches"],
         action: CatalogAction::Invoke("hilo.rule"),

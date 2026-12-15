@@ -61,7 +61,7 @@ selection sequence per NoteOn during playback.
 - **Workflow, Transport, Drums, and Piano Roll**:
   - Direct tab navigation (`Arrangement F1`, `Drums F2`, `Mixer F3`), live breadcrumb, tabbed bottom dock, and command palette (`:` / `Ctrl+P`) always accessible without Vim mode.
   - Double-clicking empty space in the track header opens its associated instrument (native VST3 editor or docked editor).
-  - Transport with **Tap Tempo** (`TAP` next to the LCD and `:tap`), fixed-width `Mic` counter, and high-contrast **Cyberpunk Studio** and **Daylight Studio** themes persisted in `~/.jaybu.profile`.
+  - Transport with **Tap Tempo** (`TAP` next to the LCD and `:tap`), fixed-width `Mic` counter, and **Daylight Studio** and **Nightly Studio** themes persisted in `~/.jaybu.profile`.
   - **Drums** view with a clean initial state until dropping/loading the first sample or a `.haykit` preset, adaptive toolbar (`flex_wrap`) with bar paginator (`1b | 2b`, pages, `Follow`, and zero horizontal scrolling), Hydrogen-style `Song` matrix (borderless center LED dot), **per-pattern Swing (`0–75%`)**, quick editing on each pad (**scroll wheel**: velocity, **Shift+wheel**: probability `5–100%` evaluated per loop pass in RT, **Alt+wheel**: pitch `±24 st`), and **Save/Load full kit (`.haykit`)** (`:kit.save`, `:kit.load`, `:drum.swing`).
   - **Piano Roll** with responsive **Chords (Hay Chord)** tab (4 slots visible side by side without clipping) and automatic `RollViewport::for_clip` framing (~4 bars and ~22 legible semitones when opening or resetting the view).
 
@@ -72,9 +72,10 @@ selection sequence per NoteOn during playback.
 - **MPE Pitch** edits per-note curves in the Piano Roll. They are saved in the project
   and played back via per-channel pitch bend on VST3 with independent mappings.
 
-- **PR-09, Weave:** **Weave selected tracks** groups the chosen
-  instruments and enables note distribution from the UI. A
-  per-Thread (Hilo) sequence, edited from its menu and represented in the musical document, changes
+- **Thread in Track FX** links instruments from the current track. **+ Thread**
+  opens a checklist in both rack and tree views. **Apply** keeps the current track
+  selected and arms the shared bus. The **Thread** button displays the mode and reopens the checklist.
+  The bus stores a per-Thread sequence. **Order…** changes
   the order across 2–16 branches. A global Lua rule loaded on open remains optional. It applies both
   to live MIDI and to group clips prepared for Play. The example
   file and limits are in [Weave](TEJER.md). Physical MIDI
@@ -88,8 +89,8 @@ selection sequence per NoteOn during playback.
   and can target any of several Threads. The target is saved by
   TrackId in the document and applied during Play and export.
 
-- **PR-07, fixed routing closed:** group two instrument tracks, open the group
-  menu, and choose **Thread · layers** or **Thread · round robin**. Insert a MIDI clip on
+- **PR-07, fixed routing closed:** open **FX → + Thread**, select two or more instruments
+  and choose **Play together** or **Alternate notes**. Insert a MIDI clip on
   the group or enable its MIDI button. Child tracks retain level, pan, and FX;
   round robin alternates NoteOn and returns each NoteOff to its original branch. During Play,
   they sound through the shared transport and output. The mode is saved in Loro and
@@ -294,15 +295,21 @@ selection sequence per NoteOn during playback.
   Works docked and in a detached window. Full verification with `scripts/check.sh`
   passes; visual/interactive review pending.
 
-- Daynight Studio: dark variant of Daylight Studio, with distinct panels,
-  light text, and matte accents. Available in Appearance and via `THEME=daynight`;
-  preserves dimensions, controls, and the user's selection contrast.
-
-- All 16 built-in themes use desaturated accents and more neutral surfaces.
-  Obsidian adopts REAPER-inspired studio grays; Cyberpunk Studio keeps
-  its violet/pink family. Notes have a subtle halo and clips use theme borders rather than
-  fixed coral. Selection, warnings, and handles remain distinct. Profiles with
-  custom colors keep priority; re-selecting the theme applies its palette.
+- Appearance offers Daylight Studio and Nightly Studio. Existing `daylight-dark`
+  and `daynight` profiles select Nightly Studio. Theme changes retain track sizes,
+  user font size, selection contrast and clip tint. The arrangement and mixer
+  share M/S colors and meter thresholds at −12 and 0 dBFS.
+- Native instrument and effect dials share label and value styles. Shift slows
+  a continuous drag. Drum sample controls also accept vertical dragging.
+  The synth filter supports the same pointer, wheel and reset gestures as the FX
+  filter. The multiband editor keeps the selected node during a drag and adjusts
+  Q on the nearest band with the wheel. An explicit solo takes precedence.
+- Native frequency plots share a logarithmic 20 Hz to 20 kHz axis. Input,
+  output and response can be toggled independently in the filter, EQ,
+  multiband filter and Weave band editors. Input is dashed and output is filled.
+  These switches are shared for the session. The sampler, drum filter, clip bell
+  and synth use the same response geometry. The synth curve approximates the
+  unmodulated filter. Live overlays require a signal tap.
 
 - `[+]` → Instruments loads Pianoteq VST3 via yabridge in the background. One instance
   per MIDI track, row in Track FX, live MIDI and clips with the existing scheduler, track

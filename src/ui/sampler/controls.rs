@@ -6,7 +6,7 @@ use crate::ui::{
         curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, GestureHandler, interactive_curve_box,
         },
-        knob::{KnobSpec, rotary_knob},
+        knob::{KnobSpec, labeled_knob},
     },
 };
 use elevate::{
@@ -23,6 +23,28 @@ use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
 use std::rc::Rc;
 
 impl DawApp {
+    pub(in crate::ui) fn update_sample_knob_drag(
+        &mut self,
+        event: &gpui::MouseMoveEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((id, origin, fraction)) = self.sampler_ui.drag {
+            if event.dragging() {
+                let delta = crate::ui::components::knob::drag_delta(
+                    f32::from(origin - event.position.y),
+                    event.modifiers.shift,
+                );
+                self.set_sample_param(
+                    id,
+                    elevate::devices::sampler::SamplerParams::value_at(id, fraction + delta),
+                    cx,
+                );
+            } else {
+                self.finish_sample_drag(cx);
+            }
+        }
+    }
+
     pub(super) fn sample_knob(
         &self,
         id: usize,
@@ -46,83 +68,68 @@ impl DawApp {
         } else {
             format!("{value:.1} {}", spec.unit)
         };
-        div()
-            .id(("sampler-param", id))
-            .w(px(82.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .items_center()
-            .cursor(gpui::CursorStyle::ResizeUpDown)
-            .child(div().text_color(rgb(ds.muted)).child(spec.name))
-            .child(rotary_knob(
-                ds,
-                KnobSpec {
-                    fraction: self.sampler.params.fraction(id),
-                    bipolar: matches!(
-                        id,
-                        TUNE | PAN
-                            | PITCH_ENV
-                            | VEL_FILTER
-                            | EQ_LOW_GAIN
-                            | EQ_MID_GAIN
-                            | EQ_HIGH_GAIN
-                    ),
-                    color: if matches!(
-                        id,
-                        EQ_LOW_FREQ
-                            | EQ_LOW_GAIN
-                            | EQ_MID_FREQ
-                            | EQ_MID_GAIN
-                            | EQ_HIGH_FREQ
-                            | EQ_HIGH_GAIN
-                    ) {
-                        ds.cyan
-                    } else {
-                        ds.accent
-                    },
-                    diameter: 25.,
+        labeled_knob(
+            ds,
+            82.,
+            spec.name,
+            text,
+            KnobSpec {
+                fraction: self.sampler.params.fraction(id),
+                bipolar: matches!(
+                    id,
+                    TUNE | PAN | PITCH_ENV | VEL_FILTER | EQ_LOW_GAIN | EQ_MID_GAIN | EQ_HIGH_GAIN
+                ),
+                color: if matches!(
+                    id,
+                    EQ_LOW_FREQ
+                        | EQ_LOW_GAIN
+                        | EQ_MID_FREQ
+                        | EQ_MID_GAIN
+                        | EQ_HIGH_FREQ
+                        | EQ_HIGH_GAIN
+                ) {
+                    ds.cyan
+                } else {
+                    ds.accent
                 },
-            ))
-            .child(div().text_color(rgb(ds.cyan)).child(text))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
-                    if event.click_count == 2 {
-                        this.set_sample_param(id, PARAMS[id].default, cx);
-                    } else {
-                        this.sampler_ui.drag =
-                            Some((id, event.position.y, this.sampler.params.fraction(id)));
-                    }
-                    cx.stop_propagation();
-                }),
-            )
-            .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
-                let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
-                let step = match id {
-                    ROOT | VOICES => 1.,
-                    TUNE | PITCH_ENV => {
-                        if event.modifiers.shift {
-                            0.1
-                        } else {
-                            1.
-                        }
-                    }
-                    _ => {
-                        (PARAMS[id].max - PARAMS[id].min)
-                            / if event.modifiers.shift { 1000. } else { 100. }
-                    }
-                };
-                if delta != 0. {
-                    this.set_sample_param(
-                        id,
-                        this.sampler.params.get(id) + delta.signum() * step,
-                        cx,
-                    );
+                diameter: 25.,
+            },
+            &[],
+        )
+        .id(("sampler-param", id))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                if event.click_count == 2 {
+                    this.set_sample_param(id, PARAMS[id].default, cx);
+                } else {
+                    this.sampler_ui.drag =
+                        Some((id, event.position.y, this.sampler.params.fraction(id)));
                 }
                 cx.stop_propagation();
-            }))
+            }),
+        )
+        .on_scroll(cx.listener(move |this, event: &gpui::ScrollEvent, _, cx| {
+            let delta = f32::from(event.delta.pixel_delta(px(20.)).y);
+            let step = match id {
+                ROOT | VOICES => 1.,
+                TUNE | PITCH_ENV => {
+                    if event.modifiers.shift {
+                        0.1
+                    } else {
+                        1.
+                    }
+                }
+                _ => {
+                    (PARAMS[id].max - PARAMS[id].min)
+                        / if event.modifiers.shift { 1000. } else { 100. }
+                }
+            };
+            if delta != 0. {
+                this.set_sample_param(id, this.sampler.params.get(id) + delta.signum() * step, cx);
+            }
+            cx.stop_propagation();
+        }))
     }
 
     /// Combined live Hay Filter + 3-Band Parametric EQ (Low / Mid / High) card.
@@ -145,21 +152,19 @@ impl DawApp {
         let hi_f = params.get(EQ_HIGH_FREQ);
         let hi_g = params.get(EQ_HIGH_GAIN);
 
+        use crate::ui::components::frequency;
+        let rate = f64::from(self.settings.audio.saved.sample_rate.unwrap_or(48000));
         let filter_resp = if params.filter {
-            Filter::response(48_000.0, [cutoff, q, mode_idx])
+            Filter::response(rate, [cutoff, q, mode_idx])
         } else {
             (0..160).map(|i| (i as f32 / 159.0, 0.0_f32)).collect()
         };
-        let eq1 = Filter::response_eq(48_000.0, [low_f, 0.95, MODE_BELL as f32, low_g]);
-        let eq2 = Filter::response_eq(48_000.0, [mid_f, 1.20, MODE_BELL as f32, mid_g]);
-        let eq3 = Filter::response_eq(48_000.0, [hi_f, 0.95, MODE_BELL as f32, hi_g]);
+        let eq1 = Filter::response_eq(rate, [low_f, 0.95, MODE_BELL as f32, low_g]);
+        let eq2 = Filter::response_eq(rate, [mid_f, 1.20, MODE_BELL as f32, mid_g]);
+        let eq3 = Filter::response_eq(rate, [hi_f, 0.95, MODE_BELL as f32, hi_g]);
 
-        let min_db = -36.0_f32;
-        let max_db = 24.0_f32;
-        let db_span = max_db - min_db;
-        let db_to_y = |db: f32| ((db - min_db) / db_span).clamp(0.0, 1.0);
-        let hz_to_x = |hz: f32| ((hz / 20.0).ln() / 1000.0_f32.ln()).clamp(0.0, 1.0);
-
+        let db_to_y = frequency::gain_y;
+        let hz_to_x = frequency::x;
         let points: Vec<(f32, f32)> = (0..160)
             .map(|i| {
                 let x = filter_resp[i].0;
@@ -179,7 +184,7 @@ impl DawApp {
         let anchors = vec![
             CurveAnchor {
                 x: hz_to_x(cutoff),
-                y: db_to_y(res_db.min(20.0)),
+                y: params.fraction(RESONANCE),
                 stem: false,
                 crosshair: band == 0,
                 color: if band == 0 {
@@ -236,12 +241,6 @@ impl DawApp {
             _ => "3-Band EQ · drag Hz/dB · Double-click: reset",
         };
 
-        let grid_x = [100_f32, 1000., 10000.].into_iter().map(hz_to_x).collect();
-        let grid_y = [12.0_f32, 0.0, -12.0, -24.0]
-            .into_iter()
-            .map(db_to_y)
-            .collect();
-
         let has_eq = low_g.abs() > 0.1 || mid_g.abs() > 0.1 || hi_g.abs() > 0.1;
         let mut curves = Vec::with_capacity(2);
         if has_eq && params.filter {
@@ -255,7 +254,7 @@ impl DawApp {
         curves.push(CurvePath {
             points,
             color: if params.filter || has_eq {
-                ds.accent
+                ds.focus_ink()
             } else {
                 ds.muted
             },
@@ -264,18 +263,11 @@ impl DawApp {
         });
 
         let model = CurveModel {
-            wave: Vec::new(),
-            wave_dim_until: 0.0,
-            spectrum: Vec::new(),
-            grid_x,
-            grid_y,
-            baseline: Some(db_to_y(0.0)),
             curves,
             anchors,
             header: header.into(),
             readout: readout.into(),
-            x_labels: ["20 Hz", "200", "2k", "20k"].map(Into::into).to_vec(),
-            height_px: 124.0,
+            ..frequency::response()
         };
 
         let on_gesture: GestureHandler =
@@ -283,8 +275,8 @@ impl DawApp {
                 let active_band = this.sampler_ui.eq_band.min(3);
                 match *gesture {
                     CurveGesture::Move { x, y, .. } => {
-                        let hz = 20.0 * 1000.0_f32.powf(x.clamp(0.0, 1.0));
-                        let db = min_db + y.clamp(0.0, 1.0) * db_span;
+                        let hz = frequency::hz(x);
+                        let db = frequency::gain_db(y);
                         match active_band {
                             0 => {
                                 if !this.sampler.params.filter {
@@ -391,19 +383,24 @@ impl DawApp {
                                 .into_iter()
                                 .enumerate()
                                 .map(|(idx, (mode, label))| {
-                                    pill_button(ds, label, params.filter_mode == mode, ds.cyan)
-                                        .id(("sampler-filter-mode", idx))
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.sampler.params.filter = true;
-                                                this.sampler.params.filter_mode = mode;
-                                                this.sampler_ui.eq_band = 0;
-                                                this.prepare_sampler(cx);
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        )
+                                    crate::ui::components::button::choice_button(
+                                        ds,
+                                        label,
+                                        params.filter_mode == mode,
+                                        ds.accent,
+                                    )
+                                    .id(("sampler-filter-mode", idx))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            this.sampler.params.filter = true;
+                                            this.sampler.params.filter_mode = mode;
+                                            this.sampler_ui.eq_band = 0;
+                                            this.prepare_sampler(cx);
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    )
                                 }),
                             ),
                     )

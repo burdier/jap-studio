@@ -48,12 +48,8 @@ pub(in crate::ui) enum SynthCanvasDrag {
         start_s: f32,
         start_r: f32,
     },
-    Filter {
-        origin_x: Pixels,
-        origin_y: Pixels,
-        start_cutoff: f32,
-        start_res: f32,
-    },
+    /// The shared curve surface dispatches moves and owns its pointer session.
+    Filter,
     Wave {
         osc: usize,
         origin_y: Pixels,
@@ -340,24 +336,7 @@ impl DawApp {
                     }
                 }
             }
-            SynthCanvasDrag::Filter {
-                origin_x,
-                origin_y,
-                start_cutoff,
-                start_res,
-            } => {
-                let dx = f32::from(position.x - origin_x) / scale;
-                let dy = f32::from(origin_y - position.y) / scale;
-                let cutoff = (start_cutoff + dx).clamp(0.0, 1.0);
-                let res = (start_res + dy).clamp(0.0, 1.0);
-                self.set_synth_voice_param(param::TONE, cutoff);
-                self.set_synth_voice_param(param::FILTER_RES, res);
-                self.status_message = format!(
-                    "Filter · Cutoff {:.0}% · Res {:.0}%",
-                    cutoff * 100.0,
-                    res * 100.0
-                );
-            }
+            SynthCanvasDrag::Filter => {}
             SynthCanvasDrag::Wave {
                 osc,
                 origin_y,

@@ -1,9 +1,10 @@
 use super::band_name;
+use crate::ui::components::{curve_overlay::paint, frequency};
 use crate::ui::{
     DawApp,
     components::{
         button::flat_control,
-        curve_overlay::{CurvePath, paint::paint_curve},
+        curve_overlay::{CurveAnchor, CurveModel, CurvePath, normalized_point},
     },
     fx::FxTarget,
 };
@@ -26,10 +27,10 @@ fn range(b: Band) -> String {
 }
 
 fn x_at(hz: u16) -> f32 {
-    (f32::from(hz).clamp(20., 20000.) / 20.).log10() / 3.
+    frequency::x(f32::from(hz))
 }
 fn hz_at(x: f32) -> u16 {
-    (20. * 1000f32.powf(x.clamp(0., 1.))).round() as u16
+    frequency::hz(x).round() as u16
 }
 
 // Sequence of complementary filters feeding the branch, before its effects.
@@ -138,13 +139,11 @@ impl DawApp {
             .and_then(|id| bands.iter().position(|b| b.chain == id))
             .unwrap_or(0);
         let active = bands.get(selected).copied();
-        let spectrum = active
-            .map(|b| {
-                self.fx
-                    .analyzers
-                    .comparison(b.input_crossover, b.chain, &self.ds)
-            })
-            .unwrap_or_default();
+        let spectrum = active.map(|b| {
+            self.fx
+                .analyzers
+                .comparison(b.input_crossover, b.chain, &self.ds)
+        });
         let name = if active.is_some() {
             band_name(selected, bands.len())
         } else {
@@ -152,7 +151,7 @@ impl DawApp {
         };
         let ds = &self.ds;
         let accent = ds.accent;
-        let grid = ds.grid;
+        let style = ds.clone();
         let panel = div()
             .id("tejer-editor")
             .size_full()
@@ -208,7 +207,7 @@ impl DawApp {
                         let cutoff = warped(f32::from(*hz));
                         g * (if *high { f } else { cutoff }) / f.hypot(cutoff)
                     });
-                    (x, 0.05 + 0.82 * gain)
+                    (x, frequency::magnitude_y(gain))
                 })
                 .collect();
             curves.push(CurvePath {
@@ -246,7 +245,7 @@ impl DawApp {
         }
         if bands.is_empty() {
             curves.push(CurvePath {
-                points: vec![(0., 0.87), (1., 0.87)],
+                points: vec![(0., 0.5), (1., 0.5)],
                 color: ds.cyan,
                 stroke_px: 2.,
                 fill_alpha: 18,
@@ -259,6 +258,23 @@ impl DawApp {
         let markers = boundaries.clone();
         let moves = boundaries.clone();
         let hit_bands = bands.clone();
+        let mut model = CurveModel {
+            curves,
+            anchors: markers
+                .iter()
+                .map(|(_, hz)| CurveAnchor {
+                    x: x_at(*hz),
+                    y: 0.93,
+                    color: accent,
+                    stem: false,
+                    crosshair: false,
+                })
+                .collect(),
+            ..frequency::response()
+        };
+        if let Some(spec) = spectrum {
+            spec.apply(&mut model);
+        }
         let graph = div()
             .w_full()
             .h(px(148.))
@@ -267,7 +283,7 @@ impl DawApp {
             .child(
                 canvas(
                     move |rect, _, _| layout.set(rect),
-                    move |rect, _, window, _| {
+                    move |rect, _, window, cx| {
                         let width = f32::from(rect.size.width);
                         let stripe = |x: f32, w: f32, c: u32| {
                             fill(
@@ -278,9 +294,6 @@ impl DawApp {
                                 rgba(c),
                             )
                         };
-                        for curve in &spectrum {
-                            paint_curve(rect, curve, 0., window);
-                        }
                         if let Some(b) = active {
                             window.paint_quad(stripe(
                                 width * x_at(b.low),
@@ -288,27 +301,10 @@ impl DawApp {
                                 (accent << 8) | 0x18,
                             ));
                         }
-                        for n in 1..12 {
-                            window.paint_quad(stripe(
-                                width * n as f32 / 12.,
-                                1.,
-                                (grid << 8) | 0x90,
-                            ));
-                        }
-                        for curve in &curves {
-                            paint_curve(rect, curve, 0., window);
-                        }
                         for (_, hz) in &markers {
-                            let x = x_at(*hz) * width;
-                            window.paint_quad(stripe(x, 1.5, (accent << 8) | 0xba));
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(rect.left() + px(x - 4.), rect.top() + px(5.)),
-                                    size(px(9.), px(10.)),
-                                ),
-                                rgb(accent),
-                            ));
+                            window.paint_quad(stripe(x_at(*hz) * width, 1.5, (accent << 8) | 0xba));
                         }
+                        paint::paint_model(rect, &style, &model, window, cx);
                     },
                 )
                 .size_full(),
@@ -318,7 +314,7 @@ impl DawApp {
                 cx.listener(move |s, ev: &MouseDownEvent, _, cx| {
                     let rect = read.get();
                     let w = f32::from(rect.size.width).max(1.);
-                    let x = f32::from(ev.position.x - rect.left()) / w;
+                    let x = normalized_point(rect, ev.position).0;
                     if let Some(&(cut, hz)) = boundaries
                         .iter()
                         .min_by(|a, b| (x_at(a.1) - x).abs().total_cmp(&(x_at(b.1) - x).abs()))
@@ -353,9 +349,7 @@ impl DawApp {
                     return;
                 }
                 let r = bounds.get();
-                let hz =
-                    hz_at(f32::from(ev.position.x - r.left()) / f32::from(r.size.width).max(1.))
-                        .clamp(lo, hi);
+                let hz = hz_at(normalized_point(r, ev.position).0).clamp(lo, hi);
                 if s.fx.cut_draft != Some((cut, hz)) {
                     s.fx.cut_draft = Some((cut, hz));
                     cx.notify();
@@ -381,14 +375,14 @@ impl DawApp {
                     .justify_between()
                     .text_xs()
                     .font_family("monospace")
-                    .children(["20 Hz", "200 Hz", "2 kHz", "20 kHz"].map(|s| div().child(s))),
+                    .children(frequency::labels().into_iter().map(|s| div().child(s))),
             )
             .when(active.is_some(), |el| {
-                el.child(crate::ui::components::curve_overlay::spectrum_legend(
-                    ds,
+                el.child(self.spectrum_legend(
                     "Weave EQ input",
                     format!("{name} output").into(),
                     "Band response",
+                    cx,
                 ))
             })
             .child(row);

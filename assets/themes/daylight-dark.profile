@@ -1,4 +1,4 @@
-# Hay DAW — Daylight Dark
+# Hay DAW — Nightly Studio
 # Dark anodized graphite variant of Daylight Studio with machined cobalt accents.
 # Palette independent of layout dimensions and audio settings.
 THEME=daylight-dark
@@ -8,7 +8,7 @@ PANEL_HOVER=31353d
 PANEL_DARK=181a1e
 BORDER=3a3f49
 TEXT=e6e8ec
-MUTED=8e95a1
+MUTED=a1a9b7
 ACCENT=4b87e8
 ACCENT_DIM=21314a
 SUCCESS=24b869

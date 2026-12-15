@@ -117,10 +117,7 @@ pub(in crate::ui) fn spectrum_panel(
                 ),
         );
     let footer = match mode {
-        SpectrumMode::Spectrum => format!(
-            "20 Hz                {:.0}k Hz · −80…0 dBFS",
-            data.upper_hz / 1000.
-        ),
+        SpectrumMode::Spectrum => "20 Hz – 20 kHz · −84…0 dBFS".into(),
         SpectrumMode::Visualizer => "−1                        0                        +1".into(),
         SpectrumMode::SpectrogramLog | SpectrumMode::SpectrogramLinear => format!(
             "−{:.1} s → now · {}–{:.0}k Hz ↑",
