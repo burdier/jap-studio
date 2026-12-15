@@ -1,5 +1,6 @@
 //! Visual state of the piano roll. Content remains a `MidiClip` in ticks.
 mod actions;
+mod audition;
 mod choices;
 pub(in crate::ui) mod chord;
 pub(in crate::ui) mod chord_sequence;
@@ -246,13 +247,19 @@ pub(super) struct PianoRoll {
     pub grid: Rc<Cell<Grid>>,
     pub viewport: RollViewport,
     /// Note currently being auditioned from the side keyboard or a Piano Roll note.
-    pub audition_note: Option<u8>,
+    audition_note: Option<(audition::RollAuditionTarget, u8)>,
     /// Whether the user is dragging across the side keyboard keys (glissando).
     pub keyboard_dragging: bool,
     /// Whether the user is scrubbing/dragging the Piano Roll timeline ruler.
     pub ruler_drag: bool,
     pub hint: String,
     pub copied_notes: Vec<(elevate::musical::model::NoteEvent, bool)>,
+}
+
+impl PianoRoll {
+    pub(in crate::ui) fn audition_pitch(&self) -> Option<u8> {
+        self.audition_note.map(|(_, pitch)| pitch)
+    }
 }
 
 impl Default for PianoRoll {

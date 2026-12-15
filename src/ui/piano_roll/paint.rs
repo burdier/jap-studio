@@ -5,30 +5,6 @@ use elevate::musical::time::PPQ;
 use gpui::{MouseDownEvent, Pixels, Point};
 
 impl DawApp {
-    /// Auditions a note using the actual instrument on the open clip's track.
-    pub(in crate::ui) fn audition_roll_pitch(&mut self, pitch: u8) {
-        if self.piano_roll.audition_note == Some(pitch) {
-            return;
-        }
-        self.stop_roll_audition();
-        if let Some(track) = self.timeline.midi_clip.as_ref().map(|c| c.track)
-            && self.cursor_row != track
-        {
-            self.select_track(track, false, false);
-        } else {
-            self.sync_midi_focus();
-        }
-        self.note_on(pitch);
-        self.piano_roll.audition_note = Some(pitch);
-    }
-
-    pub(in crate::ui) fn stop_roll_audition(&mut self) {
-        if let Some(prev) = self.piano_roll.audition_note.take() {
-            self.note_off(prev);
-        }
-        self.piano_roll.keyboard_dragging = false;
-    }
-
     pub(in crate::ui) fn drag_roll_keyboard(&mut self, position: Point<Pixels>) {
         if !self.piano_roll.keyboard_dragging {
             return;
@@ -51,7 +27,7 @@ impl DawApp {
             self.piano_roll.keyboard_dragging = true;
             self.audition_roll_pitch(pitch);
             self.piano_roll.hint = format!(
-                "Piano: {} (MIDI {pitch})",
+                "{} (MIDI {pitch})",
                 elevate::musical::pitch::note_name(pitch)
             );
             return;

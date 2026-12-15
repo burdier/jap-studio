@@ -87,25 +87,7 @@ impl DawApp {
         // Do not take ownership of a note already held by a physical MIDI keyboard.
         let fresh: Vec<_> = voices
             .into_iter()
-            .filter(|&note| {
-                if id == self.instrument.id() {
-                    !self.instrument.held(note)
-                } else if id == self.active_sampler_id {
-                    !self.sampler.held(note)
-                } else if let Some(sampler) = self.sampler_instances.get(&id) {
-                    !sampler.held(note)
-                } else if id == self.active_synth_id {
-                    !self.synth.held(note)
-                } else if let Some(synth) = self.synth_instances.get(&id) {
-                    !synth.held(note)
-                } else if id == self.vst.id {
-                    !self.vst.held.contains(&note)
-                } else if let Some(vst) = self.vst_instances.get(&id) {
-                    !vst.held.contains(&note)
-                } else {
-                    false
-                }
-            })
+            .filter(|&note| self.can_audition_instrument_note(id, note))
             .collect();
         let on = self
             .piano_roll

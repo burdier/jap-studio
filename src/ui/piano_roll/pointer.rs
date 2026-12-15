@@ -76,7 +76,6 @@ impl DawApp {
                 self.piano_roll.selected = Some(id);
                 self.piano_roll.selected_notes = vec![id];
                 self.piano_roll.hint = "Note inserted".into();
-                self.set_roll_cursor(Tick(start));
             }
         }
         self.timeline.commit_midi_edit(before, &ids);

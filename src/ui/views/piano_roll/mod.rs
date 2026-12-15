@@ -49,7 +49,9 @@ impl DawApp {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
-                    if this.piano_roll.drag.is_some()
+                    if this.piano_roll.keyboard_dragging
+                        || this.piano_roll.audition_pitch().is_some()
+                        || this.piano_roll.drag.is_some()
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag
                         || this.piano_roll.paint_stroke.is_some()
@@ -64,7 +66,9 @@ impl DawApp {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
-                    if this.piano_roll.drag.is_some()
+                    if this.piano_roll.keyboard_dragging
+                        || this.piano_roll.audition_pitch().is_some()
+                        || this.piano_roll.drag.is_some()
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag
                         || this.piano_roll.paint_stroke.is_some()

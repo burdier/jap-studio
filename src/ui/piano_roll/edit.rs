@@ -157,7 +157,6 @@ impl DawApp {
                 )
             });
         let hit_id = hit_info.map(|(id, _, _, _)| id);
-        self.set_roll_cursor(tick);
         self.piano_roll.selected = hit_id;
         if matches!(
             self.piano_roll.tool,

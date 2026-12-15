@@ -82,7 +82,7 @@ impl DawApp {
         let meter = self.timeline.meter;
         let resolution = self.piano_roll.resolution;
         let viewport = self.piano_roll.viewport;
-        let audition_note = self.piano_roll.audition_note;
+        let audition_note = self.piano_roll.audition_pitch();
         div()
             .flex_1()
             .min_w_0()
@@ -156,7 +156,7 @@ impl DawApp {
                     cx.notify();
                 } else {
                     if this.piano_roll.keyboard_dragging
-                        || this.piano_roll.audition_note.is_some()
+                        || this.piano_roll.audition_pitch().is_some()
                         || this.piano_roll.drag.is_some()
                         || this.piano_roll.pitch_drag.is_some()
                         || this.piano_roll.control_drag

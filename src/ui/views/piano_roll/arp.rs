@@ -1,9 +1,6 @@
 //! Visual Hay Arp panel in the Piano Roll: draggable bar sequence + parameters.
 use crate::ui::{DawApp, DesignSystem, components::button::flat_control};
-use elevate::musical::{
-    arp::{ArpMode, ArpRate},
-    midi::MidiMessage,
-};
+use elevate::musical::arp::{ArpMode, ArpRate};
 use gpui::{
     Context, Div, FontWeight, IntoElement, MouseButton, ScrollDelta, div, prelude::*, px, rgb, rgba,
 };
@@ -41,21 +38,7 @@ impl DawApp {
         let Some((pitch, vel)) = self.piano_roll.arp.resolve_step(&chord, index) else {
             return;
         };
-        self.sync_midi_focus();
-        if let Some(prev) = self.piano_roll.audition_note.take() {
-            self.apply_midi([MidiMessage::NoteOff { note: prev }]);
-        }
-        self.apply_midi([MidiMessage::NoteOn {
-            note: pitch,
-            velocity: vel,
-        }]);
-        self.piano_roll.audition_note = Some(pitch);
-    }
-
-    pub(in crate::ui) fn stop_arp_audition_note(&mut self) {
-        if let Some(prev) = self.piano_roll.audition_note.take() {
-            self.apply_midi([MidiMessage::NoteOff { note: prev }]);
-        }
+        self.audition_roll_note(pitch, vel);
     }
 
     pub(in crate::ui) fn sync_live_clip_arp(&mut self) {
@@ -178,7 +161,7 @@ impl DawApp {
                         this.piano_roll.hint =
                             format!("Hay Arp · step {} moved to position {}", from + 1, to + 1);
                     }
-                    this.stop_arp_audition_note();
+                    this.stop_roll_audition();
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -188,7 +171,7 @@ impl DawApp {
                 cx.listener(|this, _, _, cx| {
                     this.piano_roll.arp_drag_from = None;
                     this.piano_roll.arp_drag_over = None;
-                    this.stop_arp_audition_note();
+                    this.stop_roll_audition();
                     cx.notify();
                 }),
             );
