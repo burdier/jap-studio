@@ -39,7 +39,7 @@ impl Render for DawApp {
         self.poll_live_midi();
         self.sync_vst_editors();
         if self.vst_task.is_none()
-            && let Some((track, bundle, class)) = self.vst_reloads.pop_front()
+            && let Some((track, bundle, class, preset)) = self.vst_reloads.pop_front()
         {
             let pending = self
                 .tracks
@@ -57,7 +57,7 @@ impl Render for DawApp {
                     !vst.ready() && vst.bundle.as_ref() == Some(&bundle) && vst.class == class
                 });
             if pending {
-                self.load_vst_class(bundle, Some(track), class, cx);
+                self.load_vst_class_with_preset(bundle, Some(track), class, preset, cx);
             }
         }
         if let Some(message) = self.vst.editor_message() {

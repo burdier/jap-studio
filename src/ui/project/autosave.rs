@@ -45,6 +45,39 @@ impl DawApp {
         self.project.task.is_some()
     }
 
+    fn autosave_state_hash(&self) -> u64 {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut h = DefaultHasher::new();
+        self.current_project_hash().hash(&mut h);
+        for id in self
+            .tracks
+            .iter()
+            .filter_map(|t| t.instrument)
+            .filter(|id| self.is_vst_id(*id))
+        {
+            let inst = if id == self.vst.id {
+                Some(&self.vst)
+            } else {
+                self.vst_instances.get(&id)
+            };
+            if let Some(inst) = inst
+                && inst.ready()
+                && let Some(editor) = inst.editor()
+                && let Ok(preset) = editor.project_preset()
+            {
+                id.0.hash(&mut h);
+                format!("{preset:?}").hash(&mut h);
+            }
+        }
+        for (&id, effect) in &self.vst_effects.instances {
+            if let Ok(preset) = effect.editor.project_preset() {
+                id.0.hash(&mut h);
+                format!("{preset:?}").hash(&mut h);
+            }
+        }
+        h.finish()
+    }
+
     pub(in crate::ui) fn tick_autosave(&mut self, cx: &mut Context<Self>) {
         if self.project_busy() || self.project.autosave_task.is_some() || self.is_gesture_active() {
             return;
@@ -71,7 +104,7 @@ impl DawApp {
         {
             return;
         }
-        let hash = self.current_project_hash();
+        let hash = self.autosave_state_hash();
         if hash == self.project.autosave_hash {
             self.project.autosave_last = Some(Instant::now());
             return;
@@ -80,6 +113,7 @@ impl DawApp {
             self.project.autosave_last = Some(Instant::now());
             return;
         };
+        let (inst_refresh, fx_refresh) = self.request_live_vst_presets();
         // For emergency autosave, strip only instruments without capturable state
         // so the rest of the project (tracks, VST3, Hay Filter, MIDI, clips, mix) is saved.
         for track in &mut snapshot.tracks {
@@ -101,6 +135,8 @@ impl DawApp {
         let base_doc = self.history_doc_bytes();
         let dest = autosave_path();
         let job = cx.background_spawn(async move {
+            let _ =
+                super::apply_refreshed_vst_presets(&mut snapshot, inst_refresh, fx_refresh, false);
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
@@ -117,7 +153,7 @@ impl DawApp {
             let _ = this.update(cx, |this, cx| {
                 this.project.autosave_task = None;
                 if result.is_ok() {
-                    this.project.autosave_hash = hash;
+                    this.project.autosave_hash = this.autosave_state_hash();
                     this.project.autosave_label = Some(crate::ui::history::local_hhmm());
                 }
                 cx.notify();

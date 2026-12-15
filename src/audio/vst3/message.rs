@@ -116,7 +116,8 @@ impl IAttributeListTrait for Attributes {
         if s.is_null() {
             return kInvalidArgument;
         }
-        for n in 0..(1 << 20) {
+        // DPF WebView plugins (e.g. VANIX) transfer full session state strings via IAttributeList.
+        for n in 0..(16 << 20) {
             if unsafe { *s.add(n) } == 0 {
                 return self.set(
                     id,

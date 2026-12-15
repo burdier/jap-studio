@@ -269,18 +269,62 @@ impl DawApp {
             || self.is_any_recording()
     }
 
+    fn request_live_vst_presets(
+        &self,
+    ) -> (
+        Vec<(
+            elevate::musical::model::InstrumentId,
+            std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
+        )>,
+        Vec<(
+            elevate::musical::fx::FxId,
+            std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
+        )>,
+    ) {
+        let mut insts = Vec::new();
+        for id in self
+            .tracks
+            .iter()
+            .filter_map(|t| t.instrument)
+            .filter(|id| self.is_vst_id(*id))
+        {
+            if insts.iter().any(|(seen, _)| *seen == id) {
+                continue;
+            }
+            let inst = if id == self.vst.id {
+                Some(&self.vst)
+            } else {
+                self.vst_instances.get(&id)
+            };
+            if let Some(inst) = inst
+                && inst.ready()
+                && let Some(editor) = inst.editor()
+                && let Ok(rx) = editor.request_refresh_preset()
+            {
+                insts.push((id, rx));
+            }
+        }
+        let mut effects = Vec::new();
+        for (&id, effect) in &self.vst_effects.instances {
+            let active = self.master_chain.find(id).is_some()
+                || self.tracks.iter().any(|t| t.chain.find(id).is_some());
+            if active && let Ok(rx) = effect.editor.request_refresh_preset() {
+                effects.push((id, rx));
+            }
+        }
+        (insts, effects)
+    }
+
     fn save_project_to(&mut self, path: PathBuf, from_picker: bool, cx: &mut Context<Self>) {
         if self.project_busy() {
             self.status_message = "Wait for the current operation to finish".into();
             return;
         }
-        let result = (|| {
+        let snapshot = match (|| {
             let snapshot = self.session_snapshot()?;
             snapshot.validate_support()?;
-            let signature = self.session_signature()?;
-            Ok::<_, String>((snapshot, signature))
-        })();
-        let (snapshot, signature) = match result {
+            Ok::<_, String>(snapshot)
+        })() {
             Ok(s) => s,
             Err(e) => {
                 self.status_message = e;
@@ -302,9 +346,12 @@ impl DawApp {
         let previous = shared
             .or_else(|| self.history_doc_bytes())
             .or_else(|| self.project.document.clone());
+        let (inst_refresh, fx_refresh) = self.request_live_vst_presets();
         self.status_message = "Saving project…".into();
         let job = cx.background_spawn(async move {
             let mut snapshot = snapshot;
+            apply_refreshed_vst_presets(&mut snapshot, inst_refresh, fx_refresh, true)?;
+            let signature = snapshot.signature();
             let file = if from_picker {
                 location::project_file_path(&path)?
             } else {
@@ -319,14 +366,14 @@ impl DawApp {
             let bytes = doc.snapshot()?;
             doc.save(&file)
                 .map_err(|error| format!("{}: {error}", file.display()))?;
-            Ok::<_, String>((file, bytes))
+            Ok::<_, String>((file, bytes, signature))
         });
         self.project.task = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.project.task = None;
                 match result {
-                    Ok((path, document)) => {
+                    Ok((path, document, signature)) => {
                         this.status_message = format!("Project saved to {}", path.display());
                         this.project.recent = recent::record(&path);
                         this.project.path = Some(path);
@@ -411,4 +458,55 @@ impl DawApp {
             });
         }));
     }
+}
+
+fn apply_refreshed_vst_presets(
+    snapshot: &mut Snapshot,
+    insts: Vec<(
+        elevate::musical::model::InstrumentId,
+        std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
+    )>,
+    effects: Vec<(
+        elevate::musical::fx::FxId,
+        std::sync::mpsc::Receiver<Result<elevate::musical::fx::VstPreset, String>>,
+    )>,
+    strict: bool,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for (id, rx) in insts {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining) {
+            Ok(Ok(preset)) => {
+                if let Some(vst) = snapshot.vsts.iter_mut().find(|v| v.id == id) {
+                    vst.preset = preset;
+                }
+            }
+            Ok(Err(error)) if strict => return Err(error),
+            Err(error) if strict => {
+                return Err(format!("VST3 instrument state capture failed ({error})"));
+            }
+            _ => {}
+        }
+    }
+    for (id, rx) in effects {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining) {
+            Ok(Ok(preset)) => {
+                if snapshot.master_chain.find(id).is_some() {
+                    snapshot.master_chain.set_vst_preset(id, preset.clone());
+                }
+                for track in &mut snapshot.tracks {
+                    if track.chain.find(id).is_some() {
+                        track.chain.set_vst_preset(id, preset.clone());
+                    }
+                }
+            }
+            Ok(Err(error)) if strict => return Err(error),
+            Err(error) if strict => {
+                return Err(format!("VST3 effect state capture failed ({error})"));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

@@ -56,6 +56,14 @@ impl VstInstrument {
     ) -> Result<(PreparedPiano, String), String> {
         PreparedPiano::load_vst(path, config, class)
     }
+    pub fn prepare_preset(
+        path: PathBuf,
+        class: String,
+        preset: elevate::musical::fx::VstPreset,
+        config: &AudioConfig,
+    ) -> Result<(PreparedPiano, String), String> {
+        PreparedPiano::load_vst_preset(path, class, preset, config)
+    }
     pub fn install(
         &mut self,
         prepared: PreparedPiano,
@@ -70,6 +78,9 @@ impl VstInstrument {
         // Transactional startup: keep the previous instance if opening audio fails.
         let editor = prepared.vst_editor();
         let shared = prepared.vst_shared();
+        let resolved_class = class
+            .filter(|c| !c.is_empty())
+            .or_else(|| prepared.vst_class_id());
         let player = prepared.start(gain, utility, pan, fx)?;
         player.set_fx_rack(self.fx_rack.clone());
         self.player = Some(player);
@@ -77,7 +88,7 @@ impl VstInstrument {
         self.shared = shared;
         self.name = name;
         self.bundle = Some(bundle);
-        self.class = class;
+        self.class = resolved_class;
         Ok(())
     }
     pub fn ready(&self) -> bool {

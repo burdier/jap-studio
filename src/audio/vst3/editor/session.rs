@@ -2,7 +2,7 @@
 use super::super::{
     VstEngine, buffers::Buffers, events::Events, module::Module, parameters::Changes,
 };
-use super::{Command, EditorHandle, Handler, stream::Stream, window::Window};
+use super::{Command, EditorHandle, Handler, window::Window};
 use std::{
     path::Path,
     sync::{
@@ -10,7 +10,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use vst3::{
     ComPtr, ComWrapper,
@@ -107,6 +107,7 @@ pub(crate) fn spawn(
                 mpe_voices: [None; 15],
                 held: [[false; 128]; 16],
                 name: session.name.clone(),
+                class_id: session.class_id.clone(),
                 failed: false,
                 rate: sample_rate as f64,
                 frame: 0,
@@ -115,7 +116,11 @@ pub(crate) fn spawn(
             // Parameter-based presets reach the DSP via process. Render a silent frame
             // and reset its buffers before handing over the instance.
             let latency = if restore_parameters {
-                engine.render(&mut [0.], &mut [0.]);
+                if session.instrument {
+                    engine.render(&mut [0.], &mut [0.]);
+                } else {
+                    engine.process_effect(&mut [[0., 0.]]);
+                }
                 engine.frame = 0;
                 if engine.failed {
                     Err(format!(
@@ -135,11 +140,13 @@ pub(crate) fn spawn(
                     return;
                 }
             }
-            // Any notification emitted on activation is already accounted for in the initial read.
-            session
-                .handler
-                .restart
-                .fetch_and(!RestartFlags_::kLatencyChanged, Ordering::AcqRel);
+            // Notifications emitted during initialization/restore (latency, param value refresh)
+            // are already accounted for in the restored component and initial latency read.
+            session.handler.restart.fetch_and(
+                !(RestartFlags_::kLatencyChanged | RestartFlags_::kParamValuesChanged),
+                Ordering::AcqRel,
+            );
+            let _ = session.handler.take_resync_overflow();
             if ready.send(Ok(engine)).is_err() {
                 return;
             }
@@ -159,6 +166,8 @@ impl Session {
         mut feedback: rtrb::Consumer<(u32, f64)>,
     ) {
         let mut preset_revision = None;
+        let mut preset_dirty = self.handler.dirty_seq();
+        let mut last_state_poll = Instant::now();
         let mut last_touch_seq = 0u64;
         let mut watched: Option<(ParamID, Arc<AtomicU64>)> = None;
         let mut window: Option<Window> = None;
@@ -166,7 +175,7 @@ impl Session {
             match incoming.recv_timeout(Duration::from_millis(8)) {
                 Ok(Command::WatchParameter(title, reply)) => {
                     let id = self.controller.as_ref().and_then(|c| unsafe {
-                        (0..c.getParameterCount().clamp(0, 4096)).find_map(|index| {
+                        (0..c.getParameterCount().clamp(0, 16384)).find_map(|index| {
                             let mut info: ParameterInfo = std::mem::zeroed();
                             if c.getParameterInfo(index, &mut info) != kResultOk {
                                 return None;
@@ -194,13 +203,25 @@ impl Session {
                 }
                 Ok(Command::WatchState(saved, reply)) => {
                     let rev = self.handler.revision();
+                    let dirty = self.handler.dirty_seq();
                     let result = saved
                         .map(Ok)
                         .unwrap_or_else(|| self.capture().and_then(|s| s.project_preset()));
                     let status = result.as_ref().map(|_| ()).map_err(Clone::clone);
                     *handle.project_preset.lock().unwrap() = Some(result);
                     preset_revision = Some(rev);
+                    preset_dirty = dirty;
+                    last_state_poll = Instant::now();
                     let _ = reply.send(status);
+                }
+                Ok(Command::RefreshState(reply)) => {
+                    let result = self.refresh_project_preset(handle);
+                    if preset_revision.is_some() {
+                        preset_revision = Some(self.handler.revision());
+                        preset_dirty = self.handler.dirty_seq();
+                        last_state_poll = Instant::now();
+                    }
+                    let _ = reply.send(result);
                 }
                 Ok(Command::Capture(reply)) => {
                     let _ = reply.send(self.capture().map_err(|e| format!("{}: {e}", self.name)));
@@ -229,6 +250,7 @@ impl Session {
                         match result {
                             Ok(created) => {
                                 window = Some(created);
+                                last_state_poll = Instant::now();
                                 self.message(handle, "Native editor opened".into());
                             }
                             Err(error) => {
@@ -240,6 +262,12 @@ impl Session {
                 Ok(Command::Hide) => {
                     if window.take().is_some() {
                         handle.push_midi_key(super::EditorMidiKey::Release);
+                        self.refresh_watched_preset(
+                            handle,
+                            &mut preset_revision,
+                            &mut preset_dirty,
+                            &mut last_state_poll,
+                        );
                     }
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -266,6 +294,12 @@ impl Session {
             if window.as_mut().is_some_and(|window| !window.tick(handle)) {
                 window = None;
                 handle.push_midi_key(super::EditorMidiKey::Release);
+                self.refresh_watched_preset(
+                    handle,
+                    &mut preset_revision,
+                    &mut preset_dirty,
+                    &mut last_state_poll,
+                );
             }
             let flags = self.handler.restart.swap(0, Ordering::Relaxed);
             if flags & RestartFlags_::kLatencyChanged != 0 {
@@ -280,8 +314,19 @@ impl Session {
                     self.message(handle, error);
                 }
             }
-            if flags & 4 != 0 {
+            // Per VST3 spec, kParamValuesChanged notifies the host to re-read parameter values.
+            // Only forward controller values back to DSP for split-controller plugins; for
+            // single-component plugins (e.g. DPF / VANIX) the processor already holds the new
+            // state and re-pushing controller values risks overwriting or resetting it.
+            if flags & RestartFlags_::kParamValuesChanged != 0 && self.separate_controller {
                 self.sync_parameters();
+            }
+            if self.handler.take_resync_overflow() {
+                if self.handler.has_edit_space(64) {
+                    self.sync_parameters();
+                } else {
+                    self.handler.mark_resync_overflow();
+                }
             }
             if let Some((seq, id, normalized)) = self.handler.last_touched()
                 && seq != last_touch_seq
@@ -300,10 +345,22 @@ impl Session {
             }
             if let Some(last) = preset_revision {
                 let revision = self.handler.revision();
-                if revision != last || flags & 4 != 0 {
-                    let result = self.capture().and_then(|s| s.project_preset());
-                    *handle.project_preset.lock().unwrap() = Some(result);
-                    preset_revision = Some(revision);
+                let dirty = self.handler.dirty_seq();
+                // DPF/WebView2 plugins (e.g. VANIX) update internal chunk state via custom
+                // messages without firing performEdit or setDirty; poll gently while open.
+                let open_poll_due =
+                    window.is_some() && last_state_poll.elapsed() >= Duration::from_secs(2);
+                if revision != last
+                    || dirty != preset_dirty
+                    || flags & RestartFlags_::kParamValuesChanged != 0
+                    || open_poll_due
+                {
+                    self.refresh_watched_preset(
+                        handle,
+                        &mut preset_revision,
+                        &mut preset_dirty,
+                        &mut last_state_poll,
+                    );
                 }
             }
             if flags & (1 | 2 | 16) != 0 {
@@ -316,13 +373,28 @@ impl Session {
         // Destroy view/frame before disconnecting and terminating component/controller.
         drop(window);
     }
+    fn refresh_watched_preset(
+        &self,
+        handle: &EditorHandle,
+        preset_revision: &mut Option<u64>,
+        preset_dirty: &mut u64,
+        last_state_poll: &mut Instant,
+    ) {
+        if preset_revision.is_some() {
+            let _ = self.refresh_project_preset(handle);
+            *preset_revision = Some(self.handler.revision());
+            *preset_dirty = self.handler.dirty_seq();
+            *last_state_poll = Instant::now();
+        }
+    }
+
     fn list_parameters(&self) -> Result<Vec<super::VstParamInfo>, String> {
         let Some(controller) = &self.controller else {
             return Ok(Vec::new());
         };
         let mut list = Vec::new();
         unsafe {
-            for index in 0..controller.getParameterCount().clamp(0, 4096) {
+            for index in 0..controller.getParameterCount().clamp(0, 16384) {
                 let mut info: ParameterInfo = std::mem::zeroed();
                 if controller.getParameterInfo(index, &mut info) != kResultOk {
                     continue;
@@ -333,14 +405,14 @@ impl Session {
                 if info.flags & hidden_or_ro != 0 {
                     continue;
                 }
-                let title = utf16_cstr(&info.title);
+                let title = super::state::utf16_cstr(&info.title);
                 if title.is_empty() {
                     continue;
                 }
                 list.push(super::VstParamInfo {
                     id: info.id,
                     title,
-                    units: utf16_cstr(&info.units),
+                    units: super::state::utf16_cstr(&info.units),
                     normalized: controller.getParamNormalized(info.id).clamp(0.0, 1.0),
                 });
             }
@@ -348,70 +420,11 @@ impl Session {
         Ok(list)
     }
 
-    fn parameter_meta(&self, id: ParamID) -> (String, String) {
-        let Some(controller) = &self.controller else {
-            return (format!("Param #{id}"), String::new());
-        };
-        unsafe {
-            for index in 0..controller.getParameterCount().clamp(0, 4096) {
-                let mut info: ParameterInfo = std::mem::zeroed();
-                if controller.getParameterInfo(index, &mut info) == kResultOk && info.id == id {
-                    let title = utf16_cstr(&info.title);
-                    let units = utf16_cstr(&info.units);
-                    return (
-                        if title.is_empty() {
-                            format!("Param #{id}")
-                        } else {
-                            title
-                        },
-                        units,
-                    );
-                }
-            }
-        }
-        (format!("Param #{id}"), String::new())
-    }
-
-    fn sync_parameters(&self) {
-        let Some(controller) = &self.controller else {
-            return;
-        };
-        unsafe {
-            for index in 0..controller.getParameterCount().clamp(0, 4096) {
-                let mut info: ParameterInfo = std::mem::zeroed();
-                if controller.getParameterInfo(index, &mut info) == kResultOk {
-                    self.handler
-                        .push_host_edit(info.id, controller.getParamNormalized(info.id));
-                }
-            }
-        }
-    }
     fn message(&self, handle: &EditorHandle, text: String) {
         if let Ok(mut message) = handle.message.lock() {
             *message = Some(text);
         }
     }
 }
-fn utf16_cstr(slice: &[u16]) -> String {
-    let end = slice.iter().position(|&v| v == 0).unwrap_or(slice.len());
-    String::from_utf16_lossy(&slice[..end]).trim().to_string()
-}
 
-pub(crate) fn sync_state(
-    component: &ComPtr<IComponent>,
-    controller: &ComPtr<IEditController>,
-) -> Result<(), String> {
-    let stream = ComWrapper::new(Stream::default())
-        .to_com_ptr::<IBStream>()
-        .unwrap();
-    unsafe {
-        if component.getState(stream.as_ptr()) == kResultOk {
-            stream.seek(0, 0, std::ptr::null_mut());
-            let result = controller.setComponentState(stream.as_ptr());
-            if result != kResultOk && result != kNotImplemented {
-                return Err(format!("VST3: sync controller ({result})"));
-            }
-        }
-    }
-    Ok(())
-}
+pub(crate) use super::state::sync_state;

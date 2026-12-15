@@ -2,7 +2,7 @@
 #![allow(non_snake_case)]
 use std::sync::{
     Mutex,
-    atomic::{AtomicI32, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
 };
 use vst3::{
     Class,
@@ -26,11 +26,27 @@ impl Handler {
                 last_touched: None,
             }),
             restart: AtomicI32::new(0),
+            dirty: AtomicU64::new(0),
+            resync_overflow: AtomicBool::new(false),
             applied: Default::default(),
         }
     }
     pub(super) fn revision(&self) -> u64 {
         self.edits.lock().map_or(0, |q| q.sequence)
+    }
+    pub(super) fn dirty_seq(&self) -> u64 {
+        self.dirty.load(Ordering::Acquire)
+    }
+    pub(super) fn take_resync_overflow(&self) -> bool {
+        self.resync_overflow.swap(false, Ordering::AcqRel)
+    }
+    pub(super) fn mark_resync_overflow(&self) {
+        self.resync_overflow.store(true, Ordering::Release);
+    }
+    pub(super) fn has_edit_space(&self, needed: usize) -> bool {
+        self.edits
+            .lock()
+            .is_ok_and(|queue| queue.sender.slots() >= needed)
     }
     pub(super) fn last_touched(&self) -> Option<(u64, ParamID, f64)> {
         self.edits.lock().ok().and_then(|q| q.last_touched)
@@ -52,7 +68,7 @@ impl Handler {
             true
         });
         if !ok {
-            self.restart.fetch_or(4, Ordering::Relaxed);
+            self.resync_overflow.store(true, Ordering::Release);
         }
         ok
     }
@@ -75,9 +91,11 @@ pub(crate) struct Handler {
     edits: Mutex<EditQueue>,
     pub applied: std::sync::Arc<std::sync::atomic::AtomicU64>,
     pub restart: AtomicI32,
+    dirty: AtomicU64,
+    resync_overflow: AtomicBool,
 }
 impl Class for Handler {
-    type Interfaces = (IComponentHandler,);
+    type Interfaces = (IComponentHandler, IComponentHandler2);
 }
 impl IComponentHandlerTrait for Handler {
     unsafe fn beginEdit(&self, _: ParamID) -> tresult {
@@ -101,7 +119,7 @@ impl IComponentHandlerTrait for Handler {
         }) {
             kResultOk
         } else {
-            self.restart.fetch_or(4, Ordering::Relaxed);
+            self.resync_overflow.store(true, Ordering::Release);
             kResultFalse
         }
     }
@@ -110,6 +128,24 @@ impl IComponentHandlerTrait for Handler {
     }
     unsafe fn restartComponent(&self, flags: i32) -> tresult {
         self.restart.fetch_or(flags, Ordering::Relaxed);
+        kResultOk
+    }
+}
+impl IComponentHandler2Trait for Handler {
+    unsafe fn setDirty(&self, state: TBool) -> tresult {
+        if state != 0 {
+            self.dirty.fetch_add(1, Ordering::Release);
+        }
+        kResultOk
+    }
+    unsafe fn requestOpenEditor(&self, _: FIDString) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn startGroupEdit(&self) -> tresult {
+        kResultOk
+    }
+    unsafe fn finishGroupEdit(&self) -> tresult {
+        self.dirty.fetch_add(1, Ordering::Release);
         kResultOk
     }
 }

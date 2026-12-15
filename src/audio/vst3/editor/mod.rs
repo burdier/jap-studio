@@ -47,6 +47,7 @@ pub(crate) struct VstTouchedParam {
 pub(super) enum Command {
     WatchParameter(&'static str, mpsc::Sender<Result<Arc<AtomicU64>, String>>),
     WatchState(Option<VstPreset>, mpsc::Sender<Result<(), String>>),
+    RefreshState(mpsc::Sender<Result<VstPreset, String>>),
     ListParameters(mpsc::Sender<Result<Vec<VstParamInfo>, String>>),
     SetParameter(u32, f64),
     Show,
@@ -55,7 +56,7 @@ pub(super) enum Command {
 }
 #[derive(Clone)]
 pub(crate) struct EditorHandle {
-    project_preset: Arc<Mutex<Option<Result<VstPreset, String>>>>,
+    pub(super) project_preset: Arc<Mutex<Option<Result<VstPreset, String>>>>,
     pub(super) last_touched: Arc<Mutex<Option<VstTouchedParam>>>,
     pub(super) latency: Arc<latency::ProcessorLatency>,
     pub(super) commands: mpsc::SyncSender<Command>,
@@ -107,6 +108,25 @@ impl EditorHandle {
             .map_err(|e| e.to_string())?
             .clone()
             .ok_or("VST3 state not captured")?
+    }
+    /// Non-blocking request for a live `getState()` snapshot on the plugin's owning thread.
+    /// Safe to initiate from GPUI and await on a background worker thread.
+    pub fn request_refresh_preset(
+        &self,
+    ) -> Result<mpsc::Receiver<Result<VstPreset, String>>, String> {
+        let (send, receive) = mpsc::channel();
+        self.commands
+            .try_send(Command::RefreshState(send))
+            .map_err(|e| format!("VST3: request state refresh ({e})"))?;
+        Ok(receive)
+    }
+    /// Synchronous live `getState()` snapshot; updates the cached `project_preset` as well.
+    /// Never call from RT; prefer `request_refresh_preset()` + background await from GPUI.
+    pub fn capture_project_preset(&self) -> Result<VstPreset, String> {
+        let receive = self.request_refresh_preset()?;
+        receive
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| format!("VST3: timed out capturing state ({e})"))?
     }
     pub fn capture(&self) -> Result<PendingState, String> {
         let (send, receive) = mpsc::channel();
