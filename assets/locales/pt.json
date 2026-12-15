@@ -402,5 +402,22 @@
   "wine.probe_summary_fail": "{ok} OK · {fail} plugin(s) VST3 falharam ao carregar — veja os detalhes abaixo.",
   "wine.probe_failed_count": "Instalado, mas {count} plugin(s) VST3 falharam ao carregar no Wine/yabridge — veja os detalhes abaixo.",
   "wine.probe_results_title": "Resultados do teste VST3 ({count})",
-  "wine.probe_fail_badge": "FALHA"
+  "wine.probe_fail_badge": "FALHA",
+  "mpc.choke": "Choke",
+  "mpc.chop_defaults": "NOVOS CHOPS:",
+  "mpc.chop_visual_hint": "Clique em qualquer slice na onda acima para ouvir ou recorte com os ajustes abaixo.",
+  "mpc.cut": "Corte",
+  "mpc.empty_editor_hint": "Arraste um áudio para qualquer pad, carregue um sample ou fatie um arquivo completo.",
+  "mpc.full": "Tudo",
+  "mpc.full_sample_tooltip": "Redefinir Start/End para o arquivo de áudio completo",
+  "mpc.load_sample": "Carregar Sample…",
+  "mpc.pad": "PAD",
+  "mpc.rev": "Rev",
+  "mpc.rev_seq": "⊞ Inv",
+  "mpc.rev_seq_tooltip": "Sequenciar os slices em ordem inversa no Stepper e Arranjo",
+  "mpc.tab_chop": "Chop",
+  "mpc.tab_pad": "Pad e FX",
+  "mpc.wave_hint": "Arraste Start / End · Shift: fino · Duplo clique: completo · Clique no slice: trocar pad",
+  "mpc.wave_loading": "Carregando onda…",
+  "mpc.wave_loop_hint": "Arraste Start / End (topo) · Arraste Loop ou o corpo (base) · Shift: fino · Duplo clique: reset"
 }
