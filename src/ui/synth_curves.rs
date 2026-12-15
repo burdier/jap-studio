@@ -1,5 +1,5 @@
 //! Pure preview curve samplers for Vital-style wavetable, filter, ADSR, and LFO graphs.
-use elevate::devices::synth::{CustomWavetable, FilterKind, LfoShape, WarpMode, WavetableKind};
+use elevate::devices::synth::{CustomWavetable, FilterKind, WarpMode, WavetableKind};
 use std::f32::consts::{PI, TAU};
 
 pub(in crate::ui) fn sample_wavetable_preview(
@@ -163,27 +163,6 @@ pub(in crate::ui) fn sample_adsr_curve(a: f32, d: f32, s: f32, r: f32, u: f32) -
     } else {
         let f = ((u - r_start) / (1.0 - r_start).max(1e-3)).clamp(0.0, 1.0);
         sus * (1.0 - f).powi(2)
-    }
-}
-
-pub(in crate::ui) fn sample_lfo_preview(shape: LfoShape, u: f32) -> f32 {
-    let p = u.fract();
-    match shape {
-        LfoShape::Sine => (p * TAU).sin(),
-        LfoShape::Tri => 4.0 * (p - 0.5).abs() - 1.0,
-        LfoShape::SawUp => p * 2.0 - 1.0,
-        LfoShape::SawDown => 1.0 - p * 2.0,
-        LfoShape::Square => {
-            if p < 0.5 {
-                1.0
-            } else {
-                -1.0
-            }
-        }
-        LfoShape::Random => {
-            const STEPS: [f32; 8] = [0.65, -0.45, 0.85, -0.2, 0.35, -0.8, 0.15, -0.55];
-            STEPS[((p * 8.0).floor() as usize).min(7)]
-        }
     }
 }
 

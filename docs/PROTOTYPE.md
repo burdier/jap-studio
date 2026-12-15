@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+Each Vitalis LFO has an independent 16-point pattern saved in projects and user presets. Drag across Curve to draw a smooth loop or switch to Steps to hold each point. With Sync on, choose straight, triplet or dotted timing. With Sync off, the arrows halve or double the frequency. The marker previews the base rate on audition, and S&H shows eight example cycles.
+
 Vitalis Voice lets you drag the waveform to set Frame, step through pitch and unison, and adjust levels with faders. Drag numeric envelope values or edit the curve directly. Hold Shift to edit parameters with the wheel. Ordinary scrolling moves through the rack.
 
 A group's FX button processes the sum of its audio and instrument tracks in the Arrangement. Play and Export share this path and compensate for latency before the group rack and before the master bus. The Drums Latex kit retains its own bus.
