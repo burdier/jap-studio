@@ -558,83 +558,7 @@ impl Render for DawApp {
                             cx.notify();
                             return;
                         }
-                        match drag {
-                            SplitDrag::Tejer {
-                                start_x,
-                                start_width,
-                                max_width,
-                            } => {
-                                let dx = f32::from(event.position.x) - start_x;
-                                this.fx.tejer_width = Some(
-                                    (start_width + dx).clamp(210.0_f32.min(max_width), max_width),
-                                );
-                            }
-                            SplitDrag::Explorer {
-                                start_x,
-                                start_width,
-                            } => {
-                                let dx = f32::from(event.position.x) - start_x;
-                                let signed = if this.workspace_presets.explorer_right {
-                                    -dx
-                                } else {
-                                    dx
-                                };
-                                this.resize_explorer(
-                                    start_width + signed,
-                                    f32::from(window.viewport_size().width),
-                                );
-                            }
-                            SplitDrag::TrackHeaders {
-                                start_x,
-                                start_width,
-                            } => {
-                                let dx = f32::from(event.position.x) - start_x;
-                                this.ds.track_header_width = (start_width + dx).clamp(140.0, 380.0);
-                            }
-                            SplitDrag::DrumWorkspace {
-                                start_x,
-                                start_ratio,
-                            } => {
-                                let width = (f32::from(window.viewport_size().width)
-                                    - this.explorer.width)
-                                    .max(300.0);
-                                let dx = f32::from(event.position.x) - start_x;
-                                let signed = if this.workspace_presets.drum_on_right {
-                                    -dx
-                                } else {
-                                    dx
-                                };
-                                this.pattern_editor.workspace_ratio =
-                                    Some((start_ratio + signed / width).clamp(0.18, 0.88));
-                            }
-                            SplitDrag::WorkspaceVertical {
-                                start_y,
-                                start_ratio,
-                            } => {
-                                let vh = f32::from(window.viewport_size().height).max(300.0);
-                                let dy = f32::from(event.position.y) - start_y;
-                                this.workspace_split_ratio =
-                                    (start_ratio + dy / vh).clamp(0.15, 0.85);
-                            }
-                            SplitDrag::TransportHeight {
-                                start_y,
-                                start_height,
-                            } => {
-                                let dy = f32::from(event.position.y) - start_y;
-                                this.ds.transport_height = (start_height + dy).clamp(36.0, 68.0);
-                            }
-                            SplitDrag::TrackHeight {
-                                track_id,
-                                start_y,
-                                start_height,
-                            } => {
-                                let dy = f32::from(event.position.y) - start_y;
-                                let next = (start_height + dy).clamp(32.0, 240.0);
-                                this.track_presentation.entry(track_id).or_default().height =
-                                    Some(next);
-                                this.refresh_track_layout();
-                            }
-                        }
+                        this.apply_split_drag(drag, event.position, window.viewport_size());
                         cx.notify();
                         return;
                     }
@@ -683,8 +607,9 @@ impl Render for DawApp {
                     }
                     this.alt_modifier = event.modifiers.alt;
                     if this.arrangement_visible() {
-                        this.timeline.snap_bypass =
-                            event.modifiers.control || event.modifiers.platform;
+                        this.timeline.snap_bypass = event.modifiers.control
+                            || event.modifiers.platform
+                            || (this.timeline.is_trimming() && event.modifiers.alt);
                     }
                     if this.arrangement_visible()
                         && let Some(track) = this.timeline.move_clip_in_tracks(
@@ -705,11 +630,7 @@ impl Render for DawApp {
                             this.status_message =
                                 format!("{label} · {}", this.timeline.position_label());
                         } else if this.timeline.slipping() {
-                            this.status_message = if this.timeline.slip_has_room() {
-                                "Slipping content · edges and track fixed".into()
-                            } else {
-                                "No hidden content: trim an edge before slipping".into()
-                            };
+                            this.status_message = this.timeline.slip_status_label();
                         } else {
                             this.status_message = format!(
                                 "Clip · track {} · {}",

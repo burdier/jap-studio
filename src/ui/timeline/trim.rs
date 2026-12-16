@@ -10,8 +10,8 @@ use gpui::{Pixels, Point};
 
 /// Sensitive hit zone along each edge, in pixels.
 pub(super) const EDGE_PX: f64 = 7.0;
-/// Minimum visible length of a clip.
-const MIN_BEATS: f64 = 0.25;
+/// Minimum visible length of a clip (1/128 note = 15 ticks at 480 PPQ).
+const MIN_BEATS: f64 = 1.0 / 32.0;
 
 #[derive(Clone, Copy)]
 pub(super) struct TrimPeer {
@@ -108,6 +108,10 @@ fn apply_audio_trim(
 }
 
 impl Timeline {
+    pub(in crate::ui) fn is_trimming(&self) -> bool {
+        self.trim_drag.is_some()
+    }
+
     fn pointer_beat(&self, position: Point<Pixels>) -> f64 {
         let bounds = self.lanes_bounds.get();
         self.viewport

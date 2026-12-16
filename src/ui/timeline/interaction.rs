@@ -21,7 +21,7 @@ impl Timeline {
     pub(in crate::ui) fn active_clip_presence(&self) -> Option<(u64, &str, &'static str)> {
         let (kind, verb) = if let Some(ref drag) = self.trim_drag {
             (drag.kind, "Trimming")
-        } else if let Some(drag) = self.slip_drag {
+        } else if let Some(ref drag) = self.slip_drag {
             (drag.kind, "Slipping content")
         } else if let Some(drag) = self.clip_drag {
             (drag.kind, if drag.moved { "Moving" } else { "Selection" })
