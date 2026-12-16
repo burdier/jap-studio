@@ -834,6 +834,15 @@ mod history_tests {
 
         assert!(Track::new("Fresh", TrackKind::Audio).id.0 > 900_001);
         assert!(InstrumentId::fresh().0 > 900_002);
-        assert!(FxId::fresh().0 > 900_003);
+        let fresh_fx = FxNode::new(
+            "Fresh",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.utility".into(),
+                },
+                parameters: std::collections::BTreeMap::new(),
+            },
+        );
+        assert!(fresh_fx.id.0 > 900_003);
     }
 }
