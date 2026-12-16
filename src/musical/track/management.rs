@@ -82,18 +82,30 @@ pub fn edit_tracks(
                 copy.name = format!("{} copy", original.name).into();
                 // The single instrument instance remains assigned to its original track.
                 copy.instrument = None;
+                copy.midi_enabled = false;
                 if copy.kind == TrackKind::Group {
                     copy.hilo = None;
+                    copy.weave_rule = None;
+                }
+                if copy.is_return() {
+                    copy.sends.clear();
                 }
                 copy.chain = original.chain.duplicate();
                 if copy.kind == TrackKind::Group {
                     groups.push((original.id, copy.id));
                 }
-                copy.parent = copy.parent.map(|id| {
-                    groups
+                copy.parent = copy.parent.and_then(|id| {
+                    if let Some((_, new)) = groups.iter().find(|(old, _)| *old == id) {
+                        Some(*new)
+                    } else if tracks
                         .iter()
-                        .find(|(old, _)| *old == id)
-                        .map_or(id, |(_, new)| *new)
+                        .any(|group| group.id == id && group.hilo.is_some())
+                    {
+                        // A duplicated track starts unlinked from an existing Thread bus.
+                        None
+                    } else {
+                        Some(id)
+                    }
                 });
                 copies.push(copy);
             }
@@ -336,4 +348,99 @@ pub fn set_thread_members(
     remap_removed_weave_steps(tracks, &mut output)?;
     validate_track_structure(&output)?;
     Ok((output, (0..tracks.len()).map(Some).collect(), group))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::musical::{
+        fx::{FxChain, FxEdit, FxId, FxKind, FxNode, FxPlacement},
+        model::InstrumentId,
+        track::TrackDevice,
+        weave::WeaveRule,
+    };
+    use std::collections::{BTreeMap, HashSet};
+
+    fn collect_ids(nodes: &[FxNode], out: &mut HashSet<FxId>) {
+        for node in nodes {
+            assert!(out.insert(node.id), "duplicate FxId inside chain");
+            if let Some(children) = node.children() {
+                collect_ids(children, out);
+            }
+        }
+    }
+
+    #[test]
+    fn duplicating_thread_clears_hilo_weave_rule_and_midi_enabled_with_unique_ids() {
+        let mut group = Track::new("Thread", TrackKind::Group);
+        group.hilo = Some(HiloMode::RoundRobin);
+        group.weave_rule = Some(WeaveRule::new(vec![0, 1]).unwrap());
+
+        let mut child_a = Track::new("Synth A", TrackKind::Synth);
+        child_a.parent = Some(group.id);
+        child_a.instrument = Some(InstrumentId::fresh());
+        child_a.midi_enabled = true;
+        let leaf = FxNode::new(
+            "Filter",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.filter".into(),
+                },
+                parameters: BTreeMap::from([(0, 800.0)]),
+            },
+        );
+        let container = FxNode::new(
+            "Rack",
+            FxKind::SerialChain {
+                children: vec![leaf],
+            },
+        );
+        let mut chain = FxChain::new();
+        chain
+            .apply(FxEdit::Insert(container, FxPlacement::Inside(None)))
+            .unwrap();
+        child_a.chain = chain;
+
+        let mut child_b = Track::new("Synth B", TrackKind::Synth);
+        child_b.parent = Some(group.id);
+        child_b.instrument = Some(InstrumentId::fresh());
+
+        let tracks = vec![group.clone(), child_a.clone(), child_b.clone()];
+        let (dup_all, _) = edit_tracks(&tracks, &[group.id], TrackEdit::Duplicate, 0).unwrap();
+        assert_eq!(dup_all.len(), 6);
+        let unique_track_ids: HashSet<TrackId> = dup_all.iter().map(|t| t.id).collect();
+        assert_eq!(unique_track_ids.len(), 6);
+
+        let dup_group = dup_all
+            .iter()
+            .find(|t| t.id != group.id && t.kind == TrackKind::Group)
+            .expect("duplicated group");
+        assert_eq!(dup_group.hilo, None);
+        assert_eq!(dup_group.weave_rule, None);
+
+        let dup_a = dup_all
+            .iter()
+            .find(|t| t.parent == Some(dup_group.id) && t.name.as_ref() == "Synth A copy")
+            .expect("duplicated child A");
+        assert!(!dup_a.midi_enabled);
+        assert_eq!(dup_a.instrument, None);
+
+        let mut orig_fx = HashSet::new();
+        let mut dup_fx = HashSet::new();
+        collect_ids(child_a.chain.nodes(), &mut orig_fx);
+        collect_ids(dup_a.chain.nodes(), &mut dup_fx);
+        assert_eq!(orig_fx.len(), 2);
+        assert_eq!(dup_fx.len(), 2);
+        assert!(orig_fx.is_disjoint(&dup_fx));
+
+        // Duplicating a single branch of an active Thread detaches the copy from that Thread.
+        let (dup_branch, _) = edit_tracks(&tracks, &[child_a.id], TrackEdit::Duplicate, 1).unwrap();
+        assert_eq!(dup_branch.len(), 4);
+        let copied_branch = dup_branch
+            .iter()
+            .find(|t| !tracks.iter().any(|old| old.id == t.id))
+            .expect("copied branch");
+        assert_eq!(copied_branch.parent, None);
+        assert!(!copied_branch.midi_enabled);
+    }
 }

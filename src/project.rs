@@ -571,16 +571,31 @@ impl ProjectDoc {
         self.name()?;
         self.timing()?;
         self.master_utility()?;
-        self.pianos()?;
-        self.samplers()?;
-        self.synths()?;
-        self.vst_instruments()?;
+        for piano in self.pianos()? {
+            crate::musical::model::InstrumentId::reserve_restored(piano.id)?;
+        }
+        for sampler in self.samplers()? {
+            crate::musical::model::InstrumentId::reserve_restored(sampler.id)?;
+        }
+        for synth in self.synths()? {
+            crate::musical::model::InstrumentId::reserve_restored(synth.id)?;
+        }
+        for vst in self.vst_instruments()? {
+            crate::musical::model::InstrumentId::reserve_restored(vst.id)?;
+        }
         self.drum_session()?;
+        self.master_chain()?;
         crate::musical::clip::ClipId::reserve_next_id(
             u64::try_from(read_i64(&self.doc.get_map("project"), "next_clip_id")?)
                 .map_err(|_| "Invalid clip ID")?,
         )?;
         for track in self.tracks()? {
+            Track::reserve_restored_id(track.id)?;
+            if let Some(id) = track.instrument {
+                crate::musical::model::InstrumentId::reserve_restored(
+                    crate::musical::model::InstrumentId(id),
+                )?;
+            }
             fx::read_chain(&self.doc, track.id)?;
             self.track_mix(track.id)?;
         }
@@ -776,5 +791,49 @@ mod history_tests {
         let at2 = reopened.checkout_commit(&commits[2].frontiers).unwrap();
         assert_eq!(at2.tracks().unwrap().len(), 1);
         assert_eq!(at2.timing().unwrap().0.bpm(), 138.0);
+    }
+
+    #[test]
+    fn import_reserves_restored_track_instrument_and_master_fx_ids() {
+        use crate::musical::{
+            fx::{FxChain, FxId, FxKind, FxNode},
+            model::InstrumentId,
+            track::{TrackDevice, TrackId},
+        };
+
+        let doc = ProjectDoc::new("ReserveIds").unwrap();
+        doc.set_timing(Tempo::new(120.0).unwrap(), Meter::default())
+            .unwrap();
+
+        let mut high_track = Track::new("Lead", TrackKind::Synth);
+        high_track.id = TrackId(900_001);
+        high_track.instrument = Some(InstrumentId(900_002));
+        doc.reconcile_tracks(std::slice::from_ref(&high_track))
+            .unwrap();
+
+        let mut master_node = FxNode::new(
+            "Utility",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.utility".into(),
+                },
+                parameters: std::collections::BTreeMap::from([(0, 1.0)]),
+            },
+        );
+        master_node.id = FxId(900_003);
+        let master = FxChain::restore(vec![master_node]).unwrap();
+        doc.set_master_chain(&master).unwrap();
+
+        let bytes = doc.snapshot().unwrap();
+        let reopened = ProjectDoc::import(&bytes).unwrap();
+        assert_eq!(reopened.tracks().unwrap()[0].id, TrackId(900_001));
+        assert_eq!(
+            reopened.master_chain().unwrap().nodes()[0].id,
+            FxId(900_003)
+        );
+
+        assert!(Track::new("Fresh", TrackKind::Audio).id.0 > 900_001);
+        assert!(InstrumentId::fresh().0 > 900_002);
+        assert!(FxId::fresh().0 > 900_003);
     }
 }

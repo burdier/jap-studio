@@ -284,13 +284,29 @@ impl DawApp {
                 selected.push(track.id);
             }
         }
-        let (tracks, sources) = match edit_tracks(&self.tracks, &selected, edit, self.cursor_row) {
-            Ok(plan) => plan,
-            Err(error) => {
-                self.status_message = error;
-                return;
-            }
+        let is_duplicate = matches!(edit, TrackEdit::Duplicate);
+        let source_tracks: Vec<Track> = if is_duplicate {
+            self.tracks
+                .iter()
+                .map(|track| {
+                    let mut copy = track.clone();
+                    if let Some(captured) = self.capture_live_fx_chain(track.id) {
+                        copy.chain = captured;
+                    }
+                    copy
+                })
+                .collect()
+        } else {
+            self.tracks.clone()
         };
+        let (mut tracks, sources) =
+            match edit_tracks(&source_tracks, &selected, edit, self.cursor_row) {
+                Ok(plan) => plan,
+                Err(error) => {
+                    self.status_message = error;
+                    return;
+                }
+            };
         if matches!(edit, TrackEdit::Move { .. })
             && tracks
                 .iter()
@@ -298,6 +314,34 @@ impl DawApp {
                 .eq(self.tracks.iter().map(|track| track.id))
         {
             return;
+        }
+        if is_duplicate {
+            for (track, source) in tracks.iter_mut().zip(&sources) {
+                let Some(src_idx) = *source else { continue };
+                let src_track = &source_tracks[src_idx];
+                if track.id == src_track.id {
+                    continue;
+                }
+                if let Some(orig_inst) = src_track.instrument
+                    && let Some(new_inst) =
+                        self.clone_instrument_for_duplicated_track(track.id, orig_inst)
+                {
+                    track.instrument = Some(new_inst);
+                }
+                if self.chain_needs_vst_prepare(&track.chain) {
+                    self.fx.clones.vst_fx_tracks.push(track.id);
+                }
+                if let Some(src_auto) = self.timeline.automation.track(src_track.id).cloned() {
+                    let remapped = super::fx::clone::remap_duplicated_track_automation(
+                        &src_auto,
+                        &src_track.chain,
+                        &track.chain,
+                    );
+                    if !remapped.is_empty() {
+                        self.timeline.automation.tracks.insert(track.id, remapped);
+                    }
+                }
+            }
         }
         let levels = sources
             .iter()
@@ -318,6 +362,9 @@ impl DawApp {
             true,
             None,
         );
+        if is_duplicate {
+            self.commit_history_now("Duplicate tracks");
+        }
     }
 
     pub(in crate::ui) fn track_accepts_clips(&self, index: usize) -> bool {

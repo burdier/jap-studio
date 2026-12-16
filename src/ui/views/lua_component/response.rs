@@ -16,15 +16,27 @@ use std::{collections::BTreeMap, rc::Rc};
 
 pub(super) type ParameterEditFn = Rc<dyn Fn(&(u32, f32), &mut Window, &mut App)>;
 
+pub(super) struct ResponsePlotCtx<'a> {
+    pub fx_id: elevate::musical::fx::FxId,
+    pub descriptor: &'a AudioComponent,
+    pub parameters: &'a BTreeMap<u32, f32>,
+    pub node: usize,
+    pub rate: f64,
+}
+
 pub(super) fn plot(
     ds: &DesignSystem,
-    descriptor: &AudioComponent,
-    parameters: &BTreeMap<u32, f32>,
-    node: usize,
-    rate: f64,
+    ctx: ResponsePlotCtx<'_>,
     overlay: frequency::Overlay,
     on_edit: ParameterEditFn,
 ) -> impl IntoElement + use<> {
+    let ResponsePlotCtx {
+        fx_id,
+        descriptor,
+        parameters,
+        node,
+        rate,
+    } = ctx;
     let mut values = [
         descriptor.nodes[node]
             .values
@@ -173,5 +185,10 @@ pub(super) fn plot(
         CurveGesture::Commit => {}
     });
 
-    interactive_curve_box(("lua-response-plot", node).into(), ds, model, handler)
+    interactive_curve_box(
+        gpui::ElementId::Name(format!("lua-response-plot-{}-{node}", fx_id.0).into()),
+        ds,
+        model,
+        handler,
+    )
 }

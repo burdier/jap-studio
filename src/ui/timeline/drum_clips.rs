@@ -77,7 +77,13 @@ impl Timeline {
             .midi_clip
             .iter()
             .chain(&self.other_midi_clips)
-            .filter(|clip| is_piece(clip))
+            .filter(|clip| is_piece(clip) && clip.drum_target.is_some_and(|target| target.linked))
+            .chain(
+                self.midi_clip
+                    .iter()
+                    .chain(&self.other_midi_clips)
+                    .filter(|clip| is_piece(clip)),
+            )
             .map(|clip| clip.track)
             .find(|index| {
                 !used_tracks.contains(index) && tracks.get(*index).is_some_and(Track::is_pure_drum)

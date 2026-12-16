@@ -146,12 +146,6 @@ impl DawApp {
                 frozen.clip.track = pos;
             }
         }
-        if reordered
-            && let Some(clip) = &mut self.piano_roll.opened_clip
-            && let Some(Some(track)) = original.get(clip.track)
-        {
-            clip.track = *track;
-        }
         self.track_levels = levels;
         self.track_pans = pans;
         self.ds.track_color_override = sources
@@ -187,6 +181,65 @@ impl DawApp {
             })
             .collect();
         self.tracks = tracks;
+        self.prepare_missing_track_lua_components();
+        if self
+            .timeline
+            .sample_editor
+            .id
+            .is_some_and(|id| !self.timeline.audio_clips().any(|c| c.id == id))
+        {
+            self.timeline.sample_editor.silence();
+            self.timeline.sample_editor.id = None;
+            self.timeline.sample_editor.draft = None;
+            self.timeline.sample_editor.selection = None;
+            self.timeline.sample_editor.zoom = None;
+            self.timeline.sample_editor.anchor = None;
+            self.timeline.sample_editor.chords = None;
+            self.timeline.sample_editor.tuning = None;
+        }
+        if let Some(opened_id) = self.piano_roll.opened_clip.as_ref().map(|c| c.id) {
+            if let Some(live_track) = self
+                .timeline
+                .midi_clips()
+                .find(|c| c.id == opened_id)
+                .map(|c| c.track)
+            {
+                if let Some(clip) = &mut self.piano_roll.opened_clip {
+                    clip.track = live_track;
+                }
+            } else {
+                self.piano_roll.opened_clip = None;
+                self.piano_roll.open = false;
+            }
+        }
+        let mut valid_tracks: Vec<TrackId> = self.tracks.iter().map(|t| t.id).collect();
+        valid_tracks.push(elevate::musical::track::MASTER_TRACK_ID);
+        self.timeline.automation.retain_tracks(&valid_tracks);
+        let valid_track_set: std::collections::HashSet<TrackId> =
+            valid_tracks.iter().copied().collect();
+        self.timeline
+            .modulation
+            .env_followers
+            .retain(|env| valid_track_set.contains(&env.owner));
+        for env in &mut self.timeline.modulation.env_followers {
+            if let elevate::musical::env_follower::EnvInputSource::Track(tid) = env.input
+                && !valid_track_set.contains(&tid)
+            {
+                env.input = elevate::musical::env_follower::EnvInputSource::SelfTrack;
+            }
+        }
+        let live_mod_sources: std::collections::HashSet<_> = self
+            .timeline
+            .modulation
+            .lfos
+            .iter()
+            .map(|l| l.id)
+            .chain(self.timeline.modulation.env_followers.iter().map(|e| e.id))
+            .collect();
+        self.timeline
+            .modulation
+            .routes
+            .retain(|r| valid_track_set.contains(&r.track) && live_mod_sources.contains(&r.source));
         let live_hilos: std::collections::HashSet<_> = self
             .tracks
             .iter()
@@ -296,6 +349,8 @@ impl DawApp {
         self.reveal_track();
         self.sync_midi_focus();
         self.apply_track_gains();
+        self.sync_vst_effects();
+        self.publish_track_fx();
         self.track_revision = revision.unwrap_or_else(|| self.track_revision.wrapping_add(1));
         if reordered || added_preserving_playback {
             self.publish_clip_edit();

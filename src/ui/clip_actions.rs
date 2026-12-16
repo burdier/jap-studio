@@ -1120,6 +1120,8 @@ impl DawApp {
         }
         let count = self.timeline.duplicate_midi_selection(ids);
         if count > 0 {
+            self.timeline.selected_audio.clear();
+            self.timeline.focused_audio = None;
             self.reconcile_arrangement_midi_focus();
             self.publish_clip_edit();
             self.commit_history_now("Duplicate MIDI clips");

@@ -5,7 +5,14 @@ use elevate::musical::clip::MidiClip;
 use gpui::{Pixels, Point};
 
 impl Timeline {
-    pub(crate) fn insert_midi_clip(&mut self, clip: MidiClip) {
+    fn has_clip_id(&self, id: elevate::musical::clip::ClipId) -> bool {
+        self.midi_clips().any(|clip| clip.id == id) || self.audio_clips().any(|clip| clip.id == id)
+    }
+
+    pub(crate) fn insert_midi_clip(&mut self, mut clip: MidiClip) {
+        if self.has_clip_id(clip.id) {
+            clip.id = elevate::musical::clip::ClipId::fresh();
+        }
         self.focused_audio = None;
         self.selected_midi = vec![clip.id];
         if let Some(previous) = self.midi_clip.replace(clip) {
@@ -13,7 +20,12 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn insert_audio_clip(&mut self, clip: AudioClip) {
+    pub(crate) fn insert_audio_clip(&mut self, mut clip: AudioClip) {
+        if self.has_clip_id(clip.id) {
+            clip.id = elevate::musical::clip::ClipId::fresh();
+            clip.processing.edit.crossfade = None;
+            clip.processing.edit.crossfade_root = None;
+        }
         self.focused_audio = Some(clip.id);
         if let Some(previous) = self.clip.replace(clip) {
             self.other_audio_clips.push(previous);
@@ -150,5 +162,69 @@ impl Timeline {
             2 => ClipBarHit::Lock(kind),
             _ => ClipBarHit::Loop(kind),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Timeline;
+    use crate::audio::{AudioClip, AudioFile};
+    use elevate::musical::{
+        clip::{ClipId, MidiClip},
+        model::Pattern,
+        sample_edit::Crossfade,
+        time::Tick,
+    };
+    use std::sync::Arc;
+
+    #[test]
+    fn inserting_duplicate_clip_id_allocates_fresh_id_and_clears_audio_crossfade() {
+        let mut timeline = Timeline::new(64.0);
+        let pattern = Pattern::new(Tick(960)).unwrap();
+        let midi = MidiClip::new("Chord", 0, 0.0, pattern);
+        let orig_midi_id = midi.id;
+        timeline.insert_midi_clip(midi.clone());
+        timeline.insert_midi_clip(midi);
+        let midi_ids: Vec<ClipId> = timeline.midi_clips().map(|c| c.id).collect();
+        assert_eq!(midi_ids.len(), 2);
+        assert_ne!(midi_ids[0], midi_ids[1]);
+        assert!(midi_ids.contains(&orig_midi_id));
+
+        let mut audio = AudioClip {
+            processing: Default::default(),
+            id: ClipId::fresh(),
+            name: "Vox".into(),
+            file: Arc::new(AudioFile {
+                name: "vox.wav".into(),
+                source_path: None,
+                sample_rate: 48_000,
+                frames: vec![[0.0, 0.0]],
+                peaks: vec![[0.0, 0.0]],
+                max_peak: 0.0,
+            }),
+            source_path_override: None,
+            track: 0,
+            start_beat: 0.0,
+            props: Default::default(),
+            trim_start: 0.0,
+            trim_len: None,
+        };
+        let orig_audio_id = audio.id;
+        audio.processing.edit.crossfade = Some(Crossfade {
+            from: orig_audio_id,
+            center: 50,
+        });
+        audio.processing.edit.crossfade_root = Some(orig_audio_id);
+        timeline.insert_audio_clip(audio.clone());
+        timeline.insert_audio_clip(audio);
+        let clips: Vec<&AudioClip> = timeline.audio_clips().collect();
+        assert_eq!(clips.len(), 2);
+        assert_ne!(clips[0].id, clips[1].id);
+        let inserted_copy = clips
+            .iter()
+            .find(|c| c.id != orig_audio_id)
+            .expect("freshly re-identified audio copy");
+        assert_eq!(inserted_copy.processing.edit.crossfade, None);
+        assert_eq!(inserted_copy.processing.edit.crossfade_root, None);
     }
 }

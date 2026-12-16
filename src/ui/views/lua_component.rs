@@ -423,10 +423,13 @@ impl DawApp {
                 .child(self.spectrum_legend("Input", "Output".into(), "Curve", cx))
                 .child(response::plot(
                     ds,
-                    desc,
-                    parameters,
-                    resp_node,
-                    rate,
+                    response::ResponsePlotCtx {
+                        fx_id: id,
+                        descriptor: desc,
+                        parameters,
+                        node: resp_node,
+                        rate,
+                    },
                     self.fx.analyzers.comparison(id, id, ds),
                     on_edit,
                 ));
