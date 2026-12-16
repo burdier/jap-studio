@@ -60,13 +60,17 @@ impl DawApp {
         viewport: Size<Pixels>,
     ) {
         self.timeline.end_clip_drag();
+        self.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
+        let prev_beat = self.timeline.edit_beat();
+        let click_beat = self
+            .timeline
+            .beat_at_position(position, TimelineArea::Lanes);
         let cursor_track = self.timeline.place_cursor(
             position,
             TimelineArea::Lanes,
             self.ds.track_header_height,
             self.tracks.len(),
         );
-        self.sync_roll_cursor_from_timeline();
         let kind = if self
             .timeline
             .activate_midi_clip_at(position, self.ds.track_header_height)
@@ -91,6 +95,26 @@ impl DawApp {
                 return;
             }
             self.show_clip_menu(kind, track, position, viewport);
+            if let Some(kind) = kind {
+                let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+                let split_beat = if self
+                    .timeline
+                    .can_split_clips(&audio_ids, &midi_ids, prev_beat)
+                {
+                    prev_beat
+                } else if let Some(beat) = click_beat
+                    && self.timeline.can_split_clips(&audio_ids, &midi_ids, beat)
+                {
+                    beat
+                } else {
+                    prev_beat
+                };
+                self.timeline.set_edit_beat(split_beat);
+                if let Some(menu) = &mut self.clip_menu {
+                    menu.beat = split_beat;
+                }
+            }
+            self.sync_roll_cursor_from_timeline();
         }
     }
 

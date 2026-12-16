@@ -160,6 +160,9 @@ impl ShortcutPreset {
                         ("r", false) if !midi_qwerty_enabled => {
                             return Some(ShortcutAction::ToggleMidiRecord);
                         }
+                        ("s", false) if !midi_qwerty_enabled && arrangement_focused => {
+                            return Some(ShortcutAction::SplitClipAtCursor);
+                        }
                         _ => {}
                     }
                 }
@@ -248,6 +251,9 @@ impl ShortcutPreset {
                         ("r", false) if !midi_qwerty_enabled => {
                             return Some(ShortcutAction::ToggleMidiRecord);
                         }
+                        ("s", false) if !midi_qwerty_enabled && arrangement_focused => {
+                            return Some(ShortcutAction::SplitClipAtCursor);
+                        }
                         ("?", _) => return Some(ShortcutAction::ShowShortcuts),
                         _ => {}
                     }
@@ -311,7 +317,7 @@ impl ShortcutPreset {
             (Self::FlStudio, Duplicate) => "Ctrl+B / Ctrl+D",
             (_, Duplicate) => "Ctrl+D",
             (Self::AbletonLive, SplitClipAtCursor) => "Ctrl+E",
-            (_, SplitClipAtCursor) => "Ctrl+Shift+X",
+            (_, SplitClipAtCursor) => "S / Ctrl+Shift+X",
             (Self::FlStudio, Consolidate) => "Ctrl+Alt+C / Ctrl+J",
             (_, Consolidate) => "Ctrl+J",
             (_, InsertTime) => "Ctrl+I",
@@ -630,6 +636,31 @@ mod tests {
         assert_eq!(
             ShortcutPreset::FlStudio.resolve(ctrl("r"), false, true),
             Some(ShortcutAction::ExportAudio)
+        );
+    }
+
+    #[test]
+    fn jap_studio_preset_maps_s_and_ctrl_shift_x_to_split_clip() {
+        assert_eq!(
+            ShortcutPreset::JapStudio.resolve(key("s"), false, true),
+            Some(ShortcutAction::SplitClipAtCursor)
+        );
+        assert_eq!(
+            ShortcutPreset::JapStudio.resolve(key("s"), true, true),
+            None
+        );
+        assert_eq!(
+            ShortcutPreset::JapStudio.resolve(
+                KeyInput {
+                    key: "x",
+                    ctrl: true,
+                    shift: true,
+                    alt: false,
+                },
+                false,
+                true
+            ),
+            Some(ShortcutAction::SplitClipAtCursor)
         );
     }
 

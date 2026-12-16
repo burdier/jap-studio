@@ -61,6 +61,10 @@ impl DawApp {
             self.materialize_midi_selection();
             return;
         }
+        if command == "clip.split" {
+            self.split_at_cursor();
+            return;
+        }
         let Some(kind) = self
             .clip_kind_at_cursor()
             .or_else(|| self.active_selection_clip_kind())
@@ -70,10 +74,6 @@ impl DawApp {
         };
         match command {
             "clip.duplicate" => self.duplicate_active_clip(kind),
-            "clip.split" => {
-                let beat = self.timeline.edit_beat();
-                self.split_arrangement_clip(kind, beat);
-            }
             "clip.restore_trim" => self.restore_arrangement_clip_trim(kind),
             "clip.mute" => self.toggle_clip_mute(kind),
             "clip.lock" => self.toggle_clip_lock(kind),
@@ -87,16 +87,97 @@ impl DawApp {
         }
     }
 
+    /// Splits at the active playhead (while playing) or edit cursor (while stopped).
+    /// Prefers selected clips spanning the cursor, falls back to clips on the active track,
+    /// and finally to any unlocked clip spanning the cursor when nothing is selected.
+    pub(in crate::ui) fn split_at_cursor(&mut self) {
+        let playing = self
+            .player
+            .as_ref()
+            .is_some_and(|p| !p.finished() && !p.failed())
+            || self.file_playback.is_some();
+        let beat = self
+            .timeline
+            .playhead
+            .filter(|_| playing)
+            .unwrap_or_else(|| self.timeline.edit_beat());
+        let sel_audio = if !self.timeline.selected_audio.is_empty() {
+            self.timeline.selected_audio.clone()
+        } else {
+            self.timeline
+                .active_audio()
+                .filter(|c| Some(c.id) == self.timeline.focused_audio)
+                .map(|c| vec![c.id])
+                .unwrap_or_default()
+        };
+        let sel_midi = self.timeline.selected_midi.clone();
+        let (audio_ids, midi_ids) = if self.timeline.can_split_clips(&sel_audio, &sel_midi, beat) {
+            (sel_audio, sel_midi)
+        } else {
+            let bpm = self.timeline.tempo.bpm();
+            let track_audio: Vec<_> = self
+                .timeline
+                .audio_clips()
+                .filter(|c| {
+                    c.track == self.cursor_row && beat > c.start_beat && beat < c.end_beat(bpm)
+                })
+                .map(|c| c.id)
+                .collect();
+            let track_midi: Vec<_> = self
+                .timeline
+                .midi_clips()
+                .filter(|c| {
+                    c.track == self.cursor_row && beat > c.start_beat && beat < c.end_beat()
+                })
+                .map(|c| c.id)
+                .collect();
+            if self
+                .timeline
+                .can_split_clips(&track_audio, &track_midi, beat)
+            {
+                (track_audio, track_midi)
+            } else if sel_audio.is_empty() && sel_midi.is_empty() {
+                let any_audio: Vec<_> = self
+                    .timeline
+                    .audio_clips()
+                    .filter(|c| beat > c.start_beat && beat < c.end_beat(bpm))
+                    .map(|c| c.id)
+                    .collect();
+                let any_midi: Vec<_> = self
+                    .timeline
+                    .midi_clips()
+                    .filter(|c| beat > c.start_beat && beat < c.end_beat())
+                    .map(|c| c.id)
+                    .collect();
+                (any_audio, any_midi)
+            } else {
+                (sel_audio, sel_midi)
+            }
+        };
+        self.split_clip_ids(&audio_ids, &midi_ids, beat);
+    }
+
     pub(in crate::ui) fn split_arrangement_clip(&mut self, kind: DragKind, beat: f64) {
         let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
+        self.split_clip_ids(&audio_ids, &midi_ids, beat);
+    }
+
+    fn split_clip_ids(
+        &mut self,
+        audio_ids: &[elevate::musical::clip::ClipId],
+        midi_ids: &[elevate::musical::clip::ClipId],
+        beat: f64,
+    ) {
         let follow_sample = self.shown_sample().is_some();
         let follow_roll = self.piano_roll.open;
-        let Some((new_audio, new_midi)) = self.timeline.split_clips(&audio_ids, &midi_ids, beat)
+        let Some((new_audio, new_midi)) = self.timeline.split_clips(audio_ids, midi_ids, beat)
         else {
-            self.status_message = if self.selection_is_locked(&audio_ids, &midi_ids) {
+            self.status_message = if audio_ids.is_empty() && midi_ids.is_empty() {
+                "Place the cursor inside a clip to split".into()
+            } else if self.selection_is_locked(audio_ids, midi_ids) {
                 self.tr("clip.locked").into()
             } else {
-                "Cannot split the clip here".into()
+                "Cannot split the clip here · move cursor inside the clip".into()
             };
             return;
         };

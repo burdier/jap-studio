@@ -464,6 +464,8 @@ impl DawApp {
                             this.select_track(i, false, false);
                         }
                     } else {
+                        this.workspace_focus.active =
+                            crate::ui::workspace_focus::Panel::Arrangement;
                         this.select_track(i, toggle, event.modifiers.shift);
                         if !toggle && !event.modifiers.shift {
                             this.begin_track_reorder_drag(i, event.position);
