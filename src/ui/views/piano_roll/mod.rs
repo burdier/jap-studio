@@ -9,6 +9,7 @@ pub(super) mod grid_background;
 mod inspector;
 mod mpe;
 pub(super) mod note_frame;
+pub(in crate::ui::views) mod playhead;
 mod toolbar;
 
 use crate::ui::{DawApp, piano_roll::RollAction};
@@ -26,6 +27,12 @@ impl DawApp {
         let clip = self.timeline.midi_clip.as_ref().expect("editor clip");
         let compact = self.piano_roll_window.is_none() && self.workspace_focus.expanded.is_none();
         let position = self.timeline.meter.position_label(self.piano_roll.cursor);
+        let pass_badge = playhead::render_midi_pass_badge(
+            ds,
+            clip,
+            self.timeline.visual_playhead(),
+            self.timeline.clip_visual_playhead(clip),
+        );
         let focus = focus.clone();
         div()
             .id("piano-roll-editor")
@@ -166,14 +173,22 @@ impl DawApp {
                     .border_color(rgb(ds.border))
                     .child(
                         div()
-                            .text_size(px(ds.font_size_xs + 1.0))
-                            .text_color(rgb(ds.accent))
-                            .truncate()
-                            .child(if compact {
-                                clip.name.clone()
-                            } else {
-                                "PIANO ROLL EDITOR".into()
-                            }),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(ds.font_size_xs + 1.0))
+                                    .text_color(rgb(ds.accent))
+                                    .truncate()
+                                    .child(if compact {
+                                        clip.name.clone()
+                                    } else {
+                                        "PIANO ROLL EDITOR".into()
+                                    }),
+                            )
+                            .children(pass_badge),
                     )
                     .child(
                         div()

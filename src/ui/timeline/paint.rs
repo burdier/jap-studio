@@ -414,29 +414,14 @@ impl Timeline {
                             }
                             for item in other_midi_clips
                                 .iter()
+                                .chain(midi_clip.iter())
                                 .filter(|item| dragged_rows.contains(&item.track) == floating)
                             {
-                                waveform::paint_midi(
+                                super::midi_paint::paint_midi(
                                     item,
                                     selected_midi.contains(&item.id),
                                     hover_clip.and_then(|hover| hover.edge_for(item.id)),
-                                    viewport,
-                                    bounds,
-                                    clip_layout,
-                                    &hilo_names,
-                                    &design,
-                                    window,
-                                    cx,
-                                );
-                            }
-                            if let Some(item) = midi_clip
-                                .as_ref()
-                                .filter(|item| dragged_rows.contains(&item.track) == floating)
-                            {
-                                waveform::paint_midi(
-                                    item,
-                                    selected_midi.contains(&item.id),
-                                    hover_clip.and_then(|hover| hover.edge_for(item.id)),
+                                    playhead,
                                     viewport,
                                     bounds,
                                     clip_layout,

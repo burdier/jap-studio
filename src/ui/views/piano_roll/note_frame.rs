@@ -76,6 +76,7 @@ pub(in crate::ui::views) struct NoteFrameStyle {
     pub hovered: bool,
     pub resize_edge: bool,
     pub has_expression: bool,
+    pub playing: bool,
 }
 
 fn mix_rgb(a: u32, b: u32, t: f32) -> u32 {
@@ -94,7 +95,9 @@ pub(in crate::ui::views) fn note_body_color(style: NoteFrameStyle, ds: &DesignSy
     }
     let vel = f32::from(style.velocity.clamp(1, 127)) / 127.0;
     let base = mix_rgb(ds.panel_dark, style.color, 0.42 + 0.58 * vel);
-    if style.selected {
+    if style.playing {
+        mix_rgb(mix_rgb(base, ds.cyan, 0.42), 0xffffff, 0.34)
+    } else if style.selected {
         mix_rgb(base, ds.text, 0.32)
     } else if style.hovered {
         mix_rgb(base, ds.text, 0.14)
@@ -116,22 +119,40 @@ pub(in crate::ui::views) fn paint(
     let body = note_body_color(style, ds);
 
     if !style.muted {
-        let shadow_alpha = if style.selected {
-            0x5c
-        } else if style.hovered {
-            0x48
+        let shadow_color = if style.playing {
+            rgba((ds.cyan << 8) | 0x98)
         } else {
-            0x36
+            let shadow_alpha = if style.selected {
+                0x5c
+            } else if style.hovered {
+                0x48
+            } else {
+                0x36
+            };
+            rgba(shadow_alpha)
         };
-        let blur = if style.selected { 4.5 } else { 3.0 };
+        let blur = if style.playing {
+            7.0
+        } else if style.selected {
+            4.5
+        } else {
+            3.0
+        };
         window.paint_drop_shadows(
             bounds,
             radius.into(),
-            &[BoxShadow::new(px(0.0), px(1.5), rgba(shadow_alpha).into()).blur_radius(px(blur))],
+            &[BoxShadow::new(
+                px(0.0),
+                px(if style.playing { 0.0 } else { 1.5 }),
+                shadow_color.into(),
+            )
+            .blur_radius(px(blur))],
         );
     }
 
-    let border_color = if style.selected {
+    let border_color = if style.playing && !style.muted {
+        rgba((0xffffff << 8) | 0xf4)
+    } else if style.selected {
         rgba((ds.text << 8) | 0xee)
     } else if style.hovered {
         rgba((ds.text << 8) | 0xa8)
@@ -140,7 +161,13 @@ pub(in crate::ui::views) fn paint(
     } else {
         rgba((ds.panel_dark << 8) | 0xc8)
     };
-    let border_w = if style.selected { 1.4 } else { 0.8 };
+    let border_w = if style.playing && !style.muted {
+        1.8
+    } else if style.selected {
+        1.4
+    } else {
+        0.8
+    };
     let body_rgba = if style.muted {
         rgba((body << 8) | 0x98)
     } else {
@@ -188,14 +215,19 @@ pub(in crate::ui::views) fn paint(
 
         // Left attack edge to distinguish exact note starts in chords or rapid passages.
         if width >= 5.0 && height >= 4.0 {
-            let cap_color = mix_rgb(style.color, ds.text, 0.45);
+            let cap_color = if style.playing {
+                0xffffff
+            } else {
+                mix_rgb(style.color, ds.text, 0.45)
+            };
+            let cap_w: f32 = if style.playing { 3.0 } else { 2.0 };
             rectangle(
                 window,
                 bounds.left() + px(border_w),
                 bounds.top() + px(border_w),
-                2.0f32.min((width - border_w * 2.0).max(0.0)),
+                cap_w.min((width - border_w * 2.0).max(0.0)),
                 (height - border_w * 2.0).max(0.0),
-                (cap_color << 8) | 0xd0,
+                (cap_color << 8) | if style.playing { 0xf5 } else { 0xd0 },
             );
         }
 

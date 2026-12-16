@@ -1,5 +1,5 @@
 //! Synchronizes Pattern or Song occurrences with independent Arrangement lanes.
-use super::Timeline;
+use super::{Timeline, drum_sync};
 use crate::ui::{
     CenterView, DawApp,
     pattern_editor::{MPC_BANK_COUNT, MPC_PAD_COUNT},
@@ -9,10 +9,10 @@ use elevate::musical::{
     clip::{CapturedNote, MidiClip},
     drums::{
         DrumClipTarget, DrumKitId, DrumPattern, DrumPatternId, DrumPlaybackSource, DrumSession,
-        DrumSongCell, apply_mapped_drum_notes, map_midi_notes_to_drum_pieces, piece_pattern,
+        apply_mapped_drum_notes, map_midi_notes_to_drum_pieces, piece_pattern,
     },
     model::{InstrumentId, NoteEvent},
-    time::{PPQ, Tick},
+    time::PPQ,
     track::{Track, TrackKind},
 };
 use std::collections::{BTreeSet, HashSet};
@@ -23,14 +23,7 @@ impl Timeline {
         session: &DrumSession,
         pattern: DrumPatternId,
     ) -> Result<(), String> {
-        for clip in self.midi_clip.iter_mut().chain(&mut self.other_midi_clips) {
-            if clip
-                .drum_target
-                .is_some_and(|target| target.linked && target.pattern == pattern)
-            {
-                clip.refresh_drum_link(session)?;
-            }
-        }
+        self.refresh_drum_links_preserving_spacing(session, pattern)?;
         Ok(())
     }
 
@@ -59,7 +52,7 @@ impl Timeline {
         }
     }
 
-    fn resolve_drum_piece_track(
+    pub(super) fn resolve_drum_piece_track(
         &self,
         tracks: &mut Vec<Track>,
         used_tracks: &mut HashSet<usize>,
@@ -110,6 +103,7 @@ impl Timeline {
         &self,
         kit_id: DrumKitId,
         pattern_id: DrumPatternId,
+        pattern_beats: f64,
         default_start_beat: f64,
     ) -> Vec<f64> {
         let existing_beats: BTreeSet<i64> = self
@@ -126,34 +120,12 @@ impl Timeline {
         if existing_beats.is_empty() {
             vec![default_start_beat.max(0.0)]
         } else {
-            existing_beats
+            let raw: Vec<f64> = existing_beats
                 .into_iter()
                 .map(|ticks| ticks as f64 / PPQ as f64)
-                .collect()
+                .collect();
+            drum_sync::space_non_overlapping_beats(&raw, pattern_beats)
         }
-    }
-
-    fn has_linked_piece_clip_at(
-        &self,
-        track_idx: usize,
-        kit_id: DrumKitId,
-        piece_id: InstrumentId,
-        pattern_id: DrumPatternId,
-        beat: f64,
-    ) -> bool {
-        self.midi_clip
-            .iter()
-            .chain(&self.other_midi_clips)
-            .any(|clip| {
-                clip.track == track_idx
-                    && clip.drum_target.is_some_and(|target| {
-                        target.linked
-                            && target.kit == kit_id
-                            && target.piece == piece_id
-                            && target.pattern == pattern_id
-                    })
-                    && ((clip.start_beat - beat).abs() * PPQ as f64) < 1.0
-            })
     }
 
     fn build_linked_pattern_clips(
@@ -164,10 +136,13 @@ impl Timeline {
         target_tracks: &[(usize, InstrumentId, String)],
     ) -> Result<Vec<MidiClip>, String> {
         let swung = source.swung_notes()?;
+        let span = (source.notes.length().0 as f64 / PPQ as f64).max(drum_sync::BEAT_EPS);
         let mut new_clips = Vec::new();
         for beat in beats {
             for (track_idx, piece_id, piece_name) in target_tracks {
-                if self.has_linked_piece_clip_at(*track_idx, kit_id, *piece_id, source.id, *beat) {
+                if self.has_overlapping_linked_piece_clip(
+                    *track_idx, kit_id, *piece_id, source.id, *beat, span,
+                ) {
                     continue;
                 }
                 let mut clip = MidiClip::new(
@@ -314,13 +289,22 @@ impl DawApp {
         let result = if self.pattern_editor.session.source == DrumPlaybackSource::Song
             && !self.pattern_editor.session.song.is_empty()
         {
-            self.place_drum_clips()
+            self.sync_drum_song_with_arrangement()
         } else {
             let active = self.pattern_editor.session.active;
-            self.sync_drum_pattern_with_arrangement(active, self.timeline.edit_beat(), true)
+            self.sync_drum_pattern_with_arrangement_detailed(
+                active,
+                self.timeline.edit_beat(),
+                true,
+            )
         };
         match result {
-            Ok(count) => {
+            Ok((count, cleaned)) if cleaned > 0 => {
+                self.status_message = format!(
+                    "✓ {count} clips synced ({cleaned} overlapping duplicates cleaned) · Stepper/MPC ⇄ Arrangement"
+                );
+            }
+            Ok((count, _)) => {
                 self.status_message =
                     format!("✓ {count} clips synced · Stepper/MPC ⇄ Arrangement active");
             }
@@ -330,7 +314,12 @@ impl DawApp {
 
     pub(in crate::ui) fn place_drum_copy_at_cursor(&mut self) {
         match self.place_drum_clips() {
-            Ok(count) => {
+            Ok((count, shifted)) if shifted => {
+                self.status_message = format!(
+                    "{count} MIDI clips placed after existing copy (overlap avoided) · Drums synced"
+                );
+            }
+            Ok((count, _)) => {
                 self.status_message =
                     format!("{count} MIDI clips placed at cursor · Drums synced to Arrangement");
             }
@@ -338,7 +327,7 @@ impl DawApp {
         }
     }
 
-    fn commit_appended_drum_tracks(&mut self, tracks: Vec<Track>) {
+    pub(super) fn commit_appended_drum_tracks(&mut self, tracks: Vec<Track>) {
         if tracks.len() == self.tracks.len() {
             return;
         }
@@ -362,39 +351,6 @@ impl DawApp {
         );
     }
 
-    fn build_song_occurrence_clips(
-        session: &DrumSession,
-        piece_tracks: &[usize],
-        occurrences: &[DrumSongCell],
-        origin: f64,
-        capacity: usize,
-    ) -> Result<Vec<MidiClip>, String> {
-        let mut clips = Vec::with_capacity(capacity);
-        for cell in occurrences {
-            let source = session
-                .pattern(cell.pattern)
-                .ok_or("Song pattern does not exist")?;
-            let beat = origin + cell.at.0 as f64 / PPQ as f64;
-            let swung = source.swung_notes()?;
-            for (&track, piece) in piece_tracks.iter().zip(&session.kit.pieces) {
-                let mut clip = MidiClip::new(
-                    format!("{} · {}", source.name, piece.name),
-                    track,
-                    beat,
-                    piece_pattern(&swung, piece.id)?,
-                );
-                clip.drum_target = Some(DrumClipTarget {
-                    kit: session.kit.id,
-                    piece: piece.id,
-                    pattern: source.id,
-                    linked: true,
-                });
-                clips.push(clip);
-            }
-        }
-        Ok(clips)
-    }
-
     /// Refreshes already-linked Arrangement clips for `pattern_id` and creates any missing
     /// `TrackKind::Drum` lanes and linked `MidiClip`s without duplicating existing occurrences.
     pub(in crate::ui) fn sync_drum_pattern_with_arrangement(
@@ -403,23 +359,42 @@ impl DawApp {
         default_start_beat: f64,
         switch_source: bool,
     ) -> Result<usize, String> {
+        self.sync_drum_pattern_with_arrangement_detailed(
+            pattern_id,
+            default_start_beat,
+            switch_source,
+        )
+        .map(|(count, _)| count)
+    }
+
+    fn sync_drum_pattern_with_arrangement_detailed(
+        &mut self,
+        pattern_id: DrumPatternId,
+        default_start_beat: f64,
+        switch_source: bool,
+    ) -> Result<(usize, usize), String> {
         if self.pattern_editor.session.kit.pieces.is_empty() {
             return Err("Add a sample to Drums before syncing to Arrangement".into());
         }
         self.detach_non_drum_clip_targets();
-        self.timeline
-            .refresh_drum_links(&self.pattern_editor.session, pattern_id)?;
+        let pruned = self
+            .timeline
+            .refresh_drum_links_preserving_spacing(&self.pattern_editor.session, pattern_id)?;
 
         let session = &self.pattern_editor.session;
         let kit_id = session.kit.id;
         let source = session
             .pattern(pattern_id)
             .ok_or("Active drum pattern no longer exists")?;
+        let pattern_beats = (source.notes.length().0 as f64 / PPQ as f64).max(drum_sync::BEAT_EPS);
         let active_pieces: HashSet<InstrumentId> =
             source.notes.notes().iter().map(|n| n.instrument).collect();
-        let beats = self
-            .timeline
-            .linked_pattern_beats(kit_id, pattern_id, default_start_beat);
+        let beats = self.timeline.linked_pattern_beats(
+            kit_id,
+            pattern_id,
+            pattern_beats,
+            default_start_beat,
+        );
 
         let mut tracks = self.tracks.clone();
         let mut used_tracks = HashSet::new();
@@ -466,7 +441,10 @@ impl DawApp {
         self.publish_drum_edit();
         self.publish_clip_edit();
         self.refresh_project_dirty();
-        Ok(self.timeline.count_linked_pattern_clips(kit_id, pattern_id))
+        Ok((
+            self.timeline.count_linked_pattern_clips(kit_id, pattern_id),
+            pruned,
+        ))
     }
 
     /// Maps MIDI notes into the active Drums pattern (Stepper/MPC) and synchronizes the linked
@@ -549,66 +527,5 @@ impl DawApp {
             }
             Err(error) => self.status_message = error,
         }
-    }
-
-    fn place_drum_clips(&mut self) -> Result<usize, String> {
-        let session = &self.pattern_editor.session;
-        if session.kit.pieces.is_empty() {
-            return Err("Add a sample to the sequencer before sending it".into());
-        }
-        let mut tracks = self.tracks.clone();
-        let mut used_tracks = HashSet::new();
-        let piece_tracks: Vec<_> = session
-            .kit
-            .pieces
-            .iter()
-            .map(|piece| {
-                self.timeline.resolve_drum_piece_track(
-                    &mut tracks,
-                    &mut used_tracks,
-                    session.kit.id,
-                    piece.id,
-                    &piece.name,
-                )
-            })
-            .collect();
-        if tracks.len() > 256 {
-            return Err("Arrangement supports up to 256 tracks".into());
-        }
-        let occurrences = match session.source {
-            DrumPlaybackSource::Song => {
-                if session.song.is_empty() {
-                    return Err("Add a pattern to Song before sending it".into());
-                }
-                session.song.clone()
-            }
-            _ => vec![DrumSongCell {
-                at: Tick(0),
-                pattern: session.active,
-            }],
-        };
-        let count = piece_tracks
-            .len()
-            .checked_mul(occurrences.len())
-            .ok_or("Too many MIDI clips")?;
-        let existing_clips =
-            self.timeline.other_midi_clips.len() + usize::from(self.timeline.midi_clip.is_some());
-        if count.saturating_add(existing_clips) > 4096 {
-            return Err("Arrangement supports up to 4096 MIDI clips".into());
-        }
-        let clips = Self::build_song_occurrence_clips(
-            session,
-            &piece_tracks,
-            &occurrences,
-            self.timeline.edit_beat(),
-            count,
-        )?;
-        self.commit_appended_drum_tracks(tracks);
-        for clip in clips {
-            self.timeline.insert_midi_clip(clip);
-        }
-        self.pattern_editor.session.source = DrumPlaybackSource::Arrangement;
-        self.publish_drum_edit();
-        Ok(count)
     }
 }
