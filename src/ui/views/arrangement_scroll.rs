@@ -212,7 +212,8 @@ impl DawApp {
 
     /// Bottom Ableton-style Arrangement Overview bar: minimap of clips + draggable pan/zoom frame.
     pub(super) fn render_arrangement_overview_bar(&self, cx: &mut Context<Self>) -> Div {
-        let ds = self.ds.clone();
+        let ds = &self.ds;
+        let canvas_ds = self.ds.clone();
         let (first_beat, visible_beats, total_beats, _) = self.timeline.overview_viewport_window();
         let bar_beats = self.timeline.meter.beats_per_bar().max(1.0);
         let start_bar = (first_beat / bar_beats).floor() as i64 + 1;
@@ -342,7 +343,7 @@ impl DawApp {
                                     let x0 = ((s / total) * f64::from(w)).clamp(0.0, f64::from(w)) as f32;
                                     let x1 = ((e / total) * f64::from(w)).clamp(0.0, f64::from(w)) as f32;
                                     let y = 2.0 + (track as f32 / track_count as f32) * (h - 4.0 - row_h).max(0.0);
-                                    let color = ds.track_color(track);
+                                    let color = canvas_ds.track_color(track);
                                     window.paint_quad(fill(
                                         Bounds::new(
                                             point(bounds.left() + px(x0), bounds.top() + px(y)),
@@ -357,7 +358,7 @@ impl DawApp {
                                         point(bounds.left() + px(cursor_x), bounds.top() + px(1.0)),
                                         size(px(1.2), px((h - 2.0).max(1.0))),
                                     ),
-                                    rgba((ds.accent << 8) | 0xc0),
+                                    rgba((canvas_ds.accent << 8) | 0xc0),
                                 ));
                                 if let Some(ph) = playhead {
                                     let px_x = ((ph / total) * f64::from(w)).clamp(0.0, f64::from(w)) as f32;
@@ -366,13 +367,13 @@ impl DawApp {
                                             point(bounds.left() + px(px_x), bounds.top() + px(1.0)),
                                             size(px(1.5), px((h - 2.0).max(1.0))),
                                         ),
-                                        rgba((ds.success << 8) | 0xf0),
+                                        rgba((canvas_ds.success << 8) | 0xf0),
                                     ));
                                 }
                                 let thumb_w = ((visible_beats / total) * f64::from(w)).clamp(20.0, f64::from(w)) as f32;
                                 let max_left = (w - thumb_w).max(0.0);
                                 let thumb_x = (((first_beat / total) * f64::from(w)) as f32).clamp(0.0, max_left);
-                                let frame_color = if active { ds.accent } else { ds.text };
+                                let frame_color = if active { canvas_ds.accent } else { canvas_ds.text };
                                 window.paint_quad(
                                     fill(
                                         Bounds::new(
