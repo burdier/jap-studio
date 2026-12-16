@@ -11,6 +11,7 @@ mod clip_edit;
 mod clip_edit_tests;
 mod clip_frame;
 pub(in crate::ui) mod drum_clips;
+mod drum_sync;
 mod fades;
 #[cfg(test)]
 mod gesture_tests;
@@ -19,6 +20,7 @@ mod interaction;
 mod materialize;
 mod midi_clips;
 mod midi_edit;
+mod midi_paint;
 mod navigation;
 mod overlap;
 mod paint;

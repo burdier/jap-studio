@@ -1,9 +1,11 @@
 //! Musical piano roll viewport: horizontal scale and time/pitch offset.
 use super::geometry::{FIRST_PITCH, Grid, LAST_PITCH};
 use crate::ui::{
-    DawApp,
+    CenterView, DawApp,
     navigation::{Navigation, pinch_factor, scroll_navigation},
+    workspace_focus::Panel,
 };
+use elevate::musical::{clip::MidiClip, drums::DrumPlaybackSource, time::PPQ};
 use gpui::{Context, PinchEvent, Pixels, Point, ScrollEvent, px};
 
 #[derive(Clone, Copy)]
@@ -140,10 +142,136 @@ impl RollViewport {
 }
 
 impl DawApp {
+    pub(in crate::ui) fn midi_clip_under_beat(&self, beat: f64) -> Option<&MidiClip> {
+        let contains = |clip: &MidiClip| {
+            !clip.props.muted && beat >= clip.start_beat && beat < clip.end_beat()
+        };
+        if let Some(clip) = self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .filter(|clip| contains(clip))
+        {
+            return Some(clip);
+        }
+        self.timeline
+            .other_midi_clips
+            .iter()
+            .find(|clip| clip.track == self.cursor_row && contains(clip))
+            .or_else(|| {
+                self.timeline
+                    .other_midi_clips
+                    .iter()
+                    .find(|clip| contains(clip))
+            })
+    }
+
+    /// Ensures Arrangement drum clips (including Piano Roll drum edits) play when the playhead
+    /// or Piano Roll focus targets a Drum MIDI clip.
+    pub(in crate::ui) fn ensure_drum_arrangement_for_roll_playback(&mut self) {
+        if self.pattern_editor.session.source == DrumPlaybackSource::Arrangement {
+            return;
+        }
+        let roll_focused = self.workspace_focus.active == Panel::PianoRoll;
+        let beat = self.timeline.edit_beat();
+        let active_roll_drum = self.timeline.midi_clip.as_ref().is_some_and(|clip| {
+            self.clip_routes_to_drums(clip)
+                && (roll_focused
+                    || (self.piano_roll.open
+                        && !clip.props.muted
+                        && beat >= clip.start_beat
+                        && beat < clip.end_beat()))
+        });
+        let cursor_edited_drum = self.center_view == CenterView::Arrangement
+            && self.midi_clip_under_beat(beat).is_some_and(|clip| {
+                self.clip_routes_to_drums(clip)
+                    && clip.drum_target.is_some_and(|target| !target.linked)
+            });
+        if active_roll_drum || cursor_edited_drum {
+            self.pattern_editor.session.source = DrumPlaybackSource::Arrangement;
+        }
+    }
+
+    /// Switches drum playback to Arrangement after editing a drum clip in the Piano Roll.
+    pub(in crate::ui) fn sync_drum_arrangement_after_roll_edit(&mut self) {
+        if self.piano_roll.open
+            && self.pattern_editor.session.source != DrumPlaybackSource::Arrangement
+            && self.timeline.midi_clip.as_ref().is_some_and(|clip| {
+                self.clip_routes_to_drums(clip)
+                    && clip.drum_target.is_some_and(|target| !target.linked)
+            })
+        {
+            self.pattern_editor.session.source = DrumPlaybackSource::Arrangement;
+        }
+    }
+
+    /// Start beat for Session/Pattern playback: honors the Arrangement cursor when it sits over
+    /// a Piano Roll / MIDI clip (or when the Piano Roll itself is focused) so both play together.
+    pub(in crate::ui) fn pattern_play_start_beat(&self) -> f64 {
+        let edit = self.timeline.edit_beat();
+        if self.midi_clip_under_beat(edit).is_some() {
+            return edit;
+        }
+        if self.workspace_focus.active == Panel::PianoRoll
+            && let Some(clip) = self
+                .timeline
+                .midi_clip
+                .as_ref()
+                .filter(|clip| !clip.props.muted)
+        {
+            let source_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
+            return crate::ui::timeline::Timeline::clip_arrangement_beat(clip, source_beat, edit);
+        }
+        0.0
+    }
+
+    /// Start beat for Arrangement playback triggered from transport or a focused Piano Roll.
+    pub(in crate::ui) fn roll_play_start_beat(&self) -> f64 {
+        let edit = self.timeline.edit_beat();
+        if self.workspace_focus.active == Panel::PianoRoll
+            && self.center_view == CenterView::Session
+            && let Some(clip) = self
+                .timeline
+                .midi_clip
+                .as_ref()
+                .filter(|clip| !clip.props.muted)
+            && !(clip.start_beat..clip.end_beat()).contains(&edit)
+        {
+            let source_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
+            return crate::ui::timeline::Timeline::clip_arrangement_beat(clip, source_beat, edit);
+        }
+        edit
+    }
+
     /// Follows the engine's reported position; never schedules notes or advances the clock.
     pub(in crate::ui) fn follow_roll_playhead(&mut self) {
-        if !self.piano_roll.open || !self.piano_roll.follow || self.piano_roll.drag.is_some() {
+        if !self.piano_roll.open
+            || !self.piano_roll.follow
+            || self.piano_roll.drag.is_some()
+            || self.piano_roll.pitch_drag.is_some()
+            || self.piano_roll.paint_stroke.is_some()
+        {
             return;
+        }
+        if let Some(arr_beat) = self.timeline.visual_playhead()
+            && let Some(active) = self.timeline.midi_clip.as_ref()
+            && !(active.start_beat..active.end_beat()).contains(&arr_beat)
+        {
+            let track = active.track;
+            if let Some(index) = self.timeline.other_midi_clips.iter().position(|clip| {
+                clip.track == track
+                    && !clip.props.muted
+                    && (clip.start_beat..clip.end_beat()).contains(&arr_beat)
+            }) {
+                let next = self.timeline.other_midi_clips.remove(index);
+                let next_id = next.id;
+                if let Some(previous) = self.timeline.midi_clip.replace(next) {
+                    self.timeline.other_midi_clips.push(previous);
+                }
+                self.timeline.selected_midi = vec![next_id];
+                self.piano_roll.selected = None;
+                self.piano_roll.selected_notes.clear();
+            }
         }
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;

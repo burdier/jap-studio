@@ -69,6 +69,15 @@ impl DawApp {
         self.toggle_transport(false);
     }
 
+    pub(super) fn play_context(&mut self) {
+        self.ensure_drum_arrangement_for_roll_playback();
+        if self.center_view == super::CenterView::Session {
+            self.play_pattern();
+        } else {
+            self.play_audio_from(self.roll_play_start_beat());
+        }
+    }
+
     fn toggle_transport(&mut self, resume: bool) {
         if self.player.is_some()
             || self.file_playback.is_some()

@@ -1,17 +1,14 @@
 //! Rendering of audio and MIDI clips in the Arrangement.
 use super::{DesignSystem, clip_frame, viewport::Viewport};
 use crate::audio::{AudioClip, PEAK_FRAMES};
-use elevate::musical::{
-    clip::{ClipProps, MidiClip},
-    time::PPQ,
-};
+use elevate::musical::clip::ClipProps;
 use gpui::{
     App, Bounds, ContentMask, PathBuilder, Pixels, TextAlign, TextRun, Window, fill, point, px,
     rgb, rgba, size,
 };
 
 /// Compact controls inside the clip, next to the name.
-fn paint_clip_control_pill(
+pub(super) fn paint_clip_control_pill(
     clip_left: Pixels,
     clip_top: Pixels,
     clip_width: Pixels,
@@ -400,168 +397,5 @@ pub(super) fn paint(
         design,
         window,
         cx,
-    );
-}
-
-pub(super) fn paint_midi(
-    clip: &MidiClip,
-    selected: bool,
-    hover_edge: Option<clip_frame::ClipEdge>,
-    viewport: Viewport,
-    bounds: Bounds<Pixels>,
-    layout: &crate::ui::track_layout::TrackLayout,
-    hilo_names: &[(elevate::musical::track::TrackId, String)],
-    design: &DesignSystem,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let width = f64::from(f32::from(bounds.size.width));
-    let left = viewport.x_at(clip.start_beat).max(0.0);
-    let right = viewport.x_at(clip.end_beat()).min(width);
-    if right <= left {
-        return;
-    }
-    let clip_color = design.clip_color(clip.track, clip.props);
-    let Some(row) = layout.clip_row(clip.track, clip.id) else {
-        return;
-    };
-    let lane_top = bounds.top() + px(row.top);
-    let body_top = lane_top;
-    let body_height = px((row.height - 3.0).max(12.0));
-    let clip_left = bounds.left() + px(left as f32);
-    let clip_width = px((right - left) as f32);
-    let clip_bounds = Bounds::new(point(clip_left, body_top), size(clip_width, body_height));
-
-    window.with_content_mask(
-        Some(ContentMask {
-            bounds: clip_bounds,
-        }),
-        |window| {
-            clip_frame::paint_frame_without_top_border(
-                clip_bounds,
-                clip_color,
-                selected,
-                clip.props.muted,
-                hover_edge,
-                design,
-                window,
-            );
-
-            let notes = clip.notes();
-            let min_pitch = notes.iter().map(|n| n.pitch).min().unwrap_or(48);
-            let max_pitch = notes.iter().map(|n| n.pitch).max().unwrap_or(84);
-            let span = f32::from((max_pitch.saturating_sub(min_pitch)).max(12));
-            let inner_top = f32::from(body_top) + clip_frame::title_height(design) + 3.0;
-            let inner_height =
-                (f32::from(body_height) - (clip_frame::title_height(design) + 5.0)).max(6.0);
-            let note_color = if clip.props.muted {
-                design.muted
-            } else {
-                design.clip_ink(clip_color)
-            };
-            let cycle_beats = clip.cycle_beats();
-            let clip_end = clip.end_beat();
-            let cycles = if clip.props.looped && cycle_beats > 1e-6 {
-                ((clip.duration_beats() / cycle_beats).ceil() as usize).clamp(1, 256)
-            } else {
-                1
-            };
-            for cycle in 0..cycles {
-                let cycle_offset = cycle as f64 * cycle_beats;
-                let cycle_end = (clip.start_beat + cycle_offset + cycle_beats).min(clip_end);
-                for note in notes {
-                    let rel_start = note.start.0 as f64 / PPQ as f64 - clip.trim_start;
-                    if rel_start < 0.0 || rel_start >= cycle_beats {
-                        continue;
-                    }
-                    let start_beat = clip.start_beat + cycle_offset + rel_start;
-                    let end_beat = (start_beat + (note.duration.0 as f64 / PPQ as f64).max(0.05))
-                        .min(cycle_end);
-                    let x0 = viewport.x_at(start_beat).max(left);
-                    let x1 = viewport.x_at(end_beat).min(right);
-                    if x1 <= x0 {
-                        continue;
-                    }
-                    let norm = 1.0 - f32::from(note.pitch.saturating_sub(min_pitch)) / span;
-                    let y = inner_top + norm.clamp(0.0, 1.0) * (inner_height - 4.0);
-                    let alpha = if cycle == 0 { 0xff } else { 0xbb };
-                    window.paint_quad(
-                        fill(
-                            Bounds::new(
-                                point(bounds.left() + px(x0 as f32), px(y)),
-                                size(px(((x1 - x0) as f32).max(2.0)), px(3.0)),
-                            ),
-                            rgba((note_color << 8) | alpha),
-                        )
-                        .corner_radii(px(1.5)),
-                    );
-                }
-                if cycle > 0 {
-                    let sx = viewport.x_at(clip.start_beat + cycle_offset);
-                    if sx >= left && sx <= right {
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(bounds.left() + px(sx as f32), px(inner_top - 2.0)),
-                                size(px(1.2), px(inner_height + 2.0)),
-                            ),
-                            rgba((design.cyan << 8) | 0x88),
-                        ));
-                    }
-                }
-            }
-            let mut title = format!("🎹 {} ({})", clip.name, notes.len());
-            if let Some(target) = clip.hilo_target {
-                let name = hilo_names
-                    .iter()
-                    .find(|(id, _)| *id == target)
-                    .map_or("Thread", |(_, name)| name.as_str());
-                title.push_str(&format!(" → {name}"));
-            }
-            if clip.props.gain_db.abs() >= 0.1 {
-                title.push_str(&format!(" {:+.1}dB", clip.props.gain_db));
-            }
-            if clip.props.pitch_semitones != 0 {
-                title.push_str(&format!(" {:+}st", clip.props.pitch_semitones));
-            }
-            let run = TextRun {
-                len: title.len(),
-                font: window.text_style().font(),
-                color: rgb(if clip.props.muted {
-                    design.muted
-                } else {
-                    design.text
-                })
-                .into(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            let label = window.text_system().shape_line(
-                title.into(),
-                px(design.font_size_xs),
-                &[run],
-                None,
-            );
-            let _ = label.paint(
-                point(
-                    clip_bounds.left()
-                        + px(if f32::from(clip_width) >= clip_frame::CONTROLS_MIN_WIDTH {
-                            102.0
-                        } else {
-                            6.0
-                        }),
-                    body_top + px(3.0),
-                ),
-                px(design.font_size_xs + 4.0),
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
-        },
-    );
-
-    paint_clip_control_pill(
-        clip_left, body_top, clip_width, clip.props, clip_color, selected, design, window, cx,
     );
 }

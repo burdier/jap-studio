@@ -372,17 +372,16 @@ impl DawApp {
 
     pub(in crate::ui) fn publish_clip_edit(&mut self) {
         self.detach_non_drum_clip_targets();
+        self.sync_drum_arrangement_after_roll_edit();
         if self.player.is_none() {
-            if let Some(pending) = &self.file_playback {
-                let beat = pending.beat;
-                let count_in = pending.count_in_bars;
+            if let Some(pending) = self.file_playback.as_ref() {
+                let (beat, count_in) = (pending.beat, pending.count_in_bars);
                 self.request_file_playback_with_count_in(beat, count_in);
             }
             return;
         }
         self.publish_drum_edit();
-        let inputs = self.arrangement_inputs(&self.audio_snapshot(), &self.midi_snapshot(), None);
-        match inputs {
+        match self.arrangement_inputs(&self.audio_snapshot(), &self.midi_snapshot(), None) {
             Ok(inputs) => {
                 let needs_new_track = self.player.as_ref().is_some_and(|player| {
                     !player.finished()
