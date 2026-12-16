@@ -74,7 +74,7 @@ fn split_trimmed_audio_and_midi_preserves_source_alignment_and_total_length() {
 fn split_rejects_boundaries_invalid_positions_and_locked_clips() {
     for kind in [DragKind::Midi, DragKind::Audio] {
         let mut timeline = timeline_with_clips();
-        for beat in [f64::NAN, f64::INFINITY, -1.0, 4.0, 4.1, 9.9, 10.0] {
+        for beat in [f64::NAN, f64::INFINITY, -1.0, 4.0, 4.01, 9.99, 10.0] {
             assert!(!timeline.split_clip(kind, beat));
         }
         timeline.midi_clip.as_mut().unwrap().props.locked = true;
@@ -85,6 +85,9 @@ fn split_rejects_boundaries_invalid_positions_and_locked_clips() {
         assert!(timeline.other_audio_clips.is_empty());
         assert!(timeline.other_midi_clips.is_empty());
     }
+    // Fine sub-1/16th splits (e.g. 1/64 beat from clip start) now succeed cleanly.
+    let mut fine = timeline_with_clips();
+    assert!(fine.split_clip(DragKind::Midi, 4.0625));
 }
 
 #[test]

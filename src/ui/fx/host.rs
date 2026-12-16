@@ -2,7 +2,7 @@
 use super::{FxEvent, FxTarget, FxTree};
 use crate::ui::{CenterView, DawApp, components::tree::TreeStyle};
 use elevate::musical::{fx::FxEdit, track::TrackId};
-use gpui::{AppContext, Context, Entity, Subscription, Window};
+use gpui::{AppContext, Context, Entity, ScrollHandle, Subscription, Window};
 
 pub(in crate::ui) struct FxDock {
     pub view: Entity<FxTree>,
@@ -32,6 +32,7 @@ pub(in crate::ui) struct FxDock {
     pub active_device_preset: std::collections::HashMap<elevate::musical::fx::FxId, &'static str>,
     pub vst_param_page: std::collections::HashMap<elevate::musical::fx::FxId, usize>,
     pub vst_knob_overrides: std::collections::HashMap<(elevate::musical::fx::FxId, u32), f32>,
+    pub rack_scroll: ScrollHandle,
     _subscription: Subscription,
 }
 impl FxDock {
@@ -93,6 +94,7 @@ impl FxDock {
             active_device_preset: Default::default(),
             vst_param_page: Default::default(),
             vst_knob_overrides: Default::default(),
+            rack_scroll: ScrollHandle::new(),
             _subscription: subscription,
         }
     }

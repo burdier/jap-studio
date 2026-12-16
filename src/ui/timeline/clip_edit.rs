@@ -12,8 +12,10 @@ struct ClipTrackMoves {
     midi: Vec<(ClipId, usize)>,
 }
 
+const MIN_SPLIT_BEATS: f64 = 1.0 / 32.0;
+
 fn can_split_bounds(start: f64, end: f64, beat: f64) -> bool {
-    beat.is_finite() && beat - start >= 0.25 && end - beat >= 0.25
+    beat.is_finite() && beat - start >= MIN_SPLIT_BEATS && end - beat >= MIN_SPLIT_BEATS
 }
 
 fn split_midi_clip_at(left: &mut MidiClip, beat: f64) -> Option<MidiClip> {

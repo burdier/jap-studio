@@ -15,6 +15,7 @@ pub(super) mod meter;
 pub(super) mod modal;
 pub(super) mod parameter_field;
 pub(super) mod sample_wave;
+pub(super) mod scrollbar;
 pub(super) mod select;
 pub(super) mod slider;
 pub(super) mod snap_guide;

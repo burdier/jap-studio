@@ -24,7 +24,7 @@ impl DawApp {
         nodes: &[FxNode],
         insert_target: FxTarget,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> Div {
         let ds = &self.ds;
         let container_id = container.map(|n| n.id);
         let parallel_parent = container
@@ -36,15 +36,11 @@ impl DawApp {
         };
 
         let mut strip = div()
-            .id("fx-rack-horizontal")
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .overflow_x_scroll()
-            .p(px(6.0))
             .flex()
             .items_start()
-            .gap(px(5.0));
+            .gap(px(5.0))
+            .p(px(6.0))
+            .flex_shrink_0();
 
         // 1. Instrument summary card at the start if we are at the root of a track with an instrument
         if container_id.is_none()
@@ -148,7 +144,21 @@ impl DawApp {
             }
             strip = strip.child(self.render_fx_quick_add_card(track_id, insert_target, cx));
         }
-        strip
+        let viewport = div()
+            .id("fx-rack-horizontal")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_scroll()
+            .track_scroll(&self.fx.rack_scroll)
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
+                this.scroll_fx_rack(event);
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(strip)
+            .into_any_element();
+        self.wrap_fx_rack_scrollbars(viewport, cx)
     }
     fn render_fx_quick_add_card(
         &self,
