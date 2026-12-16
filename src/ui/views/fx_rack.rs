@@ -137,69 +137,85 @@ impl DawApp {
                     ),
                 )
                 .child(
-                    div()
-                        .id("fx-tree-detail-scroll")
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .overflow_x_scroll()
-                        .flex()
-                        .items_start()
-                        .gap(px(6.0))
-                        .when_some(lua_component, |row, target| {
-                            let w = target
-                                .node
-                                .and_then(|nid| {
-                                    self.fx_node(target)
-                                        .map(|n| (nid, self.fx_device_card_width(n)))
-                                })
-                                .map_or(DeviceWidth::Compact.px(), |(_, w)| w);
-                            row.child(
-                                device_card(ds, w, true, true)
-                                    .id("fx-tree-lua-detail")
-                                    .overflow_y_scroll()
-                                    .child(self.render_lua_component_controls(target, cx)),
+                    self.wrap_fx_rack_scrollbars(
+                        div()
+                            .id("fx-tree-detail-scroll")
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .overflow_scroll()
+                            .track_scroll(&self.fx.rack_scroll)
+                            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
+                                this.scroll_fx_rack(event);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(6.0))
+                                    .flex_shrink_0()
+                                    .when_some(lua_component, |row, target| {
+                                        let w = target
+                                            .node
+                                            .and_then(|nid| {
+                                                self.fx_node(target)
+                                                    .map(|n| (nid, self.fx_device_card_width(n)))
+                                            })
+                                            .map_or(DeviceWidth::Compact.px(), |(_, w)| w);
+                                        row.child(
+                                            device_card(ds, w, true, true)
+                                                .id("fx-tree-lua-detail")
+                                                .overflow_y_scroll()
+                                                .child(
+                                                    self.render_lua_component_controls(target, cx),
+                                                ),
+                                        )
+                                    })
+                                    .when_some(vst3_fx, |row, target| {
+                                        let w = self
+                                            .fx_node(target)
+                                            .map_or(DeviceWidth::CompactNarrow.px(), |n| {
+                                                self.fx_device_card_width(n)
+                                            });
+                                        row.child(
+                                            device_card(ds, w, true, true)
+                                                .child(self.render_vst3_fx_controls(target, cx)),
+                                        )
+                                    })
+                                    .when_some(cabinet, |row, cab| {
+                                        row.child(
+                                            device_card(ds, DeviceWidth::Medium.px(), true, true)
+                                                .id("fx-tree-cab-detail")
+                                                .overflow_y_scroll()
+                                                .child(cab),
+                                        )
+                                    })
+                                    .when(analyzers, |row| {
+                                        row.child(
+                                            device_card(ds, DeviceWidth::Medium.px(), false, true)
+                                                .id("fx-tree-analyzers-detail")
+                                                .overflow_y_scroll()
+                                                .child(self.render_fx_analyzers(cx)),
+                                        )
+                                    })
+                                    .when(self.lfo_ui.open, |row| {
+                                        row.child(
+                                            device_card(
+                                                ds,
+                                                self.modulator_card_width(),
+                                                self.lfo_map_armed(),
+                                                true,
+                                            )
+                                            .id("fx-tree-lfo-detail")
+                                            .child(self.render_modulator_dock_panel(cx)),
+                                        )
+                                    }),
                             )
-                        })
-                        .when_some(vst3_fx, |row, target| {
-                            let w = self
-                                .fx_node(target)
-                                .map_or(DeviceWidth::CompactNarrow.px(), |n| {
-                                    self.fx_device_card_width(n)
-                                });
-                            row.child(
-                                device_card(ds, w, true, true)
-                                    .child(self.render_vst3_fx_controls(target, cx)),
-                            )
-                        })
-                        .when_some(cabinet, |row, cab| {
-                            row.child(
-                                device_card(ds, DeviceWidth::Medium.px(), true, true)
-                                    .id("fx-tree-cab-detail")
-                                    .overflow_y_scroll()
-                                    .child(cab),
-                            )
-                        })
-                        .when(analyzers, |row| {
-                            row.child(
-                                device_card(ds, DeviceWidth::Medium.px(), false, true)
-                                    .id("fx-tree-analyzers-detail")
-                                    .overflow_y_scroll()
-                                    .child(self.render_fx_analyzers(cx)),
-                            )
-                        })
-                        .when(self.lfo_ui.open, |row| {
-                            row.child(
-                                device_card(
-                                    ds,
-                                    self.modulator_card_width(),
-                                    self.lfo_map_armed(),
-                                    true,
-                                )
-                                .id("fx-tree-lfo-detail")
-                                .child(self.render_modulator_dock_panel(cx)),
-                            )
-                        }),
+                            .into_any_element(),
+                        cx,
+                    ),
                 )
                 .into_any_element()
         } else {

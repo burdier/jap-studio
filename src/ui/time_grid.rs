@@ -121,7 +121,13 @@ impl TimeGrid {
     }
 
     pub fn grid_step(self) -> f64 {
-        if self.pixels_per_beat >= 48.0 {
+        if self.pixels_per_beat >= 384.0 {
+            0.03125
+        } else if self.pixels_per_beat >= 192.0 {
+            0.0625
+        } else if self.pixels_per_beat >= 96.0 {
+            0.125
+        } else if self.pixels_per_beat >= 48.0 {
             0.25
         } else if self.pixels_per_beat >= 24.0 {
             0.5

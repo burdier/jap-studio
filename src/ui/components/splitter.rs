@@ -34,6 +34,32 @@ pub(in crate::ui) enum SplitDrag {
         start_y: f32,
         start_height: f32,
     },
+    TrackScrollY {
+        start_y: f32,
+        start_scroll: f32,
+        max_scroll: f32,
+        travel_px: f32,
+    },
+    FxScrollY {
+        start_y: f32,
+        start_scroll: f32,
+        max_scroll: f32,
+        travel_px: f32,
+    },
+    FxScrollX {
+        start_x: f32,
+        start_scroll: f32,
+        max_scroll: f32,
+        travel_px: f32,
+    },
+    ArrangementOverview {
+        start_x: f32,
+        start_y: f32,
+        start_first_beat: f64,
+        start_ppb: f64,
+        total_beats: f64,
+        rail_width: f32,
+    },
 }
 
 /// Vertical divider (left ↔ right) between floating modules with an indicator pill.

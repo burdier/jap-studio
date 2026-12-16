@@ -88,6 +88,9 @@ fn split_rejects_boundaries_invalid_positions_and_locked_clips() {
         assert!(timeline.other_audio_clips.is_empty());
         assert!(timeline.other_midi_clips.is_empty());
     }
+    // Fine sub-1/16th splits (e.g. 1/64 beat from clip start) now succeed cleanly.
+    let mut fine = timeline_with_clips();
+    assert!(fine.split_clip(DragKind::Midi, 4.0625));
 }
 
 #[test]

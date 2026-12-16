@@ -25,6 +25,7 @@ This document defines the canonical visual grammar, sizing tokens, and reusable 
 | Mix & state badges | `toggle_badge`, `mix_badge`, `badge_tag`, `led_dot` | `button.rs` | Use `mix_badge` for `M`/`S`, `toggle_badge` for compact `17 px` toggles, `badge_tag` for recessed metadata tags. |
 | Linear slider | `slider_bar` | `slider.rs` | Horizontal bar with drag, `Shift` fine adjust, and double-click reset. |
 | Virtualized hierarchy | `TreeView`, `TreeStyle` | `tree.rs` | Shared across Explorer and FX Tree mode. |
+| Workspace scrollbars | `vertical_scrollbar_rail`, `horizontal_scrollbar_rail`, `ScrollbarMetrics` | `scrollbar.rs` | `12 px` recessed Ableton-style rails with click-to-jump and `SplitDrag` thumb dragging; shared across Arrangement and FX Rack. |
 
 ---
 

@@ -2031,7 +2031,7 @@ impl DawApp {
     pub(super) fn play_pattern(&mut self) {
         let length = match self.pattern_editor.session.playback_length() {
             Ok(Some(length)) => length,
-            Ok(None) => return self.play_audio(),
+            Ok(None) => return self.play_audio_from(self.roll_play_start_beat()),
             Err(error) => {
                 self.status_message = error;
                 return;
@@ -2040,20 +2040,13 @@ impl DawApp {
         self.stop_audio();
         self.stop_instrument_clips();
         self.pattern_loop_beats = Some(length.0 as f64 / elevate::musical::time::PPQ as f64);
-        self.request_file_playback(0.0);
+        self.request_file_playback(self.pattern_play_start_beat());
     }
     pub(super) fn stop_pattern(&mut self) {
         if self.pattern_loop_beats.take().is_some() {
             self.file_playback = None;
             self.player = None;
             self.timeline.playhead = None;
-        }
-    }
-    pub(super) fn play_context(&mut self) {
-        if self.center_view == CenterView::Session {
-            self.play_pattern();
-        } else {
-            self.play_audio();
         }
     }
     pub(super) fn stop_all(&mut self) {

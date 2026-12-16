@@ -15,6 +15,7 @@ pub(in crate::ui::views) fn paint_rows(
     show_scale_keyboard: bool,
     scale: PitchScale,
     active_key: Option<u8>,
+    playing_pitches: Option<&[bool; 128]>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -107,6 +108,33 @@ pub(in crate::ui::views) fn paint_rows(
                 keys_width * if is_black(pitch) { 0.57 } else { 1.0 },
                 grid.row_height,
                 (ds.accent << 8) | 0x38,
+            );
+        }
+        if playing_pitches.is_some_and(|pitches| pitches[usize::from(pitch)]) {
+            let key_w = keys_width * if is_black(pitch) { 0.57 } else { 1.0 };
+            rectangle(
+                window,
+                keys_left,
+                y,
+                key_w,
+                grid.row_height,
+                (ds.success << 8) | 0xee,
+            );
+            rectangle(
+                window,
+                keys_left + px((key_w - 2.5).max(0.0)),
+                y,
+                2.5,
+                grid.row_height,
+                (0xffffff << 8) | 0xf0,
+            );
+            rectangle(
+                window,
+                grid.notes.left(),
+                y,
+                f32::from(grid.notes.size.width),
+                grid.row_height,
+                (ds.success << 8) | 0x1e,
             );
         }
         if active_key == Some(pitch) {

@@ -94,16 +94,25 @@ impl DawApp {
                                 None,
                                 cx,
                             )),
-                    ),
+                    )
+                    .child(self.render_arrangement_scrollbar_spacer()),
             )
             .child(
                 div()
-                    .id("arrangement-tracks")
-                    .bg(rgb(ds.arrangement_surface()))
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.track_scroll)
+                    .min_w_0()
+                    .flex()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .id("arrangement-tracks")
+                            .bg(rgb(ds.arrangement_surface()))
+                            .flex_1()
+                            .min_h_0()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.track_scroll)
                     .child(
                         div()
                             .flex()
@@ -346,6 +355,8 @@ impl DawApp {
                                     )),
                             ),
                     ),
+                    )
+                    .child(self.render_arrangement_vertical_scrollbar(cx)),
             )
             .when_some(self.timeline.crossfade_pair(), |panel, (from, to)| {
                 panel.child(self.render_crossfade_controls(from, to, cx))
@@ -395,82 +406,11 @@ impl DawApp {
                                 None,
                                 cx,
                             )),
-                    ),
+                    )
+                    .child(self.render_arrangement_scrollbar_spacer()),
             )
+            .child(self.render_arrangement_overview_bar(cx))
             .into_any_element()
-    }
-
-    fn render_crossfade_controls(
-        &self,
-        from: &crate::audio::AudioClip,
-        to: &crate::audio::AudioClip,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let ds = &self.ds;
-        use crate::ui::components::slider::param_slider;
-        use std::rc::Rc;
-        let (a, b) = (from.id, to.id);
-        let link = to.processing.edit.crossfade;
-        let center = link
-            .filter(|fade| fade.from == from.crossfade_root())
-            .map(|fade| fade.center);
-        let mut controls = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .px_3()
-            .py_1()
-            .flex_shrink_0()
-            .bg(rgb(ds.panel_dark))
-            .text_xs();
-        let title = if (from.start_beat, from.end_beat(self.timeline.tempo.bpm()))
-            > (to.start_beat, to.end_beat(self.timeline.tempo.bpm()))
-        {
-            format!("{} → {}", to.name, from.name)
-        } else {
-            format!("{} → {}", from.name, to.name)
-        };
-        if let Some(value) = center {
-            controls = controls.child(param_slider(
-                ds,
-                "Crossfade center".into(),
-                format!("{value} %"),
-                f32::from(value) / 100.,
-                Rc::new(cx.listener(move |s, &fraction: &f32, _, cx| {
-                    s.set_crossfade(a, b, Some((fraction * 100.).round() as u8));
-                    cx.notify();
-                })),
-                Rc::new(cx.listener(move |s, _: &(), _, cx| {
-                    s.set_crossfade(a, b, Some(50));
-                    cx.notify();
-                })),
-            ));
-        }
-        controls = controls.child(
-            div()
-                .id("crossfade-switch")
-                .cursor_pointer()
-                .px_2()
-                .py_1()
-                .bg(rgb(ds.panel_hover))
-                .text_color(rgb(ds.cyan))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |s, _, _, cx| {
-                        s.set_crossfade(a, b, center.is_none().then_some(50));
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-                .child(if center.is_some() {
-                    "Remove crossfade"
-                } else if link.is_some() {
-                    "Replace crossfade"
-                } else {
-                    "Create crossfade"
-                }),
-        );
-        controls.child(div().text_color(rgb(ds.muted)).child(title))
     }
 
     fn render_timeline_area(
@@ -692,12 +632,7 @@ impl DawApp {
                             .begin_slip(event.position, this.ds.track_header_height)
                         {
                             this.select_track(track, false, false);
-                            this.status_message = if this.timeline.slip_has_room() {
-                                "Slip contents · edges and track fixed".into()
-                            } else {
-                                "Clip shows the full source: trim an edge to slip hidden content"
-                                    .into()
-                            };
+                            this.status_message = this.timeline.slip_status_label();
                             window.focus(&this.focus_handle, cx);
                             cx.stop_propagation();
                             cx.notify();
@@ -781,9 +716,13 @@ impl DawApp {
                                 this.sync_roll_cursor_from_timeline();
                                 this.select_track(track, false, false);
                                 if this.track_accepts_clips(track) {
-                                    let bar = this.timeline.meter.beats_per_bar();
                                     let raw_beat = this.timeline.edit_beat();
-                                    let beat = (raw_beat / bar).floor().max(0.0) * bar;
+                                    let step = this.timeline.active_grid_step();
+                                    let beat = if step > 0.0 {
+                                        (raw_beat / step).floor().max(0.0) * step
+                                    } else {
+                                        raw_beat.max(0.0)
+                                    };
                                     this.insert_midi_clip_at(track, beat);
                                     this.focus_piano_roll(window, cx);
                                     cx.stop_propagation();

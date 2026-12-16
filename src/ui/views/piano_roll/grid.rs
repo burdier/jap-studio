@@ -33,6 +33,15 @@ impl DawApp {
         let ds = self.ds.clone();
         let cursor_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
         let playhead = self.timeline.clip_visual_playhead(&clip);
+        let arp_preview = clip
+            .arp
+            .as_ref()
+            .filter(|_| !clip.notes().is_empty())
+            .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
+            .map(|pat| pat.notes().to_vec())
+            .unwrap_or_default();
+        let playhead_state = playhead
+            .map(|beat| super::playhead::RollPlayheadState::for_clip(&clip, &arp_preview, beat));
         let selected = self.piano_roll.selected;
         let selected_notes: HashSet<_> = self.piano_roll.selected_notes.iter().copied().collect();
         let hovered_note = self.piano_roll.hovered_note;
@@ -61,13 +70,6 @@ impl DawApp {
         } else {
             Vec::new()
         };
-        let arp_preview = clip
-            .arp
-            .as_ref()
-            .filter(|_| !clip.notes().is_empty())
-            .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
-            .map(|pat| pat.notes().to_vec())
-            .unwrap_or_default();
         let velocities = self.piano_roll.velocities;
         let active_lane = self.piano_roll.active_lane;
         let lane_contour = self.piano_roll.lane_contour;
@@ -216,6 +218,7 @@ impl DawApp {
                                         scale_keyboard,
                                         pitch_scale,
                                         audition_note,
+                                        playhead_state.as_ref().map(|s| &s.active_pitches),
                                         window,
                                         cx,
                                     );
@@ -236,6 +239,7 @@ impl DawApp {
                                         &clip,
                                         selected,
                                         &selected_notes,
+                                        playhead_state.as_ref().map(|s| &s.active_notes),
                                         hovered_note,
                                         hovered_resize_edge,
                                         preview,
@@ -250,7 +254,13 @@ impl DawApp {
                                         cx,
                                     );
                                     if !arp_preview.is_empty() {
-                                        paint_arp_preview(&grid, &ds, &arp_preview, window);
+                                        super::playhead::paint_arp_preview(
+                                            &grid,
+                                            &ds,
+                                            &arp_preview,
+                                            playhead,
+                                            window,
+                                        );
                                     }
                                     #[cfg(feature = "p2p")]
                                     if let Some((alias, note)) = &peer_note {
@@ -437,25 +447,14 @@ impl DawApp {
                                     11.0,
                                 );
                             }
-                            if let Some(x) = playhead.map(|beat| grid.x(beat))
-                                && x >= grid.notes.left()
-                                && x < grid.notes.right()
-                            {
-                                rectangle(
-                                    window,
-                                    x,
-                                    grid.notes.top(),
-                                    2.0,
-                                    f32::from(grid.all.bottom() - grid.notes.top()) - 10.0,
-                                    (ds.success << 8) | 0xff,
-                                );
-                                label(
+                            if let Some(state) = playhead_state.as_ref() {
+                                super::playhead::paint_playhead_sweep(
+                                    &grid,
+                                    &ds,
+                                    state.beat,
+                                    state.has_active(),
                                     window,
                                     cx,
-                                    "▼",
-                                    point(x - px(5.0), grid.notes.top() - px(14.0)),
-                                    ds.success,
-                                    11.0,
                                 );
                             }
                             rectangle(
@@ -548,32 +547,13 @@ fn paint_ghost_notes(grid: &Grid, ds: &DesignSystem, notes: &[GhostNote], window
     });
 }
 
-fn paint_arp_preview(grid: &Grid, ds: &DesignSystem, notes: &[NoteEvent], window: &mut Window) {
-    window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
-        for note in notes {
-            let bounds = grid.note_bounds(note.start, note.duration, note.pitch);
-            if bounds.right() < grid.notes.left() || bounds.left() > grid.notes.right() {
-                continue;
-            }
-            window.paint_quad(fill(bounds, rgba((ds.cyan << 8) | 0x34)).corner_radii(px(2.5)));
-            rectangle(
-                window,
-                bounds.left(),
-                bounds.top(),
-                f32::from(bounds.size.width),
-                1.2,
-                (ds.cyan << 8) | 0xc8,
-            );
-        }
-    });
-}
-
 fn paint_notes(
     grid: &Grid,
     ds: &DesignSystem,
     clip: &MidiClip,
     selected: Option<NoteId>,
     selected_notes: &HashSet<NoteId>,
+    playing_notes: Option<&HashSet<NoteId>>,
     hovered_note: Option<NoteId>,
     hovered_resize_edge: bool,
     preview: Option<&NotePreview>,
@@ -644,6 +624,7 @@ fn paint_notes(
         } else {
             clip_accent
         };
+        let is_playing = playing_notes.is_some_and(|set| set.contains(&note.id));
         let note_style = super::note_frame::NoteFrameStyle {
             color,
             velocity: note.velocity,
@@ -652,6 +633,7 @@ fn paint_notes(
             hovered: hovered_note == Some(note.id) || resizing,
             resize_edge: (hovered_note == Some(note.id) && hovered_resize_edge) || resizing,
             has_expression,
+            playing: is_playing,
         };
         window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
             if pitch_mode {
