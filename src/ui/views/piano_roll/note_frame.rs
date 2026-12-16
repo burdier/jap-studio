@@ -220,7 +220,7 @@ pub(in crate::ui::views) fn paint(
             } else {
                 mix_rgb(style.color, ds.text, 0.45)
             };
-            let cap_w = if style.playing { 3.0 } else { 2.0 };
+            let cap_w: f32 = if style.playing { 3.0 } else { 2.0 };
             rectangle(
                 window,
                 bounds.left() + px(border_w),
