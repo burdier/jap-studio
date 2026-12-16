@@ -293,9 +293,9 @@ mod tests {
         assert_eq!(shifted.start_beat, 0.0, "clip outer borders stay fixed");
         let n1 = shifted.notes().iter().find(|n| n.id == NoteId(1)).unwrap();
         let n2 = shifted.notes().iter().find(|n| n.id == NoteId(2)).unwrap();
-        assert_eq!(n1.start, Tick(360));
-        // 3.5 + 0.75 = 4.25 -> wraps cleanly modulo 4.0 beats to 0.25 beats (120 ticks).
-        assert_eq!(n2.start, Tick(120));
+        assert_eq!(n1.start, Tick((3 * PPQ) / 4));
+        // 3.5 + 0.75 = 4.25 -> wraps cleanly modulo 4.0 beats to 0.25 beats (PPQ / 4 ticks).
+        assert_eq!(n2.start, Tick(PPQ / 4));
 
         // Dragging back to origin restores exact original note starts without drift.
         assert_eq!(

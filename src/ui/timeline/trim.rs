@@ -10,7 +10,7 @@ use gpui::{Pixels, Point};
 
 /// Sensitive hit zone along each edge, in pixels.
 pub(super) const EDGE_PX: f64 = 7.0;
-/// Minimum visible length of a clip (1/128 note = 15 ticks at 480 PPQ).
+/// Minimum visible length of a clip (1/128 note = PPQ / 32 ticks).
 const MIN_BEATS: f64 = 1.0 / 32.0;
 
 #[derive(Clone, Copy)]
