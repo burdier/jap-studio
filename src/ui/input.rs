@@ -320,27 +320,7 @@ impl DawApp {
                     self.edit_track_structure(TrackEdit::Duplicate);
                 }
             }
-            ShortcutAction::SplitClipAtCursor => {
-                let beat = self.timeline.edit_beat();
-                let kind = if self.timeline.midi_clip.is_some()
-                    && !self.timeline.selected_midi.is_empty()
-                {
-                    Some(super::timeline::DragKind::Midi)
-                } else if !self.timeline.selected_audio.is_empty()
-                    || self.timeline.has_active_audio()
-                {
-                    Some(super::timeline::DragKind::Audio)
-                } else if self.timeline.midi_clip.is_some() {
-                    Some(super::timeline::DragKind::Midi)
-                } else {
-                    None
-                };
-                if let Some(kind) = kind {
-                    self.split_arrangement_clip(kind, beat);
-                } else {
-                    self.status_message = "Select a clip to split at the cursor".into();
-                }
-            }
+            ShortcutAction::SplitClipAtCursor => self.split_at_cursor(),
             ShortcutAction::Consolidate => self.consolidate_selection(cx),
             ShortcutAction::InsertTime => self.open_insert_time_form(window, cx),
             ShortcutAction::BounceMidi => self.bounce_midi_to_audio(),

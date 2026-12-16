@@ -309,6 +309,9 @@ impl DawApp {
             self.set_track_tuner(None);
         }
         for track in &self.tracks {
+            if self.fx.clones.is_track_pending_vst(track.id) {
+                continue;
+            }
             let tuner = self
                 .vst_effects
                 .tuner
@@ -522,6 +525,21 @@ impl DawApp {
             }
         }
         self.sampler.set_fx_rack(sampler_rack);
+        let sampler_racks: Vec<_> = self
+            .sampler_instances
+            .keys()
+            .filter_map(|id| {
+                self.tracks
+                    .iter()
+                    .position(|track| track.instrument == Some(*id))
+                    .map(|index| (*id, self.effect_rack(index)))
+            })
+            .collect();
+        for (id, rack) in sampler_racks {
+            if let Some(sampler) = self.sampler_instances.get_mut(&id) {
+                sampler.set_fx_rack(rack);
+            }
+        }
         let synth_rack = self.synth_track().and_then(|i| self.effect_rack(i));
         self.synth.set_fx_rack(synth_rack);
         let synth_racks: Vec<_> = self

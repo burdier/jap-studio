@@ -299,7 +299,7 @@ impl DawApp {
         div().child(fx_knob(
             ds,
             FxKnobConfig {
-                id: ElementId::from(("vst3-fx-knob", fx_id.0 as usize * 4096 + param_id as usize)),
+                id: ElementId::Name(format!("vst3-fx-knob-{}-{param_id}", fx_id.0).into()),
                 label: short_lbl.into(),
                 value_text: format!("{:.0}%", frac * 100.0),
                 fraction: frac,

@@ -484,6 +484,9 @@ impl DawApp {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     if area != TimelineArea::Lanes {
+                        this.workspace_focus.active =
+                            crate::ui::workspace_focus::Panel::Arrangement;
+                        window.focus(&this.focus_handle, cx);
                         if let Some(beat) = this.timeline.beat_at_position(event.position, area)
                             && let Err(error) = this.seek_audio(beat)
                         {
@@ -752,12 +755,14 @@ impl DawApp {
                     {
                         this.status_message = this.tr("clip.locked_drag_hint").into();
                     }
-                    if let Some(track) = this.timeline.place_cursor(
-                        event.position,
-                        area,
-                        this.ds.track_header_height,
-                        track_count,
-                    ) {
+                    if pending_bar.is_none()
+                        && let Some(track) = this.timeline.place_cursor(
+                            event.position,
+                            area,
+                            this.ds.track_header_height,
+                            track_count,
+                        )
+                    {
                         this.sync_roll_cursor_from_timeline();
                         this.select_track(track, false, event.modifiers.shift);
                     }

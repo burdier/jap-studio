@@ -72,20 +72,23 @@ impl Timeline {
             .collect();
         for (index, source) in sources.iter().enumerate() {
             let Some(source) = source else { continue };
+            let duplicated = original[*source] != Some(index);
             for clip in audio.iter().filter(|c| c.track == *source) {
-                let mut copy = if original[*source] == Some(index) {
-                    clip.clone()
-                } else {
+                let mut copy = if duplicated {
                     clip.duplicate()
+                } else {
+                    clip.clone()
                 };
                 copy.track = index;
                 self.other_audio_clips.push(copy);
             }
             for clip in midi.iter().filter(|c| c.track == *source) {
-                let mut copy = if original[*source] == Some(index) {
-                    clip.clone()
+                let mut copy = if duplicated {
+                    let mut dup = clip.duplicate();
+                    dup.detach_drum_link();
+                    dup
                 } else {
-                    clip.duplicate()
+                    clip.clone()
                 };
                 copy.track = index;
                 self.other_midi_clips.push(copy);
@@ -94,6 +97,13 @@ impl Timeline {
         self.clip = self.other_audio_clips.pop();
         self.midi_clip = self.other_midi_clips.pop();
         self.selected_midi.clear();
+        self.retain_existing_selected_audio();
+        if self
+            .focused_audio
+            .is_some_and(|id| !self.audio_clips().any(|c| c.id == id))
+        {
+            self.focused_audio = None;
+        }
     }
 }
 
@@ -162,5 +172,43 @@ mod tests {
         assert!(clips.iter().any(|clip| clip.id == original.id));
         assert_ne!(clips[0].id, clips[1].id);
         assert!(Arc::ptr_eq(&clips[0].file, &clips[1].file));
+    }
+
+    #[test]
+    fn duplicating_drum_track_assigns_new_midi_clip_id_and_detaches_drum_link() {
+        use elevate::musical::{
+            drums::{DrumClipTarget, DrumKitId, DrumPatternId},
+            model::InstrumentId,
+        };
+
+        let mut timeline = Timeline::new(64.0);
+        let pattern = Pattern::new(Tick(960)).unwrap();
+        let mut original = MidiClip::new("Kick", 0, 0.0, pattern);
+        let orig_id = original.id;
+        original.drum_target = Some(DrumClipTarget {
+            kit: DrumKitId(1),
+            piece: InstrumentId(10),
+            pattern: DrumPatternId(1),
+            linked: true,
+        });
+        timeline.insert_midi_clip(original);
+        timeline.remap_tracks(&[Some(0), Some(0)], &[Some(0)]);
+
+        let clips: Vec<_> = timeline.midi_clips().collect();
+        assert_eq!(clips.len(), 2);
+        assert_ne!(clips[0].id, clips[1].id);
+
+        let orig = clips
+            .iter()
+            .find(|c| c.id == orig_id)
+            .expect("original clip");
+        let dup = clips
+            .iter()
+            .find(|c| c.id != orig_id)
+            .expect("duplicated clip");
+        assert_eq!(orig.track, 0);
+        assert_eq!(dup.track, 1);
+        assert_eq!(orig.drum_target.map(|t| t.linked), Some(true));
+        assert_eq!(dup.drum_target.map(|t| t.linked), Some(false));
     }
 }

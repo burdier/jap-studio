@@ -304,7 +304,7 @@ impl DawApp {
             .when(custom.is_some(), |row| {
                 row.child(
                     div()
-                        .id("convolver-clear-ir")
+                        .id(("convolver-clear-ir", id.0 as usize))
                         .px(px(5.))
                         .rounded(px(3.))
                         .bg(rgba((ds.text << 8) | 0x15))

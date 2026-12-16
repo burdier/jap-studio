@@ -32,6 +32,7 @@ pub(in crate::ui) struct FxDock {
     pub active_device_preset: std::collections::HashMap<elevate::musical::fx::FxId, &'static str>,
     pub vst_param_page: std::collections::HashMap<elevate::musical::fx::FxId, usize>,
     pub vst_knob_overrides: std::collections::HashMap<(elevate::musical::fx::FxId, u32), f32>,
+    pub clones: super::clone::PendingFxClones,
     pub rack_scroll: ScrollHandle,
     _subscription: Subscription,
 }
@@ -94,6 +95,7 @@ impl FxDock {
             active_device_preset: Default::default(),
             vst_param_page: Default::default(),
             vst_knob_overrides: Default::default(),
+            clones: Default::default(),
             rack_scroll: ScrollHandle::new(),
             _subscription: subscription,
         }
@@ -268,6 +270,7 @@ impl DawApp {
         self.show_fx();
     }
     pub(in crate::ui) fn sync_fx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drain_pending_fx_clones(cx);
         if let Some((target, command)) = self.fx.pending.take() {
             self.open_fx_form(target, command, window, cx);
         }
@@ -403,29 +406,25 @@ impl DawApp {
                 | FxEdit::Cabinet(..)
                 | FxEdit::Sidechain(..)
         );
+        if let FxEdit::Duplicate(id) = &edit
+            && chain.find(*id).is_some_and(super::clone::node_contains_vst)
+        {
+            self.fx.clones.duplicate = Some((track, *id));
+            self.status_message = "Duplicating VST3 FX…".into();
+            return Ok(());
+        }
         let parameter_change = match &edit {
             FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
             _ => None,
         };
-        let duplicate_source = match &edit {
-            FxEdit::Duplicate(id) => self
-                .lua_components
-                .instances
-                .get(id)
-                .map(|effect| (effect.descriptor().clone(), chain.find(*id).cloned())),
-            _ => None,
-        };
+        let was_duplicate = matches!(edit, FxEdit::Duplicate(_));
         let selected = chain.apply(edit)?;
         let mut component_instances = self.lua_components.instances.clone();
-        if let (Some(id), Some((descriptor, Some(source)))) = (selected, duplicate_source) {
-            let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
-            let effect = crate::audio::effects::ComponentEffect::prepare(descriptor, rate)?;
-            if let elevate::musical::fx::FxKind::Effect { parameters, .. } = source.kind {
-                for (parameter, value) in parameters {
-                    effect.set(parameter, value)?;
-                }
-            }
-            component_instances.insert(id, effect);
+        if was_duplicate
+            && let Some(new_id) = selected
+            && let Some(new_node) = chain.find(new_id)
+        {
+            self.prepare_subtree_components(new_node, &mut component_instances)?;
         }
         if crate::audio::effects::needs_rack(&chain) {
             let rate = self

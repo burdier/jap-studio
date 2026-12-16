@@ -68,7 +68,9 @@ fn sc_band_presets(
                     .map(|(i, &(label, p_hp, p_lp))| {
                         let active = (hp - p_hp).abs() < 35.0 && (lp - p_lp).abs() < 600.0;
                         choice_button(ds, label, active, ds.cyan)
-                            .id(("sc-focus-preset", fx_id.0 as usize * 8 + i))
+                            .id(gpui::ElementId::Name(
+                                format!("sc-focus-preset-{}-{i}", fx_id.0).into(),
+                            ))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -398,7 +400,9 @@ impl DawApp {
                     source_pills.into_iter().enumerate().map(|(i, (lbl, src))| {
                         let selected = current == Some(src);
                         choice_button(ds, lbl, selected, amber)
-                            .id(("sc-track-pick", fx_id.0 as usize * 32 + i))
+                            .id(gpui::ElementId::Name(
+                                format!("sc-track-pick-{}-{i}", fx_id.0).into(),
+                            ))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {

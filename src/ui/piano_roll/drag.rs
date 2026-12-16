@@ -223,6 +223,7 @@ impl DawApp {
                 }
             }
             let mut new_selected: Option<Vec<NoteId>> = None;
+            let mut new_muted = Vec::new();
             if let Some(orig) = original_for_dup {
                 let moved_set: std::collections::HashSet<_> = moved_ids.iter().copied().collect();
                 let mut merged = orig;
@@ -231,6 +232,9 @@ impl DawApp {
                     if let Ok(new_id) =
                         merged.add_note_copy(note, note.start, note.duration, note.instrument)
                     {
+                        if clip.muted_notes.contains(&note.id) {
+                            new_muted.push(new_id);
+                        }
                         added.push(new_id);
                     }
                 }
@@ -250,6 +254,7 @@ impl DawApp {
             let before = self.timeline.midi_edit_draft(&ids);
             if let Some(clip) = self.timeline.midi_clip.as_mut() {
                 clip.replace_pattern(pattern);
+                clip.muted_notes.extend(new_muted);
             }
             self.timeline.commit_midi_edit(before, &ids);
             let action_label = if duplicate {

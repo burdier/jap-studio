@@ -254,6 +254,22 @@ impl DawApp {
                 let mut copy = clip.duplicate();
                 copy.track = dest;
                 copy.clear_non_drum_target(&self.tracks);
+                if self.tracks[dest].id != *track {
+                    let mut remap_pattern = false;
+                    if let Some(target) = &mut copy.drum_target {
+                        target.linked = false;
+                        if let Some(dest_piece) = self.linked_drum_piece_for_track(dest)
+                            && target.piece != dest_piece
+                        {
+                            target.piece = dest_piece;
+                            remap_pattern = true;
+                        }
+                    }
+                    if remap_pattern {
+                        let pattern = copy.pattern.clone();
+                        copy.replace_pattern(pattern);
+                    }
+                }
                 copy.start_beat = pasted_clip_start(beat, first, clip.start_beat);
                 Some(copy)
             })

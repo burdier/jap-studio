@@ -93,7 +93,7 @@ impl DawApp {
         copy: bool,
         cx: &mut Context<Self>,
     ) {
-        if src_track == dst_track && !copy {
+        if (src_track == dst_track && !copy) || self.fx_chain(dst_track).is_none() {
             return;
         }
         let Some(src_snapshot) = self.capture_live_fx_chain(src_track) else {
@@ -104,30 +104,33 @@ impl DawApp {
         };
         let dst_name = self.fx_owner_name(dst_track).unwrap_or("Master").to_owned();
         if !copy {
-            // Preserve the live FX node ID and VST3/Lua runtime instances on move across tracks.
-            let preserved_vst = self.vst_effects.instances.remove(&node_id);
-            let preserved_lua = self.lua_components.instances.remove(&node_id);
+            // Preserve live FX node IDs and VST3/Lua runtime instances across the entire subtree.
+            let mut moved_ids = Vec::new();
+            super::clone::collect_fx_ids(&src_node, &mut moved_ids);
+            let mut preserved_vsts = Vec::new();
+            let mut preserved_luas = Vec::new();
+            for id in &moved_ids {
+                if let Some(v) = self.vst_effects.instances.remove(id) {
+                    preserved_vsts.push((*id, v));
+                }
+                if let Some(c) = self.lua_components.instances.remove(id) {
+                    preserved_luas.push((*id, c));
+                }
+            }
             if let Err(err) = self.edit_fx(src_track, FxEdit::Remove(node_id)) {
-                if let Some(v) = preserved_vst {
-                    self.vst_effects.instances.insert(node_id, v);
-                }
-                if let Some(c) = preserved_lua {
-                    self.lua_components.instances.insert(node_id, c);
-                }
+                self.vst_effects.instances.extend(preserved_vsts);
+                self.lua_components.instances.extend(preserved_luas);
                 self.status_message = err;
                 return;
             }
-            if let Some(v) = preserved_vst {
-                self.vst_effects.instances.insert(node_id, v);
-            }
-            if let Some(c) = preserved_lua {
-                self.lua_components.instances.insert(node_id, c);
-            }
+            self.vst_effects.instances.extend(preserved_vsts);
+            self.lua_components.instances.extend(preserved_luas);
             let node_label = src_node.name.clone();
             if let Err(err) = self.edit_fx(
                 dst_track,
                 FxEdit::Insert(src_node, FxPlacement::Inside(None)),
             ) {
+                self.sync_vst_effects();
                 self.status_message = err;
                 return;
             }
@@ -152,8 +155,7 @@ impl DawApp {
             let rate = config.sample_rate.unwrap_or(48_000);
             self.status_message = format!("Copying FX \"{node_label}\" → {dst_name}…");
             let job = cx.background_spawn(async move {
-                let vsts =
-                    crate::ui::project::effects::prepare(&[], &[], &temp_chain, None, &config)?;
+                let vsts = super::clone::prepare_vst_nodes(temp_chain.nodes(), &config)?;
                 let components = crate::ui::project::effects::prepare_components(
                     &[],
                     &temp_chain,
@@ -393,7 +395,7 @@ impl DawApp {
         self.status_message = format!("FX {owner} · active slot [{slot_label}]");
     }
 
-    fn capture_live_fx_chain(&self, track_id: TrackId) -> Option<FxChain> {
+    pub(in crate::ui) fn capture_live_fx_chain(&self, track_id: TrackId) -> Option<FxChain> {
         let mut chain = self.fx_chain(track_id)?.clone();
         for (id, effect) in &self.vst_effects.instances {
             if chain.find(*id).is_some()
@@ -408,7 +410,10 @@ impl DawApp {
         Some(chain)
     }
 
-    fn prepare_chain_components_sync(&mut self, chain: &FxChain) -> Result<(), String> {
+    pub(in crate::ui) fn prepare_chain_components_sync(
+        &mut self,
+        chain: &FxChain,
+    ) -> Result<(), String> {
         let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
         let components = crate::ui::project::effects::prepare_components(
             &[],
@@ -420,7 +425,7 @@ impl DawApp {
         Ok(())
     }
 
-    fn chain_needs_vst_prepare(&self, chain: &FxChain) -> bool {
+    pub(in crate::ui) fn chain_needs_vst_prepare(&self, chain: &FxChain) -> bool {
         fn missing_vst(
             nodes: &[elevate::musical::fx::FxNode],
             instances: &std::collections::BTreeMap<

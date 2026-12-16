@@ -3,12 +3,16 @@ use super::*;
 impl DawApp {
     pub(super) fn install_prepared_samplers(&mut self, samplers: Vec<snapshot::PreparedSampler>) {
         use crate::instruments::sampler::Sampler;
-        for (id, params, asset, engine) in samplers {
+        let has_active_id = samplers
+            .iter()
+            .any(|(id, _, _, _)| *id == self.active_sampler_id);
+        for (i, (id, params, asset, engine)) in samplers.into_iter().enumerate() {
             let mut sampler = Sampler::default();
             sampler.params = params;
             sampler.configure_audio(self.settings.audio.saved.clone());
             sampler.install(asset, engine);
-            if id == self.active_sampler_id {
+            if id == self.active_sampler_id || (!has_active_id && i == 0) {
+                self.active_sampler_id = id;
                 self.sampler = sampler;
             } else {
                 self.sampler_instances.insert(id, sampler);
@@ -64,6 +68,7 @@ impl DawApp {
         self.fx.cut_draft = None;
         self.fx.chain_ab.clear();
         self.fx.active_ab.clear();
+        self.fx.clones.clear();
         self.piano_roll = Default::default();
         self.timeline = crate::ui::timeline::Timeline::new(self.ds.timeline_pixels_per_beat);
         self.piano_instances.clear();
