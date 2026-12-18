@@ -117,6 +117,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | Selection contrast | `src/ui/design.rs::selection_color` | `SELECTION_CONTRAST`; `views/settings_appearance.rs`, `profile.rs`, headers/lanes, clips, and shared pickers |
 | Automatic saving of theme/cursor | `src/ui/profile.rs` | `settings.rs`, `profile_tests.rs`; preserves the rest of the profile and replaces the file atomically |
 | Render loop | `src/ui/render.rs` | Never advance the musical transport here |
+| Editing during playback | `src/ui/file_playback.rs`, `src/audio/playback/graph.rs` | Keep the stream open. Publish score edits or prepare routing changes in `src/audio/playback/mix/prepare.rs`. Run `bash scripts/repo-health.sh --boundaries` to check transport ownership. |
 | Audio mix seek and loop | `src/audio/playback/transport.rs` | `ui/transport/audio.rs`, `input.rs`, `views/transport.rs`, `toolbar/dispatch.rs`; existing musical clock, shared commands/GUI, RCU publication of requests, and revision acknowledgment |
 | Lua FX preparation at actual sample rate | `src/audio/effects/component.rs` | `effects/{mod,plan}.rs`, `audio/publication.rs`; variants per sample rate, common values, prepared before connecting/publishing, retired outside the callback |
 | Play/Stop | `src/ui/audio_actions.rs` | `src/audio/` |

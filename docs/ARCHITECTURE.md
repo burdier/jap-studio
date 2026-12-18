@@ -1125,6 +1125,12 @@ inheritance is preserved. Per-track atomics are addressed by TrackId,
 regardless of selection or visual order. The mixing test verifies changes
 during audio rendering and track reordering.
 
+## Live editing and transport ownership
+
+Only explicit transport commands may request Stop. The player also releases its stream at natural completion or device failure. The UI sends ordinary edits to the score queue and structural changes to `playback/graph.rs`. A worker prepares the new mix at the running stream rate, including missing voices, group routing and delay lines. It coalesces pending snapshots. Failed preparation leaves the current mix installed.
+
+At a block boundary the audio thread transfers surviving voices, track DSP state and the active drum bus. The transport cursor, master processing and count-in remain in the same callback. The return queue moves replaced graphs back to the control thread for destruction. The default Drums Pattern alone does not enable drum playback in Arrangement.
+
 ## Audio transport and sample-rate preparation (PR-04, commit 4)
 
 `audio/playback/transport::Cursor` adapts the existing `musical::time::Transport`;
