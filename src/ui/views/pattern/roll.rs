@@ -31,12 +31,19 @@ impl DawApp {
         let viewport = editor.roll.viewport;
         let grid_handle = editor.roll.grid.clone();
         let selected = editor.roll.selected;
-        let preview = editor.roll.preview.clone();
         let notes: Vec<_> = editor
             .pattern()
             .notes()
             .iter()
             .filter(|note| note.instrument == piece.id)
+            .map(|note| {
+                editor
+                    .roll
+                    .preview
+                    .as_ref()
+                    .filter(|edit| edit.id == note.id)
+                    .unwrap_or(note)
+            })
             .cloned()
             .collect();
         let total_beats = editor.pattern().length().0 as f64 / PPQ as f64;
@@ -199,10 +206,6 @@ impl DawApp {
                                 );
                                 paint_time(&grid, &ds, total_beats, meter, snap, window, cx);
                                 for note in &notes {
-                                    let note = preview
-                                        .as_ref()
-                                        .filter(|target| target.id == note.id)
-                                        .unwrap_or(note);
                                     let rect =
                                         grid.note_bounds(note.start, note.duration, note.pitch);
                                     let active = selected == Some(note.id);

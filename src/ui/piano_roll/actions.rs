@@ -128,7 +128,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn open_piano_roll(&mut self) {
-        self.stop_roll_audition();
+        self.end_roll_drag();
         self.release_chord_audition();
         let Some(clip) = &self.timeline.midi_clip else {
             return;
@@ -150,12 +150,6 @@ impl DawApp {
         self.piano_roll.selected_notes.clear();
         self.piano_roll.hovered_note = None;
         self.piano_roll.hovered_resize_edge = false;
-        self.piano_roll.drag = None;
-        self.piano_roll.motion.borrow_mut().clear();
-        self.piano_roll.push = None;
-        self.piano_roll.push_error = None;
-        self.piano_roll.paint_stroke = None;
-        self.piano_roll.control_drag = false;
         self.piano_roll.selected_control = None;
         self.piano_roll.lane_menu = None;
         self.piano_roll.lane_preset_menu = None;
@@ -231,7 +225,7 @@ impl DawApp {
                 self.toggle_piano_roll_window(cx)
             }
             RollAction::Close => {
-                self.stop_roll_audition();
+                self.end_roll_drag();
                 self.release_chord_audition();
                 self.piano_roll.open = false;
                 window.focus(&self.focus_handle, cx);

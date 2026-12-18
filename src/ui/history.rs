@@ -951,11 +951,8 @@ impl DawApp {
             || !restored.effects.is_empty();
 
         self.timeline.end_clip_drag();
-        self.piano_roll.drag = None;
-        self.piano_roll.pitch_drag = None;
-        self.piano_roll.paint_stroke = None;
-        self.piano_roll.lane_span = None;
-        self.piano_roll.control_drag = false;
+        self.piano_roll.clear_drag();
+        self.pattern_editor.roll.clear_drag();
         self.invalidate_changed_fx(&tracks);
         if !restored.effects.is_empty() || self.master_chain.nodes() != master_chain.nodes() {
             self.vst_effects.invalidate_racks();

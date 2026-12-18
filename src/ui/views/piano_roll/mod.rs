@@ -29,7 +29,7 @@ impl DawApp {
         let position = self.timeline.meter.position_label(self.piano_roll.cursor);
         let pass_badge = playhead::render_midi_pass_badge(
             ds,
-            clip,
+            self.piano_roll.playback_clip(clip),
             self.timeline.visual_playhead(),
             self.timeline.clip_visual_playhead(clip),
         );
