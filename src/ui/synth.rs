@@ -532,8 +532,6 @@ impl DawApp {
             self.status_message = "Add Hay Synth to a child track of the Thread".into();
             return;
         }
-        let resume = self.capture_live_playback();
-        self.stop_all();
         self.synth_ui.ensure_user_presets_loaded();
         let id = self
             .tracks
@@ -560,7 +558,7 @@ impl DawApp {
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
         self.publish_track_fx();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message = format!(
             "Hay Synth · {} ({}) · M toggles MIDI keyboard",
             self.synth.name(),

@@ -945,7 +945,7 @@ impl DawApp {
             || self.tracks.iter().zip(tracks.iter()).any(|(a, b)| {
                 a.id != b.id || a.kind != b.kind || a.instrument != b.instrument || a.hilo != b.hilo
             });
-        let needs_audio_restart = timing_changed
+        let routing_changed = timing_changed
             || structure_changed
             || !restored.instruments.is_empty()
             || !restored.effects.is_empty();
@@ -956,14 +956,6 @@ impl DawApp {
         self.piano_roll.paint_stroke = None;
         self.piano_roll.lane_span = None;
         self.piano_roll.control_drag = false;
-        let resume = if needs_audio_restart {
-            let captured = self.capture_live_playback();
-            self.stop_audio();
-            captured
-        } else {
-            None
-        };
-
         self.invalidate_changed_fx(&tracks);
         if !restored.effects.is_empty() || self.master_chain.nodes() != master_chain.nodes() {
             self.vst_effects.invalidate_racks();
@@ -1132,17 +1124,12 @@ impl DawApp {
         self.publish_track_fx();
         self.publish_all_automation();
         self.publish_all_modulation();
-        self.publish_drum_edit();
-        self.publish_clip_edit();
-        self.sync_midi_focus();
-        if needs_audio_restart
-            && !self.tracks.is_empty()
-            && (self.timeline.audio_clips().next().is_some()
-                || self.timeline.midi_clips().next().is_some()
-                || self.pattern_loop_beats.is_some())
-        {
-            self.resume_live_playback(resume);
+        if routing_changed {
+            self.publish_routing_edit();
+        } else {
+            self.publish_clip_edit();
         }
+        self.sync_midi_focus();
 
         let (summary, signature) = self.capture_summary();
         let total = self.history.commits.len();

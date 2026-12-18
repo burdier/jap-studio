@@ -437,7 +437,6 @@ impl DawApp {
                             && !this.has_drum_clips()
                             && this.pattern_editor.session == before =>
                     {
-                        this.stop_all();
                         if let Some(tempo) = imported.tempo {
                             this.timeline.tempo = tempo;
                         }
@@ -445,6 +444,7 @@ impl DawApp {
                         let pieces = imported.session.kit.pieces.len();
                         this.pattern_editor = PatternEditor::new();
                         this.pattern_editor.session = imported.session;
+                        this.publish_routing_edit();
                         this.set_center_view(CenterView::Session);
                         let missing = if imported.missing.is_empty() {
                             String::new()

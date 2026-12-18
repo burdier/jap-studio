@@ -13,12 +13,6 @@ use elevate::musical::{
     track::effective_mix,
 };
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-pub(in crate::ui) struct LivePlaybackResume {
-    pub(super) beat: f64,
-    pub(super) pattern_loop_beats: Option<f64>,
-    pub(super) count_in_bars: u32,
-}
-
 pub(super) struct PendingPlayback {
     result: Receiver<Result<PreparedPlayback, String>>,
     pub(super) beat: f64,
@@ -333,78 +327,63 @@ impl DawApp {
         Ok(inputs)
     }
 
-    pub(in crate::ui) fn capture_live_playback(&self) -> Option<LivePlaybackResume> {
-        if let Some(player) = &self.player
-            && !player.finished()
-            && !player.failed()
-        {
-            Some(LivePlaybackResume {
-                beat: player.beat(),
-                pattern_loop_beats: self.pattern_loop_beats,
-                count_in_bars: 0,
-            })
-        } else {
-            self.file_playback
-                .as_ref()
-                .map(|pending| LivePlaybackResume {
-                    beat: pending.beat,
-                    pattern_loop_beats: self.pattern_loop_beats,
-                    count_in_bars: pending.count_in_bars,
-                })
-        }
-    }
-
-    pub(in crate::ui) fn resume_live_playback(&mut self, resume: Option<LivePlaybackResume>) {
-        let Some(resume) = resume else {
-            return;
-        };
-        self.publish_track_fx();
-        self.stop_audio();
-        self.stop_instrument_clips();
-        let beat = match resume.pattern_loop_beats {
-            Some(len) if len > 0.0 => resume.beat.rem_euclid(len),
-            _ => resume.beat,
-        };
-        self.pattern_loop_beats = resume.pattern_loop_beats;
-        self.timeline.playhead = Some(beat);
-        self.request_file_playback_with_count_in(beat, resume.count_in_bars);
-    }
-
     pub(in crate::ui) fn publish_clip_edit(&mut self) {
+        self.publish_mix_edit(false);
+    }
+
+    pub(in crate::ui) fn publish_routing_edit(&mut self) {
+        self.publish_mix_edit(true);
+    }
+
+    fn publish_mix_edit(&mut self, structural: bool) {
         self.detach_non_drum_clip_targets();
         self.sync_drum_arrangement_after_roll_edit();
-        if self.player.is_none() {
+        let Some(player) = self.player.as_ref() else {
             if let Some(pending) = self.file_playback.as_ref() {
-                let (beat, count_in) = (pending.beat, pending.count_in_bars);
-                self.request_file_playback_with_count_in(beat, count_in);
+                self.request_file_playback_with_count_in(pending.beat, pending.count_in_bars);
             }
             return;
-        }
-        self.publish_drum_edit();
+        };
+        // Use the same eligibility as Play. The default empty Pattern is
+        // a valid editor pattern, but does not imply an Arrangement drum bus.
+        let add_drums = !player.has_drum_kit() && self.drums_enabled();
+        let drums = if add_drums {
+            match self.drum_input() {
+                Ok(input) => Some(input),
+                Err(error) => {
+                    self.status_message = error;
+                    return;
+                }
+            }
+        } else {
+            self.publish_drum_edit();
+            None
+        };
         match self.arrangement_inputs(&self.audio_snapshot(), &self.midi_snapshot(), None) {
             Ok(inputs) => {
-                let needs_new_track = self.player.as_ref().is_some_and(|player| {
-                    !player.finished()
-                        && !player.failed()
-                        && (inputs.iter().any(|input| {
-                            ((!input.clips.is_empty() || input.midi.is_some())
-                                && !player.has_track(input.id))
-                                || input
-                                    .midi
-                                    .as_ref()
-                                    .is_some_and(|m| !player.has_instrument(m.instrument))
-                        }) || (!player.has_drum_kit()
-                            && self.drum_score().ok().flatten().is_some()))
-                });
-                if needs_new_track {
-                    let resume = self.capture_live_playback();
-                    self.resume_live_playback(resume);
-                } else {
-                    self.player.as_mut().unwrap().queue_arrangement(inputs);
+                if let Some(player) = self.player.as_mut() {
+                    let bpm = self.timeline.tempo.bpm();
+                    if let Err(error) = player.sync_tempo(bpm, self.audio_loop) {
+                        self.status_message = error;
+                        return;
+                    }
+                    player.queue_arrangement(inputs, drums, self.timeline.meter, structural);
                 }
             }
             Err(error) => self.status_message = error,
         }
+    }
+
+    fn drums_enabled(&self) -> bool {
+        self.pattern_loop_beats.is_some() || self.has_drum_clips()
+    }
+
+    fn drum_input(&self) -> Result<DrumInput, String> {
+        Ok(DrumInput {
+            score: self.drum_score()?,
+            kit: self.pattern_editor.session.kit.clone(),
+            note_repeat: Some(self.drum_note_repeat.clone()),
+        })
     }
 
     pub(super) fn finish_arrangement_drag(&mut self) -> bool {
@@ -482,14 +461,10 @@ impl DawApp {
         let midi_clips = self.midi_snapshot();
         let bpm = self.timeline.tempo.bpm();
         let meter = self.timeline.meter;
-        let drums_enabled = self.pattern_loop_beats.is_some() || self.has_drum_clips();
+        let drums_enabled = self.drums_enabled();
         let drums = if drums_enabled {
-            match self.drum_score() {
-                Ok(score) => Some(DrumInput {
-                    score,
-                    kit: self.pattern_editor.session.kit.clone(),
-                    note_repeat: Some(self.drum_note_repeat.clone()),
-                }),
+            match self.drum_input() {
+                Ok(input) => Some(input),
                 Err(error) => {
                     self.status_message = error;
                     self.pattern_loop_beats = None;
@@ -559,10 +534,18 @@ impl DawApp {
         });
     }
     pub(super) fn poll_file_playback(&mut self) {
-        if let Some(player) = &mut self.player
-            && let Err(error) = player.poll_edits()
-        {
-            self.status_message = error;
+        if let Some(player) = &mut self.player {
+            match player.poll_edits() {
+                Ok(true) => {
+                    self.apply_track_gains();
+                    self.publish_track_fx();
+                    self.publish_all_automation();
+                    self.publish_drum_edit();
+                    self.handoff_held_to_player();
+                }
+                Ok(false) => {}
+                Err(error) => self.status_message = error,
+            }
         }
         let Some(pending) = self.file_playback.as_ref() else {
             return;
@@ -580,9 +563,7 @@ impl DawApp {
             || !same_sources(&pending.clips, &self.audio_snapshot())
             || !same_midi_sources(&pending.midi_clips, &self.midi_snapshot())
         {
-            self.pattern_loop_beats = None;
-            self.status_message =
-                "Preparation canceled: mix or output changed; press Play again".into();
+            self.request_file_playback_with_count_in(pending.beat, pending.count_in_bars);
             return;
         }
         match result.and_then(|mut prepared| {

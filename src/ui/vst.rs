@@ -223,8 +223,6 @@ impl DawApp {
                             this.utility.clone(),
                         ) {
                             Ok(()) => {
-                                let resume = this.capture_live_playback();
-                                this.stop_all();
                                 let index = index.unwrap_or_else(|| {
                                     this.edit_track_structure(TrackEdit::Insert);
                                     this.cursor_row
@@ -241,7 +239,7 @@ impl DawApp {
                                 this.cursor_row = index;
                                 this.open_track_instrument(this.tracks[index].id);
                                 this.sync_midi_focus();
-                                this.resume_live_playback(resume);
+                                this.publish_routing_edit();
                                 this.status_message = format!(
                                     "{} loaded · M: MIDI keyboard · Space: Play/Stop",
                                     this.vst.name
@@ -332,8 +330,6 @@ impl DawApp {
         }
     }
     pub(in crate::ui) fn remove_vst(&mut self) {
-        let resume = self.capture_live_playback();
-        self.stop_all();
         if let Some(id) = self.tracks.get(self.cursor_row).and_then(|t| t.instrument) {
             self.activate_vst(id);
         }
@@ -352,7 +348,7 @@ impl DawApp {
         }
         self.fx.editor_track = None;
         self.sync_midi_focus();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message = "VST3 instrument removed".into();
     }
 }

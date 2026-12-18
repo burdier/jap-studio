@@ -137,8 +137,6 @@ impl DawApp {
             }
             return;
         }
-        let resume = self.capture_live_playback();
-        self.stop_all();
         let group = &mut self.tracks[self.cursor_row];
         group.hilo = Some(mode);
 
@@ -150,7 +148,7 @@ impl DawApp {
             self.midi_armed_tracks.insert(group_id);
         }
         self.sync_midi_focus();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message = format!(
             "{name}: {}",
             match mode {
@@ -192,12 +190,10 @@ impl DawApp {
             self.status_message = "Thread order refers to a missing instrument".into();
             return;
         }
-        let resume = self.capture_live_playback();
-        self.stop_all();
         self.tracks[self.cursor_row].weave_rule = rule;
         self.track_revision = self.track_revision.wrapping_add(1);
         self.sync_midi_focus();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message = if input.eq_ignore_ascii_case("auto") || input.trim().is_empty() {
             "Thread · Automatic order".into()
         } else {
