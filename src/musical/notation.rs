@@ -24,6 +24,7 @@ struct WrittenNote {
     start: i64,
     end: i64,
     pitch: u8,
+    flat: bool,
     articulation: Articulation,
     dynamic: Option<&'static str>,
 }
@@ -45,8 +46,13 @@ pub fn dynamic(velocity: u8) -> &'static str {
         .0
 }
 
-pub fn staff_step(pitch: u8) -> i32 {
-    i32::from(pitch / 12) * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][usize::from(pitch % 12)]
+pub fn staff_step(pitch: u8, flat: bool) -> i32 {
+    let steps = if flat {
+        [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6]
+    } else {
+        [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
+    };
+    i32::from(pitch / 12) * 7 + steps[usize::from(pitch % 12)]
 }
 
 pub fn midi_pitch(step: i32, accidental: i32) -> u8 {
@@ -55,10 +61,17 @@ pub fn midi_pitch(step: i32, accidental: i32) -> u8 {
     (octave * 12 + natural + accidental).clamp(0, 127) as u8
 }
 
-fn name(pitch: u8) -> String {
-    let base = [
-        "c", "cis", "d", "dis", "e", "f", "fis", "g", "gis", "a", "ais", "b",
-    ][usize::from(pitch % 12)];
+fn name(pitch: u8, flat: bool) -> String {
+    let names = if flat {
+        [
+            "c", "des", "d", "ees", "e", "f", "ges", "g", "aes", "a", "bes", "b",
+        ]
+    } else {
+        [
+            "c", "cis", "d", "dis", "e", "f", "fis", "g", "gis", "a", "ais", "b",
+        ]
+    };
+    let base = names[usize::from(pitch % 12)];
     let octaves = i32::from(pitch / 12) - 4;
     format!(
         "{base}{}",
@@ -102,6 +115,26 @@ impl Score {
             end,
             notes,
         }
+    }
+
+    /// Existing heads are safe to hit while LilyPond works on newly added notes.
+    pub fn additions_to(&self, previous: &Self) -> Option<Vec<(i64, u8, bool)>> {
+        if (self.first, self.end, self.meter, self.bass)
+            != (previous.first, previous.end, previous.meter, previous.bass)
+            || self.notes.len() <= previous.notes.len()
+        {
+            return None;
+        }
+        let mut old = previous.notes.iter().peekable();
+        let mut added = Vec::new();
+        for n in &self.notes {
+            if old.peek().copied() == Some(n) {
+                old.next();
+            } else {
+                added.push((n.start.max(self.first), n.pitch, n.flat));
+            }
+        }
+        old.next().is_none().then_some(added)
     }
 
     pub fn lilypond(&self, interactive: bool) -> Result<String, String> {
@@ -202,6 +235,7 @@ impl WrittenNote {
             start,
             end,
             pitch: n.pitch,
+            flat: n.expression.prefer_flat,
             articulation: n.expression.articulation,
             dynamic: n.expression.show_dynamic.then(|| dynamic(n.velocity)),
         }
@@ -241,7 +275,7 @@ fn write_span(
                     )
                     .unwrap();
                 }
-                out.push_str(&name(n.pitch));
+                out.push_str(&name(n.pitch, n.flat));
                 if chord.len() > 1 {
                     out.push(' ');
                 }
@@ -301,6 +335,42 @@ mod tests {
         for n in pattern.notes() {
             assert!(bar.contains(&format!("\"n{}-{}", n.id.0, 4 * PPQ)));
         }
+    }
+
+    #[test]
+    fn flats_share_the_same_midi_pitch_as_sharps() {
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        for (start, flat) in [(0, true), (PPQ, false)] {
+            let id = pattern
+                .add_note(InstrumentId(1), Tick(start), Tick(PPQ), 61, 80)
+                .unwrap();
+            pattern.set_flat_spelling(id, flat).unwrap();
+        }
+        let text = Score::new(&pattern, Meter::default(), false, None)
+            .lilypond(false)
+            .unwrap();
+        assert!(text.contains("des'4 cis'4"));
+        assert_eq!(staff_step(61, true), staff_step(62, false));
+        assert_eq!(staff_step(61, false), staff_step(60, false));
+    }
+
+    #[test]
+    fn cached_heads_are_valid_only_for_pure_additions() {
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let id = pattern
+            .add_note(InstrumentId(1), Tick(PPQ), Tick(PPQ), 61, 80)
+            .unwrap();
+        let preview = |pattern: &Pattern| Score::new(pattern, Meter::default(), false, Some(0));
+        let before = preview(&pattern);
+        pattern
+            .add_note(InstrumentId(1), Tick(0), Tick(PPQ), 64, 80)
+            .unwrap();
+        assert_eq!(
+            preview(&pattern).additions_to(&before),
+            Some(vec![(0, 64, false)])
+        );
+        pattern.set_flat_spelling(id, true).unwrap();
+        assert_eq!(preview(&pattern).additions_to(&before), None);
     }
 
     #[test]

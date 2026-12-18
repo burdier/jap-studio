@@ -213,7 +213,7 @@ impl DawApp {
                 }
             }
         }
-        let step = self.piano_roll.resolution.ticks().0 as f64 / PPQ as f64;
+        let step = self.piano_roll.drag_step() as f64 / PPQ as f64;
         let grid = self.piano_roll.drag_grid();
         if let Some(push) = &mut self.piano_roll.push {
             let result = push.preview(

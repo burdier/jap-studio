@@ -131,7 +131,14 @@ impl DawApp {
                     ),
             );
         }
-        row = row.child(self.score_button("·", staff.dotted, Action::Dot, cx));
+        row = row
+            .child(self.score_button("·", staff.dotted, Action::Dot, cx))
+            .child(self.score_button(
+                self.tr("score.apply_length"),
+                false,
+                Action::ApplyLength,
+                cx,
+            ));
         for (label, value) in [("♭", -1), ("♮", 0), ("♯", 1)] {
             row = row.child(self.score_button(
                 label,
@@ -216,11 +223,12 @@ impl DawApp {
                 .notes()
                 .iter()
                 .find(|n| Some(n.id) == roll.selected)
-                .map(|n| (n.start.0, n.pitch))
+                .map(|n| (n.start.0, n.pitch, n.expression.prefer_flat))
         } else {
-            staff.hover
+            staff.hover.map(|(t, p)| (t, p, staff.accidental < 0))
         };
         let bottom = staff.bottom_step();
+        let additions = staff.additions.clone();
         panel = panel
             .on_mouse_down(
                 MouseButton::Left,
@@ -299,11 +307,25 @@ impl DawApp {
                                 12.,
                             );
                         }
-                        if let Some((tick, pitch)) =
-                            ghost.filter(|(t, _)| *t >= first && *t < first + length)
+                        for &(tick, pitch, flat) in &additions {
+                            let x = page.x((tick - first) as f32);
+                            let y = page.bottom - (staff_step(pitch, flat) - bottom) as f32 / 2.;
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(
+                                        at(x - 0.6, y - 0.46),
+                                        size(px(1.2 * scale), px(0.92 * scale)),
+                                    ),
+                                    rgb(ds.text),
+                                )
+                                .corner_radii(px(scale)),
+                            );
+                        }
+                        if let Some((tick, pitch, flat)) =
+                            ghost.filter(|(t, _, _)| *t >= first && *t < first + length)
                         {
                             let x = page.x((tick - first) as f32);
-                            let y = page.bottom - (staff_step(pitch) - bottom) as f32 / 2.;
+                            let y = page.bottom - (staff_step(pitch, flat) - bottom) as f32 / 2.;
                             window.paint_quad(
                                 fill(
                                     Bounds::new(

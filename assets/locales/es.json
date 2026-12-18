@@ -202,6 +202,7 @@
   "score.bass": "Fa",
   "score.plain": "Normal",
   "score.accent": "Acento",
+  "score.apply_length": "Aplicar duración",
   "score.retry": "Reintentar",
   "score.hint": "Clic para escribir · Arrastra para mover · Clic derecho para borrar · Selecciona notas para cambiar duración o dinámica",
   "score.bar": "Compás",

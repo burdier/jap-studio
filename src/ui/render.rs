@@ -18,7 +18,6 @@ impl Render for DawApp {
         }
         self.refresh_project_dirty();
         self.tick_history(cx);
-        self.sync_score(cx);
         self.tick_autosave(cx);
         super::kit::sync_theme(&self.ds, cx);
         window.set_rem_size(px(self.ds.rem_size()));
@@ -215,7 +214,7 @@ impl Render for DawApp {
                 break;
             }
         }
-        self.follow_roll_playhead();
+        self.sync_roll_views(cx);
         if self.arrangement_visible() {
             self.timeline.follow_arrangement_playhead();
         }

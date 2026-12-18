@@ -271,6 +271,7 @@ impl PianoRoll {
     /// Cache the exact edit that mouse-up will consume. Motion between two
     /// snap points updates the drawing without queuing another audio plan.
     pub(in crate::ui) fn update_drag_preview(&mut self, clip: Option<&MidiClip>) -> bool {
+        let step = self.drag_step() as f64 / PPQ as f64;
         let grid = self.drag_grid();
         let scale = self.scale_lock.then(|| self.pitch_scale());
         let Some(push) = self.push.as_mut() else {
@@ -315,7 +316,6 @@ impl PianoRoll {
             );
             return push.playback.take().is_some();
         }
-        let step = self.resolution.ticks().0 as f64 / PPQ as f64;
         let (delta, pitch) = push.parameters(grid, offset, step);
         let target = (delta.round() as i64, pitch, scale);
         if push

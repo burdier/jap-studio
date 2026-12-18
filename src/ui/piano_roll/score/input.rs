@@ -12,6 +12,7 @@ use gpui::{Bounds, MouseDownEvent, Pixels, Point, point, px, size};
 pub(in crate::ui::piano_roll) struct StaffDrag {
     origin: Point<Pixels>,
     pitch: u8,
+    flat: bool,
 }
 
 impl Page {
@@ -41,7 +42,7 @@ impl Staff {
         Some((f32::from(delta.x) / scale, f32::from(delta.y) / scale))
     }
     pub(in crate::ui) fn bottom_step(&self) -> i32 {
-        staff_step(if self.bass { 43 } else { 64 })
+        staff_step(if self.bass { 43 } else { 64 }, false)
     }
     pub(in crate::ui) fn dragging(&self) -> bool {
         self.drag.is_some()
@@ -49,6 +50,24 @@ impl Staff {
 }
 
 impl super::PianoRoll {
+    fn score_step(&self) -> i64 {
+        let figure = self.draw_length.ticks().0;
+        let unit = if self.score.dotted {
+            figure / 2
+        } else {
+            figure
+        };
+        self.resolution.ticks().0.min(unit).min(PPQ / 4)
+    }
+
+    pub(in crate::ui::piano_roll) fn drag_step(&self) -> i64 {
+        if self.score.dragging() {
+            self.score_step()
+        } else {
+            self.resolution.ticks().0
+        }
+    }
+
     pub(in crate::ui::piano_roll) fn drag_grid(&self) -> Grid {
         if self.score.dragging() {
             Grid {
@@ -73,7 +92,7 @@ impl super::PianoRoll {
         let Some((start, base)) = staff.position(drag.origin) else {
             return Point::default();
         };
-        let step = staff_step(drag.pitch);
+        let step = staff_step(drag.pitch, drag.flat);
         let rows = ((base - y) * 2.).round() as i32;
         let accidental = i32::from(drag.pitch) - i32::from(midi_pitch(step, 0));
         let pitch = midi_pitch(step + rows, accidental);
@@ -87,7 +106,7 @@ impl super::PianoRoll {
 
 impl DawApp {
     pub(in crate::ui) fn score_hover(&mut self, pos: Point<Pixels>) {
-        let step = self.piano_roll.resolution.ticks().0;
+        let step = self.piano_roll.score_step();
         let staff = &mut self.piano_roll.score;
         staff.hover = None;
         let Some((x, y)) = staff.position(pos) else {
@@ -141,7 +160,12 @@ impl DawApp {
         }
         let Some(id) = hit else {
             if !erase && let Some((tick, pitch)) = staff.hover {
-                self.insert_roll_note(Tick(tick), pitch, Tick(self.piano_roll.score_duration()));
+                self.insert_roll_note_at(
+                    Tick(tick),
+                    pitch,
+                    Tick(self.piano_roll.score_duration()),
+                    staff.accidental < 0,
+                );
             }
             return;
         };
@@ -170,6 +194,7 @@ impl DawApp {
         roll.score.drag = Some(StaffDrag {
             origin: event.position,
             pitch: n.pitch,
+            flat: n.expression.prefer_flat,
         });
         roll.drag = Some(RollDrag::Move {
             origin: Point::default(),
@@ -181,5 +206,21 @@ impl DawApp {
         if self.player.is_none() {
             self.audition_roll_note(n.pitch, n.velocity);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::grid::NoteGrid;
+
+    #[test]
+    fn staff_allows_adjacent_short_figures_without_changing_midi_grid() {
+        let mut roll = super::super::PianoRoll::default();
+        roll.draw_length = NoteGrid::new(64).unwrap();
+        assert_eq!(roll.score_step(), PPQ / 16);
+        roll.score.dotted = true;
+        assert_eq!(roll.score_duration(), 3 * roll.score_step());
+        assert_eq!(roll.drag_step(), PPQ / 4);
     }
 }

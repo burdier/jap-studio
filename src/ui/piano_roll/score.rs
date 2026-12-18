@@ -24,6 +24,7 @@ pub(in crate::ui) enum Action {
     Accidental(i32),
     Length(u16),
     Dot,
+    ApplyLength,
     Mark(Articulation),
     Dynamic(u8),
     Export,
@@ -40,6 +41,7 @@ pub(in crate::ui) struct Staff {
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
     pub hover: Option<(i64, u8)>,
     pub page: Option<Arc<Page>>,
+    pub additions: Vec<(i64, u8, bool)>,
     pub error: Option<String>,
     pub(super) drag: Option<input::StaffDrag>,
     clip: Option<ClipId>,
@@ -59,7 +61,14 @@ impl PianoRoll {
 }
 
 impl DawApp {
-    pub(in crate::ui) fn sync_score(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn sync_roll_views(&mut self, cx: &mut Context<Self>) {
+        self.follow_roll_playhead();
+        if self.piano_roll_window.is_none() {
+            self.sync_score(cx);
+        }
+    }
+
+    pub(super) fn sync_score(&mut self, cx: &mut Context<Self>) {
         let roll = &mut self.piano_roll;
         if !roll.open || roll.score.mode == Mode::Grid || roll.score.drag.is_some() {
             return;
@@ -72,6 +81,7 @@ impl DawApp {
         let length = meter.ticks_per_bar();
         let last = (clip.pattern.length().0 - 1) / length;
         if staff.clip != Some(clip.id) {
+            staff.page = None;
             staff.clip = Some(clip.id);
             staff.bar = roll.cursor.0 / length;
             staff.hover = None;
@@ -83,6 +93,7 @@ impl DawApp {
         }
         staff.bar = staff.bar.clamp(0, last);
         let score = Score::new(&clip.pattern, meter, staff.bass, Some(staff.bar));
+        staff.additions.clear();
         if let Some((_, result)) = staff.cache.iter().find(|(key, _)| *key == score) {
             match result {
                 Ok(page) => {
@@ -96,7 +107,18 @@ impl DawApp {
             }
             return;
         }
-        staff.page = None;
+        let additions = staff.page.as_ref().and_then(|page| {
+            staff
+                .cache
+                .iter()
+                .find(|(_, cached)| cached.as_ref().is_ok_and(|p| Arc::ptr_eq(page, p)))
+                .and_then(|(old, _)| score.additions_to(old))
+        });
+        if let Some(points) = additions {
+            staff.additions = points;
+        } else {
+            staff.page = None;
+        }
         staff.error = None;
         if staff.pending {
             return;
@@ -152,13 +174,11 @@ impl DawApp {
                 if let Ok(grid) = elevate::musical::grid::NoteGrid::new(value) {
                     roll.draw_length = grid;
                 }
-                self.edit_score_selection(action);
             }
-            Action::Dot => {
-                roll.score.dotted = !roll.score.dotted;
-                self.edit_score_selection(action);
+            Action::Dot => roll.score.dotted = !roll.score.dotted,
+            Action::ApplyLength | Action::Mark(_) | Action::Dynamic(_) => {
+                self.edit_score_selection(action)
             }
-            Action::Mark(_) | Action::Dynamic(_) => self.edit_score_selection(action),
         }
         cx.notify();
     }
@@ -184,7 +204,7 @@ impl DawApp {
                     n.velocity = velocity;
                     n.expression.show_dynamic = true;
                 }
-                Action::Length(_) | Action::Dot => n.duration.0 = duration.min(length - n.start.0),
+                Action::ApplyLength => n.duration.0 = duration.min(length - n.start.0),
                 _ => return,
             }
         }

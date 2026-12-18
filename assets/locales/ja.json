@@ -202,6 +202,7 @@
   "score.bass": "ヘ音",
   "score.plain": "標準",
   "score.accent": "アクセント",
+  "score.apply_length": "長さを適用",
   "score.retry": "再試行",
   "score.hint": "クリックで入力 · ドラッグで移動 · 右クリックで削除 · 音符を選択して長さや強弱を変更",
   "score.bar": "小節",

@@ -202,6 +202,7 @@
   "score.bass": "Bass",
   "score.plain": "Plain",
   "score.accent": "Accent",
+  "score.apply_length": "Apply duration",
   "score.retry": "Retry",
   "score.hint": "Click to write · Drag to move · Right-click to delete · Select notes to change their duration or dynamics",
   "score.bar": "Bar",

@@ -70,6 +70,10 @@ pub(super) fn write(
             map.insert("show_dynamic", note.expression.show_dynamic)
                 .map_err(err)?;
         }
+        if note.expression.prefer_flat || map.get("prefer_flat").is_some() {
+            map.insert("prefer_flat", note.expression.prefer_flat)
+                .map_err(err)?;
+        }
         let points = note.pitch_curve.points();
         if !points.is_empty() || map.get("pitch_curve").is_some() {
             let values: Vec<_> = points
@@ -133,6 +137,7 @@ pub(super) fn read(
                         _ => return Err("Invalid note articulation".into()),
                     }
                 },
+                prefer_flat: note.get("prefer_flat").is_some() && read_bool(&note, "prefer_flat")?,
                 show_dynamic: note.get("show_dynamic").is_some()
                     && read_bool(&note, "show_dynamic")?,
                 pan: if note.get("pan").is_none() {
@@ -222,6 +227,7 @@ mod tests {
         ] {
             let mut notes = pattern.notes().to_vec();
             notes[0].expression.articulation = mark;
+            notes[0].expression.prefer_flat = mark != Articulation::Normal;
             notes[0].expression.show_dynamic = mark != Articulation::Normal;
             pattern = pattern.with_notes(notes, pattern.next_id()).unwrap();
             write(&doc, "midi", 1, &map, &pattern, &HashSet::new()).unwrap();
