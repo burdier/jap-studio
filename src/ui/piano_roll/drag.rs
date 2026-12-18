@@ -219,20 +219,8 @@ impl DawApp {
             || self.piano_roll.control_drag
             || self.piano_roll.lane_span.is_some();
         self.stop_roll_audition();
-        self.piano_roll.snap_guide.clear();
-        self.piano_roll.paint_stroke = None;
-        self.piano_roll.control_drag = false;
-        self.piano_roll.lane_span = None;
-        self.piano_roll.drag = None;
-        self.piano_roll.pitch_drag = None;
-        let had_preview = self
-            .piano_roll
-            .push
-            .take()
-            .is_some_and(|push| push.playback.is_some());
-        self.piano_roll.push_error = None;
-        self.piano_roll.ruler_drag = false;
-        self.piano_roll.motion.borrow_mut().clear();
+        let had_preview = self.piano_roll.drag_preview().is_some();
+        self.piano_roll.clear_drag();
         if had_preview {
             self.publish_roll_preview();
         }
@@ -253,6 +241,19 @@ pub(super) struct DragPreview {
 }
 
 impl PianoRoll {
+    pub(in crate::ui) fn clear_drag(&mut self) {
+        self.snap_guide.clear();
+        self.paint_stroke = None;
+        self.control_drag = false;
+        self.lane_span = None;
+        self.drag = None;
+        self.pitch_drag = None;
+        self.push = None;
+        self.push_error = None;
+        self.ruler_drag = false;
+        self.motion.borrow_mut().clear();
+    }
+
     pub(in crate::ui) fn playback_clip<'a>(&'a self, clip: &'a MidiClip) -> &'a MidiClip {
         self.drag_preview()
             .filter(|edit| edit.id == clip.id)

@@ -103,6 +103,10 @@ impl DrumRoll {
 
     pub(in crate::ui) fn reset_selection(&mut self) {
         self.selected = None;
+        self.clear_drag();
+    }
+
+    pub(in crate::ui) fn clear_drag(&mut self) {
         self.drag = None;
         self.preview = None;
     }
@@ -293,8 +297,9 @@ impl DawApp {
         let editor = &mut self.pattern_editor;
         if key == "escape" {
             if editor.roll.drag.is_some() {
-                editor.roll.drag = None;
-                if editor.roll.preview.take().is_some() {
+                let had_preview = editor.roll.preview.is_some();
+                editor.roll.clear_drag();
+                if had_preview {
                     self.publish_drum_edit();
                 }
             } else {
@@ -366,7 +371,7 @@ mod tests {
         assert_eq!(editor.pattern().notes()[0].start, Tick(0));
         drop(plan);
         drop(preview);
-        editor.roll.reset_selection();
+        editor.roll.clear_drag();
         let restored = editor.playback_session().unwrap();
         assert_eq!(
             restored.playback_pattern().unwrap().unwrap().notes()[0].start,

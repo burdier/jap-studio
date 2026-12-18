@@ -21,7 +21,7 @@ impl DetachedPianoRoll {
             // Closing the system window returns the editor to the bottom panel with its selection.
             if let Some(app) = weak.upgrade() {
                 app.update(cx, |app, cx| {
-                    app.stop_roll_audition();
+                    app.end_roll_drag();
                     app.release_chord_audition();
                     app.release_midi_chord_expander();
                     app.piano_roll_window = None;
