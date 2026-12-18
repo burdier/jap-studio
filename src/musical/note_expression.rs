@@ -1,8 +1,18 @@
 //! Per-note properties: musical data and reproducible decisions, without DSP or UI.
 use super::model::{EditError, NoteEvent, NoteId, Pattern};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Articulation {
+    #[default]
+    Normal,
+    Staccato,
+    Accent,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteExpression {
+    pub articulation: Articulation,
+    pub show_dynamic: bool,
     pub release_velocity: u8,
     pub probability: u8,
     pub pan: i8,
@@ -14,6 +24,8 @@ pub struct NoteExpression {
 impl Default for NoteExpression {
     fn default() -> Self {
         Self {
+            articulation: Articulation::Normal,
+            show_dynamic: false,
             release_velocity: 64,
             probability: 100,
             pan: 0,

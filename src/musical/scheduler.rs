@@ -55,8 +55,16 @@ impl PreparedPattern {
         let mut events = Vec::with_capacity(pattern.notes().len() * 2);
         for note in pattern.notes() {
             let start = time_base.frame_at(note.start)?;
+            use super::note_expression::Articulation;
+            let (gate, velocity) = match note.expression.articulation {
+                Articulation::Normal => (note.duration.0, note.velocity),
+                Articulation::Staccato => ((note.duration.0 / 2).max(1), note.velocity),
+                Articulation::Accent => {
+                    (note.duration.0, note.velocity.saturating_add(16).min(127))
+                }
+            };
             let end = time_base
-                .frame_at(Tick(note.start.0 + note.duration.0))?
+                .frame_at(Tick(note.start.0 + gate))?
                 .max(start + 1);
             let event = ScheduledEvent {
                 sample_offset: 0,
@@ -66,9 +74,7 @@ impl PreparedPattern {
                 clip: None,
                 initial_pitch_cents: note.pitch_curve.points().first().map(|point| point.cents),
                 expression: note.expression,
-                kind: EventKind::NoteOn {
-                    velocity: note.velocity,
-                },
+                kind: EventKind::NoteOn { velocity },
             };
             events.push(PreparedEvent {
                 frame: start,

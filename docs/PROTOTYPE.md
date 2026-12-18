@@ -35,6 +35,8 @@ selection sequence per NoteOn during playback.
 
 ## Available
 
+The MIDI Piano Roll offers Score and Both views. Install LilyPond 2.26 on PATH or set JAP_LILYPOND to its executable. Choose a duration, then click on the staff to insert a note. Drag a note to change pitch and time, right-click to delete, or Ctrl-click to select a chord. A duration button also edits selected notes. Dynamics set velocity, accent adds 16 to playback velocity and staccato halves the gate. PDF / .ly exports the entire clip. The editor engraves one bar at a time with up to four voices and rounds notation to a 128th note while retaining source MIDI timing. Treble and bass clefs are alternate views of one staff. The duration icons are LilyPond engravings of individual notes.
+
 During playback, dragging a note in the Piano Roll or Stepper updates its timing and pitch at each snapped position. Release to commit the edit or press Escape to restore the original notes.
 
 Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, grouping, removal and instrument changes prepare a replacement mix on a worker. The callback exchanges it between blocks and transfers compatible voices by track and instrument identity. Freeze, bounce and export leave the transport running. Stop playback explicitly before replacing the project or changing or testing audio devices.

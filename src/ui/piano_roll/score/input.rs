@@ -1,0 +1,185 @@
+use super::{Page, Staff};
+use crate::ui::{
+    DawApp,
+    piano_roll::{RollDrag, geometry::Grid},
+};
+use elevate::musical::{
+    notation::{midi_pitch, staff_step},
+    time::{PPQ, Tick},
+};
+use gpui::{Bounds, MouseDownEvent, Pixels, Point, point, px, size};
+
+pub(in crate::ui::piano_roll) struct StaffDrag {
+    origin: Point<Pixels>,
+    pitch: u8,
+}
+
+impl Page {
+    pub(in crate::ui) fn layout(&self, bounds: Bounds<Pixels>) -> (Bounds<Pixels>, f32) {
+        let scale = ((f32::from(bounds.size.width) - 16.) / self.width)
+            .min((f32::from(bounds.size.height) - 8.) / (self.height + 1.5))
+            .clamp(0.1, 16.);
+        let extent = size(px(self.width * scale), px(self.height * scale));
+        (
+            Bounds::new(
+                point(
+                    bounds.center().x - extent.width / 2.,
+                    bounds.center().y - extent.height / 2.,
+                ),
+                extent,
+            ),
+            scale,
+        )
+    }
+}
+
+impl Staff {
+    fn position(&self, pos: Point<Pixels>) -> Option<(f32, f32)> {
+        let page = self.page.as_ref()?;
+        let (rect, scale) = page.layout(self.bounds.get());
+        let delta = pos - rect.origin;
+        Some((f32::from(delta.x) / scale, f32::from(delta.y) / scale))
+    }
+    pub(in crate::ui) fn bottom_step(&self) -> i32 {
+        staff_step(if self.bass { 43 } else { 64 })
+    }
+    pub(in crate::ui) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+}
+
+impl super::PianoRoll {
+    pub(in crate::ui::piano_roll) fn drag_grid(&self) -> Grid {
+        if self.score.dragging() {
+            Grid {
+                row_height: 10.,
+                pixels_per_beat: 256.,
+                ..Grid::default()
+            }
+        } else {
+            self.grid.get()
+        }
+    }
+
+    pub(in crate::ui::piano_roll) fn drag_position(&self, pos: Point<Pixels>) -> Point<Pixels> {
+        let staff = &self.score;
+        let Some(drag) = &staff.drag else { return pos };
+        let Some(page) = &staff.page else {
+            return Point::default();
+        };
+        let Some((x, y)) = staff.position(pos) else {
+            return Point::default();
+        };
+        let Some((start, base)) = staff.position(drag.origin) else {
+            return Point::default();
+        };
+        let step = staff_step(drag.pitch);
+        let rows = ((base - y) * 2.).round() as i32;
+        let accidental = i32::from(drag.pitch) - i32::from(midi_pitch(step, 0));
+        let pitch = midi_pitch(step + rows, accidental);
+        let grid = self.drag_grid();
+        point(
+            px((page.tick(x) - page.tick(start)) / PPQ as f32 * grid.pixels_per_beat),
+            px((f32::from(drag.pitch) - f32::from(pitch)) * grid.row_height),
+        )
+    }
+}
+
+impl DawApp {
+    pub(in crate::ui) fn score_hover(&mut self, pos: Point<Pixels>) {
+        let step = self.piano_roll.resolution.ticks().0;
+        let staff = &mut self.piano_roll.score;
+        staff.hover = None;
+        let Some((x, y)) = staff.position(pos) else {
+            return;
+        };
+        let Some(page) = &staff.page else { return };
+        if x < page.x(0.) - 0.75 || x > page.width {
+            return;
+        }
+        let length = self.timeline.meter.ticks_per_bar();
+        let tick =
+            ((page.tick(x) / step as f32).round() as i64 * step).min((length - 1) / step * step);
+        let pitch = midi_pitch(
+            staff.bottom_step() + ((page.bottom - y) * 2.).round() as i32,
+            staff.accidental,
+        );
+        let at = staff.bar * length + tick;
+        if self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .is_some_and(|clip| at < clip.pattern.length().0)
+        {
+            staff.hover = Some((at, pitch));
+        }
+    }
+
+    pub(in crate::ui) fn score_down(&mut self, event: &MouseDownEvent, erase: bool) {
+        self.end_roll_drag();
+        self.score_hover(event.position);
+        let staff = &self.piano_roll.score;
+        let Some((x, y)) = staff.position(event.position) else {
+            return;
+        };
+        let Some(page) = &staff.page else { return };
+        let hit = page
+            .heads
+            .iter()
+            .filter_map(|h| {
+                let d = (h.x - x).powi(2) + (h.y - y).powi(2);
+                (d < 0.85).then_some((h.id, d))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|hit| hit.0);
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        if clip.props.locked {
+            self.piano_roll.hint = "Clip locked".into();
+            return;
+        }
+        let Some(id) = hit else {
+            if !erase && let Some((tick, pitch)) = staff.hover {
+                self.insert_roll_note(Tick(tick), pitch, Tick(self.piano_roll.score_duration()));
+            }
+            return;
+        };
+        if erase {
+            self.delete_roll_notes(&[id]);
+            return;
+        }
+        let Some(n) = clip.notes().iter().find(|note| note.id == id) else {
+            return;
+        };
+        let roll = &mut self.piano_roll;
+        if event.modifiers.control || event.modifiers.platform {
+            if roll.selected_notes.contains(&id) {
+                roll.selected_notes.retain(|other| *other != id);
+            } else {
+                roll.selected_notes.push(id);
+            }
+            roll.selected = roll.selected_notes.last().copied();
+            return;
+        }
+        if !roll.selected_notes.contains(&id) {
+            roll.selected_notes = vec![id];
+        }
+        roll.selected = Some(id);
+        roll.cursor = n.start;
+        roll.score.drag = Some(StaffDrag {
+            origin: event.position,
+            pitch: n.pitch,
+        });
+        roll.drag = Some(RollDrag::Move {
+            origin: Point::default(),
+            current: Point::default(),
+            original: clip.pattern.clone(),
+            notes: roll.selected_notes.clone(),
+            duplicate: event.modifiers.alt,
+        });
+        if self.player.is_none() {
+            self.audition_roll_note(n.pitch, n.velocity);
+        }
+    }
+}

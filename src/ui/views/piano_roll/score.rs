@@ -1,0 +1,343 @@
+//! One engraved system with GPUI overlays for editing and transport feedback.
+use crate::ui::{
+    DawApp,
+    components::button::{choice_button, choice_control},
+    piano_roll::RollAction,
+    piano_roll::score::{Action, Mode},
+};
+use elevate::musical::{
+    notation::{DYNAMICS, dynamic, staff_step},
+    note_expression::Articulation,
+    time::PPQ,
+};
+use gpui::{
+    Bounds, ContentMask, Context, Div, MouseButton, Stateful, canvas, div, fill, point, prelude::*,
+    px, rgb, rgba, size, svg,
+};
+
+const FIGURES: &[(u16, f32, &[u8])] = &[
+    (1, 13., include_bytes!("../../../../assets/notation/1.svg")),
+    (2, 7., include_bytes!("../../../../assets/notation/2.svg")),
+    (4, 7., include_bytes!("../../../../assets/notation/4.svg")),
+    (8, 11., include_bytes!("../../../../assets/notation/8.svg")),
+    (
+        16,
+        11.,
+        include_bytes!("../../../../assets/notation/16.svg"),
+    ),
+    (32, 9., include_bytes!("../../../../assets/notation/32.svg")),
+    (64, 8., include_bytes!("../../../../assets/notation/64.svg")),
+];
+
+impl DawApp {
+    fn score_button(
+        &self,
+        label: impl Into<gpui::SharedString>,
+        active: bool,
+        action: Action,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        choice_button(&self.ds, label, active, self.ds.accent)
+            .flex_shrink_0()
+            .h(px(23.))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    this.score_action(action, cx);
+                    cx.stop_propagation();
+                }),
+            )
+    }
+
+    pub(super) fn score_modes(&self, cx: &mut Context<Self>) -> Div {
+        let mode = self.piano_roll.score.mode;
+        div().flex().items_center().gap(px(2.)).children(
+            [
+                ("MIDI", Mode::Grid),
+                (self.tr("score.staff"), Mode::Staff),
+                (self.tr("score.both"), Mode::Both),
+            ]
+            .into_iter()
+            .map(|(label, value)| self.score_button(label, mode == value, Action::View(value), cx)),
+        )
+    }
+
+    pub(super) fn score_toolbar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ds = &self.ds;
+        let roll = &self.piano_roll;
+        let staff = &roll.score;
+        let note = self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .and_then(|clip| clip.notes().iter().find(|n| Some(n.id) == roll.selected));
+        let mark = note.map(|n| n.expression.articulation);
+        let velocity = note
+            .filter(|n| n.expression.show_dynamic)
+            .map(|n| dynamic(n.velocity));
+        let mut row = div()
+            .id("score-toolbar")
+            .flex()
+            .items_center()
+            .gap(px(3.))
+            .px_1()
+            .h(px(32.))
+            .flex_shrink_0()
+            .overflow_x_scroll()
+            .child(self.score_button("‹", false, Action::Bar(-1), cx))
+            .child(div().text_xs().flex_shrink_0().child(format!(
+                "{} {}",
+                self.tr("score.bar"),
+                staff.bar + 1
+            )))
+            .child(self.score_button("›", false, Action::Bar(1), cx))
+            .child(self.roll_button(
+                self.tr("piano_roll.follow"),
+                roll.follow,
+                RollAction::Follow,
+                cx,
+            ))
+            .child(self.score_button(
+                self.tr(if staff.bass {
+                    "score.bass"
+                } else {
+                    "score.treble"
+                }),
+                false,
+                Action::Clef,
+                cx,
+            ));
+        for &(value, width, bytes) in FIGURES {
+            row = row.child(
+                choice_control(ds, roll.draw_length.denominator() == value, ds.accent)
+                    .flex_shrink_0()
+                    .w(px(26.))
+                    .h(px(25.))
+                    .justify_center()
+                    .items_center()
+                    .child(
+                        svg()
+                            .data(bytes)
+                            .w(px(width))
+                            .h(px(if value == 1 { 7. } else { 19. }))
+                            .text_color(rgb(ds.text)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.score_action(Action::Length(value), cx);
+                            cx.stop_propagation();
+                        }),
+                    ),
+            );
+        }
+        row = row.child(self.score_button("·", staff.dotted, Action::Dot, cx));
+        for (label, value) in [("♭", -1), ("♮", 0), ("♯", 1)] {
+            row = row.child(self.score_button(
+                label,
+                staff.accidental == value,
+                Action::Accidental(value),
+                cx,
+            ));
+        }
+        for (label, value) in [
+            (self.tr("score.plain"), Articulation::Normal),
+            ("Staccato", Articulation::Staccato),
+            (self.tr("score.accent"), Articulation::Accent),
+        ] {
+            row = row.child(self.score_button(label, mark == Some(value), Action::Mark(value), cx));
+        }
+        for (label, value) in DYNAMICS {
+            row = row.child(self.score_button(
+                label,
+                velocity == Some(label),
+                Action::Dynamic(value),
+                cx,
+            ));
+        }
+        row.child(self.score_button("× ƒ", false, Action::Dynamic(0), cx))
+            .child(self.score_button("PDF / .ly", false, Action::Export, cx))
+    }
+
+    pub(super) fn score_canvas(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let roll = &self.piano_roll;
+        let staff = &roll.score;
+        let ds = self.ds.clone();
+        let mut panel = div()
+            .id("score-staff")
+            .relative()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .items_center()
+            .justify_center()
+            .bg(rgb(ds.panel_dark));
+        let Some(page) = staff.page.clone() else {
+            if let Some(error) = &staff.error {
+                return panel
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(ds.warning))
+                            .child(error.clone()),
+                    )
+                    .child(self.score_button(self.tr("score.retry"), false, Action::Retry, cx));
+            }
+            return panel.text_xs().text_color(rgb(ds.muted)).child("LilyPond…");
+        };
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return panel;
+        };
+        let bounds_handle = staff.bounds.clone();
+        let length = self.timeline.meter.ticks_per_bar();
+        let first = staff.bar * length;
+        let beat = self.timeline.clip_visual_playhead(clip);
+        let tick = beat.map(|b| (b * PPQ as f64) as i64);
+        let active = roll.playback_clip(clip);
+        let selected = &roll.selected_notes;
+        let mut highlights = Vec::new();
+        for head in &page.heads {
+            let playing = tick.is_some_and(|at| {
+                !active.props.muted
+                    && !active.muted_notes.contains(&head.id)
+                    && active.notes().iter().any(|n| {
+                        n.id == head.id && n.start.0 <= at && at < n.start.0 + n.duration.0
+                    })
+            });
+            if playing || selected.contains(&head.id) {
+                highlights.push((head.x, head.y, if playing { ds.cyan } else { ds.accent }));
+            }
+        }
+        let ghost = if staff.dragging() {
+            active
+                .notes()
+                .iter()
+                .find(|n| Some(n.id) == roll.selected)
+                .map(|n| (n.start.0, n.pitch))
+        } else {
+            staff.hover
+        };
+        let bottom = staff.bottom_step();
+        panel = panel
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event, _, cx| {
+                    this.score_down(event, false);
+                    cx.notify();
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event, _, cx| {
+                    this.score_down(event, true);
+                    cx.notify();
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if event.dragging() && this.piano_roll.drag.is_some() {
+                    this.drag_roll_to(event.position);
+                } else {
+                    this.score_hover(event.position);
+                }
+                cx.notify();
+                cx.stop_propagation();
+            }))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !hovered {
+                    this.piano_roll.score.hover = None;
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                    this.finish_roll_drag(event.position);
+                    cx.notify();
+                    cx.stop_propagation();
+                }),
+            );
+        panel.child(
+            canvas(
+                move |bounds, _, _| {
+                    bounds_handle.set(bounds);
+                },
+                move |bounds, _, window, cx| {
+                    let (rect, scale) = page.layout(bounds);
+                    let at = |x: f32, y: f32| rect.origin + point(px(x * scale), px(y * scale));
+                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                        for &(x, y, color) in &highlights {
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(
+                                        at(x - 0.88, y - 0.76),
+                                        size(px(1.76 * scale), px(1.52 * scale)),
+                                    ),
+                                    rgba((color << 8) | 0xa0),
+                                )
+                                .corner_radii(px(scale)),
+                            );
+                        }
+                        if let Err(error) = window.paint_svg(
+                            rect,
+                            page.key.clone().into(),
+                            Some(page.svg.as_bytes()),
+                            Default::default(),
+                            rgb(ds.text).into(),
+                            cx,
+                        ) {
+                            super::grid_background::label(
+                                window,
+                                cx,
+                                &error.to_string(),
+                                bounds.origin,
+                                ds.warning,
+                                12.,
+                            );
+                        }
+                        if let Some((tick, pitch)) =
+                            ghost.filter(|(t, _)| *t >= first && *t < first + length)
+                        {
+                            let x = page.x((tick - first) as f32);
+                            let y = page.bottom - (staff_step(pitch) - bottom) as f32 / 2.;
+                            window.paint_quad(
+                                fill(
+                                    Bounds::new(
+                                        at(x - 0.6, y - 0.46),
+                                        size(px(1.2 * scale), px(0.92 * scale)),
+                                    ),
+                                    rgba((ds.accent << 8) | 0xd0),
+                                )
+                                .corner_radii(px(scale)),
+                            );
+                            super::grid_background::label(
+                                window,
+                                cx,
+                                &elevate::musical::pitch::note_name(pitch),
+                                at(x + 0.8, y - 0.6),
+                                ds.accent,
+                                12.,
+                            );
+                        }
+                        if let Some(t) = tick.filter(|t| *t >= first && *t < first + length) {
+                            let x = page.x((t - first) as f32);
+                            super::grid_background::rectangle(
+                                window,
+                                at(x, 0.).x,
+                                rect.top(),
+                                2.,
+                                f32::from(rect.size.height),
+                                (ds.cyan << 8) | 0xdd,
+                            );
+                        }
+                    });
+                },
+            )
+            .size_full(),
+        )
+    }
+}

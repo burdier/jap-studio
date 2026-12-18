@@ -5,6 +5,7 @@ use super::{
 };
 use crate::musical::{
     model::{InstrumentId, NoteEvent, NoteId, Pattern},
+    note_expression::Articulation,
     pitch_curve::{MAX_PITCH_POINTS, PitchCurve, PitchPoint},
     time::Tick,
 };
@@ -54,6 +55,19 @@ pub(super) fn write(
         }
         if note.expression.pressure != 0 || map.get("mpe_pressure").is_some() {
             map.insert("mpe_pressure", i64::from(note.expression.pressure))
+                .map_err(err)?;
+        }
+        if note.expression.articulation != Articulation::Normal || map.get("articulation").is_some()
+        {
+            let value: i64 = match note.expression.articulation {
+                Articulation::Normal => 0,
+                Articulation::Staccato => 1,
+                Articulation::Accent => 2,
+            };
+            map.insert("articulation", value).map_err(err)?;
+        }
+        if note.expression.show_dynamic || map.get("show_dynamic").is_some() {
+            map.insert("show_dynamic", note.expression.show_dynamic)
                 .map_err(err)?;
         }
         let points = note.pitch_curve.points();
@@ -109,6 +123,18 @@ pub(super) fn read(
             duration: Tick(read_i64(&note, "duration")?),
             pitch: u8::try_from(read_i64(&note, "pitch")?).map_err(|_| "Invalid MIDI pitch")?,
             expression: crate::musical::note_expression::NoteExpression {
+                articulation: if note.get("articulation").is_none() {
+                    Articulation::Normal
+                } else {
+                    match read_i64(&note, "articulation")? {
+                        0 => Articulation::Normal,
+                        1 => Articulation::Staccato,
+                        2 => Articulation::Accent,
+                        _ => return Err("Invalid note articulation".into()),
+                    }
+                },
+                show_dynamic: note.get("show_dynamic").is_some()
+                    && read_bool(&note, "show_dynamic")?,
                 pan: if note.get("pan").is_none() {
                     0
                 } else {
@@ -176,4 +202,31 @@ fn read_pitch_curve(map: &LoroMap) -> Result<PitchCurve, String> {
 
 fn err(error: loro::LoroError) -> String {
     error.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn score_marks_round_trip_and_clear_on_existing_notes() {
+        let doc = LoroDoc::new();
+        let map = doc.get_map("test");
+        let mut pattern = Pattern::new(Tick(960)).unwrap();
+        pattern
+            .add_note(InstrumentId(1), Tick(0), Tick(480), 60, 80)
+            .unwrap();
+        for mark in [
+            Articulation::Normal,
+            Articulation::Accent,
+            Articulation::Normal,
+        ] {
+            let mut notes = pattern.notes().to_vec();
+            notes[0].expression.articulation = mark;
+            notes[0].expression.show_dynamic = mark != Articulation::Normal;
+            pattern = pattern.with_notes(notes, pattern.next_id()).unwrap();
+            write(&doc, "midi", 1, &map, &pattern, &HashSet::new()).unwrap();
+            let (restored, _) = read(&doc, "midi", 1, &map).unwrap();
+            assert_eq!(restored, pattern);
+        }
+    }
 }
