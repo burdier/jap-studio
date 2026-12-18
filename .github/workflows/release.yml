@@ -51,19 +51,38 @@ jobs:
     name: Resolve release metadata
     runs-on: ubuntu-24.04
     outputs:
+      source: ${{ steps.calc.outputs.source }}
+      staging: ${{ steps.calc.outputs.staging }}
+      draft: ${{ steps.calc.outputs.draft }}
       tag: ${{ steps.calc.outputs.tag }}
       version: ${{ steps.calc.outputs.version }}
       is_versioned: ${{ steps.calc.outputs.is_versioned }}
     steps:
       - id: calc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
-            TAG="${{ inputs.tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
+          set -euo pipefail
+          source="$GITHUB_SHA"
+          if [[ -n "$INPUT_TAG" && "$INPUT_TAG" != latest ]]; then
+            TAG="$INPUT_TAG"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
           else
             TAG="latest"
+            # A manually retried rolling release always builds the current main.
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              source=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            fi
           fi
+          [[ "$TAG" == latest || "$TAG" =~ ^v[0-9][A-Za-z0-9._+-]*$ ]]
+          staging="release-stage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" -F draft=true -f tag_name="$staging" \
+            -f target_commitish="$source" -f name="Build staging · $GITHUB_RUN_ID" --jq .id)
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "staging=$staging" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
           VER="${TAG#v}"
           if [[ "$TAG" == v* ]]; then
             IS_VER="true"
@@ -82,6 +101,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
 
       - name: Free disk space on Ubuntu runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
@@ -133,16 +154,15 @@ jobs:
           fi
           ls -lh *.flatpak
 
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: |
-            JapStudio-Linux-x86_64.tar.xz
-            jap-studio-*.flatpak
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+      - name: Stage Linux packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak > Linux.sha256
+          gh release upload "$STAGING" JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak Linux.sha256 --clobber
 
   build-windows:
     name: Windows x64 Portable
@@ -152,6 +172,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -182,14 +204,15 @@ jobs:
           Compress-Archive -Path "$stage" -DestinationPath "JapStudio-Windows-x64.zip" -Force
           Get-Item "JapStudio-Windows-x64.zip" | Select-Object Name, Length
 
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-release
-          path: JapStudio-Windows-x64.zip
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+      - name: Stage Windows packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Windows-x64.zip > Windows.sha256
+          gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
 
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
@@ -198,18 +221,21 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
         with:
-          path: release-assets
-          merge-multiple: true
+          ref: ${{ needs.meta.outputs.source }}
 
-      - name: Generate SHA256SUMS.txt
+      - name: Verify the packages from both builders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
         run: |
+          set -euo pipefail
+          gh release download "$STAGING" --dir release-assets
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          cat Linux.sha256 Windows.sha256 > SHA256SUMS.txt
+          mv Linux.sha256 Windows.sha256 ..
+          sha256sum --check SHA256SUMS.txt
+          diff -u <(cut -c67- SHA256SUMS.txt | sort) <(ls -1 | grep -vx SHA256SUMS.txt | sort)
 
       - name: Create or update GitHub Release
         env:
@@ -222,22 +248,24 @@ jobs:
               gh release upload "$TAG_NAME" release-assets/* --clobber
             else
               gh release create "$TAG_NAME" release-assets/* \
-                --title "Jap Studio $TAG_NAME" \
+                --target "$(git rev-parse HEAD)" --title "Jap Studio $TAG_NAME" \
                 --generate-notes
             fi
           else
             # Rolling release 'latest' automatically updated on every push to main
+            source=$(git rev-parse HEAD)
+            test "$source" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
             git tag -f latest HEAD
             git push -f origin latest
             if gh release view latest >/dev/null 2>&1; then
               gh release upload latest release-assets/* --clobber
               gh release edit latest --target main --title "Jap Studio (latest · main)" \
-                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
+                --notes "Automated build from \`main\` (\`${source:0:7}\`). Direct downloads at https://jap.sevenpitch.dev/"
             else
               gh release create latest release-assets/* \
                 --target main \
                 --title "Jap Studio (latest · main)" \
-                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
+                --notes "Automated build from \`main\` (\`${source:0:7}\`). Direct downloads at https://jap.sevenpitch.dev/"
             fi
           fi
 
@@ -271,3 +299,13 @@ jobs:
               --file "release-assets/JapStudio-Windows-x64.zip" \
               --content-type "application/zip" --remote
           fi
+
+      - name: Remove this run's unpublished staging draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ needs.meta.outputs.draft }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT"
+          test "$(gh api "$endpoint" --jq 'select(.draft) | .tag_name')" = "$STAGING"
+          gh api --method DELETE "$endpoint"
