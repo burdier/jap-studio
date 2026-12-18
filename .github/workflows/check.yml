@@ -83,6 +83,8 @@ jobs:
   # Match release.yml's job ID and Cargo environment so rust-cache can
   # restore compiled release dependencies from the PR's base branch.
   build-linux:
+    permissions:
+      contents: write
     env:
       CARGO_PROFILE_RELEASE_DEBUG: "0"
     name: Linux Release Binary (Preview Artifact)
@@ -92,6 +94,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
       - name: Free disk space on Ubuntu runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
@@ -123,9 +128,11 @@ jobs:
         run: |
           strip --strip-unneeded target/release/daw-gpui || true
           tar -czf daw-gpui-linux-x86_64.tar.gz -C target/release daw-gpui
-          ls -lh daw-gpui-linux-x86_64.tar.gz
+          sha256sum daw-gpui-linux-x86_64.tar.gz
 
       - name: Upload Linux binary artifact
+        id: preview
+        continue-on-error: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/upload-artifact@v4
         with:
           name: linux-preview-binary
@@ -133,3 +140,19 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
+
+      - name: Save preview in a draft when artifact storage is unavailable
+        if: steps.preview.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          tag="check-preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mv daw-gpui-linux-x86_64.tar.gz linux-preview-binary.tar.gz
+          sha256sum linux-preview-binary.tar.gz | tee SHA256SUMS
+          url=$(gh release create "$tag" --draft --target "$PR_HEAD" \
+            --title "Check · linux-preview-binary · ${PR_HEAD:0:7}" \
+            --notes "Check $GITHUB_RUN_ID, commit $PR_HEAD" linux-preview-binary.tar.gz SHA256SUMS)
+          echo "[linux-preview-binary]($url) · $PR_HEAD · $(cat SHA256SUMS)" >> "$GITHUB_STEP_SUMMARY"
