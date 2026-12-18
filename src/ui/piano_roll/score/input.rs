@@ -245,6 +245,12 @@ impl DawApp {
         }
         roll.selected = Some(id);
         roll.cursor = n.start;
+        // Clicking a continuation must not send the editor back to the attack page.
+        let bar = roll.score.meter(self.timeline.meter).ticks_per_bar();
+        roll.score.selection = Some((
+            n.id,
+            elevate::musical::notation::Score::attack(n.start.0, roll.score.piano) / bar,
+        ));
         roll.score.drag = Some(StaffDrag {
             origin: event.position,
             pitch: n.pitch,

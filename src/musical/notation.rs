@@ -5,8 +5,12 @@ use super::{
     time::{Meter, PPQ},
 };
 use std::fmt::Write;
+mod edit;
+pub use edit::{ScoreEdit, ScoreEditError, ScoreMark, Tie};
 mod piano;
+mod rhythm;
 pub use piano::Piano;
+use rhythm::write_voice;
 
 const UNIT: i64 = PPQ / 32; // 128th note
 const WHOLE: i64 = 4 * PPQ;
@@ -28,6 +32,7 @@ struct WrittenNote {
     end: i64,
     pitch: u8,
     flat: bool,
+    mark: ScoreMark,
     articulation: Articulation,
     dynamic: Option<&'static str>,
 }
@@ -124,10 +129,17 @@ impl Score {
         let snap = |tick| Self::attack(tick, piano);
         let mut notes = Vec::new();
         let source = pattern.notes();
-        // Only the most recent chord of each hand can sustain into a simplified
-        // window. Avoid sorting the entire preceding song on every pointer move.
-        let preceding = if let Some(p) = clean {
-            let before = source.partition_point(|n| snap(n.start.0) < first);
+        // Include the same accompaniment context on both sides of a page boundary.
+        // Written durations can also sustain across later attacks in the same hand.
+        let context = if clean.is_some_and(|p| p.legato) {
+            (2 * length).min(8 * PPQ)
+        } else {
+            0
+        };
+        let horizon = end + context + unit;
+        let earliest = first - context;
+        let preceding = clean.map(|p| {
+            let before = source.partition_point(|n| snap(n.start.0) < earliest);
             let mut last = [None; 2];
             for n in source[..before].iter().rev() {
                 last[usize::from(n.pitch < p.split)].get_or_insert(snap(n.start.0));
@@ -135,33 +147,39 @@ impl Score {
                     break;
                 }
             }
-            Some(last)
-        } else {
-            None
-        };
+            last
+        });
         for n in source {
             let start = snap(n.start.0).min((clip_end - 1) / unit * unit);
+            if start > horizon {
+                break;
+            }
+            let mark = pattern.score_mark(n.id);
+            let written_end = start + i64::from(mark.ticks);
             if let (Some(p), Some(last)) = (clean, preceding)
-                && start < first
+                && start < earliest
+                && written_end <= first
                 && last[usize::from(n.pitch < p.split)] != Some(start)
             {
                 continue;
             }
-            if start > end + unit {
-                break;
-            }
             let finish = snap(n.start.0 + n.duration.0).max(start + unit);
-            if clean.is_none() && (finish <= first || start >= end) {
+            if clean.is_none() && (finish.max(written_end) <= first || start >= end) {
                 continue;
             }
-            let mut note = WrittenNote::from_midi(n, start, finish);
+            let mut note = WrittenNote::from_midi(n, start, finish, mark);
             note.flat |= piano.is_some_and(|p| p.fifths < 0);
             notes.push(note);
         }
         if let Some(p) = clean {
-            p.group(&mut notes);
-            notes.retain(|n| n.end > first && n.start < end);
+            p.group(&mut notes, length);
         }
+        for note in &mut notes {
+            if note.mark.ticks > 0 {
+                note.end = note.start + i64::from(note.mark.ticks);
+            }
+        }
+        notes.retain(|n| n.end > first && n.start < end);
         notes.sort_by_key(|n| (n.start, n.end, n.pitch, n.id));
         Self {
             meter,
@@ -216,7 +234,6 @@ impl Score {
     }
 
     fn write_staff(&self, out: &mut String, interactive: bool, bass: bool) {
-        let bar = self.meter.ticks_per_bar();
         let lower = self.piano.is_some() && bass;
         out.push_str("\\new Staff {\n");
         if interactive {
@@ -231,7 +248,7 @@ impl Score {
         let voices = self.voices(bass);
         for (index, voice) in voices.iter().enumerate() {
             out.push_str("\\new Voice { ");
-            if voices.len() > 1 {
+            if index > 0 {
                 // LilyPond's voice styles alternate stem directions and displace each
                 // successive pair of columns. Continue that pattern past voiceFour.
                 out.push_str(if index % 2 == 0 {
@@ -248,15 +265,7 @@ impl Score {
                     .unwrap();
                 }
             }
-            let mut cursor = self.first;
-            for chord in voice {
-                let head = chord[0];
-                let start = head.start.max(self.first);
-                write_span(out, cursor, start, bar, &[], index == 0, interactive);
-                cursor = head.end.min(self.end);
-                write_span(out, start, cursor, bar, chord, index == 0, interactive);
-            }
-            write_span(out, cursor, self.end, bar, &[], index == 0, interactive);
+            write_voice(self, out, voice, &voices[1..], index == 0, interactive);
             out.push_str("}\n");
         }
         if interactive && !lower {
@@ -284,6 +293,8 @@ impl Score {
                         let head = chord[0];
                         head.start == note.start
                             && head.end == note.end
+                            && (head.mark.tie == Tie::Separate) == (note.mark.tie == Tie::Separate)
+                            && (head.mark.tie == Tie::Split) == (note.mark.tie == Tie::Split)
                             && head.articulation == note.articulation
                             && head.dynamic == note.dynamic
                             && !chord.iter().any(|n| n.pitch == note.pitch)
@@ -304,88 +315,17 @@ impl Score {
 }
 
 impl WrittenNote {
-    fn from_midi(n: &NoteEvent, start: i64, end: i64) -> Self {
+    fn from_midi(n: &NoteEvent, start: i64, end: i64, mark: ScoreMark) -> Self {
         Self {
             id: n.id,
             start,
             end,
             pitch: n.pitch,
             flat: n.expression.prefer_flat,
+            mark,
             articulation: n.expression.articulation,
             dynamic: n.expression.show_dynamic.then(|| dynamic(n.velocity)),
         }
-    }
-}
-
-fn write_span(
-    out: &mut String,
-    mut tick: i64,
-    end: i64,
-    bar: i64,
-    chord: &[&WrittenNote],
-    primary: bool,
-    interactive: bool,
-) {
-    // Inactive secondary voices can span many bars. A single scaled skip
-    // avoids expanding every gap into dozens of invisible rhythmic events.
-    if !primary && chord.is_empty() && tick < end {
-        write!(out, "s1*{}/{} ", end - tick, WHOLE).unwrap();
-        return;
-    }
-    while tick < end {
-        let remaining = (end - tick).min(bar - tick % bar);
-        let mut denominator = 1;
-        while WHOLE / denominator > remaining {
-            denominator *= 2;
-        }
-        let ticks = WHOLE / denominator;
-        let dotted = ticks >= UNIT * 2 && ticks * 3 / 2 <= remaining;
-        let duration = if dotted { ticks * 3 / 2 } else { ticks };
-        if chord.is_empty() {
-            out.push(if primary { 'r' } else { 's' });
-        } else {
-            if chord.len() > 1 {
-                out.push('<');
-            }
-            for n in chord {
-                if interactive {
-                    write!(
-                        out,
-                        "\\tweak output-attributes #'((id . \"n{}-{tick}\")) ",
-                        n.id.0
-                    )
-                    .unwrap();
-                }
-                out.push_str(&name(n.pitch, n.flat));
-                if chord.len() > 1 {
-                    out.push(' ');
-                }
-            }
-            if chord.len() > 1 {
-                out.push('>');
-            }
-        }
-        write!(out, "{denominator}").unwrap();
-        if dotted {
-            out.push('.');
-        }
-        if let Some(head) = chord.first() {
-            if head.start == tick {
-                out.push_str(match head.articulation {
-                    Articulation::Normal => "",
-                    Articulation::Staccato => "-.",
-                    Articulation::Accent => "->",
-                });
-                if let Some(mark) = head.dynamic {
-                    write!(out, "\\{mark}").unwrap();
-                }
-            }
-            if tick + duration < end {
-                out.push('~');
-            }
-        }
-        out.push(' ');
-        tick += duration;
     }
 }
 

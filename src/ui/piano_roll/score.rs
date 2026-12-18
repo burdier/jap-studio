@@ -6,7 +6,7 @@ use crate::ui::DawApp;
 use elevate::musical::{
     clip::ClipId,
     model::NoteId,
-    notation::{Piano, Score},
+    notation::{Piano, Score, ScoreEdit, ScoreEditError},
     note_expression::Articulation,
     time::{Meter, PPQ},
 };
@@ -31,12 +31,16 @@ pub(in crate::ui) enum Action {
     Piano,
     Triple,
     Simplify,
+    Legato,
     Key,
     Split(i8),
     Accidental(i32),
     Length(u16),
     Dot,
     ApplyLength,
+    Tie,
+    Slur,
+    Reset,
     Mark(Articulation),
     Dynamic(u8),
     Export,
@@ -247,6 +251,7 @@ impl DawApp {
         if matches!(action, Action::View(Mode::Staff | Mode::Both)) {
             self.piano_roll.hint = self.tr("score.hint").into();
         }
+        let duration = self.piano_roll.score_duration();
         let roll = &mut self.piano_roll;
         roll.score.hover = None;
         roll.score.hovered = None;
@@ -287,6 +292,7 @@ impl DawApp {
             | Action::Piano
             | Action::Triple
             | Action::Simplify
+            | Action::Legato
             | Action::Key
             | Action::Split(_) => {
                 let Some(clip) = &self.timeline.midi_clip else {
@@ -309,6 +315,10 @@ impl DawApp {
                     _ => {
                         if let Some(p) = staff.piano.as_mut() {
                             match action {
+                                Action::Legato => {
+                                    p.legato = !p.simplify || !p.legato;
+                                    p.simplify = true;
+                                }
                                 Action::Simplify => p.simplify = !p.simplify,
                                 Action::Key => {
                                     p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 }
@@ -333,11 +343,53 @@ impl DawApp {
                 }
             }
             Action::Dot => roll.score.dotted = !roll.score.dotted,
-            Action::ApplyLength | Action::Mark(_) | Action::Dynamic(_) => {
-                self.edit_score_selection(action)
-            }
+            Action::ApplyLength => self.edit_written_score(ScoreEdit::Duration(duration)),
+            Action::Tie => self.edit_written_score(ScoreEdit::Tie),
+            Action::Slur => self.edit_written_score(ScoreEdit::Slur),
+            Action::Reset => self.edit_written_score(ScoreEdit::Reset),
+            Action::Mark(_) | Action::Dynamic(_) => self.edit_score_selection(action),
         }
         cx.notify();
+    }
+
+    fn edit_written_score(&mut self, edit: ScoreEdit) {
+        let Some(clip) = self.timeline.midi_clip.as_ref() else {
+            return;
+        };
+        if clip.props.locked || self.piano_roll.selected_notes.is_empty() {
+            return;
+        }
+        let staff = &self.piano_roll.score;
+        let score = Score::project(
+            &clip.pattern,
+            staff.meter(self.timeline.meter),
+            staff.bass,
+            None,
+            staff.piano,
+        );
+        let result = score.edit(&clip.pattern, &self.piano_roll.selected_notes, edit);
+        let pattern = match result {
+            Ok(pattern) => pattern,
+            Err(error) => {
+                self.piano_roll.hint = self
+                    .tr(match error {
+                        ScoreEditError::Tie => "score.tie_error",
+                        ScoreEditError::Slur => "score.slur_error",
+                        ScoreEditError::Duration => "score.duration_error",
+                        ScoreEditError::Selection => "score.hint",
+                    })
+                    .into();
+                return;
+            }
+        };
+        if pattern == clip.pattern {
+            return;
+        }
+        // Never republish the playback plan or break a drum link for a visual change.
+        self.timeline.midi_clip.as_mut().unwrap().pattern = pattern;
+        self.timeline.mark_history_dirty();
+        self.commit_history_now("Edit written notation");
+        self.piano_roll.hint = self.tr("score.written").into();
     }
 
     fn edit_score_selection(&mut self, action: Action) {
@@ -347,11 +399,6 @@ impl DawApp {
         if clip.props.locked || self.piano_roll.selected_notes.is_empty() {
             return;
         }
-        let length = clip.pattern.length().0;
-        let duration = self
-            .piano_roll
-            .score
-            .source(self.piano_roll.score_duration());
         let mut notes = clip.notes().to_vec();
         for n in notes
             .iter_mut()
@@ -364,7 +411,6 @@ impl DawApp {
                     n.velocity = velocity;
                     n.expression.show_dynamic = true;
                 }
-                Action::ApplyLength => n.duration.0 = duration.min(length - n.start.0),
                 _ => return,
             }
         }

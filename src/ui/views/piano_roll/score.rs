@@ -8,6 +8,7 @@ use crate::ui::{
     piano_roll::score::{Action, Mode, Span},
 };
 use elevate::musical::{
+    notation::Tie,
     notation::{DYNAMICS, dynamic, staff_step},
     note_expression::Articulation,
     time::PPQ,
@@ -40,9 +41,12 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let enabled = match action {
-            Action::ApplyLength | Action::Dynamic(_) | Action::Mark(_) => {
-                !self.piano_roll.selected_notes.is_empty()
-            }
+            Action::ApplyLength
+            | Action::Tie
+            | Action::Slur
+            | Action::Reset
+            | Action::Dynamic(_)
+            | Action::Mark(_) => !self.piano_roll.selected_notes.is_empty(),
             Action::Bar(delta) if delta < 0 => self.piano_roll.score.bar > 0,
             Action::Bar(_) => self.timeline.midi_clip.as_ref().is_some_and(|clip| {
                 let staff = &self.piano_roll.score;
@@ -90,6 +94,22 @@ impl DawApp {
             .midi_clip
             .as_ref()
             .and_then(|clip| clip.notes().iter().find(|n| Some(n.id) == roll.selected));
+        let written = if roll.selected_notes.len() == 2 {
+            self.timeline.midi_clip.as_ref().and_then(|clip| {
+                clip.notes()
+                    .iter()
+                    .find(|n| roll.selected_notes.contains(&n.id))
+            })
+        } else {
+            note
+        }
+        .and_then(|n| {
+            self.timeline
+                .midi_clip
+                .as_ref()
+                .map(|clip| clip.pattern.score_mark(n.id))
+        })
+        .unwrap_or_default();
         let mark = note.map(|n| n.expression.articulation);
         let velocity = note
             .filter(|n| n.expression.show_dynamic)
@@ -157,6 +177,7 @@ impl DawApp {
                 row.child(self.score_button("3/4", staff.triple, Action::Triple, cx))
                     .child(self.score_button(key, false, Action::Key, cx))
                     .child(self.score_button("≈ 1/8", p.simplify, Action::Simplify, cx))
+                    .child(self.score_button("Legato", p.simplify && p.legato, Action::Legato, cx))
                     .child(divider())
                     .child(self.score_button("−", false, Action::Split(-1), cx))
                     .child(
@@ -215,10 +236,27 @@ impl DawApp {
             .child(self.score_button("•", staff.dotted, Action::Dot, cx))
             .child(self.score_button(
                 self.tr("score.apply_length"),
-                false,
+                written.ticks > 0,
                 Action::ApplyLength,
                 cx,
             ))
+            .child(self.score_button(
+                if written.tie == Tie::Separate {
+                    "× ~"
+                } else {
+                    self.tr("score.tie")
+                },
+                written.tie != Tie::Auto,
+                Action::Tie,
+                cx,
+            ))
+            .child(self.score_button(
+                self.tr("score.slur"),
+                written.slur_to.is_some(),
+                Action::Slur,
+                cx,
+            ))
+            .child(self.score_button(self.tr("score.auto"), false, Action::Reset, cx))
             .child(divider());
         for (label, value) in [("♭", -1), ("♮", 0), ("♯", 1)] {
             row = row.child(self.score_button(
