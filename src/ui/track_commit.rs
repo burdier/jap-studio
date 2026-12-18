@@ -89,8 +89,8 @@ impl DawApp {
         } else if active_player
             && self.pattern_loop_beats.is_none()
             && let Some(removed) = removed_hilo_branches(&self.tracks, &tracks, &sources)
+            && self.player.as_ref().unwrap().retire_tracks(&removed)
         {
-            self.player.as_ref().unwrap().retire_tracks(&removed);
             removed.len()
         } else {
             0

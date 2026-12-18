@@ -375,12 +375,16 @@ impl Player {
         })
     }
     /// Publishes retired branches in bulk. The audio thread retains their resources until Stop.
-    pub fn retire_tracks(&self, ids: &[TrackId]) {
+    pub fn retire_tracks(&self, ids: &[TrackId]) -> bool {
+        if self.graph.preparing() {
+            return false;
+        }
         let mut retired = self.retire.read(|mask| *mask);
         for (track, removed) in self.tracks.iter().zip(&mut retired) {
             *removed |= ids.contains(&track.id);
         }
         self.retire.publish(retired);
+        true
     }
     pub fn send_live_midi(&self, id: InstrumentId, message: MidiMessage) -> bool {
         if !self.has_instrument(id) {
@@ -512,6 +516,7 @@ impl Player {
         let mut meter = receiver.active.mix.timing_meter();
         let rate = config.sample_rate;
         let clip_end = receiver.active.mix.end;
+        let mut drum_end = 0;
         let mut cursor = Cursor::new(state.position.load(Ordering::Relaxed), clip_end);
         let mut stop_tail = None;
         let error_state = state.clone();
@@ -651,7 +656,10 @@ impl Player {
                             let end = if drums.is_some_and(DrumBlock::loops) || keep_open {
                                 u64::MAX
                             } else {
-                                let drum_end = drums.map_or(0, DrumBlock::arrangement_end);
+                                // Shortening or removing the last drum clip must not
+                                // pull the end of the arrangement behind the playhead.
+                                drum_end =
+                                    drum_end.max(drums.map_or(0, DrumBlock::arrangement_end));
                                 let longest = mix.delays.read(|d| d.longest);
                                 let end = mix
                                     .end
@@ -840,7 +848,7 @@ impl Player {
         let parents: Vec<_> = self.tracks.iter().map(|t| t.parent).collect();
         let plan = self
             .delays
-            .read(|old| mix::MasterDelays::prepare(&latencies, &parents, Some(old)))?;
+            .read(|old| mix::MasterDelays::prepare(&latencies, &parents, Some(old), Some))?;
         self.delays.publish(plan);
         Ok(())
     }

@@ -30,6 +30,7 @@ impl Source {
 pub(super) struct Previous {
     pub tracks: HashMap<TrackId, (usize, Arc<TrackControl>)>,
     pub score: Arc<score::Score>,
+    pub delays: Arc<Publication<mix::MasterDelays>>,
 }
 
 pub(super) struct Render {
@@ -195,6 +196,7 @@ impl Player {
         {
             let previous = Previous {
                 score: self.edits.current.clone(),
+                delays: self.delays.clone(),
                 tracks: self.retire.read(|retired| {
                     self.tracks
                         .iter()

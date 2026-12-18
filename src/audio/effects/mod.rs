@@ -243,6 +243,11 @@ impl Routing {
     pub fn new() -> Self {
         Self(Publication::new(None))
     }
+    /// Consecutive render plans of the same track never process concurrently.
+    /// Keep its pending samples unless set() changes the rack or sample rate.
+    pub fn successor(&self) -> Self {
+        Self(Publication::new(self.0.read(Clone::clone)))
+    }
     pub fn tail_frames(&self) -> u64 {
         self.0.read(|stream| {
             stream

@@ -357,18 +357,19 @@ impl MasterDelays {
         latencies: &[u64],
         parents: &[Option<usize>],
         previous: Option<&Self>,
+        previous_index: impl Fn(usize) -> Option<usize>,
     ) -> Result<Self, String> {
         let (longest, input, output) = compensation(latencies, parents);
         if input.iter().chain(&output).copied().sum::<u64>() > 16 * 1024 * 1024 {
             return Err("Cross-track latency compensation exceeds available delay memory".into());
         }
-        fn lines(latencies: Vec<u64>, previous: Option<&[DelayLine]>) -> Vec<DelayLine> {
+        let lines = |latencies: Vec<u64>, previous: Option<&[DelayLine]>| -> Vec<DelayLine> {
             latencies
                 .into_iter()
                 .enumerate()
                 .map(|(i, samples)| {
                     let line = previous
-                        .and_then(|old| old.get(i))
+                        .and_then(|old| old.get(previous_index(i)?))
                         .filter(|(n, _)| *n == samples)
                         .map(|(_, line)| line.clone())
                         .unwrap_or_else(|| {
@@ -379,7 +380,7 @@ impl MasterDelays {
                     (samples, line)
                 })
                 .collect()
-        }
+        };
         Ok(Self {
             longest,
             input: lines(input, previous.map(|p| p.input.as_slice())),
@@ -557,10 +558,14 @@ impl Mix {
             std::mem::swap(&mut self.drums, &mut old.drums);
         }
         self.end = self.end.max(old.end);
-        for track in &mut self.tracks {
+        for (new_index, track) in self.tracks.iter_mut().enumerate() {
             let Some(index) = track.previous else {
                 continue;
             };
+            std::mem::swap(
+                &mut self.sidechain_buses[new_index].1,
+                &mut old.sidechain_buses[index].1,
+            );
             let prior = &mut old.tracks[index];
             std::mem::swap(&mut track.volume, &mut prior.volume);
             std::mem::swap(&mut track.fx, &mut prior.fx);

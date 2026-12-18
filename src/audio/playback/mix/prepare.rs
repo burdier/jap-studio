@@ -39,9 +39,15 @@ impl Mix {
         let end = score.end;
         let latencies: Vec<_> = inputs.iter().map(TrackInput::rack_latency).collect();
         let parents = track_parents(&inputs)?;
-        let delays = Arc::new(Publication::new(MasterDelays::prepare(
-            &latencies, &parents, None,
-        )?));
+        let delays = match previous {
+            Some(old) => old.delays.read(|prior| {
+                MasterDelays::prepare(&latencies, &parents, Some(prior), |i| {
+                    old.tracks.get(&inputs[i].id).map(|(index, _)| *index)
+                })
+            }),
+            None => MasterDelays::prepare(&latencies, &parents, None, Some),
+        }?;
+        let delays = Arc::new(Publication::new(delays));
         let mut group_audio = vec![None; inputs.len()];
         for &parent in parents.iter().flatten() {
             group_audio[parent].get_or_insert_with(|| Box::new([[0.; 2]; 256]));
@@ -139,7 +145,10 @@ impl Mix {
                 rms_r: AtomicU32::new(0),
                 peak_hold: AtomicU32::new(0),
                 pan: StereoPan::new(input.pan),
-                fx: crate::audio::fx_gain::FxGain::new(input.fx_gain),
+                fx: crate::audio::fx_gain::FxGain::for_track(
+                    input.fx_gain,
+                    prior.map(|(_, old)| &old.fx),
+                ),
                 automation: Publication::new(input.automation),
                 has_external_env: AtomicBool::new(has_ext_env),
                 env_meters: std::array::from_fn(|_| {

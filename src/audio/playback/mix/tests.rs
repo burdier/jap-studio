@@ -1328,6 +1328,7 @@ fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
 
 fn previous_mix(mix: &Mix) -> graph::Previous {
     graph::Previous {
+        delays: mix.delays.clone(),
         tracks: mix
             .tracks
             .iter()
@@ -1336,6 +1337,37 @@ fn previous_mix(mix: &Mix) -> graph::Previous {
             .collect(),
         score: mix.score.clone(),
     }
+}
+
+#[test]
+fn inserting_a_track_preserves_pending_rack_and_compensation_samples() {
+    let mut wet = track(10, vec![clip([0.25, 0.], 0., 1)]);
+    wet.rack = Some(Rack::new(Plan::Delay(elevate::musical::fx::FxId(1), 80), 0));
+    let dry = track(20, vec![clip([0., 0.5], 0., 1)]);
+    let mut live = Mix::prepare(
+        vec![wet.clone(), dry.clone()],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+    )
+    .unwrap();
+    let mut silent = [[0.; 2]; 64];
+    live.render(0, &mut silent);
+    assert_eq!(silent, [[0.; 2]; 64]);
+    let mut next = Mix::prepare_graph(
+        vec![track(30, vec![]), wet, dry],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+        Some(&previous_mix(&live)),
+    )
+    .unwrap();
+    next.inherit(&mut live, 64);
+    let mut output = [[0.; 2]; 32];
+    next.render(64, &mut output);
+    assert_eq!(output[16], [0.25, 0.5]);
 }
 
 #[test]
