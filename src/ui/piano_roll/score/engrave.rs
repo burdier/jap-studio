@@ -16,6 +16,7 @@ pub(in crate::ui) struct Head {
 pub(in crate::ui) struct Page {
     pub svg: String,
     pub key: String,
+    pub span: i64,
     pub width: f32,
     pub height: f32,
     pub bottom: f32,
@@ -194,6 +195,7 @@ fn parse(svg: String, span: i64) -> Result<Page, String> {
         return Err(invalid.into());
     }
     Ok(Page {
+        span,
         svg,
         key: format!("jap-score-{}", fastrand::u64(..)),
         width,
@@ -213,6 +215,28 @@ mod tests {
     };
 
     #[test]
+    fn last_page_preserves_note_identity_and_beat_positions_in_three_four() {
+        if Command::new(executable())
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let meter = Meter::new(3, 4).unwrap();
+        let mut pattern = Pattern::new(Tick(18 * PPQ)).unwrap();
+        let id = pattern
+            .add_note(InstrumentId(1), Tick(16 * PPQ), Tick(PPQ), 65, 80)
+            .unwrap();
+        let score = Score::new(&pattern, meter, true, Some((4, 4)));
+        let page = render(&score).unwrap();
+        assert_eq!(page.span, 6 * PPQ);
+        let head = page.heads.iter().find(|head| head.id == id).unwrap();
+        assert!((page.tick(head.x) - (4 * PPQ) as f32).abs() < 2.);
+        assert!((head.y - page.bottom + 6.5).abs() < 0.05);
+    }
+
+    #[test]
     fn lilypond_maps_chord_members_and_empty_beats_to_their_sources() {
         if Command::new(executable())
             .arg("--version")
@@ -227,7 +251,7 @@ mod tests {
                 .add_note(InstrumentId(1), Tick(PPQ), Tick(PPQ), pitch, 80)
                 .unwrap();
         }
-        let score = Score::new(&pattern, Meter::default(), false, Some(0));
+        let score = Score::new(&pattern, Meter::default(), false, Some((0, 1)));
         let page = render(&score).unwrap();
         assert_eq!(page.heads.len(), 3);
         for n in pattern.notes() {

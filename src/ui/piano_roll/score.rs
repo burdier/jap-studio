@@ -3,7 +3,9 @@ mod engrave;
 mod input;
 use super::PianoRoll;
 use crate::ui::DawApp;
-use elevate::musical::{clip::ClipId, notation::Score, note_expression::Articulation, time::PPQ};
+use elevate::musical::{
+    clip::ClipId, model::NoteId, notation::Score, note_expression::Articulation, time::PPQ,
+};
 pub(in crate::ui) use engrave::Page;
 use gpui::{AppContext, Bounds, Context, Pixels};
 use std::{cell::Cell, collections::VecDeque, rc::Rc, sync::Arc};
@@ -20,6 +22,7 @@ pub(in crate::ui) enum Mode {
 pub(in crate::ui) enum Action {
     View(Mode),
     Bar(i64),
+    Span(Span),
     Clef,
     Accidental(i32),
     Length(u16),
@@ -31,10 +34,28 @@ pub(in crate::ui) enum Action {
     Retry,
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum Span {
+    One = 1,
+    #[default]
+    Two = 2,
+    Four = 4,
+}
+
+impl Span {
+    fn page(self, bar: i64) -> i64 {
+        let bars = self as i64;
+        bar / bars * bars
+    }
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct Staff {
     pub mode: Mode,
     pub bar: i64,
+    pub span: Span,
+    pub hovered: Option<NoteId>,
+    pub backdrop: Option<Arc<Page>>,
     pub bass: bool,
     pub accidental: i32,
     pub dotted: bool,
@@ -45,6 +66,7 @@ pub(in crate::ui) struct Staff {
     pub error: Option<String>,
     pub(super) drag: Option<input::StaffDrag>,
     clip: Option<ClipId>,
+    selection: Option<(NoteId, i64)>,
     pending: bool,
     cache: VecDeque<(Score, Result<Arc<Page>, String>)>,
 }
@@ -80,21 +102,41 @@ impl DawApp {
         let meter = self.timeline.meter;
         let length = meter.ticks_per_bar();
         let last = (clip.pattern.length().0 - 1) / length;
-        if staff.clip != Some(clip.id) {
+        let selected = roll.selected.and_then(|id| {
+            clip.notes()
+                .iter()
+                .find(|n| n.id == id)
+                .map(|n| (id, n.start.0 / length))
+        });
+        let changed_clip = staff.clip != Some(clip.id);
+        let follow = roll
+            .follow
+            .then(|| self.timeline.clip_visual_playhead(clip))
+            .flatten();
+        let target = if let Some(beat) = follow {
+            (beat * PPQ as f64) as i64 / length
+        } else if let Some((_, bar)) = selected.filter(|_| staff.selection != selected) {
+            bar
+        } else if changed_clip {
+            roll.cursor.0 / length
+        } else {
+            staff.bar
+        };
+        staff.selection = selected;
+        let bar = staff.span.page(target.clamp(0, last));
+        if changed_clip || staff.bar != bar {
             staff.page = None;
+            staff.backdrop = None;
             staff.clip = Some(clip.id);
-            staff.bar = roll.cursor.0 / length;
+            staff.bar = bar;
             staff.hover = None;
+            staff.hovered = None;
         }
-        if roll.follow
-            && let Some(beat) = self.timeline.clip_visual_playhead(clip)
-        {
-            staff.bar = (beat * PPQ as f64) as i64 / length;
-        }
-        staff.bar = staff.bar.clamp(0, last);
-        let score = Score::new(&clip.pattern, meter, staff.bass, Some(staff.bar));
+        let bars = staff.span as i64;
+        let mut score = Score::new(&clip.pattern, meter, staff.bass, Some((bar, bars)));
         staff.additions.clear();
         if let Some((_, result)) = staff.cache.iter().find(|(key, _)| *key == score) {
+            staff.backdrop = None;
             match result {
                 Ok(page) => {
                     staff.page = Some(page.clone());
@@ -105,21 +147,32 @@ impl DawApp {
                     staff.page = None;
                 }
             }
-            return;
-        }
-        let additions = staff.page.as_ref().and_then(|page| {
-            staff
-                .cache
-                .iter()
-                .find(|(_, cached)| cached.as_ref().is_ok_and(|p| Arc::ptr_eq(page, p)))
-                .and_then(|(old, _)| score.additions_to(old))
-        });
-        if let Some(points) = additions {
-            staff.additions = points;
+            // Prepare the next system during playback, keeping a single LilyPond job in flight.
+            if staff.pending || follow.is_none() || staff.error.is_some() || bar + bars > last {
+                return;
+            }
+            score = Score::new(&clip.pattern, meter, staff.bass, Some((bar + bars, bars)));
+            if staff.cache.iter().any(|(key, _)| key == &score) {
+                return;
+            }
         } else {
-            staff.page = None;
+            let additions = staff.page.as_ref().and_then(|page| {
+                staff
+                    .cache
+                    .iter()
+                    .find(|(_, cached)| cached.as_ref().is_ok_and(|p| Arc::ptr_eq(page, p)))
+                    .and_then(|(old, _)| score.additions_to(old))
+            });
+            if let Some(points) = additions {
+                staff.additions = points;
+            } else if let Some(old) = staff.page.take() {
+                // Preserve visual context during reflow but never hit-test obsolete shapes.
+                staff.backdrop = Some(old);
+                staff.hovered = None;
+                staff.hover = None;
+            }
+            staff.error = None;
         }
-        staff.error = None;
         if staff.pending {
             return;
         }
@@ -148,21 +201,37 @@ impl DawApp {
         }
         let roll = &mut self.piano_roll;
         roll.score.hover = None;
+        roll.score.hovered = None;
         match action {
             Action::View(mode) => {
+                if roll.score.mode == Mode::Grid {
+                    roll.score.clip = None;
+                }
                 roll.score.mode = mode;
-                roll.score.clip = None;
+            }
+            Action::Span(span) => {
+                roll.score.span = span;
+                roll.score.bar = span.page(roll.cursor.0 / self.timeline.meter.ticks_per_bar());
             }
             Action::Bar(delta) => {
                 let Some(clip) = &self.timeline.midi_clip else {
                     return;
                 };
                 let length = self.timeline.meter.ticks_per_bar();
-                roll.score.bar =
-                    (roll.score.bar + delta).clamp(0, (clip.pattern.length().0 - 1) / length);
+                let span = roll.score.span;
+                let last = (clip.pattern.length().0 - 1) / length;
+                let bar = span.page((roll.score.bar + delta * span as i64).clamp(0, last));
+                if bar == roll.score.bar {
+                    return;
+                }
+                roll.selected = None;
+                roll.selected_notes.clear();
+                roll.score.bar = bar;
+                roll.score.page = None;
+                roll.score.backdrop = None;
                 roll.cursor.0 = roll.score.bar * length;
                 roll.viewport.first_beat = roll.cursor.0 as f64 / PPQ as f64;
-                if self.player.is_some() {
+                if self.player.is_some() || self.file_playback.is_some() {
                     roll.follow = false;
                 }
             }

@@ -4,6 +4,7 @@ use crate::ui::{
     piano_roll::{RollDrag, geometry::Grid},
 };
 use elevate::musical::{
+    model::NoteId,
     notation::{midi_pitch, staff_step},
     time::{PPQ, Tick},
 };
@@ -16,16 +17,36 @@ pub(in crate::ui::piano_roll) struct StaffDrag {
 }
 
 impl Page {
+    fn hit(&self, x: f32, y: f32) -> Option<NoteId> {
+        self.heads
+            .iter()
+            .filter_map(|h| {
+                let d = ((h.x - x) / 0.78).powi(2) + ((h.y - y) / 0.46).powi(2);
+                (d <= 1.).then_some((h.id, d))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|hit| hit.0)
+    }
+
+    pub(in crate::ui) fn has_ruler(bounds: Bounds<Pixels>) -> bool {
+        f32::from(bounds.size.height) >= 132.
+    }
+
     pub(in crate::ui) fn layout(&self, bounds: Bounds<Pixels>) -> (Bounds<Pixels>, f32) {
-        let scale = ((f32::from(bounds.size.width) - 16.) / self.width)
-            .min((f32::from(bounds.size.height) - 8.) / (self.height + 1.5))
+        // Keep the middle staff line still when an accent or dynamic changes the SVG's crop.
+        let middle = self.bottom - 2.;
+        let radius = middle.max(self.height - middle);
+        let h = f32::from(bounds.size.height);
+        let ruler = if Self::has_ruler(bounds) { 22. } else { 0. };
+        let scale = ((f32::from(bounds.size.width) - 32.) / self.width)
+            .min((h - ruler - 8.) / (2. * radius + 0.8))
             .clamp(0.1, 16.);
         let extent = size(px(self.width * scale), px(self.height * scale));
         (
             Bounds::new(
                 point(
                     bounds.center().x - extent.width / 2.,
-                    bounds.center().y - extent.height / 2.,
+                    bounds.center().y + px(ruler / 2. - middle * scale),
                 ),
                 extent,
             ),
@@ -107,22 +128,37 @@ impl super::PianoRoll {
 impl DawApp {
     pub(in crate::ui) fn score_hover(&mut self, pos: Point<Pixels>) {
         let step = self.piano_roll.score_step();
+        let scale = self
+            .piano_roll
+            .scale_lock
+            .then(|| self.piano_roll.pitch_scale());
         let staff = &mut self.piano_roll.score;
         staff.hover = None;
+        staff.hovered = None;
+        let bounds = staff.bounds.get();
+        if Page::has_ruler(bounds) && pos.y < bounds.top() + px(22.) {
+            return;
+        }
         let Some((x, y)) = staff.position(pos) else {
             return;
         };
         let Some(page) = &staff.page else { return };
-        if x < page.x(0.) - 0.75 || x > page.width {
+        staff.hovered = page.hit(x, y);
+        if staff.hovered.is_some()
+            || x < page.x(0.) - 0.75
+            || x > page.width
+            || (y - page.bottom + 2.).abs() > 8.
+        {
             return;
         }
         let length = self.timeline.meter.ticks_per_bar();
         let tick =
-            ((page.tick(x) / step as f32).round() as i64 * step).min((length - 1) / step * step);
+            ((page.tick(x) / step as f32).round() as i64 * step).min((page.span - 1) / step * step);
         let pitch = midi_pitch(
             staff.bottom_step() + ((page.bottom - y) * 2.).round() as i32,
             staff.accidental,
         );
+        let pitch = scale.map_or(pitch, |s| s.snap(pitch));
         let at = staff.bar * length + tick;
         if self
             .timeline
@@ -138,19 +174,7 @@ impl DawApp {
         self.end_roll_drag();
         self.score_hover(event.position);
         let staff = &self.piano_roll.score;
-        let Some((x, y)) = staff.position(event.position) else {
-            return;
-        };
-        let Some(page) = &staff.page else { return };
-        let hit = page
-            .heads
-            .iter()
-            .filter_map(|h| {
-                let d = (h.x - x).powi(2) + (h.y - y).powi(2);
-                (d < 0.85).then_some((h.id, d))
-            })
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|hit| hit.0);
+        let hit = staff.hovered;
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
         };
@@ -160,11 +184,14 @@ impl DawApp {
         }
         let Some(id) = hit else {
             if !erase && let Some((tick, pitch)) = staff.hover {
+                let flat = staff.accidental < 0;
+                self.piano_roll.cursor = Tick(tick);
+                self.piano_roll.score.hover = None;
                 self.insert_roll_note_at(
                     Tick(tick),
                     pitch,
                     Tick(self.piano_roll.score_duration()),
-                    staff.accidental < 0,
+                    flat,
                 );
             }
             return;

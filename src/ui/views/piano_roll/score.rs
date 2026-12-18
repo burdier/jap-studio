@@ -1,9 +1,11 @@
 //! One engraved system with GPUI overlays for editing and transport feedback.
+mod guides;
 use crate::ui::{
     DawApp,
     components::button::{choice_button, choice_control},
+    design::blend_color,
     piano_roll::RollAction,
-    piano_roll::score::{Action, Mode},
+    piano_roll::score::{Action, Mode, Span},
 };
 use elevate::musical::{
     notation::{DYNAMICS, dynamic, staff_step},
@@ -11,8 +13,8 @@ use elevate::musical::{
     time::PPQ,
 };
 use gpui::{
-    Bounds, ContentMask, Context, Div, MouseButton, Stateful, canvas, div, fill, point, prelude::*,
-    px, rgb, rgba, size, svg,
+    Bounds, ContentMask, Context, Div, MouseButton, Stateful, canvas, component::tooltip::Tooltip,
+    div, fill, point, prelude::*, px, rgb, rgba, size, svg,
 };
 
 const FIGURES: &[(u16, f32, &[u8])] = &[
@@ -37,16 +39,33 @@ impl DawApp {
         action: Action,
         cx: &mut Context<Self>,
     ) -> Div {
-        choice_button(&self.ds, label, active, self.ds.accent)
+        let enabled = match action {
+            Action::ApplyLength | Action::Dynamic(_) | Action::Mark(_) => {
+                !self.piano_roll.selected_notes.is_empty()
+            }
+            Action::Bar(delta) if delta < 0 => self.piano_roll.score.bar > 0,
+            Action::Bar(_) => self.timeline.midi_clip.as_ref().is_some_and(|clip| {
+                let staff = &self.piano_roll.score;
+                (staff.bar + staff.span as i64) * self.timeline.meter.ticks_per_bar()
+                    < clip.pattern.length().0
+            }),
+            _ => true,
+        };
+        let button = choice_button(&self.ds, label, active, self.ds.accent)
+            .min_w(px(23.))
+            .justify_center()
             .flex_shrink_0()
-            .h(px(23.))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    this.score_action(action, cx);
-                    cx.stop_propagation();
-                }),
-            )
+            .h(px(24.));
+        if !enabled {
+            return button.opacity(0.5);
+        }
+        button.cursor_pointer().on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                this.score_action(action, cx);
+                cx.stop_propagation();
+            }),
+        )
     }
 
     pub(super) fn score_modes(&self, cx: &mut Context<Self>) -> Div {
@@ -75,22 +94,52 @@ impl DawApp {
         let velocity = note
             .filter(|n| n.expression.show_dynamic)
             .map(|n| dynamic(n.velocity));
+        let count = self.timeline.midi_clip.as_ref().map_or(1, |clip| {
+            1 + (clip.pattern.length().0 - 1) / self.timeline.meter.ticks_per_bar()
+        });
+        let end = (staff.bar + staff.span as i64).min(count);
+        let range = if end == staff.bar + 1 {
+            end.to_string()
+        } else {
+            format!("{}–{end}", staff.bar + 1)
+        };
+        let divider = || {
+            div()
+                .flex_shrink_0()
+                .mx(px(4.))
+                .w(px(1.))
+                .h(px(18.))
+                .bg(rgb(ds.border))
+        };
         let mut row = div()
             .id("score-toolbar")
             .flex()
             .items_center()
-            .gap(px(3.))
-            .px_1()
-            .h(px(32.))
+            .gap(px(2.))
+            .px(px(7.))
+            .h(px(36.))
+            .bg(rgb(ds.panel))
+            .border_b_1()
+            .border_color(rgb(ds.border))
             .flex_shrink_0()
             .overflow_x_scroll()
             .child(self.score_button("‹", false, Action::Bar(-1), cx))
-            .child(div().text_xs().flex_shrink_0().child(format!(
-                "{} {}",
-                self.tr("score.bar"),
-                staff.bar + 1
-            )))
+            .child(
+                div()
+                    .text_xs()
+                    .flex_shrink_0()
+                    .child(format!(" {} {range} / {count} ", self.tr("score.bar"))),
+            )
             .child(self.score_button("›", false, Action::Bar(1), cx))
+            .child(divider())
+            .children([Span::One, Span::Two, Span::Four].into_iter().map(|span| {
+                self.score_button(
+                    format!("{}×", span as i64),
+                    staff.span == span,
+                    Action::Span(span),
+                    cx,
+                )
+            }))
             .child(self.roll_button(
                 self.tr("piano_roll.follow"),
                 roll.follow,
@@ -106,13 +155,17 @@ impl DawApp {
                 false,
                 Action::Clef,
                 cx,
-            ));
+            ))
+            .child(divider());
         for &(value, width, bytes) in FIGURES {
             row = row.child(
                 choice_control(ds, roll.draw_length.denominator() == value, ds.accent)
                     .flex_shrink_0()
-                    .w(px(26.))
-                    .h(px(25.))
+                    .id(("score-figure", value as usize))
+                    .cursor_pointer()
+                    .tooltip(move |window, cx| Tooltip::new(format!("1/{value}")).build(window, cx))
+                    .w(px(28.))
+                    .h(px(26.))
                     .justify_center()
                     .items_center()
                     .child(
@@ -120,7 +173,11 @@ impl DawApp {
                             .data(bytes)
                             .w(px(width))
                             .h(px(if value == 1 { 7. } else { 19. }))
-                            .text_color(rgb(ds.text)),
+                            .text_color(rgb(if roll.draw_length.denominator() == value {
+                                ds.accent
+                            } else {
+                                ds.text
+                            })),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
@@ -132,13 +189,14 @@ impl DawApp {
             );
         }
         row = row
-            .child(self.score_button("·", staff.dotted, Action::Dot, cx))
+            .child(self.score_button("•", staff.dotted, Action::Dot, cx))
             .child(self.score_button(
                 self.tr("score.apply_length"),
                 false,
                 Action::ApplyLength,
                 cx,
-            ));
+            ))
+            .child(divider());
         for (label, value) in [("♭", -1), ("♮", 0), ("♯", 1)] {
             row = row.child(self.score_button(
                 label,
@@ -147,6 +205,7 @@ impl DawApp {
                 cx,
             ));
         }
+        row = row.child(divider());
         for (label, value) in [
             (self.tr("score.plain"), Articulation::Normal),
             ("Staccato", Articulation::Staccato),
@@ -154,6 +213,7 @@ impl DawApp {
         ] {
             row = row.child(self.score_button(label, mark == Some(value), Action::Mark(value), cx));
         }
+        row = row.child(divider());
         for (label, value) in DYNAMICS {
             row = row.child(self.score_button(
                 label,
@@ -163,6 +223,8 @@ impl DawApp {
             ));
         }
         row.child(self.score_button("× ƒ", false, Action::Dynamic(0), cx))
+            .child(divider())
+            .child(div().flex_1())
             .child(self.score_button("PDF / .ly", false, Action::Export, cx))
     }
 
@@ -180,8 +242,15 @@ impl DawApp {
             .overflow_hidden()
             .items_center()
             .justify_center()
-            .bg(rgb(ds.panel_dark));
-        let Some(page) = staff.page.clone() else {
+            .bg(rgb(if ds.is_dark() {
+                ds.panel_dark
+            } else {
+                blend_color(ds.panel, 0xffffff, 54)
+            }))
+            .border_b_1()
+            .border_color(rgb(ds.border));
+        let updating = staff.page.is_none();
+        let Some(page) = staff.page.clone().or_else(|| staff.backdrop.clone()) else {
             if let Some(error) = &staff.error {
                 return panel
                     .gap_2()
@@ -199,14 +268,15 @@ impl DawApp {
             return panel;
         };
         let bounds_handle = staff.bounds.clone();
-        let length = self.timeline.meter.ticks_per_bar();
-        let first = staff.bar * length;
+        let meter = self.timeline.meter;
+        let length = page.span;
+        let first = staff.bar * meter.ticks_per_bar();
         let beat = self.timeline.clip_visual_playhead(clip);
         let tick = beat.map(|b| (b * PPQ as f64) as i64);
         let active = roll.playback_clip(clip);
         let selected = &roll.selected_notes;
         let mut highlights = Vec::new();
-        for head in &page.heads {
+        for head in page.heads.iter().filter(|_| !updating) {
             let playing = tick.is_some_and(|at| {
                 !active.props.muted
                     && !active.muted_notes.contains(&head.id)
@@ -214,11 +284,13 @@ impl DawApp {
                         n.id == head.id && n.start.0 <= at && at < n.start.0 + n.duration.0
                     })
             });
-            if playing || selected.contains(&head.id) {
+            if playing || selected.contains(&head.id) || staff.hovered == Some(head.id) {
                 highlights.push((head.x, head.y, if playing { ds.cyan } else { ds.accent }));
             }
         }
-        let ghost = if staff.dragging() {
+        let ghost = if updating {
+            None
+        } else if staff.dragging() {
             active
                 .notes()
                 .iter()
@@ -230,6 +302,7 @@ impl DawApp {
         let bottom = staff.bottom_step();
         let additions = staff.additions.clone();
         panel = panel
+            .when(staff.hovered.is_some(), |panel| panel.cursor_pointer())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event, _, cx| {
@@ -258,6 +331,7 @@ impl DawApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !hovered {
                     this.piano_roll.score.hover = None;
+                    this.piano_roll.score.hovered = None;
                     cx.notify();
                 }
             }))
@@ -278,6 +352,14 @@ impl DawApp {
                     let (rect, scale) = page.layout(bounds);
                     let at = |x: f32, y: f32| rect.origin + point(px(x * scale), px(y * scale));
                     window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                        let guides = guides::Guides {
+                            page: &page,
+                            bounds,
+                            meter,
+                            first,
+                            ds: &ds,
+                        };
+                        guides.ruler(window, cx);
                         for &(x, y, color) in &highlights {
                             window.paint_quad(
                                 fill(
@@ -295,7 +377,7 @@ impl DawApp {
                             page.key.clone().into(),
                             Some(page.svg.as_bytes()),
                             Default::default(),
-                            rgb(ds.text).into(),
+                            rgb(if updating { ds.muted } else { ds.text }).into(),
                             cx,
                         ) {
                             super::grid_background::label(
@@ -306,6 +388,17 @@ impl DawApp {
                                 ds.warning,
                                 12.,
                             );
+                        }
+                        if updating {
+                            super::grid_background::label(
+                                window,
+                                cx,
+                                "LilyPond…",
+                                point(bounds.left() + px(10.), bounds.bottom() - px(20.)),
+                                ds.muted,
+                                11.,
+                            );
+                            return;
                         }
                         for &(tick, pitch, flat) in &additions {
                             let x = page.x((tick - first) as f32);
@@ -336,14 +429,7 @@ impl DawApp {
                                 )
                                 .corner_radii(px(scale)),
                             );
-                            super::grid_background::label(
-                                window,
-                                cx,
-                                &elevate::musical::pitch::note_name(pitch),
-                                at(x + 0.8, y - 0.6),
-                                ds.accent,
-                                12.,
-                            );
+                            guides.cursor(window, cx, tick, pitch, flat, bottom);
                         }
                         if let Some(t) = tick.filter(|t| *t >= first && *t < first + length) {
                             let x = page.x((t - first) as f32);

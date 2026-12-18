@@ -84,22 +84,20 @@ fn name(pitch: u8, flat: bool) -> String {
 }
 
 impl Score {
-    /// A single bar for the interactive editor, or all bars for printing.
-    pub fn new(pattern: &Pattern, meter: Meter, bass: bool, bar: Option<i64>) -> Self {
+    /// The editor specifies (first bar, bar count). Printing uses the entire clip.
+    pub fn new(pattern: &Pattern, meter: Meter, bass: bool, window: Option<(i64, i64)>) -> Self {
         let length = meter.ticks_per_bar();
         let last = (pattern.length().0 - 1) / length;
-        let first = bar.unwrap_or(0).clamp(0, last) * length;
-        let end = if bar.is_some() {
-            first + length
-        } else {
-            (last + 1) * length
-        };
+        let (start_bar, count) = window.unwrap_or((0, last + 1));
+        let start_bar = start_bar.clamp(0, last);
+        let first = start_bar * length;
+        let end = (start_bar + count.clamp(1, last + 1 - start_bar)) * length;
         let snap = |tick: i64| ((tick + UNIT / 2) / UNIT) * UNIT;
         let mut notes = Vec::new();
         for n in pattern.notes() {
             let start = snap(n.start.0).min((pattern.length().0 - 1) / UNIT * UNIT);
             if start >= end {
-                continue;
+                break;
             }
             let finish = snap(n.start.0 + n.duration.0).max(start + UNIT);
             if finish <= first {
@@ -148,7 +146,7 @@ impl Score {
         }
         out.push_str("}\n\\new Staff {\n");
         if interactive {
-            out.push_str("\\override Staff.StaffSymbol.output-attributes = #'((id . \"staff\"))\n");
+            out.push_str("\\autoLineBreaksOff\n\\override Staff.StaffSymbol.output-attributes = #'((id . \"staff\"))\n");
         }
         let clef = if self.bass { "bass" } else { "treble" };
         writeln!(out, "\\clef {clef} \\time {} <<", self.meter.label()).unwrap();
@@ -187,7 +185,7 @@ impl Score {
         if interactive {
             // Tiny markers provide exact screen coordinates even over empty rests.
             out.push_str("\\new Voice { \\override TextScript.Y-offset = #0 \\override TextScript.X-offset = #0 \\override TextScript.extra-spacing-width = #'(+inf.0 . -inf.0)\n");
-            for tick in (0..bar).step_by((PPQ / 4) as usize) {
+            for tick in (0..self.end - self.first).step_by((PPQ / 4) as usize) {
                 writeln!(out,"s16-\\tweak output-attributes #'((id . \"t{tick}\")) ^\\markup \\draw-circle #0.001 #0.001 ##t").unwrap();
             }
             out.push_str("}\n");
@@ -329,7 +327,7 @@ mod tests {
         let text = score.lilypond(false).unwrap();
         assert!(text.contains("<c' e' g' >4~ <c' e' g' >4"));
         assert_eq!(pattern.notes()[0].start, Tick(3 * PPQ + 3));
-        let bar = Score::new(&pattern, Meter::default(), false, Some(1))
+        let bar = Score::new(&pattern, Meter::default(), false, Some((1, 1)))
             .lilypond(true)
             .unwrap();
         for n in pattern.notes() {
@@ -360,7 +358,8 @@ mod tests {
         let id = pattern
             .add_note(InstrumentId(1), Tick(PPQ), Tick(PPQ), 61, 80)
             .unwrap();
-        let preview = |pattern: &Pattern| Score::new(pattern, Meter::default(), false, Some(0));
+        let preview =
+            |pattern: &Pattern| Score::new(pattern, Meter::default(), false, Some((0, 1)));
         let before = preview(&pattern);
         pattern
             .add_note(InstrumentId(1), Tick(0), Tick(PPQ), 64, 80)
