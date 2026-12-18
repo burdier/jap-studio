@@ -17,6 +17,27 @@ pub(in crate::ui::piano_roll) struct StaffDrag {
 }
 
 impl Page {
+    pub(in crate::ui) fn baseline(&self, pitch: u8, bass: bool, split: Option<u8>) -> (f32, i32) {
+        if let (Some(lower), Some(split)) = (self.lower, split)
+            && pitch < split
+        {
+            return (lower, staff_step(43, false));
+        }
+        (
+            self.bottom,
+            staff_step(if bass && self.lower.is_none() { 43 } else { 64 }, false),
+        )
+    }
+
+    fn staff_at(&self, y: f32, bass: bool) -> (f32, i32) {
+        if let Some(lower) = self.lower
+            && y > (self.bottom + lower) / 2. - 2.
+        {
+            return (lower, staff_step(43, false));
+        }
+        self.baseline(127, bass, None)
+    }
+
     fn hit(&self, x: f32, y: f32) -> Option<NoteId> {
         self.heads
             .iter()
@@ -34,7 +55,7 @@ impl Page {
 
     pub(in crate::ui) fn layout(&self, bounds: Bounds<Pixels>) -> (Bounds<Pixels>, f32) {
         // Keep the middle staff line still when an accent or dynamic changes the SVG's crop.
-        let middle = self.bottom - 2.;
+        let middle = (self.bottom + self.lower.unwrap_or(self.bottom)) / 2. - 2.;
         let radius = middle.max(self.height - middle);
         let h = f32::from(bounds.size.height);
         let ruler = if Self::has_ruler(bounds) { 22. } else { 0. };
@@ -62,9 +83,6 @@ impl Staff {
         let delta = pos - rect.origin;
         Some((f32::from(delta.x) / scale, f32::from(delta.y) / scale))
     }
-    pub(in crate::ui) fn bottom_step(&self) -> i32 {
-        staff_step(if self.bass { 43 } else { 64 }, false)
-    }
     pub(in crate::ui) fn dragging(&self) -> bool {
         self.drag.is_some()
     }
@@ -72,6 +90,9 @@ impl Staff {
 
 impl super::PianoRoll {
     fn score_step(&self) -> i64 {
+        if self.score.piano.is_some_and(|p| p.simplify) {
+            return PPQ / 2;
+        }
         let figure = self.draw_length.ticks().0;
         let unit = if self.score.dotted {
             figure / 2
@@ -82,7 +103,10 @@ impl super::PianoRoll {
     }
 
     pub(in crate::ui::piano_roll) fn drag_step(&self) -> i64 {
-        if self.score.dragging() {
+        if self.score.dragging() && self.score.piano.is_some_and(|p| p.simplify) {
+            // The pointer has already snapped to the written pulse.
+            1
+        } else if self.score.dragging() {
             self.score_step()
         } else {
             self.resolution.ticks().0
@@ -114,12 +138,20 @@ impl super::PianoRoll {
             return Point::default();
         };
         let step = staff_step(drag.pitch, drag.flat);
-        let rows = ((base - y) * 2.).round() as i32;
+        let (origin_line, origin_step) = page.staff_at(base, staff.bass);
+        let (target_line, target_step) = page.staff_at(y, staff.bass);
+        let rows = target_step - origin_step
+            + ((target_line - y - origin_line + base) * 2.).round() as i32;
         let accidental = i32::from(drag.pitch) - i32::from(midi_pitch(step, 0));
         let pitch = midi_pitch(step + rows, accidental);
         let grid = self.drag_grid();
+        let mut delta = page.tick(x) - page.tick(start);
+        if let Some(p) = staff.piano.filter(|p| p.simplify) {
+            let unit = self.score_step() as f32;
+            delta = (delta / unit).round() * unit * p.pulse() as f32 / PPQ as f32;
+        }
         point(
-            px((page.tick(x) - page.tick(start)) / PPQ as f32 * grid.pixels_per_beat),
+            px(delta / PPQ as f32 * grid.pixels_per_beat),
             px((f32::from(drag.pitch) - f32::from(pitch)) * grid.row_height),
         )
     }
@@ -143,28 +175,26 @@ impl DawApp {
             return;
         };
         let Some(page) = &staff.page else { return };
+        let (line, base) = page.staff_at(y, staff.bass);
         staff.hovered = page.hit(x, y);
         if staff.hovered.is_some()
             || x < page.x(0.) - 0.75
             || x > page.width
-            || (y - page.bottom + 2.).abs() > 8.
+            || (y - line + 2.).abs() > 8.
         {
             return;
         }
-        let length = self.timeline.meter.ticks_per_bar();
+        let length = staff.meter(self.timeline.meter).ticks_per_bar();
         let tick =
             ((page.tick(x) / step as f32).round() as i64 * step).min((page.span - 1) / step * step);
-        let pitch = midi_pitch(
-            staff.bottom_step() + ((page.bottom - y) * 2.).round() as i32,
-            staff.accidental,
-        );
+        let pitch = midi_pitch(base + ((line - y) * 2.).round() as i32, staff.accidental);
         let pitch = scale.map_or(pitch, |s| s.snap(pitch));
         let at = staff.bar * length + tick;
         if self
             .timeline
             .midi_clip
             .as_ref()
-            .is_some_and(|clip| at < clip.pattern.length().0)
+            .is_some_and(|clip| staff.source(at) < clip.pattern.length().0)
         {
             staff.hover = Some((at, pitch));
         }
@@ -185,14 +215,11 @@ impl DawApp {
         let Some(id) = hit else {
             if !erase && let Some((tick, pitch)) = staff.hover {
                 let flat = staff.accidental < 0;
+                let tick = staff.source(tick);
+                let duration = staff.source(self.piano_roll.score_duration());
                 self.piano_roll.cursor = Tick(tick);
                 self.piano_roll.score.hover = None;
-                self.insert_roll_note_at(
-                    Tick(tick),
-                    pitch,
-                    Tick(self.piano_roll.score_duration()),
-                    flat,
-                );
+                self.insert_roll_note_at(Tick(tick), pitch, Tick(duration), flat);
             }
             return;
         };
@@ -221,7 +248,7 @@ impl DawApp {
         roll.score.drag = Some(StaffDrag {
             origin: event.position,
             pitch: n.pitch,
-            flat: n.expression.prefer_flat,
+            flat: n.expression.prefer_flat || roll.score.flats(),
         });
         roll.drag = Some(RollDrag::Move {
             origin: Point::default(),

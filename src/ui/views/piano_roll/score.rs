@@ -46,8 +46,8 @@ impl DawApp {
             Action::Bar(delta) if delta < 0 => self.piano_roll.score.bar > 0,
             Action::Bar(_) => self.timeline.midi_clip.as_ref().is_some_and(|clip| {
                 let staff = &self.piano_roll.score;
-                (staff.bar + staff.span as i64) * self.timeline.meter.ticks_per_bar()
-                    < clip.pattern.length().0
+                (staff.bar + staff.span as i64) * staff.meter(self.timeline.meter).ticks_per_bar()
+                    < staff.written(clip.pattern.length().0)
             }),
             _ => true,
         };
@@ -95,7 +95,8 @@ impl DawApp {
             .filter(|n| n.expression.show_dynamic)
             .map(|n| dynamic(n.velocity));
         let count = self.timeline.midi_clip.as_ref().map_or(1, |clip| {
-            1 + (clip.pattern.length().0 - 1) / self.timeline.meter.ticks_per_bar()
+            1 + (staff.written(clip.pattern.length().0) - 1)
+                / staff.meter(self.timeline.meter).ticks_per_bar()
         });
         let end = (staff.bar + staff.span as i64).min(count);
         let range = if end == staff.bar + 1 {
@@ -146,16 +147,38 @@ impl DawApp {
                 RollAction::Follow,
                 cx,
             ))
-            .child(self.score_button(
-                self.tr(if staff.bass {
-                    "score.bass"
-                } else {
-                    "score.treble"
-                }),
-                false,
-                Action::Clef,
-                cx,
-            ))
+            .child(self.score_button("Piano", staff.piano.is_some(), Action::Piano, cx))
+            .when_some(staff.piano, |row, p| {
+                let key = match p.fifths {
+                    0 => "♮".to_owned(),
+                    k if k < 0 => format!("{}♭", -k),
+                    k => format!("{k}♯"),
+                };
+                row.child(self.score_button("3/4", staff.triple, Action::Triple, cx))
+                    .child(self.score_button(key, false, Action::Key, cx))
+                    .child(self.score_button("≈ 1/8", p.simplify, Action::Simplify, cx))
+                    .child(divider())
+                    .child(self.score_button("−", false, Action::Split(-1), cx))
+                    .child(
+                        div()
+                            .text_xs()
+                            .flex_shrink_0()
+                            .child(elevate::musical::pitch::note_name(p.split)),
+                    )
+                    .child(self.score_button("+", false, Action::Split(1), cx))
+            })
+            .when(staff.piano.is_none(), |row| {
+                row.child(self.score_button(
+                    self.tr(if staff.bass {
+                        "score.bass"
+                    } else {
+                        "score.treble"
+                    }),
+                    false,
+                    Action::Clef,
+                    cx,
+                ))
+            })
             .child(divider());
         for &(value, width, bytes) in FIGURES {
             row = row.child(
@@ -268,16 +291,17 @@ impl DawApp {
             return panel;
         };
         let bounds_handle = staff.bounds.clone();
-        let meter = self.timeline.meter;
+        let meter = staff.meter(self.timeline.meter);
         let length = page.span;
         let first = staff.bar * meter.ticks_per_bar();
         let beat = self.timeline.clip_visual_playhead(clip);
-        let tick = beat.map(|b| (b * PPQ as f64) as i64);
+        let source_tick = beat.map(|b| (b * PPQ as f64) as i64);
+        let tick = source_tick.map(|at| staff.written(at));
         let active = roll.playback_clip(clip);
         let selected = &roll.selected_notes;
         let mut highlights = Vec::new();
         for head in page.heads.iter().filter(|_| !updating) {
-            let playing = tick.is_some_and(|at| {
+            let playing = source_tick.is_some_and(|at| {
                 !active.props.muted
                     && !active.muted_notes.contains(&head.id)
                     && active.notes().iter().any(|n| {
@@ -295,11 +319,18 @@ impl DawApp {
                 .notes()
                 .iter()
                 .find(|n| Some(n.id) == roll.selected)
-                .map(|n| (n.start.0, n.pitch, n.expression.prefer_flat))
+                .map(|n| {
+                    (
+                        elevate::musical::notation::Score::attack(n.start.0, staff.piano),
+                        n.pitch,
+                        n.expression.prefer_flat || staff.flats(),
+                    )
+                })
         } else {
             staff.hover.map(|(t, p)| (t, p, staff.accidental < 0))
         };
-        let bottom = staff.bottom_step();
+        let bass = staff.bass;
+        let split = staff.piano.map(|p| p.split);
         let additions = staff.additions.clone();
         panel = panel
             .when(staff.hovered.is_some(), |panel| panel.cursor_pointer())
@@ -402,7 +433,8 @@ impl DawApp {
                         }
                         for &(tick, pitch, flat) in &additions {
                             let x = page.x((tick - first) as f32);
-                            let y = page.bottom - (staff_step(pitch, flat) - bottom) as f32 / 2.;
+                            let (line, bottom) = page.baseline(pitch, bass, split);
+                            let y = line - (staff_step(pitch, flat) - bottom) as f32 / 2.;
                             window.paint_quad(
                                 fill(
                                     Bounds::new(
@@ -418,7 +450,8 @@ impl DawApp {
                             ghost.filter(|(t, _, _)| *t >= first && *t < first + length)
                         {
                             let x = page.x((tick - first) as f32);
-                            let y = page.bottom - (staff_step(pitch, flat) - bottom) as f32 / 2.;
+                            let (line, bottom) = page.baseline(pitch, bass, split);
+                            let y = line - (staff_step(pitch, flat) - bottom) as f32 / 2.;
                             window.paint_quad(
                                 fill(
                                     Bounds::new(
@@ -429,7 +462,7 @@ impl DawApp {
                                 )
                                 .corner_radii(px(scale)),
                             );
-                            guides.cursor(window, cx, tick, pitch, flat, bottom);
+                            guides.cursor(window, cx, tick, pitch, flat, (line, bottom));
                         }
                         if let Some(t) = tick.filter(|t| *t >= first && *t < first + length) {
                             let x = page.x((t - first) as f32);

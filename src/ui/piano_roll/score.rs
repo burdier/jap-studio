@@ -4,7 +4,11 @@ mod input;
 use super::PianoRoll;
 use crate::ui::DawApp;
 use elevate::musical::{
-    clip::ClipId, model::NoteId, notation::Score, note_expression::Articulation, time::PPQ,
+    clip::ClipId,
+    model::NoteId,
+    notation::{Piano, Score},
+    note_expression::Articulation,
+    time::{Meter, PPQ},
 };
 pub(in crate::ui) use engrave::Page;
 use gpui::{AppContext, Bounds, Context, Pixels};
@@ -24,6 +28,11 @@ pub(in crate::ui) enum Action {
     Bar(i64),
     Span(Span),
     Clef,
+    Piano,
+    Triple,
+    Simplify,
+    Key,
+    Split(i8),
     Accidental(i32),
     Length(u16),
     Dot,
@@ -57,6 +66,9 @@ pub(in crate::ui) struct Staff {
     pub hovered: Option<NoteId>,
     pub backdrop: Option<Arc<Page>>,
     pub bass: bool,
+    pub piano: Option<Piano>,
+    pub triple: bool,
+    analyzed: Option<ClipId>,
     pub accidental: i32,
     pub dotted: bool,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -69,6 +81,25 @@ pub(in crate::ui) struct Staff {
     selection: Option<(NoteId, i64)>,
     pending: bool,
     cache: VecDeque<(Score, Result<Arc<Page>, String>)>,
+}
+
+impl Staff {
+    pub(in crate::ui) fn meter(&self, project: Meter) -> Meter {
+        if self.triple && self.piano.is_some() {
+            Meter::new(3, 4).expect("valid meter")
+        } else {
+            project
+        }
+    }
+    pub(in crate::ui) fn written(&self, tick: i64) -> i64 {
+        self.piano.map_or(tick, |p| p.written(tick))
+    }
+    fn source(&self, tick: i64) -> i64 {
+        self.piano.map_or(tick, |p| p.source(tick))
+    }
+    pub(in crate::ui) fn flats(&self) -> bool {
+        self.piano.is_some_and(|p| p.fifths < 0)
+    }
 }
 
 impl PianoRoll {
@@ -99,14 +130,19 @@ impl DawApp {
             return;
         };
         let staff = &mut roll.score;
-        let meter = self.timeline.meter;
+        if staff.piano.is_some() && staff.analyzed != Some(clip.id) {
+            staff.piano = Some(Piano::analyze(&clip.pattern));
+            staff.analyzed = Some(clip.id);
+            staff.triple = false;
+        }
+        let meter = staff.meter(self.timeline.meter);
         let length = meter.ticks_per_bar();
-        let last = (clip.pattern.length().0 - 1) / length;
+        let last = (staff.written(clip.pattern.length().0) - 1) / length;
         let selected = roll.selected.and_then(|id| {
             clip.notes()
                 .iter()
                 .find(|n| n.id == id)
-                .map(|n| (id, n.start.0 / length))
+                .map(|n| (id, Score::attack(n.start.0, staff.piano) / length))
         });
         let changed_clip = staff.clip != Some(clip.id);
         let follow = roll
@@ -114,11 +150,11 @@ impl DawApp {
             .then(|| self.timeline.clip_visual_playhead(clip))
             .flatten();
         let target = if let Some(beat) = follow {
-            (beat * PPQ as f64) as i64 / length
+            staff.written((beat * PPQ as f64) as i64) / length
         } else if let Some((_, bar)) = selected.filter(|_| staff.selection != selected) {
             bar
         } else if changed_clip {
-            roll.cursor.0 / length
+            Score::attack(roll.cursor.0, staff.piano) / length
         } else {
             staff.bar
         };
@@ -133,7 +169,13 @@ impl DawApp {
             staff.hovered = None;
         }
         let bars = staff.span as i64;
-        let mut score = Score::new(&clip.pattern, meter, staff.bass, Some((bar, bars)));
+        let mut score = Score::project(
+            &clip.pattern,
+            meter,
+            staff.bass,
+            Some((bar, bars)),
+            staff.piano,
+        );
         staff.additions.clear();
         if let Some((_, result)) = staff.cache.iter().find(|(key, _)| *key == score) {
             staff.backdrop = None;
@@ -151,7 +193,13 @@ impl DawApp {
             if staff.pending || follow.is_none() || staff.error.is_some() || bar + bars > last {
                 return;
             }
-            score = Score::new(&clip.pattern, meter, staff.bass, Some((bar + bars, bars)));
+            score = Score::project(
+                &clip.pattern,
+                meter,
+                staff.bass,
+                Some((bar + bars, bars)),
+                staff.piano,
+            );
             if staff.cache.iter().any(|(key, _)| key == &score) {
                 return;
             }
@@ -202,6 +250,7 @@ impl DawApp {
         let roll = &mut self.piano_roll;
         roll.score.hover = None;
         roll.score.hovered = None;
+        let length = roll.score.meter(self.timeline.meter).ticks_per_bar();
         match action {
             Action::View(mode) => {
                 if roll.score.mode == Mode::Grid {
@@ -211,15 +260,14 @@ impl DawApp {
             }
             Action::Span(span) => {
                 roll.score.span = span;
-                roll.score.bar = span.page(roll.cursor.0 / self.timeline.meter.ticks_per_bar());
+                roll.score.bar = span.page(Score::attack(roll.cursor.0, roll.score.piano) / length);
             }
             Action::Bar(delta) => {
                 let Some(clip) = &self.timeline.midi_clip else {
                     return;
                 };
-                let length = self.timeline.meter.ticks_per_bar();
                 let span = roll.score.span;
-                let last = (clip.pattern.length().0 - 1) / length;
+                let last = (roll.score.written(clip.pattern.length().0) - 1) / length;
                 let bar = span.page((roll.score.bar + delta * span as i64).clamp(0, last));
                 if bar == roll.score.bar {
                     return;
@@ -229,13 +277,53 @@ impl DawApp {
                 roll.score.bar = bar;
                 roll.score.page = None;
                 roll.score.backdrop = None;
-                roll.cursor.0 = roll.score.bar * length;
+                roll.cursor.0 = roll.score.source(roll.score.bar * length);
                 roll.viewport.first_beat = roll.cursor.0 as f64 / PPQ as f64;
                 if self.player.is_some() || self.file_playback.is_some() {
                     roll.follow = false;
                 }
             }
-            Action::Clef => roll.score.bass = !roll.score.bass,
+            Action::Clef
+            | Action::Piano
+            | Action::Triple
+            | Action::Simplify
+            | Action::Key
+            | Action::Split(_) => {
+                let Some(clip) = &self.timeline.midi_clip else {
+                    return;
+                };
+                let staff = &mut roll.score;
+                match action {
+                    Action::Piano => {
+                        if staff.piano.take().is_none() {
+                            staff.piano = Some(Piano::analyze(&clip.pattern));
+                            staff.analyzed = Some(clip.id);
+                        }
+                    }
+                    Action::Clef => {
+                        if staff.piano.take().is_none() {
+                            staff.bass = !staff.bass;
+                        }
+                    }
+                    Action::Triple => staff.triple = !staff.triple,
+                    _ => {
+                        if let Some(p) = staff.piano.as_mut() {
+                            match action {
+                                Action::Simplify => p.simplify = !p.simplify,
+                                Action::Key => {
+                                    p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 }
+                                }
+                                Action::Split(delta) => {
+                                    p.split = p.split.saturating_add_signed(delta).clamp(24, 96)
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                staff.clip = None;
+                staff.selection = None;
+            }
             Action::Accidental(value) => roll.score.accidental = value,
             Action::Retry => roll.score.cache.clear(),
             Action::Export => self.export_score(cx),
@@ -260,7 +348,10 @@ impl DawApp {
             return;
         }
         let length = clip.pattern.length().0;
-        let duration = self.piano_roll.score_duration();
+        let duration = self
+            .piano_roll
+            .score
+            .source(self.piano_roll.score_duration());
         let mut notes = clip.notes().to_vec();
         for n in notes
             .iter_mut()
@@ -301,11 +392,13 @@ impl DawApp {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
         };
-        let score = Score::new(
+        let staff = &self.piano_roll.score;
+        let score = Score::project(
             &clip.pattern,
-            self.timeline.meter,
-            self.piano_roll.score.bass,
+            staff.meter(self.timeline.meter),
+            staff.bass,
             None,
+            staff.piano,
         );
         let dir = dirs::document_dir()
             .or_else(dirs::home_dir)

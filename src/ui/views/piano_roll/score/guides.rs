@@ -95,12 +95,12 @@ impl Guides<'_> {
         tick: i64,
         pitch: u8,
         flat: bool,
-        bottom: i32,
+        (baseline, bottom): (f32, i32),
     ) {
         let (rect, scale) = self.page.layout(self.bounds);
         let x = rect.left() + px(self.page.x((tick - self.first) as f32) * scale);
         let rows = staff_step(pitch, flat) - bottom;
-        let line = |step: i32| rect.top() + px((self.page.bottom - step as f32 * 0.5) * scale);
+        let line = |step: i32| rect.top() + px((baseline - step as f32 * 0.5) * scale);
         rectangle(
             window,
             x,

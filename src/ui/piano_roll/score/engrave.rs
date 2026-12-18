@@ -20,6 +20,7 @@ pub(in crate::ui) struct Page {
     pub width: f32,
     pub height: f32,
     pub bottom: f32,
+    pub lower: Option<f32>,
     pub heads: Vec<Head>,
     anchors: Vec<(f32, f32)>,
 }
@@ -130,7 +131,11 @@ pub(super) fn export(score: &Score, path: &Path) -> Result<(), String> {
 pub(super) fn render(score: &Score) -> Result<Page, String> {
     let job = compile(score, true)?;
     let svg = fs::read_to_string(job.0.join("result.cropped.svg")).map_err(|e| e.to_string())?;
-    parse(svg, score.end - score.first)
+    let page = parse(svg, score.end - score.first)?;
+    if page.lower.is_some() != score.piano.is_some() {
+        return Err("Missing LilyPond staff".into());
+    }
+    Ok(page)
 }
 
 // The groups and IDs are emitted by our own LilyPond template. Fail closed
@@ -155,6 +160,7 @@ fn parse(svg: String, span: i64) -> Result<Page, String> {
     let mut heads = Vec::new();
     let mut anchors = Vec::new();
     let mut bottom = None;
+    let mut lower = None;
     for group in svg.split("<g id=\"").skip(1) {
         let Some((id, body)) = group.split_once('"') else {
             continue;
@@ -173,6 +179,8 @@ fn parse(svg: String, span: i64) -> Result<Page, String> {
         }
         if id == "staff" {
             bottom = Some(y);
+        } else if id == "lower" {
+            lower = Some(y);
         } else if let Some(tick) = id.strip_prefix('t').and_then(|s| s.parse::<i64>().ok()) {
             anchors.push((tick as f32, x + 0.55));
         } else if let Some((note, _)) = id.strip_prefix('n').and_then(|s| s.split_once('-')) {
@@ -203,6 +211,7 @@ fn parse(svg: String, span: i64) -> Result<Page, String> {
         heads,
         anchors,
         bottom: bottom.ok_or(invalid)?,
+        lower,
     })
 }
 
@@ -213,6 +222,61 @@ mod tests {
         model::{InstrumentId, Pattern},
         time::{Meter, Tick},
     };
+
+    #[test]
+    fn dense_performance_keeps_every_head_in_both_layouts() {
+        if Command::new(executable())
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let mut pattern = Pattern::new(Tick(8 * PPQ)).unwrap();
+        for (i, pitch) in [40, 45, 50, 55, 60, 67, 74].into_iter().enumerate() {
+            pattern
+                .add_note(
+                    InstrumentId(1),
+                    Tick(30 * i as i64),
+                    Tick(5 * PPQ),
+                    pitch,
+                    80,
+                )
+                .unwrap();
+        }
+        for i in 1..30 {
+            pattern
+                .add_note(
+                    InstrumentId(1),
+                    Tick(i * PPQ / 4 + 30),
+                    Tick(150),
+                    76 + (i % 4) as u8,
+                    80,
+                )
+                .unwrap();
+        }
+        let original = pattern.clone();
+        let hands = elevate::musical::notation::Piano::analyze(&pattern);
+        for piano in [None, Some(hands)] {
+            let score = Score::project(&pattern, Meter::default(), false, Some((0, 2)), piano);
+            let page = render(&score).unwrap();
+            for note in pattern.notes() {
+                assert!(
+                    page.heads.iter().any(|h| h.id == note.id),
+                    "missing {:?}",
+                    note.id
+                );
+            }
+            if piano.is_some() {
+                assert!(page.lower.unwrap() > page.bottom);
+            }
+            for tick in (0..8 * PPQ).step_by((PPQ / 4) as usize) {
+                assert!((page.tick(page.x(tick as f32)) - tick as f32).abs() < 1.);
+            }
+            assert!(score.lilypond(false).is_ok());
+        }
+        assert_eq!(pattern, original);
+    }
 
     #[test]
     fn last_page_preserves_note_identity_and_beat_positions_in_three_four() {
