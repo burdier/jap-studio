@@ -12,6 +12,7 @@ use gpui::{Pixels, Point, point, px};
 
 pub(super) struct PushGesture {
     session: NotePush,
+    pub(super) playback: Option<super::drag::DragPreview>,
     span: TimeSpan,
     length: f64,
     min_pitch: i32,
@@ -22,7 +23,7 @@ pub(super) struct PushGesture {
 }
 
 impl PushGesture {
-    fn new(drag: &RollDrag) -> Result<Self, String> {
+    pub(super) fn new(drag: &RollDrag) -> Result<Self, String> {
         let (pattern, ids, resize) = match drag {
             RollDrag::Move {
                 original, notes, ..
@@ -43,6 +44,7 @@ impl PushGesture {
         }
         Ok(Self {
             session: NotePush::new(pattern, &ids)?,
+            playback: None,
             span: TimeSpan {
                 start: notes.iter().map(|n| n.start.0).min().unwrap() as f64 / PPQ as f64,
                 end: notes
@@ -61,7 +63,7 @@ impl PushGesture {
         })
     }
 
-    fn parameters(&self, grid: Grid, offset: Point<Pixels>, step: f64) -> (f64, i32) {
+    pub(super) fn parameters(&self, grid: Grid, offset: Point<Pixels>, step: f64) -> (f64, i32) {
         let delta = f64::from(f32::from(offset.x)) / f64::from(grid.pixels_per_beat);
         if self.resize {
             let end = if step > 0.0 {
@@ -129,14 +131,12 @@ impl PushGesture {
         Ok((base + result.delta as f64 / ppq, hit))
     }
 
-    pub fn commit(
+    pub(super) fn snapped_pattern(
         &mut self,
         original: &Pattern,
-        grid: Grid,
-        offset: Point<Pixels>,
-        step: f64,
+        delta: f64,
+        pitch: i32,
     ) -> Result<Pattern, String> {
-        let (delta, pitch) = self.parameters(grid, offset, step);
         self.session.commit(original, delta, pitch, self.resize)
     }
 }

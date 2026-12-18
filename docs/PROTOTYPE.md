@@ -35,6 +35,8 @@ selection sequence per NoteOn during playback.
 
 ## Available
 
+During playback, dragging a note in the Piano Roll or Stepper updates its timing and pitch at each snapped position. Release to commit the edit or press Escape to restore the original notes.
+
 Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, grouping, removal and instrument changes prepare a replacement mix on a worker. The callback exchanges it between blocks and transfers compatible voices by track and instrument identity. Freeze, bounce and export leave the transport running. Stop playback explicitly before replacing the project or changing or testing audio devices.
 
 - **Extended suite of native Rust DSP FX + interactive curves (0 RT allocations, 44.1–192 kHz anti-denormals)**:
