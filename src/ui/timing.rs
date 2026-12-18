@@ -181,6 +181,7 @@ impl DawApp {
                 for pattern in &mut self.pattern_editor.session.patterns {
                     pattern.meter = meter;
                 }
+                self.publish_routing_edit();
                 self.status_message = format!("Time signature: {}", meter.label());
             }
             Err(error) => self.status_message = error.to_string(),

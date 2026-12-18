@@ -58,8 +58,6 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn add_piano(&mut self, track: usize) {
-        let resume = self.capture_live_playback();
-        self.stop_all();
         let id = self.assign_piano_instance(track);
         self.detach_non_drum_clip_targets();
         self.activate_piano(id);
@@ -68,7 +66,7 @@ impl DawApp {
         self.cursor_row = track;
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message = format!("Hay Piano assigned to {}", self.tracks[track].name);
     }
 }

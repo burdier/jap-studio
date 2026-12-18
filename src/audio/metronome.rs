@@ -176,6 +176,7 @@ impl MetronomeSynth {
         }
         let bps = bpm / 60.0;
         let beat_unit_quarters = 4.0 / f64::from(meter.denominator().max(1));
+        self.pulses_per_bar = u64::from(meter.numerator()).max(1);
         self.frames_per_pulse = ((f64::from(self.sample_rate) / bps) * beat_unit_quarters).max(1.0);
         self.last_transport_pulse = None;
     }

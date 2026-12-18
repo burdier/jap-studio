@@ -187,7 +187,6 @@ impl DawApp {
             normalize_lufs: None,
             true_peak_limit_db: None,
         };
-        self.stop_audio();
         match self.build_export_job_inner(options, Some(track.id)) {
             Ok(job) => {
                 self.bounce_pending = None;
@@ -420,7 +419,6 @@ impl DawApp {
             true_peak_limit_db: None,
         };
         let source_midi_ids: Vec<ClipId> = clips.iter().map(|c| c.id).collect();
-        self.stop_audio();
         match self.build_export_job(options) {
             Ok(job) => {
                 let for_sampler = load_into_sampler.is_some();

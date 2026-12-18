@@ -1604,46 +1604,15 @@ impl DawApp {
         );
     }
 
-    fn ensure_recovered_clip_audible(&mut self, clip_start: f64, clip_end: f64) {
-        if self.is_any_recording() {
-            return;
-        }
-        let past_clip = self.player.as_ref().is_some_and(|p| {
-            p.finished()
-                || p.failed()
-                || (self.audio_loop.is_none()
-                    && self.pattern_loop_beats.is_none()
-                    && p.beat() >= clip_end)
-        });
-        if past_clip || (self.player.is_none() && self.file_playback.is_none()) {
+    fn ensure_recovered_clip_audible(&mut self, clip_start: f64, _clip_end: f64) {
+        if !self.is_any_recording() && !self.transport_active() && self.tail_player.is_none() {
             self.play_audio_from(clip_start);
         }
     }
 
-    fn ensure_recovered_drums_audible(&mut self, clip_start: f64, clip_end: f64) {
-        if self.is_any_recording() {
-            return;
-        }
-        if self.player.is_none() && self.file_playback.is_none() {
+    fn ensure_recovered_drums_audible(&mut self, _clip_start: f64, _clip_end: f64) {
+        if !self.is_any_recording() && !self.transport_active() && self.tail_player.is_none() {
             self.play_context();
-            return;
-        }
-        let in_arrangement = self.pattern_editor.session.source
-            == elevate::musical::drums::DrumPlaybackSource::Arrangement;
-        let needs_seek = self.player.as_ref().is_some_and(|p| {
-            p.finished()
-                || p.failed()
-                || (in_arrangement
-                    && self.audio_loop.is_none()
-                    && self.pattern_loop_beats.is_none()
-                    && p.beat() >= clip_end)
-        });
-        if needs_seek {
-            if in_arrangement {
-                self.play_audio_from(clip_start);
-            } else {
-                self.play_context();
-            }
         }
     }
 
@@ -1721,9 +1690,6 @@ impl DawApp {
             self.metronome.clear_count_in();
             self.midi_capture
                 .stop_recording(now, self.timeline.tempo.bpm());
-            if self.player.is_some() || self.file_playback.is_some() {
-                self.stop_audio();
-            }
             if self.midi_capture.has_events() {
                 self.insert_recorded_midi();
             } else if self.timeline.automation_mode {
@@ -1747,7 +1713,7 @@ impl DawApp {
             if self.player.is_none() && self.file_playback.is_none() {
                 self.recording_waiting_count_in = bars > 0;
                 self.publish_track_fx();
-                self.stop_pattern();
+                self.pattern_loop_beats = None;
                 self.stop_instrument();
                 self.request_file_playback_with_count_in(self.timeline.edit_beat(), bars);
             } else {
@@ -1859,8 +1825,7 @@ impl DawApp {
                     .as_ref()
                     .is_some_and(|p| p.has_instrument(active_id));
             if playing_bank {
-                let resume = self.capture_live_playback();
-                self.resume_live_playback(resume);
+                self.publish_routing_edit();
             }
             self.status_message = match result {
                 Ok(()) => format!("{} · ready", self.instrument.active_name()),
@@ -1891,8 +1856,7 @@ impl DawApp {
             }
         }
         if resume_other {
-            let resume = self.capture_live_playback();
-            self.resume_live_playback(resume);
+            self.publish_routing_edit();
         }
     }
     pub(super) fn select_soundfont_bank(&mut self, index: usize) {
@@ -2037,31 +2001,15 @@ impl DawApp {
                 return;
             }
         };
-        self.stop_audio();
+        self.tail_player = None;
         self.stop_instrument_clips();
         self.pattern_loop_beats = Some(length.0 as f64 / elevate::musical::time::PPQ as f64);
         self.request_file_playback(self.pattern_play_start_beat());
     }
-    pub(super) fn stop_pattern(&mut self) {
-        if self.pattern_loop_beats.take().is_some() {
-            self.file_playback = None;
-            self.player = None;
-            self.timeline.playhead = None;
-        }
+    pub(in crate::ui) fn transport_active(&self) -> bool {
+        self.player.is_some() || self.file_playback.is_some()
     }
-    pub(super) fn stop_all(&mut self) {
-        if self.pattern_loop_beats.is_none()
-            && let Some(player) = &self.player
-        {
-            self.timeline.last_stop_beat = Some(player.beat());
-        }
-        self.controller.release_all();
-        self.midi_server.release_all();
-        self.audio_feedback.clear_silent_notes();
-        self.stop_audio();
-        self.stop_pattern();
-        self.stop_instrument();
-    }
+
     pub(super) fn stop_transport(&mut self) {
         let was_recording = self.midi_capture.is_recording();
         let was_audio_recording = self.is_audio_recording();
@@ -2077,7 +2025,12 @@ impl DawApp {
         if let Some(player) = &player {
             player.stop_with_tail();
         }
-        self.stop_all();
+        self.controller.release_all();
+        self.midi_server.release_all();
+        self.audio_feedback.clear_silent_notes();
+        self.file_playback = None;
+        self.clear_transport_state();
+        self.stop_instrument();
         self.tail_player = player;
         if was_audio_recording {
             self.finish_audio_recording();
@@ -2101,31 +2054,39 @@ impl DawApp {
     }
 
     pub(super) fn play_audio_from(&mut self, beat: f64) {
+        if self.transport_active() {
+            return;
+        }
         self.publish_track_fx();
-        self.stop_pattern();
-        self.stop_audio();
+        self.pattern_loop_beats = None;
+        self.tail_player = None;
         self.stop_instrument_clips();
         self.request_file_playback(beat);
     }
 
-    pub(super) fn stop_audio(&mut self) {
+    /// Render can release only a completed player or a failed device.
+    /// An audition ending must never cancel a pending or running mix.
+    pub(super) fn finish_playback(&mut self) {
+        if self.file_playback.is_some()
+            || self
+                .player
+                .as_ref()
+                .is_some_and(|p| !p.finished() && !p.failed())
+        {
+            return;
+        }
+        self.player = None;
+        self.clear_transport_state();
+    }
+
+    fn clear_transport_state(&mut self) {
         self.metronome.clear_count_in();
         self.recording_waiting_count_in = false;
-        self.vst.stop_clip();
-        for vst in self.vst_instances.values() {
-            vst.stop_clip();
-        }
-        self.file_playback = None;
-        self.player = None;
-        self.tail_player = None;
-        self.instrument.stop_clip();
-        for piano in self.piano_instances.values_mut() {
-            piano.stop_clip();
-        }
-        self.sampler.stop_clip();
+        self.stop_instrument_clips();
         self.timeline.playhead = None;
         self.pattern_loop_beats = None;
     }
+
     pub(super) fn change_gain(&mut self, delta: f32) {
         let gain = (self.utility.state().gain + delta).clamp(0.0, 2.0);
         self.apply_utility_action(elevate::devices::utility_slot::UtilityAction::SetGain(gain));

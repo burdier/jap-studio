@@ -148,7 +148,7 @@ impl Score {
 
 type ResultScore = Result<Arc<Score>, String>;
 pub(super) struct Edits {
-    current: Arc<Score>,
+    pub(super) current: Arc<Score>,
     send: rtrb::Producer<Arc<Score>>,
     retired: rtrb::Consumer<Arc<Score>>,
     task: Option<mpsc::Receiver<ResultScore>>,
@@ -187,6 +187,10 @@ impl Edits {
                 retired: retire,
             },
         )
+    }
+    pub(super) fn discard_pending(&mut self) {
+        self.queued = None;
+        self.task = None;
     }
     pub fn queue(&mut self, inputs: Vec<TrackInput>) {
         self.queued = Some(inputs);

@@ -84,30 +84,17 @@ impl DawApp {
                 .is_some_and(|player| !player.finished() && !player.failed());
         let pending_playback = revision.is_none() && self.file_playback.is_some();
         let added_preserving_playback = (active_player || pending_playback) && added_only;
-        let mut fallback_resume = None;
         let retired = if reordered || added_preserving_playback {
             0
         } else if active_player
             && self.pattern_loop_beats.is_none()
             && let Some(removed) = removed_hilo_branches(&self.tracks, &tracks, &sources)
+            && self.player.as_ref().unwrap().retire_tracks(&removed)
         {
-            self.player.as_ref().unwrap().retire_tracks(&removed);
             removed.len()
         } else {
-            fallback_resume = self.capture_live_playback();
-            self.stop_all();
             0
         };
-        let playback_preserved = reordered || added_preserving_playback || retired > 0;
-        if !playback_preserved && self.midi_capture.is_recording() {
-            self.midi_capture.stop_recording(
-                self.session_epoch
-                    .elapsed()
-                    .as_nanos()
-                    .min(u64::MAX as u128) as u64,
-                120.0,
-            );
-        }
         self.other_midi_captures.retain(|&(id, source_track), _| {
             source_track.is_none_or(|source_track| {
                 tracks
@@ -352,14 +339,10 @@ impl DawApp {
         self.sync_vst_effects();
         self.publish_track_fx();
         self.track_revision = revision.unwrap_or_else(|| self.track_revision.wrapping_add(1));
-        if reordered || added_preserving_playback {
+        if reordered {
             self.publish_clip_edit();
-        } else if !self.tracks.is_empty()
-            && (self.timeline.audio_clips().next().is_some()
-                || self.timeline.midi_clips().next().is_some()
-                || self.pattern_loop_beats.is_some())
-        {
-            self.resume_live_playback(fallback_resume);
+        } else if retired == 0 {
+            self.publish_routing_edit();
         }
         self.status_message = if reordered
             && (self.player.is_some() || self.file_playback.is_some())

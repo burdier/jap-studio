@@ -4,9 +4,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub(crate) struct FxGain(AtomicU32, super::effects::Routing);
 impl FxGain {
     pub fn new(gain: f32) -> Self {
+        Self::for_track(gain, None)
+    }
+    pub fn for_track(gain: f32, previous: Option<&Self>) -> Self {
         Self(
             AtomicU32::new(gain.to_bits()),
-            super::effects::Routing::new(),
+            previous.map_or_else(super::effects::Routing::new, |old| old.1.successor()),
         )
     }
     pub fn set_rack(&self, rack: Option<std::sync::Arc<super::effects::Rack>>, rate: u32) {

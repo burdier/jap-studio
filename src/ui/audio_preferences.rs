@@ -155,7 +155,14 @@ impl DawApp {
                 this.settings.audio.busy = false;
                 match result {
                     Ok(description) if this.settings.audio.draft == config => {
-                        this.stop_all();
+                        if this.transport_active() || this.is_any_recording() {
+                            this.audio_message(
+                                false,
+                                "Stop playback before switching audio devices".into(),
+                            );
+                            cx.notify();
+                            return;
+                        }
                         this.instrument.configure_audio(config.clone());
                         for piano in this.piano_instances.values_mut() {
                             piano.configure_audio(config.clone());
