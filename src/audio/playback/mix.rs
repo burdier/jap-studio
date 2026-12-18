@@ -1,5 +1,6 @@
 //! Per-track and master summing: prepared resources and bounded work per block.
 mod env_meter;
+mod prepare;
 mod retirement;
 use env_meter::{EnvMeterSlot, TrackEnvState};
 use retirement::Retirement;
@@ -61,6 +62,8 @@ pub(crate) struct TrackInput {
     pub automation: elevate::musical::track_automation::TrackAutomation,
 }
 pub(super) struct TrackControl {
+    pub(super) source: Option<graph::Source>,
+    pub(super) parallel_safe: bool,
     pub id: TrackId,
     pub parent: Option<usize>,
     pub is_return: bool,
@@ -83,6 +86,7 @@ pub(super) struct TrackControl {
     pub env_meters: [EnvMeterSlot; elevate::musical::env_follower::MAX_TRACK_ENVS],
 }
 pub(super) struct PreparedTrack {
+    previous: Option<usize>,
     midi: Option<PreparedArrangementVoice>,
     retirement: Retirement,
     pub control: Arc<TrackControl>,
@@ -546,194 +550,35 @@ impl Mix {
     pub fn live_drums(&mut self) -> Option<&mut LiveDrums> {
         self.drum_io.as_mut().map(|(drums, _)| drums)
     }
-    pub fn prepare(
-        inputs: Vec<TrackInput>,
-        drums: Option<DrumInput>,
-        rate: u32,
-        bpm: f64,
-        meter: Meter,
-    ) -> Result<Self, String> {
-        if (inputs.is_empty() && drums.is_none())
-            || inputs.len() > MAX_TRACKS
-            || inputs.iter().map(|t| t.clips.len()).sum::<usize>() > 4096
-        {
-            return Err(
-                "Mix requires at least one source, up to 256 tracks, and 4096 clips".into(),
-            );
+    /// The worker resolved stable IDs to indices. Swap only live DSP state,
+    /// leaving routing, control targets and buffers owned by the new plan.
+    pub(super) fn inherit(&mut self, old: &mut Self, at: u64) {
+        if self.drums.is_none() {
+            std::mem::swap(&mut self.drums, &mut old.drums);
         }
-        let timing = TransportContext::new(0, rate, bpm, meter, None)?;
-        let score = Arc::new(score::Score::prepare(&inputs, rate, bpm, None)?);
-        let spec = ProcessSpec::new(rate as f64).map_err(|e| e.to_string())?;
-        let mut tracks = Vec::with_capacity(inputs.len());
-        let mut vsts = Vec::new();
-        let end = score.end;
-        let latencies: Vec<_> = inputs.iter().map(TrackInput::rack_latency).collect();
-        let parents = track_parents(&inputs)?;
-        let delays = Arc::new(Publication::new(MasterDelays::prepare(
-            &latencies, &parents, None,
-        )?));
-        let mut group_audio = vec![None; inputs.len()];
-        for &parent in parents.iter().flatten() {
-            group_audio[parent].get_or_insert_with(|| Box::new([[0.; 2]; 256]));
-        }
-        let id_to_index: std::collections::HashMap<TrackId, usize> = inputs
-            .iter()
-            .enumerate()
-            .map(|(index, track)| (track.id, index))
-            .collect();
-        let is_return_flags: Vec<bool> = inputs.iter().map(|track| track.is_return).collect();
-        let mut return_audio = vec![None; inputs.len()];
-        let mut leaf_order = Vec::with_capacity(inputs.len());
-        let mut group_order = Vec::new();
-        let mut return_order = Vec::new();
-        for index in 0..inputs.len() {
-            if is_return_flags[index] {
-                return_audio[index] = Some(Box::new([[0.; 2]; 256]));
-                return_order.push(index);
-            } else if group_audio[index].is_some() {
-                group_order.push(index);
-            } else {
-                leaf_order.push(index);
-            }
-        }
-        for ((input, latency), parent) in inputs.into_iter().zip(latencies).zip(parents) {
-            if let Some(source) = &input.midi
-                && let VoiceSource::Vst(shared) = &source.source
-            {
-                if vsts.iter().any(|other| Arc::ptr_eq(other, shared)) {
-                    return Err("A single VST3 instance cannot feed two tracks at once".into());
-                }
-                vsts.push(shared.clone());
-            }
-            if input
-                .rack
-                .as_ref()
-                .is_some_and(|rack| rack.rate != 0 && rack.rate != rate)
-            {
-                return Err(
-                    "Output sample rate changed; reload the VST3 effects before playing".into(),
-                );
-            }
-            let resolved_sends: Vec<(usize, f32)> = if input.is_return {
-                Vec::new()
-            } else {
-                input
-                    .sends
-                    .iter()
-                    .filter_map(|&(target, gain)| {
-                        if !gain.is_finite() || gain <= 0.0 || target == input.id {
-                            return None;
-                        }
-                        let &dest = id_to_index.get(&target)?;
-                        is_return_flags
-                            .get(dest)
-                            .copied()
-                            .filter(|&is_ret| is_ret)
-                            .map(|_| (dest, gain.clamp(0.0, 2.0)))
-                    })
-                    .collect()
-            };
-            let has_ext_env = input.automation.modulation.has_external_env_source();
-            let control = Arc::new(TrackControl {
-                id: input.id,
-                parent,
-                is_return: input.is_return,
-                sends: Publication::new(resolved_sends),
-                source_audible: AtomicBool::new(input.source_audible),
-                audible: AtomicBool::new(input.audible),
-                rack_latency: AtomicU64::new(latency),
-                instrument: input.midi.as_ref().map(|source| source.instrument),
-                gain: AtomicU32::new(input.gain.to_bits()),
-                peak: AtomicU32::new(0),
-                peak_l: AtomicU32::new(0),
-                peak_r: AtomicU32::new(0),
-                rms_l: AtomicU32::new(0),
-                rms_r: AtomicU32::new(0),
-                peak_hold: AtomicU32::new(0),
-                pan: StereoPan::new(input.pan),
-                fx: super::super::fx_gain::FxGain::new(input.fx_gain),
-                automation: Publication::new(input.automation),
-                has_external_env: AtomicBool::new(has_ext_env),
-                env_meters: std::array::from_fn(|_| {
-                    (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0))
-                }),
-            });
-            control.fx.set_rack(input.rack, rate);
-            let midi = input
-                .midi
-                .map(|source| {
-                    PreparedArrangementVoice::prepare(source.instrument, source.source, rate)
-                })
-                .transpose()?;
-            let volume = Volume::with_gain(spec, input.gain).map_err(|e| e.to_string())?;
-            let fx = control.fx.prepare();
-            tracks.push(PreparedTrack {
-                midi,
-                retirement: Retirement::default(),
-                control,
-                volume,
-                fx,
-                env_state: TrackEnvState::default(),
-                bus: Box::new([[0.; 2]; 256]),
-                rendered_frames: 0,
-            });
-        }
-        let mut leaf_parallel = Vec::with_capacity(leaf_order.len());
-        let mut leaf_serial = Vec::new();
-        for &index in &leaf_order {
-            if tracks[index]
-                .midi
-                .as_ref()
-                .is_none_or(PreparedArrangementVoice::parallel_safe)
-            {
-                leaf_parallel.push(index);
-            } else {
-                leaf_serial.push(index);
-            }
-        }
-        let pool = super::pool::AudioPool::new(
-            leaf_parallel
-                .len()
-                .max(group_order.len())
-                .max(return_order.len()),
-        );
-        let (drums, drum_io) = match drums {
-            Some(input) => {
-                let (prepared, live, previews) = PreparedDrums::prepare(input, rate, bpm)?;
-                (Some(prepared), Some((live, previews)))
-            }
-            None => (None, None),
-        };
-        let sidechain_buses: Vec<(TrackId, Box<[StereoFrame; 256]>)> = tracks
-            .iter()
-            .map(|t| (t.control.id, Box::new([[0.; 2]; 256])))
-            .collect();
-        let drum_bus = Box::new([[0.; 2]; 256]);
-        Ok(Self {
-            delays,
-            tracks,
-            vsts,
-            leaf_order,
-            leaf_parallel,
-            leaf_serial,
-            group_order,
-            return_order,
-            pool,
-            group_audio,
-            return_audio,
-            sidechain_buses,
-            drum_bus,
-            drums,
-            drum_io,
-            end,
-            score,
-            timing,
-            stopped_at: None,
-            peak_decay: 1.0 / (0.24 * rate as f32),
-        })
-    }
-    pub(super) fn replace_score(&mut self, next: Arc<score::Score>, at: u64) -> Arc<score::Score> {
+        self.end = self.end.max(old.end);
         for track in &mut self.tracks {
+            let Some(index) = track.previous else {
+                continue;
+            };
+            let prior = &mut old.tracks[index];
+            std::mem::swap(&mut track.volume, &mut prior.volume);
+            std::mem::swap(&mut track.fx, &mut prior.fx);
+            std::mem::swap(&mut track.env_state, &mut prior.env_state);
+            if track.control.instrument.is_some() && track.midi.is_none() {
+                std::mem::swap(&mut track.midi, &mut prior.midi);
+            }
+        }
+        Self::reconcile_notes(&mut self.tracks, &old.score, &self.score, at);
+    }
+
+    fn reconcile_notes(
+        tracks: &mut [PreparedTrack],
+        prior: &score::Score,
+        next: &score::Score,
+        at: u64,
+    ) {
+        for track in tracks {
             if track.retirement.remaining().is_some() {
                 continue;
             }
@@ -741,7 +586,7 @@ impl Mix {
             if let (Some(voice), Some(lane)) = (&mut track.midi, next.lanes.get(&id)) {
                 for release in [true, false] {
                     let plan = if release {
-                        self.score.lanes.get(&id).and_then(|l| l.midi.as_ref())
+                        prior.lanes.get(&id).and_then(|l| l.midi.as_ref())
                     } else {
                         lane.midi.as_ref()
                     };
@@ -756,6 +601,9 @@ impl Mix {
                 }
             }
         }
+    }
+    pub(super) fn replace_score(&mut self, next: Arc<score::Score>, at: u64) -> Arc<score::Score> {
+        Self::reconcile_notes(&mut self.tracks, &self.score, &next, at);
         // An edit may shorten the last clip while the cursor is traversing it.
         // Keep the span already playing until its natural end.
         self.end = self.end.max(next.end);
