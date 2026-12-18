@@ -213,6 +213,9 @@ impl DawApp {
             return;
         }
         let Some(id) = hit else {
+            if staff.multi {
+                return;
+            }
             if !erase && let Some((tick, pitch)) = staff.hover {
                 let flat = staff.accidental < 0;
                 let tick = staff.source(tick);
@@ -231,7 +234,7 @@ impl DawApp {
             return;
         };
         let roll = &mut self.piano_roll;
-        if event.modifiers.control || event.modifiers.platform {
+        if roll.score.multi || event.modifiers.control || event.modifiers.platform {
             if roll.selected_notes.contains(&id) {
                 roll.selected_notes.retain(|other| *other != id);
             } else {

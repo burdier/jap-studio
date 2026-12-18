@@ -9,8 +9,10 @@ mod edit;
 pub use edit::{ScoreEdit, ScoreEditError, ScoreMark, Tie};
 mod piano;
 mod rhythm;
+mod signs;
 pub use piano::Piano;
 use rhythm::write_voice;
+pub use signs::{FINGERS, Line, ORNAMENTS, Sign, Signs, TOUCH, VOLUME};
 
 const UNIT: i64 = PPQ / 32; // 128th note
 const WHOLE: i64 = 4 * PPQ;

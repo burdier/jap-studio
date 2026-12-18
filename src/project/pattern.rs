@@ -5,7 +5,7 @@ use super::{
 };
 use crate::musical::{
     model::{InstrumentId, NoteEvent, NoteId, Pattern},
-    notation::{ScoreMark, Tie},
+    notation::{ScoreMark, Signs, Tie},
     note_expression::Articulation,
     pitch_curve::{MAX_PITCH_POINTS, PitchCurve, PitchPoint},
     time::Tick,
@@ -91,6 +91,26 @@ pub(super) fn write(
                 .map_err(err)?;
             map.insert("score_tie", tie).map_err(err)?;
             map.insert("score_slur", slur).map_err(err)?;
+            let swell = match score.swell {
+                Some((to, up)) => {
+                    i64::try_from(to.0).map_err(|_| "Invalid hairpin target")?
+                        * if up { 1 } else { -1 }
+                }
+                None => 0,
+            };
+            let pedal = score
+                .pedal_to
+                .map_or(Ok(0), |to| i64::try_from(to.0))
+                .map_err(|_| "Invalid pedal target")?;
+            for (key, value) in [
+                ("score_signs", score.signs.bits()),
+                ("score_swell", swell),
+                ("score_pedal", pedal),
+            ] {
+                if value != 0 || map.get(key).is_some() {
+                    map.insert(key, value).map_err(err)?;
+                }
+            }
         }
         let points = note.pitch_curve.points();
         if !points.is_empty() || map.get("pitch_curve").is_some() {
@@ -226,7 +246,22 @@ fn read_score_mark(note: &LoroMap) -> Result<ScoreMark, String> {
         id if id > 0 => Some(NoteId(id as u64)),
         _ => return Err("Invalid slur".into()),
     };
+    let optional = |key| {
+        if note.get(key).is_some() {
+            read_i64(note, key)
+        } else {
+            Ok(0)
+        }
+    };
+    let signs = Signs::restore(optional("score_signs")?)?;
+    let line = optional("score_swell")?;
+    let swell = (line != 0).then_some((NoteId(line.unsigned_abs()), line > 0));
+    let pedal = u64::try_from(optional("score_pedal")?).map_err(|_| "Invalid pedal target")?;
+    let pedal_to = (pedal != 0).then_some(NoteId(pedal));
     Ok(ScoreMark {
+        signs,
+        swell,
+        pedal_to,
         ticks,
         tie,
         slur_to,
@@ -290,6 +325,9 @@ mod tests {
                     ticks: 480,
                     tie: Tie::To(NoteId(2)),
                     slur_to: Some(NoteId(3)),
+                    signs: Signs::restore(1).unwrap(),
+                    swell: Some((NoteId(3), false)),
+                    pedal_to: Some(NoteId(2)),
                 }
             };
             pattern.set_score_mark(notes[0].id, written);

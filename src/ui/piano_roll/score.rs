@@ -1,6 +1,7 @@
 //! Score controls share the roll's project edits, transport and note identities.
 mod engrave;
 mod input;
+mod proof;
 use super::PianoRoll;
 use crate::ui::DawApp;
 use elevate::musical::{
@@ -20,11 +21,26 @@ pub(in crate::ui) enum Mode {
     Grid,
     Staff,
     Both,
+    Pages,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::ui) enum Palette {
+    #[default]
+    Expression,
+    Piano,
+    Playback,
 }
 
 #[derive(Clone, Copy)]
 pub(in crate::ui) enum Action {
     View(Mode),
+    Palette(Palette),
+    Multi,
+    Written(ScoreEdit),
+    Page(i32),
+    Zoom(usize),
+    CopySource,
     Bar(i64),
     Span(Span),
     Clef,
@@ -65,6 +81,9 @@ impl Span {
 #[derive(Default)]
 pub(in crate::ui) struct Staff {
     pub mode: Mode,
+    pub palette: Palette,
+    pub multi: bool,
+    pub proof: proof::Proof,
     pub bar: i64,
     pub span: Span,
     pub hovered: Option<NoteId>,
@@ -139,6 +158,10 @@ impl DawApp {
             staff.analyzed = Some(clip.id);
             staff.triple = false;
         }
+        if staff.mode == Mode::Pages {
+            self.sync_proof(cx);
+            return;
+        }
         let meter = staff.meter(self.timeline.meter);
         let length = meter.ticks_per_bar();
         let last = (staff.written(clip.pattern.length().0) - 1) / length;
@@ -167,6 +190,9 @@ impl DawApp {
         if changed_clip || staff.bar != bar {
             staff.page = None;
             staff.backdrop = None;
+            if changed_clip {
+                staff.multi = false;
+            }
             staff.clip = Some(clip.id);
             staff.bar = bar;
             staff.hover = None;
@@ -257,6 +283,29 @@ impl DawApp {
         roll.score.hovered = None;
         let length = roll.score.meter(self.timeline.meter).ticks_per_bar();
         match action {
+            Action::Palette(palette) => {
+                roll.score.palette = palette;
+                self.piano_roll.hint = self
+                    .tr(if palette == Palette::Playback {
+                        "score.sound"
+                    } else {
+                        "score.hint"
+                    })
+                    .into();
+            }
+            Action::Multi => roll.score.multi = !roll.score.multi,
+            Action::Written(edit) => self.edit_written_score(edit),
+            Action::Page(delta) => {
+                let proof = &mut roll.score.proof;
+                if let Some(doc) = proof.ready() {
+                    proof.index = proof
+                        .index
+                        .saturating_add_signed(delta as isize)
+                        .min(doc.pages.len() - 1);
+                }
+            }
+            Action::Zoom(zoom) => roll.score.proof.zoom = zoom,
+            Action::CopySource => self.copy_score_source(cx),
             Action::View(mode) => {
                 if roll.score.mode == Mode::Grid {
                     roll.score.clip = None;
@@ -335,6 +384,7 @@ impl DawApp {
                 staff.selection = None;
             }
             Action::Accidental(value) => roll.score.accidental = value,
+            Action::Retry if roll.score.mode == Mode::Pages => roll.score.proof.retry(),
             Action::Retry => roll.score.cache.clear(),
             Action::Export => self.export_score(cx),
             Action::Length(value) => {
@@ -373,6 +423,8 @@ impl DawApp {
             Err(error) => {
                 self.piano_roll.hint = self
                     .tr(match error {
+                        ScoreEditError::Chord => "score.chord_error",
+                        ScoreEditError::Line => "score.line_error",
                         ScoreEditError::Tie => "score.tie_error",
                         ScoreEditError::Slur => "score.slur_error",
                         ScoreEditError::Duration => "score.duration_error",
@@ -432,46 +484,5 @@ impl DawApp {
         self.timeline.commit_midi_edit(before, &ids);
         self.publish_clip_edit();
         self.commit_history_now("Edit score");
-    }
-
-    fn export_score(&mut self, cx: &mut Context<Self>) {
-        let Some(clip) = self.timeline.midi_clip.as_ref() else {
-            return;
-        };
-        let staff = &self.piano_roll.score;
-        let score = Score::project(
-            &clip.pattern,
-            staff.meter(self.timeline.meter),
-            staff.bass,
-            None,
-            staff.piano,
-        );
-        let dir = dirs::document_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_default();
-        let prompt = cx.prompt_for_new_path(&dir, Some("score.pdf"));
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(mut path))) = prompt.await else {
-                return;
-            };
-            if path.extension().is_none() {
-                path.set_extension("pdf");
-            }
-            let result = cx
-                .background_spawn(async move {
-                    if !path.extension().is_some_and(|e| {
-                        e.eq_ignore_ascii_case("pdf") || e.eq_ignore_ascii_case("ly")
-                    }) {
-                        return Err("Choose a .pdf or .ly file".to_string());
-                    }
-                    engrave::export(&score, &path).map(|_| format!("Score → {}", path.display()))
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.piano_roll.hint = result.unwrap_or_else(|error| error);
-                cx.notify();
-            });
-        })
-        .detach();
     }
 }

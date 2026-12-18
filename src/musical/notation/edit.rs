@@ -1,6 +1,6 @@
 //! Notation changes are project edits. MIDI timing, pitch, dynamics, controls
 //! and note identities remain exactly as recorded.
-use super::{NoteId, Pattern, Score, UNIT, rhythm};
+use super::{Line, NoteId, Pattern, Score, Sign, Signs, UNIT, rhythm};
 
 /// Notation only. The scheduler and MIDI writers always use the original note event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -9,6 +9,9 @@ pub struct ScoreMark {
     pub ticks: u16,
     pub tie: Tie,
     pub slur_to: Option<NoteId>,
+    pub signs: Signs,
+    pub swell: Option<(NoteId, bool)>,
+    pub pedal_to: Option<NoteId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -43,6 +46,8 @@ impl Pattern {
                 mark.tie = Tie::Auto;
             }
             mark.slur_to = mark.slur_to.filter(|to| ids.contains(to));
+            mark.swell = mark.swell.filter(|(to, _)| ids.contains(to));
+            mark.pedal_to = mark.pedal_to.filter(|to| ids.contains(to));
             ids.contains(id) && *mark != ScoreMark::default()
         });
     }
@@ -51,6 +56,8 @@ impl Pattern {
 #[derive(Clone, Copy, Debug)]
 pub enum ScoreEdit {
     Duration(i64),
+    Sign(Sign),
+    Line(Line),
     Tie,
     Slur,
     Reset,
@@ -59,6 +66,8 @@ pub enum ScoreEdit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScoreEditError {
     Selection,
+    Line,
+    Chord,
     Duration,
     Tie,
     Slur,
@@ -91,7 +100,42 @@ impl Score {
                     return Err(ScoreEditError::Duration);
                 }
             }
-            ScoreEdit::Reset => {}
+            ScoreEdit::Sign(Sign::Arpeggio) => {
+                let bass = self.piano.map_or(self.bass, |p| first.pitch < p.split);
+                if !self
+                    .voices(bass)
+                    .iter()
+                    .flatten()
+                    .any(|chord| chord.len() > 1 && chord.iter().any(|n| n.id == first.id))
+                {
+                    return Err(ScoreEditError::Chord);
+                }
+            }
+            ScoreEdit::Line(kind) => {
+                let last = selected.last().unwrap();
+                let current = match kind {
+                    Line::Pedal => target.pedal_to,
+                    _ => target
+                        .swell
+                        .filter(|(_, up)| *up == (kind == Line::Crescendo))
+                        .map(|(id, _)| id),
+                };
+                let end = if current.is_some() && (selected.len() == 1 || current == Some(last.id))
+                {
+                    None
+                } else if last.start > first.start {
+                    check = Some(edit);
+                    Some(last.id)
+                } else {
+                    return Err(ScoreEditError::Line);
+                };
+                if kind == Line::Pedal {
+                    target.pedal_to = end;
+                } else {
+                    target.swell = end.map(|id| (id, kind == Line::Crescendo));
+                }
+            }
+            ScoreEdit::Reset | ScoreEdit::Sign(_) => {}
             ScoreEdit::Tie if selected.len() == 1 => {
                 target.tie = match target.tie {
                     Tie::Auto if rhythm::automatic_tie(self.meter, first) => Tie::Separate,
@@ -111,7 +155,7 @@ impl Score {
                         return Err(ScoreEditError::Tie);
                     }
                     target.tie = Tie::To(b.id);
-                    check = Some(false);
+                    check = Some(edit);
                 }
             }
             ScoreEdit::Slur => {
@@ -127,12 +171,20 @@ impl Score {
                         return Err(ScoreEditError::Slur);
                     }
                     target.slur_to = Some(b.id);
-                    check = Some(true);
+                    check = Some(edit);
                 }
             }
         }
         let mut result = pattern.clone();
         match edit {
+            ScoreEdit::Sign(sign) => {
+                let on = !first.mark.signs.contains(sign);
+                for &id in ids {
+                    let mut mark = result.score_mark(id);
+                    mark.signs.set(sign, on);
+                    result.set_score_mark(id, mark);
+                }
+            }
             ScoreEdit::Duration(ticks) => {
                 for &id in ids {
                     let mut mark = result.score_mark(id);
@@ -143,6 +195,8 @@ impl Score {
             }
             ScoreEdit::Reset => {
                 result.score_marks.retain(|id, mark| {
+                    mark.swell = mark.swell.filter(|(to, _)| !ids.contains(to));
+                    mark.pedal_to = mark.pedal_to.filter(|to| !ids.contains(to));
                     if mark.slur_to.is_some_and(|id| ids.contains(&id)) {
                         mark.slur_to = None;
                     }
@@ -152,20 +206,22 @@ impl Score {
                     !ids.contains(id) && *mark != ScoreMark::default()
                 });
             }
-            ScoreEdit::Tie | ScoreEdit::Slur => result.set_score_mark(first.id, target),
+            ScoreEdit::Tie | ScoreEdit::Slur | ScoreEdit::Line(_) => {
+                result.set_score_mark(first.id, target)
+            }
         }
-        if let Some(slur) = check {
+        if let Some(link) = check {
             let score = Score::project(&result, self.meter, self.bass, None, self.piano);
             let bass = self.piano.map_or(self.bass, |p| first.pitch < p.split);
             let voices = score.voices(bass);
             if !voices
                 .iter()
-                .any(|voice| rhythm::resolved(voice, first.id, slur))
+                .any(|voice| rhythm::resolved(voice, first.id, link))
             {
-                return Err(if slur {
-                    ScoreEditError::Slur
-                } else {
-                    ScoreEditError::Tie
+                return Err(match link {
+                    ScoreEdit::Slur => ScoreEditError::Slur,
+                    ScoreEdit::Tie => ScoreEditError::Tie,
+                    _ => ScoreEditError::Line,
                 });
             }
         }

@@ -64,7 +64,15 @@ fn executable() -> PathBuf {
     "lilypond".into()
 }
 
-fn compile(score: &Score, preview: bool) -> Result<Job, String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Output {
+    System,
+    Pdf,
+    Pages,
+}
+
+fn compile(score: &Score, output: Output) -> Result<Job, String> {
+    let preview = output == Output::System;
     let source = score.lilypond(preview)?;
     let dir = std::env::temp_dir().join(format!("jap-score-{:016x}", fastrand::u64(..)));
     let mut builder = fs::DirBuilder::new();
@@ -82,6 +90,8 @@ fn compile(score: &Score, preview: bool) -> Result<Job, String> {
         .args(["-dno-point-and-click", "-o", "result"]);
     if preview {
         command.args(["--svg", "-dcrop"]);
+    } else if output == Output::Pages {
+        command.args(["--formats=pdf,png", "-dresolution=144"]);
     }
     let mut child = command
         .arg("score.ly")
@@ -115,6 +125,55 @@ fn compile(score: &Score, preview: bool) -> Result<Job, String> {
     }
 }
 
+pub(super) fn pages(score: &Score) -> Result<super::proof::Document, String> {
+    let job = compile(score, Output::Pages)?;
+    let read = |path: PathBuf| fs::read(path).map_err(|e| e.to_string());
+    let pdf = read(job.0.join("result.pdf"))?;
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(&job.0).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let Some(name) = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_suffix(".png"))
+        else {
+            continue;
+        };
+        let number = if name == "result" {
+            1
+        } else if let Some(n) = name
+            .strip_prefix("result-page")
+            .and_then(|n| n.parse::<usize>().ok())
+        {
+            n
+        } else {
+            continue;
+        };
+        paths.push((number, path));
+    }
+    paths.sort_by_key(|(n, _)| *n);
+    let mut pages = Vec::new();
+    let mut size = 0;
+    for (number, path) in paths {
+        let bytes = read(path)?;
+        size += bytes.len();
+        if size > 96 * 1024 * 1024 {
+            return Err("Preview too large · Export PDF".into());
+        }
+        if number != pages.len() + 1 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err("Invalid LilyPond page".into());
+        }
+        pages.push(std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
+            bytes,
+        )));
+    }
+    if pages.is_empty() {
+        return Err("LilyPond did not produce page images".into());
+    }
+    Ok(super::proof::Document { pages, pdf })
+}
+
 pub(super) fn export(score: &Score, path: &Path) -> Result<(), String> {
     let bytes = if path
         .extension()
@@ -122,14 +181,14 @@ pub(super) fn export(score: &Score, path: &Path) -> Result<(), String> {
     {
         score.lilypond(false)?.into_bytes()
     } else {
-        let job = compile(score, false)?;
+        let job = compile(score, Output::Pdf)?;
         fs::read(job.0.join("result.pdf")).map_err(|e| e.to_string())?
     };
     fs::write(path, bytes).map_err(|e| e.to_string())
 }
 
 pub(super) fn render(score: &Score) -> Result<Page, String> {
-    let job = compile(score, true)?;
+    let job = compile(score, Output::System)?;
     let svg = fs::read_to_string(job.0.join("result.cropped.svg")).map_err(|e| e.to_string())?;
     let page = parse(svg, score.end - score.first)?;
     if page.lower.is_some() != score.piano.is_some() {
@@ -222,6 +281,38 @@ mod tests {
         model::{InstrumentId, Pattern},
         time::{Meter, Tick},
     };
+
+    #[test]
+    fn one_engraving_produces_the_printed_sheet_and_the_pdf() {
+        if Command::new(executable())
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let id = pattern
+            .add_note(InstrumentId(1), Tick(0), Tick(PPQ), 64, 75)
+            .unwrap();
+        let original = Score::new(&pattern, Meter::default(), false, None);
+        use elevate::musical::notation::{ScoreEdit, Sign};
+        let marked = original
+            .edit(&pattern, &[id], ScoreEdit::Sign(Sign::Fermata))
+            .unwrap();
+        let score = Score::new(&marked, Meter::default(), false, None);
+        let proof = pages(&score).unwrap();
+        assert!(proof.pdf.starts_with(b"%PDF"));
+        assert_eq!(proof.pages.len(), 1);
+        assert!(proof.pages[0].bytes.starts_with(b"\x89PNG"));
+        assert!(
+            render(&score)
+                .unwrap()
+                .heads
+                .iter()
+                .any(|head| head.id == id)
+        );
+    }
 
     #[test]
     fn dense_performance_keeps_every_head_in_both_layouts() {
@@ -325,7 +416,7 @@ mod tests {
         for tick in [0, PPQ / 2, 3 * PPQ] {
             assert!((page.tick(page.x(tick as f32)) - tick as f32).abs() < 1.);
         }
-        let job = compile(&score, false).unwrap();
+        let job = compile(&score, Output::Pdf).unwrap();
         assert!(
             fs::read(job.0.join("result.pdf"))
                 .unwrap()

@@ -262,10 +262,13 @@ impl DawApp {
                         .child(self.roll_button("Length", false, RollAction::ChooseDrawLength, cx)),
                 )
             })
-            .when(mode != Mode::Grid, |v| {
-                v.child(self.score_toolbar(cx)).child(self.score_canvas(cx))
+            .when(mode == Mode::Pages, |v| v.child(self.print_preview(cx)))
+            .when(matches!(mode, Mode::Staff | Mode::Both), |v| {
+                v.child(self.score_toolbar(cx))
+                    .child(self.score_palette(cx))
+                    .child(self.score_canvas(cx))
             })
-            .when(mode != Mode::Staff, |v| {
+            .when(matches!(mode, Mode::Grid | Mode::Both), |v| {
                 v.child(
                     div()
                         .flex()

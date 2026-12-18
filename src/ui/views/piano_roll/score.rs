@@ -1,5 +1,6 @@
 //! One engraved system with GPUI overlays for editing and transport feedback.
 mod guides;
+mod tools;
 use crate::ui::{
     DawApp,
     components::button::{choice_button, choice_control},
@@ -7,12 +8,7 @@ use crate::ui::{
     piano_roll::RollAction,
     piano_roll::score::{Action, Mode, Span},
 };
-use elevate::musical::{
-    notation::Tie,
-    notation::{DYNAMICS, dynamic, staff_step},
-    note_expression::Articulation,
-    time::PPQ,
-};
+use elevate::musical::{notation::Tie, notation::staff_step, time::PPQ};
 use gpui::{
     Bounds, ContentMask, Context, Div, MouseButton, Stateful, canvas, component::tooltip::Tooltip,
     div, fill, point, prelude::*, px, rgb, rgba, size, svg,
@@ -45,8 +41,19 @@ impl DawApp {
             | Action::Tie
             | Action::Slur
             | Action::Reset
+            | Action::Written(_)
             | Action::Dynamic(_)
             | Action::Mark(_) => !self.piano_roll.selected_notes.is_empty(),
+            Action::Page(delta) => {
+                let proof = &self.piano_roll.score.proof;
+                proof.ready().is_some_and(|doc| {
+                    if delta < 0 {
+                        proof.index > 0
+                    } else {
+                        proof.index + 1 < doc.pages.len()
+                    }
+                })
+            }
             Action::Bar(delta) if delta < 0 => self.piano_roll.score.bar > 0,
             Action::Bar(_) => self.timeline.midi_clip.as_ref().is_some_and(|clip| {
                 let staff = &self.piano_roll.score;
@@ -79,6 +86,7 @@ impl DawApp {
                 ("MIDI", Mode::Grid),
                 (self.tr("score.staff"), Mode::Staff),
                 (self.tr("score.both"), Mode::Both),
+                (self.tr("score.pages"), Mode::Pages),
             ]
             .into_iter()
             .map(|(label, value)| self.score_button(label, mode == value, Action::View(value), cx)),
@@ -110,10 +118,6 @@ impl DawApp {
                 .map(|clip| clip.pattern.score_mark(n.id))
         })
         .unwrap_or_default();
-        let mark = note.map(|n| n.expression.articulation);
-        let velocity = note
-            .filter(|n| n.expression.show_dynamic)
-            .map(|n| dynamic(n.velocity));
         let count = self.timeline.midi_clip.as_ref().map_or(1, |clip| {
             1 + (staff.written(clip.pattern.length().0) - 1)
                 / staff.meter(self.timeline.meter).ticks_per_bar()
@@ -266,26 +270,10 @@ impl DawApp {
                 cx,
             ));
         }
-        row = row.child(divider());
-        for (label, value) in [
-            (self.tr("score.plain"), Articulation::Normal),
-            ("Staccato", Articulation::Staccato),
-            (self.tr("score.accent"), Articulation::Accent),
-        ] {
-            row = row.child(self.score_button(label, mark == Some(value), Action::Mark(value), cx));
-        }
-        row = row.child(divider());
-        for (label, value) in DYNAMICS {
-            row = row.child(self.score_button(
-                label,
-                velocity == Some(label),
-                Action::Dynamic(value),
-                cx,
-            ));
-        }
-        row.child(self.score_button("× ƒ", false, Action::Dynamic(0), cx))
-            .child(divider())
+        row.child(divider())
+            .child(self.score_button(self.tr("score.multi"), staff.multi, Action::Multi, cx))
             .child(div().flex_1())
+            .child(self.score_button(self.tr("score.copy"), false, Action::CopySource, cx))
             .child(self.score_button("PDF / .ly", false, Action::Export, cx))
     }
 

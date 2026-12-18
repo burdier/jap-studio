@@ -1,6 +1,9 @@
 //! Both preview and print use this voice writer. Only SVG hit targets and
 //! continuation marks at the cut edges of isolated systems are preview-specific.
-use super::{Articulation, Meter, NoteId, Score, Tie, UNIT, WHOLE, WrittenNote, name};
+use super::{
+    Line, Meter, NoteId, Score, ScoreEdit, Tie, UNIT, WHOLE, WrittenNote, name,
+    signs::{Lines, write_marks},
+};
 use std::{collections::HashMap, fmt::Write};
 
 type Voice<'a> = [Vec<&'a WrittenNote>];
@@ -9,12 +12,17 @@ type Voice<'a> = [Vec<&'a WrittenNote>];
 struct Phrase {
     open: Option<NoteId>,
     close: bool,
+    lines: Lines,
 }
 
 // Resolve endpoints after voice allocation. Never emit unmatched parentheses
 // after deleting, moving or respelling a note, or when paging through a clip.
 fn phrases(voice: &Voice<'_>) -> Vec<Phrase> {
-    if !voice.iter().flatten().any(|n| n.mark.slur_to.is_some()) {
+    if !voice
+        .iter()
+        .flatten()
+        .any(|n| n.mark.slur_to.is_some() || n.mark.swell.is_some() || n.mark.pedal_to.is_some())
+    {
         return vec![];
     }
     let indices: HashMap<_, _> = voice
@@ -23,19 +31,38 @@ fn phrases(voice: &Voice<'_>) -> Vec<Phrase> {
         .flat_map(|(i, c)| c.iter().map(move |n| (n.id, i)))
         .collect();
     let mut result = vec![Phrase::default(); voice.len()];
-    let mut last = 0;
+    // Allocate one non-overlapping stream per kind in this voice. Only
+    // emit a pair if both endpoints belong to this system.
+    let mut last = [0; 3];
     for (i, chord) in voice.iter().enumerate() {
-        if i < last {
-            continue;
-        }
         for n in chord {
-            if let Some(end) = n.mark.slur_to.and_then(|id| indices.get(&id).copied())
-                && end > i
-            {
-                result[i].open = Some(n.id);
-                result[end].close = true;
-                last = end;
-                break;
+            let mark = n.mark;
+            let endpoints = [mark.slur_to, mark.swell.map(|s| s.0), mark.pedal_to];
+            for (k, id) in endpoints.into_iter().enumerate() {
+                if i < last[k] {
+                    continue;
+                }
+                let Some(end) = id
+                    .and_then(|id| indices.get(&id).copied())
+                    .filter(|&end| end > i)
+                else {
+                    continue;
+                };
+                match k {
+                    0 => {
+                        result[i].open = Some(n.id);
+                        result[end].close = true;
+                    }
+                    1 => {
+                        result[i].lines.swell = Some((n.id, mark.swell.unwrap().1));
+                        result[end].lines.end_swell = true;
+                    }
+                    _ => {
+                        result[i].lines.pedal = Some(n.id);
+                        result[end].lines.end_pedal = true;
+                    }
+                }
+                last[k] = end;
             }
         }
     }
@@ -47,13 +74,18 @@ fn joins(n: &WrittenNote, next: &[&WrittenNote]) -> bool {
         m.id == id && m.start == n.end && name(m.pitch,m.flat) == name(n.pitch,n.flat)))
 }
 
-pub(super) fn resolved(voice: &Voice<'_>, id: NoteId, slur: bool) -> bool {
-    if slur {
-        return phrases(voice).iter().any(|p| p.open == Some(id));
+pub(super) fn resolved(voice: &Voice<'_>, id: NoteId, edit: ScoreEdit) -> bool {
+    if matches!(edit, ScoreEdit::Tie) {
+        return voice
+            .windows(2)
+            .any(|pair| pair[0].iter().any(|n| n.id == id && joins(n, &pair[1])));
     }
-    voice
-        .windows(2)
-        .any(|pair| pair[0].iter().any(|n| n.id == id && joins(n, &pair[1])))
+    phrases(voice).iter().any(|p| match edit {
+        ScoreEdit::Slur => p.open == Some(id),
+        ScoreEdit::Line(Line::Pedal) => p.lines.pedal == Some(id),
+        ScoreEdit::Line(_) => p.lines.swell.is_some_and(|(from, _)| from == id),
+        _ => false,
+    })
 }
 
 pub(super) fn write_voice(
@@ -196,6 +228,9 @@ impl Writer<'_> {
                 }
                 out.push_str(&name(n.pitch, n.flat));
                 if chord.len() > 1 {
+                    if tick == n.start {
+                        out.push_str(n.mark.signs.finger());
+                    }
                     if last && joins(n, next) {
                         out.push('~');
                     }
@@ -211,14 +246,7 @@ impl Writer<'_> {
             }
             if let Some(n) = head {
                 if n.start == tick {
-                    out.push_str(match n.articulation {
-                        Articulation::Normal => "",
-                        Articulation::Staccato => "-.",
-                        Articulation::Accent => "->",
-                    });
-                    if let Some(mark) = n.dynamic {
-                        write!(out, "\\{mark}").unwrap();
-                    }
+                    write_marks(out, chord, phrase.lines);
                     if phrase.close {
                         out.push(')');
                     }
