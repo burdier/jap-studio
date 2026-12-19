@@ -101,6 +101,7 @@ pub(super) fn write_voice(
         out,
         first: score.first,
         meter: score.meter,
+        pickup: score.layout.pickup,
         primary,
         interactive,
     };
@@ -109,14 +110,39 @@ pub(super) fn write_voice(
     for (i, chord) in voice.iter().enumerate() {
         let head = chord[0];
         let start = head.start.max(score.first);
+        if head.source.grace > 0 && chord.len() == 1 && head.start >= score.first {
+            let target = head.end.min(score.end);
+            writer.rest(cursor, target);
+            cursor = target;
+            writer.out.push_str("\\slashedGrace { ");
+            if interactive {
+                write!(
+                    writer.out,
+                    "\\tweak output-attributes #'((id . \"n{}-{start}\")) ",
+                    head.id.0
+                )
+                .unwrap();
+            }
+            write!(
+                writer.out,
+                "{}{} }} ",
+                name(head.pitch, head.flat),
+                head.source.grace
+            )
+            .unwrap();
+            continue;
+        }
         writer.rest(cursor, start);
+        if head.source.breath && head.start == start {
+            writer.out.push_str("\\breathe ");
+        }
         cursor = head.end.min(score.end);
         // Change voice style by measure, so a beam keeps a single direction.
         // An isolated collision elsewhere must not turn the whole melody stem-up.
-        if primary && !other_voices.is_empty() {
+        if primary && !other_voices.is_empty() && head.source.voice == 0 {
             let bar = score.meter.ticks_per_bar();
-            let from = start / bar * bar;
-            let to = ((cursor - 1) / bar + 1) * bar;
+            let from = (start - writer.pickup).div_euclid(bar) * bar + writer.pickup;
+            let to = ((cursor - 1 - writer.pickup).div_euclid(bar) + 1) * bar + writer.pickup;
             let overlap = other_voices.iter().any(|part| {
                 let idx = part.partition_point(|c| c[0].end <= from);
                 part.get(idx).is_some_and(|c| c[0].start < to)
@@ -131,6 +157,12 @@ pub(super) fn write_voice(
             }
         }
         let next = voice.get(i + 1).map_or(&[][..], Vec::as_slice);
+        if let [grace] = next
+            && grace.source.grace > 0
+            && cursor == grace.start
+        {
+            cursor = grace.end.min(score.end);
+        }
         writer.span(
             start,
             cursor,
@@ -146,6 +178,7 @@ struct Writer<'a> {
     out: &'a mut String,
     first: i64,
     meter: Meter,
+    pickup: i64,
     primary: bool,
     interactive: bool,
 }
@@ -205,8 +238,8 @@ impl Writer<'_> {
             let split = head.is_some_and(|n| n.start == tick && n.mark.tie == Tie::Split);
             let (denominator, dotted, duration) = figure(
                 self.meter,
-                tick,
-                end,
+                tick - self.pickup + self.meter.ticks_per_bar(),
+                end - self.pickup + self.meter.ticks_per_bar(),
                 split,
                 chord.iter().any(|n| n.mark.ticks != 0),
             );

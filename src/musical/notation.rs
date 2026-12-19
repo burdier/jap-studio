@@ -12,9 +12,11 @@ mod reading;
 pub use reading::{Reading, ScoreSetup, SystemBars};
 mod rhythm;
 mod signs;
+mod source;
 pub use piano::Piano;
 use rhythm::write_voice;
 pub use signs::{FINGERS, Line, ORNAMENTS, Sign, Signs, TOUCH, VOLUME};
+pub(crate) use source::{SourceLayout, SourceMark};
 
 const UNIT: i64 = PPQ / 32; // 128th note
 const WHOLE: i64 = 4 * PPQ;
@@ -26,6 +28,7 @@ pub struct Score {
     pub piano: Option<Piano>,
     pub first: i64,
     pub end: i64,
+    layout: SourceLayout,
     notes: Vec<WrittenNote>,
 }
 
@@ -37,6 +40,7 @@ struct WrittenNote {
     pitch: u8,
     flat: bool,
     mark: ScoreMark,
+    source: SourceMark,
     articulation: Articulation,
     dynamic: Option<&'static str>,
 }
@@ -96,6 +100,9 @@ fn name(pitch: u8, flat: bool) -> String {
 }
 
 impl Score {
+    pub fn guitar_clef(&self) -> bool {
+        self.layout.guitar && self.piano.is_none() && !self.bass
+    }
     /// Selection follows the same written attack as engraving, including attacks
     /// just before a barline that round onto the following downbeat.
     pub fn attack(tick: i64, piano: Option<Piano>) -> i64 {
@@ -128,6 +135,16 @@ impl Score {
         let start_bar = start_bar.clamp(0, last);
         let first = start_bar * length;
         let end = (start_bar + count.clamp(1, last + 1 - start_bar)) * length;
+        let mut layout = pattern.source_layout;
+        let pickup = layout.pickup;
+        if !(UNIT..length).contains(&pickup) || pickup % UNIT != 0 {
+            layout.pickup = 0;
+        }
+        let end = if layout.pickup > 0 && end >= clip_end {
+            pickup + ((clip_end - pickup).max(0) + length - 1) / length * length
+        } else {
+            end
+        };
         let clean = piano.filter(|p| p.simplify);
         let unit = if clean.is_some() { PPQ / 2 } else { UNIT };
         let snap = |tick| Self::attack(tick, piano);
@@ -172,6 +189,9 @@ impl Score {
                 continue;
             }
             let mut note = WrittenNote::from_midi(n, start, finish, mark);
+            if let Some(mark) = pattern.source_marks.get(&n.id) {
+                note.source = mark.clone();
+            }
             note.flat |= piano.is_some_and(|p| p.fifths < 0);
             notes.push(note);
         }
@@ -191,6 +211,7 @@ impl Score {
             piano,
             first,
             end,
+            layout,
             notes,
         }
     }
@@ -199,6 +220,7 @@ impl Score {
     pub fn additions_to(&self, previous: &Self) -> Option<Vec<(i64, u8, bool)>> {
         if (self.first, self.end, self.meter, self.bass)
             != (previous.first, previous.end, previous.meter, previous.bass)
+            || self.layout != previous.layout
             || self.piano != previous.piano
             || self.notes.len() <= previous.notes.len()
         {
@@ -246,12 +268,39 @@ impl Score {
         }
         if let Some(piano) = self.piano {
             writeln!(out, "\\key {} \\major", piano.key()).unwrap();
+        } else if self.layout.fifths != 0 {
+            writeln!(out, "\\key {} \\major", self.layout.key()).unwrap();
         }
-        let clef = if bass { "bass" } else { "treble" };
-        writeln!(out, "\\clef {clef} \\time {} <<", self.meter.label()).unwrap();
+        let clef = if bass {
+            "bass"
+        } else if self.piano.is_none() && self.layout.guitar {
+            "\"treble_8\""
+        } else {
+            "treble"
+        };
+        write!(out, "\\clef {clef} \\time {} ", self.meter.label()).unwrap();
+        if self.layout.pickup > 0 {
+            write!(out, "\\partial 1*{}/{} ", self.layout.pickup, WHOLE).unwrap();
+        }
+        out.push_str("<<\n");
         let voices = self.voices(bass);
         for (index, voice) in voices.iter().enumerate() {
-            out.push_str("\\new Voice { ");
+            let id = format!("melody{}{}", usize::from(lower), index);
+            let lyrics = source::vocal(voice);
+            if lyrics {
+                write!(out, "\\new Voice = \"{id}\" {{ ").unwrap();
+            } else {
+                out.push_str("\\new Voice { ");
+            }
+            if voice.iter().flatten().any(|n| n.source.upward) {
+                out.push_str("\\dynamicUp ");
+            }
+            if index == 0
+                && voices.len() > 1
+                && voice.first().is_some_and(|c| c[0].source.voice == 1)
+            {
+                out.push_str("\\voiceOne ");
+            }
             if index > 0 {
                 // LilyPond's voice styles alternate stem directions and displace each
                 // successive pair of columns. Continue that pattern past voiceFour.
@@ -271,6 +320,9 @@ impl Score {
             }
             write_voice(self, out, voice, &voices[1..], index == 0, interactive);
             out.push_str("}\n");
+            if lyrics {
+                source::write_lyrics(out, &id, voice, self.first);
+            }
         }
         if interactive && !lower {
             // Tiny markers provide exact screen coordinates even over empty rests.
@@ -286,7 +338,7 @@ impl Score {
     fn voices(&self, bass: bool) -> Vec<Vec<Vec<&WrittenNote>>> {
         let mut voices: Vec<Vec<Vec<&WrittenNote>>> = vec![vec![]];
         for note in &self.notes {
-            if self.piano.is_some_and(|p| (note.pitch < p.split) != bass) {
+            if self.piano.is_some_and(|p| note.lower(p) != bass) {
                 continue;
             }
             if let Some(chord) =
@@ -295,7 +347,8 @@ impl Score {
                     .filter_map(|voice| voice.last_mut())
                     .find(|chord| {
                         let head = chord[0];
-                        head.start == note.start
+                        head.source.voice == note.source.voice
+                            && head.start == note.start
                             && head.end == note.end
                             && (head.mark.tie == Tie::Separate) == (note.mark.tie == Tie::Separate)
                             && (head.mark.tie == Tie::Split) == (note.mark.tie == Tie::Split)
@@ -305,10 +358,11 @@ impl Score {
                     })
             {
                 chord.push(note);
-            } else if let Some(voice) = voices
-                .iter_mut()
-                .find(|voice| voice.last().is_none_or(|chord| chord[0].end <= note.start))
-            {
+            } else if let Some(voice) = voices.iter_mut().find(|voice| {
+                voice.last().is_none_or(|chord| {
+                    chord[0].source.voice == note.source.voice && chord[0].end <= note.start
+                })
+            }) {
                 voice.push(vec![note]);
             } else {
                 voices.push(vec![vec![note]]);
@@ -327,6 +381,7 @@ impl WrittenNote {
             pitch: n.pitch,
             flat: n.expression.prefer_flat,
             mark,
+            source: Default::default(),
             articulation: n.expression.articulation,
             dynamic: n.expression.show_dynamic.then(|| dynamic(n.velocity)),
         }

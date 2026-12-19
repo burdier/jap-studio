@@ -39,12 +39,13 @@ impl<'a> Reader<'a> {
                 }
             }
             "\\header" | "\\paper" | "\\layout" | "\\midi" => {
-                self.settings()?;
+                self.settings(word == "\\midi")?;
             }
             "\\clef" => {
                 let clef = unquote(self.take()?);
                 let staff = self.staff(v)?;
                 if self.output.staves[staff].notes.is_empty() {
+                    self.output.staves[staff].layout.guitar = clef == "treble_8";
                     self.output.staves[staff].bass = clef.starts_with("bass") || clef == "F";
                 }
             }
@@ -57,20 +58,28 @@ impl<'a> Reader<'a> {
                 }
                 self.output.meter = Some(meter);
             }
-            "\\tempo" => {
-                if self.peek().starts_with('"') {
-                    self.take()?;
-                }
-                if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
-                    let unit = self.duration(PPQ as f64)?;
-                    self.expect("=")?;
-                    let tempo = Tempo::new(self.number()? as f64 * unit / PPQ as f64)
-                        .map_err(|e| e.to_string())?;
-                    if self.output.tempo.is_some_and(|old| old != tempo) {
-                        return Err("Changing tempos are not supported".into());
-                    }
-                    self.output.tempo = Some(tempo);
-                }
+            "\\tempo" => self.tempo()?,
+            "\\lyricmode" => {
+                self.syllables()?;
+            }
+            "\\transpose" => {
+                let from = super::events::interval(self.take()?, self.language)?;
+                let to = super::events::interval(self.take()?, self.language)?;
+                let previous = v.transpose;
+                v.transpose += to - from;
+                self.music(v, next)?;
+                v.transpose = previous;
+            }
+            "\\shape" => {
+                self.take()?;
+                self.take()?;
+            }
+            "\\dynamicUp" => v.upward = true,
+            "\\dynamicDown" | "\\dynamicNeutral" => v.upward = false,
+            "\\breathe" => v.breath = true,
+            "\\slurDown" | "\\slurUp" | "\\slurNeutral" | "\\noBeam" => {}
+            "\\slashedGrace" | "\\grace" | "\\acciaccatura" | "\\appoggiatura" => {
+                self.grace(v, next)?
             }
             "\\key" => {
                 let (step, alter, _) = spelling(self.take()?, self.language)?;
@@ -114,7 +123,8 @@ impl<'a> Reader<'a> {
                 v.scale = old;
             }
             "\\repeat" => {
-                if !matches!(self.take()?, "unfold" | "volta") {
+                let kind = self.take()?;
+                if !matches!(kind, "unfold" | "volta") {
                     return Err("Unsupported repeat".into());
                 }
                 let count = self.number()?;
@@ -123,20 +133,35 @@ impl<'a> Reader<'a> {
                 }
                 let start = self.index;
                 let prev = (v.relative, v.duration);
-                for _ in 0..count {
+                // Printed voltas occupy one pass plus their written endings, like LilyPond's default MIDI.
+                let passes = if kind == "volta" { 1 } else { count };
+                for _ in 0..passes {
                     self.index = start;
                     (v.relative, v.duration) = prev;
                     self.music(v, next)?;
                 }
             }
+            "\\alternative" => self.music(v, next)?,
             "\\skip" => self.event(v, word)?,
             "\\partial" => {
-                self.duration(PPQ as f64)?;
+                let mut pickup = self.duration(PPQ as f64)?;
+                if self.eat("*")? {
+                    let (n, d) = self.fraction()?;
+                    pickup *= n as f64 / d as f64;
+                }
+                if !(1.0..=(128 * PPQ) as f64).contains(&pickup) {
+                    return Err("Invalid pickup".into());
+                }
+                let index = self.staff(v)?;
+                self.output.staves[index].layout.pickup = pickup.round() as i64;
             }
             "\\override" | "\\set" | "\\revert" | "\\unset" => {
                 let mut property = self.take()?;
                 while matches!(self.peek(), "." | "-") {
                     self.take()?;
+                    property = self.take()?;
+                }
+                if self.peek().starts_with("#'") {
                     property = self.take()?;
                 }
                 if matches!(word, "\\set" | "\\override") {
@@ -151,12 +176,18 @@ impl<'a> Reader<'a> {
                     }
                 }
             }
+            "\\voiceOne" | "\\voiceTwo" | "\\voiceThree" | "\\voiceFour" | "\\oneVoice" => {
+                if v.voice > 0 {
+                    v.voice = match word {
+                        "\\voiceOne" => 1,
+                        "\\voiceTwo" => 2,
+                        "\\voiceThree" => 3,
+                        "\\voiceFour" => 4,
+                        _ => v.voice,
+                    };
+                }
+            }
             "|"
-            | "\\voiceOne"
-            | "\\voiceTwo"
-            | "\\voiceThree"
-            | "\\voiceFour"
-            | "\\oneVoice"
             | "\\break"
             | "\\noBreak"
             | "\\pageBreak"
@@ -185,6 +216,7 @@ impl<'a> Reader<'a> {
 
     fn simultaneous(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
         let mut end = v.pos;
+
         while !self.eat(">>")? {
             if self.eat("\\\\")? {
                 continue;
@@ -194,7 +226,9 @@ impl<'a> Reader<'a> {
             child.slur = None;
             child.pedal = None;
             child.hairpin = None;
+            child.last_attack.clear();
             self.music(&mut child, depth)?;
+            v.relative = child.relative;
             if v.staff.is_none() {
                 v.staff = child.staff;
             }
@@ -212,7 +246,7 @@ impl<'a> Reader<'a> {
             ""
         };
         let label = if self.eat("\\with")? {
-            self.settings()?
+            self.settings(false)?
         } else {
             String::new()
         };
@@ -221,7 +255,10 @@ impl<'a> Reader<'a> {
         child.slur = None;
         child.hairpin = None;
         child.pedal = None;
+        child.last_attack.clear();
+        let mut named = None;
         match kind {
+            "Lyrics" => return self.lyrics(v),
             "PianoStaff" | "GrandStaff" | "Staff" | "RhythmicStaff" | "TabStaff" => {
                 let piano = matches!(kind, "PianoStaff" | "GrandStaff");
                 if piano || !v.staff.is_some_and(|i| self.output.staves[i].piano) {
@@ -230,17 +267,46 @@ impl<'a> Reader<'a> {
                     let staff = &mut self.output.staves[index];
                     staff.piano = piano;
                     staff.name = if label.is_empty() { clean(id) } else { label };
+                } else if let Some(i) = v.staff {
+                    let hands = &mut self.output.staves[i].hands;
+                    child.lower = Some(*hands > 0);
+                    *hands += 1;
                 }
             }
             "Voice" | "TabVoice" => {
-                self.staff(&mut child)?;
+                let staff = self.staff(&mut child)?;
+                if !id.is_empty() {
+                    child.voice = (self.output.staves[staff].voices.len() + 1).min(255) as u8;
+                    named = Some((staff, self.output.staves[staff].notes.len()));
+                }
                 v.staff = child.staff;
             }
             "StaffGroup" | "ChoirStaff" | "Score" => {}
             _ => return Err(format!("Unsupported LilyPond context {kind}")),
         }
         self.music(&mut child, depth)?;
+        if let Some((i, start)) = named {
+            let staff = &mut self.output.staves[i];
+            staff.voices.insert(id.into(), start..staff.notes.len());
+        }
         v.pos = child.pos;
+        Ok(())
+    }
+
+    fn tempo(&mut self) -> Result<(), String> {
+        if self.peek().starts_with('"') || self.peek().starts_with(char::is_uppercase) {
+            self.take()?;
+        }
+        if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
+            let unit = self.duration(PPQ as f64)?;
+            self.expect("=")?;
+            let tempo =
+                Tempo::new(self.number()? as f64 * unit / PPQ as f64).map_err(|e| e.to_string())?;
+            if self.output.tempo.is_some_and(|old| old != tempo) {
+                return Err("Changing tempos are not supported".into());
+            }
+            self.output.tempo = Some(tempo);
+        }
         Ok(())
     }
 
@@ -272,10 +338,11 @@ impl<'a> Reader<'a> {
                 return Ok(clean(&name));
             }
         }
+        self.eat("#")?;
         Ok(clean(unquote(self.take()?)))
     }
 
-    fn settings(&mut self) -> Result<String, String> {
+    fn settings(&mut self, midi: bool) -> Result<String, String> {
         self.expect("{")?;
         let mut nesting = 1;
         let mut label = String::new();
@@ -283,6 +350,7 @@ impl<'a> Reader<'a> {
             match self.take()? {
                 "{" => nesting += 1,
                 "}" => nesting -= 1,
+                "\\tempo" if midi && nesting == 1 => self.tempo()?,
                 key @ ("instrumentName" | "midiInstrument") if nesting == 1 && self.eat("=")? => {
                     let value = self.value()?;
                     if key == "instrumentName" || label.is_empty() {

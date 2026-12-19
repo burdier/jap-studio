@@ -63,6 +63,8 @@ impl std::error::Error for EditError {}
 /// Editing may allocate; perform outside the audio callback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
+    pub(crate) source_layout: super::notation::SourceLayout,
+    pub(crate) source_marks: std::collections::BTreeMap<NoteId, super::notation::SourceMark>,
     pub(super) score_marks: std::collections::BTreeMap<NoteId, super::notation::ScoreMark>,
     pub(super) automation: super::automation::Automation,
     length: Tick,
@@ -112,6 +114,8 @@ impl Pattern {
         }
         notes.sort_by_key(|note| note.start);
         Ok(Self {
+            source_marks: Default::default(),
+            source_layout: Default::default(),
             score_marks: Default::default(),
             automation: Default::default(),
             length,
@@ -127,6 +131,8 @@ impl Pattern {
             return Err(EditError::InvalidLength);
         }
         Ok(Self {
+            source_marks: Default::default(),
+            source_layout: Default::default(),
             score_marks: Default::default(),
             automation: Default::default(),
             length,

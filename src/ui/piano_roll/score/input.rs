@@ -25,7 +25,16 @@ impl Page {
         }
         (
             self.bottom,
-            staff_step(if bass && self.lower.is_none() { 43 } else { 64 }, false),
+            staff_step(
+                if bass && self.lower.is_none() {
+                    43
+                } else if self.guitar {
+                    52
+                } else {
+                    64
+                },
+                false,
+            ),
         )
     }
 

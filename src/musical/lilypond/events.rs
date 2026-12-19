@@ -46,6 +46,11 @@ pub(super) fn spelling(word: &str, language: &str) -> Result<(i32, i32, i32), St
     Ok((step as i32, alter, octave))
 }
 
+pub(super) fn interval(word: &str, language: &str) -> Result<i32, String> {
+    let (step, alter, oct) = spelling(word, language)?;
+    Ok(oct * 12 + [0, 2, 4, 5, 7, 9, 11][step as usize] + alter)
+}
+
 fn pitch(v: &mut Voice, word: &str, language: &str) -> Result<(u8, bool), String> {
     let (step, alter, oct) = spelling(word, language)?;
     let pos = match v.relative {
@@ -55,7 +60,7 @@ fn pitch(v: &mut Voice, word: &str, language: &str) -> Result<(u8, bool), String
     if v.relative.is_some() {
         v.relative = Some(pos);
     }
-    let midi = pos.div_euclid(7) * 12 + [0, 2, 4, 5, 7, 9, 11][step as usize] + alter;
+    let midi = v.transpose + pos.div_euclid(7) * 12 + [0, 2, 4, 5, 7, 9, 11][step as usize] + alter;
     if !(0..=127).contains(&midi) {
         return Err("Pitch outside MIDI range".into());
     }
@@ -105,6 +110,11 @@ impl Reader<'_> {
                 return Err("Empty chord".into());
             }
             v.relative = first;
+        } else if word == "q" {
+            if v.previous.is_empty() {
+                return Err("No previous chord to repeat".into());
+            }
+            keys.clone_from(&v.previous);
         } else if !matches!(word, "r" | "R" | "s" | "\\skip") {
             keys.push(pitch(v, word, self.language)?);
             while matches!(self.peek(), "!" | "?") {
@@ -112,6 +122,12 @@ impl Reader<'_> {
             }
         }
         v.duration = self.duration(v.duration)?;
+        if self.eat("\\rest")? {
+            keys.clear();
+        }
+        if !keys.is_empty() {
+            v.previous.clone_from(&keys);
+        }
         let mut length = v.duration * v.scale;
         while self.eat("*")? {
             length *= self.number()? as f64;
@@ -156,10 +172,64 @@ impl Reader<'_> {
                 });
                 i
             };
+            if v.lower.is_some() || v.breath || v.upward || v.voice > 0 {
+                let mark = staff.source.entry(staff.notes[i].id).or_default();
+                mark.voice = v.voice;
+                mark.lower = v.lower;
+                mark.breath |= v.breath;
+                mark.upward |= v.upward;
+            }
             chord.push(i);
         }
+        if !chord.is_empty() {
+            v.breath = false;
+        }
+        v.last_attack.clone_from(&chord);
         v.tied.clear();
         self.post_events(v, index, chord)
+    }
+
+    /// LilyPond gives grace notes 9/40 of their nominal length before the beat.
+    /// Match the default 384-tick MIDI output without advancing the enclosing voice.
+    pub(super) fn grace(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
+        let index = self.staff(v)?;
+        let first = self.output.staves[index].notes.len();
+        let old_length = self.output.length;
+        let mut grace = v.clone();
+        grace.tied.clear();
+        grace.last_attack.clear();
+        grace.pos = 0.;
+        self.music(&mut grace, depth)?;
+        if grace.staff != Some(index) || grace.pos <= 0. {
+            return Err("Invalid grace group".into());
+        }
+        self.output.length = old_length.max(v.pos.round() as i64);
+        v.relative = grace.relative;
+        let staff = &mut self.output.staves[index];
+        let notes = &mut staff.notes;
+        let offset = |t: f64| ((v.pos + (t - grace.pos) * 9. / 40.) * 0.4).floor() as i64;
+        let start = (offset(0.) * 5 / 2).max(0);
+        for &i in &v.last_attack {
+            let n = &mut notes[i];
+            if n.start.0 + n.duration.0 == v.pos.round() as i64 {
+                n.duration = Tick((start - n.start.0).max(1));
+            }
+        }
+        for n in &mut notes[first..] {
+            let len = n.duration.0;
+            if len > 0 && PPQ * 4 % len == 0 && (PPQ * 4 / len) <= 128 {
+                let denom = (PPQ * 4 / len) as u16;
+                if denom.is_power_of_two() {
+                    staff.source.entry(n.id).or_default().grace = denom;
+                }
+            }
+            let midi_tick = offset(n.start.0 as f64);
+            let pos = (midi_tick * 5 / 2).max(0);
+            let duration = (n.duration.0 as f64 * 9. / 40. * 0.4).floor() as i64;
+            n.start = Tick(pos);
+            n.duration = Tick(((midi_tick + duration) * 5 / 2 - pos).max(1));
+        }
+        Ok(())
     }
 
     fn post_events(

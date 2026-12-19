@@ -113,7 +113,7 @@ fn bad_input_never_returns_partial_music_or_executes_source() {
     for bad in [
         r#"\include "extra.ly""#,
         "#(display 123)",
-        r"\transpose c d { c'4 }",
+        r"\unknownMusic { c'4 }",
         r"\repeat unfold 999999 {c4}",
         r"\time 3/0",
         "c4*99999999",
@@ -128,4 +128,88 @@ fn bad_input_never_returns_partial_music_or_executes_source() {
     }
     assert!(parse(&format!("{}c4{}", "{".repeat(100), "}".repeat(100)), "Bad").is_err());
     assert!(parse("music = { c'4 } % unplayed definition", "None").is_err());
+}
+
+#[test]
+fn named_vocal_parts_keep_their_lyrics_transposition_and_midi_tempo() {
+    let data = parse(
+        r#"
+        \midi { \tempo 4 = 110 \context { \Voice \remove "Dynamic_performer" } }
+        global = { \tempo Moderato \time 4/4 s1*2 }
+        tune = \relative c' { \once \override Slur #'positions = #'(5 . 5)
+            \shape #'((0 . 0) (0 . 1)) Slur e2( f) \breathe g1 }
+        words = \lyricmode { \set ignoreMelismata = ##t Mi fa sol }
+        \score { <<
+          \new Staff << \new Voice \global
+            \new Voice = "singer" { \dynamicUp \tune }
+            \new Lyrics \lyricsto "singer" \words >>
+          \new Staff << \new Voice \global
+            \new Voice = "singer" { \clef bass \transpose c c, \tune } >>
+        >> \layout {} \midi {} }
+    "#,
+        "Song",
+    )
+    .unwrap();
+    assert_eq!(data.parts.len(), 2);
+    assert_eq!(data.tempo.unwrap().bpm(), 110.);
+    let high = &data.parts[0].pattern;
+    let low = &data.parts[1].pattern;
+    assert_eq!(high.score_lyric(NoteId(2)), Some("fa"));
+    assert_eq!(low.score_lyric(NoteId(2)), None);
+    for (a, b) in high.notes().iter().zip(low.notes()) {
+        assert_eq!(
+            (a.pitch - 12, a.start, a.duration),
+            (b.pitch, b.start, b.duration)
+        );
+    }
+    let text = Score::new(high, Meter::default(), false, None)
+        .lilypond(false)
+        .unwrap();
+    assert!(text.contains("\\breathe"));
+    let copy = parse(&text, "Song").unwrap();
+    assert_eq!(copy.parts[0].pattern.score_lyric(NoteId(3)), Some("sol"));
+}
+
+#[test]
+fn guitar_voices_share_a_pickup_and_written_voltas() {
+    let data = parse(
+        r##"
+       top = \relative c' { \voiceOne \partial 8 cis16 d
+           \repeat volta 2 { e4 \slashedGrace {gis8} fis8 }
+           \alternative {{a4.}{gis4.}} }
+       low = \relative c { \voiceTwo \partial 8 r8 a4. c'8\rest <cis a>8 q | e4. }
+       \score { \new Staff \with { midiInstrument = #"acoustic guitar (nylon)" } <<
+            \key a \major \time 3/8 \clef "treble_8"
+            \context Voice = "top" \top
+            \context Voice = "low" \low
+       >> \midi { \tempo 4 = 90 } }
+    "##,
+        "Solo",
+    )
+    .unwrap();
+    assert_eq!(data.parts.len(), 1);
+    let p = &data.parts[0];
+    assert_eq!(p.name, "acoustic guitar (nylon)");
+    assert_eq!(p.pattern.length(), Tick(4800));
+    let grace = p
+        .pattern
+        .notes()
+        .iter()
+        .find(|n| n.pitch == 68 && n.duration.0 < 200)
+        .unwrap();
+    assert_eq!((grace.start, grace.duration), (Tick(1330), Tick(107)));
+    assert_eq!(
+        p.pattern
+            .notes()
+            .iter()
+            .filter(|n| n.start == Tick(2880))
+            .count(),
+        2
+    );
+    let ly = Score::new(&p.pattern, data.meter.unwrap(), false, None)
+        .lilypond(false)
+        .unwrap();
+    for marker in ["\\partial", "\\key a \\major", "treble_8", "\\slashedGrace"] {
+        assert!(ly.contains(marker));
+    }
 }

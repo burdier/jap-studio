@@ -150,6 +150,9 @@ pub(super) fn write_marks(out: &mut String, chord: &[&WrittenNote], lines: Lines
         out.push_str(signs.finger());
     }
     if let Some(touch) = signs.pick(TOUCH) {
+        if head.source.upward && touch == Sign::Accent {
+            out.push('^');
+        }
         out.push_str(touch.command());
     } else {
         out.push_str(match head.articulation {

@@ -46,7 +46,8 @@ pub(super) fn tokenize(mut text: &str) -> Result<Vec<Token<'_>>, String> {
                 }
             }
             '<' | '>' if text.starts_with(ch) => text = &text[1..],
-            '#' if text.starts_with('(') => {
+            '#' if text.starts_with('(') || text.starts_with("'(") => {
+                text = text.strip_prefix('\'').unwrap_or(text);
                 let mut depth = 0;
                 loop {
                     let c = text

@@ -1,4 +1,5 @@
 //! Notes and automation for Arrangement and drum patterns.
+mod source;
 use super::{
     midi::{order_id, reconcile_order},
     track::{read_bool, read_i64},
@@ -21,6 +22,7 @@ pub(super) fn write(
     pattern: &Pattern,
     muted_notes: &HashSet<NoteId>,
 ) -> Result<(), String> {
+    source::write_layout(map, pattern.source_layout)?;
     map.insert("pattern_len", pattern.length().0).map_err(err)?;
     map.insert(
         "next_note_id",
@@ -75,6 +77,7 @@ pub(super) fn write(
             map.insert("prefer_flat", note.expression.prefer_flat)
                 .map_err(err)?;
         }
+        source::write_note(&map, pattern.source_marks.get(&note.id))?;
         let score = pattern.score_mark(note.id);
         if score != ScoreMark::default() || map.get("score_ticks").is_some() {
             let tie = match score.tie {
@@ -145,6 +148,7 @@ pub(super) fn read(
     let mut notes = Vec::with_capacity(note_order.len());
     let mut note_ids = HashSet::new();
     let mut marks = Vec::new();
+    let mut source_marks = std::collections::BTreeMap::new();
     let mut muted_notes = HashSet::new();
     for index in 0..note_order.len() {
         let note_id = order_id(&note_order, index).ok_or("Invalid note ID")?;
@@ -154,6 +158,9 @@ pub(super) fn read(
         let note = doc.get_map(format!("{prefix}-note:{id}:{note_id}"));
         if read_bool(&note, "muted")? {
             muted_notes.insert(NoteId(note_id));
+        }
+        if let Some(mark) = source::read_note(&note)? {
+            source_marks.insert(NoteId(note_id), mark);
         }
         if note.get("score_ticks").is_some() {
             marks.push((NoteId(note_id), read_score_mark(&note)?));
@@ -220,6 +227,8 @@ pub(super) fn read(
     let mut pattern =
         Pattern::restore_with_next_id(Tick(read_i64(map, "pattern_len")?), notes, next_note_id)
             .map_err(|error| error.to_string())?;
+    pattern.source_marks = source_marks;
+    pattern.source_layout = source::read_layout(map)?;
     for (id, mark) in marks {
         pattern.set_score_mark(id, mark);
     }
@@ -298,6 +307,30 @@ fn err(error: loro::LoroError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn imported_notation_survives_project_restore_and_note_rebuilds() {
+        let source = r#"\new Staff <<
+            \new Voice = "solo" { \clef "treble_8" \time 3/8 \partial 8 c'8 \breathe d'4. }
+            \new Lyrics \lyricsto "solo" { "Do" "Re" } >>"#;
+        let data = crate::musical::lilypond::parse(source, "Song").unwrap();
+        let mut p = data.parts.into_iter().next().unwrap().pattern;
+        let doc = LoroDoc::new();
+        let map = doc.get_map("test");
+        for i in 0..2 {
+            write(&doc, "midi", 1, &map, &p, &HashSet::new()).unwrap();
+            let (mut restored, _) = read(&doc, "midi", 1, &map).unwrap();
+            assert_eq!(restored, p);
+            if i == 0 {
+                assert_eq!(restored.score_lyric(NoteId(2)), Some("Re"));
+                restored.remove_note(NoteId(1)).unwrap();
+                p = restored
+                    .with_notes(restored.notes().to_vec(), restored.next_id())
+                    .unwrap();
+                assert_eq!(p.score_lyric(NoteId(1)), None);
+            }
+        }
+    }
+
     #[test]
     fn score_marks_round_trip_and_clear_on_existing_notes() {
         let doc = LoroDoc::new();

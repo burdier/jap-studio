@@ -37,10 +37,11 @@ impl Pattern {
     }
 
     pub(crate) fn retain_score_marks(&mut self) {
-        if self.score_marks.is_empty() {
+        if self.score_marks.is_empty() && self.source_marks.is_empty() {
             return;
         }
         let ids: std::collections::HashSet<_> = self.notes.iter().map(|n| n.id).collect();
+        self.source_marks.retain(|id, _| ids.contains(id));
         self.score_marks.retain(|id, mark| {
             if matches!(mark.tie,Tie::To(to) if !ids.contains(&to)) {
                 mark.tie = Tie::Auto;
@@ -101,7 +102,7 @@ impl Score {
                 }
             }
             ScoreEdit::Sign(Sign::Arpeggio) => {
-                let bass = self.piano.map_or(self.bass, |p| first.pitch < p.split);
+                let bass = self.piano.map_or(self.bass, |p| first.lower(p));
                 if !self
                     .voices(bass)
                     .iter()
@@ -212,7 +213,7 @@ impl Score {
         }
         if let Some(link) = check {
             let score = Score::project(&result, self.meter, self.bass, None, self.piano);
-            let bass = self.piano.map_or(self.bass, |p| first.pitch < p.split);
+            let bass = self.piano.map_or(self.bass, |p| first.lower(p));
             let voices = score.voices(bass);
             if !voices
                 .iter()

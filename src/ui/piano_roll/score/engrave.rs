@@ -20,6 +20,7 @@ pub(in crate::ui) struct Page {
     pub width: f32,
     pub height: f32,
     pub bottom: f32,
+    pub guitar: bool,
     pub lower: Option<f32>,
     pub heads: Vec<Head>,
     anchors: Vec<(f32, f32)>,
@@ -190,7 +191,8 @@ pub(super) fn export(score: &Score, path: &Path) -> Result<(), String> {
 pub(super) fn render(score: &Score) -> Result<Page, String> {
     let job = compile(score, Output::System)?;
     let svg = fs::read_to_string(job.0.join("result.cropped.svg")).map_err(|e| e.to_string())?;
-    let page = parse(svg, score.end - score.first)?;
+    let mut page = parse(svg, score.end - score.first)?;
+    page.guitar = score.guitar_clef();
     if page.lower.is_some() != score.piano.is_some() {
         return Err("Missing LilyPond staff".into());
     }
@@ -270,6 +272,7 @@ fn parse(svg: String, span: i64) -> Result<Page, String> {
         heads,
         anchors,
         bottom: bottom.ok_or(invalid)?,
+        guitar: false,
         lower,
     })
 }

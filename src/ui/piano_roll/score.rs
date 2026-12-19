@@ -408,7 +408,11 @@ impl DawApp {
                             Action::Simplify => p.simplify = !p.simplify,
                             Action::Key => p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 },
                             Action::Split(delta) => {
-                                p.split = p.split.saturating_add_signed(delta).clamp(24, 96)
+                                let split = p.split.saturating_add_signed(delta).clamp(24, 96);
+                                if split != p.split {
+                                    clip.pattern.use_pitch_split();
+                                    p.split = split;
+                                }
                             }
                             _ => return,
                         }

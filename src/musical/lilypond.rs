@@ -10,6 +10,7 @@ mod music;
 #[cfg(test)]
 mod tests;
 mod tokens;
+mod vocal;
 use tokens::{Token, tokenize, unquote};
 
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
@@ -35,6 +36,10 @@ struct Staff {
     piano: bool,
     bass: bool,
     fifths: Option<i8>,
+    layout: super::notation::SourceLayout,
+    hands: usize,
+    voices: HashMap<String, std::ops::Range<usize>>,
+    source: std::collections::BTreeMap<NoteId, super::notation::SourceMark>,
     notes: Vec<NoteEvent>,
     marks: HashMap<NoteId, ScoreMark>,
 }
@@ -55,6 +60,13 @@ struct Voice {
     scale: f64,
     relative: Option<i32>,
     octave: i32,
+    transpose: i32,
+    lower: Option<bool>,
+    upward: bool,
+    voice: u8,
+    breath: bool,
+    previous: Vec<(u8, bool)>,
+    last_attack: Vec<usize>,
     velocity: u8,
     tied: Vec<usize>,
     slur: Option<NoteId>,
@@ -71,6 +83,13 @@ impl Default for Voice {
             scale: 1.,
             relative: None,
             octave: 4,
+            transpose: 0,
+            lower: None,
+            upward: false,
+            voice: 0,
+            breath: false,
+            previous: Vec::new(),
+            last_attack: Vec::new(),
             velocity: 80,
             tied: Vec::new(),
             slur: None,
@@ -128,6 +147,11 @@ impl Output {
             }
             let mut pattern =
                 Pattern::restore(Tick(self.length), staff.notes).map_err(|e| e.to_string())?;
+            pattern.source_marks = staff.source;
+            if !staff.piano {
+                staff.layout.fifths = staff.fifths.unwrap_or(0).clamp(-7, 7);
+            }
+            pattern.source_layout = staff.layout;
             for (id, mark) in staff.marks {
                 pattern.set_score_mark(id, mark);
             }
@@ -148,7 +172,9 @@ impl Output {
                         .meter
                         .is_some_and(|m| (m.numerator(), m.denominator()) == (3, 4)),
             };
-            let name = if !staff.name.trim().is_empty() {
+            let name = if matches!(staff.name.as_str(), "voice oohs" | "choir aahs") {
+                format!("{} · {}", staff.name, if staff.bass { "F" } else { "G" })
+            } else if !staff.name.trim().is_empty() {
                 staff.name
             } else if count == 1 {
                 title.to_owned()
