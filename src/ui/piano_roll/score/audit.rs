@@ -81,7 +81,17 @@ fn check(input: &Input, path: Option<&Path>) -> Result<Report, String> {
             fidelity::compare(&fidelity::events(p), &engrave::audit(&s)?),
         )
     };
-    let summary = check.summary();
+    let mut summary = check.summary();
+    if let Some(&(tick, pitch, duration)) = check.missing.first().or_else(|| check.extra.first()) {
+        let side = if check.missing.is_empty() {
+            "Extra"
+        } else {
+            "Expected"
+        };
+        summary.push_str(&format!(
+            " · {side} MIDI {pitch} at tick {tick} for {duration} ticks"
+        ));
+    }
     let mut details = format!(
         "{label}\nPitch, start and duration only. Layout, expression and tempo are unverified.\n"
     );

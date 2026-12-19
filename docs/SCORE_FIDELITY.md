@@ -20,3 +20,9 @@ python3 scripts/fidelity/report.py /tmp/refs /tmp/run target/debug/examples/comp
 ```
 
 The CSV includes rejections, missing or multiple outputs and compiler failures. Import compares reference to parsed notes. Write compares parsed notes to generated MIDI. Roundtrip compares both compiled MIDIs. PDF compilation alone cannot establish visual equivalence. A reference that fails on this version is unverified. Inspect each job's log. Keep the reference directory fixed when testing a new revision.
+
+## Baseline and regression gate
+
+Run `python3 scripts/fidelity/regression.py /tmp/run.csv` after the benchmark. It fails if a previously available check disappears or either missing or extra event counts increase on any piece. The pinned snapshot records reference availability, parse success, render success and pairs of unmatched counts at import, write and roundtrip. Review individual results before replacing a snapshot.
+
+Of 562 CC0 sources, 187 parsed and compiled, 334 had a usable reference pair, and 110 supported both paths. Exactly 45 matched at import, 91 matched after re-engraving and 43 matched at every step. Some differences cancel on export. Inspect each stage separately. Of 70,137 reference events, 69,967 matched in the final MIDI, with 402 extra events. These numbers only describe the comparable subset.
