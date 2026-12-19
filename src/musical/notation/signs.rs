@@ -103,7 +103,7 @@ impl Signs {
         }
         Ok(signs)
     }
-    pub(super) fn set(&mut self, sign: Sign, on: bool) {
+    pub(crate) fn set(&mut self, sign: Sign, on: bool) {
         for family in [TOUCH, ORNAMENTS, FINGERS, VOLUME] {
             if family.contains(&sign) {
                 for other in family {

@@ -479,7 +479,10 @@ impl DawApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hydrogen_command(cmd, cx) || self.project_command(cmd, window, cx) {
+        if self.lilypond_command(cmd, cx)
+            || self.hydrogen_command(cmd, cx)
+            || self.project_command(cmd, window, cx)
+        {
             return;
         }
         if matches!(

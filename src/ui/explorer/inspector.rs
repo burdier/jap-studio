@@ -12,7 +12,9 @@ impl Explorer {
     ) -> Div {
         let style = self.style;
         let kind = EntryKind::for_file(&selected);
-        let title = if kind == EntryKind::Midi {
+        let title = if kind == EntryKind::LilyPond {
+            "LilyPond".to_string()
+        } else if kind == EntryKind::Midi {
             "MIDI".to_string()
         } else {
             let root = self.selected_root(&selected);
@@ -253,6 +255,20 @@ impl Explorer {
             return container;
         };
         let kind = EntryKind::for_file(&selected);
+        if kind == EntryKind::LilyPond {
+            return container.child(
+                button(tr(active_language(), "score.import"))
+                    .id("insert-lilypond")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.stop_preview();
+                            cx.emit(ExplorerEvent::Insert(selected.clone()));
+                            cx.stop_propagation();
+                        }),
+                    ),
+            );
+        }
         if kind == EntryKind::Midi {
             let send_midi_path = selected.clone();
             let insert_midi_path = selected;

@@ -125,7 +125,10 @@ impl Explorer {
                 entry.kind,
                 elevate::explorer::EntryKind::Audio | elevate::explorer::EntryKind::Hydrogen
             ),
-            ExplorerFilter::Midi => entry.kind == elevate::explorer::EntryKind::Midi,
+            ExplorerFilter::Midi => matches!(
+                entry.kind,
+                elevate::explorer::EntryKind::Midi | elevate::explorer::EntryKind::LilyPond
+            ),
             ExplorerFilter::Favorites => self.favorites.contains(&entry.path),
         }
     }

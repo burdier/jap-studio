@@ -264,6 +264,7 @@ impl DawApp {
         let desk = desk.child(
             toolbar
                 .child(div().flex_1())
+                .child(self.score_button(self.tr("score.import"), false, Action::Import, cx))
                 .child(self.score_button(self.tr("score.copy"), false, Action::CopySource, cx))
                 .child(self.score_button("PDF / .ly", false, Action::Export, cx)),
         );

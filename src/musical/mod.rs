@@ -12,6 +12,7 @@ pub mod fx;
 pub mod grid;
 pub mod hilo;
 pub mod keyboard;
+pub mod lilypond;
 pub mod materialize;
 pub mod midi;
 pub mod midi_export;

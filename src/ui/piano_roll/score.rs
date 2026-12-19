@@ -60,6 +60,7 @@ pub(in crate::ui) enum Action {
     Reset,
     Mark(Articulation),
     Dynamic(u8),
+    Import,
     Export,
     Retry,
 }
@@ -349,6 +350,9 @@ impl DawApp {
             Action::Accidental(value) => roll.score.accidental = value,
             Action::Retry if roll.score.mode == Mode::Pages => roll.score.proof.retry(),
             Action::Retry => roll.score.cache.clear(),
+            Action::Import => {
+                self.lilypond_command("lilypond.import", cx);
+            }
             Action::Export => self.export_score(cx),
             Action::Length(value) => {
                 if let Ok(grid) = elevate::musical::grid::NoteGrid::new(value) {

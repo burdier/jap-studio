@@ -14,6 +14,7 @@ pub enum EntryKind {
     Directory,
     Midi,
     Hydrogen,
+    LilyPond,
     Audio,
     Other,
 }
@@ -28,6 +29,7 @@ impl EntryKind {
             .as_str()
         {
             "mid" | "midi" => Self::Midi,
+            "ly" | "lilypond" => Self::LilyPond,
             "h2song" => Self::Hydrogen,
             "xml"
                 if path
@@ -41,7 +43,10 @@ impl EntryKind {
         }
     }
     pub fn importable(self) -> bool {
-        matches!(self, Self::Midi | Self::Audio | Self::Hydrogen)
+        matches!(
+            self,
+            Self::Midi | Self::Audio | Self::Hydrogen | Self::LilyPond
+        )
     }
 }
 
