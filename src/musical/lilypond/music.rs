@@ -58,7 +58,7 @@ impl<'a> Reader<'a> {
                 }
                 self.output.meter = Some(meter);
             }
-            "\\tempo" => self.tempo()?,
+            "\\tempo" => self.tempo(v.pos.round() as i64)?,
             "\\lyricmode" => {
                 self.syllables()?;
             }
@@ -95,7 +95,13 @@ impl<'a> Reader<'a> {
                 };
                 let staff = self.staff(v)?;
                 let fifths = [0, 2, 4, -1, 1, 3, 5][step as usize] + alter * 7 + mode;
-                self.output.staves[staff].fifths.get_or_insert(fifths as i8);
+                let staff = &mut self.output.staves[staff];
+                staff.fifths.get_or_insert(fifths as i8);
+                staff
+                    .layout
+                    .timing
+                    .key
+                    .get_or_insert(((fifths as i8).clamp(-7, 7), mode == -3));
             }
             "\\relative" | "\\fixed" => {
                 let (previous, octave) = (v.relative, v.octave);
@@ -293,19 +299,29 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn tempo(&mut self) -> Result<(), String> {
+    fn tempo(&mut self, at: i64) -> Result<(), String> {
         if self.peek().starts_with('"') || self.peek().starts_with(char::is_uppercase) {
-            self.take()?;
+            let label = unquote(self.take()?);
+            self.output.swing |= label
+                .split_whitespace()
+                .any(|s| s.eq_ignore_ascii_case("swing"));
         }
         if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
             let unit = self.duration(PPQ as f64)?;
             self.expect("=")?;
             let tempo =
                 Tempo::new(self.number()? as f64 * unit / PPQ as f64).map_err(|e| e.to_string())?;
-            if self.output.tempo.is_some_and(|old| old != tempo) {
-                return Err("Changing tempos are not supported".into());
+            if at == 0 {
+                self.output.tempo = Some(tempo);
+            } else {
+                self.output.tempo.get_or_insert_default();
+                self.output
+                    .changes
+                    .insert(at, (tempo.bpm() * 1000.).round() as u32);
+                if self.output.changes.len() > 4096 {
+                    return Err("Too many tempo changes".into());
+                }
             }
-            self.output.tempo = Some(tempo);
         }
         Ok(())
     }
@@ -350,7 +366,7 @@ impl<'a> Reader<'a> {
             match self.take()? {
                 "{" => nesting += 1,
                 "}" => nesting -= 1,
-                "\\tempo" if midi && nesting == 1 => self.tempo()?,
+                "\\tempo" if midi && nesting == 1 => self.tempo(0)?,
                 key @ ("instrumentName" | "midiInstrument") if nesting == 1 && self.eat("=")? => {
                     let value = self.value()?;
                     if key == "instrumentName" || label.is_empty() {

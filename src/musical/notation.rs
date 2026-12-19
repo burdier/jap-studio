@@ -10,6 +10,8 @@ pub use edit::{ScoreEdit, ScoreEditError, ScoreMark, Tie};
 mod piano;
 mod reading;
 pub use reading::{Reading, ScoreSetup, SystemBars};
+mod timing;
+pub use timing::ImportTiming;
 mod rhythm;
 mod signs;
 mod source;
@@ -38,6 +40,7 @@ struct WrittenNote {
     start: i64,
     end: i64,
     pitch: u8,
+    raw: (i64, i64),
     flat: bool,
     mark: ScoreMark,
     source: SourceMark,
@@ -192,7 +195,7 @@ impl Score {
             if let Some(mark) = pattern.source_marks.get(&n.id) {
                 note.source = mark.clone();
             }
-            note.flat |= piano.is_some_and(|p| p.fifths < 0);
+            note.flat |= piano.map_or(layout.fifths, |p| p.fifths) < 0;
             notes.push(note);
         }
         if let Some(p) = clean {
@@ -266,7 +269,24 @@ impl Score {
             let id = if lower { "lower" } else { "staff" };
             writeln!(out,"\\autoLineBreaksOff\n\\override Staff.StaffSymbol.output-attributes = #'((id . \"{id}\"))").unwrap();
         }
-        if let Some(piano) = self.piano {
+        let meta = self.layout.timing;
+        if !lower && self.first == 0 {
+            let label = if meta.swing > 500 { "\"Swing\" " } else { "" };
+            if let Some(bpm) = meta.bpm() {
+                writeln!(out, "\\tempo {label}4 = {:.0}", bpm).unwrap();
+            } else if meta.swing > 500 {
+                out.push_str("\\tempo \"Swing\" ");
+            }
+        }
+        if let Some((k, true)) = meta.key
+            && self.piano.is_none_or(|p| p.fifths == k.clamp(-5, 5))
+        {
+            let key = [
+                "aes", "ees", "bes", "f", "c", "g", "d", "a", "e", "b", "fis", "cis", "gis", "dis",
+                "ais",
+            ][(k + 7) as usize];
+            writeln!(out, "\\key {key} \\minor").unwrap();
+        } else if let Some(piano) = self.piano {
             writeln!(out, "\\key {} \\major", piano.key()).unwrap();
         } else if self.layout.fifths != 0 {
             writeln!(out, "\\key {} \\major", self.layout.key()).unwrap();
@@ -379,6 +399,7 @@ impl WrittenNote {
             start,
             end,
             pitch: n.pitch,
+            raw: (n.start.0, n.duration.0),
             flat: n.expression.prefer_flat,
             mark,
             source: Default::default(),

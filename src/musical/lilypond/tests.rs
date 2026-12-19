@@ -213,3 +213,56 @@ fn guitar_voices_share_a_pickup_and_written_voltas() {
         assert!(ly.contains(marker));
     }
 }
+
+#[test]
+fn swung_piano_triplets_are_not_stretched_or_rewritten_as_ties() {
+    let data = parse(
+        r#"\new PianoStaff <<
+      \new Staff { \tempo "Swing" 4 = 106 \time 4/4 \key c \major
+        \tuplet 3/2 { e''8 d'' c'' } b'2.~ | b'2 b'4 a'8 c''8 }
+      \new Staff { \clef bass <d, d>4 <a d' f'>2 <a d' f'>4 | <d, d>1 }
+    >>"#,
+        "Piano",
+    )
+    .unwrap();
+    let part = &data.parts[0];
+    let before = part.pattern.clone();
+    let meta = part.pattern.import_timing();
+    assert_eq!(meta.bpm(), Some(106.));
+    assert_eq!(meta.scale(), Some((0, false)));
+    assert_eq!(meta.swing, 667);
+    let score = Score::project(
+        &part.pattern,
+        data.meter.unwrap(),
+        false,
+        None,
+        part.reading.piano,
+    );
+    let ly = score.lilypond(false).unwrap();
+    assert!(
+        ly.contains(r"\tuplet 3/2 { e''8 d''8 c''8 } b'2.~ b'2"),
+        "{ly}"
+    );
+    assert!(score.lilypond(true).unwrap().contains(r"\tuplet 3/2"));
+    let mut live = part.pattern.clone();
+    live.swing_playback(0);
+    assert!(live.notes().iter().any(|n| n.start.0 == 7 * PPQ + 640));
+    assert!(
+        live.notes()
+            .iter()
+            .any(|n| n.start.0 == 320 && n.duration.0 == 320)
+    );
+    assert_eq!(part.pattern, before);
+}
+#[test]
+fn tempo_changes_follow_music_without_overwriting_the_grid() {
+    let data = parse(
+        r"\new Staff { \key g \minor \tempo 4 = 120 g'4 \tempo 4 = 60 a'4 }",
+        "Map",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    assert_eq!(p.import_timing().scale(), Some((7, true)));
+    assert_eq!(p.notes()[1].start.0, PPQ);
+    assert_eq!(p.performance_beats(), 3.);
+}

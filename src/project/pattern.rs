@@ -23,6 +23,7 @@ pub(super) fn write(
     muted_notes: &HashSet<NoteId>,
 ) -> Result<(), String> {
     source::write_layout(map, pattern.source_layout)?;
+    source::write_changes(map, pattern)?;
     map.insert("pattern_len", pattern.length().0).map_err(err)?;
     map.insert(
         "next_note_id",
@@ -229,6 +230,7 @@ pub(super) fn read(
             .map_err(|error| error.to_string())?;
     pattern.source_marks = source_marks;
     pattern.source_layout = source::read_layout(map)?;
+    source::read_changes(map, &mut pattern)?;
     for (id, mark) in marks {
         pattern.set_score_mark(id, mark);
     }

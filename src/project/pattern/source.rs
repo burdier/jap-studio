@@ -27,13 +27,47 @@ fn number(map: &LoroMap, key: &str, min: i64, max: i64) -> Result<i64, String> {
 }
 
 pub(super) fn write_layout(map: &LoroMap, layout: SourceLayout) -> Result<(), String> {
+    let t = layout.timing;
+    save(map, "file_bpm", t.milli_bpm.into())?;
+    save(
+        map,
+        "file_meter",
+        t.meter.map_or(0, |m| {
+            i64::from(m.numerator()) * 32 + i64::from(m.denominator())
+        }),
+    )?;
+    save(
+        map,
+        "file_key",
+        t.key
+            .map_or(0, |(k, m)| i64::from(k + 8) + 15 * i64::from(m)),
+    )?;
+    save(map, "file_swing", t.swing.into())?;
+    save(map, "file_performed", t.performed.into())?;
     save(map, "score_key", layout.fifths.into())?;
     save(map, "score_guitar", layout.guitar.into())?;
     save(map, "score_pickup", layout.pickup)
 }
 
 pub(super) fn read_layout(map: &LoroMap) -> Result<SourceLayout, String> {
+    let m = number(map, "file_meter", 0, 1040)?;
+    let k = number(map, "file_key", 0, 30)?;
+    let timing = crate::musical::notation::ImportTiming {
+        milli_bpm: number(map, "file_bpm", 0, 1000000)? as u32,
+        meter: if m == 0 {
+            None
+        } else {
+            Some(
+                crate::musical::time::Meter::new((m / 32) as u8, (m % 32) as u8)
+                    .map_err(|e| e.to_string())?,
+            )
+        },
+        key: (k != 0).then_some((((k - 1) % 15 - 7) as i8, k > 15)),
+        swing: number(map, "file_swing", 0, 750)? as u16,
+        performed: number(map, "file_performed", 0, 1)? != 0,
+    };
     Ok(SourceLayout {
+        timing,
         fifths: number(map, "score_key", -7, 7)? as i8,
         guitar: number(map, "score_guitar", 0, 1)? != 0,
         pickup: number(map, "score_pickup", 0, 128 * PPQ)?,
@@ -90,4 +124,42 @@ pub(super) fn read_note(map: &LoroMap) -> Result<Option<SourceMark>, String> {
         },
     };
     Ok((mark != SourceMark::default()).then_some(mark))
+}
+
+pub(super) fn write_changes(
+    map: &LoroMap,
+    p: &crate::musical::model::Pattern,
+) -> Result<(), String> {
+    if !p.tempo_changes.is_empty() || map.get("file_tempos").is_some() {
+        let data = p
+            .tempo_changes
+            .iter()
+            .map(|(at, bpm)| format!("{at}:{bpm}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        map.insert("file_tempos", data.as_str()).map_err(err)?;
+    }
+    Ok(())
+}
+pub(super) fn read_changes(
+    map: &LoroMap,
+    p: &mut crate::musical::model::Pattern,
+) -> Result<(), String> {
+    if map.get("file_tempos").is_none() {
+        return Ok(());
+    }
+    let data = read_string(map, "file_tempos")?;
+    let mut last = 0;
+    for entry in data.split_terminator(',') {
+        let bad = "Invalid file tempo map";
+        let (at, bpm) = entry.split_once(':').ok_or(bad)?;
+        let at = at.parse::<i64>().map_err(|_| bad)?;
+        let bpm = bpm.parse::<u32>().map_err(|_| bad)?;
+        if at <= last || !(1000..=1000000).contains(&bpm) || p.tempo_changes.len() >= 4097 {
+            return Err(bad.into());
+        }
+        p.tempo_changes.push((at, bpm));
+        last = at;
+    }
+    Ok(())
 }

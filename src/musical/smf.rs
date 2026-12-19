@@ -43,14 +43,66 @@ pub fn parse_smf_to_clip_with_meter(
         Timing::Timecode(fps, sub) => (i64::from(fps.as_int()) * i64::from(sub)).max(1),
     };
 
+    use super::{
+        notation::{ImportTiming, Reading},
+        time::Tempo,
+    };
+    use midly::MetaMessage;
+    let mut timing = ImportTiming::default();
+    let mut first = [u64::MAX; 2];
+    let mut tempos = std::collections::BTreeMap::new();
+    let mut hands = HashMap::new();
     let mut collected: Vec<CapturedNote> = Vec::new();
     let mut controls = Vec::new();
     for track in &smf.tracks {
+        let hand = track.iter().find_map(|e| match e.kind {
+            TrackEventKind::Meta(MetaMessage::TrackName(name)) => match std::str::from_utf8(name)
+                .ok()?
+                .trim_end_matches(':')
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "upper" | "right hand" | "rh" => Some(false),
+                "lower" | "left hand" | "lh" => Some(true),
+                _ => None,
+            },
+            _ => None,
+        });
         let mut cursor_raw: u64 = 0;
         let mut active: HashMap<(u8, u8), (Tick, u8)> = HashMap::new();
         for event in track {
             cursor_raw = cursor_raw.saturating_add(u64::from(event.delta.as_int()));
             let tick = Tick(((cursor_raw as i128 * i128::from(PPQ)) / i128::from(file_ppq)) as i64);
+            if let TrackEventKind::Meta(meta) = event.kind {
+                match meta {
+                    MetaMessage::Tempo(us) if matches!(smf.header.timing, Timing::Metrical(_)) => {
+                        if let Ok(t) = Tempo::new(60_000_000. / f64::from(us.as_int())) {
+                            tempos.insert(tick.0, t);
+                            if tempos.len() > 4097 {
+                                return Err("Too many tempo changes".into());
+                            }
+                        }
+                    }
+                    MetaMessage::TimeSignature(n, d, _, _) if d <= 4 && cursor_raw < first[0] => {
+                        if let Ok(m) = Meter::new(n, 1 << d) {
+                            timing.meter = Some(m);
+                            first[0] = cursor_raw;
+                        }
+                    }
+                    MetaMessage::KeySignature(k, m)
+                        if (-7..=7).contains(&k) && cursor_raw < first[1] =>
+                    {
+                        timing.key = Some((k, m));
+                        first[1] = cursor_raw;
+                    }
+                    MetaMessage::Text(t) | MetaMessage::Marker(t)
+                        if t.trim_ascii().eq_ignore_ascii_case(b"swing") =>
+                    {
+                        timing.swing = 667
+                    }
+                    _ => {}
+                }
+            }
             if let TrackEventKind::Midi { channel, message } = event.kind {
                 let ch = channel.as_int();
                 match message {
@@ -69,6 +121,9 @@ pub fn parse_smf_to_clip_with_meter(
                                 });
                             }
                         } else {
+                            if let Some(lower) = hand {
+                                hands.insert((tick.0, pitch), lower);
+                            }
                             active.insert((ch, pitch), (tick, velocity));
                         }
                     }
@@ -122,7 +177,7 @@ pub fn parse_smf_to_clip_with_meter(
         )
         .max()
         .unwrap_or(PPQ);
-    let bar_ticks = meter.ticks_per_bar();
+    let bar_ticks = timing.meter.unwrap_or(meter).ticks_per_bar();
     let length_ticks = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
     let mut pattern = Pattern::new(Tick(length_ticks)).map_err(|e| e.to_string())?;
     collected.sort_by_key(|n| (n.start.0, n.pitch));
@@ -132,6 +187,9 @@ pub fn parse_smf_to_clip_with_meter(
         let id = pattern
             .add_note(instrument, start, duration, note.pitch, note.velocity)
             .map_err(|e| e.to_string())?;
+        if let Some(&lower) = hands.get(&(note.start.0, note.pitch)) {
+            pattern.source_marks.entry(id).or_default().lower = Some(lower);
+        }
         pattern
             .set_note_property(
                 id,
@@ -147,10 +205,69 @@ pub fn parse_smf_to_clip_with_meter(
             pattern.set_control(lane, at, value)?;
         }
     }
-    Ok(MidiClip::new(
-        name,
-        track_index,
-        start_beat.max(0.0),
-        pattern,
-    ))
+    if !tempos.is_empty() {
+        timing.tempo(
+            tempos
+                .range(..=min_start)
+                .next_back()
+                .map_or_else(Tempo::default, |(_, t)| *t),
+        );
+        pattern.tempo_changes = tempos
+            .into_iter()
+            .filter(|(at, _)| *at > min_start)
+            .map(|(at, t)| (at - min_start, (t.bpm() * 1000.).round() as u32))
+            .collect();
+    }
+    timing.finish(&pattern);
+    pattern.source_layout.timing = timing;
+    pattern.source_layout.fifths = timing.key.map_or(0, |k| k.0);
+    let mut reading = Reading::detect(&pattern, timing.meter.unwrap_or(meter));
+    if hands.values().any(|&v| v) && hands.values().any(|&v| !v) {
+        reading.piano = Some(super::notation::Piano::analyze(&pattern));
+    }
+    if timing.meter.is_some() {
+        reading.triple = false;
+    }
+    if let Some(p) = &mut reading.piano {
+        p.fifths = pattern.source_layout.fifths.clamp(-5, 5);
+        if !hands.is_empty()
+            || pattern
+                .notes()
+                .iter()
+                .any(|n| matches!(n.duration.0, 80 | 160 | 320 | 640 | 1280))
+        {
+            p.simplify = false;
+            p.legato = false;
+        }
+    }
+    let mut clip = MidiClip::new(name, track_index, start_beat.max(0.0), pattern);
+    if reading.piano.is_some() {
+        clip.score_setup.manual = Some(reading);
+    }
+    Ok(clip)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn conductor_metadata_and_swing_are_independent_of_note_tracks() {
+        let mut smf = b"MThd\0\0\0\x06\0\x01\0\x02\x01\xe0".to_vec();
+        let conductor=b"\0\xff\x51\x03\x07\xa1\x20\0\xff\x58\x04\x03\x02\x18\x08\0\xff\x59\x02\xfe\x01\0\xff\x06\x05Swing\0\xff\x2f\0";
+        let notes =
+            b"\0\x90\x3c\x60\x81\x70\x80\x3c\x40\0\x90\x3e\x46\x81\x70\x80\x3e\x40\0\xff\x2f\0";
+        for track in [&conductor[..], &notes[..]] {
+            smf.extend_from_slice(b"MTrk");
+            smf.extend_from_slice(&(track.len() as u32).to_be_bytes());
+            smf.extend_from_slice(track);
+        }
+        let c = parse_smf_to_clip(&smf, "SMF", 0, 0., InstrumentId(1)).unwrap();
+        let t = c.pattern.import_timing();
+        assert_eq!(t.bpm(), Some(120.));
+        assert_eq!(t.meter.unwrap().label(), "3/4");
+        assert_eq!(t.scale(), Some((7, true)));
+        assert_eq!(t.swing, 667);
+        assert_eq!(c.pattern.length().0, 3 * PPQ);
+        assert_eq!(c.notes()[1].start.0, 480);
+    }
 }

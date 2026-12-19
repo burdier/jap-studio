@@ -98,6 +98,7 @@ pub(super) fn write_voice(
 ) {
     let markings = phrases(voice);
     let mut writer = Writer {
+        tuplet: None,
         out,
         first: score.first,
         meter: score.meter,
@@ -106,6 +107,7 @@ pub(super) fn write_voice(
         interactive,
     };
     let mut cursor = score.first;
+    let mut triplet_end = 0;
     let mut stems_up = false;
     for (i, chord) in voice.iter().enumerate() {
         let head = chord[0];
@@ -163,6 +165,14 @@ pub(super) fn write_voice(
         {
             cursor = grace.end.min(score.end);
         }
+        if i >= triplet_end
+            && let Some(group) = voice.get(i..i + 3)
+            && let Some(den) = triplet(group, score)
+        {
+            triplet_end = i + 3;
+            writer.tuplet = Some(den);
+            writer.out.push_str("\\tuplet 3/2 { ");
+        }
         writer.span(
             start,
             cursor,
@@ -170,11 +180,46 @@ pub(super) fn write_voice(
             next,
             markings.get(i).copied().unwrap_or_default(),
         );
+        if i + 1 == triplet_end {
+            writer.out.push_str("} ");
+            writer.tuplet = None;
+        }
     }
     writer.rest(cursor, score.end);
 }
 
+// Check original ticks and the projected voice. Use the original ratio only
+// for complete groups, keeping rounded editor coordinates for SVG hit targets.
+fn triplet(group: &Voice<'_>, score: &Score) -> Option<i64> {
+    let first = group[0][0];
+    let (at, d) = first.raw;
+    if ![80, 160, 320, 640, 1280].contains(&d)
+        || at % (3 * d) != 0
+        || first.start < score.first
+        || group[2][0].end > score.end
+        || group[2][0].end - first.start != 3 * d
+        || (first.start - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
+            != (group[2][0].end - 1 - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
+    {
+        return None;
+    }
+    for (i, c) in group.iter().enumerate() {
+        if (i > 0 && group[i - 1][0].end != c[0].start)
+            || c.iter().any(|n| {
+                n.raw != (at + i as i64 * d, d)
+                    || n.mark.ticks != 0
+                    || n.mark.tie == Tie::Split
+                    || n.source.grace != 0
+            })
+        {
+            return None;
+        }
+    }
+    Some(WHOLE * 2 / (3 * d))
+}
+
 struct Writer<'a> {
+    tuplet: Option<i64>,
     out: &'a mut String,
     first: i64,
     meter: Meter,
@@ -236,13 +281,17 @@ impl Writer<'_> {
         let head = chord.first().copied();
         while tick < end {
             let split = head.is_some_and(|n| n.start == tick && n.mark.tie == Tie::Split);
-            let (denominator, dotted, duration) = figure(
-                self.meter,
-                tick - self.pickup + self.meter.ticks_per_bar(),
-                end - self.pickup + self.meter.ticks_per_bar(),
-                split,
-                chord.iter().any(|n| n.mark.ticks != 0),
-            );
+            let (denominator, dotted, duration) = if let Some(den) = self.tuplet {
+                (den, false, end - tick)
+            } else {
+                figure(
+                    self.meter,
+                    tick - self.pickup + self.meter.ticks_per_bar(),
+                    end - self.pickup + self.meter.ticks_per_bar(),
+                    split,
+                    chord.iter().any(|n| n.mark.ticks != 0),
+                )
+            };
             let last = tick + duration == end;
             if chord.is_empty() {
                 out.push('r');

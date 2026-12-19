@@ -14,6 +14,7 @@ pub(crate) struct SourceMark {
 
 #[derive(Default, Debug, PartialEq, Eq, Clone, Copy)]
 pub(crate) struct SourceLayout {
+    pub timing: super::ImportTiming,
     pub fifths: i8,
     pub guitar: bool,
     pub pickup: i64,

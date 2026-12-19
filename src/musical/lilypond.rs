@@ -46,6 +46,8 @@ struct Staff {
 
 #[derive(Default)]
 struct Output {
+    swing: bool,
+    changes: std::collections::BTreeMap<i64, u32>,
     staves: Vec<Staff>,
     meter: Option<Meter>,
     tempo: Option<Tempo>,
@@ -148,10 +150,19 @@ impl Output {
             let mut pattern =
                 Pattern::restore(Tick(self.length), staff.notes).map_err(|e| e.to_string())?;
             pattern.source_marks = staff.source;
-            if !staff.piano {
-                staff.layout.fifths = staff.fifths.unwrap_or(0).clamp(-7, 7);
+            let mut timing = staff.layout.timing;
+            timing.meter = self.meter;
+            if let Some(t) = self.tempo {
+                timing.tempo(t);
             }
+            if self.swing {
+                timing.swing = 667;
+            }
+            timing.finish(&pattern);
+            staff.layout.timing = timing;
+            staff.layout.fifths = timing.key.map_or(0, |k| k.0);
             pattern.source_layout = staff.layout;
+            pattern.tempo_changes = self.changes.iter().map(|(&at, &bpm)| (at, bpm)).collect();
             for (id, mark) in staff.marks {
                 pattern.set_score_mark(id, mark);
             }
@@ -159,7 +170,7 @@ impl Output {
                 let mut layout = Piano::analyze(&pattern);
                 layout.simplify = false;
                 layout.legato = false;
-                if let Some(fifths) = staff.fifths {
+                if let Some((fifths, _)) = timing.key {
                     layout.fifths = fifths.clamp(-5, 5);
                 }
                 layout
