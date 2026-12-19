@@ -145,3 +145,7 @@ controls. Piano roll preferences are not persisted across restarts yet.
 
 Validation for this increment: `cargo check --all-targets --locked` inside `gpui-dev`.
 Tests were not run and visual/auditory interaction was not verified.
+
+## Score editing and LilyPond
+
+The v0.11.0 score controls, written note overrides, multi-part import and export are covered by the [Score editor guide](SCORE_EDITOR.md). Piano Roll and Stepper note drags update playback at each snapped position, with release to commit or Escape to cancel.

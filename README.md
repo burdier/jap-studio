@@ -21,7 +21,7 @@
   [![Website](https://img.shields.io/badge/website-jap.sevenpitch.dev-7c3aed)](https://jap.sevenpitch.dev)
   [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
   ![Rust + GPUI](https://img.shields.io/badge/Rust-GPUI-orange?logo=rust)
-  ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-success)
+  ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-success)
 
   <img src="landing/screenshots/overview-canvas.png" alt="Jap Studio — Arrangement" width="900">
 </div>
@@ -40,13 +40,13 @@ composed from DSP primitives, every operation is a REAPER-style *action*, and ma
 connections that affect the sound — not UI decorations. The same actions answer to the keyboard,
 the `:` command bar, Lua scripts and AI agents via MCP.
 
-Available today on **Linux** (PipeWire/ALSA) and **Windows** (WASAPI), with a cross-platform
-foundation for macOS.
+Jap Studio v0.11.0 is available on **Linux** (PipeWire/ALSA), **Windows** (WASAPI) and **macOS Apple Silicon** (CoreAudio).
 
 ## Highlights
 
 - 🎹 **Native instruments + VST3 host** — Hay Synth (band-limited, imports `.vital`/`.fxp`), Hay Piano (SoundFont), Hay Sampler (sfizz + MPC Chop), Drums & 4×4 MPC pads; VST3 with PDC and Wine/yabridge on Linux.
 - ✂️ **In-context editing** — Ableton-style per-clip Warp, polyphonic Audio→MIDI, Z rows, draggable crossfades, piano roll with MPE, and Hay Chord.
+- 🎼 **Score editor and LilyPond import** — interactive notation, written-only durations and expressions, piano grand staff detection, multi-part .ly import, PDF and LilyPond source export. [Score editor guide](docs/SCORE_EDITOR.md).
 - 🎚️ **Native FX suite** — Comp (true sidechain), Limiter, Echo, FDN Reverb, Filter, Spectrum, Weave EQ multiband; series/parallel racks, Send/Return buses, track freeze.
 - 🤝 **Live P2P collaboration** — share a `hay-live:` token and jam in the same project: Loro CRDT + Iroh QUIC, no central server, audio assets transfer automatically.
 - 🧠 **AI-ready (MCP)** — 22 JSON-RPC tools let agents (Gemini CLI, Claude, …) browse your library, analyze samples acoustically, build patterns and export audio.
@@ -59,12 +59,16 @@ foundation for macOS.
 **Linux — single-file Flatpak** (includes 23 SoundFont banks, P2P and MCP):
 
 ```bash
-flatpak install --user dist/jap-studio-0.8.0-x86_64.flatpak
-flatpak run io.github.burdier.JapStudio
+flatpak install --user jap-studio-x86_64.flatpak
+flatpak run dev.sevenpitch.jap
 ```
 
-**Windows x64 — portable:** extract `dist/JapStudio-Windows-x64.zip` and run `jap-studio.exe`
+**Windows x64 — portable:** extract `JapStudio-Windows-x64.zip` and run `jap-studio.exe`
 (native WASAPI, WAV export, MCP bridge over local TCP).
+
+**macOS Apple Silicon:** extract `JapStudio-macOS-AppleSilicon.zip` and move `JapStudio.app` to Applications. The bundle is ad-hoc signed. If Gatekeeper blocks the verified download, the [online installation guide](https://jap.sevenpitch.dev/docs/#getting-started) describes the launch procedure.
+
+[Download v0.11.0](https://github.com/burdier/jap-studio/releases/tag/v0.11.0) · [User manual (PDF)](https://jap.sevenpitch.dev/manual-jap-studio.pdf) · [Score editor guide](docs/SCORE_EDITOR.md).
 
 **From source** (Fedora / `gpui-dev` with `pipewire-devel`, `clang-devel`, `alsa-lib-devel`):
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Jap Studio v0.9.0 — User Manual</title>
+<title>Jap Studio v0.11.0 — User Manual</title>
 <style>
   @page {
     size: A4;
@@ -407,7 +407,7 @@
         <span class="pill">User Manual</span>
       </div>
       <div>
-        <span class="pill pill-blue">v0.9.0 · Linux &amp; Windows</span>
+        <span class="pill pill-blue">v0.11.0 · Linux · Windows · macOS</span>
       </div>
     </div>
 
@@ -437,7 +437,7 @@
         <div class="toc-item"><span class="toc-num">07</span><span>FX, Sidechain, LFO, Weave &amp; Export</span><span class="toc-pg">p. 8</span></div>
         <div class="toc-item"><span class="toc-num">08</span><span>Acoustic Explorer, P2P &amp; AI (MCP)</span><span class="toc-pg">p. 9</span></div>
         <div class="toc-item"><span class="toc-num">09</span><span>Shortcuts (Jap / Ableton / FL) &amp; <code>:</code></span><span class="toc-pg">p. 10</span></div>
-        <div class="toc-item"><span class="toc-num">∞</span><span>Portal &amp; Updates</span><span class="toc-pg">jap.sevenpitch.dev</span></div>
+        <div class="toc-item"><span class="toc-num">10</span><span>Score editing &amp; LilyPond</span><span class="toc-pg">p. 11</span></div>
       </div>
     </div>
   </div>
@@ -455,7 +455,7 @@
       <span class="ch-num">Chapter 01</span>
       <h2>Installation &amp; Getting Started</h2>
     </div>
-    <span class="ch-tag">Linux Flatpak · Windows x64</span>
+    <span class="ch-tag">Linux · Windows · macOS</span>
   </div>
 
   <p>
@@ -481,6 +481,8 @@ flatpak run dev.sevenpitch.jap</code></pre>
     </div>
   </div>
 
+  <div class="callout"><b>macOS Apple Silicon.</b> Download <code>JapStudio-macOS-AppleSilicon.zip</code>, extract it and move <code>JapStudio.app</code> to Applications. The bundle is ad-hoc signed. For the launch procedure, see <a href="https://jap.sevenpitch.dev/docs/#getting-started">the online installation guide</a>.</div>
+
   <h3>1.1 Initial Setup (First Launch)</h3>
   <p>
     The first time you open Jap Studio, a quick setup assistant lets you tailor the workspace in under ten
@@ -503,7 +505,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 
   <h3>1.2 Audio, MIDI, and Library Paths</h3>
   <ul>
-    <li><b>Audio interface:</b> open <b>Settings → Audio</b> (or run <code>:list device</code> and <code>:use device N</code>) to select your PipeWire, ALSA, or WASAPI output/input device and sample rate.</li>
+    <li><b>Audio interface:</b> open <b>Settings → Audio</b> (or run <code>:list device</code> and <code>:use device N</code>) to select your PipeWire, ALSA, WASAPI, or CoreAudio output/input device and sample rate.</li>
     <li><b>USB MIDI controllers:</b> supports hot-plugging. If you connect a keyboard or pad controller after launching the DAW, run <code>:midi-scan</code> or click the scan button in <b>Settings → MIDI</b>.</li>
     <li><b>Content paths:</b> in <b>Settings → Paths</b>, add your folders for <b>samples</b> (for the Acoustic Explorer), <b>SoundFonts (.sf2/.sfz)</b>, <b>Vital/Serum presets (.vital/.fxp)</b>, <b>kits (.haykit)</b>, and extra <b>VST3</b> directories.</li>
     <li><b>Appearance:</b> in <b>Settings → Appearance</b> you will find 4 clean cards: <i>Color Theme</i> (with palette swatch), <i>Font Size</i> (<code>Compact / Normal / Large / Extra</code> + <code>A− / A+</code>), <i>Language</i>, and <i>Readability &amp; Interaction</i> (selection contrast and cursor effects).</li>
@@ -516,7 +518,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     <span class="kbd">Ctrl+Shift+S</span> to save a copy.
   </div>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 2</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 2</span></div>
 </section>
 
 <!-- ==================== CHAPTER 2 ==================== -->
@@ -615,7 +617,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     <li><b>QWERTY MIDI Keyboard:</b> press <span class="kbd">M</span> (or run <code>:kbd</code>) to play notes from your computer keyboard whenever a physical controller isn't connected.</li>
   </ul>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 3</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 3</span></div>
 </section>
 
 <!-- ==================== CHAPTER 3 ==================== -->
@@ -677,7 +679,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     <li><b>Send / Return:</b> add a Return bus with <span class="kbd">Ctrl+Alt+T</span> (<code>:return</code>), insert a reverb or delay at 100% Wet, and raise the post-fader send (<code>0–100%</code>) from each track or the Mixer (<span class="kbd">F3</span>). Return buses are <i>Solo Safe</i>.</li>
   </ul>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 4</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 4</span></div>
 </section>
 
 <!-- ==================== CHAPTER 4 ==================== -->
@@ -758,7 +760,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     <code>:midi.gate</code>, and <code>:midi.scale.clamp</code>.
   </div>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 5</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 5</span></div>
 </section>
 
 <!-- ==================== CHAPTER 5 ==================== -->
@@ -828,7 +830,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     the Arrangement is playing).
   </div>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 6</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 6</span></div>
 </section>
 
 <!-- ==================== CHAPTER 6 ==================== -->
@@ -887,7 +889,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     VST3 compressor with an auxiliary input) to make basslines and pads pump with the kick at zero latency.
   </div>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 7</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 7</span></div>
 </section>
 
 <!-- ==================== CHAPTER 7 ==================== -->
@@ -948,7 +950,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     <li><b>Export audio (<span class="kbd">Ctrl+Shift+R</span> or <code>:export</code>):</b> exports master or aligned stems with <b>EBU R128</b> metering (<code>LUFS-I</code>, <code>dBTP</code>, <code>LRA</code>), 2-pass loudness normalization (<code>:export -lufs -14</code>), and a 4× True Peak limiter (<code>-tp -1</code>). For MIDI, press <span class="kbd">Ctrl+Shift+E</span> (<code>:export.midi</code>).</li>
   </ul>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 8</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 8</span></div>
 </section>
 
 <!-- ==================== CHAPTER 8 ==================== -->
@@ -1038,7 +1040,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
     </tbody>
   </table>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 9</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 9</span></div>
 </section>
 
 <!-- ==================== CHAPTER 9 ==================== -->
@@ -1120,7 +1122,41 @@ flatpak run dev.sevenpitch.jap</code></pre>
     the project with a coffee at <b>https://paypal.me/burhub</b>.
   </div>
 
-  <div class="page-foot"><span>Jap Studio v0.9.0 · User Manual</span><span>Page 10</span></div>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 10</span></div>
+</section>
+
+<!-- ==================== CHAPTER 10 ==================== -->
+<section class="chapter">
+  <div class="ch-header">
+    <div><span class="ch-num">Chapter 10</span><h2>Score Editing &amp; LilyPond</h2></div>
+    <span class="ch-tag">New in v0.11.0</span>
+  </div>
+  <p>Open a MIDI clip and choose <b>Score</b> for the notation, <b>Both</b> to edit staff and MIDI together, or <b>Print preview</b> for the complete engraved clip. Install LilyPond 2.26 for engraving. Set <code>JAP_LILYPOND</code> to its executable path if Jap Studio cannot find it.</p>
+  <div class="callout"><b>Linux Flatpak:</b> LilyPond must be runnable inside the application's environment. The bundle does not include it. Use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.11.0/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation of LilyPond if the sandbox prevents engraving. Supported <code>.ly</code> import works without the compiler.</div>
+  <h3>10.1 Read and refine the score</h3>
+  <p>Choose <b>1× / 2× / 4×</b> bars per system, use the arrows to navigate and <b>Follow</b> during playback. Automatic analysis estimates the piano grand staff, key and written meter. Refine the clef, hand split, pulse fitting and Legato in Piano view. <b>Detect</b> restores automatic reading. Written choices are saved per clip.</p>
+  <div class="grid-2">
+    <div class="card"><h4>Notes and written values</h4><ul>
+      <li>Choose a figure and click the staff to insert a note. Drag to move, or right-click to delete.</li>
+      <li>Select notes and use <b>Set figure</b> for their written duration. MIDI timing stays intact.</li>
+      <li><b>Tie:</b> toggle an internal tie or connect two touching notes of the same pitch and voice. <b>Slur:</b> select two notes in one voice.</li>
+    </ul></div>
+    <div class="card"><h4>Musical expression</h4><ul>
+      <li>Use <b>Expression</b> and <b>Ornaments &amp; piano</b> to add written symbols.</li>
+      <li><b>Multi:</b> select endpoints for hairpins and pedal lines. <b>Auto:</b> clear selected written overrides.</li>
+      <li>Use the separate <b>Playback</b> palette for velocity or gate edits that affect sound.</li>
+    </ul></div>
+  </div>
+  <h3>10.2 Import and export</h3>
+  <p>Use <b>File → Import LilyPond (.ly)</b>, the <b>Import .ly</b> button or drag a score into the arrangement. Each staff creates its own Hay Piano track. PianoStaff and GrandStaff group both hands. Parts align at the cursor, and an empty project adopts the imported tempo and meter. Undo or redo the whole import in one step.</p>
+  <pre><code>lilypond.import "/path/to/score.ly"</code></pre>
+  <p>Supported files include relative pitches, chords, multiple voices, ties, slurs, tuplets, transposition, lyrics, pickups and grace notes. Volta repeats follow the written sequence once. Self-contained UTF-8 files must be ≤4 MiB. External includes, executable Scheme and changing meters or tempos are unsupported. The score is re-engraved, so the page layout may differ.</p>
+  <p>Use <b>Print preview</b> to check the full clip with page navigation and zoom. <b>PDF / .ly</b> exports the score, and <b>Copy .ly</b> copies the source. Written marks and manual readings persist in the <code>.loro</code> project.</p>
+  <figure style="margin: 3mm 0; text-align: center; break-inside: avoid">
+    <img src="../../landing/screenshots/score-editor.png" alt="Piano grand staff with tied bass notes and the MIDI piano roll below" style="width: 100%; max-height: 72mm; object-fit: contain; border-radius: 4px;">
+    <figcaption style="font-size: 8pt; color: var(--muted)">Both view — piano grand staff and corresponding MIDI piano roll.</figcaption>
+  </figure>
+  <div class="page-foot"><span>Jap Studio v0.11.0 · User Manual</span><span>Page 11</span></div>
 </section>
 
 </body>
