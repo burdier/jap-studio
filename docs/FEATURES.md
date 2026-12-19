@@ -67,6 +67,14 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
   note/octave (`C1..C9`) and pitch bend monitor, plus **MIDI Learn** and **Automation** using stable IDs
   for volume, pan, Return sends, native/Lua FX, and VST3 parameters (`:midi.map`, `:learn.vst`, `:auto.vst`).
 
+### Score Editor and LilyPond (v0.11.0)
+
+- **Score, Both and Print preview:** editable staff notation with automatic piano clef and meter interpretation, configurable system width and saved clip settings.
+- **Written expression:** durations, ties, slurs, dynamics, ornaments and piano markings can be edited independently of the MIDI performance.
+- **Import .ly:** self-contained UTF-8 LilyPond scores become editable, aligned clips on independent Hay Piano tracks, grouping piano hands. Import is one undoable operation.
+- **PDF and .ly export:** LilyPond engraving uses an external executable. See the [score editor guide](SCORE_EDITOR.md) for setup, supported syntax and Flatpak considerations.
+- **Live note movement:** snapped pitch and timing changes are heard during playback in Piano Roll and Stepper.
+
 ### Native Effects, Sidechain, Weave, and Lua Scripting
 
 - **Native FX suite (series/parallel tree Track FX):**
