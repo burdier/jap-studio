@@ -266,3 +266,36 @@ fn tempo_changes_follow_music_without_overwriting_the_grid() {
     assert_eq!(p.notes()[1].start.0, PPQ);
     assert_eq!(p.performance_beats(), 3.);
 }
+
+#[test]
+fn bound_voice_names_take_precedence_over_stem_commands() {
+    let score = parse(
+        r"voiceOne = { c'2 d' } voiceTwo = { g1 }
+    \score { << \new Staff \voiceOne \new Staff \voiceTwo >> }",
+        "Ricercare",
+    )
+    .unwrap();
+    assert_eq!(score.parts.len(), 2);
+    assert_eq!(score.parts[0].pattern.notes()[1].pitch, 62);
+    assert_eq!(score.parts[1].pattern.notes()[0].pitch, 55);
+}
+
+#[test]
+fn combined_parts_keep_a_shared_origin_and_ignore_layout_numbers() {
+    let score = parse(
+        r"\new Staff { \override TextScript.padding = #2.5
+        \partcombine { c'4^\markup { Allegro } d' } { g2 } e'2 }",
+        "Parts",
+    )
+    .unwrap();
+    let events = crate::musical::fidelity::events(&score.parts[0].pattern);
+    assert_eq!(
+        events,
+        [
+            (0, 60, 960),
+            (0, 55, 1920),
+            (960, 62, 960),
+            (1920, 64, 1920)
+        ]
+    );
+}

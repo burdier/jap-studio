@@ -105,6 +105,15 @@ impl Reader<'_> {
                 while matches!(self.peek(), "!" | "?") {
                     self.take()?;
                 }
+                if matches!(self.peek(), "-" | "^" | "_")
+                    && self
+                        .tokens
+                        .get(self.index + 1)
+                        .is_some_and(|t| matches!(t.word, "1" | "2" | "3" | "4" | "5"))
+                {
+                    self.take()?;
+                    self.take()?;
+                }
             }
             if keys.is_empty() {
                 return Err("Empty chord".into());

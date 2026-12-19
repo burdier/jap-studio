@@ -7,6 +7,7 @@ use super::{
 use std::collections::HashMap;
 mod events;
 mod music;
+mod settings;
 #[cfg(test)]
 mod tests;
 mod tokens;
@@ -131,7 +132,16 @@ pub fn parse(source: &str, title: &str) -> Result<Imported, String> {
             .map_or(1, |t| t.line);
         return Err(format!("Line {line}: {message}"));
     }
-    reader.output.finish(title)
+    let mut score = reader.output.finish(title)?;
+    // Keep the source as inert data. Bound repetition in projects with hundreds of tracks.
+    let original: std::sync::Arc<str> = source.into();
+    let share = score.parts.len().saturating_mul(source.len()) <= 2 * MAX_BYTES;
+    for (i, part) in score.parts.iter_mut().enumerate() {
+        if share || i == 0 {
+            part.pattern.original_ly = Some(original.clone());
+        }
+    }
+    Ok(score)
 }
 
 impl Output {

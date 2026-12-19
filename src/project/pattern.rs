@@ -22,6 +22,17 @@ pub(super) fn write(
     pattern: &Pattern,
     muted_notes: &HashSet<NoteId>,
 ) -> Result<(), String> {
+    if let Some(text) = pattern.original_ly.as_deref() {
+        if super::track::read_string(map, "original_ly")
+            .ok()
+            .as_deref()
+            != Some(text)
+        {
+            map.insert("original_ly", text).map_err(err)?;
+        }
+    } else if map.get("original_ly").is_some() {
+        map.delete("original_ly").map_err(err)?;
+    }
     source::write_layout(map, pattern.source_layout)?;
     source::write_changes(map, pattern)?;
     map.insert("pattern_len", pattern.length().0).map_err(err)?;
@@ -229,6 +240,13 @@ pub(super) fn read(
         Pattern::restore_with_next_id(Tick(read_i64(map, "pattern_len")?), notes, next_note_id)
             .map_err(|error| error.to_string())?;
     pattern.source_marks = source_marks;
+    if map.get("original_ly").is_some() {
+        let text = super::track::read_string(map, "original_ly")?;
+        if text.len() > crate::musical::lilypond::MAX_BYTES {
+            return Err("Oversized score source".into());
+        }
+        pattern.original_ly = Some(text.into());
+    }
     pattern.source_layout = source::read_layout(map)?;
     source::read_changes(map, &mut pattern)?;
     for (id, mark) in marks {
@@ -322,6 +340,7 @@ mod tests {
             write(&doc, "midi", 1, &map, &p, &HashSet::new()).unwrap();
             let (mut restored, _) = read(&doc, "midi", 1, &map).unwrap();
             assert_eq!(restored, p);
+            assert_eq!(restored.original_ly.as_deref(), Some(source));
             if i == 0 {
                 assert_eq!(restored.score_lyric(NoteId(2)), Some("Re"));
                 restored.remove_note(NoteId(1)).unwrap();

@@ -183,6 +183,8 @@ impl Pattern {
         result.automation = self.automation.clone();
         result.score_marks = self.score_marks.clone();
         result.source_layout = self.source_layout;
+        result.original_ly = self.original_ly.clone();
+        result.tempo_changes = self.tempo_changes.clone();
         result.source_marks = self.source_marks.clone();
         result.retain_score_marks();
         Ok(result)

@@ -1,6 +1,7 @@
 //! Contexts allocate tracks. Simultaneous children share a start, sequential ones advance it.
 use super::events::spelling;
-use super::{Meter, PPQ, Reader, Tempo, Voice, unquote};
+use super::settings::clean;
+use super::{Meter, PPQ, Reader, Voice, unquote};
 
 impl<'a> Reader<'a> {
     pub(super) fn music(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
@@ -9,6 +10,18 @@ impl<'a> Reader<'a> {
         }
         let next = depth + 1;
         let word = self.take()?;
+        // A binding such as voiceOne in Mutopia's Ricercare a 6 shadows
+        // LilyPond's built-in stem directive. Resolve it before dispatch.
+        if let Some(&start) = word
+            .strip_prefix('\\')
+            .and_then(|name| self.variables.get(name))
+        {
+            let resume = self.index;
+            self.index = start;
+            self.music(v, next)?;
+            self.index = resume;
+            return Ok(());
+        }
         match word {
             "{" => {
                 while !self.eat("}")? {
@@ -77,6 +90,52 @@ impl<'a> Reader<'a> {
             "\\dynamicUp" => v.upward = true,
             "\\dynamicDown" | "\\dynamicNeutral" => v.upward = false,
             "\\breathe" => v.breath = true,
+            "\\change" => {
+                self.expect("Staff")?;
+                self.expect("=")?;
+                let name = unquote(self.take()?).to_ascii_lowercase();
+                v.lower = Some(match name.as_str() {
+                    "upper" | "up" | "right" | "rh" | "treble" => false,
+                    "lower" | "down" | "left" | "lh" | "bass" => true,
+                    _ => return Err("Unknown cross-staff destination".into()),
+                });
+            }
+            "\\partcombine" | "\\partCombine" => {
+                // The two inputs start together, even when one voice ends sooner.
+                self.staff(v)?;
+                let mut end = v.pos;
+                for voice in [1, 2] {
+                    let mut branch = v.clone();
+                    branch.voice = voice;
+                    branch.last_attack.clear();
+                    branch.tied.clear();
+                    self.music(&mut branch, next)?;
+                    end = end.max(branch.pos);
+                }
+                v.pos = end;
+            }
+            "\\markup" => {
+                self.index -= 1;
+                self.value()?;
+            }
+            "\\mark" => {
+                if !self.eat("\\default")? {
+                    if self.peek() != "\\markup"
+                        && !self.peek().starts_with('"')
+                        && !self.peek().starts_with(|c: char| c.is_ascii_digit())
+                    {
+                        return Err("Unsupported rehearsal mark".into());
+                    }
+                    self.value()?;
+                }
+            }
+            "^" | "_" | "-" if self.peek() == "\\markup" || self.peek().starts_with('"') => {
+                self.value()?;
+            }
+            "\\tieUp" | "\\tieDown" | "\\tieNeutral" | "\\tupletUp" | "\\tupletDown"
+            | "\\tupletNeutral" => {}
+            w if w.starts_with("#(set-accidental-style ")
+                || w.starts_with("#(set-default-paper-size ") => {}
             "\\slurDown" | "\\slurUp" | "\\slurNeutral" | "\\noBeam" => {}
             "\\slashedGrace" | "\\grace" | "\\acciaccatura" | "\\appoggiatura" => {
                 self.grace(v, next)?
@@ -206,15 +265,7 @@ impl<'a> Reader<'a> {
             | "\\stemNeutral"
             | "\\once" => {}
             w if w.starts_with("#(set-global-staff-size ") => {}
-            w if w.starts_with('\\') => {
-                let Some(&start) = self.variables.get(&w[1..]) else {
-                    return Err(format!("Unsupported LilyPond command {w}"));
-                };
-                let resume = self.index;
-                self.index = start;
-                self.music(v, next)?;
-                self.index = resume;
-            }
+            w if w.starts_with('\\') => return Err(format!("Unsupported LilyPond command {w}")),
             _ => self.event(v, word)?,
         }
         Ok(())
@@ -298,88 +349,4 @@ impl<'a> Reader<'a> {
         v.pos = child.pos;
         Ok(())
     }
-
-    fn tempo(&mut self, at: i64) -> Result<(), String> {
-        if self.peek().starts_with('"') || self.peek().starts_with(char::is_uppercase) {
-            let label = unquote(self.take()?);
-            self.output.swing |= label
-                .split_whitespace()
-                .any(|s| s.eq_ignore_ascii_case("swing"));
-        }
-        if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
-            let unit = self.duration(PPQ as f64)?;
-            self.expect("=")?;
-            let tempo =
-                Tempo::new(self.number()? as f64 * unit / PPQ as f64).map_err(|e| e.to_string())?;
-            if at == 0 {
-                self.output.tempo = Some(tempo);
-            } else {
-                self.output.tempo.get_or_insert_default();
-                self.output
-                    .changes
-                    .insert(at, (tempo.bpm() * 1000.).round() as u32);
-                if self.output.changes.len() > 4096 {
-                    return Err("Too many tempo changes".into());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn value(&mut self) -> Result<String, String> {
-        if self.eat("\\markup")? {
-            while matches!(
-                self.peek(),
-                "\\bold" | "\\italic" | "\\small" | "\\center-column" | "\\center-align"
-            ) {
-                self.take()?;
-            }
-            if self.peek() == "{" {
-                let mut name = String::new();
-                self.expect("{")?;
-                let mut nesting = 1;
-                while nesting > 0 {
-                    match self.take()? {
-                        "{" => nesting += 1,
-                        "}" => nesting -= 1,
-                        word if !word.starts_with('\\') && name.len() < 128 => {
-                            if !name.is_empty() {
-                                name.push(' ');
-                            }
-                            name.push_str(unquote(word));
-                        }
-                        _ => {}
-                    }
-                }
-                return Ok(clean(&name));
-            }
-        }
-        self.eat("#")?;
-        Ok(clean(unquote(self.take()?)))
-    }
-
-    fn settings(&mut self, midi: bool) -> Result<String, String> {
-        self.expect("{")?;
-        let mut nesting = 1;
-        let mut label = String::new();
-        while nesting > 0 {
-            match self.take()? {
-                "{" => nesting += 1,
-                "}" => nesting -= 1,
-                "\\tempo" if midi && nesting == 1 => self.tempo(0)?,
-                key @ ("instrumentName" | "midiInstrument") if nesting == 1 && self.eat("=")? => {
-                    let value = self.value()?;
-                    if key == "instrumentName" || label.is_empty() {
-                        label = value;
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok(label)
-    }
-}
-
-fn clean(word: &str) -> String {
-    word.chars().filter(|c| !c.is_control()).take(80).collect()
 }

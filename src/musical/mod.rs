@@ -8,6 +8,7 @@ pub mod clip;
 pub mod controller;
 pub mod drums;
 pub mod env_follower;
+pub mod fidelity;
 pub mod fx;
 pub mod grid;
 pub mod hilo;
