@@ -1,36 +1,7 @@
-name: Release (Linux + Windows + R2)
+name: Release (Linux + Windows + macOS + R2)
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
-    paths-ignore:
-      - "landing/**"
-      - "cloudflare/**"
-      - "wrangler.jsonc"
-      - "i18n/landing/**"
-      - "scripts/i18n-landing.py"
-      - "docs/**"
-      - "assets/video-sfx/**"
-      - "scripts/render_video.py"
-      - "scripts/gen_video_foley.py"
-      - "scripts/build-manual-pdf.sh"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "AGENTS.md"
-      - "LICENSE"
-      - "scripts/repo-health.sh"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag (e.g. v0.9.1 or empty for latest)"
-        required: false
-        type: string
 
 concurrency:
   group: release-${{ github.ref }}
@@ -51,19 +22,27 @@ jobs:
     name: Resolve release metadata
     runs-on: ubuntu-24.04
     outputs:
+      source: ${{ steps.calc.outputs.source }}
+      staging: ${{ steps.calc.outputs.staging }}
+      draft: ${{ steps.calc.outputs.draft }}
       tag: ${{ steps.calc.outputs.tag }}
       version: ${{ steps.calc.outputs.version }}
       is_versioned: ${{ steps.calc.outputs.is_versioned }}
     steps:
       - id: calc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.tag }}" ]]; then
-            TAG="${{ inputs.tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="latest"
-          fi
+          set -euo pipefail
+          source="7f584c148df82f8bd0d4c15783f7e5f2bf8c4a96"
+          TAG="v0.11.0"
+          staging="release-stage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          draft=$(gh api "repos/$GITHUB_REPOSITORY/releases" -F draft=true -f tag_name="$staging" \
+            -f target_commitish="$source" -f name="Build staging · $GITHUB_RUN_ID" --jq .id)
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          echo "staging=$staging" >> "$GITHUB_OUTPUT"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
           VER="${TAG#v}"
           if [[ "$TAG" == v* ]]; then
             IS_VER="true"
@@ -82,6 +61,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
 
       - name: Free disk space on Ubuntu runner
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
@@ -133,16 +114,15 @@ jobs:
           fi
           ls -lh *.flatpak
 
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-release
-          path: |
-            JapStudio-Linux-x86_64.tar.xz
-            jap-studio-*.flatpak
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+      - name: Stage Linux packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak > Linux.sha256
+          gh release upload "$STAGING" JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak Linux.sha256 --clobber
 
   build-windows:
     name: Windows x64 Portable
@@ -152,6 +132,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.meta.outputs.source }}
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -182,63 +164,171 @@ jobs:
           Compress-Archive -Path "$stage" -DestinationPath "JapStudio-Windows-x64.zip" -Force
           Get-Item "JapStudio-Windows-x64.zip" | Select-Object Name, Length
 
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+      - name: Stage Windows packages in the run's draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          sha256sum JapStudio-Windows-x64.zip > Windows.sha256
+          gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
+
+  build-macos:
+    name: macOS Apple Silicon (.app + .zip)
+    needs: [meta]
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          name: windows-release
-          path: JapStudio-Windows-x64.zip
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
+          ref: ${{ needs.meta.outputs.source }}
+
+      - name: Install native audio and bundling dependencies
+        run: brew install cmake libsndfile libsoxr lame fluid-synth dylibbundler
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: "true"
+
+      - name: Cache sfizz shared library
+        id: cache-sfizz
+        uses: actions/cache@v4
+        with:
+          path: .local/sfizz
+          key: ${{ runner.os }}-${{ runner.arch }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
+
+      - name: Build sfizz shared library
+        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+        run: |
+          HAY_BUILD_JOBS=$(sysctl -n hw.ncpu) bash scripts/build-sfizz.sh
+          rm -rf .local/sfizz-source .local/sfizz-build
+
+      - name: Build release binary (ui + p2p)
+        run: cargo build --release --features ui,p2p --bin daw-gpui
+
+      - name: Package JapStudio.app bundle
+        run: |
+          APP="dist/JapStudio.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets/soundfonts" "$APP/Contents/Frameworks"
+
+          cp target/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
+          strip -x "$APP/Contents/MacOS/jap-studio-bin" || true
+          chmod 755 "$APP/Contents/MacOS/jap-studio-bin"
+
+          printf '%s\n' \
+            '#!/bin/sh' \
+            'DIR="$(cd "$(dirname "$0")" && pwd)"' \
+            'cd "$DIR/../Resources" || exit 1' \
+            'exec "$DIR/jap-studio-bin" "$@"' > "$APP/Contents/MacOS/jap-studio"
+          chmod 755 "$APP/Contents/MacOS/jap-studio"
+
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+            '<plist version="1.0">' \
+            '<dict>' \
+            '  <key>CFBundleDevelopmentRegion</key>' \
+            '  <string>en</string>' \
+            '  <key>CFBundleExecutable</key>' \
+            '  <string>jap-studio</string>' \
+            '  <key>CFBundleIdentifier</key>' \
+            '  <string>dev.sevenpitch.jap</string>' \
+            '  <key>CFBundleInfoDictionaryVersion</key>' \
+            '  <string>6.0</string>' \
+            '  <key>CFBundleName</key>' \
+            '  <string>Jap Studio</string>' \
+            '  <key>CFBundlePackageType</key>' \
+            '  <string>APPL</string>' \
+            '  <key>CFBundleShortVersionString</key>' \
+            "  <string>${{ needs.meta.outputs.version }}</string>" \
+            '  <key>CFBundleVersion</key>' \
+            "  <string>${{ needs.meta.outputs.version }}</string>" \
+            '  <key>LSMinimumSystemVersion</key>' \
+            '  <string>12.0</string>' \
+            '  <key>LSApplicationCategoryType</key>' \
+            '  <string>public.app-category.music</string>' \
+            '  <key>NSMicrophoneUsageDescription</key>' \
+            '  <string>Jap Studio uses audio input to record instruments and vocals.</string>' \
+            '  <key>NSHighResolutionCapable</key>' \
+            '  <true/>' \
+            '</dict>' \
+            '</plist>' > "$APP/Contents/Info.plist"
+
+          cp -a assets/icons assets/scripts assets/textures assets/themes "$APP/Contents/Resources/assets/"
+          cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$APP/Contents/Resources/assets/soundfonts/"
+          cp README.md LICENSE "$APP/Contents/Resources/"
+
+          cp -a .local/sfizz/lib/libsfizz*.dylib "$APP/Contents/Frameworks/"
+          BREW_PREFIX="$(brew --prefix)"
+          for lib in libsndfile.1.dylib libsoxr.0.dylib libmp3lame.0.dylib libfluidsynth.3.dylib; do
+            if [[ -f "$BREW_PREFIX/lib/$lib" ]]; then
+              cp -L "$BREW_PREFIX/lib/$lib" "$APP/Contents/Frameworks/$lib"
+            fi
+          done
+          chmod u+w "$APP/Contents/Frameworks/"*.dylib
+
+          dylibbundler -b -cd -x "$APP/Contents/MacOS/jap-studio-bin" -d "$APP/Contents/Frameworks" -p "@executable_path/../Frameworks"
+          for fw_lib in "$APP/Contents/Frameworks/"*.dylib; do
+            dylibbundler -of -cd -b -x "$fw_lib" -d "$APP/Contents/Frameworks" -p "@loader_path" || true
+          done
+          chmod u+w "$APP/Contents/Frameworks/"*.dylib
+
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --keepParent "$APP" "JapStudio-macOS-AppleSilicon.zip"
+          ls -lh JapStudio-macOS-AppleSilicon.zip
+
+      - name: Stage macOS package in the run's draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
+        run: |
+          set -euo pipefail
+          shasum -a 256 JapStudio-macOS-AppleSilicon.zip > MacOS.sha256
+          gh release upload "$STAGING" JapStudio-macOS-AppleSilicon.zip MacOS.sha256 --clobber
 
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
-    needs: [meta, build-linux, build-windows]
+    needs: [meta, build-linux, build-windows, build-macos]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
         with:
-          path: release-assets
-          merge-multiple: true
+          ref: ${{ needs.meta.outputs.source }}
 
-      - name: Generate SHA256SUMS.txt
+      - name: Verify the packages from all three builders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING: ${{ needs.meta.outputs.staging }}
         run: |
+          set -euo pipefail
+          gh release download "$STAGING" --dir release-assets
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          cat Linux.sha256 Windows.sha256 MacOS.sha256 > SHA256SUMS.txt
+          mv Linux.sha256 Windows.sha256 MacOS.sha256 ..
+          sha256sum --check SHA256SUMS.txt
+          diff -u <(cut -c67- SHA256SUMS.txt | sort) <(ls -1 | grep -vx SHA256SUMS.txt | sort)
 
-      - name: Create or update GitHub Release
+      - name: Create GitHub Release for the verified source
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.meta.outputs.tag }}
-          IS_VERSIONED: ${{ needs.meta.outputs.is_versioned }}
+          SOURCE: ${{ needs.meta.outputs.source }}
         run: |
-          if [[ "$IS_VERSIONED" == "true" ]]; then
-            if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-              gh release upload "$TAG_NAME" release-assets/* --clobber
-            else
-              gh release create "$TAG_NAME" release-assets/* \
-                --title "Jap Studio $TAG_NAME" \
-                --generate-notes
-            fi
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_NAME" --jq .object.sha)" = "$SOURCE"
+            gh release upload "$TAG_NAME" release-assets/* --clobber
           else
-            # Rolling release 'latest' automatically updated on every push to main
-            git tag -f latest HEAD
-            git push -f origin latest
-            if gh release view latest >/dev/null 2>&1; then
-              gh release upload latest release-assets/* --clobber
-              gh release edit latest --target main --title "Jap Studio (latest · main)" \
-                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
-            else
-              gh release create latest release-assets/* \
-                --target main \
-                --title "Jap Studio (latest · main)" \
-                --notes "Automated build from \`main\` (\`${GITHUB_SHA::7}\`). Direct downloads at https://jap.sevenpitch.dev/"
-            fi
+            gh release create "$TAG_NAME" release-assets/* --target "$SOURCE" --title "Jap Studio $TAG_NAME" --notes "LilyPond score editor, editable notation and multi-instrument import. Built from 7f584c1 for Linux x86_64, Windows x64 and macOS Apple Silicon." --latest
           fi
 
       - name: Upload packages to Cloudflare R2 (dl.sevenpitch.dev)
@@ -251,7 +341,7 @@ jobs:
         run: |
           if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
             echo "::warning::Secret CLOUDFLARE_API_TOKEN is not configured in GitHub; skipping upload to R2 (dl.sevenpitch.dev). Add it with: gh secret set CLOUDFLARE_API_TOKEN"
-            exit 0
+            exit 1
           fi
 
           # Always update /latest/ so jap.sevenpitch.dev serves the newest build
@@ -262,6 +352,9 @@ jobs:
             --file "release-assets/JapStudio-Windows-x64.zip" \
             --content-type "application/zip" --remote
 
+          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-macOS-AppleSilicon.zip" \
+            --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
+
           # If this is a versioned tag vX.Y.Z, also publish under /vX.Y.Z/
           if [[ "$IS_VERSIONED" == "true" ]]; then
             npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/jap-studio-${VER}-x86_64.flatpak" \
@@ -270,4 +363,7 @@ jobs:
             npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-Windows-x64.zip" \
               --file "release-assets/JapStudio-Windows-x64.zip" \
               --content-type "application/zip" --remote
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-macOS-AppleSilicon.zip" \
+              --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
           fi
+
