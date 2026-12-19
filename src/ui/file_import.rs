@@ -19,6 +19,43 @@ enum ImportedFile {
 }
 
 impl DawApp {
+    pub(in crate::ui) fn apply_file_timing(
+        &mut self,
+        timing: elevate::musical::notation::ImportTiming,
+        explicit: bool,
+    ) {
+        if let Some((root, minor)) = timing.scale() {
+            self.piano_roll.scale_root = root;
+            self.piano_roll.scale_minor = minor;
+        }
+        if !explicit
+            && (self.timeline.audio_clips().next().is_some()
+                || self.timeline.midi_clips().any(|c| {
+                    !c.notes().is_empty()
+                        || !c.pattern.controls().points().is_empty()
+                        || c.drum_target.is_some()
+                })
+                || self
+                    .pattern_editor
+                    .session
+                    .patterns
+                    .iter()
+                    .any(|p| !p.notes.notes().is_empty()))
+        {
+            return;
+        }
+        if let Some(m) = timing.meter
+            && m != self.timeline.meter
+        {
+            self.set_meter(m.numerator(), m.denominator());
+        }
+        if let Some(bpm) = timing.bpm()
+            && bpm != self.timeline.tempo.bpm()
+        {
+            self.set_tempo(bpm);
+        }
+    }
+
     /// Header drops use the edit cursor; grid drops use the drop position.
     pub(super) fn drop_arrangement_files(
         &mut self,
@@ -276,6 +313,7 @@ impl DawApp {
                         match file {
                             ImportedFile::Midi(mut clip) => {
                                 clip.track = track;
+                                this.apply_file_timing(clip.pattern.import_timing(), false);
                                 this.status_message = format!(
                                     "MIDI on {} · {} notes · {:.1} beats",
                                     this.tracks[track].name,

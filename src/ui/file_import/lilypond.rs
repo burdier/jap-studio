@@ -133,14 +133,7 @@ impl DawApp {
             levels.push(UNITY_LEVEL);
             pans.push(50);
         }
-        if start == 0 {
-            if let Some(meter) = score.meter {
-                self.set_meter(meter.numerator(), meter.denominator());
-            }
-            if let Some(tempo) = score.tempo {
-                self.set_tempo(tempo.bpm());
-            }
-        }
+        self.apply_file_timing(clips[0].pattern.import_timing(), false);
         self.commit_track_plan(tracks, sources, levels, pans, Vec::new(), true, true, None);
         self.activate_piano(first);
         self.timeline.selected_audio.clear();

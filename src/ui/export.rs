@@ -369,7 +369,7 @@ impl DawApp {
             .iter()
             .map(|c| c.start_beat)
             .fold(f64::INFINITY, f64::min);
-        let end_beat = clips.iter().map(|c| c.end_beat()).fold(0.0_f64, f64::max);
+        let end_beat = clips.iter().map(|c| c.render_end()).fold(0.0_f64, f64::max);
         if !start_beat.is_finite() || end_beat <= start_beat {
             self.status_message = "Invalid MIDI range for Bounce".into();
             return;

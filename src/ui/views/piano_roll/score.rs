@@ -182,6 +182,31 @@ impl DawApp {
                     cx,
                 ),
             )
+            .when_some(self.timeline.midi_clip.as_ref(), |mut row, c| {
+                let t = c.pattern.import_timing();
+                if t.bpm().is_some() || t.meter.is_some() {
+                    let bpm = t.bpm().map_or_else(String::new, |v| format!("♩ {v} "));
+                    let meter = t.meter.map_or_else(String::new, |m| m.label());
+                    let same = t
+                        .bpm()
+                        .is_none_or(|v| (v - self.timeline.tempo.bpm()).abs() < 0.001)
+                        && t.meter.is_none_or(|m| m == self.timeline.meter);
+                    let label = if same {
+                        format!("{bpm}{meter}")
+                    } else {
+                        format!("→ {bpm}{meter}")
+                    };
+                    row = row.child(self.score_button(label, same, Action::FileTiming, cx));
+                }
+                let swing = if t.performed {
+                    format!("Swing {:.1}% · MIDI", t.swing as f32 / 10.)
+                } else if t.swing > 0 {
+                    format!("Swing {:.1}%", t.swing as f32 / 10.)
+                } else {
+                    "Swing".to_owned()
+                };
+                row.child(self.score_button(swing, t.swing > 0, Action::Swing, cx))
+            })
             .child(self.score_button("Piano", staff.reading.piano.is_some(), Action::Piano, cx))
             .when_some(staff.reading.piano, |row, p| {
                 let key = match p.fifths {

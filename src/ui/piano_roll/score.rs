@@ -43,6 +43,8 @@ pub(in crate::ui) enum Action {
     CopySource,
     Bar(i64),
     Span(Span),
+    FileTiming,
+    Swing,
     Detect,
     Clef,
     Piano,
@@ -287,6 +289,34 @@ impl DawApp {
         roll.score.hovered = None;
         let length = roll.score.meter(self.timeline.meter).ticks_per_bar();
         match action {
+            Action::FileTiming => {
+                if let Some(c) = self.timeline.midi_clip.as_ref() {
+                    let t = c.pattern.import_timing();
+                    self.apply_file_timing(t, true);
+                    self.timeline.mark_history_dirty();
+                    self.commit_history_now("Use imported tempo and meter");
+                }
+            }
+            Action::Swing => {
+                if let Some(c) = self.timeline.midi_clip.as_mut()
+                    && !c.props.locked
+                {
+                    let t = c.pattern.import_timing();
+                    if !t.performed {
+                        c.pattern.set_swing(match t.swing {
+                            0 => 550,
+                            550 => 600,
+                            600 => 667,
+                            667 => 700,
+                            700 => 750,
+                            _ => 0,
+                        });
+                        self.timeline.mark_history_dirty();
+                        self.publish_clip_edit();
+                        self.commit_history_now("Adjust playback swing");
+                    }
+                }
+            }
             Action::Palette(palette) => {
                 roll.score.palette = palette;
                 self.piano_roll.hint = self

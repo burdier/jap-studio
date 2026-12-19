@@ -143,6 +143,10 @@ impl DawApp {
         if let Some(clip_arp) = &clip.arp {
             self.piano_roll.arp = clip_arp.clone();
         }
+        if let Some((root, minor)) = clip.pattern.import_timing().scale() {
+            self.piano_roll.scale_root = root;
+            self.piano_roll.scale_minor = minor;
+        }
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;
         self.piano_roll.cursor = cursor;
