@@ -25,16 +25,24 @@ The CSV includes rejections, missing or multiple outputs and compiler failures. 
 
 Run `python3 scripts/fidelity/regression.py /tmp/run.csv` after the benchmark. It fails if a previously available check disappears or either missing or extra event counts increase on any piece. The pinned snapshot records reference availability, parse success, render success and pairs of unmatched counts at import, write and roundtrip. Review individual results before replacing a snapshot.
 
-Of 562 CC0 sources, 536 parsed and compiled, including 349 of the 375 previously rejected files. Exactly 334 originals produced a single PDF and MIDI. Nine of those originals failed to import. The reference MIDI for caromioben.ly had an unfinished note, leaving 324 complete comparisons.
+All 562 CC0 sources in the pinned sample now import and compile to a PDF and MIDI. Of the 26 recovered files, nine have a comparable original MIDI and five of those nine match it exactly after engraving. LilyPond produced a single PDF and MIDI for 334 originals. The reference MIDI for `caromioben.ly` contains an unfinished note. That leaves 333 complete comparisons. The other 228 originals include 213 compiler failures, ten missing or multiple MIDI outputs and five missing or multiple PDFs.
 
 | Measure | Previous | Current |
 | --- | ---: | ---: |
-| Imported and compiled | 187 | 536 |
-| Comparable with original MIDI | 110 | 324 |
-| Exact at import | 45 | 136 |
-| Exact final MIDI | 91 | 247 |
-| Exact at all three stages | 43 | 122 |
+| Imported and compiled | 536 | 562 |
+| Comparable with original MIDI | 324 | 333 |
+| Exact at import | 136 | 172 |
+| Exact final MIDI | 247 | 292 |
+| Exact at all three stages | 122 | 167 |
 
-Of 236,130 reference events, 234,358 matched in the final MIDI, with 1,869 extra events. These totals cover only the comparable subset. The cohort grew, so compare individual pieces when checking for regressions. An exact final MIDI can hide an intermediate difference. Czerny Op. 821 No. 1 has one different imported release and an exact re-engraved MIDI. Compare all three stages when evaluating an edit.
+Of 241,118 reference events, 240,638 matched in the final MIDI. There were 480 unmatched reference events and 820 additional events. On the same 324 works as before, matches rose from 234,358 to 235,670 out of 236,130. Additional events fell from 1,869 to 532. Sixty works improved their final match count and none lost matches.
 
-Of the remaining 26 rejections, 21 depend on unsupported Scheme expressions. Five involve an out-of-range pitch, a grace group, a property assignment, an articulation or conflicting opening meters. The reader consumes known literal metadata without executing source code. The writer can omit layout directives and additional lyric verses. Re-engraved parts use sounding pitches. Check written transposition, dynamics, cue notes and fingerings against the source before printing.
+The final check can hide differences at import. Czerny Op. 821 No. 1 now matches at all three stages. In No. 14, the score retains quintuplets at 96 ticks while the reference MIDI rounds some gates to 95 at the comparison resolution. All 179 notes match after engraving. In Beethoven Op. 10 No. 2, movement III, the written voices retain one simultaneous unison that the MIDI merges. All 1,915 reference events match after engraving.
+
+### Reviewed changes to the snapshot
+
+The previous gate flagged two increases at the intermediate write stage after fixing duration inheritance following `\skip`. Carcassi Op. 60 Nos. 1 and 3 now retain 15 and 91 simultaneous unisons respectively that LilyPond merges at playback. Every missing event has a simultaneous event of the same pitch lasting at least as long in the output. There are no extra output events in either case. No. 1 improved from 249 to 339 exact final events out of 339. For No. 3 a separate diagnostic copy with the two obsolete paper padding properties changed to dot syntax matched 276 out of 276. The unmodified source still fails in the reference compiler and remains outside the comparison totals.
+
+### Limits
+
+The importer recognises a subset of common engraving helpers as inert data. It never executes user Scheme. Custom layout, text, auxiliary lyrics, combined articulations, changing clefs and enharmonic spelling can differ. Inspect the two PDFs before printing. Confirm voice overlaps in the piano roll, especially where simultaneous notes of the same pitch share a MIDI channel. The largest remaining final mismatch is Liszt’s `ballade.ly`, with 6,740 of 6,958 matching events.
