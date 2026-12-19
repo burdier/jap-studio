@@ -13,17 +13,21 @@
 
   # Jap Studio (Hay / Elevate)
 
-  **A native, open-source DAW in Rust + GPUI.**
-  Produce, sound-design, mix and collaborate — without jumping between screens.
+  **A native, open-source DAW with an interactive LilyPond score editor.**
 
-  [🌐 **Website & interactive landing**](https://jap.sevenpitch.dev) · [Vision](SPEC.md) · [Full feature tour](docs/FEATURES.md) · [Contribute](CONTRIBUTING.md)
+  Compose in traditional notation or MIDI, orchestrate with virtual instruments, and produce, mix and collaborate in one workspace.
+
+  [🌐 **Website & interactive landing**](https://jap.sevenpitch.dev) · [Vision](SPEC.md) · [LilyPond guide](docs/SCORE_EDITOR.md) · [Full feature tour](docs/FEATURES.md) · [Contribute](CONTRIBUTING.md)
 
   [![Website](https://img.shields.io/badge/website-jap.sevenpitch.dev-7c3aed)](https://jap.sevenpitch.dev)
   [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
   ![Rust + GPUI](https://img.shields.io/badge/Rust-GPUI-orange?logo=rust)
+  [![LilyPond](https://img.shields.io/badge/notation-LilyPond-287d4d)](https://lilypond.org/)
   ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-success)
 
-  <img src="landing/screenshots/overview-canvas.png" alt="Jap Studio — Arrangement" width="900">
+  <img src="landing/screenshots/score-editor.png" alt="Jap Studio Both view showing a LilyPond piano grand staff with linked bass notes above the editable MIDI piano roll" width="900">
+  <br>
+  <sub>Both view · LilyPond grand staff and the linked MIDI performance.</sub>
 </div>
 
 ---
@@ -42,17 +46,68 @@ the `:` command bar, Lua scripts and AI agents via MCP.
 
 Jap Studio v0.11.0 is available on **Linux** (PipeWire/ALSA), **Windows** (WASAPI) and **macOS Apple Silicon** (CoreAudio).
 
+## LilyPond meets the DAW
+
+**For composers, arrangers, engravers and the LilyPond community.** Jap Studio v0.11.0 brings
+LilyPond engraving into an interactive music production workspace. Open a score, hear your
+arrangement, change its instrumentation, refine the written notation, and export the music
+from the same project.
+
+### Musical notation inside the Piano Roll
+
+- **LilyPond engraving in the editor** — switch between Score, Both and Print preview. Work with one, two or four bars per system and follow the score during playback.
+- **Automatic piano notation** — detect the grand staff, key and written rhythm from MIDI. Refine the clefs, hand split, key signature, meter and Legato per clip.
+- **Interactive score editing** — insert, move and delete notes directly on the staff. Edit written note values, ties, slurs, dynamics, articulations, ornaments, fingerings, arpeggios and pedal markings.
+- **Preserve the MIDI performance** — adjust written durations and expression separately from sounding note timing and velocity. Store written interpretation and marks in the `.loro` project, with undo and redo.
+- **Engraved PDF and editable source** — inspect the full clip in Print preview, export the PDF or `.ly` file, or copy the generated LilyPond source to continue engraving externally.
+
+### Bring your existing LilyPond music into production
+
+Use **File → Import LilyPond (.ly)** (or drag a self-contained score into the arrangement).
+Jap Studio reads musical structure directly from the notation, including relative pitches,
+chords, simultaneous voices, ties, slurs, tuplets, transposition, lyrics, pickups and grace notes.
+
+Each staff becomes an editable clip on its own Hay Piano track. PianoStaff and GrandStaff
+keep the two hands together. All parts align at the cursor. An empty project adopts the score's
+tempo and time signature. The whole import is one undoable operation.
+
+1. **Import a score** from your LilyPond collection or your own composition.
+2. **Audition and orchestrate** the parts as editable MIDI, using native instruments or compatible VST3 instruments.
+3. **Refine notation and performance** in the Score and Piano Roll views, keeping timing and written interpretation independently editable.
+4. **Produce and share** the arrangement with audio effects, mixing, stem export, PDF and LilyPond source.
+
+[Try the three-part LilyPond example](https://github.com/burdier/jap-studio/blob/v0.11.0/examples/trio.ly)
+(flute, violin and piano) or use the command palette:
+
+```text
+lilypond.import "/path/to/score.ly"
+```
+
+Install [LilyPond 2.26](https://lilypond.org/download.html) for engraving, and set `JAP_LILYPOND`
+to the external executable if needed. The importer supports self-contained UTF-8 notation.
+External includes and executable Scheme are unsupported, and the regenerated page layout can
+differ from the source. The Linux Flatpak does not bundle the engraving executable. If needed,
+use the portable Linux tarball with a host installation of LilyPond.
+
+[**Download Jap Studio v0.11.0 for Linux, Windows or macOS Apple Silicon**](https://github.com/burdier/jap-studio/releases/tag/v0.11.0)
+· [Score editor guide](docs/SCORE_EDITOR.md)
+· [User manual (PDF)](https://jap.sevenpitch.dev/manual-jap-studio.pdf)
+
 ## Highlights
 
 - 🎹 **Native instruments + VST3 host** — Hay Synth (band-limited, imports `.vital`/`.fxp`), Hay Piano (SoundFont), Hay Sampler (sfizz + MPC Chop), Drums & 4×4 MPC pads; VST3 with PDC and Wine/yabridge on Linux.
 - ✂️ **In-context editing** — Ableton-style per-clip Warp, polyphonic Audio→MIDI, Z rows, draggable crossfades, piano roll with MPE, and Hay Chord.
-- 🎼 **Score editor and LilyPond import** — interactive notation, written-only durations and expressions, piano grand staff detection, multi-part .ly import, PDF and LilyPond source export. [Score editor guide](docs/SCORE_EDITOR.md).
+- 🎼 **LilyPond score editor and import** — interactive notation linked to the MIDI performance, multi-part scores, PDF and source export.
 - 🎚️ **Native FX suite** — Comp (true sidechain), Limiter, Echo, FDN Reverb, Filter, Spectrum, Weave EQ multiband; series/parallel racks, Send/Return buses, track freeze.
 - 🤝 **Live P2P collaboration** — share a `hay-live:` token and jam in the same project: Loro CRDT + Iroh QUIC, no central server, audio assets transfer automatically.
 - 🧠 **AI-ready (MCP)** — 22 JSON-RPC tools let agents (Gemini CLI, Claude, …) browse your library, analyze samples acoustically, build patterns and export audio.
 - 📜 **Lua 5.4 scripting** — hot-reloadable MIDI tools, atomic track batches and off-RT DSP components.
 - 📤 **Pro export** — EBU R128 loudness (LUFS-I / dBTP / LRA), aligned stems, 2-pass normalization, true-peak limiting.
 - 🎨 **Adaptable workspace** — 4 themes, command palette (`:`), universal picker, optional Vim navigation.
+
+<div align="center">
+  <img src="landing/screenshots/overview-canvas.png" alt="Jap Studio — Arrangement" width="900">
+</div>
 
 ## Install
 
