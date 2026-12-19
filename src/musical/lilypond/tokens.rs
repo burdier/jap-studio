@@ -64,6 +64,22 @@ pub(super) fn tokenize(mut text: &str) -> Result<Vec<Token<'_>>, String> {
                         .next()
                         .ok_or_else(|| format!("Line {line}: unclosed Scheme expression"))?;
                     text = &text[c.len_utf8()..];
+                    if c == '#' && text.starts_with('{') {
+                        let mut nest = 1;
+                        text = &text[1..];
+                        while nest > 0 {
+                            let (_, rest) =
+                                text.split_once('#').ok_or("Unclosed embedded music")?;
+                            if rest.starts_with('{') {
+                                nest += 1;
+                            }
+                            if rest.starts_with('}') {
+                                nest -= 1;
+                            }
+                            text = rest;
+                        }
+                        continue;
+                    }
                     if c == '(' {
                         depth += 1;
                     }

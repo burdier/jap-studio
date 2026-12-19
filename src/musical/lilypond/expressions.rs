@@ -9,8 +9,21 @@ impl Reader<'_> {
     ) -> Result<(), String> {
         let mut tie = false;
         let Some(&first) = chord.first() else {
-            while matches!(self.peek(), "[" | "]" | "\\fermata") {
-                self.take()?;
+            loop {
+                match self.peek() {
+                    "[" | "]" | "\\fermata" | "\\(" | "\\)" => {
+                        self.take()?;
+                    }
+                    "_" | "^" | "-"
+                        if self.tokens.get(self.index + 1).is_some_and(|t| {
+                            matches!(t.word, "\\(" | "\\)" | "\\markup") || t.word.starts_with('"')
+                        }) =>
+                    {
+                        self.take()?;
+                        self.value()?;
+                    }
+                    _ => break,
+                }
             }
             return Ok(());
         };
@@ -62,7 +75,7 @@ impl Reader<'_> {
                 "-" | "^" | "_" => {
                     self.take()?;
                     let mark = match self.peek() {
-                        "0" => {
+                        "0" | "+" => {
                             self.take()?;
                             continue;
                         }
@@ -91,12 +104,16 @@ impl Reader<'_> {
                         }
                         _ => return Err("Unsupported articulation".into()),
                     };
-                    self.output.staves[index]
+                    let signs = &mut self.output.staves[index]
                         .marks
                         .entry(head)
                         .or_default()
-                        .signs
-                        .set(mark, true);
+                        .signs;
+                    if !matches!(mark, Sign::Accent | Sign::Marcato)
+                        || !(signs.contains(Sign::Staccatissimo) || signs.contains(Sign::Staccato))
+                    {
+                        signs.set(mark, true);
+                    }
                 }
                 w if w.starts_with('\\') => {
                     let Some(mark) = TOUCH
@@ -121,6 +138,38 @@ impl Reader<'_> {
                 _ => break,
             }
             self.take()?;
+        }
+        if !tie && v.tied.is_empty() {
+            let staff = &mut self.output.staves[index];
+            if let Some(mark) = staff.marks.get(&head) {
+                // LilyPond script-init.ly. This is a new import, never a
+                // destructive transform on an existing piano-roll performance.
+                let signs = mark.signs;
+                let at = staff.notes[first].start.0;
+                let bpm = self.output.changes.range(..=at).next_back().map_or_else(
+                    || self.output.tempo.map_or(60., |t| t.bpm()),
+                    |(_, m)| *m as f64 / 1000.,
+                );
+                for &i in &chord {
+                    let note = &mut staff.notes[i];
+                    let written = note.duration.0;
+                    let gate = if signs.contains(Sign::Staccato) {
+                        (written / 2).min((bpm * 8.).round() as i64)
+                    } else if signs.contains(Sign::Portato) {
+                        written * 3 / 4
+                    } else if signs.contains(Sign::Staccatissimo) {
+                        (bpm * 2.).round() as i64
+                    } else {
+                        break;
+                    };
+                    if gate > 0 && gate < written {
+                        let source = staff.source.entry(note.id).or_default();
+                        source.written = written;
+                        source.gate = gate;
+                        note.duration.0 = gate;
+                    }
+                }
+            }
         }
         if tie {
             v.tied = chord;

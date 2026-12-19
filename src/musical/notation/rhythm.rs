@@ -6,7 +6,8 @@ use super::{
 };
 use std::{collections::HashMap, fmt::Write};
 
-type Voice<'a> = [Vec<&'a WrittenNote>];
+use super::tuplets::{mixed, rest_triplet, triplet_figure, tuplet};
+pub(super) type Voice<'a> = [Vec<&'a WrittenNote>];
 
 #[derive(Default, Clone, Copy)]
 struct Phrase {
@@ -88,6 +89,17 @@ pub(super) fn resolved(voice: &Voice<'_>, id: NoteId, edit: ScoreEdit) -> bool {
     })
 }
 
+fn adjacent_grace(a: &[&WrittenNote], b: &[&WrittenNote]) -> bool {
+    matches!((a,b),([x],[y]) if x.source.grace>0 && y.source.grace>0 && x.end==y.start)
+}
+fn grace_end(voice: &Voice<'_>) -> i64 {
+    let count = voice
+        .windows(2)
+        .take_while(|w| adjacent_grace(&w[0], &w[1]))
+        .count();
+    voice[count][0].end
+}
+
 pub(super) fn write_voice(
     score: &Score,
     out: &mut String,
@@ -99,6 +111,7 @@ pub(super) fn write_voice(
     let markings = phrases(voice);
     let mut writer = Writer {
         tuplet: None,
+        cut: None,
         out,
         first: score.first,
         meter: score.meter,
@@ -107,16 +120,21 @@ pub(super) fn write_voice(
         interactive,
     };
     let mut cursor = score.first;
-    let mut triplet_end = 0;
+    let mut tuplet_end = 0;
+    let mut tail = None;
+    let mut mixed_end = None;
+    let mut raw_cursor = 0;
     let mut stems_up = false;
     for (i, chord) in voice.iter().enumerate() {
         let head = chord[0];
         let start = head.start.max(score.first);
         if head.source.grace > 0 && chord.len() == 1 && head.start >= score.first {
-            let target = head.end.min(score.end);
-            writer.rest(cursor, target);
-            cursor = target;
-            writer.out.push_str("\\slashedGrace { ");
+            if i == 0 || !adjacent_grace(&voice[i - 1], chord) {
+                let target = grace_end(&voice[i..]).min(score.end);
+                writer.rest(cursor, target);
+                cursor = target;
+                writer.out.push_str("\\slashedGrace { ");
+            }
             if interactive {
                 write!(
                     writer.out,
@@ -127,14 +145,20 @@ pub(super) fn write_voice(
             }
             write!(
                 writer.out,
-                "{}{} }} ",
+                "{}{} ",
                 name(head.pitch, head.flat),
                 head.source.grace
             )
             .unwrap();
+            if !voice
+                .get(i + 1)
+                .is_some_and(|next| adjacent_grace(chord, next))
+            {
+                writer.out.push_str("} ");
+            }
             continue;
         }
-        if i >= triplet_end
+        if i >= tuplet_end
             && let Some(pair) = voice.get(i..i + 2)
             && let Some((from, den)) = rest_triplet(pair, score, cursor)
         {
@@ -142,8 +166,8 @@ pub(super) fn write_voice(
             let rest = if primary { "r" } else { "s" };
             write!(writer.out, "\\tuplet 3/2 {{ {rest}{den} ").unwrap();
             writer.tuplet = Some(den);
-            triplet_end = i + 2;
-        } else {
+            tuplet_end = i + 2;
+        } else if mixed_end.is_none() {
             writer.rest(cursor, start);
         }
         if head.source.breath && head.start == start {
@@ -174,15 +198,31 @@ pub(super) fn write_voice(
             && grace.source.grace > 0
             && cursor == grace.start
         {
-            cursor = grace.end.min(score.end);
+            cursor = grace_end(&voice[i + 1..]).min(score.end);
         }
-        if i >= triplet_end
-            && let Some(group) = voice.get(i..i + 3)
-            && let Some(den) = triplet(group, score)
+        if i >= tuplet_end
+            && let Some(group) = tuplet(&voice[i..], score)
         {
-            triplet_end = i + 3;
-            writer.tuplet = Some(den);
+            tuplet_end = i + group.count;
+            writer.tuplet = Some(group.den);
+            tail = Some(group.end);
+            write!(writer.out, "\\tuplet {}/{} {{ ", group.count, group.normal).unwrap();
+        }
+        if i >= tuplet_end
+            && let Some((count, end)) = mixed(&voice[i..], score)
+        {
+            tuplet_end = i + count;
+            raw_cursor = start;
+            mixed_end = Some(end);
             writer.out.push_str("\\tuplet 3/2 { ");
+        }
+        if mixed_end.is_some() {
+            writer.triplet_rest(head.raw.0 - raw_cursor);
+            writer.tuplet = triplet_figure(head.raw.1);
+            raw_cursor = head.raw.0 + head.raw.1;
+        }
+        if i + 1 == tuplet_end {
+            writer.cut = tail.take().filter(|&tick| tick < cursor);
         }
         writer.span(
             start,
@@ -191,7 +231,11 @@ pub(super) fn write_voice(
             next,
             markings.get(i).copied().unwrap_or_default(),
         );
-        if i + 1 == triplet_end {
+        if i + 1 == tuplet_end && writer.tuplet.is_some() {
+            if let Some(end) = mixed_end.take() {
+                writer.triplet_rest(end - raw_cursor);
+                cursor = end;
+            }
             writer.out.push_str("} ");
             writer.tuplet = None;
         }
@@ -199,66 +243,9 @@ pub(super) fn write_voice(
     writer.rest(cursor, score.end);
 }
 
-// A silent first division followed by two equal attacks (Brahms Op. 39).
-fn rest_triplet(pair: &Voice<'_>, score: &Score, cursor: i64) -> Option<(i64, i64)> {
-    let (at, d) = pair[0][0].raw;
-    let from = at - d;
-    let end = pair[1][0].end;
-    if ![80, 160, 320, 640, 1280].contains(&d)
-        || from < cursor
-        || from < score.first
-        || (from - score.layout.pickup) % (3 * d / 2) != 0
-        || end > score.end
-        || end - from != 3 * d
-        || pair[0][0].end != pair[1][0].start
-        || (from - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
-            != (end - 1 - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
-        || pair.iter().enumerate().any(|(i, c)| {
-            c.iter().any(|n| {
-                n.raw != (at + i as i64 * d, d)
-                    || n.mark.ticks != 0
-                    || n.mark.tie == Tie::Split
-                    || n.source.grace != 0
-            })
-        })
-    {
-        return None;
-    }
-    Some((from, WHOLE * 2 / (3 * d)))
-}
-
-// Check original ticks and the projected voice. Use the original ratio only
-// for complete groups, keeping rounded editor coordinates for SVG hit targets.
-fn triplet(group: &Voice<'_>, score: &Score) -> Option<i64> {
-    let first = group[0][0];
-    let (at, d) = first.raw;
-    if ![80, 160, 320, 640, 1280].contains(&d)
-        || (at - score.layout.pickup) % (3 * d / 2) != 0
-        || first.start < score.first
-        || group[2][0].end > score.end
-        || group[2][0].end - first.start != 3 * d
-        || (first.start - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
-            != (group[2][0].end - 1 - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
-    {
-        return None;
-    }
-    for (i, c) in group.iter().enumerate() {
-        if (i > 0 && group[i - 1][0].end != c[0].start)
-            || c.iter().any(|n| {
-                n.raw != (at + i as i64 * d, d)
-                    || n.mark.ticks != 0
-                    || n.mark.tie == Tie::Split
-                    || n.source.grace != 0
-            })
-        {
-            return None;
-        }
-    }
-    Some(WHOLE * 2 / (3 * d))
-}
-
 struct Writer<'a> {
     tuplet: Option<i64>,
+    cut: Option<i64>,
     out: &'a mut String,
     first: i64,
     meter: Meter,
@@ -297,6 +284,13 @@ pub(super) fn automatic_tie(meter: Meter, note: &WrittenNote) -> bool {
 }
 
 impl Writer<'_> {
+    fn triplet_rest(&mut self, ticks: i64) {
+        if let Some(den) = triplet_figure(ticks) {
+            let kind = if self.primary { "r" } else { "s" };
+            write!(self.out, "{kind}{den} ").unwrap();
+        }
+    }
+
     fn rest(&mut self, tick: i64, end: i64) {
         if tick >= end {
             return;
@@ -321,7 +315,7 @@ impl Writer<'_> {
         while tick < end {
             let split = head.is_some_and(|n| n.start == tick && n.mark.tie == Tie::Split);
             let (denominator, dotted, duration) = if let Some(den) = self.tuplet {
-                (den, false, end - tick)
+                (den, false, self.cut.unwrap_or(end) - tick)
             } else {
                 figure(
                     self.meter,
@@ -389,6 +383,11 @@ impl Writer<'_> {
             }
             out.push(' ');
             tick += duration;
+            if self.cut == Some(tick) {
+                out.push_str("} ");
+                self.tuplet = None;
+                self.cut = None;
+            }
         }
     }
 }

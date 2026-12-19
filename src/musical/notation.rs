@@ -15,6 +15,7 @@ pub use timing::ImportTiming;
 mod rhythm;
 mod signs;
 mod source;
+mod tuplets;
 pub use piano::Piano;
 use rhythm::write_voice;
 pub use signs::{FINGERS, Line, ORNAMENTS, Sign, Signs, TOUCH, VOLUME};
@@ -32,6 +33,7 @@ pub struct Score {
     pub end: i64,
     layout: SourceLayout,
     meters: Vec<(i64, Meter)>,
+    tempos: Vec<(i64, u32)>,
     notes: Vec<WrittenNote>,
 }
 
@@ -189,13 +191,19 @@ impl Score {
             {
                 continue;
             }
-            let finish = snap(n.start.0 + n.duration.0).max(start + unit);
+            let written = pattern
+                .source_marks
+                .get(&n.id)
+                .filter(|s| s.gate == n.duration.0 && s.written > 0)
+                .map_or(n.duration.0, |s| s.written);
+            let finish = snap(n.start.0 + written).max(start + unit);
             if clean.is_none() && (finish.max(written_end) <= first || start >= end) {
                 continue;
             }
             let mut note = WrittenNote::from_midi(n, start, finish, mark);
             if let Some(mark) = pattern.source_marks.get(&n.id) {
                 note.source = mark.clone();
+                note.raw.1 = written;
                 if n.start.0 < lead && mark.grace > 0 {
                     note.end = 0;
                 }
@@ -228,6 +236,12 @@ impl Score {
             first,
             end,
             layout,
+            tempos: pattern
+                .tempo_changes()
+                .iter()
+                .map(|&(at, bpm)| (written((at - lead).max(0)), bpm))
+                .take_while(|(at, _)| *at < end)
+                .collect(),
             meters: pattern
                 .meter_changes
                 .iter()
@@ -244,6 +258,7 @@ impl Score {
             != (previous.first, previous.end, previous.meter, previous.bass)
             || self.layout != previous.layout
             || self.meters != previous.meters
+            || self.tempos != previous.tempos
             || self.piano != previous.piano
             || self.notes.len() <= previous.notes.len()
         {
@@ -329,24 +344,8 @@ impl Score {
             write!(out, "\\partial 1*{}/{} ", self.layout.pickup, WHOLE).unwrap();
         }
         out.push_str("<<\n");
-        // An independent skip voice places time changes exactly even through sustained notes.
-        if !lower && self.meters.iter().any(|(at, _)| *at > self.first) {
-            out.push_str("{ ");
-            let mut cursor = self.first;
-            for &(at, meter) in &self.meters {
-                if at > cursor {
-                    write!(
-                        out,
-                        "s1*{}/{} \\time {} ",
-                        at - cursor,
-                        WHOLE,
-                        meter.label()
-                    )
-                    .unwrap();
-                    cursor = at;
-                }
-            }
-            out.push_str("}\n");
+        if !lower {
+            self.write_changes(out);
         }
         let voices = self.voices(bass);
         for (index, voice) in voices.iter().enumerate() {

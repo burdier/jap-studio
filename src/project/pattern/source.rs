@@ -90,6 +90,8 @@ pub(super) fn write_note(map: &LoroMap, source: Option<&SourceMark>) -> Result<(
     let flags = hand + i64::from(mark.breath) * 4 + i64::from(mark.upward) * 8;
     map.insert("score_source", flags).map_err(err)?;
     save(map, "score_voice", mark.voice.into())?;
+    save(map, "score_written", mark.written)?;
+    save(map, "score_gate", mark.gate)?;
     save(map, "score_grace", mark.grace.into())?;
     if !mark.syllable.is_empty() || map.get("score_lyric").is_some() {
         map.insert("score_lyric", mark.syllable.as_str())
@@ -116,6 +118,8 @@ pub(super) fn read_note(map: &LoroMap) -> Result<Option<SourceMark>, String> {
     let mark = SourceMark {
         lower,
         grace,
+        written: number(map, "score_written", 0, 1_000_000 * PPQ)?,
+        gate: number(map, "score_gate", 0, 1_000_000 * PPQ)?,
         voice: number(map, "score_voice", 0, 255)? as u8,
         breath: bits & 4 != 0,
         upward: bits & 8 != 0,

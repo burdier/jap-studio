@@ -54,6 +54,14 @@ pub(super) fn interval(word: &str, language: &str) -> Result<i32, String> {
 
 fn pitch(v: &mut Voice, word: &str, language: &str) -> Result<(u8, bool), String> {
     let (step, alter, oct) = spelling(word, language)?;
+    // Harmonics transpose the spelling before relative octave selection.
+    let scale = [0, 2, 4, 5, 7, 9, 11];
+    let target = step + v.harmonic.0;
+    let alter = alter + scale[step as usize] + v.harmonic.1
+        - 12 * target.div_euclid(7)
+        - scale[target.rem_euclid(7) as usize];
+    let step = target.rem_euclid(7);
+    let oct = oct + target.div_euclid(7);
     let pos = match v.relative {
         Some(last) => last + (step - last + 3).rem_euclid(7) - 3,
         None => v.octave * 7 + step,
@@ -119,6 +127,16 @@ impl Reader<'_> {
         if word == "<" {
             let mut first = None;
             while !self.eat(">")? {
+                if self.peek() == "-"
+                    && self
+                        .tokens
+                        .get(self.index + 1)
+                        .is_some_and(|t| t.word == ">")
+                {
+                    self.take()?;
+                    self.take()?;
+                    continue;
+                }
                 if keys.len() >= 128 {
                     return Err("Too many notes in chord".into());
                 }
@@ -183,7 +201,17 @@ impl Reader<'_> {
                 }
                 if matches!(
                     self.peek(),
-                    "[" | "]" | "\\tweak" | "\\1" | "\\2" | "\\3" | "\\4" | "\\5" | "\\6"
+                    "[" | "]"
+                        | "\\open"
+                        | "\\parenthesize"
+                        | "\\0"
+                        | "\\tweak"
+                        | "\\1"
+                        | "\\2"
+                        | "\\3"
+                        | "\\4"
+                        | "\\5"
+                        | "\\6"
                 ) {
                     let cmd = self.take()?;
                     if cmd == "\\tweak" {

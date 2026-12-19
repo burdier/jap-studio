@@ -25,6 +25,10 @@ impl Reader<'_> {
                 _ => 10,
             });
         }
+        if quality == "m" && self.eat("5")? {
+            self.expect("-")?;
+            steps[2] = 6;
+        }
         if quality == "6" {
             if self.eat(".")? {
                 self.expect("9")?;

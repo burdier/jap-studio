@@ -86,7 +86,9 @@ impl<'a> Reader<'a> {
                     .map_err(|e| e.to_string())?;
                 let at = v.pos.round() as i64;
                 if at == 0 {
-                    if self.output.meter.replace(meter).is_some_and(|m| m != meter) {
+                    let i=self.staff(v)?;
+                    self.output.meter.get_or_insert(meter);
+                    if self.output.staves[i].opening.replace(meter).is_some_and(|m|m!=meter) {
                         return Err("Conflicting opening meters".into());
                     }
                 } else {
@@ -119,6 +121,14 @@ impl<'a> Reader<'a> {
                 let shift = super::events::interval(self.take()?, self.language)? - 12;
                 let index = self.staff(v)?;
                 self.output.staves[index].sounding_shift = Some(shift);
+            }
+            "\\harmonicByFret"=>{
+                let old=v.harmonic;
+                v.harmonic=match self.take()?.trim_start_matches('#'){
+                    "12"=>(7,12),"7"=>(11,19),"5"=>(14,24),_=>return Err("Unsupported harmonic fret".into())
+                };
+                self.music(v,next)?;
+                v.harmonic=old;
             }
             "\\transpose" => {
                 let from = super::events::interval(self.take()?, self.language)?;
@@ -311,7 +321,13 @@ impl<'a> Reader<'a> {
             }
             "\\alternative" => self.music(v, next)?,
             "~" if !v.last_attack.is_empty() => v.tied.clone_from(&v.last_attack),
-            "\\skip" => self.event(v, word)?,
+            "\\skip" => {
+                // This command takes a duration argument. Unlike a spacer
+                // rest (s), it does not change subsequent implicit figures.
+                let saved=v.duration;
+                self.event(v,word)?;
+                v.duration=saved;
+            }
             "\\partial" => {
                 let mut pickup = self.duration(PPQ as f64)?;
                 if self.eat("*")? {
@@ -332,6 +348,7 @@ impl<'a> Reader<'a> {
                     self.take()?;
                     property = self.take()?;
                 }
+                if self.peek()=="#" && self.tokens.get(self.index+1).is_some_and(|t|t.word=="'"){self.take()?;self.take()?;property=self.take()?;}
                 while self.peek().starts_with("#'") {
                     property = self.take()?;
                     if property == "#'" {

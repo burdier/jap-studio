@@ -481,3 +481,128 @@ fn offbeat_triplets_keep_their_ratio_and_original_events() {
     assert!(ly.contains(r"\tuplet 3/2 { c'8 d'8 e'8 }"), "{ly}");
     assert_eq!(p.notes()[1].start.0, 800);
 }
+
+#[test]
+fn safe_engraving_helpers_leave_their_music_in_place() {
+    let score = parse(
+        r#"
+       beamPos = #(define-music-function (parser location pos) (pair?)
+          #{ \once \override Beam.positions = #pos #})
+       barLine = #(define-music-function (parser location label music) (string? ly:music?)
+          #{ \override TextSpanner.style = #'line $music #})
+       \new Staff { \beamPos #'(1 . 2) \barLine "III" { c'8 d' } e'4 }
+    "#,
+        "Helpers",
+    )
+    .unwrap();
+    let notes = score.parts[0].pattern.notes();
+    assert_eq!(
+        notes
+            .iter()
+            .map(|n| (n.pitch, n.start.0))
+            .collect::<Vec<_>>(),
+        [(60, 0), (62, 480), (64, 960)]
+    );
+    assert!(parse(r#"danger = #(define-music-function (x) (number?) #{ \override Beam.positions = #x c4 #}) { \danger #3 d }"#,"Timed").is_err());
+    assert!(parse(r#"#(display "ignored?") { c4 }"#, "Unknown").is_err());
+}
+
+#[test]
+fn relative_pitch_follows_the_written_sequence_across_parallel_lanes() {
+    let score = parse(
+        r#"\language "deutsch"
+        \parallelMusic top,bottom \relative c' { g4 | d4 | a4 | e4 | }
+        << \new Staff \top \new Staff \bottom >>"#,
+        "Lanes",
+    )
+    .unwrap();
+    let pitches = |i: usize| {
+        score.parts[i]
+            .pattern
+            .notes()
+            .iter()
+            .map(|n| n.pitch)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pitches(0), [55, 45]);
+    assert_eq!(pitches(1), [50, 40]);
+}
+
+#[test]
+fn independent_staff_meters_and_harmonics_are_preserved() {
+    let data = parse(
+        r"<< \new Staff { \time 3/4 \harmonicByFret #12 c4 e2 }
+                       \new Staff { \time 4/4 \harmonicByFret #7 g1 } >>",
+        "Parts",
+    )
+    .unwrap();
+    assert_eq!(
+        data.parts[0].pattern.import_timing().meter.unwrap().label(),
+        "3/4"
+    );
+    assert_eq!(
+        data.parts[1].pattern.import_timing().meter.unwrap().label(),
+        "4/4"
+    );
+    assert_eq!(data.parts[0].pattern.notes()[0].pitch, 60);
+    assert_eq!(data.parts[1].pattern.notes()[0].pitch, 74);
+}
+
+#[test]
+fn sounding_gates_preserve_the_written_chord_and_tempo_changes() {
+    let data = parse(
+        r"\new Staff { \tempo 4 = 40 <c' e'>4-. \tempo 4 = 120 d'4-. e'4\portato f'4-! }",
+        "Gate",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    let before = p.clone();
+    assert_eq!(
+        p.notes().iter().map(|n| n.duration.0).collect::<Vec<_>>(),
+        [320, 320, 480, 720, 240]
+    );
+    let ly = Score::new(p, Meter::default(), false, None)
+        .lilypond(false)
+        .unwrap();
+    assert!(
+        ly.contains(r"<c' e' >4\staccato")
+            && ly.contains(r"d'4\staccato")
+            && ly.contains(r"s1*960/3840 \tempo 4 = 120"),
+        "{ly}"
+    );
+    assert_eq!(*p, before);
+}
+
+#[test]
+fn tuplets_with_a_sustained_tail_mixed_figures_and_quintuplets() {
+    let data=parse(r"{ \tuplet 3/2 { c'8 d' e'~ } e'4 \tuplet 5/4 { c'16 d' e' f' g' } \tuplet 3/2 { a'4 b'8 } }","Ratios").unwrap();
+    let p = &data.parts[0].pattern;
+    let before = p.clone();
+    for interactive in [false, true] {
+        let ly = Score::new(p, Meter::default(), false, None)
+            .lilypond(interactive)
+            .unwrap();
+        assert_eq!(ly.matches(r"\tuplet 3/2").count(), 2, "{ly}");
+        assert!(
+            ly.contains(r"\tuplet 5/4") && ly.contains("e'8~ }") && ly.contains("a'4"),
+            "{ly}"
+        );
+    }
+    assert_eq!(*p, before);
+}
+
+#[test]
+fn grouped_graces_do_not_insert_rests_or_replace_the_main_duration() {
+    let data = parse(
+        r"{ c'4 \grace { d'16 e' } f'4 \skip 4*3 g' }",
+        "Grace and skip",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    let ly = Score::new(p, Meter::default(), false, None)
+        .lilypond(false)
+        .unwrap();
+    assert!(ly.contains(r"c'4 \slashedGrace { d'16 e'16 } f'4"), "{ly}");
+    assert_eq!(p.notes().last().unwrap().duration.0, PPQ);
+    assert_eq!(p.notes().last().unwrap().start.0, 5 * PPQ);
+}

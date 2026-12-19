@@ -6,6 +6,9 @@ use std::fmt::Write;
 pub(crate) struct SourceMark {
     pub voice: u8,
     pub grace: u16,
+    // Retain the figure only while the imported MIDI gate is unchanged.
+    pub written: i64,
+    pub gate: i64,
     pub lower: Option<bool>,
     pub syllable: String,
     pub breath: bool,
@@ -113,6 +116,7 @@ impl super::Score {
                         head.source.voice == note.source.voice
                             && head.start == note.start
                             && head.end == note.end
+                            && head.source.gate == note.source.gate
                             && (head.end != 0 || head.raw.0 == note.raw.0)
                             && (head.mark.tie == Tie::Separate) == (note.mark.tie == Tie::Separate)
                             && (head.mark.tie == Tie::Split) == (note.mark.tie == Tie::Split)

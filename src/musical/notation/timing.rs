@@ -140,3 +140,47 @@ impl Pattern {
         Self::mapped_tick(&self.tempo_segments(), self.length().0) / PPQ as f64
     }
 }
+
+impl super::Score {
+    pub(super) fn write_changes(&self, out: &mut String) {
+        use super::WHOLE;
+        use std::fmt::Write;
+        if self.tempos.iter().any(|(at, _)| *at > self.first) {
+            out.push_str("{ ");
+            let mut cursor = self.first;
+            for &(at, bpm) in &self.tempos {
+                if at > cursor {
+                    write!(
+                        out,
+                        "s1*{}/{} \\tempo 4 = {} ",
+                        at - cursor,
+                        WHOLE,
+                        ((bpm + 500) / 1000).max(1)
+                    )
+                    .unwrap();
+                    cursor = at;
+                }
+            }
+            out.push_str("}\n");
+        }
+        // An independent skip voice places time changes exactly even through sustained notes.
+        if self.meters.iter().any(|(at, _)| *at > self.first) {
+            out.push_str("{ ");
+            let mut cursor = self.first;
+            for &(at, meter) in &self.meters {
+                if at > cursor {
+                    write!(
+                        out,
+                        "s1*{}/{} \\time {} ",
+                        at - cursor,
+                        WHOLE,
+                        meter.label()
+                    )
+                    .unwrap();
+                    cursor = at;
+                }
+            }
+            out.push_str("}\n");
+        }
+    }
+}

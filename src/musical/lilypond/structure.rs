@@ -140,16 +140,50 @@ impl<'a> Reader<'a> {
             {
                 return Err("Invalid parallel voice list".into());
             }
-            let prefix = self.index;
-            if self.eat("\\relative")? {
-                self.take()?;
-            }
+            // Resolve relative pitch in source order before distributing bars.
+            let language = self.tokens[..self.index]
+                .windows(2)
+                .rev()
+                .find(|p| p[0].word == "\\language")
+                .map_or(self.language, |p| unquote(p[1].word));
+            let mut relative = if self.eat("\\relative")? {
+                let (step, _, octave) = super::events::spelling(self.take()?, language)?;
+                Some(step + 7 * octave)
+            } else {
+                None
+            };
+            let mut chord = false;
+            let mut first = None;
             let body = block(&self.tokens, self.index)?;
             let mut lanes = vec![Vec::new(); names.len()];
             let mut lane = 0;
             let mut level = 0;
             for &t in &self.tokens[body.start + 1..body.end - 1] {
                 lanes[lane].push(t);
+                if let Some(prev) = relative {
+                    if t.word == "<" {
+                        chord = true;
+                        first = None;
+                    } else if t.word == ">" {
+                        chord = false;
+                        relative = first.or(relative);
+                    } else if let Ok((step, _, oct)) = super::events::spelling(t.word, language) {
+                        let next = prev + (step - prev + 3).rem_euclid(7) - 3 + 7 * oct;
+                        let shift = next.div_euclid(7) - oct;
+                        if shift.abs() > 10 {
+                            return Err("Pitch outside MIDI range".into());
+                        }
+                        let word = if shift < 0 { "," } else { "'" };
+                        lanes[lane].extend(std::iter::repeat_n(
+                            Token { word, ..t },
+                            shift.unsigned_abs() as usize,
+                        ));
+                        relative = Some(next);
+                        if chord {
+                            first.get_or_insert(next);
+                        }
+                    }
+                }
                 match t.word {
                     "{" | "<<" => level += 1,
                     "}" | ">>" => level -= 1,
@@ -163,7 +197,7 @@ impl<'a> Reader<'a> {
             for (word, lane) in names.into_iter().zip(lanes) {
                 result.push(Token { word, ..token });
                 result.push(Token { word: "=", ..token });
-                result.extend_from_slice(&self.tokens[prefix..=body.start]);
+                result.push(self.tokens[body.start]);
                 result.extend(lane);
                 result.push(Token { word: "}", ..token });
             }

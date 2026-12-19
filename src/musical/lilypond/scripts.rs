@@ -42,6 +42,20 @@ impl Reader<'_> {
             "\\bookOutputSuffix" | "\\bookOutputName" | "\\finger" => {
                 self.value()?;
             }
+            "\\phrasingSlurDashed"
+            | "\\arpeggioArrowUp"
+            | "\\arpeggioArrowDown"
+            | "\\arpeggioNormal"
+            | "\\arpeggio"
+            | "\\open" => {}
+            "_" | "^" if matches!(self.peek(), "(" | ")") => {
+                self.take()?;
+            }
+            w if w.starts_with("#'(")
+                && w.ends_with(')')
+                && w[3..w.len() - 1]
+                    .split_whitespace()
+                    .all(|s| s == "." || s.parse::<f64>().is_ok()) => {}
             "\\crossStaff"
             | "\\newSpacingSection"
             | "\\laissezVibrer"

@@ -9,6 +9,7 @@ mod contexts;
 mod events;
 mod expressions;
 mod harmony;
+mod helpers;
 mod music;
 mod scripts;
 mod settings;
@@ -41,6 +42,7 @@ struct Staff {
     name: String,
     piano: bool,
     bass: bool,
+    opening: Option<Meter>,
     fifths: Option<i8>,
     layout: super::notation::SourceLayout,
     hands: usize,
@@ -74,6 +76,7 @@ struct Voice {
     relative: Option<i32>,
     octave: i32,
     transpose: i32,
+    harmonic: (i32, i32),
     lower: Option<bool>,
     upward: bool,
     unfold: bool,
@@ -102,6 +105,7 @@ impl Default for Voice {
             relative: None,
             octave: 4,
             transpose: 0,
+            harmonic: (0, 0),
             lower: None,
             upward: false,
             unfold: false,
@@ -214,7 +218,7 @@ impl Output {
                 Pattern::restore(Tick(self.length), staff.notes).map_err(|e| e.to_string())?;
             pattern.source_marks = staff.source;
             let mut timing = staff.layout.timing;
-            timing.meter = self.meter;
+            timing.meter = staff.opening.or(self.meter);
             if let Some(t) = self.tempo {
                 timing.tempo(t);
             }
@@ -341,6 +345,7 @@ impl<'a> Reader<'a> {
 
     fn document(&mut self) -> Result<(), String> {
         self.select_performance()?;
+        self.helpers()?;
         self.parallel_music()?;
         let mut voice = Voice::default();
         let mut lexical_duration = voice.duration;
