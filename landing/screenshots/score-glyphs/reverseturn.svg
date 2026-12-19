@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="3.84mm" height="1.86mm" viewBox="-1.0938 -0.5294 2.1876 1.0588">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(0.0000, -0.0000)">
+<path transform="scale(0.0040, -0.0040)" d="M-91 79c0 -35 -28 -53 -54 -53c-20 0 -39 10 -48 31c-27 -4 -50 -26 -50 -57s28 -54 61 -54c64 0 110 53 157 97s98 89 162 89c75 0 136 -58 136 -132c0 -70 -47 -132 -114 -132c-35 0 -68 21 -68 53c0 35 28 53 54 53c20 0 39 -10 48 -31c27 4 50 26 50 57
+s-28 54 -61 54c-64 0 -110 -53 -157 -97s-98 -89 -162 -89c-75 0 -136 58 -136 132c0 70 47 132 114 132c35 0 68 -21 68 -53z" fill="currentColor"/>
+</g>
+</svg>

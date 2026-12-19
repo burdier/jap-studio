@@ -283,6 +283,31 @@
     body::after{left:14px}
     .topbar-inner,.docs-header,.docs-layout,footer{padding-left:28px;padding-right:16px}
   }
+
+  /* Score control reference */
+  #score-controls .score-control-table{overflow-x:auto}
+  #score-controls .score-icon-cell{width:58px;text-align:center;vertical-align:middle}
+  #score-controls .score-control-name{width:24%;font-weight:650}
+  #score-controls .score-icon{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;background:#faf5e9;color:#211e18;border:1px solid #c8bfae;border-radius:5px;min-width:34px;height:34px;padding:4px 7px;font-family:serif;font-weight:600}
+  #score-controls .score-icon img{display:block;max-height:24px;max-width:27px;width:auto;height:auto}
+  #score-controls .score-text-icon{font-size:1.05rem;white-space:nowrap}
+  #score-controls .score-control-table th,#score-controls .score-control-table td{overflow-wrap:break-word}
+  #score-controls .score-jump{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+  #score-controls .score-jump a{font-size:.87rem;padding:5px 9px;border:1px solid var(--dash);border-radius:7px;color:var(--blue);text-decoration:none}
+  #score-controls .score-jump a:hover,#score-controls .score-jump a:focus-visible{background:var(--fill-b)}
+  #score-controls h3{scroll-margin-top:92px}
+  @media(max-width:980px){
+    .docs-layout,.docs-content{grid-template-columns:minmax(0,1fr)}
+    .docs-content,.doc-section,.doc-section .card{min-width:0;overflow-wrap:anywhere}
+  }
+  @media(max-width:600px){
+    #score-controls{padding:14px 12px}
+    #score-controls .score-control-table th,#score-controls .score-control-table td{padding:5px 6px;font-size:.85rem}
+    #score-controls .score-icon-cell{width:41px}
+    #score-controls .score-control-name{width:26%;overflow-wrap:anywhere}
+    #score-controls .score-icon{min-width:29px;padding:3px 4px;height:30px}
+  }
+
 </style>
 </head>
 <body>
@@ -359,6 +384,7 @@
       <li><a href="#explorer-p2p-mcp"><span class="toc-num">09</span><span>Explorer, P2P &amp; MCP AI</span></a></li>
       <li><a href="#shortcuts-commands"><span class="toc-num">10</span><span>Shortcuts &amp; Commands</span></a></li>
       <li><a href="#score-editor"><span class="toc-num">11</span><span>Score &amp; LilyPond</span></a></li>
+      <li><a href="#score-controls"><span class="toc-num">12</span><span>Score controls</span></a></li>
     </ul>
   </aside>
 
@@ -772,6 +798,7 @@ open /Applications/JapStudio.app</code></pre>
         <img src="/screenshots/score-editor.png" alt="Piano grand staff with tied bass notes and MIDI piano roll" style="width:100%;height:auto;border-radius:8px;" loading="lazy">
         <figcaption>Both view — editable piano score and MIDI piano roll.</figcaption>
       </figure>
+      <p><a href="#score-controls">See every Score control and musical symbol</a></p>
       <h3>Import a .ly score</h3>
       <p>Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.</p>
       <pre><code>lilypond.import "/path/to/score.ly"</code></pre>
@@ -779,6 +806,345 @@ open /Applications/JapStudio.app</code></pre>
       <h3>Print, PDF and LilyPond source</h3>
       <p>Print preview shows the full engraved clip with page navigation, fit and zoom. PDF / .ly exports it using the saved reading and written marks. Copy .ly copies the generated source. See the <a href="/manual-jap-studio.pdf">PDF manual</a> for the complete walkthrough.</p>
     </section>
+
+<section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
+</div><span class="sec-tag">v0.11.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
+<div class="callout">Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.</div><nav class="score-jump" aria-label="Score controls"><a href="#score-navigation">View and reading</a>
+<a href="#score-figures">Note figures</a>
+<a href="#score-links">Note editing and links</a>
+<a href="#score-expression">Expression</a>
+<a href="#score-ornaments">Ornaments and piano</a>
+<a href="#score-playback">Playback</a>
+<a href="#score-recipes">Examples</a></nav>
+<h3 id="score-navigation">View and reading</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">MIDI / Score / Both / Print preview</td>
+  <td>Choose grid, interactive notation, combined editing or full-page engraving.</td>
+</tr>
+<tr>
+  <td class="score-control-name">‹ / › and 1× / 2× / 4×</td>
+  <td>Navigate systems and choose how many bars to display.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Print preview: Fit / zoom</td>
+  <td>Use the page arrows and Fit, 75%, 100%, 125% or 150% to inspect the engraved pages.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Follow</td>
+  <td>Follow the transport while playing. Navigating manually during playback disables Follow.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Detect</td>
+  <td>Restore automatic score interpretation for this clip. Written edits and system width remain saved.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Piano / Treble / Bass</td>
+  <td>Toggle the piano grand staff or choose the clef of a single staff.</td>
+</tr>
+<tr>
+  <td class="score-control-name">3/4 and key signature</td>
+  <td>Change the written meter to 3/4 or back to the project meter, and cycle through key signatures in Piano view.</td>
+</tr>
+<tr>
+  <td class="score-control-name">≈ 1/8 / Legato</td>
+  <td>Simplify the written rhythm using an estimated pulse. Legato infers sustained melody where appropriate.</td>
+</tr>
+<tr>
+  <td class="score-control-name">− / split note / +</td>
+  <td>Move the pitch threshold separating the piano hands. Changing the split uses pitch-based assignment.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-figures">Note figures</h3>
+<p>Select a figure before inserting a note. Values below are quarter-note beats in a 4/4 meter. The dot adds half of the chosen value.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Symbol</th><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/1.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Whole note</td>
+  <td>4 beats.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/2.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Half note</td>
+  <td>2 beats.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/4.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Quarter note</td>
+  <td>1 beat.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/8.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Eighth note</td>
+  <td>1/2 beat.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/16.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Sixteenth note</td>
+  <td>1/4 beat.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/32.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Thirty-second note</td>
+  <td>1/8 beat.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/64.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Sixty-fourth note</td>
+  <td>1/16 beat.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">•</span></td>
+  <td class="score-control-name">Dot</td>
+  <td>Multiply the chosen duration by 1.5. A dotted quarter lasts 1.5 beats.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-links">Note editing and links</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Set figure</td>
+  <td>Apply the chosen written duration and dot to selected notes. The written value must fit the score.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Tie ~</td>
+  <td>Select one note to toggle its automatic/internal tie, or two touching notes of the same pitch and voice.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Slur ( )</td>
+  <td>Choose two notes in the same voice to add or remove a phrase mark.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Auto</td>
+  <td>Clear written durations, signs and attached links for selected notes.</td>
+</tr>
+<tr>
+  <td class="score-control-name">♭ / ♮ / ♯</td>
+  <td>Choose flat, natural or sharp for inserting notes on the staff.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Multi</td>
+  <td>Click to toggle selection of individual notes. Use two endpoints for ties, slurs, hairpins and pedal. Ctrl/Cmd-click also toggles selection.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Import .ly / Copy .ly / PDF / .ly</td>
+  <td>Import a score, copy the generated LilyPond source, or export the clip as PDF and LilyPond.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-expression">Expression</h3>
+<p>These articulation symbols and dynamics are written-only. Select notes first. One articulation and one dynamic per note can be active at a time. Fermata is independent.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Symbol</th><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/staccato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccato</td>
+  <td>Short, detached articulation.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/ustaccatissimo.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccatissimo</td>
+  <td>Very short, sharply separated articulation.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/tenuto.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Tenuto</td>
+  <td>Give the note its full value, often with emphasis.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/dportato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Portato</td>
+  <td>Gently separated notes within a sustained phrase.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/sforzato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Accent</td>
+  <td>Emphasize this note.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/umarcato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Marcato</td>
+  <td>Clearly marked, stronger attack.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/ufermata.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Fermata</td>
+  <td>Hold the note beyond its written duration at the performer’s discretion.</td>
+</tr>
+</tbody>
+</table>
+</div><h4>Written dynamics</h4>
+<div class="score-control-table"><table><thead>
+<tr><th>Symbol</th><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ppp</span></td>
+  <td class="score-control-name">Pianississimo</td>
+  <td>Extremely soft.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">pp</span></td>
+  <td class="score-control-name">Pianissimo</td>
+  <td>Very soft.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">p</span></td>
+  <td class="score-control-name">Piano</td>
+  <td>Soft.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mp</span></td>
+  <td class="score-control-name">Mezzo piano</td>
+  <td>Moderately soft.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mf</span></td>
+  <td class="score-control-name">Mezzo forte</td>
+  <td>Moderately loud.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">f</span></td>
+  <td class="score-control-name">Forte</td>
+  <td>Loud.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ff</span></td>
+  <td class="score-control-name">Fortissimo</td>
+  <td>Very loud.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fff</span></td>
+  <td class="score-control-name">Fortississimo</td>
+  <td>Extremely loud.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">sfz</span></td>
+  <td class="score-control-name">Sforzando</td>
+  <td>Sudden strong emphasis.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fp</span></td>
+  <td class="score-control-name">Fortepiano</td>
+  <td>Strong attack followed immediately by soft playing.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&lt;</span></td>
+  <td class="score-control-name">Cresc.</td>
+  <td>Gradually increase intensity between two selected notes in the same voice.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&gt;</span></td>
+  <td class="score-control-name">Dim.</td>
+  <td>Gradually decrease intensity between two selected notes in the same voice.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-ornaments">Ornaments and piano</h3>
+<p>Ornaments describe how a performer embellishes notes. Jap Studio draws them in the score and exports the marks. Add the sounding ornamental notes in MIDI when you want to hear them.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Symbol</th><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/trill.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Trill</td>
+  <td>Rapid alternation with the upper neighboring note.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/mordent.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Mordent</td>
+  <td>Quick alternation through the lower neighboring note.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/prall.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Prall / upper mordent</td>
+  <td>Quick alternation through the upper neighboring note.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/turn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Turn</td>
+  <td>A turn around the main note, commonly upper–main–lower–main.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/reverseturn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Inverted turn</td>
+  <td>The reverse melodic direction of a turn.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Arp.</span></td>
+  <td class="score-control-name">Arpeggio</td>
+  <td>Mark the sounding order of a written chord. Select a note belonging to a chord.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">1–5</span></td>
+  <td class="score-control-name">Fingering</td>
+  <td>Choose the finger number for a selected note, from thumb (1) to little finger (5).</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Ped. ✱</span></td>
+  <td class="score-control-name">Sustain pedal</td>
+  <td>Select two notes in the same voice to draw a pedal span. The star marks release.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-playback">Playback</h3>
+<p>The Playback palette affects the sound. Its dynamic values set the selected MIDI velocities directly. Normal, Staccato and Accent are playback articulation choices.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Meaning and use</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Plain</td>
+  <td>Clear the playback articulation so notes sound with their stored duration and velocity.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Staccato</td>
+  <td>Play for half the original note duration, with a minimum of one tick.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Accent</td>
+  <td>Add 16 to the sounding velocity, capped at 127.</td>
+</tr>
+<tr>
+  <td class="score-control-name">pp / p / mp</td>
+  <td>Set MIDI velocity to 32 / 48 / 64.</td>
+</tr>
+<tr>
+  <td class="score-control-name">mf / f / ff</td>
+  <td>Set MIDI velocity to 80 / 100 / 120.</td>
+</tr>
+<tr>
+  <td class="score-control-name">× ƒ</td>
+  <td>Hide the playback-derived dynamic mark. Keep the velocity already assigned.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-recipes">Examples</h3>
+<p>Dotted quarter: select the quarter note figure, click the dot, select a note and click Set figure. The written duration becomes 1.5 quarter-note beats.</p>
+<p>Phrase: enable Multi, select the start and end notes in one voice, and click Slur. Click the same pair again with Slur to remove it.</p>
+<p>Crescendo or pedal: enable Multi, select the start and end, then choose Cresc. or Ped. To remove the line, select its starting note and click the same command.</p>
+<p>Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.</p>
+</section>
+
 
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
   </main>
