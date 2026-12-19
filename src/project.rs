@@ -1,12 +1,11 @@
 //! Project CRDT document. Editable data only; decoded audio and views live outside.
 use crate::musical::track::{HiloMode, Track, TrackId, TrackKind, TrackSend};
 use crate::musical::weave::WeaveRule;
-use loro::{CommitOptions, ExportMode, Frontiers, ID, LoroDoc};
+use loro::{ExportMode, LoroDoc};
 use std::{
     collections::HashSet,
     fs::{self, OpenOptions},
     io::Write,
-    ops::ControlFlow,
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -17,6 +16,8 @@ mod audio;
 mod collect;
 mod drums;
 pub use drums::{load_kit_preset, save_kit_preset};
+mod history;
+pub use history::ProjectCommit;
 mod instruments;
 pub use instruments::{ProjectPiano, ProjectSampler, ProjectSynth, ProjectVstInstrument};
 mod fx;
@@ -70,18 +71,6 @@ impl From<&Track> for ProjectTrack {
 
 pub struct ProjectDoc {
     doc: LoroDoc,
-}
-
-/// Persistent CRDT history entry stored in Loro's `OpLog`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectCommit {
-    /// Encoded Loro frontier at the end of this commit (for `checkout_commit`).
-    pub frontiers: Vec<u8>,
-    pub message: String,
-    /// Unix timestamp (seconds) stored inside the Loro commit.
-    pub timestamp: i64,
-    /// Number of CRDT operations contained in this commit.
-    pub ops: usize,
 }
 
 impl ProjectDoc {
@@ -650,98 +639,6 @@ impl ProjectDoc {
         let bytes = fs::read(path).map_err(|e| e.to_string())?;
         Self::import(&bytes)
     }
-
-    /// Commits pending edits as a labeled, persistent Loro commit.
-    /// If there were no actual changes to the document, Loro skips the commit without cluttering history.
-    pub fn commit_change(&self, message: &str, timestamp_secs: i64) {
-        self.doc.commit_with(
-            CommitOptions::new()
-                .commit_msg(message)
-                .timestamp(timestamp_secs),
-        );
-    }
-
-    /// Returns the encoded current Loro frontier after committing pending changes.
-    pub fn latest_frontiers(&self) -> Vec<u8> {
-        self.doc.commit();
-        self.doc.oplog_frontiers().encode()
-    }
-
-    /// Walks Loro's `OpLog` and returns chronological history (from oldest to latest).
-    /// Preserves messages and timestamps persisted inside the `.loro` file.
-    pub fn history_commits(&self, limit: usize) -> Vec<ProjectCommit> {
-        self.doc.commit();
-        let tip = self.doc.oplog_frontiers();
-        if tip.is_empty() {
-            return Vec::new();
-        }
-        let mut raw = Vec::new();
-        let tip_ids = tip.to_vec();
-        let _ = self.doc.travel_change_ancestors(&tip_ids, &mut |meta| {
-            if meta.len == 0 {
-                return ControlFlow::Continue(());
-            }
-            let end_counter = meta.id.counter + (meta.len as i32) - 1;
-            let end_id = ID::new(meta.id.peer, end_counter);
-            let frontiers = Frontiers::from(end_id).encode();
-            let message = meta
-                .message
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned);
-            raw.push((frontiers, message, meta.timestamp, meta.len));
-            if raw.len() >= limit.saturating_mul(2).max(64) {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
-        });
-
-        // Filter to labeled commits only when the project already uses commit messages;
-        // for older `.loro` files without messages, expose the latest valid state.
-        let has_labeled = raw.iter().any(|(_, msg, _, _)| msg.is_some());
-        let mut commits: Vec<ProjectCommit> = if has_labeled {
-            raw.into_iter()
-                .filter_map(|(frontiers, msg, timestamp, ops)| {
-                    msg.map(|message| ProjectCommit {
-                        frontiers,
-                        message,
-                        timestamp,
-                        ops,
-                    })
-                })
-                .take(limit)
-                .collect()
-        } else {
-            raw.into_iter()
-                .take(1)
-                .map(|(frontiers, _, timestamp, ops)| ProjectCommit {
-                    frontiers,
-                    message: "Saved state".into(),
-                    timestamp,
-                    ops,
-                })
-                .collect()
-        };
-        // `travel_change_ancestors` walks newest-to-oldest; reverse to chronological order.
-        commits.reverse();
-        commits
-    }
-
-    /// Loro time-travel: creates an isolated view of the document at the given frontier
-    /// without altering or truncating the full history.
-    pub fn checkout_commit(&self, frontiers: &[u8]) -> Result<Self, String> {
-        let decoded =
-            Frontiers::decode(frontiers).map_err(|e| format!("Invalid Loro frontier: {e}"))?;
-        let forked = self
-            .doc
-            .fork_at(&decoded)
-            .map_err(|e| format!("Loro checkout failed: {e}"))?;
-        let project = Self { doc: forked };
-        project.validate()?;
-        Ok(project)
-    }
 }
 
 #[cfg(test)]
@@ -751,6 +648,41 @@ mod history_tests {
         time::{Meter, Tempo},
         track::{Track, TrackKind},
     };
+
+    #[test]
+    fn large_imports_expose_only_complete_undo_targets_even_with_identical_timestamps() {
+        use crate::musical::{clip::MidiClip, lilypond};
+        let doc = ProjectDoc::new("Song").unwrap();
+        doc.set_timing(Tempo::default(), Meter::default()).unwrap();
+        doc.commit_change("Start", 100);
+        let mut tracks = Vec::new();
+        let mut clips = Vec::new();
+        for i in 0..2 {
+            let score =
+                lilypond::parse(r"{ \repeat unfold 150 {c'8 d' e' f'} }", "Guitar").unwrap();
+            let part = score.parts.into_iter().next().unwrap();
+            let mut track = Track::new("Guitar", TrackKind::Synth);
+            track.instrument = Some(part.instrument);
+            tracks.push(track);
+            clips.push(MidiClip::new("Guitar", i, 0., part.pattern));
+            doc.reconcile_tracks(&tracks).unwrap();
+            doc.reconcile_session_clips(&clips, &[]).unwrap();
+            doc.commit_change("Import LilyPond", 101);
+        }
+        let restored = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+        for saved in [&doc, &restored] {
+            let commits = saved.history_commits(64);
+            assert_eq!(commits.len(), 3);
+            for (i, commit) in commits.iter().enumerate() {
+                let state = saved.checkout_commit(&commit.frontiers).unwrap();
+                assert_eq!(state.tracks().unwrap().len(), i);
+                assert_eq!(state.midi_clips().unwrap().len(), i);
+                if i > 0 {
+                    assert_eq!(commit.message, "Import LilyPond");
+                }
+            }
+        }
+    }
 
     #[test]
     fn loro_history_commits_persist_and_time_travel_restores_exact_states() {
