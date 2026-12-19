@@ -2074,5 +2074,601 @@
  "a121c516dcbb": {
   "src": "Piano grand staff with tied bass notes and MIDI piano roll",
   "t": "Pentagrama doble de piano con ligaduras en el bajo y piano roll MIDI"
+ },
+ "b9b1ab6d4995": {
+  "src": "Score controls",
+  "t": "Controles de partitura"
+ },
+ "8030a6911e20": {
+  "src": "See every Score control and musical symbol",
+  "t": "Consulta cada control y símbolo de la partitura"
+ },
+ "77bcab54dd89": {
+  "src": "12 · Reference",
+  "t": "12 · Referencia"
+ },
+ "564a3bfb8157": {
+  "src": "Score controls and musical symbols",
+  "t": "Controles y símbolos de la partitura"
+ },
+ "4f5c9c8ab4dd": {
+  "src": "Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.",
+  "t": "Abre un clip MIDI y elige Partitura o Ambos. Las dos filas de herramientas contienen controles de notación y tres paletas: Expresión, Adornos y piano, y Reproducción. Esta referencia sigue su orden real. Selecciona una nota antes de aplicar un signo; vuelve a pulsar un signo escrito para quitarlo."
+ },
+ "b839c32811d5": {
+  "src": "Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.",
+  "t": "Solo partitura conserva la interpretación MIDI. Reproducción modifica la velocidad o duración sonora. Los signos y la lectura manual se guardan por clip en el proyecto .loro. Insertar, mover y borrar notas modifica el MIDI."
+ },
+ "09e9b3795b1e": {
+  "src": "View and reading",
+  "t": "Vista y lectura"
+ },
+ "e009d07bcbaa": {
+  "src": "Note figures",
+  "t": "Figuras"
+ },
+ "57c3bd6bb27b": {
+  "src": "Note editing and links",
+  "t": "Edición y ligaduras"
+ },
+ "97b695b9b9cf": {
+  "src": "Expression",
+  "t": "Expresión"
+ },
+ "cdbf1b70d8a6": {
+  "src": "Ornaments and piano",
+  "t": "Adornos y piano"
+ },
+ "c8e308704911": {
+  "src": "Playback",
+  "t": "Reproducción"
+ },
+ "eb01bf04c9a0": {
+  "src": "Examples",
+  "t": "Ejemplos"
+ },
+ "2b57854f1b9e": {
+  "src": "Meaning and use",
+  "t": "Significado y uso"
+ },
+ "7fe57943e436": {
+  "src": "MIDI / Score / Both / Print preview",
+  "t": "MIDI / Partitura / Ambos / Vista previa"
+ },
+ "d97c08792665": {
+  "src": "Choose grid, interactive notation, combined editing or full-page engraving.",
+  "t": "Elige rejilla, notación interactiva, edición combinada o grabado de páginas completas."
+ },
+ "9d76426ec76c": {
+  "src": "‹ / › and 1× / 2× / 4×",
+  "t": "‹ / › y 1× / 2× / 4×"
+ },
+ "80863b148159": {
+  "src": "Navigate systems and choose how many bars to display.",
+  "t": "Navega entre sistemas y elige cuántos compases mostrar."
+ },
+ "e5fae7113e61": {
+  "src": "Print preview: Fit / zoom",
+  "t": "Vista previa: Ajustar / zoom"
+ },
+ "cc04a86db992": {
+  "src": "Use the page arrows and Fit, 75%, 100%, 125% or 150% to inspect the engraved pages.",
+  "t": "Usa las flechas de página y Ajustar, 75%, 100%, 125% o 150% para inspeccionar las páginas grabadas."
+ },
+ "66587a7a62a9": {
+  "src": "Follow",
+  "t": "Seguir (Follow)"
+ },
+ "c91b5d8fcc38": {
+  "src": "Follow the transport while playing. Navigating manually during playback disables Follow.",
+  "t": "Sigue el transporte durante la reproducción. Navegar manualmente mientras suena desactiva Follow."
+ },
+ "80628bd74638": {
+  "src": "Detect",
+  "t": "Detectar"
+ },
+ "20df9a724a68": {
+  "src": "Restore automatic score interpretation for this clip. Written edits and system width remain saved.",
+  "t": "Restaura la interpretación automática de este clip. Conserva las ediciones escritas y el ancho del sistema."
+ },
+ "45fd555f266e": {
+  "src": "Piano / Treble / Bass",
+  "t": "Piano / Sol / Fa"
+ },
+ "0d79ede9d31d": {
+  "src": "Toggle the piano grand staff or choose the clef of a single staff.",
+  "t": "Alterna el pentagrama doble o elige la clave de un pentagrama individual."
+ },
+ "be9164c3a07c": {
+  "src": "3/4 and key signature",
+  "t": "3/4 y armadura"
+ },
+ "51f46a4a9279": {
+  "src": "Change the written meter to 3/4 or back to the project meter, and cycle through key signatures in Piano view.",
+  "t": "Cambia el compás escrito a 3/4 o al compás del proyecto y recorre las armaduras en la vista Piano."
+ },
+ "c62140032865": {
+  "src": "≈ 1/8 / Legato",
+  "t": "≈ 1/8 / Legato"
+ },
+ "4000ea09582b": {
+  "src": "Simplify the written rhythm using an estimated pulse. Legato infers sustained melody where appropriate.",
+  "t": "Simplifica el ritmo escrito con un pulso estimado. Legato infiere una melodía sostenida cuando corresponde."
+ },
+ "93567366e407": {
+  "src": "− / split note / +",
+  "t": "− / nota de división / +"
+ },
+ "74c5db02f3ac": {
+  "src": "Move the pitch threshold separating the piano hands. Changing the split uses pitch-based assignment.",
+  "t": "Mueve el umbral de altura entre las manos del piano. Al cambiarlo, se usa la asignación por altura."
+ },
+ "576ed8fe8c50": {
+  "src": "Select a figure before inserting a note. Values below are quarter-note beats in a 4/4 meter. The dot adds half of the chosen value.",
+  "t": "Elige una figura antes de insertar una nota. Los valores están expresados en pulsos de negra en 4/4. El puntillo añade la mitad del valor elegido."
+ },
+ "3f84ef531f9d": {
+  "src": "Symbol",
+  "t": "Símbolo"
+ },
+ "5f70000668b7": {
+  "src": "Whole note",
+  "t": "Redonda"
+ },
+ "e8b657473d73": {
+  "src": "4 beats.",
+  "t": "4 pulsos."
+ },
+ "30ead96516c3": {
+  "src": "Half note",
+  "t": "Blanca"
+ },
+ "fd229b39673f": {
+  "src": "2 beats.",
+  "t": "2 pulsos."
+ },
+ "bfe4228e0050": {
+  "src": "Quarter note",
+  "t": "Negra"
+ },
+ "04cffb8cb043": {
+  "src": "1 beat.",
+  "t": "1 pulso."
+ },
+ "e7e2aea50fb9": {
+  "src": "Eighth note",
+  "t": "Corchea"
+ },
+ "a7e6c0303fef": {
+  "src": "1/2 beat.",
+  "t": "1/2 pulso."
+ },
+ "a4777f3eb195": {
+  "src": "Sixteenth note",
+  "t": "Semicorchea"
+ },
+ "cbc2c26ce59a": {
+  "src": "1/4 beat.",
+  "t": "1/4 pulso."
+ },
+ "800917835feb": {
+  "src": "Thirty-second note",
+  "t": "Fusa"
+ },
+ "3fa1f9e09bf4": {
+  "src": "1/8 beat.",
+  "t": "1/8 pulso."
+ },
+ "58c7c19da6e6": {
+  "src": "Sixty-fourth note",
+  "t": "Semifusa"
+ },
+ "d730c495cb43": {
+  "src": "1/16 beat.",
+  "t": "1/16 pulso."
+ },
+ "46856bf70223": {
+  "src": "Dot",
+  "t": "Puntillo"
+ },
+ "ef59bd8de73e": {
+  "src": "Multiply the chosen duration by 1.5. A dotted quarter lasts 1.5 beats.",
+  "t": "Multiplica la duración elegida por 1,5. Una negra con puntillo dura 1,5 pulsos."
+ },
+ "398e7d19e21e": {
+  "src": "Set figure",
+  "t": "Fijar figura"
+ },
+ "24b75830a018": {
+  "src": "Apply the chosen written duration and dot to selected notes. The written value must fit the score.",
+  "t": "Aplica la duración escrita y el puntillo elegidos a las notas seleccionadas. El valor debe caber en la partitura."
+ },
+ "660c10dac77a": {
+  "src": "Tie ~",
+  "t": "Ligar ~"
+ },
+ "c57c90f0fb3e": {
+  "src": "Select one note to toggle its automatic/internal tie, or two touching notes of the same pitch and voice.",
+  "t": "Selecciona una nota para alternar su ligadura automática o interna, o dos notas contiguas de la misma altura y voz."
+ },
+ "aa7e568cc65c": {
+  "src": "Slur ( )",
+  "t": "Frase ( )"
+ },
+ "963d79c2da79": {
+  "src": "Choose two notes in the same voice to add or remove a phrase mark.",
+  "t": "Elige dos notas de la misma voz para añadir o quitar una ligadura de fraseo."
+ },
+ "c614ba7c453c": {
+  "src": "Auto",
+  "t": "Auto"
+ },
+ "6325a2ff66d7": {
+  "src": "Clear written durations, signs and attached links for selected notes.",
+  "t": "Borra duraciones escritas, signos y enlaces asociados a las notas seleccionadas."
+ },
+ "d820aef4755c": {
+  "src": "Choose flat, natural or sharp for inserting notes on the staff.",
+  "t": "Elige bemol, becuadro o sostenido al insertar notas en el pentagrama."
+ },
+ "d26a862e80e9": {
+  "src": "Multi",
+  "t": "Multi"
+ },
+ "e51df6ad5896": {
+  "src": "Click to toggle selection of individual notes. Use two endpoints for ties, slurs, hairpins and pedal. Ctrl/Cmd-click also toggles selection.",
+  "t": "Pulsa para alternar la selección de notas individuales. Usa dos extremos para ligaduras, frases, reguladores y pedal. Ctrl/Cmd-clic también alterna la selección."
+ },
+ "75f4c61882b7": {
+  "src": "Import .ly / Copy .ly / PDF / .ly",
+  "t": "Importar .ly / Copiar .ly / PDF / .ly"
+ },
+ "cf43d2f8782c": {
+  "src": "Import a score, copy the generated LilyPond source, or export the clip as PDF and LilyPond.",
+  "t": "Importa una partitura, copia el código LilyPond generado o exporta el clip a PDF y LilyPond."
+ },
+ "33bf4aab97f0": {
+  "src": "These articulation symbols and dynamics are written-only. Select notes first. One articulation and one dynamic per note can be active at a time. Fermata is independent.",
+  "t": "Estos signos de articulación y dinámica son solo de partitura. Selecciona las notas primero. Puede haber una articulación y una dinámica por nota a la vez. El calderón es independiente."
+ },
+ "13ee2fccd9a9": {
+  "src": "Staccato",
+  "t": "Staccato"
+ },
+ "a0e1efb61a8d": {
+  "src": "Short, detached articulation.",
+  "t": "Articulación corta y separada."
+ },
+ "0f2732ca442d": {
+  "src": "Staccatissimo",
+  "t": "Staccatissimo"
+ },
+ "6a5ef987dadb": {
+  "src": "Very short, sharply separated articulation.",
+  "t": "Articulación muy corta y claramente separada."
+ },
+ "c8dfe67ef612": {
+  "src": "Tenuto",
+  "t": "Tenuto"
+ },
+ "6ede39691aa7": {
+  "src": "Give the note its full value, often with emphasis.",
+  "t": "Mantén el valor completo de la nota, a menudo con cierto énfasis."
+ },
+ "92619b5ae328": {
+  "src": "Portato",
+  "t": "Portato"
+ },
+ "c8e86181a4f4": {
+  "src": "Gently separated notes within a sustained phrase.",
+  "t": "Notas suavemente separadas dentro de una frase sostenida."
+ },
+ "233064dd90bd": {
+  "src": "Accent",
+  "t": "Acento"
+ },
+ "e76c2327ca71": {
+  "src": "Emphasize this note.",
+  "t": "Destaca esta nota."
+ },
+ "dee3b59a8e55": {
+  "src": "Marcato",
+  "t": "Marcato"
+ },
+ "373eac8d3d41": {
+  "src": "Clearly marked, stronger attack.",
+  "t": "Ataque marcado y enérgico."
+ },
+ "4a812c247498": {
+  "src": "Fermata",
+  "t": "Calderón"
+ },
+ "cecddde9c663": {
+  "src": "Hold the note beyond its written duration at the performer’s discretion.",
+  "t": "Mantén la nota más allá de su duración escrita según el criterio del intérprete."
+ },
+ "27b82283d23a": {
+  "src": "Written dynamics",
+  "t": "Dinámicas escritas"
+ },
+ "b3054ff0797f": {
+  "src": "ppp",
+  "t": "ppp"
+ },
+ "4f6970fe3ef5": {
+  "src": "Pianississimo",
+  "t": "Pianississimo"
+ },
+ "c143657ffb66": {
+  "src": "Extremely soft.",
+  "t": "Extremadamente suave."
+ },
+ "6d3236ec3c88": {
+  "src": "pp",
+  "t": "pp"
+ },
+ "3cdd96c41c5e": {
+  "src": "Pianissimo",
+  "t": "Pianissimo"
+ },
+ "051624bc2ae2": {
+  "src": "Very soft.",
+  "t": "Muy suave."
+ },
+ "516b9783fca5": {
+  "src": "p",
+  "t": "p"
+ },
+ "71e5b1f87298": {
+  "src": "Piano",
+  "t": "Piano"
+ },
+ "e4d2c6081389": {
+  "src": "Soft.",
+  "t": "Suave."
+ },
+ "91f6e575920d": {
+  "src": "mp",
+  "t": "mp"
+ },
+ "b6022501a78d": {
+  "src": "Mezzo piano",
+  "t": "Mezzo piano"
+ },
+ "7cc52938839d": {
+  "src": "Moderately soft.",
+  "t": "Moderadamente suave."
+ },
+ "5d838ec8c2c3": {
+  "src": "mf",
+  "t": "mf"
+ },
+ "99611340623d": {
+  "src": "Mezzo forte",
+  "t": "Mezzo forte"
+ },
+ "24def803411c": {
+  "src": "Moderately loud.",
+  "t": "Moderadamente fuerte."
+ },
+ "4a0a19218e08": {
+  "src": "f",
+  "t": "f"
+ },
+ "a88f9d1ec764": {
+  "src": "Forte",
+  "t": "Forte"
+ },
+ "44f9cc9485d3": {
+  "src": "Loud.",
+  "t": "Fuerte."
+ },
+ "ed70c57d7564": {
+  "src": "ff",
+  "t": "ff"
+ },
+ "6b88be97538e": {
+  "src": "Fortissimo",
+  "t": "Fortissimo"
+ },
+ "74e1e9e59215": {
+  "src": "Very loud.",
+  "t": "Muy fuerte."
+ },
+ "f6949a8c7d5b": {
+  "src": "fff",
+  "t": "fff"
+ },
+ "0ea9a1673627": {
+  "src": "Fortississimo",
+  "t": "Fortississimo"
+ },
+ "eaea271232b2": {
+  "src": "Extremely loud.",
+  "t": "Extremadamente fuerte."
+ },
+ "016566ebf652": {
+  "src": "sfz",
+  "t": "sfz"
+ },
+ "cdd5c55179d0": {
+  "src": "Sforzando",
+  "t": "Sforzando"
+ },
+ "f5e4f0a89a16": {
+  "src": "Sudden strong emphasis.",
+  "t": "Énfasis fuerte y repentino."
+ },
+ "1e3f4fd42cd5": {
+  "src": "fp",
+  "t": "fp"
+ },
+ "bd375db0d8e1": {
+  "src": "Fortepiano",
+  "t": "Fortepiano"
+ },
+ "6d56ba5c8b16": {
+  "src": "Strong attack followed immediately by soft playing.",
+  "t": "Ataque fuerte seguido inmediatamente de un sonido suave."
+ },
+ "5d2c1a80d8c1": {
+  "src": "&lt;",
+  "t": "&lt;"
+ },
+ "7382c2b449ab": {
+  "src": "Cresc.",
+  "t": "Cresc."
+ },
+ "2f25cc16fb8f": {
+  "src": "Gradually increase intensity between two selected notes in the same voice.",
+  "t": "Aumenta gradualmente la intensidad entre dos notas seleccionadas de la misma voz."
+ },
+ "03c7b3d3b965": {
+  "src": "&gt;",
+  "t": "&gt;"
+ },
+ "35bd3c67c7b8": {
+  "src": "Dim.",
+  "t": "Dim."
+ },
+ "52af984e4192": {
+  "src": "Gradually decrease intensity between two selected notes in the same voice.",
+  "t": "Reduce gradualmente la intensidad entre dos notas seleccionadas de la misma voz."
+ },
+ "41087d9570be": {
+  "src": "Ornaments describe how a performer embellishes notes. Jap Studio draws them in the score and exports the marks. Add the sounding ornamental notes in MIDI when you want to hear them.",
+  "t": "Los adornos describen cómo un intérprete embellece las notas. Jap Studio los dibuja y exporta en la partitura. Añade las notas del adorno en MIDI cuando quieras escucharlas."
+ },
+ "bbc9fb5618cc": {
+  "src": "Trill",
+  "t": "Trino"
+ },
+ "4bd37e088206": {
+  "src": "Rapid alternation with the upper neighboring note.",
+  "t": "Alternancia rápida con la nota vecina superior."
+ },
+ "0695f687589f": {
+  "src": "Mordent",
+  "t": "Mordente inferior"
+ },
+ "2ab424732761": {
+  "src": "Quick alternation through the lower neighboring note.",
+  "t": "Alternancia breve con la nota vecina inferior."
+ },
+ "25cdf4b3c51b": {
+  "src": "Prall / upper mordent",
+  "t": "Mordente superior"
+ },
+ "96fcde89b693": {
+  "src": "Quick alternation through the upper neighboring note.",
+  "t": "Alternancia breve con la nota vecina superior."
+ },
+ "368e8081b781": {
+  "src": "Turn",
+  "t": "Grupeto"
+ },
+ "fc9878e0c8a9": {
+  "src": "A turn around the main note, commonly upper–main–lower–main.",
+  "t": "Adorno en torno a la nota principal, normalmente superior–principal–inferior–principal."
+ },
+ "a54a3841dfdf": {
+  "src": "Inverted turn",
+  "t": "Grupeto invertido"
+ },
+ "2c1f2d4891c4": {
+  "src": "The reverse melodic direction of a turn.",
+  "t": "Grupeto en el sentido melódico contrario."
+ },
+ "2b3d0b1acc24": {
+  "src": "Arp.",
+  "t": "Arp."
+ },
+ "30d5c0299fdc": {
+  "src": "Arpeggio",
+  "t": "Arpegio"
+ },
+ "8071e59efde8": {
+  "src": "Mark the sounding order of a written chord. Select a note belonging to a chord.",
+  "t": "Indica que las notas de un acorde se tocan sucesivamente. Selecciona una nota del acorde."
+ },
+ "591746693681": {
+  "src": "Fingering",
+  "t": "Digitación"
+ },
+ "4b09a3c4b129": {
+  "src": "Choose the finger number for a selected note, from thumb (1) to little finger (5).",
+  "t": "Elige el dedo para una nota seleccionada, del pulgar (1) al meñique (5)."
+ },
+ "0ab91e2dc471": {
+  "src": "Ped. ✱",
+  "t": "Ped. ✱"
+ },
+ "134d8d1eb55c": {
+  "src": "Sustain pedal",
+  "t": "Pedal de resonancia"
+ },
+ "fa4520a180f2": {
+  "src": "Select two notes in the same voice to draw a pedal span. The star marks release.",
+  "t": "Selecciona dos notas de la misma voz para dibujar el intervalo de pedal. La estrella indica la liberación."
+ },
+ "811d5529d7d7": {
+  "src": "The Playback palette affects the sound. Its dynamic values set the selected MIDI velocities directly. Normal, Staccato and Accent are playback articulation choices.",
+  "t": "La paleta Reproducción afecta al sonido. Sus valores de dinámica fijan directamente las velocidades MIDI seleccionadas. Normal, Staccato y Acento son opciones de articulación sonora."
+ },
+ "34118050b206": {
+  "src": "Plain",
+  "t": "Normal"
+ },
+ "9c9cd2947c01": {
+  "src": "Clear the playback articulation so notes sound with their stored duration and velocity.",
+  "t": "Quita la articulación sonora para que las notas suenen con su duración y velocidad guardadas."
+ },
+ "5aa58bc8308c": {
+  "src": "Play for half the original note duration, with a minimum of one tick.",
+  "t": "Reproduce durante la mitad de la duración original, con un mínimo de un tick."
+ },
+ "2906d27631d0": {
+  "src": "Add 16 to the sounding velocity, capped at 127.",
+  "t": "Suma 16 a la velocidad sonora, con un máximo de 127."
+ },
+ "b089703aa323": {
+  "src": "pp / p / mp",
+  "t": "pp / p / mp"
+ },
+ "0b9aff442639": {
+  "src": "Set MIDI velocity to 32 / 48 / 64.",
+  "t": "Fija la velocidad MIDI en 32 / 48 / 64."
+ },
+ "390691e7f427": {
+  "src": "mf / f / ff",
+  "t": "mf / f / ff"
+ },
+ "42d4d31f2a7b": {
+  "src": "Set MIDI velocity to 80 / 100 / 120.",
+  "t": "Fija la velocidad MIDI en 80 / 100 / 120."
+ },
+ "be6e03784ca6": {
+  "src": "× ƒ",
+  "t": "× ƒ"
+ },
+ "3e1407039d53": {
+  "src": "Hide the playback-derived dynamic mark. Keep the velocity already assigned.",
+  "t": "Oculta la dinámica derivada de la reproducción. Conserva la velocidad ya asignada."
+ },
+ "39f9abb3fee0": {
+  "src": "Dotted quarter: select the quarter note figure, click the dot, select a note and click Set figure. The written duration becomes 1.5 quarter-note beats.",
+  "t": "Negra con puntillo: elige la negra, pulsa el puntillo, selecciona una nota y pulsa Fijar figura. Su duración escrita será de 1,5 pulsos de negra."
+ },
+ "b6b68e32ba3c": {
+  "src": "Phrase: enable Multi, select the start and end notes in one voice, and click Slur. Click the same pair again with Slur to remove it.",
+  "t": "Frase: activa Multi, selecciona las notas inicial y final de una voz y pulsa Frase. Vuelve a aplicar Frase al mismo par para quitarla."
+ },
+ "02df17c25639": {
+  "src": "Crescendo or pedal: enable Multi, select the start and end, then choose Cresc. or Ped. To remove the line, select its starting note and click the same command.",
+  "t": "Crescendo o pedal: activa Multi, selecciona el inicio y el final y elige Cresc. o Ped. Para quitar la línea, selecciona la nota inicial y pulsa el mismo comando."
+ },
+ "57a75f0c6b02": {
+  "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
+  "t": "Staccato audible: selecciona las notas, cambia a Reproducción y elige Staccato. Usa Staccato en Expresión para dibujar el punto conservando la interpretación original."
  }
 }
