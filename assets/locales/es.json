@@ -205,6 +205,7 @@
   "score.apply_length": "Fijar figura",
   "score.tie": "Ligar ~",
   "score.slur": "Frase ( )",
+  "score.detect": "Detectar",
   "score.auto": "Auto",
   "score.written": "Solo partitura · Se conserva el tiempo MIDI original",
   "score.tie_error": "Selecciona una nota o dos notas contiguas de la misma altura y voz",

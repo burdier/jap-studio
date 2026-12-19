@@ -8,6 +8,8 @@ use std::fmt::Write;
 mod edit;
 pub use edit::{ScoreEdit, ScoreEditError, ScoreMark, Tie};
 mod piano;
+mod reading;
+pub use reading::{Reading, ScoreSetup, SystemBars};
 mod rhythm;
 mod signs;
 pub use piano::Piano;

@@ -205,6 +205,7 @@
   "score.apply_length": "音価を設定",
   "score.tie": "タイ ~",
   "score.slur": "スラー ( )",
+  "score.detect": "自動判定",
   "score.auto": "自動",
   "score.written": "楽譜のみ変更 · 元の MIDI のタイミングは維持されます",
   "score.tie_error": "音符を1つ、または同じ声部で音高が同じ連続した音符を2つ選択してください",

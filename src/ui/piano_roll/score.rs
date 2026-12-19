@@ -7,7 +7,7 @@ use crate::ui::DawApp;
 use elevate::musical::{
     clip::ClipId,
     model::NoteId,
-    notation::{Piano, Score, ScoreEdit, ScoreEditError},
+    notation::{Piano, Reading, Score, ScoreEdit, ScoreEditError},
     note_expression::Articulation,
     time::{Meter, PPQ},
 };
@@ -43,6 +43,7 @@ pub(in crate::ui) enum Action {
     CopySource,
     Bar(i64),
     Span(Span),
+    Detect,
     Clef,
     Piano,
     Triple,
@@ -63,20 +64,7 @@ pub(in crate::ui) enum Action {
     Retry,
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(in crate::ui) enum Span {
-    One = 1,
-    #[default]
-    Two = 2,
-    Four = 4,
-}
-
-impl Span {
-    fn page(self, bar: i64) -> i64 {
-        let bars = self as i64;
-        bar / bars * bars
-    }
-}
+pub(in crate::ui) use elevate::musical::notation::SystemBars as Span;
 
 #[derive(Default)]
 pub(in crate::ui) struct Staff {
@@ -88,10 +76,8 @@ pub(in crate::ui) struct Staff {
     pub span: Span,
     pub hovered: Option<NoteId>,
     pub backdrop: Option<Arc<Page>>,
-    pub bass: bool,
-    pub piano: Option<Piano>,
-    pub triple: bool,
-    analyzed: Option<ClipId>,
+    pub reading: Reading,
+    analyzed: Option<(ClipId, Option<Reading>, Meter, bool)>,
     pub accidental: i32,
     pub dotted: bool,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -108,20 +94,16 @@ pub(in crate::ui) struct Staff {
 
 impl Staff {
     pub(in crate::ui) fn meter(&self, project: Meter) -> Meter {
-        if self.triple && self.piano.is_some() {
-            Meter::new(3, 4).expect("valid meter")
-        } else {
-            project
-        }
+        self.reading.meter(project)
     }
     pub(in crate::ui) fn written(&self, tick: i64) -> i64 {
-        self.piano.map_or(tick, |p| p.written(tick))
+        self.reading.piano.map_or(tick, |p| p.written(tick))
     }
     fn source(&self, tick: i64) -> i64 {
-        self.piano.map_or(tick, |p| p.source(tick))
+        self.reading.piano.map_or(tick, |p| p.source(tick))
     }
     pub(in crate::ui) fn flats(&self) -> bool {
-        self.piano.is_some_and(|p| p.fifths < 0)
+        self.reading.piano.is_some_and(|p| p.fifths < 0)
     }
 }
 
@@ -153,10 +135,31 @@ impl DawApp {
             return;
         };
         let staff = &mut roll.score;
-        if staff.piano.is_some() && staff.analyzed != Some(clip.id) {
-            staff.piano = Some(Piano::analyze(&clip.pattern));
-            staff.analyzed = Some(clip.id);
-            staff.triple = false;
+        let drums = clip.drum_target.is_some()
+            || self
+                .tracks
+                .get(clip.track)
+                .is_some_and(|track| track.kind == elevate::musical::track::TrackKind::Drum);
+        let setup = clip.score_setup;
+        let key = (clip.id, setup.manual, self.timeline.meter, drums);
+        // Freeze the fitted pulse while editing. Reload settings on clip changes and undo.
+        if staff.analyzed != Some(key) {
+            staff.reading = setup.manual.unwrap_or_else(|| {
+                if drums {
+                    Reading::default()
+                } else {
+                    Reading::detect(&clip.pattern, self.timeline.meter)
+                }
+            });
+            staff.analyzed = Some(key);
+            staff.clip = None;
+            staff.selection = None;
+        }
+        if staff.span != setup.bars {
+            staff.span = setup.bars;
+            staff.bar = staff.span.page(staff.bar);
+            staff.page = None;
+            staff.backdrop = None;
         }
         if staff.mode == Mode::Pages {
             self.sync_proof(cx);
@@ -169,7 +172,7 @@ impl DawApp {
             clip.notes()
                 .iter()
                 .find(|n| n.id == id)
-                .map(|n| (id, Score::attack(n.start.0, staff.piano) / length))
+                .map(|n| (id, Score::attack(n.start.0, staff.reading.piano) / length))
         });
         let changed_clip = staff.clip != Some(clip.id);
         let follow = roll
@@ -181,7 +184,7 @@ impl DawApp {
         } else if let Some((_, bar)) = selected.filter(|_| staff.selection != selected) {
             bar
         } else if changed_clip {
-            Score::attack(roll.cursor.0, staff.piano) / length
+            Score::attack(roll.cursor.0, staff.reading.piano) / length
         } else {
             staff.bar
         };
@@ -202,9 +205,9 @@ impl DawApp {
         let mut score = Score::project(
             &clip.pattern,
             meter,
-            staff.bass,
+            staff.reading.bass,
             Some((bar, bars)),
-            staff.piano,
+            staff.reading.piano,
         );
         staff.additions.clear();
         if let Some((_, result)) = staff.cache.iter().find(|(key, _)| *key == score) {
@@ -226,9 +229,9 @@ impl DawApp {
             score = Score::project(
                 &clip.pattern,
                 meter,
-                staff.bass,
+                staff.reading.bass,
                 Some((bar + bars, bars)),
-                staff.piano,
+                staff.reading.piano,
             );
             if staff.cache.iter().any(|(key, _)| key == &score) {
                 return;
@@ -309,12 +312,9 @@ impl DawApp {
             Action::View(mode) => {
                 if roll.score.mode == Mode::Grid {
                     roll.score.clip = None;
+                    roll.score.analyzed = None;
                 }
                 roll.score.mode = mode;
-            }
-            Action::Span(span) => {
-                roll.score.span = span;
-                roll.score.bar = span.page(Score::attack(roll.cursor.0, roll.score.piano) / length);
             }
             Action::Bar(delta) => {
                 let Some(clip) = &self.timeline.midi_clip else {
@@ -337,52 +337,15 @@ impl DawApp {
                     roll.follow = false;
                 }
             }
-            Action::Clef
+            Action::Detect
+            | Action::Span(_)
+            | Action::Clef
             | Action::Piano
             | Action::Triple
             | Action::Simplify
             | Action::Legato
             | Action::Key
-            | Action::Split(_) => {
-                let Some(clip) = &self.timeline.midi_clip else {
-                    return;
-                };
-                let staff = &mut roll.score;
-                match action {
-                    Action::Piano => {
-                        if staff.piano.take().is_none() {
-                            staff.piano = Some(Piano::analyze(&clip.pattern));
-                            staff.analyzed = Some(clip.id);
-                        }
-                    }
-                    Action::Clef => {
-                        if staff.piano.take().is_none() {
-                            staff.bass = !staff.bass;
-                        }
-                    }
-                    Action::Triple => staff.triple = !staff.triple,
-                    _ => {
-                        if let Some(p) = staff.piano.as_mut() {
-                            match action {
-                                Action::Legato => {
-                                    p.legato = !p.simplify || !p.legato;
-                                    p.simplify = true;
-                                }
-                                Action::Simplify => p.simplify = !p.simplify,
-                                Action::Key => {
-                                    p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 }
-                                }
-                                Action::Split(delta) => {
-                                    p.split = p.split.saturating_add_signed(delta).clamp(24, 96)
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                }
-                staff.clip = None;
-                staff.selection = None;
-            }
+            | Action::Split(_) => self.change_score_layout(action),
             Action::Accidental(value) => roll.score.accidental = value,
             Action::Retry if roll.score.mode == Mode::Pages => roll.score.proof.retry(),
             Action::Retry => roll.score.cache.clear(),
@@ -402,6 +365,61 @@ impl DawApp {
         cx.notify();
     }
 
+    fn change_score_layout(&mut self, action: Action) {
+        let Some(clip) = self.timeline.midi_clip.as_mut() else {
+            return;
+        };
+        if clip.props.locked {
+            return;
+        }
+        let staff = &mut self.piano_roll.score;
+        let mut setup = clip.score_setup;
+        match action {
+            Action::Detect => {
+                staff.analyzed = None;
+                setup.manual = None;
+            }
+            Action::Span(span) => setup.bars = span,
+            _ => {
+                let mut reading = staff.reading;
+                match action {
+                    Action::Piano if reading.piano.is_some() => reading = Reading::default(),
+                    Action::Piano => {
+                        reading = Reading::detect(&clip.pattern, self.timeline.meter);
+                        reading
+                            .piano
+                            .get_or_insert_with(|| Piano::analyze(&clip.pattern));
+                    }
+                    Action::Clef => reading.bass = !reading.bass,
+                    Action::Triple => reading.triple = !reading.triple,
+                    _ => {
+                        let Some(p) = reading.piano.as_mut() else {
+                            return;
+                        };
+                        match action {
+                            Action::Legato => {
+                                p.legato = !p.simplify || !p.legato;
+                                p.simplify = true;
+                            }
+                            Action::Simplify => p.simplify = !p.simplify,
+                            Action::Key => p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 },
+                            Action::Split(delta) => {
+                                p.split = p.split.saturating_add_signed(delta).clamp(24, 96)
+                            }
+                            _ => return,
+                        }
+                    }
+                }
+                setup.manual = Some(reading);
+            }
+        }
+        if setup != clip.score_setup {
+            clip.score_setup = setup;
+            self.timeline.mark_history_dirty();
+            self.commit_history_now("Change clip score layout");
+        }
+    }
+
     fn edit_written_score(&mut self, edit: ScoreEdit) {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
@@ -413,9 +431,9 @@ impl DawApp {
         let score = Score::project(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.bass,
+            staff.reading.bass,
             None,
-            staff.piano,
+            staff.reading.piano,
         );
         let result = score.edit(&clip.pattern, &self.piano_roll.selected_notes, edit);
         let pattern = match result {

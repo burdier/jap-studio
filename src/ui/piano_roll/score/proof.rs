@@ -46,8 +46,8 @@ impl DawApp {
         if let Some(old) = &proof.input {
             if old.clip == clip.id
                 && old.meter == meter
-                && old.piano == staff.piano
-                && old.bass == staff.bass
+                && old.piano == staff.reading.piano
+                && old.bass == staff.reading.bass
                 && old.pattern == clip.pattern
             {
                 return;
@@ -63,8 +63,8 @@ impl DawApp {
             clip: clip.id,
             pattern: clip.pattern.clone(),
             meter,
-            piano: staff.piano,
-            bass: staff.bass,
+            piano: staff.reading.piano,
+            bass: staff.reading.bass,
         });
         proof.document = None;
         proof.input = Some(input.clone());
@@ -99,9 +99,9 @@ impl DawApp {
         let score = Score::project(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.bass,
+            staff.reading.bass,
             None,
-            staff.piano,
+            staff.reading.piano,
         );
         self.piano_roll.hint = match score.lilypond(false) {
             Ok(source) => {
@@ -120,16 +120,16 @@ impl DawApp {
         let score = Score::project(
             &clip.pattern,
             staff.meter(self.timeline.meter),
-            staff.bass,
+            staff.reading.bass,
             None,
-            staff.piano,
+            staff.reading.piano,
         );
         let printed = if staff.mode == Mode::Pages
             && staff.proof.input.as_ref().is_some_and(|input| {
                 input.clip == clip.id
                     && input.pattern == clip.pattern
-                    && input.piano == staff.piano
-                    && input.bass == staff.bass
+                    && input.piano == staff.reading.piano
+                    && input.bass == staff.reading.bass
                     && input.meter == score.meter
             }) {
             staff.proof.ready().cloned()

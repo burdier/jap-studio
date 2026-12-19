@@ -107,6 +107,8 @@ pub struct MidiClip {
     pub trim_len: Option<f64>,
     /// Non-destructive arpeggiator: reads `pattern` at playback without altering source notes.
     pub arp: Option<ArpSpec>,
+    /// Engraving preferences only. Never part of the sounding pattern.
+    pub score_setup: super::notation::ScoreSetup,
 }
 
 impl MidiClip {
@@ -125,6 +127,7 @@ impl MidiClip {
             trim_start: 0.0,
             trim_len: None,
             arp: None,
+            score_setup: Default::default(),
         }
     }
 

@@ -205,6 +205,7 @@
   "score.apply_length": "Set figure",
   "score.tie": "Tie ~",
   "score.slur": "Slur ( )",
+  "score.detect": "Detect",
   "score.auto": "Auto",
   "score.written": "Score only · Original MIDI timing preserved",
   "score.tie_error": "Choose one note or two touching notes of the same pitch in one voice",

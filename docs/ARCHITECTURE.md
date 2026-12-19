@@ -875,6 +875,9 @@ plugin host and action system, not this palette.
   identity for snapshots; `duplicate()` creates a new ID for duplication and
   splitting. Arrangement multi-selection uses those IDs and survives clip
   activation and reordering.
+- `MidiClip::score_setup` stores bars per system and an optional manual reading.
+  Older clips default to automatic analysis. The score editor fits the pulse on entry
+  and keeps it stable during edits. These choices affect LilyPond output only.
 - `musical::materialize` prepares a new pattern in ticks from the visible
   windows of selected MIDI clips. `timeline::materialize` replaces the originals
   only upon success; no preparation runs in the callback. Consolidating removes

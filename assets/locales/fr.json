@@ -205,6 +205,7 @@
   "score.apply_length": "Fixer la figure",
   "score.tie": "Tenue ~",
   "score.slur": "Phrasé ( )",
+  "score.detect": "Détecter",
   "score.auto": "Auto",
   "score.written": "Partition uniquement · Temps MIDI conservé",
   "score.tie_error": "Choisissez une note ou deux notes consécutives de même hauteur et de même voix",

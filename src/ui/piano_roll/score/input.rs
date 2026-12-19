@@ -90,7 +90,7 @@ impl Staff {
 
 impl super::PianoRoll {
     fn score_step(&self) -> i64 {
-        if self.score.piano.is_some_and(|p| p.simplify) {
+        if self.score.reading.piano.is_some_and(|p| p.simplify) {
             return PPQ / 2;
         }
         let figure = self.draw_length.ticks().0;
@@ -103,7 +103,7 @@ impl super::PianoRoll {
     }
 
     pub(in crate::ui::piano_roll) fn drag_step(&self) -> i64 {
-        if self.score.dragging() && self.score.piano.is_some_and(|p| p.simplify) {
+        if self.score.dragging() && self.score.reading.piano.is_some_and(|p| p.simplify) {
             // The pointer has already snapped to the written pulse.
             1
         } else if self.score.dragging() {
@@ -138,15 +138,15 @@ impl super::PianoRoll {
             return Point::default();
         };
         let step = staff_step(drag.pitch, drag.flat);
-        let (origin_line, origin_step) = page.staff_at(base, staff.bass);
-        let (target_line, target_step) = page.staff_at(y, staff.bass);
+        let (origin_line, origin_step) = page.staff_at(base, staff.reading.bass);
+        let (target_line, target_step) = page.staff_at(y, staff.reading.bass);
         let rows = target_step - origin_step
             + ((target_line - y - origin_line + base) * 2.).round() as i32;
         let accidental = i32::from(drag.pitch) - i32::from(midi_pitch(step, 0));
         let pitch = midi_pitch(step + rows, accidental);
         let grid = self.drag_grid();
         let mut delta = page.tick(x) - page.tick(start);
-        if let Some(p) = staff.piano.filter(|p| p.simplify) {
+        if let Some(p) = staff.reading.piano.filter(|p| p.simplify) {
             let unit = self.score_step() as f32;
             delta = (delta / unit).round() * unit * p.pulse() as f32 / PPQ as f32;
         }
@@ -175,7 +175,7 @@ impl DawApp {
             return;
         };
         let Some(page) = &staff.page else { return };
-        let (line, base) = page.staff_at(y, staff.bass);
+        let (line, base) = page.staff_at(y, staff.reading.bass);
         staff.hovered = page.hit(x, y);
         if staff.hovered.is_some()
             || x < page.x(0.) - 0.75
@@ -252,7 +252,7 @@ impl DawApp {
         let bar = roll.score.meter(self.timeline.meter).ticks_per_bar();
         roll.score.selection = Some((
             n.id,
-            elevate::musical::notation::Score::attack(n.start.0, roll.score.piano) / bar,
+            elevate::musical::notation::Score::attack(n.start.0, roll.score.reading.piano) / bar,
         ));
         roll.score.drag = Some(StaffDrag {
             origin: event.position,

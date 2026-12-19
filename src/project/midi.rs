@@ -1,4 +1,5 @@
 //! MIDI clips and notes persisted by ID; track references use TrackId.
+mod score;
 use super::{
     ProjectTrack,
     track::{read_bool, read_i64, read_string},
@@ -55,6 +56,7 @@ pub(super) fn write_clips(
         )
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
+        score::write(&map, clip.score_setup)?;
         map.insert("name", clip.name.as_str()).map_err(err)?;
         map.insert("channel", i64::from(clip.channel))
             .map_err(err)?;
@@ -130,6 +132,7 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 Some(target)
             },
             drum_target: read_drum_target(&map)?,
+            score_setup: score::read(&map)?,
             start_beat: read_f64(&map, "start")?,
             pattern,
             channel: if map.get("channel").is_none() {

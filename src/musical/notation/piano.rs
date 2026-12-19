@@ -7,7 +7,7 @@ pub struct Piano {
     pub fifths: i8,
     pub simplify: bool,
     pub legato: bool,
-    pulse: i64,
+    pub(crate) pulse: i64,
 }
 
 impl Piano {

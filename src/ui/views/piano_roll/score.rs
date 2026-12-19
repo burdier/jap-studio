@@ -171,14 +171,25 @@ impl DawApp {
                 RollAction::Follow,
                 cx,
             ))
-            .child(self.score_button("Piano", staff.piano.is_some(), Action::Piano, cx))
-            .when_some(staff.piano, |row, p| {
+            .child(
+                self.score_button(
+                    self.tr("score.detect"),
+                    self.timeline
+                        .midi_clip
+                        .as_ref()
+                        .is_some_and(|c| c.score_setup.manual.is_none()),
+                    Action::Detect,
+                    cx,
+                ),
+            )
+            .child(self.score_button("Piano", staff.reading.piano.is_some(), Action::Piano, cx))
+            .when_some(staff.reading.piano, |row, p| {
                 let key = match p.fifths {
                     0 => "♮".to_owned(),
                     k if k < 0 => format!("{}♭", -k),
                     k => format!("{k}♯"),
                 };
-                row.child(self.score_button("3/4", staff.triple, Action::Triple, cx))
+                row.child(self.score_button("3/4", staff.reading.triple, Action::Triple, cx))
                     .child(self.score_button(key, false, Action::Key, cx))
                     .child(self.score_button("≈ 1/8", p.simplify, Action::Simplify, cx))
                     .child(self.score_button("Legato", p.simplify && p.legato, Action::Legato, cx))
@@ -192,9 +203,9 @@ impl DawApp {
                     )
                     .child(self.score_button("+", false, Action::Split(1), cx))
             })
-            .when(staff.piano.is_none(), |row| {
+            .when(staff.reading.piano.is_none(), |row| {
                 row.child(self.score_button(
-                    self.tr(if staff.bass {
+                    self.tr(if staff.reading.bass {
                         "score.bass"
                     } else {
                         "score.treble"
@@ -347,7 +358,7 @@ impl DawApp {
                 .find(|n| Some(n.id) == roll.selected)
                 .map(|n| {
                     (
-                        elevate::musical::notation::Score::attack(n.start.0, staff.piano),
+                        elevate::musical::notation::Score::attack(n.start.0, staff.reading.piano),
                         n.pitch,
                         n.expression.prefer_flat || staff.flats(),
                     )
@@ -355,8 +366,8 @@ impl DawApp {
         } else {
             staff.hover.map(|(t, p)| (t, p, staff.accidental < 0))
         };
-        let bass = staff.bass;
-        let split = staff.piano.map(|p| p.split);
+        let bass = staff.reading.bass;
+        let split = staff.reading.piano.map(|p| p.split);
         let additions = staff.additions.clone();
         panel = panel
             .when(staff.hovered.is_some(), |panel| panel.cursor_pointer())
