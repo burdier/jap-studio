@@ -333,3 +333,5 @@ The bottom horizontal FX rack lives in `src/ui/views/fx_rack.rs`: each container
 The post-FX level and solo of each item inside a parallel container are stored by ID. `musical/fx` defines the gain shared by `devices/fx_gain.rs` and `audio/effects/plan.rs`.
 
 Imported clip timing, swing, and tempo segments live in `src/musical/notation/timing.rs`. Project persistence uses `src/project/pattern/source.rs`. The standard MIDI and LilyPond readers share this metadata.
+
+- [Score fidelity and Mutopia benchmark](SCORE_FIDELITY.md) covers comparison and import diagnostics.

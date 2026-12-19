@@ -1,6 +1,8 @@
 //! Score controls share the roll's project edits, transport and note identities.
+mod audit;
 mod engrave;
 mod input;
+mod layout;
 mod proof;
 use super::PianoRoll;
 use crate::ui::DawApp;
@@ -41,6 +43,9 @@ pub(in crate::ui) enum Action {
     Page(i32),
     Zoom(usize),
     CopySource,
+    Audit,
+    Check(bool),
+    CopyAudit(bool),
     Bar(i64),
     Span(Span),
     FileTiming,
@@ -75,6 +80,7 @@ pub(in crate::ui) struct Staff {
     pub palette: Palette,
     pub multi: bool,
     pub proof: proof::Proof,
+    pub audit: audit::Audit,
     pub bar: i64,
     pub span: Span,
     pub hovered: Option<NoteId>,
@@ -158,6 +164,10 @@ impl DawApp {
             staff.clip = None;
             staff.selection = None;
         }
+        let audit_meter = staff.meter(self.timeline.meter);
+        staff
+            .audit
+            .invalidate(clip.id, &clip.pattern, audit_meter, staff.reading);
         if staff.span != setup.bars {
             staff.span = setup.bars;
             staff.bar = staff.span.page(staff.bar);
@@ -339,6 +349,15 @@ impl DawApp {
                 }
             }
             Action::Zoom(zoom) => roll.score.proof.zoom = zoom,
+            Action::Audit => {
+                if !roll.score.audit.open && roll.score.audit.report.is_none() {
+                    self.check_score(false, cx);
+                } else {
+                    roll.score.audit.open = !roll.score.audit.open;
+                }
+            }
+            Action::Check(external) => self.check_score(external, cx),
+            Action::CopyAudit(original) => self.copy_audit(original, cx),
             Action::CopySource => self.copy_score_source(cx),
             Action::View(mode) => {
                 if roll.score.mode == Mode::Grid {
@@ -397,65 +416,6 @@ impl DawApp {
             Action::Mark(_) | Action::Dynamic(_) => self.edit_score_selection(action),
         }
         cx.notify();
-    }
-
-    fn change_score_layout(&mut self, action: Action) {
-        let Some(clip) = self.timeline.midi_clip.as_mut() else {
-            return;
-        };
-        if clip.props.locked {
-            return;
-        }
-        let staff = &mut self.piano_roll.score;
-        let mut setup = clip.score_setup;
-        match action {
-            Action::Detect => {
-                staff.analyzed = None;
-                setup.manual = None;
-            }
-            Action::Span(span) => setup.bars = span,
-            _ => {
-                let mut reading = staff.reading;
-                match action {
-                    Action::Piano if reading.piano.is_some() => reading = Reading::default(),
-                    Action::Piano => {
-                        reading = Reading::detect(&clip.pattern, self.timeline.meter);
-                        reading
-                            .piano
-                            .get_or_insert_with(|| Piano::analyze(&clip.pattern));
-                    }
-                    Action::Clef => reading.bass = !reading.bass,
-                    Action::Triple => reading.triple = !reading.triple,
-                    _ => {
-                        let Some(p) = reading.piano.as_mut() else {
-                            return;
-                        };
-                        match action {
-                            Action::Legato => {
-                                p.legato = !p.simplify || !p.legato;
-                                p.simplify = true;
-                            }
-                            Action::Simplify => p.simplify = !p.simplify,
-                            Action::Key => p.fifths = if p.fifths == 5 { -5 } else { p.fifths + 1 },
-                            Action::Split(delta) => {
-                                let split = p.split.saturating_add_signed(delta).clamp(24, 96);
-                                if split != p.split {
-                                    clip.pattern.use_pitch_split();
-                                    p.split = split;
-                                }
-                            }
-                            _ => return,
-                        }
-                    }
-                }
-                setup.manual = Some(reading);
-            }
-        }
-        if setup != clip.score_setup {
-            clip.score_setup = setup;
-            self.timeline.mark_history_dirty();
-            self.commit_history_now("Change clip score layout");
-        }
     }
 
     fn edit_written_score(&mut self, edit: ScoreEdit) {

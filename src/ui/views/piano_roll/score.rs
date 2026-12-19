@@ -309,6 +309,7 @@ impl DawApp {
         row.child(divider())
             .child(self.score_button(self.tr("score.multi"), staff.multi, Action::Multi, cx))
             .child(div().flex_1())
+            .child(self.audit_button(cx))
             .child(self.score_button(self.tr("score.import"), false, Action::Import, cx))
             .child(self.score_button(self.tr("score.copy"), false, Action::CopySource, cx))
             .child(self.score_button("PDF / .ly", false, Action::Export, cx))
@@ -543,5 +544,81 @@ impl DawApp {
             )
             .size_full(),
         )
+    }
+}
+
+impl DawApp {
+    fn audit_button(&self, cx: &mut Context<Self>) -> Div {
+        let audit = &self.piano_roll.score.audit;
+        let (label, color) = match &audit.report {
+            Some(Ok(r)) => (
+                format!("{} {}", if r.exact { "✓" } else { "!" }, r.label),
+                if r.exact {
+                    self.ds.success
+                } else {
+                    self.ds.warning
+                },
+            ),
+            Some(Err(_)) => ("! Check failed".into(), self.ds.warning),
+            None if audit.pending() => ("Checking…".into(), self.ds.muted),
+            None => ("Fidelity · ?".into(), self.ds.text),
+        };
+        self.score_button(label, audit.open, Action::Audit, cx)
+            .text_color(rgb(color))
+    }
+    pub(super) fn audit_panel(&self, cx: &mut Context<Self>) -> Div {
+        let audit = &self.piano_roll.score.audit;
+        let original = self
+            .timeline
+            .midi_clip
+            .as_ref()
+            .is_some_and(|c| c.pattern.original_lilypond().is_some());
+        let text = match &audit.report {
+            Some(Ok(r)) => r.summary.clone(),
+            Some(Err(e)) => e.chars().take(180).collect(),
+            None => "Checking pitch, start and duration…".into(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .bg(rgb(self.ds.panel))
+            .px(px(8.))
+            .py(px(3.))
+            .text_xs()
+            .child(text)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(self.score_button("Check render", false, Action::Check(false), cx))
+                    .when(original, |row| {
+                        row.child(self.score_button(
+                            "Import vs MIDI…",
+                            false,
+                            Action::Check(true),
+                            cx,
+                        ))
+                        .child(self.score_button(
+                            "Copy original .ly",
+                            false,
+                            Action::CopyAudit(true),
+                            cx,
+                        ))
+                    })
+                    .when(matches!(&audit.report, Some(Ok(_))), |row| {
+                        row.child(self.score_button(
+                            "Copy differences",
+                            false,
+                            Action::CopyAudit(false),
+                            cx,
+                        ))
+                    })
+                    .child(
+                        "Pitch, start and duration only · Layout, expression and tempo unchecked",
+                    )
+                    .child(self.score_button("×", false, Action::Audit, cx)),
+            )
     }
 }

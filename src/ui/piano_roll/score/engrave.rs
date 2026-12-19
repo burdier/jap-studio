@@ -68,13 +68,18 @@ fn executable() -> PathBuf {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Output {
     System,
+    Audit,
     Pdf,
     Pages,
 }
 
 fn compile(score: &Score, output: Output) -> Result<Job, String> {
     let preview = output == Output::System;
-    let source = score.lilypond(preview)?;
+    let mut source = score.lilypond(preview)?;
+    if output == Output::Audit {
+        let (header, body) = source.split_once("\n\\new ").ok_or("Missing staff")?;
+        source = format!("{header}\n\\score {{ \\new {body} \\layout {{}} \\midi {{}} }}\n");
+    }
     let dir = std::env::temp_dir().join(format!("jap-score-{:016x}", fastrand::u64(..)));
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -426,4 +431,10 @@ mod tests {
                 .starts_with(b"%PDF")
         );
     }
+}
+
+pub(super) fn audit(score: &Score) -> Result<Vec<elevate::musical::fidelity::Event>, String> {
+    let job = compile(score, Output::Audit)?;
+    let data = fs::read(job.0.join("result.midi")).map_err(|e| e.to_string())?;
+    elevate::musical::fidelity::midi(&data)
 }

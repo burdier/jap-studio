@@ -266,6 +266,9 @@ impl DawApp {
             .when(matches!(mode, Mode::Staff | Mode::Both), |v| {
                 v.child(self.score_toolbar(cx))
                     .child(self.score_palette(cx))
+                    .when(self.piano_roll.score.audit.open, |v| {
+                        v.child(self.audit_panel(cx))
+                    })
                     .child(self.score_canvas(cx))
             })
             .when(matches!(mode, Mode::Grid | Mode::Both), |v| {

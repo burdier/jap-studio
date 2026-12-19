@@ -825,3 +825,5 @@ Track FX opens in Route view. Each chain is traversed serially or across paralle
 **Hey Convolver** is inserted from Track FX or with `:fx.convolver`. The three factory cabinets are synthetic models. The panel uses a wood grain tinted with the active palette. On the speaker diagram you can pick center, cone, or edge; the edge softens the highs. An imported capture preserves the WAV's microphone position. The drop zone accepts a WAV IR up to one second from the Explorer and saves its stereo PCM inside the project. Each branch and each offline render prepares its own convolution history.
 
 MIDI and LilyPond import now retain source tempo, meter, key and swing per clip. Complete equal triplets use LilyPond tuplets in the editor and print output.
+
+Score fidelity checks compare clip or reference MIDI by pitch, onset and duration. See [scope and limitations](SCORE_FIDELITY.md).
