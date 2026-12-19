@@ -197,7 +197,7 @@ fn guitar_voices_share_a_pickup_and_written_voltas() {
         .iter()
         .find(|n| n.pitch == 68 && n.duration.0 < 200)
         .unwrap();
-    assert_eq!((grace.start, grace.duration), (Tick(1330), Tick(107)));
+    assert_eq!((grace.start, grace.duration), (Tick(1330), Tick(108)));
     assert_eq!(
         p.pattern
             .notes()
@@ -346,4 +346,138 @@ fn a_triplet_can_start_with_a_rest_before_two_chords() {
             .unwrap();
         assert!(ly.contains(r"\tuplet 3/2 { r8 "), "{ly}");
     }
+}
+
+#[test]
+fn performance_uses_written_endings_once_per_pass() {
+    let data = parse(
+        r#"
+        tune_a = \relative c' { \repeat volta 2 { c4 d } \alternative { { e } { f } } }
+        \score { \tune_a \layout {} }
+        \score { \unfoldRepeats \tune_a \midi {} }"#,
+        "Volta",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    assert_eq!(
+        p.notes().iter().map(|n| n.pitch).collect::<Vec<_>>(),
+        [60, 62, 64, 60, 62, 65]
+    );
+    assert_eq!(p.length().0, 6 * PPQ);
+}
+#[test]
+fn partial_ties_and_staff_transposition_do_not_affect_a_second_part() {
+    let data = parse(
+        r#"<< \new Staff { \transposition c <c'~ e'>4 <c' f'>4 }
+        \new ChordNames \chordmode { c2:m } >>"#,
+        "Guitar",
+    )
+    .unwrap();
+    assert_eq!(
+        crate::musical::fidelity::events(&data.parts[0].pattern),
+        [(0, 48, 1920), (0, 52, 960), (960, 53, 960)]
+    );
+    assert_eq!(
+        crate::musical::fidelity::events(&data.parts[1].pattern),
+        [(0, 60, 1920), (0, 63, 1920), (0, 67, 1920)]
+    );
+}
+#[test]
+fn opening_grace_delays_both_hands_without_writing_an_extra_rest() {
+    let data = parse(
+        r"\new PianoStaff << \new Staff { \grace { b8 } c'4 } \new Staff { c4 } >>",
+        "Grace",
+    )
+    .unwrap();
+    let part = &data.parts[0];
+    assert_eq!(
+        crate::musical::fidelity::events(&part.pattern),
+        [(0, 59, 108), (108, 60, 960), (108, 48, 960)]
+    );
+    let ly = Score::project(
+        &part.pattern,
+        Meter::default(),
+        false,
+        None,
+        part.reading.piano,
+    )
+    .lilypond(false)
+    .unwrap();
+    assert!(ly.contains(r"\slashedGrace { b8 } c'4"), "{ly}");
+}
+#[test]
+fn meter_changes_keep_their_written_boundary_across_sustained_notes() {
+    let data = parse(
+        r"\new Staff << { \time 3/4 s2. \time 2/4 s2 } { c'1~ c'4 } >>",
+        "Meter",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    assert_eq!(p.notes()[0].duration.0, 5 * PPQ);
+    let ly = Score::new(p, data.meter.unwrap(), false, None)
+        .lilypond(false)
+        .unwrap();
+    assert!(ly.contains(r"s1*2880/3840 \time 2/4"), "{ly}");
+    assert!(parse(r"<< { \time 3/4 c'4 } { \time 4/4 e'4 } >>", "Conflict").is_err());
+}
+
+#[test]
+fn parallel_bars_keep_ties_across_selected_passages() {
+    let data = parse(
+        r"\parallelMusic #'(top bottom) { c'4~ | g2 | c'4 | a2 | }
+        \score { << \new Staff \top \new Staff \bottom >> \midi { \transposition c } }",
+        "Duo",
+    )
+    .unwrap();
+    assert_eq!(
+        crate::musical::fidelity::events(&data.parts[0].pattern),
+        [(0, 48, 1920)]
+    );
+    assert_eq!(
+        crate::musical::fidelity::events(&data.parts[1].pattern),
+        [(0, 43, 1920), (1920, 45, 1920)]
+    );
+    assert!(parse(r"\parallelMusic #'(top bottom) { c4 | } \top", "Incomplete").is_err());
+}
+
+#[test]
+fn score_wrappers_resolve_the_previous_definition_and_filter_tags() {
+    let data = parse(
+        r"alto = { \tag #'print { d'4 } \tag #'play { e'4 } }
+        alto = { \keepWithTag #'play \alto }
+        \new Staff { r4\sf \alto }",
+        "Alto",
+    )
+    .unwrap();
+    let p = &data.parts[0].pattern;
+    assert_eq!(crate::musical::fidelity::events(p), [(960, 64, 960)]);
+    assert!(p.score_mark(NoteId(1)).signs.contains(Sign::Sfz));
+}
+
+#[test]
+fn legacy_tempo_and_binding_language_follow_the_edition() {
+    let data = parse(
+        r##"
+        piano = { c'8 d' }
+        violin = \relative c'' { \language "italiano" mi4 fa }
+        \score { << \new Staff \violin \new Staff \piano >>
+          \midi { \context { \Score tempoWholesPerMinute = #(ly:make-moment 180 8) } } }
+    "##,
+        "Duo",
+    )
+    .unwrap();
+    assert_eq!(data.tempo.unwrap().bpm(), 90.);
+    assert_eq!(data.parts[0].pattern.notes()[0].pitch, 76);
+    assert_eq!(data.parts[1].pattern.notes()[0].pitch, 60);
+}
+
+#[test]
+fn offbeat_triplets_keep_their_ratio_and_original_events() {
+    let data = parse(r"{ r8 \tuplet 3/2 { c'8 d' e' } f'8 }", "Ballade").unwrap();
+    let p = &data.parts[0].pattern;
+    let ly = Score::new(p, Meter::default(), false, None)
+        .lilypond(false)
+        .unwrap();
+    assert!(ly.contains(r"\tuplet 3/2 { c'8 d'8 e'8 }"), "{ly}");
+    assert_eq!(p.notes()[1].start.0, 800);
 }

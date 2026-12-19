@@ -207,7 +207,7 @@ fn rest_triplet(pair: &Voice<'_>, score: &Score, cursor: i64) -> Option<(i64, i6
     if ![80, 160, 320, 640, 1280].contains(&d)
         || from < cursor
         || from < score.first
-        || (from - score.layout.pickup) % (3 * d) != 0
+        || (from - score.layout.pickup) % (3 * d / 2) != 0
         || end > score.end
         || end - from != 3 * d
         || pair[0][0].end != pair[1][0].start
@@ -233,7 +233,7 @@ fn triplet(group: &Voice<'_>, score: &Score) -> Option<i64> {
     let first = group[0][0];
     let (at, d) = first.raw;
     if ![80, 160, 320, 640, 1280].contains(&d)
-        || at % (3 * d) != 0
+        || (at - score.layout.pickup) % (3 * d / 2) != 0
         || first.start < score.first
         || group[2][0].end > score.end
         || group[2][0].end - first.start != 3 * d

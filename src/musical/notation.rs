@@ -31,6 +31,7 @@ pub struct Score {
     pub first: i64,
     pub end: i64,
     layout: SourceLayout,
+    meters: Vec<(i64, Meter)>,
     notes: Vec<WrittenNote>,
 }
 
@@ -132,7 +133,8 @@ impl Score {
     ) -> Self {
         let length = meter.ticks_per_bar();
         let written = |tick| piano.map_or(tick, |p| p.written(tick));
-        let clip_end = written(pattern.length().0).max(1);
+        let lead = pattern.source_layout.lead;
+        let clip_end = written((pattern.length().0 - lead).max(1)).max(1);
         let last = (clip_end - 1) / length;
         let (start_bar, count) = window.unwrap_or((0, last + 1));
         let start_bar = start_bar.clamp(0, last);
@@ -150,7 +152,7 @@ impl Score {
         };
         let clean = piano.filter(|p| p.simplify);
         let unit = if clean.is_some() { PPQ / 2 } else { UNIT };
-        let snap = |tick| Self::attack(tick, piano);
+        let snap = |tick: i64| Self::attack((tick - lead).max(0), piano);
         let mut notes = Vec::new();
         let source = pattern.notes();
         // Include the same accompaniment context on both sides of a page boundary.
@@ -194,6 +196,9 @@ impl Score {
             let mut note = WrittenNote::from_midi(n, start, finish, mark);
             if let Some(mark) = pattern.source_marks.get(&n.id) {
                 note.source = mark.clone();
+                if n.start.0 < lead && mark.grace > 0 {
+                    note.end = 0;
+                }
             }
             note.flat |= piano.map_or(layout.fifths, |p| p.fifths) < 0;
             notes.push(note);
@@ -206,8 +211,16 @@ impl Score {
                 note.end = note.start + i64::from(note.mark.ticks);
             }
         }
-        notes.retain(|n| n.end > first && n.start < end);
-        notes.sort_by_key(|n| (n.start, n.end, n.pitch, n.id));
+        notes.retain(|n| (n.end > first || (first == 0 && n.source.grace > 0)) && n.start < end);
+        notes.sort_by_key(|n| {
+            (
+                n.start,
+                n.end,
+                if n.end == 0 { n.raw.0 } else { 0 },
+                n.pitch,
+                n.id,
+            )
+        });
         Self {
             meter,
             bass,
@@ -215,6 +228,12 @@ impl Score {
             first,
             end,
             layout,
+            meters: pattern
+                .meter_changes
+                .iter()
+                .map(|&(at, m)| (written(at), m))
+                .take_while(|(at, _)| *at < end)
+                .collect(),
             notes,
         }
     }
@@ -224,6 +243,7 @@ impl Score {
         if (self.first, self.end, self.meter, self.bass)
             != (previous.first, previous.end, previous.meter, previous.bass)
             || self.layout != previous.layout
+            || self.meters != previous.meters
             || self.piano != previous.piano
             || self.notes.len() <= previous.notes.len()
         {
@@ -298,11 +318,36 @@ impl Score {
         } else {
             "treble"
         };
-        write!(out, "\\clef {clef} \\time {} ", self.meter.label()).unwrap();
+        let opening = self
+            .meters
+            .iter()
+            .rev()
+            .find(|(at, _)| *at <= self.first)
+            .map_or(self.meter, |(_, m)| *m);
+        write!(out, "\\clef {clef} \\time {} ", opening.label()).unwrap();
         if self.layout.pickup > 0 {
             write!(out, "\\partial 1*{}/{} ", self.layout.pickup, WHOLE).unwrap();
         }
         out.push_str("<<\n");
+        // An independent skip voice places time changes exactly even through sustained notes.
+        if !lower && self.meters.iter().any(|(at, _)| *at > self.first) {
+            out.push_str("{ ");
+            let mut cursor = self.first;
+            for &(at, meter) in &self.meters {
+                if at > cursor {
+                    write!(
+                        out,
+                        "s1*{}/{} \\time {} ",
+                        at - cursor,
+                        WHOLE,
+                        meter.label()
+                    )
+                    .unwrap();
+                    cursor = at;
+                }
+            }
+            out.push_str("}\n");
+        }
         let voices = self.voices(bass);
         for (index, voice) in voices.iter().enumerate() {
             let id = format!("melody{}{}", usize::from(lower), index);
@@ -353,42 +398,6 @@ impl Score {
             out.push_str("}\n");
         }
         out.push_str(">> }\n");
-    }
-
-    fn voices(&self, bass: bool) -> Vec<Vec<Vec<&WrittenNote>>> {
-        let mut voices: Vec<Vec<Vec<&WrittenNote>>> = vec![vec![]];
-        for note in &self.notes {
-            if self.piano.is_some_and(|p| note.lower(p) != bass) {
-                continue;
-            }
-            if let Some(chord) =
-                voices
-                    .iter_mut()
-                    .filter_map(|voice| voice.last_mut())
-                    .find(|chord| {
-                        let head = chord[0];
-                        head.source.voice == note.source.voice
-                            && head.start == note.start
-                            && head.end == note.end
-                            && (head.mark.tie == Tie::Separate) == (note.mark.tie == Tie::Separate)
-                            && (head.mark.tie == Tie::Split) == (note.mark.tie == Tie::Split)
-                            && head.articulation == note.articulation
-                            && head.dynamic == note.dynamic
-                            && !chord.iter().any(|n| n.pitch == note.pitch)
-                    })
-            {
-                chord.push(note);
-            } else if let Some(voice) = voices.iter_mut().find(|voice| {
-                voice.last().is_none_or(|chord| {
-                    chord[0].source.voice == note.source.voice && chord[0].end <= note.start
-                })
-            }) {
-                voice.push(vec![note]);
-            } else {
-                voices.push(vec![vec![note]]);
-            }
-        }
-        voices
     }
 }
 

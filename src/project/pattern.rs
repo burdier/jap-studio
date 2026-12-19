@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn imported_notation_survives_project_restore_and_note_rebuilds() {
         let source = r#"\new Staff <<
-            \new Voice = "solo" { \clef "treble_8" \time 3/8 \partial 8 c'8 \breathe d'4. }
+            \new Voice = "solo" { \clef "treble_8" \time 3/8 \partial 8 c'8 \time 2/4 \breathe d'4. }
             \new Lyrics \lyricsto "solo" { "Do" "Re" } >>"#;
         let data = crate::musical::lilypond::parse(source, "Song").unwrap();
         let mut p = data.parts.into_iter().next().unwrap().pattern;
@@ -341,6 +341,8 @@ mod tests {
             let (mut restored, _) = read(&doc, "midi", 1, &map).unwrap();
             assert_eq!(restored, p);
             assert_eq!(restored.original_ly.as_deref(), Some(source));
+            assert_eq!(restored.meter_changes[0].0, 480);
+            assert_eq!(restored.meter_changes[0].1.label(), "2/4");
             if i == 0 {
                 assert_eq!(restored.score_lyric(NoteId(2)), Some("Re"));
                 restored.remove_note(NoteId(1)).unwrap();

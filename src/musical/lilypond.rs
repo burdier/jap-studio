@@ -5,9 +5,14 @@ use super::{
     time::{Meter, PPQ, Tempo, Tick},
 };
 use std::collections::HashMap;
+mod contexts;
 mod events;
+mod expressions;
+mod harmony;
 mod music;
+mod scripts;
 mod settings;
+mod structure;
 #[cfg(test)]
 mod tests;
 mod tokens;
@@ -39,6 +44,8 @@ struct Staff {
     fifths: Option<i8>,
     layout: super::notation::SourceLayout,
     hands: usize,
+    sounding_shift: Option<i32>,
+    context_id: String,
     voices: HashMap<String, std::ops::Range<usize>>,
     source: std::collections::BTreeMap<NoteId, super::notation::SourceMark>,
     notes: Vec<NoteEvent>,
@@ -48,6 +55,9 @@ struct Staff {
 #[derive(Default)]
 struct Output {
     swing: bool,
+    lead: i64,
+    midi_shift: i32,
+    meters: std::collections::BTreeMap<i64, Meter>,
     changes: std::collections::BTreeMap<i64, u32>,
     staves: Vec<Staff>,
     meter: Option<Meter>,
@@ -66,11 +76,15 @@ struct Voice {
     transpose: i32,
     lower: Option<bool>,
     upward: bool,
+    unfold: bool,
+    keep: Option<(String, bool)>,
+    chords: bool,
     voice: u8,
     breath: bool,
     previous: Vec<(u8, bool)>,
     last_attack: Vec<usize>,
     velocity: u8,
+    pending_dynamic: Option<super::notation::Sign>,
     tied: Vec<usize>,
     parallel_ties: HashMap<usize, Vec<usize>>,
     slur: Option<NoteId>,
@@ -90,11 +104,15 @@ impl Default for Voice {
             transpose: 0,
             lower: None,
             upward: false,
+            unfold: false,
+            keep: None,
+            chords: false,
             voice: 0,
             breath: false,
             previous: Vec::new(),
             last_attack: Vec::new(),
             velocity: 80,
+            pending_dynamic: None,
             tied: Vec::new(),
             parallel_ties: HashMap::new(),
             slur: None,
@@ -110,6 +128,9 @@ struct Reader<'a> {
     variables: HashMap<&'a str, usize>,
     remaining: usize,
     notes: usize,
+    old_relative: bool,
+    binding_context: HashMap<usize, (f64, &'a str)>,
+    bindings: HashMap<usize, (usize, usize)>,
     language: &'a str,
     output: Output,
 }
@@ -124,6 +145,9 @@ pub fn parse(source: &str, title: &str) -> Result<Imported, String> {
         variables: HashMap::new(),
         remaining: 16_000_000,
         notes: 0,
+        old_relative: false,
+        binding_context: HashMap::new(),
+        bindings: HashMap::new(),
         language: "nederlands",
         output: Output::default(),
     };
@@ -152,12 +176,39 @@ impl Output {
         if self.staves.is_empty() {
             return Err("No playable notes in the LilyPond score".into());
         }
+        let mut active = self.meter.unwrap_or_default();
+        self.meters.retain(|_, m| {
+            let change = *m != active;
+            active = *m;
+            change
+        });
+        if self.meters.len().saturating_mul(self.staves.len()) > 262144 {
+            return Err("Too many staff meter changes".into());
+        }
+        // A grace before tick zero delays every part by the same number of MIDI ticks.
+        let lead = (self.lead * 5 + 1) / 2;
+        self.length += lead;
         let count = self.staves.len();
         let mut parts = Vec::with_capacity(count);
         for (index, mut staff) in self.staves.into_iter().enumerate() {
             let instrument = InstrumentId::fresh();
             for note in &mut staff.notes {
                 note.instrument = instrument;
+                if staff.sounding_shift.is_none() {
+                    let pitch = i32::from(note.pitch) + self.midi_shift;
+                    if !(0..=127).contains(&pitch) {
+                        return Err("MIDI transposition outside pitch range".into());
+                    }
+                    note.pitch = pitch as u8;
+                }
+                if note.start.0 < 0 {
+                    let start = self.lead + note.start.0;
+                    let at = (start * 5 + 1) / 2;
+                    note.duration = Tick(((start + note.duration.0) * 5 + 1) / 2 - at);
+                    note.start = Tick(at);
+                } else {
+                    note.start.0 += lead;
+                }
             }
             let mut pattern =
                 Pattern::restore(Tick(self.length), staff.notes).map_err(|e| e.to_string())?;
@@ -173,8 +224,14 @@ impl Output {
             timing.finish(&pattern);
             staff.layout.timing = timing;
             staff.layout.fifths = timing.key.map_or(0, |k| k.0);
+            staff.layout.lead = lead;
             pattern.source_layout = staff.layout;
-            pattern.tempo_changes = self.changes.iter().map(|(&at, &bpm)| (at, bpm)).collect();
+            pattern.meter_changes = self.meters.iter().map(|(&t, &m)| (t, m)).collect();
+            pattern.tempo_changes = self
+                .changes
+                .iter()
+                .map(|(&at, &bpm)| (at + lead, bpm))
+                .collect();
             for (id, mark) in staff.marks {
                 pattern.set_score_mark(id, mark);
             }
@@ -283,7 +340,10 @@ impl<'a> Reader<'a> {
     }
 
     fn document(&mut self) -> Result<(), String> {
+        self.select_performance()?;
+        self.parallel_music()?;
         let mut voice = Voice::default();
+        let mut lexical_duration = voice.duration;
         while !self.peek().is_empty() {
             if self
                 .tokens
@@ -292,12 +352,49 @@ impl<'a> Reader<'a> {
             {
                 let name = self.take()?;
                 self.expect("=")?;
+                if self
+                    .peek()
+                    .trim_start_matches(['#', '\'', '-'])
+                    .parse::<u32>()
+                    .is_ok()
+                    && self.peek().starts_with('#')
+                {
+                    self.value()?;
+                    continue;
+                }
+                if self.peek() == "#'"
+                    && self
+                        .tokens
+                        .get(self.index + 1)
+                        .is_some_and(|t| t.word.starts_with('"'))
+                {
+                    self.value()?;
+                    continue;
+                }
+                if self.peek().starts_with('"')
+                    || matches!(
+                        self.peek(),
+                        "##t" | "##f" | "#'none" | "#'landscape" | "#'portrait"
+                    )
+                {
+                    self.take()?;
+                    continue;
+                }
                 let start = self.index;
                 // Validate the expression once. Only uses of the variable create tracks.
                 let previous = std::mem::take(&mut self.output);
-                self.music(&mut Voice::default(), 0)?;
+                self.binding_context
+                    .insert(start, (lexical_duration, self.language));
+                let mut definition = Voice {
+                    duration: lexical_duration,
+                    ..Default::default()
+                };
+                self.music(&mut definition, 0)?;
+                lexical_duration = definition.duration;
                 self.output = previous;
-                self.variables.insert(name, start);
+                if let Some(prev) = self.variables.insert(name, start) {
+                    self.bindings.insert(start, (prev, self.index));
+                }
             } else {
                 self.music(&mut voice, 0)?;
             }

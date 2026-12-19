@@ -1,6 +1,6 @@
 //! Pitch spelling, durations and voice-local ties. Round absolute boundaries, not intervals.
-use super::{InstrumentId, NoteEvent, NoteId, PPQ, Reader, Staff, Tick, Voice};
-use crate::musical::notation::{FINGERS, ORNAMENTS, Sign, TOUCH, VOLUME};
+use super::{InstrumentId, NoteEvent, NoteId, PPQ, Reader, Tick, Voice};
+use crate::musical::notation::FINGERS;
 
 pub(super) fn spelling(word: &str, language: &str) -> Result<(i32, i32, i32), String> {
     let name = word.trim_end_matches(['\'', ',']);
@@ -38,6 +38,7 @@ pub(super) fn spelling(word: &str, language: &str) -> Result<(i32, i32, i32), St
         "" => 0,
         "es" | "f" | "b" => -1,
         "eses" | "ff" | "bb" => -2,
+        "ses" if matches!(step, 2 | 5) && !solfege => -2,
         "s" if !solfege && language != "english" && matches!(step, 2 | 5) => -1,
         "is" | "s" | "d" | "k" => 1,
         "isis" | "ss" | "dd" | "kk" => 2,
@@ -68,6 +69,26 @@ fn pitch(v: &mut Voice, word: &str, language: &str) -> Result<(u8, bool), String
 }
 
 impl Reader<'_> {
+    fn read_pitch(&mut self, v: &mut Voice, word: &str) -> Result<(u8, bool), String> {
+        let (p, flat) = pitch(v, word, self.language)?;
+        if self.eat("=")? {
+            while matches!(self.peek(), "'" | ",") {
+                self.take()?;
+            }
+        }
+        let mut octave = 0;
+        while matches!(self.peek(), "'" | ",") {
+            octave += if self.take()? == "'" { 1 } else { -1 };
+        }
+        if let Some(last) = &mut v.relative {
+            *last += 7 * octave;
+        }
+        let shifted = i32::from(p) + octave * 12;
+        if !(0..=127).contains(&shifted) {
+            return Err("Pitch outside MIDI range".into());
+        }
+        Ok((shifted as u8, flat))
+    }
     pub(super) fn duration(&mut self, previous: f64) -> Result<f64, String> {
         let mut ticks = if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
             let d = self.number()?;
@@ -92,31 +113,105 @@ impl Reader<'_> {
 
     pub(super) fn event(&mut self, v: &mut Voice, word: &str) -> Result<(), String> {
         let mut keys = Vec::new();
+        let mut tied_keys = Vec::new();
+        let mut fingers = Vec::new();
+        let mut hairpin = None;
         if word == "<" {
             let mut first = None;
             while !self.eat(">")? {
                 if keys.len() >= 128 {
                     return Err("Too many notes in chord".into());
                 }
-                keys.push(pitch(v, self.take()?, self.language)?);
+                if matches!(self.peek(), "-" | "^" | "_")
+                    && self
+                        .tokens
+                        .get(self.index + 1)
+                        .is_some_and(|t| t.word == "~" || t.word.starts_with('\\'))
+                {
+                    self.take()?;
+                }
+                if self
+                    .peek()
+                    .strip_prefix('\\')
+                    .and_then(|k| self.variables.get(k))
+                    .is_some_and(|&j| self.tokens[j].word == "\\rightHandFinger")
+                {
+                    self.take()?;
+                    continue;
+                }
+                if matches!(self.peek(), "-" | "^" | "_")
+                    && self
+                        .tokens
+                        .get(self.index + 1)
+                        .is_some_and(|t| t.word.parse::<u8>().is_ok())
+                {
+                    self.take()?;
+                    if let Ok(n @ 1..=5) = self.take()?.parse::<usize>() {
+                        fingers.push((keys.len().saturating_sub(1), FINGERS[n - 1]));
+                    }
+                    continue;
+                }
+                if matches!(self.peek(), "\\>" | "\\<" | "\\!") {
+                    hairpin = Some(self.take()?);
+                    continue;
+                }
+                if self.eat("~")? {
+                    tied_keys.push(keys.len().checked_sub(1).ok_or("Tie before chord pitch")?);
+                    continue;
+                }
+                if self.eat("\\finger")? || self.peek() == "\\markup" {
+                    self.value()?;
+                    continue;
+                }
+                if matches!(self.peek(), "\\sf" | "\\p" | "\\f") {
+                    let w = self.take()?;
+                    self.script(v, w)?;
+                    continue;
+                }
+                if matches!(
+                    self.peek(),
+                    ")" | "("
+                        | "\\staccato"
+                        | "\\fermata"
+                        | "\\prall"
+                        | "\\mordent"
+                        | "\\trill"
+                        | "\\arpeggio"
+                ) {
+                    self.take()?;
+                    continue;
+                }
+                if matches!(
+                    self.peek(),
+                    "[" | "]" | "\\tweak" | "\\1" | "\\2" | "\\3" | "\\4" | "\\5" | "\\6"
+                ) {
+                    let cmd = self.take()?;
+                    if cmd == "\\tweak" {
+                        self.tweak()?;
+                    }
+                    continue;
+                }
+                let note = self.take()?;
+                keys.push(self.read_pitch(v, note)?);
                 if keys.len() == 1 {
                     first = v.relative;
                 }
                 while matches!(self.peek(), "!" | "?") {
                     self.take()?;
                 }
-                if matches!(self.peek(), "-" | "^" | "_")
-                    && self
-                        .tokens
-                        .get(self.index + 1)
-                        .is_some_and(|t| matches!(t.word, "1" | "2" | "3" | "4" | "5"))
+                while matches!(self.peek(), "-" | "^" | "_")
+                    && self.tokens.get(self.index + 1).is_some_and(|t| {
+                        matches!(t.word, "0" | "1" | "2" | "3" | "4" | "5" | "." | "!")
+                    })
                 {
                     self.take()?;
-                    self.take()?;
+                    if let Ok(n @ 1..=5) = self.take()?.parse::<usize>() {
+                        fingers.push((keys.len() - 1, FINGERS[n - 1]));
+                    }
                 }
             }
             if keys.is_empty() {
-                return Err("Empty chord".into());
+                return Ok(());
             }
             v.relative = first;
         } else if word == "q" {
@@ -125,7 +220,7 @@ impl Reader<'_> {
             }
             keys.clone_from(&v.previous);
         } else if !matches!(word, "r" | "R" | "s" | "\\skip") {
-            keys.push(pitch(v, word, self.language)?);
+            keys.push(self.read_pitch(v, word)?);
             while matches!(self.peek(), "!" | "?") {
                 self.take()?;
             }
@@ -134,16 +229,34 @@ impl Reader<'_> {
         if self.eat("\\rest")? {
             keys.clear();
         }
+        if !v.chords && self.eat(":")? && self.peek().starts_with(|c: char| c.is_ascii_digit()) {
+            self.duration(0.)?;
+        }
         if !keys.is_empty() {
             v.previous.clone_from(&keys);
         }
-        let mut length = v.duration * v.scale;
+        let mut length = v.duration;
         while self.eat("*")? {
-            length *= self.number()? as f64;
+            if keys.is_empty() && self.eat("0")? {
+                length = 0.;
+            } else {
+                length *= self.number()? as f64;
+            }
             if self.eat("/")? {
                 length /= self.number()? as f64;
             }
         }
+        if length == 0. && keys.is_empty() {
+            return Ok(());
+        }
+        if self.eat("\\rest")? {
+            keys.clear();
+        }
+        if v.chords && keys.len() == 1 {
+            keys = self.harmony(keys[0])?;
+        }
+        v.duration = length;
+        length *= v.scale;
         let start = v.pos.round() as i64;
         v.pos += length;
         let end = v.pos.round() as i64;
@@ -159,6 +272,11 @@ impl Reader<'_> {
         let staff = &mut self.output.staves[index];
         let mut chord = Vec::with_capacity(keys.len());
         for (key, flat) in keys {
+            let key = (i32::from(key) + staff.sounding_shift.unwrap_or(0))
+                .try_into()
+                .ok()
+                .filter(|p: &u8| *p <= 127)
+                .ok_or("Sounding pitch outside MIDI range")?;
             let i = if let Some(slot) = v.tied.iter().position(|&i| staff.notes[i].pitch == key) {
                 let i = v.tied.swap_remove(slot);
                 let note = &mut staff.notes[i];
@@ -193,9 +311,30 @@ impl Reader<'_> {
         if !chord.is_empty() {
             v.breath = false;
         }
+        if let (Some(sign), Some(&i)) = (hairpin, chord.first()) {
+            let head = staff.notes[i].id;
+            staff.end_hairpin(v, head);
+            if sign != "\\!" {
+                v.hairpin = Some((head, sign == "\\<"));
+            }
+        }
         v.last_attack.clone_from(&chord);
         v.tied.clear();
         v.parallel_ties.clear();
+        for (k, mark) in fingers {
+            if let Some(&i) = chord.get(k) {
+                staff
+                    .marks
+                    .entry(staff.notes[i].id)
+                    .or_default()
+                    .signs
+                    .set(mark, true);
+            }
+        }
+        v.tied = tied_keys
+            .into_iter()
+            .filter_map(|k| chord.get(k).copied())
+            .collect();
         self.post_events(v, index, chord)
     }
 
@@ -216,10 +355,17 @@ impl Reader<'_> {
         }
         self.output.length = old_length.max(v.pos.round() as i64);
         v.relative = grace.relative;
+        v.duration = grace.duration;
         let staff = &mut self.output.staves[index];
         let notes = &mut staff.notes;
         let offset = |t: f64| ((v.pos + (t - grace.pos) * 9. / 40.) * 0.4).floor() as i64;
-        let start = (offset(0.) * 5 / 2).max(0);
+        let start = ((offset(0.) * 5 + 1) / 2).max(0);
+        if v.pos == 0. {
+            if grace.pos > 128. * PPQ as f64 {
+                return Err("Grace group too long".into());
+            }
+            self.output.lead = self.output.lead.max((grace.pos * 0.09).floor() as i64);
+        }
         for &i in &v.last_attack {
             let n = &mut notes[i];
             if n.start.0 + n.duration.0 == v.pos.round() as i64 {
@@ -235,113 +381,20 @@ impl Reader<'_> {
                 }
             }
             let midi_tick = offset(n.start.0 as f64);
-            let pos = (midi_tick * 5 / 2).max(0);
+            let pos = ((midi_tick * 5 + 1) / 2).max(0);
             let duration = (n.duration.0 as f64 * 9. / 40. * 0.4).floor() as i64;
+            if v.pos == 0. {
+                // Hold pre-beat events in signed 384 PPQ units until all staves are known.
+                let before = ((grace.pos - n.start.0 as f64) * 0.09).floor() as i64;
+                if before > 0 {
+                    n.start = Tick(-before);
+                    n.duration = Tick(duration.max(1));
+                    continue;
+                }
+            }
             n.start = Tick(pos);
-            n.duration = Tick(((midi_tick + duration) * 5 / 2 - pos).max(1));
+            n.duration = Tick((((midi_tick + duration) * 5 + 1) / 2 - pos).max(1));
         }
         Ok(())
-    }
-
-    fn post_events(
-        &mut self,
-        v: &mut Voice,
-        index: usize,
-        chord: Vec<usize>,
-    ) -> Result<(), String> {
-        let mut tie = false;
-        let Some(&first) = chord.first() else {
-            while matches!(self.peek(), "[" | "]" | "\\fermata") {
-                self.take()?;
-            }
-            return Ok(());
-        };
-        let head = self.output.staves[index].notes[first].id;
-        loop {
-            let word = self.peek();
-            let staff = &mut self.output.staves[index];
-            match word {
-                "~" => tie = true,
-                "[" | "]" | "\\(" | "\\)" => {}
-                "(" => v.slur = Some(head),
-                ")" => {
-                    if let Some(from) = v.slur.take().filter(|&id| id != head) {
-                        staff.marks.entry(from).or_default().slur_to = Some(head);
-                    }
-                }
-                "\\<" | "\\>" | "\\!" => {
-                    staff.end_hairpin(v, head);
-                    if word != "\\!" {
-                        v.hairpin = Some((head, word == "\\<"));
-                    }
-                }
-                "\\sustainOn" => v.pedal = Some(head),
-                "\\sustainOff" => {
-                    if let Some(from) = v.pedal.take().filter(|&id| id != head) {
-                        staff.marks.entry(from).or_default().pedal_to = Some(head);
-                    }
-                }
-                "-" | "^" | "_" => {
-                    self.take()?;
-                    let mark = match self.peek() {
-                        "." => Sign::Staccato,
-                        "!" => Sign::Staccatissimo,
-                        "-" => Sign::Tenuto,
-                        "_" => Sign::Portato,
-                        ">" => Sign::Accent,
-                        "^" => Sign::Marcato,
-                        "1" | "2" | "3" | "4" | "5" => {
-                            FINGERS[(self.peek().as_bytes()[0] - b'1') as usize]
-                        }
-                        w if w.starts_with('\\') || matches!(w, "(" | ")" | "~") => continue,
-                        w if w.starts_with('"') => {
-                            self.take()?;
-                            continue;
-                        }
-                        _ => return Err("Unsupported articulation".into()),
-                    };
-                    self.output.staves[index]
-                        .marks
-                        .entry(head)
-                        .or_default()
-                        .signs
-                        .set(mark, true);
-                }
-                w if w.starts_with('\\') => {
-                    let Some(mark) = TOUCH
-                        .iter()
-                        .chain(ORNAMENTS)
-                        .chain(VOLUME)
-                        .copied()
-                        .chain([Sign::Fermata, Sign::Arpeggio])
-                        .find(|sign| sign.command() == w)
-                    else {
-                        break;
-                    };
-                    if let Some(pos) = VOLUME.iter().position(|&s| s == mark) {
-                        staff.end_hairpin(v, head);
-                        v.velocity = [20, 32, 48, 64, 80, 100, 120, 127, 112, 88][pos];
-                        for &i in &chord {
-                            staff.notes[i].velocity = v.velocity;
-                        }
-                    }
-                    staff.marks.entry(head).or_default().signs.set(mark, true);
-                }
-                _ => break,
-            }
-            self.take()?;
-        }
-        if tie {
-            v.tied = chord;
-        }
-        Ok(())
-    }
-}
-
-impl Staff {
-    fn end_hairpin(&mut self, v: &mut Voice, head: NoteId) {
-        if let Some((from, up)) = v.hairpin.take().filter(|&(id, _)| id != head) {
-            self.marks.entry(from).or_default().swell = Some((head, up));
-        }
     }
 }

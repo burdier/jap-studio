@@ -1,6 +1,5 @@
 //! Contexts allocate tracks. Simultaneous children share a start, sequential ones advance it.
 use super::events::spelling;
-use super::settings::clean;
 use super::{Meter, PPQ, Reader, Voice, unquote};
 
 impl<'a> Reader<'a> {
@@ -12,13 +11,28 @@ impl<'a> Reader<'a> {
         let word = self.take()?;
         // A binding such as voiceOne in Mutopia's Ricercare a 6 shadows
         // LilyPond's built-in stem directive. Resolve it before dispatch.
-        if let Some(&start) = word
+        if let Some(mut start) = word
             .strip_prefix('\\')
             .and_then(|name| self.variables.get(name))
+            .copied()
         {
             let resume = self.index;
+            // Resolving a redefinition such as alto = { ... \alto } uses the previous binding.
+            while let Some(&(previous, end)) = self.bindings.get(&start) {
+                if resume > end {
+                    break;
+                }
+                start = previous;
+            }
             self.index = start;
+            let previous = (v.duration, self.language);
+            // Bare pitches inherit the written duration where a binding was defined.
+            (v.duration, self.language) = *self
+                .binding_context
+                .get(&start)
+                .ok_or("Unknown duration context")?;
             self.music(v, next)?;
+            (v.duration, self.language) = previous;
             self.index = resume;
             return Ok(());
         }
@@ -28,8 +42,12 @@ impl<'a> Reader<'a> {
                     self.music(v, next)?;
                 }
             }
-            "<<" => self.simultaneous(v, next)?,
-            "\\new" | "\\context" => self.context(v, next)?,
+            "<<" => self.simultaneous(v, next, ">>")?,
+            "\\simultaneous" => {
+                self.expect("{")?;
+                self.simultaneous(v, next, "}")?
+            }
+            "\\new" | "\\context" => self.context(v, next, word == "\\context")?,
             "\\score" | "\\book" | "\\bookpart" | "\\absolute" | "\\sequential" | "\\notemode" => {
                 self.music(v, next)?
             }
@@ -66,18 +84,50 @@ impl<'a> Reader<'a> {
                 let (n, d) = self.fraction()?;
                 let meter = Meter::new(n.try_into().unwrap_or(0), d.try_into().unwrap_or(0))
                     .map_err(|e| e.to_string())?;
-                if self.output.meter.is_some_and(|old| old != meter) {
-                    return Err("Changing time signatures are not supported".into());
+                let at = v.pos.round() as i64;
+                if at == 0 {
+                    if self.output.meter.replace(meter).is_some_and(|m| m != meter) {
+                        return Err("Conflicting opening meters".into());
+                    }
+                } else {
+                    if self
+                        .output
+                        .meters
+                        .insert(at, meter)
+                        .is_some_and(|m| m != meter)
+                    {
+                        return Err("Conflicting simultaneous meters".into());
+                    }
+                    if self.output.meters.len() > 4096 {
+                        return Err("Too many meter changes".into());
+                    }
                 }
-                self.output.meter = Some(meter);
             }
             "\\tempo" => self.tempo(v.pos.round() as i64)?,
-            "\\lyricmode" => {
-                self.syllables()?;
+            "\\lyricmode" | "\\lyrics" => {
+                self.lyric_text(0)?;
+            }
+            "\\lyricsto" => self.lyrics(v, true)?,
+            "\\addlyrics" => self.lyrics(v, false)?,
+            "\\chordmode" | "\\chords" => {
+                let old = v.chords;
+                v.chords = true;
+                self.music(v, next)?;
+                v.chords = old;
+            }
+            "\\transposition" => {
+                let shift = super::events::interval(self.take()?, self.language)? - 12;
+                let index = self.staff(v)?;
+                self.output.staves[index].sounding_shift = Some(shift);
             }
             "\\transpose" => {
                 let from = super::events::interval(self.take()?, self.language)?;
-                let to = super::events::interval(self.take()?, self.language)?;
+                let target = self.take()?;
+                let target = target
+                    .strip_prefix('\\')
+                    .and_then(|name| self.variables.get(name))
+                    .map_or(target, |&i| self.tokens[i].word);
+                let to = super::events::interval(target, self.language)?;
                 let previous = v.transpose;
                 v.transpose += to - from;
                 self.music(v, next)?;
@@ -95,8 +145,11 @@ impl<'a> Reader<'a> {
                 self.expect("=")?;
                 let name = unquote(self.take()?).to_ascii_lowercase();
                 v.lower = Some(match name.as_str() {
-                    "upper" | "up" | "right" | "rh" | "treble" => false,
-                    "lower" | "down" | "left" | "lh" | "bass" => true,
+                    "upper" | "up" | "right" | "rh" | "treble" | "one" | "md" | "clef_de_sol"
+                    | "rhtwo" | "rhone" | "rhstaff" | "trebleclef" | "derecha" | "staffu" => false,
+                    "lower" | "down" | "left" | "lh" | "bass" | "two" | "mg" | "clef_de_fa"
+                    | "lhtwo" | "lhone" | "lhstaff" | "bassclef" | "izquierda" | "staffd"
+                    | "staffl" => true,
                     _ => return Err("Unknown cross-staff destination".into()),
                 });
             }
@@ -123,6 +176,7 @@ impl<'a> Reader<'a> {
                 if !self.eat("\\default")? {
                     if self.peek() != "\\markup"
                         && !self.peek().starts_with('"')
+                        && !self.peek().starts_with(char::is_uppercase)
                         && !self.peek().starts_with(|c: char| c.is_ascii_digit())
                     {
                         return Err("Unsupported rehearsal mark".into());
@@ -176,8 +230,32 @@ impl<'a> Reader<'a> {
                 v.relative = previous;
                 v.octave = octave;
             }
-            "\\tuplet" | "\\times" | "\\scaleDurations" => {
-                let (num, den) = self.fraction()?;
+            "\\tuplet" | "\\times" | "\\scaleDurations" | "\\compressMusic" => {
+                let (num, den) = if self.eat("#'")? {
+                    self.expect("(")?;
+                    let a = self.number()?;
+                    self.expect(".")?;
+                    let b = self.number()?;
+                    self.expect(")")?;
+                    (a, b)
+                } else if let Some(pair) = self
+                    .peek()
+                    .strip_prefix("#'(")
+                    .and_then(|w| w.strip_suffix(')'))
+                {
+                    self.take()?;
+                    let (a, b) = pair.split_once('.').ok_or("Expected ratio")?;
+                    let value = |s: &str| {
+                        s.trim()
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|n| *n > 0)
+                            .ok_or("Invalid scaling ratio")
+                    };
+                    (value(a)?, value(b)?)
+                } else {
+                    self.fraction()?
+                };
                 let old = v.scale;
                 if word == "\\tuplet" {
                     self.duration(PPQ as f64)?;
@@ -188,32 +266,59 @@ impl<'a> Reader<'a> {
                 self.music(v, next)?;
                 v.scale = old;
             }
-            "\\repeat" => {
-                let kind = self.take()?;
-                if !matches!(kind, "unfold" | "volta") {
-                    return Err("Unsupported repeat".into());
+            "\\keepWithTag" | "\\removeWithTag" | "\\tag" => self.tagged(v, next, word)?,
+            "\\repeat" => self.repeat(v, next)?,
+            "\\applyMusic" | "\\unfoldRepeats" => {
+                if word == "\\applyMusic" {
+                    self.expect("#unfold-repeats")?;
                 }
-                let count = self.number()?;
-                if count > 1024 {
-                    return Err("Too many repeats".into());
+                let old = v.unfold;
+                v.unfold = true;
+                self.music(v, next)?;
+                v.unfold = old;
+            }
+            "\\after" => {
+                // A delayed text-span or hairpin marker does not move the voice.
+                if self.duration(0.)? <= 0. {
+                    return Err("Expected delay".into());
                 }
-                let start = self.index;
-                let prev = (v.relative, v.duration);
-                // Printed voltas occupy one pass plus their written endings, like LilyPond's default MIDI.
-                let passes = if kind == "volta" { 1 } else { count };
-                for _ in 0..passes {
-                    self.index = start;
-                    (v.relative, v.duration) = prev;
-                    self.music(v, next)?;
+                if matches!(self.peek(), "^" | "_" | "-") {
+                    self.take()?;
                 }
+                if self.eat("\\tweak")? {
+                    self.tweak()?;
+                }
+                if !matches!(
+                    self.take()?,
+                    "\\stopTextSpan"
+                        | "\\startTextSpan"
+                        | "\\dim"
+                        | "\\cresc"
+                        | "\\!"
+                        | "\\>"
+                        | "\\<"
+                ) {
+                    return Err("Unsupported delayed event".into());
+                }
+                self.music(v, next)?;
+            }
+            "\\afterGrace" => {
+                if self.peek().starts_with(|c: char| c.is_ascii_digit()) {
+                    self.fraction()?;
+                }
+                self.music(v, next)?;
+                self.grace(v, next)?;
             }
             "\\alternative" => self.music(v, next)?,
+            "~" if !v.last_attack.is_empty() => v.tied.clone_from(&v.last_attack),
             "\\skip" => self.event(v, word)?,
             "\\partial" => {
                 let mut pickup = self.duration(PPQ as f64)?;
                 if self.eat("*")? {
-                    let (n, d) = self.fraction()?;
-                    pickup *= n as f64 / d as f64;
+                    pickup *= self.number()? as f64;
+                    if self.eat("/")? {
+                        pickup /= self.number()? as f64;
+                    }
                 }
                 if !(1.0..=(128 * PPQ) as f64).contains(&pickup) {
                     return Err("Invalid pickup".into());
@@ -227,12 +332,20 @@ impl<'a> Reader<'a> {
                     self.take()?;
                     property = self.take()?;
                 }
-                if self.peek().starts_with("#'") {
+                while self.peek().starts_with("#'") {
                     property = self.take()?;
+                    if property == "#'" {
+                        property = self.take()?;
+                    }
                 }
                 if matches!(word, "\\set" | "\\override") {
                     self.expect("=")?;
                     let value = self.value()?;
+                    if property == "beatStructure" {
+                        while self.eat(",")? {
+                            self.number()?;
+                        }
+                    }
                     if matches!(property, "instrumentName" | "midiInstrument") {
                         let id = self.staff(v)?;
                         let staff = &mut self.output.staves[id];
@@ -266,108 +379,15 @@ impl<'a> Reader<'a> {
             | "\\stemNeutral"
             | "\\once" => {}
             w if w.starts_with("#(set-global-staff-size ") => {}
+            "\\figuremode" => {
+                self.settings(false)?;
+            }
+            "#(ly:set-option 'old-relative)" => self.old_relative = true,
+            _ if self.script(v, word)? => {}
             w if w.starts_with('\\') => return Err(format!("Unsupported LilyPond command {w}")),
+            w if w.starts_with("#(")=>return Err("Unsupported Scheme expression. Import a self-contained score with the music written out.".into()),
             _ => self.event(v, word)?,
         }
-        Ok(())
-    }
-
-    fn simultaneous(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
-        let mut end = v.pos;
-        let mut incoming = std::mem::take(&mut v.parallel_ties);
-        incoming.insert(0, std::mem::take(&mut v.tied));
-        let mut continuation = Vec::new();
-        let mut branch = 0;
-        while !self.eat(">>")? {
-            if self.eat("\\\\")? {
-                continue;
-            }
-            let mut child = v.clone();
-            // Preserve ties by branch across adjacent simultaneous blocks.
-            child.tied = incoming.remove(&branch).unwrap_or_default();
-            child.slur = None;
-            child.pedal = None;
-            child.hairpin = None;
-            child.last_attack.clear();
-            self.music(&mut child, depth)?;
-            v.relative = child.relative;
-            v.duration = child.duration;
-            if v.staff.is_none() {
-                v.staff = child.staff;
-            }
-            if child.staff == v.staff && !child.tied.is_empty() {
-                continuation.push((branch, child.pos, child.tied));
-            }
-            branch += 1;
-            end = end.max(child.pos);
-        }
-        for (index, at, ties) in continuation {
-            if at.round() != end.round() {
-                continue;
-            }
-            if index == 0 {
-                v.tied = ties;
-            } else {
-                v.parallel_ties.insert(index, ties);
-            }
-        }
-        v.pos = end;
-        Ok(())
-    }
-
-    fn context(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
-        let kind = self.take()?;
-        let id = if self.eat("=")? {
-            unquote(self.take()?)
-        } else {
-            ""
-        };
-        let label = if self.eat("\\with")? {
-            self.settings(false)?
-        } else {
-            String::new()
-        };
-        let mut child = v.clone();
-        child.tied.clear();
-        child.parallel_ties.clear();
-        child.slur = None;
-        child.hairpin = None;
-        child.pedal = None;
-        child.last_attack.clear();
-        let mut named = None;
-        match kind {
-            "Lyrics" => return self.lyrics(v),
-            "PianoStaff" | "GrandStaff" | "Staff" | "RhythmicStaff" | "TabStaff" => {
-                let piano = matches!(kind, "PianoStaff" | "GrandStaff");
-                if piano || !v.staff.is_some_and(|i| self.output.staves[i].piano) {
-                    child.staff = None;
-                    let index = self.staff(&mut child)?;
-                    let staff = &mut self.output.staves[index];
-                    staff.piano = piano;
-                    staff.name = if label.is_empty() { clean(id) } else { label };
-                } else if let Some(i) = v.staff {
-                    let hands = &mut self.output.staves[i].hands;
-                    child.lower = Some(*hands > 0);
-                    *hands += 1;
-                }
-            }
-            "Voice" | "TabVoice" => {
-                let staff = self.staff(&mut child)?;
-                if !id.is_empty() {
-                    child.voice = (self.output.staves[staff].voices.len() + 1).min(255) as u8;
-                    named = Some((staff, self.output.staves[staff].notes.len()));
-                }
-                v.staff = child.staff;
-            }
-            "StaffGroup" | "ChoirStaff" | "Score" => {}
-            _ => return Err(format!("Unsupported LilyPond context {kind}")),
-        }
-        self.music(&mut child, depth)?;
-        if let Some((i, start)) = named {
-            let staff = &mut self.output.staves[i];
-            staff.voices.insert(id.into(), start..staff.notes.len());
-        }
-        v.pos = child.pos;
         Ok(())
     }
 }

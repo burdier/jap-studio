@@ -40,12 +40,21 @@ pub(super) fn tokenize(mut text: &str) -> Result<Vec<Token<'_>>, String> {
             }
             '\\' => {
                 if text.starts_with(char::is_alphabetic) {
-                    text = text.trim_start_matches(|c: char| c.is_alphabetic() || c == '-');
+                    let rest = text
+                        .trim_start_matches(|c: char| c.is_alphabetic() || matches!(c, '-' | '_'));
+                    let used = text[..text.len() - rest.len()]
+                        .trim_end_matches(['-', '_'])
+                        .len();
+                    text = &text[used..];
                 } else if let Some(c) = text.chars().next() {
                     text = &text[c.len_utf8()..];
                 }
             }
             '<' | '>' if text.starts_with(ch) => text = &text[1..],
+            '#' if text.starts_with("#(") => {
+                let end = text.find(')').ok_or("Unclosed property vector")?;
+                text = &text[end + 1..];
+            }
             '#' if text.starts_with('(') || text.starts_with("'(") => {
                 text = text.strip_prefix('\'').unwrap_or(text);
                 let mut depth = 0;
@@ -67,12 +76,18 @@ pub(super) fn tokenize(mut text: &str) -> Result<Vec<Token<'_>>, String> {
                 }
             }
             '#' => {
-                text = text.trim_start_matches(|c: char| c.is_alphanumeric() || "#'-".contains(c))
+                text = text.trim_start_matches(|c: char| c.is_alphanumeric() || "#'-:`".contains(c))
             }
             c if c.is_whitespace() => keep = false,
             c if c.is_ascii_digit() => text = text.trim_start_matches(|c: char| c.is_ascii_digit()),
             c if c.is_alphabetic() => {
-                text = text.trim_start_matches(char::is_alphabetic);
+                let rest =
+                    text.trim_start_matches(|c: char| c.is_alphabetic() || matches!(c, '_' | '-'));
+                if rest.trim_start().starts_with('=') {
+                    text = rest;
+                } else {
+                    text = text.trim_start_matches(char::is_alphabetic);
+                }
                 text = text.trim_start_matches(['\'', ',']);
             }
             _ => {}

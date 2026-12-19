@@ -1,5 +1,5 @@
 //! Per-note engraving information. Only plain syllables and typed properties reach the writer.
-use super::{NoteId, Pattern, Piano, WrittenNote};
+use super::{NoteId, Pattern, Piano, Tie, WrittenNote};
 use std::fmt::Write;
 
 #[derive(Default, Debug, PartialEq, Eq, Clone)]
@@ -18,6 +18,7 @@ pub(crate) struct SourceLayout {
     pub fifths: i8,
     pub guitar: bool,
     pub pickup: i64,
+    pub lead: i64,
 }
 
 impl SourceLayout {
@@ -94,4 +95,43 @@ pub(super) fn write_lyrics(out: &mut String, id: &str, voice: &[Vec<&WrittenNote
         }
     }
     out.push_str("}\n");
+}
+
+impl super::Score {
+    pub(super) fn voices(&self, bass: bool) -> Vec<Vec<Vec<&WrittenNote>>> {
+        let mut voices: Vec<Vec<Vec<&WrittenNote>>> = vec![vec![]];
+        for note in &self.notes {
+            if self.piano.is_some_and(|p| note.lower(p) != bass) {
+                continue;
+            }
+            if let Some(chord) =
+                voices
+                    .iter_mut()
+                    .filter_map(|voice| voice.last_mut())
+                    .find(|chord| {
+                        let head = chord[0];
+                        head.source.voice == note.source.voice
+                            && head.start == note.start
+                            && head.end == note.end
+                            && (head.end != 0 || head.raw.0 == note.raw.0)
+                            && (head.mark.tie == Tie::Separate) == (note.mark.tie == Tie::Separate)
+                            && (head.mark.tie == Tie::Split) == (note.mark.tie == Tie::Split)
+                            && head.articulation == note.articulation
+                            && head.dynamic == note.dynamic
+                            && !chord.iter().any(|n| n.pitch == note.pitch)
+                    })
+            {
+                chord.push(note);
+            } else if let Some(voice) = voices.iter_mut().find(|voice| {
+                voice.last().is_none_or(|chord| {
+                    chord[0].source.voice == note.source.voice && chord[0].end <= note.start
+                })
+            }) {
+                voice.push(vec![note]);
+            } else {
+                voices.push(vec![vec![note]]);
+            }
+        }
+        voices
+    }
 }

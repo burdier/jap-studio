@@ -46,6 +46,7 @@ pub(super) fn write_layout(map: &LoroMap, layout: SourceLayout) -> Result<(), St
     save(map, "file_performed", t.performed.into())?;
     save(map, "score_key", layout.fifths.into())?;
     save(map, "score_guitar", layout.guitar.into())?;
+    save(map, "score_lead", layout.lead)?;
     save(map, "score_pickup", layout.pickup)
 }
 
@@ -70,6 +71,7 @@ pub(super) fn read_layout(map: &LoroMap) -> Result<SourceLayout, String> {
         timing,
         fifths: number(map, "score_key", -7, 7)? as i8,
         guitar: number(map, "score_guitar", 0, 1)? != 0,
+        lead: number(map, "score_lead", 0, 128 * PPQ)?,
         pickup: number(map, "score_pickup", 0, 128 * PPQ)?,
     })
 }
@@ -130,6 +132,15 @@ pub(super) fn write_changes(
     map: &LoroMap,
     p: &crate::musical::model::Pattern,
 ) -> Result<(), String> {
+    if !p.meter_changes.is_empty() || map.get("file_meters").is_some() {
+        let data = p
+            .meter_changes
+            .iter()
+            .map(|(at, m)| format!("{at}:{}", m.label()))
+            .collect::<Vec<_>>()
+            .join(",");
+        map.insert("file_meters", data.as_str()).map_err(err)?;
+    }
     if !p.tempo_changes.is_empty() || map.get("file_tempos").is_some() {
         let data = p
             .tempo_changes
@@ -145,6 +156,25 @@ pub(super) fn read_changes(
     map: &LoroMap,
     p: &mut crate::musical::model::Pattern,
 ) -> Result<(), String> {
+    if map.get("file_meters").is_some() {
+        let mut last = 0;
+        for entry in read_string(map, "file_meters")?.split_terminator(',') {
+            let bad = "Invalid file meter map";
+            let (t, m) = entry.split_once(':').ok_or(bad)?;
+            let (n, d) = m.split_once('/').ok_or(bad)?;
+            let at = t.parse::<i64>().map_err(|_| bad)?;
+            if at <= last || at > 1_000_000 * PPQ || p.meter_changes.len() >= 4096 {
+                return Err(bad.into());
+            }
+            let meter = crate::musical::time::Meter::new(
+                n.parse().map_err(|_| bad)?,
+                d.parse().map_err(|_| bad)?,
+            )
+            .map_err(|_| bad)?;
+            p.meter_changes.push((at, meter));
+            last = at;
+        }
+    }
     if map.get("file_tempos").is_none() {
         return Ok(());
     }
