@@ -1994,5 +1994,85 @@
  "371f4ae5921f": {
   "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
   "t": null
+ },
+ "5456f400e4c4": {
+  "src": "Score &amp; LilyPond",
+  "t": "楽譜とLilyPond"
+ },
+ "ae3527b831d1": {
+  "src": "11 · Notation",
+  "t": "11 · 楽譜記譜"
+ },
+ "6d588d218350": {
+  "src": "Score Editor &amp; LilyPond Import",
+  "t": "楽譜エディターとLilyPondのインポート"
+ },
+ "3ff150c40add": {
+  "src": "Open a MIDI clip and choose <b0>Score</b0>, <b1>Both</b1> or <b2>Print preview</b2>. Install LilyPond 2.26 for engraving. If the executable is not found, set {{3}} to its full path. The Linux Flatpak does not bundle LilyPond; use the <a4>portable Linux tarball</a4> with a host installation if the sandbox prevents engraving. Import works without the compiler.",
+  "t": "MIDIクリップを開き、<b0>Score</b0>、<b1>Both</b1>、または<b2>Print preview</b2>を選択します。楽譜の組版にはLilyPond 2.26をインストールしてください。実行ファイルが見つからない場合は、{{3}}に完全なパスを設定します。Linux FlatpakにはLilyPondが含まれていません。サンドボックス内で組版できない場合は、ホストにLilyPondをインストールし、<a4>Linuxポータブル版</a4>を利用してください。インポートにはコンパイラーは不要です。"
+ },
+ "7636d701d8d8": {
+  "src": "Automatic reading and note editing",
+  "t": "自動解析と音符編集"
+ },
+ "83f71dce6331": {
+  "src": "Choose one, two or four bars per system and use Follow to track playback.",
+  "t": "1、2、4小節単位で表示し、Followで再生位置を追従します。"
+ },
+ "d38fb0eaa9ca": {
+  "src": "Detect estimates the piano grand staff, key and written meter. Refine the clef, hand split, fitted pulse and Legato per clip.",
+  "t": "Detectはピアノ大譜表、調、記譜上の拍子を推定します。クリップごとに音部記号、左右の手の分割、推定パルス、Legatoを調整できます。"
+ },
+ "3f055612774c": {
+  "src": "Choose a figure and click the staff to insert a note. Drag or right-click to move or delete. Set figure changes the written duration while keeping the MIDI performance.",
+  "t": "音価を選んで譜表をクリックすると音符が挿入されます。ドラッグで移動、右クリックで削除します。Set figureはMIDI演奏を保持して記譜上の音価を変更します。"
+ },
+ "56a544ab351d": {
+  "src": "Dragging MIDI notes in Piano Roll or Stepper updates playback at each snapped position.",
+  "t": "Piano RollまたはStepperでMIDIノートをドラッグすると、グリッドに沿った位置ごとに再生が更新されます。"
+ },
+ "a4bc583e4bde": {
+  "src": "Written expression and persistence",
+  "t": "記譜表現と保存"
+ },
+ "10df36e02efb": {
+  "src": "Use Tie for touching notes of the same pitch and voice, or Slur for a phrase in one voice.",
+  "t": "同じ声部で同じ高さの隣接音符にはTie、同一声部のフレーズにはSlurを使用します。"
+ },
+ "3dead63d1af8": {
+  "src": "Expression and Ornaments &amp; piano add written dynamics, articulations, ornaments and fingerings. Multi selects endpoints for hairpins and pedal lines.",
+  "t": "ExpressionとOrnaments &amp; pianoで強弱記号、アーティキュレーション、装飾音、運指を記譜できます。Multiでヘアピンやペダル線の両端を選択します。"
+ },
+ "2a790eea7cc3": {
+  "src": "The Playback palette changes velocity or gate explicitly. Written marks and readings are saved per clip in the .loro project and support undo and redo.",
+  "t": "Playbackパレットはベロシティやゲートを明示的に変更します。記号と譜面設定は.loroプロジェクト内にクリップ単位で保存され、元に戻す・やり直す操作に対応します。"
+ },
+ "53c57b3f1078": {
+  "src": "Both view — editable piano score and MIDI piano roll.",
+  "t": "Both表示では編集可能なピアノ譜とMIDIピアノロールを同時に表示します。"
+ },
+ "3b8d8b372209": {
+  "src": "Import a .ly score",
+  "t": ".ly楽譜のインポート"
+ },
+ "18a608c913f6": {
+  "src": "Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.",
+  "t": "File → Import LilyPond (.ly)、ScoreまたはPrint previewのImport .lyを使用するか、ファイルをアレンジメントにドロップします。譜表ごとに編集可能なHay Pianoトラックが作成され、PianoStaffとGrandStaffでは左右の手がまとめられます。トラックはカーソルまたはドロップ位置に揃います。空のプロジェクトはインポートしたテンポと拍子を採用し、既存プロジェクトは時間設定を保持します。元に戻す操作でインポート全体を取り消せます。"
+ },
+ "de90ca4049ef": {
+  "src": "The importer reads self-contained UTF-8 files up to 4 MiB, supporting relative and absolute pitches, chords, voices, ties, slurs, tuplets, pickups, transposition, basic lyrics, grace notes and repeats. Voltas and endings follow their written sequence once. External includes, executable Scheme, unsupported music commands and changing meters or tempos are unsupported. The original page layout may differ after re-engraving.",
+  "t": "インポーターは最大4 MiBの自己完結型UTF-8ファイルを読み込み、相対・絶対音高、和音、声部、タイ、スラー、連符、弱起、移調、簡単な歌詞、装飾音、反復に対応します。反復括弧と終止部分は記譜順に一度だけ処理されます。外部ファイルの取り込み、実行可能なScheme、未対応の音楽コマンド、拍子やテンポの途中変更には対応していません。再組版により元のレイアウトとは異なる場合があります。"
+ },
+ "3c97bfadb604": {
+  "src": "Print, PDF and LilyPond source",
+  "t": "印刷、PDF、LilyPondソース"
+ },
+ "b41896dc4608": {
+  "src": "Print preview shows the full engraved clip with page navigation, fit and zoom. PDF / .ly exports it using the saved reading and written marks. Copy .ly copies the generated source. See the <a0>PDF manual</a0> for the complete walkthrough.",
+  "t": "Print previewではクリップ全体を組版し、ページ移動、全体表示、ズームが可能です。PDF / .lyは保存された譜面設定と記譜記号を使って書き出します。Copy .lyは生成されたソースをコピーします。詳しい手順は<a0>PDFマニュアル</a0>をご覧ください。"
+ },
+ "a121c516dcbb": {
+  "src": "Piano grand staff with tied bass notes and MIDI piano roll",
+  "t": "低音部にタイがあるピアノ大譜表とMIDIピアノロール"
  }
 }
