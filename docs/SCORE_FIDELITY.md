@@ -25,4 +25,16 @@ The CSV includes rejections, missing or multiple outputs and compiler failures. 
 
 Run `python3 scripts/fidelity/regression.py /tmp/run.csv` after the benchmark. It fails if a previously available check disappears or either missing or extra event counts increase on any piece. The pinned snapshot records reference availability, parse success, render success and pairs of unmatched counts at import, write and roundtrip. Review individual results before replacing a snapshot.
 
-Of 562 CC0 sources, 187 parsed and compiled, 334 had a usable reference pair, and 110 supported both paths. Exactly 45 matched at import, 91 matched after re-engraving and 43 matched at every step. Some differences cancel on export. Inspect each stage separately. Of 70,137 reference events, 69,967 matched in the final MIDI, with 402 extra events. These numbers only describe the comparable subset.
+Of 562 CC0 sources, 536 parsed and compiled, including 349 of the 375 previously rejected files. Exactly 334 originals produced a single PDF and MIDI. Nine of those originals failed to import. The reference MIDI for caromioben.ly had an unfinished note, leaving 324 complete comparisons.
+
+| Measure | Previous | Current |
+| --- | ---: | ---: |
+| Imported and compiled | 187 | 536 |
+| Comparable with original MIDI | 110 | 324 |
+| Exact at import | 45 | 136 |
+| Exact final MIDI | 91 | 247 |
+| Exact at all three stages | 43 | 122 |
+
+Of 236,130 reference events, 234,358 matched in the final MIDI, with 1,869 extra events. These totals cover only the comparable subset. The cohort grew, so compare individual pieces when checking for regressions. An exact final MIDI can hide an intermediate difference. Czerny Op. 821 No. 1 has one different imported release and an exact re-engraved MIDI. Compare all three stages when evaluating an edit.
+
+Of the remaining 26 rejections, 21 depend on unsupported Scheme expressions. Five involve an out-of-range pitch, a grace group, a property assignment, an articulation or conflicting opening meters. The reader consumes known literal metadata without executing source code. The writer can omit layout directives and additional lyric verses. Re-engraved parts use sounding pitches. Check written transposition, dynamics, cue notes and fingerings against the source before printing.
