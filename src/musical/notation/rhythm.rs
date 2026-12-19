@@ -134,7 +134,18 @@ pub(super) fn write_voice(
             .unwrap();
             continue;
         }
-        writer.rest(cursor, start);
+        if i >= triplet_end
+            && let Some(pair) = voice.get(i..i + 2)
+            && let Some((from, den)) = rest_triplet(pair, score, cursor)
+        {
+            writer.rest(cursor, from);
+            let rest = if primary { "r" } else { "s" };
+            write!(writer.out, "\\tuplet 3/2 {{ {rest}{den} ").unwrap();
+            writer.tuplet = Some(den);
+            triplet_end = i + 2;
+        } else {
+            writer.rest(cursor, start);
+        }
         if head.source.breath && head.start == start {
             writer.out.push_str("\\breathe ");
         }
@@ -186,6 +197,34 @@ pub(super) fn write_voice(
         }
     }
     writer.rest(cursor, score.end);
+}
+
+// A silent first division followed by two equal attacks (Brahms Op. 39).
+fn rest_triplet(pair: &Voice<'_>, score: &Score, cursor: i64) -> Option<(i64, i64)> {
+    let (at, d) = pair[0][0].raw;
+    let from = at - d;
+    let end = pair[1][0].end;
+    if ![80, 160, 320, 640, 1280].contains(&d)
+        || from < cursor
+        || from < score.first
+        || (from - score.layout.pickup) % (3 * d) != 0
+        || end > score.end
+        || end - from != 3 * d
+        || pair[0][0].end != pair[1][0].start
+        || (from - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
+            != (end - 1 - score.layout.pickup).div_euclid(score.meter.ticks_per_bar())
+        || pair.iter().enumerate().any(|(i, c)| {
+            c.iter().any(|n| {
+                n.raw != (at + i as i64 * d, d)
+                    || n.mark.ticks != 0
+                    || n.mark.tie == Tie::Split
+                    || n.source.grace != 0
+            })
+        })
+    {
+        return None;
+    }
+    Some((from, WHOLE * 2 / (3 * d)))
 }
 
 // Check original ticks and the projected voice. Use the original ratio only

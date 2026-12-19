@@ -109,6 +109,7 @@ impl<'a> Reader<'a> {
                     branch.voice = voice;
                     branch.last_attack.clear();
                     branch.tied.clear();
+                    branch.parallel_ties.clear();
                     self.music(&mut branch, next)?;
                     end = end.max(branch.pos);
                 }
@@ -273,23 +274,42 @@ impl<'a> Reader<'a> {
 
     fn simultaneous(&mut self, v: &mut Voice, depth: u8) -> Result<(), String> {
         let mut end = v.pos;
-
+        let mut incoming = std::mem::take(&mut v.parallel_ties);
+        incoming.insert(0, std::mem::take(&mut v.tied));
+        let mut continuation = Vec::new();
+        let mut branch = 0;
         while !self.eat(">>")? {
             if self.eat("\\\\")? {
                 continue;
             }
             let mut child = v.clone();
-            child.tied.clear();
+            // Preserve ties by branch across adjacent simultaneous blocks.
+            child.tied = incoming.remove(&branch).unwrap_or_default();
             child.slur = None;
             child.pedal = None;
             child.hairpin = None;
             child.last_attack.clear();
             self.music(&mut child, depth)?;
             v.relative = child.relative;
+            v.duration = child.duration;
             if v.staff.is_none() {
                 v.staff = child.staff;
             }
+            if child.staff == v.staff && !child.tied.is_empty() {
+                continuation.push((branch, child.pos, child.tied));
+            }
+            branch += 1;
             end = end.max(child.pos);
+        }
+        for (index, at, ties) in continuation {
+            if at.round() != end.round() {
+                continue;
+            }
+            if index == 0 {
+                v.tied = ties;
+            } else {
+                v.parallel_ties.insert(index, ties);
+            }
         }
         v.pos = end;
         Ok(())
@@ -309,6 +329,7 @@ impl<'a> Reader<'a> {
         };
         let mut child = v.clone();
         child.tied.clear();
+        child.parallel_ties.clear();
         child.slur = None;
         child.hairpin = None;
         child.pedal = None;

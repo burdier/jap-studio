@@ -299,3 +299,51 @@ fn combined_parts_keep_a_shared_origin_and_ignore_layout_numbers() {
         ]
     );
 }
+
+#[test]
+fn simultaneous_voices_inherit_durations_and_continue_leading_ties() {
+    let score = parse(
+        r"\new Staff { r16 << { c'8 d'~ } \\ { r e } >> << { d'16 e' } \\ { g8 } >> }",
+        "Prelude",
+    )
+    .unwrap();
+    let p = &score.parts[0].pattern;
+    assert_eq!(p.length().0, 1680);
+    assert!(
+        p.notes()
+            .iter()
+            .any(|n| n.pitch == 62 && n.start.0 == 720 && n.duration.0 == 720)
+    );
+    assert!(
+        p.notes()
+            .iter()
+            .any(|n| n.pitch == 52 && n.start.0 == 720 && n.duration.0 == 480)
+    );
+}
+#[test]
+fn lower_tie_does_not_consume_the_upper_unison() {
+    let score = parse(
+        r"\new Staff { << { r4 } \\ { g4~ } >> << { g8 r } \\ { g4 } >> }",
+        "Parts",
+    )
+    .unwrap();
+    assert_eq!(
+        crate::musical::fidelity::events(&score.parts[0].pattern),
+        [(0, 55, 1920), (960, 55, 480)]
+    );
+}
+#[test]
+fn a_triplet_can_start_with_a_rest_before_two_chords() {
+    let score = parse(
+        r"\new Staff { c'4 \times 2/3 { r8 <c' e'> <d' f'> } g'2 }",
+        "Waltz",
+    )
+    .unwrap();
+    let p = &score.parts[0].pattern;
+    for interactive in [true, false] {
+        let ly = Score::new(p, Meter::default(), false, None)
+            .lilypond(interactive)
+            .unwrap();
+        assert!(ly.contains(r"\tuplet 3/2 { r8 "), "{ly}");
+    }
+}

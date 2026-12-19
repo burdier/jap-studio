@@ -195,6 +195,7 @@ impl Reader<'_> {
         }
         v.last_attack.clone_from(&chord);
         v.tied.clear();
+        v.parallel_ties.clear();
         self.post_events(v, index, chord)
     }
 
@@ -206,6 +207,7 @@ impl Reader<'_> {
         let old_length = self.output.length;
         let mut grace = v.clone();
         grace.tied.clear();
+        grace.parallel_ties.clear();
         grace.last_attack.clear();
         grace.pos = 0.;
         self.music(&mut grace, depth)?;
