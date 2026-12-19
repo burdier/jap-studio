@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            pkg-config clang libclang-dev cmake ninja-build \
+            pkg-config clang libclang-dev cmake ninja-build lilypond \
             libasound2-dev libpipewire-0.3-dev libspa-0.2-dev \
             libsndfile1-dev libsoxr-dev libmp3lame-dev libfluidsynth3 \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \

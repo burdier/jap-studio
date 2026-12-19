@@ -90,6 +90,7 @@ const KNOWN: &[(&str, &str)] = &[
     ),
     ("fx.components.reload", "Reload Lua audio components"),
     ("fx.parameter", "Change a control on the selected FX by ID"),
+    ("lilypond.import", "Import LilyPond (.ly) as piano tracks"),
     ("hydrogen.import", "Import Hydrogen song or kit"),
     ("drum.swing", "Adjust Drums pattern swing (0–75%)"),
     ("kit.load", "Load a saved drum kit (.haykit)"),

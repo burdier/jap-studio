@@ -214,7 +214,7 @@ impl Render for DawApp {
                 break;
             }
         }
-        self.follow_roll_playhead();
+        self.sync_roll_views(cx);
         if self.arrangement_visible() {
             self.timeline.follow_arrangement_playhead();
         }

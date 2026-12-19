@@ -1,8 +1,19 @@
 //! Per-note properties: musical data and reproducible decisions, without DSP or UI.
 use super::model::{EditError, NoteEvent, NoteId, Pattern};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Articulation {
+    #[default]
+    Normal,
+    Staccato,
+    Accent,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoteExpression {
+    pub articulation: Articulation,
+    pub show_dynamic: bool,
+    pub prefer_flat: bool,
     pub release_velocity: u8,
     pub probability: u8,
     pub pan: i8,
@@ -14,6 +25,9 @@ pub struct NoteExpression {
 impl Default for NoteExpression {
     fn default() -> Self {
         Self {
+            articulation: Articulation::Normal,
+            show_dynamic: false,
+            prefer_flat: false,
             release_velocity: 64,
             probability: 100,
             pan: 0,
@@ -110,6 +124,16 @@ impl NoteProperty {
 }
 
 impl Pattern {
+    pub fn set_flat_spelling(&mut self, id: NoteId, flat: bool) -> Result<(), EditError> {
+        let note = self
+            .notes
+            .iter_mut()
+            .find(|n| n.id == id)
+            .ok_or(EditError::UnknownNote)?;
+        note.expression.prefer_flat = flat;
+        Ok(())
+    }
+
     pub fn set_note_property(
         &mut self,
         id: NoteId,

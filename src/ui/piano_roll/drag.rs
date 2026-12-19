@@ -11,8 +11,10 @@ use gpui::{Pixels, Point};
 
 impl DawApp {
     pub(in crate::ui) fn drag_roll_to(&mut self, position: Point<Pixels>) {
-        self.update_roll_position(position);
-        if (self.player.is_some() || self.file_playback.is_some())
+        self.update_roll_position(self.piano_roll.drag_position(position));
+        if (self.player.is_some()
+            || self.file_playback.is_some()
+            || self.piano_roll.score.dragging())
             && self
                 .piano_roll
                 .update_drag_preview(self.timeline.midi_clip.as_ref())
@@ -25,7 +27,7 @@ impl DawApp {
         let Some(clip) = self.timeline.midi_clip.as_ref() else {
             return;
         };
-        let grid = self.piano_roll.grid.get();
+        let grid = self.piano_roll.drag_grid();
         match self.piano_roll.drag.as_mut() {
             Some(RollDrag::Box {
                 origin,
@@ -94,7 +96,7 @@ impl DawApp {
 
     pub(in crate::ui) fn finish_roll_drag(&mut self, position: Point<Pixels>) {
         if self.piano_roll.drag.is_some() {
-            self.update_roll_position(position);
+            self.update_roll_position(self.piano_roll.drag_position(position));
         }
         self.stop_roll_audition();
         if std::mem::take(&mut self.piano_roll.ruler_drag) {
@@ -120,6 +122,7 @@ impl DawApp {
         let had_preview = self.piano_roll.drag_preview().is_some();
         self.piano_roll
             .update_drag_preview(self.timeline.midi_clip.as_ref());
+        self.piano_roll.score.drag = None;
         if !self.commit_roll_drag() && had_preview {
             self.publish_roll_preview();
         }
@@ -247,6 +250,7 @@ impl PianoRoll {
         self.control_drag = false;
         self.lane_span = None;
         self.drag = None;
+        self.score.drag = None;
         self.pitch_drag = None;
         self.push = None;
         self.push_error = None;
@@ -267,6 +271,8 @@ impl PianoRoll {
     /// Cache the exact edit that mouse-up will consume. Motion between two
     /// snap points updates the drawing without queuing another audio plan.
     pub(in crate::ui) fn update_drag_preview(&mut self, clip: Option<&MidiClip>) -> bool {
+        let step = self.drag_step() as f64 / PPQ as f64;
+        let grid = self.drag_grid();
         let scale = self.scale_lock.then(|| self.pitch_scale());
         let Some(push) = self.push.as_mut() else {
             return false;
@@ -310,8 +316,6 @@ impl PianoRoll {
             );
             return push.playback.take().is_some();
         }
-        let grid = self.grid.get();
-        let step = self.resolution.ticks().0 as f64 / PPQ as f64;
         let (delta, pitch) = push.parameters(grid, offset, step);
         let target = (delta.round() as i64, pitch, scale);
         if push

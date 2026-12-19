@@ -10,9 +10,13 @@ mod inspector;
 mod mpe;
 pub(super) mod note_frame;
 pub(in crate::ui::views) mod playhead;
+mod score;
 mod toolbar;
 
-use crate::ui::{DawApp, piano_roll::RollAction};
+use crate::ui::{
+    DawApp,
+    piano_roll::{RollAction, score::Mode},
+};
 use gpui::{
     Context, FocusHandle, IntoElement, KeyDownEvent, MouseButton, div, prelude::*, px, rgb,
 };
@@ -24,6 +28,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
+        let mode = self.piano_roll.score.mode;
         let clip = self.timeline.midi_clip.as_ref().expect("editor clip");
         let compact = self.piano_roll_window.is_none() && self.workspace_focus.expanded.is_none();
         let position = self.timeline.meter.position_label(self.piano_roll.cursor);
@@ -195,12 +200,7 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .child(
-                                div()
-                                    .text_size(px(ds.font_size_xs - 1.0))
-                                    .text_color(rgb(ds.muted))
-                                    .child("MIDI"),
-                            )
+                            .child(self.score_modes(cx))
                             .child(self.workspace_zoom_button(cx))
                             .when(!compact, |v| {
                                 v.child(self.roll_button(
@@ -230,8 +230,10 @@ impl DawApp {
                             }),
                     ),
             )
-            .when(!compact, |v| v.child(self.render_roll_toolbar(cx)))
-            .when(compact, |v| {
+            .when(!compact && mode == Mode::Grid, |v| {
+                v.child(self.render_roll_toolbar(cx))
+            })
+            .when(compact && mode == Mode::Grid, |v| {
                 v.child(
                     div()
                         .flex()
@@ -260,15 +262,25 @@ impl DawApp {
                         .child(self.roll_button("Length", false, RollAction::ChooseDrawLength, cx)),
                 )
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .when(!compact, |v| v.child(self.render_roll_inspector(cx)))
-                    .child(self.render_roll_grid(cx)),
-            )
+            .when(mode == Mode::Pages, |v| v.child(self.print_preview(cx)))
+            .when(matches!(mode, Mode::Staff | Mode::Both), |v| {
+                v.child(self.score_toolbar(cx))
+                    .child(self.score_palette(cx))
+                    .child(self.score_canvas(cx))
+            })
+            .when(matches!(mode, Mode::Grid | Mode::Both), |v| {
+                v.child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .when(!compact && mode == Mode::Grid, |v| {
+                            v.child(self.render_roll_inspector(cx))
+                        })
+                        .child(self.render_roll_grid(cx)),
+                )
+            })
             .child(
                 div()
                     .h(px(28.0))

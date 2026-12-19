@@ -22,6 +22,7 @@ pub(super) mod pitch;
 mod pointer;
 mod properties;
 mod push;
+pub(in crate::ui) mod score;
 mod selection;
 mod window;
 
@@ -198,6 +199,7 @@ pub(super) enum RollAction {
 }
 
 pub(super) struct PianoRoll {
+    pub score: score::Staff,
     pub open: bool,
     pub opened_clip: Option<elevate::musical::clip::MidiClip>,
     pub tool: RollTool,
@@ -266,6 +268,7 @@ impl Default for PianoRoll {
     fn default() -> Self {
         Self {
             open: false,
+            score: Default::default(),
             opened_clip: None,
             tool: RollTool::Select,
             cursor: Tick(0),

@@ -31,7 +31,7 @@ impl Render for ExplorerSampleDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let icon = match EntryKind::for_file(&self.path) {
             EntryKind::Hydrogen => FILE,
-            EntryKind::Midi => MIDI,
+            EntryKind::Midi | EntryKind::LilyPond => MIDI,
             _ => AUDIO,
         };
         div()
@@ -422,7 +422,7 @@ impl Explorer {
         };
         let icon = match row.entry.kind {
             EntryKind::Directory => FOLDER,
-            EntryKind::Midi => MIDI,
+            EntryKind::Midi | EntryKind::LilyPond => MIDI,
             EntryKind::Audio => AUDIO,
             EntryKind::Other | EntryKind::Hydrogen => FILE,
         };
@@ -437,7 +437,7 @@ impl Explorer {
                 selected,
                 icon,
                 color,
-                icon_color: if row.entry.kind == EntryKind::Midi {
+                icon_color: if matches!(row.entry.kind, EntryKind::Midi | EntryKind::LilyPond) {
                     style.accent
                 } else {
                     color

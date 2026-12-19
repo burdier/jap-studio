@@ -181,6 +181,10 @@ impl Pattern {
     ) -> Result<Self, super::model::EditError> {
         let mut result = Self::restore_with_next_id(self.length(), notes, next_id)?;
         result.automation = self.automation.clone();
+        result.score_marks = self.score_marks.clone();
+        result.source_layout = self.source_layout;
+        result.source_marks = self.source_marks.clone();
+        result.retain_score_marks();
         Ok(result)
     }
 }

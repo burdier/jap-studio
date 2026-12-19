@@ -81,6 +81,12 @@ impl MenuGroup {
                     Shortcut(ShortcutAction::ProjectOpen)
                 ),
                 item!(
+                    "menu.file.import_lilypond",
+                    "folder",
+                    Command("lilypond.import"),
+                    NoHint
+                ),
+                item!(
                     "menu.file.import_hydrogen",
                     "folder",
                     Command("hydrogen.import"),
