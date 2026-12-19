@@ -1994,5 +1994,85 @@
  "371f4ae5921f": {
   "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
   "t": null
+ },
+ "5456f400e4c4": {
+  "src": "Score &amp; LilyPond",
+  "t": "Partitura e LilyPond"
+ },
+ "ae3527b831d1": {
+  "src": "11 · Notation",
+  "t": "11 · Notação musical"
+ },
+ "6d588d218350": {
+  "src": "Score Editor &amp; LilyPond Import",
+  "t": "Editor de partituras e importação LilyPond"
+ },
+ "3ff150c40add": {
+  "src": "Open a MIDI clip and choose <b0>Score</b0>, <b1>Both</b1> or <b2>Print preview</b2>. Install LilyPond 2.26 for engraving. If the executable is not found, set {{3}} to its full path. The Linux Flatpak does not bundle LilyPond; use the <a4>portable Linux tarball</a4> with a host installation if the sandbox prevents engraving. Import works without the compiler.",
+  "t": "Abra um clipe MIDI e escolha <b0>Score</b0>, <b1>Both</b1> ou <b2>Print preview</b2>. Instale o LilyPond 2.26 para a gravação musical. Se o executável não for encontrado, defina {{3}} com o caminho completo. O Flatpak Linux não inclui o LilyPond. Use o <a4>pacote portátil Linux</a4> com o LilyPond instalado no sistema se o sandbox impedir a gravação. A importação funciona sem o compilador."
+ },
+ "7636d701d8d8": {
+  "src": "Automatic reading and note editing",
+  "t": "Leitura automática e edição de notas"
+ },
+ "83f71dce6331": {
+  "src": "Choose one, two or four bars per system and use Follow to track playback.",
+  "t": "Escolha um, dois ou quatro compassos por sistema e use Follow para acompanhar a reprodução."
+ },
+ "d38fb0eaa9ca": {
+  "src": "Detect estimates the piano grand staff, key and written meter. Refine the clef, hand split, fitted pulse and Legato per clip.",
+  "t": "Detect estima o sistema duplo de piano, a tonalidade e o compasso escrito. Ajuste a clave, a divisão das mãos, a pulsação estimada e Legato em cada clipe."
+ },
+ "3f055612774c": {
+  "src": "Choose a figure and click the staff to insert a note. Drag or right-click to move or delete. Set figure changes the written duration while keeping the MIDI performance.",
+  "t": "Escolha uma figura e clique na pauta para inserir uma nota. Arraste para mover ou clique com o botão direito para apagar. Set figure altera a duração escrita e preserva a execução MIDI."
+ },
+ "56a544ab351d": {
+  "src": "Dragging MIDI notes in Piano Roll or Stepper updates playback at each snapped position.",
+  "t": "Arrastar notas MIDI no Piano Roll ou Stepper atualiza a reprodução a cada posição ajustada à grade."
+ },
+ "a4bc583e4bde": {
+  "src": "Written expression and persistence",
+  "t": "Expressão escrita e persistência"
+ },
+ "10df36e02efb": {
+  "src": "Use Tie for touching notes of the same pitch and voice, or Slur for a phrase in one voice.",
+  "t": "Use Tie para ligar notas contíguas da mesma altura e voz, ou Slur para uma frase na mesma voz."
+ },
+ "3dead63d1af8": {
+  "src": "Expression and Ornaments &amp; piano add written dynamics, articulations, ornaments and fingerings. Multi selects endpoints for hairpins and pedal lines.",
+  "t": "Expression e Ornaments &amp; piano adicionam dinâmicas, articulações, ornamentos e dedilhados escritos. Multi seleciona as extremidades de reguladores de intensidade e linhas de pedal."
+ },
+ "2a790eea7cc3": {
+  "src": "The Playback palette changes velocity or gate explicitly. Written marks and readings are saved per clip in the .loro project and support undo and redo.",
+  "t": "A paleta Playback altera explicitamente a velocidade ou a duração sonora. As marcas e leituras ficam salvas por clipe no projeto .loro, com desfazer e refazer."
+ },
+ "53c57b3f1078": {
+  "src": "Both view — editable piano score and MIDI piano roll.",
+  "t": "Visualização Both com partitura de piano editável e piano roll MIDI."
+ },
+ "3b8d8b372209": {
+  "src": "Import a .ly score",
+  "t": "Importar uma partitura .ly"
+ },
+ "18a608c913f6": {
+  "src": "Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.",
+  "t": "Escolha File → Import LilyPond (.ly), use Import .ly em Score ou Print preview, ou solte um arquivo no arranjo. Cada pauta recebe uma faixa Hay Piano editável. PianoStaff e GrandStaff mantêm as duas mãos juntas. As faixas ficam alinhadas ao cursor ou ao ponto de soltura. Um projeto vazio adota o andamento e o compasso importados. Projetos existentes mantêm a configuração temporal. Desfazer remove toda a importação."
+ },
+ "de90ca4049ef": {
+  "src": "The importer reads self-contained UTF-8 files up to 4 MiB, supporting relative and absolute pitches, chords, voices, ties, slurs, tuplets, pickups, transposition, basic lyrics, grace notes and repeats. Voltas and endings follow their written sequence once. External includes, executable Scheme, unsupported music commands and changing meters or tempos are unsupported. The original page layout may differ after re-engraving.",
+  "t": "O importador lê arquivos UTF-8 autocontidos de até 4 MiB e aceita alturas relativas e absolutas, acordes, vozes, ligaduras de prolongamento e fraseado, quiálteras, anacruses, transposição, letras simples, notas de ornamento e repetições. Voltas e finais seguem uma vez a ordem escrita. Inclusões externas, Scheme executável, comandos musicais desconhecidos e alterações de compasso ou andamento não são compatíveis. A paginação original pode variar após a nova gravação."
+ },
+ "3c97bfadb604": {
+  "src": "Print, PDF and LilyPond source",
+  "t": "Impressão, PDF e código LilyPond"
+ },
+ "b41896dc4608": {
+  "src": "Print preview shows the full engraved clip with page navigation, fit and zoom. PDF / .ly exports it using the saved reading and written marks. Copy .ly copies the generated source. See the <a0>PDF manual</a0> for the complete walkthrough.",
+  "t": "Print preview exibe o clipe completo gravado com navegação de páginas, ajuste e zoom. PDF / .ly o exporta com a leitura salva e as marcas escritas. Copy .ly copia o código gerado. Consulte o <a0>manual PDF</a0> para o procedimento completo."
+ },
+ "a121c516dcbb": {
+  "src": "Piano grand staff with tied bass notes and MIDI piano roll",
+  "t": "Sistema duplo de piano com notas ligadas no baixo e piano roll MIDI"
  }
 }
