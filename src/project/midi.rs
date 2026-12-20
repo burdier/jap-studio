@@ -8,6 +8,7 @@ use crate::musical::{
     arp::ArpSpec,
     clip::{ClipId, ClipProps, MidiClip},
     drums::{DrumClipTarget, DrumKitId, DrumPatternId},
+    flujo::Flujo,
     model::{InstrumentId, Pattern},
     motion::{Amount, Motion},
     track::{TrackId, TrackKind},
@@ -58,6 +59,17 @@ pub(super) fn write_clips(
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
         score::write(&map, clip.score_setup)?;
+        for ((key, value), (_, default)) in clip
+            .motion
+            .flujo
+            .settings()
+            .into_iter()
+            .zip(Flujo::default().settings())
+        {
+            if value != default || map.get(key).is_some() {
+                map.insert(key, value).map_err(err)?;
+            }
+        }
         if clip.motion.original || map.get("motion_original").is_some() {
             map.insert("motion_original", clip.motion.original)
                 .map_err(err)?;
@@ -157,6 +169,17 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
             score_setup: score::read(&map)?,
             chord_accent: read_amount(&map, "chord_accent")?,
             motion: Motion {
+                flujo: {
+                    let mut values = [0; 10];
+                    for (i, (key, default)) in Flujo::default().settings().into_iter().enumerate() {
+                        values[i] = if map.get(key).is_some() {
+                            read_i64(&map, key)?
+                        } else {
+                            default
+                        };
+                    }
+                    Flujo::decode(values)?
+                },
                 original: map.get("motion_original").is_some()
                     && read_bool(&map, "motion_original")?,
                 global: read_amount(&map, "motion_global")?,

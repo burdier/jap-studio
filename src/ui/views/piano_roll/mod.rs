@@ -62,6 +62,10 @@ impl DawApp {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                    if this.piano_roll.accent_drag.is_some() {
+                        this.finish_dynamics();
+                        cx.notify();
+                    }
                     if this.piano_roll.keyboard_dragging
                         || this.piano_roll.audition_pitch().is_some()
                         || this.piano_roll.drag.is_some()
@@ -79,6 +83,10 @@ impl DawApp {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                    if this.piano_roll.accent_drag.is_some() {
+                        this.finish_dynamics();
+                        cx.notify();
+                    }
                     if this.piano_roll.keyboard_dragging
                         || this.piano_roll.audition_pitch().is_some()
                         || this.piano_roll.drag.is_some()
@@ -201,6 +209,18 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
+                            .when(clip.drum_target.is_none() && mode != Mode::Pages, |v| {
+                                v.child(self.roll_button(
+                                    if clip.motion.flujo.enabled && !clip.motion.original {
+                                        "● Flujo 14"
+                                    } else {
+                                        "Flujo 14"
+                                    },
+                                    self.piano_roll.inspector_tab == 7,
+                                    RollAction::ToggleFlujoPanel,
+                                    cx,
+                                ))
+                            })
                             .child(self.score_modes(cx))
                             .child(self.workspace_zoom_button(cx))
                             .when(!compact, |v| {
@@ -231,9 +251,6 @@ impl DawApp {
                             }),
                     ),
             )
-            .when(clip.drum_target.is_none() && mode != Mode::Pages, |v| {
-                v.child(self.dynamics_strip(clip, cx))
-            })
             .when(!compact && mode == Mode::Grid, |v| {
                 v.child(self.render_roll_toolbar(cx))
             })
@@ -282,9 +299,16 @@ impl DawApp {
                         .flex_1()
                         .min_h_0()
                         .min_w_0()
-                        .when(!compact && mode == Mode::Grid, |v| {
-                            v.child(self.render_roll_inspector(cx))
-                        })
+                        .when(
+                            (!compact && mode == Mode::Grid)
+                                || (self.piano_roll.inspector_tab == 7
+                                    && clip.drum_target.is_none()),
+                            |v| {
+                                v.child(
+                                    self.render_roll_inspector(!compact && mode == Mode::Grid, cx),
+                                )
+                            },
+                        )
                         .child(self.render_roll_grid(cx)),
                 )
             })

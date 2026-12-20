@@ -11,6 +11,7 @@ pub type Amount = ChordAccent;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Motion {
     pub original: bool,
+    pub flujo: super::flujo::Flujo,
     pub global: Amount,
     pub balance: Amount,
     pub local: Amount,
@@ -110,6 +111,9 @@ thread_local! {
 
 impl MidiClip {
     pub fn amount(&self, field: Field) -> Amount {
+        if self.motion.flujo.enabled {
+            return self.motion.flujo.parts[field as usize];
+        }
         match field {
             Field::Global => self.motion.global,
             Field::Balance => self.motion.balance,
@@ -119,6 +123,10 @@ impl MidiClip {
     }
 
     pub fn set_amount(&mut self, field: Field, value: Amount) {
+        if self.motion.flujo.enabled {
+            self.motion.flujo.parts[field as usize] = value;
+            return;
+        }
         match field {
             Field::Global => self.motion.global = value,
             Field::Balance => self.motion.balance = value,
@@ -130,7 +138,11 @@ impl MidiClip {
     pub fn dynamics_active(&self) -> bool {
         !self.motion.original
             && self.drum_target.is_none()
-            && (self.motion.active() || self.chord_accent.active())
+            && if self.motion.flujo.enabled {
+                self.motion.flujo.mix > 0
+            } else {
+                self.motion.active() || self.chord_accent.active()
+            }
     }
 
     fn motion_shifts(&self) -> Rc<[Shift]> {
@@ -175,6 +187,17 @@ impl MidiClip {
         mut visit: impl FnMut(usize, &NoteEvent, u8),
     ) {
         if !self.dynamics_active() || ticks.is_empty() {
+            return;
+        }
+        if self.motion.flujo.enabled {
+            let notes = self.notes();
+            let first = notes.partition_point(|n| n.start.0 < ticks.start);
+            let end = notes.partition_point(|n| n.start.0 < ticks.end);
+            self.visit_flujo(first..end, |i, r| {
+                if notes[i].velocity != r.velocity {
+                    visit(i, &notes[i], r.velocity);
+                }
+            });
             return;
         }
         if !self.motion.active() {

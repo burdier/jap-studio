@@ -66,6 +66,7 @@ impl DawApp {
             Vec::new()
         };
         let velocities = self.piano_roll.velocities;
+        let band = self.piano_roll.show_band && self.piano_roll.inspector_tab == 7;
         let active_lane = self.piano_roll.active_lane;
         let lane_contour = self.piano_roll.lane_contour;
         let lane_span = self.piano_roll.lane_span;
@@ -415,7 +416,7 @@ impl DawApp {
                                     window,
                                 );
                                 if active_lane == crate::ui::piano_roll::RollLane::Velocity {
-                                    super::accent::paint_preview(&grid, &ds, &clip, window);
+                                    super::accent::paint_preview(&grid, &ds, &clip, band, window);
                                 }
                                 super::control_lane::paint_controls(
                                     &grid,

@@ -181,3 +181,75 @@ fn each_dynamics_action_has_a_distinct_command() {
         assert!(elevate::actions::find(field.command()).is_some());
     }
 }
+
+#[test]
+fn flujo_matches_browser_fields_and_keeps_source_and_classic_intact() {
+    let mut c = phrase();
+    let source = c.pattern.clone();
+    let classic = mix(&mut c, [55, 42, 90, 65]);
+    let old = c.motion;
+    c.motion.flujo.enabled = true;
+    let velocities = |c: &MidiClip| {
+        c.playback_pattern()
+            .notes()
+            .iter()
+            .map(|n| n.velocity)
+            .collect::<Vec<_>>()
+    };
+    // FlujoModel.predict on phrase(), mode fields, 4/4.
+    let expected = [55, 59, 53, 56, 75, 71, 71, 81, 75, 58, 62, 51];
+    assert_eq!(velocities(&c), expected);
+    for (n, v) in c.notes().iter().zip(expected) {
+        assert_eq!(c.audition_velocity(n), v);
+    }
+    c.motion.flujo.direction = 0;
+    for (a, b) in velocities(&c).iter().zip(expected) {
+        assert_eq!(a + b, 128);
+    }
+    c.motion.flujo.direction = 50;
+    assert_eq!(velocities(&c), [64; 12]);
+    c.motion.flujo.mix = 0;
+    assert_eq!(c.playback_pattern(), source);
+    c.motion.flujo = old.flujo;
+    assert_eq!(velocities(&c), classic);
+    assert_eq!(c.pattern, source);
+}
+
+#[test]
+fn flujo_takes_are_reproducible_and_bounded_through_project_and_midi_export() {
+    let mut c = phrase();
+    let source = c.pattern.clone();
+    let dry = export_clip_to_smf(&c, 120., Meter::default()).unwrap();
+    c.motion.flujo.enabled = true;
+    c.motion.flujo.freedom = 85;
+    c.motion.flujo.mix = 73;
+    c.motion.flujo.direction = 76;
+    c.set_amount(Field::Balance, Amount::new(42).toggled());
+    let first = c.playback_pattern();
+    c.motion.flujo.take = 1;
+    let next = c.playback_pattern();
+    assert_ne!(first, next);
+    assert_eq!(next, c.playback_pattern());
+    c.visit_flujo(0..c.notes().len(), |i, r| {
+        assert_eq!(r.velocity, next.notes()[i].velocity);
+        assert!(r.velocity.abs_diff(r.center) <= r.margin + 1);
+        assert_eq!(c.notes()[i].duration, next.notes()[i].duration);
+        assert_eq!(c.notes()[i].start, next.notes()[i].start);
+    });
+    let t = Track::new("Piano", TrackKind::Synth);
+    let doc = ProjectDoc::from_session("Flujo", &[t], &[c.clone()]).unwrap();
+    let copy = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    let mut reopened = copy.midi_clips().unwrap().remove(0);
+    assert_eq!(reopened.motion, c.motion);
+    assert_eq!(next, reopened.playback_pattern());
+    assert_ne!(
+        export_clip_to_smf(&reopened, 120., Meter::default()).unwrap(),
+        dry
+    );
+    reopened.motion.original = true;
+    assert_eq!(
+        export_clip_to_smf(&reopened, 120., Meter::default()).unwrap(),
+        dry
+    );
+    assert_eq!(reopened.pattern, source);
+}

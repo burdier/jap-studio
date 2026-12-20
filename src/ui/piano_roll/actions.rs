@@ -291,7 +291,19 @@ impl DawApp {
             RollAction::ChooseClipColor => self.choose_roll_value("color"),
             RollAction::ChooseClip => self.choose_roll_value("clip"),
             RollAction::OpenSettings => self.open_settings(),
-            RollAction::InspectorTab(tab) => self.piano_roll.inspector_tab = tab.min(6),
+            RollAction::InspectorTab(tab) => self.roll_inspector(tab),
+            RollAction::ToggleFlujoPanel => {
+                self.roll_inspector(if self.piano_roll.inspector_tab == 7 {
+                    0
+                } else {
+                    7
+                })
+            }
+            RollAction::Flujo(edit) => {
+                if let Err(e) = self.edit_flujo(edit) {
+                    self.piano_roll.hint = e;
+                }
+            }
             RollAction::ChordDegree(deg) => {
                 self.piano_roll.chord_pad.select_degree(deg);
                 let name = super::chord::ChordPadState::degree_chord_name(

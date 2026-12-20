@@ -14,10 +14,11 @@ Visual preferences persist when switching clips during the session.
 | Clip selector | `midi.clip.select`; menu with clip names and tracks. `midi.clip.select <ID>` selects directly |
 | Len | `midi.clip.length <bars>`; pattern length, accepts fractions. Rejects end points that would delete notes; preserves IDs and valid trim |
 | Ch | `midi.clip.channel <1–16>`; clip MIDI output channel for playback and export. Saved in the Loro document; older documents default to channel 1 |
-| G · Global | `midi.clip.global <0–100>` sets the slow phrase movement. |
-| B · Balance | `midi.clip.balance <0–100>` adjusts the gap between simultaneous voices. |
-| L · Local | `midi.clip.local <0–100>` sets the faster changes between attacks. |
-| C · Chord accent | `midi.clip.accent <0–100>` redistributes velocity within a chord. |
+| Flujo 14 | Opens the performance module for pitched clips. Choose the engine in the inspector. |
+| Phrasing (G) | `midi.clip.global <0–100>` sets the slow phrase movement. |
+| Voices (B) | `midi.clip.balance <0–100>` adjusts the gap between simultaneous voices. |
+| Accents (L) | `midi.clip.local <0–100>` sets the faster changes between attacks. |
+| Chords (C) | `midi.clip.accent <0–100>` redistributes velocity within a chord. |
 | Original | Compare the source velocities with the four current settings. |
 | Grid / finer / coarser | `midi.grid <denominator>`, `midi.grid.finer`, `midi.grid.coarser`. Note values 1/1–1/128; Alt+1/2 |
 | Swing | `midi.swing <0–100>`; form and Lua transformation |
@@ -65,14 +66,16 @@ alter picking geometry.
 
 ## Piano Roll dynamics
 
-Open a pitched MIDI clip and play a passage. The four faders above the notes start at 0% on new clips. Raise **G** to hear the phrase, then try **L** for the shorter accents. Add **B** where melody and accompaniment strike together. Set **C** to bring out individual chord tones. Short cyan marks in the Velocity lane show the sounding levels alongside the original editable values.
+Open **Flujo 14** in the Piano Roll header or inspector. Choose **Use Flujo 14** to preview a new interpretation. Adjust Mix, Direction and Freedom while watching the second velocity curve and its shaded range. See the [module guide](FLUJO14.md) for take selection and limits.
+
+In **Classic**, the four controls start at 0% on new clips. Raise **G** to hear the phrase, then try **L** for the shorter accents. Add **B** where melody and accompaniment strike together. Set **C** to bring out individual chord tones. Short cyan marks in the Velocity lane show the sounding levels alongside the original editable values.
 
 - Click **Original** to hear the source velocities. Click again to restore the mix. Moving a fader also leaves Original mode.
-- Click a field name to bypass just that field or restore its last amount. Clicking a name at zero starts it at 100%. Hold Shift for fine adjustments. Double-click a fader to reset it to zero.
+- Click a field name to bypass just that field or restore its last amount. Clicking a name at zero starts it at 100%. Hold Shift for fine adjustments. Double-click a fader to restore its default for that mode.
 - Each drag is one undo step. The project remembers each clip's amounts and bypass states. Held notes keep sounding while you adjust the next attacks.
 - Playback, note audition, bounce, MIDI export and consolidation use the active settings. Choose **Original** before exporting to omit these adjustments. Adjusting the faders leaves the source pattern, note timing and written dynamics intact.
 
-### What the controls hear
+### How Classic interprets notes
 
 **G** and **L** share a prediction based on earlier and later notes in the clip. G follows the slow part of the change. L adds the remaining short changes. Both use the clip's original average attack level as an anchor. Velocity limits and the instrument's response can still affect perceived loudness.
 
