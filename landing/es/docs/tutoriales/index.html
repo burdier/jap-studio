@@ -59,8 +59,8 @@ footer{border-top:1px solid #cdcfc7}
 }
 </style>
 <header id="inicio">
-<nav><strong><b>Jap Studio</b> / v0.12.0</strong><a href="../index.html">Referencia de funciones</a><a href="../../../manual-jap-studio-es.pdf">Manual en PDF</a><button id="print" hidden>Imprimir tutoriales</button></nav>
-<strong class="print">Jap Studio  /  v0.12.0  ·  Cuaderno de producción musical</strong><h1>Del primer sonido a la mezcla</h1>
+<nav><strong><b>Jap Studio</b> / v0.13.0</strong><a href="../index.html">Referencia de funciones</a><a href="../../../manual-jap-studio-es.pdf">Manual en PDF</a><button id="print" hidden>Imprimir tutoriales</button></nav>
+<strong class="print">Jap Studio  /  v0.13.0  ·  Cuaderno de producción musical</strong><h1>Del primer sonido a la mezcla</h1>
 <p>74 tutoriales para practicar en Jap Studio. Elige una tarea o sigue los capítulos en orden. Los atajos usan el perfil Jap Studio. Para ejecutar un comando que empieza por dos puntos, abre Ctrl+P.</p>
 <div class="routes">
 <a href="#sonido">Empezar de cero ↗<small>Escucha y guarda tu primer piano</small></a>
@@ -337,7 +337,7 @@ footer{border-top:1px solid #cdcfc7}
 <div class="print label">Jap Studio   /   Arreglo y audio</div>
 <p>Elige un clip de piano y guarda una copia con el preset que estés escuchando.</p>
 <ol>
-<li>Selecciona únicamente el pasaje deseado. Revisa los cuatro faders de velocity y Original antes de renderizar.</li>
+<li>Selecciona únicamente el pasaje deseado. Compara Flujo 14, Clásico y Original antes de renderizar.</li>
 <li>Usa el menú del clip → Bounce to Audio (WAV) o Ctrl+B en el perfil Jap Studio. Espera a que aparezca la pista de audio.</li>
 <li>Verifica que el MIDI original queda silenciado. Para comparar, silencia primero el WAV y vuelve a activar el MIDI. Invierte los estados para volver al audio.</li>
 <li>Compara a igual volumen, con la misma ruta al máster. Escucha el centro, la apertura estéreo y el final de la reverberación.</li>
@@ -438,7 +438,8 @@ footer{border-top:1px solid #cdcfc7}
 <p>Importa piano-study.ly. Repite cuatro compases con el mismo preset y volumen. Los porcentajes son puntos de partida.</p>
 <div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
 <ol>
-<li>Sube G (Global) al 35 %. Escucha el recorrido de la frase entera. Añade L (Local) al 15 % y compara los dos mi del primer compás.</li>
+<li>Abre Flujo 14 y pulsa Activar Flujo 14. Escucha una vuelta con Dirección a la derecha y otra a la izquierda. Sube Libertad y pulsa Otra toma. Vuelve a Original para comparar.</li>
+<li>Elige Clásico. Sube G (Global) al 35 %. Escucha el recorrido de la frase entera. Añade L (Local) al 15 % y compara los dos mi del primer compás.</li>
 <li>Prueba B (Balance) al 20 % cuando coinciden bajo y melodía. Prueba C (Chord accent) al 25 % en las tríadas de la mano izquierda. Alterna cada campo pulsando su nombre.</li>
 <li>Observa las marcas cortas de Velocity y compáralas con los puntos originales. Pulsa Original dos veces para escuchar la base y recuperar tu ajuste.</li>
 <li>Afina con Mayús. Haz doble clic en un fader para llevarlo a cero. Guarda y abre otra vez la sesión para comprobar los ajustes del clip.</li>
@@ -661,6 +662,7 @@ footer{border-top:1px solid #cdcfc7}
 <li>Pulsa F3 y baja ambos faders antes de reproducir. Sube el bombo hasta un nivel cómodo y añade bajo hasta distinguir ambos ataques.</li>
 <li>Coloca el bajo en el centro con doble clic en Pan. Prueba a abrir ligeramente hacia un lado una segunda parte de piano.</li>
 <li>En el arreglo selecciona las pistas que quieras procesar juntas y usa Ctrl+G. Abre los FX del grupo y prueba un filtro suave.</li>
+<li>Abre Niveles en el rack. Borra los picos y reproduce el tramo más fuerte. Compara IN y OUT. Si una etapa alcanza 0 dBFS, prueba + Trim −6 dB una vez, borra los picos y repite el mismo tramo.</li>
 <li>Compara la suma con y sin filtro, y después mueve el fader del grupo sin tocar la proporción entre sus pistas.</li>
 </ol>
 <p class="check"><strong>Comprueba el resultado. </strong>El grupo controla el conjunto y cada pista conserva su propio nivel.</p>

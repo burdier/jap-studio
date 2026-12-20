@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jap Studio Docs — Complete Feature Guide (v0.12.0)</title>
-<meta name="description" content="Complete feature documentation for Jap Studio v0.12.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.">
+<title>Jap Studio Docs — Complete Feature Guide (v0.13.0)</title>
+<meta name="description" content="Complete feature documentation for Jap Studio v0.13.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.">
 <meta name="keywords" content="Jap Studio docs, Hay DAW manual, Rust GPUI DAW documentation, Hay Synth MPE, Vital Serum preset import, MPC pads, VST3 sidechain, Loro Iroh P2P, MCP audio AI">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
@@ -31,33 +31,33 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:title" content="Jap Studio Docs — Complete Feature Guide (v0.12.0)">
-<meta property="og:description" content="Everything inside Jap Studio v0.12.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.">
+<meta property="og:title" content="Jap Studio Docs — Complete Feature Guide (v0.13.0)">
+<meta property="og:description" content="Everything inside Jap Studio v0.13.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jap Studio v0.12.0 feature documentation notebook">
+<meta property="og:image:alt" content="Jap Studio v0.13.0 feature documentation notebook">
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jap Studio Docs — Complete Feature Guide (v0.12.0)">
+<meta name="twitter:title" content="Jap Studio Docs — Complete Feature Guide (v0.13.0)">
 <meta name="twitter:description" content="Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.">
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
-<meta name="twitter:image:alt" content="Jap Studio v0.12.0 documentation">
+<meta name="twitter:image:alt" content="Jap Studio v0.13.0 documentation">
 
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Jap Studio Docs — Complete Feature Guide (v0.12.0)",
+  "headline": "Jap Studio Docs — Complete Feature Guide (v0.13.0)",
   "description": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
   "url": "https://jap.sevenpitch.dev/docs/",
   "inLanguage": "en",
   "about": {
     "@type": "SoftwareApplication",
     "name": "Jap Studio",
-    "softwareVersion": "0.12.0"
+    "softwareVersion": "0.13.0"
   }
 }
 </script>
@@ -322,7 +322,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.12.0</span>
+      <span class="ver-badge">v0.13.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Main navigation"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -361,11 +361,11 @@
   <span class="kicker">feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
   <h1>Feature-by-Feature Guide</h1>
   <p class="lede">
-    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.12.0</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
+    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.13.0</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
   </p>
   <div class="header-actions">
     <a class="btn btn-accent" href="/es/docs/tutoriales/">Step-by-step tutorials (ES)</a>
-    <a class="btn btn-accent" href="/#descargar">↓ Download v0.12.0</a>
+    <a class="btn btn-accent" href="/#descargar">↓ Download v0.13.0</a>
     <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Download PDF Manual</a>
     <a class="btn" href="/">← Back to interactive notebook</a>
   </div>
@@ -415,10 +415,10 @@
         <div class="card">
           <h4>Linux · Flatpak</h4>
           <p>Includes Upright Piano KW, P2P and MCP. Supports PipeWire and ALSA.</p>
-          <pre><code>flatpak install --user jap-studio-0.12.0-x86_64.flatpak
+          <pre><code>flatpak install --user jap-studio-0.13.0-x86_64.flatpak
 flatpak run dev.sevenpitch.jap</code></pre>
           <div class="copy-row">
-            <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.12.0-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy</button>
+            <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.13.0-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy</button>
           </div>
         </div>
         <div class="card">
@@ -540,7 +540,11 @@ open /Applications/JapStudio.app</code></pre>
         Clicking any MIDI clip (or pressing <kbd>F4</kbd>) opens the bottom-docked <b>Piano Roll</b> with auto-framing, scale highlighting, per-clip tuning (<code>±24 semitones</code>, <code>±100 cents</code>), multi-note simultaneous resize, <kbd>↑/↓</kbd> transpose (<kbd>Shift</kbd> = octave), <kbd>Alt+←/→</kbd> nudge, and right-click note deletion.
       </p>
       <div class="callout" id="velocity-faders">
-        <h4>Four velocity faders</h4>
+        <h4 id="flujo-14">Flujo 14</h4>
+        <p>Open a pitched MIDI clip in the Piano Roll. Choose Flujo 14 and press Use Flujo 14. Loop a phrase and adjust Mix. Direction reverses the accents on the left, evens them out in the middle and follows the proposal on the right.</p>
+        <p>Raise Freedom and choose New take. The same take repeats until you change it. Shading estimates the range of likely variations around each suggestion. The project saves your notes and settings separately. Exported MIDI carries the velocities you hear.</p>
+        <img src="/screenshots/flujo-14.png" alt="Flujo 14" style="width:100%;height:auto" loading="lazy">
+        <h4>Classic</h4>
         <p>Each MIDI clip starts with all four faders at 0%. G shapes the phrase. B balances voices that start together. L shapes short accents. C redistributes velocity across three or more distinct pitches played together.</p>
         <p>Original lets you compare with the stored notes. Playback, bounce and MIDI export use what you hear. Select Original before exporting to keep the source velocities.</p>
       </div>
@@ -650,6 +654,10 @@ open /Applications/JapStudio.app</code></pre>
       <p>
         Open any track or bus FX chain with <kbd>Ctrl+Shift+F</kbd> (or <code>:mfx</code> for Master Bus). All native primitives run allocation-free across <code>44.1–192 kHz</code> and match identically between real-time playback and offline export.
       </p>
+      <h3 id="fx-levels">FX levels</h3>
+      <p>Open FX Rack → Levels and play the loudest passage. Read IN and OUT from the first effect onward. The bars show left and right. Hover for RMS. Δ compares the highest input and output peaks, which can occur at different times.</p>
+      <p>OVER marks a sample at or above 0 dBFS. Floating point can carry that peak without distortion. Each click on + Trim −6 dB adds a Utility before the chain. Clear the peaks, replay the passage and check true peak on the master separately.</p>
+      <img src="/screenshots/fx-levels.png" alt="FX levels" style="width:100%;height:auto" loading="lazy">
       <table>
         <thead>
           <tr><th>Effect</th><th>Core Parameters &amp; Highlights</th></tr>
@@ -796,9 +804,9 @@ open /Applications/JapStudio.app</code></pre>
     <section class="doc-section" id="score-editor">
       <div class="sec-head">
         <div><span class="sec-num">11 · Notation</span><h2>Score Editor &amp; LilyPond Import</h2></div>
-        <span class="sec-tag">v0.12.0</span>
+        <span class="sec-tag">v0.13.0</span>
       </div>
-      <p>Open a MIDI clip and choose <b>Score</b>, <b>Both</b> or <b>Print preview</b>. Install LilyPond 2.26 for engraving. If the executable is not found, set <code>JAP_LILYPOND</code> to its full path. The Linux Flatpak does not bundle LilyPond; use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.12.0/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation if the sandbox prevents engraving. Import works without the compiler.</p>
+      <p>Open a MIDI clip and choose <b>Score</b>, <b>Both</b> or <b>Print preview</b>. Install LilyPond 2.26 for engraving. If the executable is not found, set <code>JAP_LILYPOND</code> to its full path. The Linux Flatpak does not bundle LilyPond; use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.13.0/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation if the sandbox prevents engraving. Import works without the compiler.</p>
       <div class="grid-2">
         <div class="card">
           <h4>Automatic reading and note editing</h4>
@@ -833,7 +841,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
 <section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
-</div><span class="sec-tag">v0.12.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
+</div><span class="sec-tag">v0.13.0</span></div><p>Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.</p>
 <div class="callout">Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.</div><nav class="score-jump" aria-label="Score controls"><a href="#score-navigation">View and reading</a>
 <a href="#score-figures">Note figures</a>
 <a href="#score-links">Note editing and links</a>
@@ -1173,8 +1181,9 @@ open /Applications/JapStudio.app</code></pre>
 
 
     <section class="doc-section" id="velocity-workshop">
-      <div class="sec-head"><div><span class="sec-num">13</span><h2>Velocity workshop</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">13</span><h2>Velocity workshop</h2></div><span class="sec-tag">v0.13.0</span></div>
       <h3>Start with four bars</h3>
+      <p>Open Flujo 14 and choose Classic for this exercise.</p>
       <p>Loop a melody with accompaniment on one unlocked piano clip. Start at zero and keep the same instrument, preset and listening level. A fader changes the next attacks. A note already ringing keeps its attack.</p>
       <img src="/screenshots/velocity.png" alt="G · B · L · C" style="width:100%;height:auto">
       <h3>G and L · phrase and detail</h3>
@@ -1193,7 +1202,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="timing-workshop">
-      <div class="sec-head"><div><span class="sec-num">14</span><h2>Tempo, meter and swing</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">14</span><h2>Tempo, meter and swing</h2></div><span class="sec-tag">v0.13.0</span></div>
       <h3>Which clock is running?</h3>
       <p>Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.</p>
       <h3>Key and pickup</h3>
@@ -1205,7 +1214,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="fidelity-workshop">
-      <div class="sec-head"><div><span class="sec-num">15</span><h2>Check a score</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">15</span><h2>Check a score</h2></div><span class="sec-tag">v0.13.0</span></div>
       <h3>Check the current clip</h3>
       <p>Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.</p>
       <h3>Check the original import</h3>
@@ -1221,7 +1230,7 @@ open /Applications/JapStudio.app</code></pre>
     </section>
 
     <section class="doc-section" id="delivery-workshop">
-      <div class="sec-head"><div><span class="sec-num">16</span><h2>Save and share</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <div class="sec-head"><div><span class="sec-num">16</span><h2>Save and share</h2></div><span class="sec-tag">v0.13.0</span></div>
       <h3>Keep an editable mix</h3>
       <p>Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.</p>
       <h3>Deliver two MIDI versions</h3>
@@ -1239,7 +1248,7 @@ open /Applications/JapStudio.app</code></pre>
 </div>
 
 <footer>
-  <span>Jap Studio v0.12.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
+  <span>Jap Studio v0.13.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="/">Landing notebook</a>
     <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF Manual</a>
