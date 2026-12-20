@@ -73,6 +73,14 @@ impl DawApp {
                 }
                 .to_string(),
             )]),
+            "midi.clip.accent" => BTreeMap::from([(
+                "amount",
+                self.timeline
+                    .midi_clip
+                    .as_ref()
+                    .map_or(0, |c| c.chord_accent.percent())
+                    .to_string(),
+            )]),
             "midi.humanize.amount" => {
                 BTreeMap::from([("amount", self.piano_roll.humanize_amount.to_string())])
             }

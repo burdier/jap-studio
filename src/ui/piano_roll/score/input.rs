@@ -276,7 +276,7 @@ impl DawApp {
             duplicate: event.modifiers.alt,
         });
         if self.player.is_none() {
-            self.audition_roll_note(n.pitch, n.velocity);
+            self.audition_roll_note(n.pitch, clip.audition_velocity(n));
         }
     }
 }

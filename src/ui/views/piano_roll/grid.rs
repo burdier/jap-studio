@@ -414,6 +414,9 @@ impl DawApp {
                                     lane_span,
                                     window,
                                 );
+                                if active_lane == crate::ui::piano_roll::RollLane::Velocity {
+                                    super::accent::paint_preview(&grid, &ds, &clip, window);
+                                }
                                 super::control_lane::paint_controls(
                                     &grid,
                                     &ds,

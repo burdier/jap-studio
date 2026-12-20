@@ -218,6 +218,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn end_roll_drag(&mut self) {
+        self.finish_chord_accent();
         let flush_gesture = self.piano_roll.paint_stroke.is_some()
             || self.piano_roll.control_drag
             || self.piano_roll.lane_span.is_some();
@@ -248,6 +249,7 @@ impl PianoRoll {
         self.snap_guide.clear();
         self.paint_stroke = None;
         self.control_drag = false;
+        self.accent_drag = None;
         self.lane_span = None;
         self.drag = None;
         self.score.drag = None;

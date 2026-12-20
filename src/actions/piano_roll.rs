@@ -113,6 +113,11 @@ pub static SPECS: &[ActionSpec] = &[
         ],
     },
     ActionSpec {
+        command: "midi.clip.accent",
+        description: "Blend chord accents with the original MIDI velocities. Zero bypasses the effect.",
+        parameters: &[number("amount", "Chord accent", "%", 0.0, 100.0, "0", true)],
+    },
+    ActionSpec {
         command: "midi.clip.channel",
         description: "MIDI output channel for the clip (1–16). The sfizz sampler receives all channels on its single instance.",
         parameters: &[number(

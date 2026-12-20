@@ -14,6 +14,7 @@ Visual preferences persist when switching clips during the session.
 | Clip selector | `midi.clip.select`; menu with clip names and tracks. `midi.clip.select <ID>` selects directly |
 | Len | `midi.clip.length <bars>`; pattern length, accepts fractions. Rejects end points that would delete notes; preserves IDs and valid trim |
 | Ch | `midi.clip.channel <1–16>`; clip MIDI output channel for playback and export. Saved in the Loro document; older documents default to channel 1 |
+| Chord accent | `midi.clip.accent <0–100>` sets the active clip's playback blend. Click the name to bypass or restore it. |
 | Grid / finer / coarser | `midi.grid <denominator>`, `midi.grid.finer`, `midi.grid.coarser`. Note values 1/1–1/128; Alt+1/2 |
 | Swing | `midi.swing <0–100>`; form and Lua transformation |
 | Q | `midi.quantize [denominator] [strength]`; form with grid and strength |
@@ -57,6 +58,15 @@ Selected groups keep their relative spacing and pre-existing overlaps remain int
 dragging, pulling back restores the original length; Esc cancels and release commits with
 snap. The note and its neighbors share visual smoothing. The thin border and shadow do not
 alter picking geometry.
+
+## Chord accent
+
+Open a pitched MIDI clip. Drag **Chord accent** in the header while playing. At 0% you hear the source. At 100% the model redistributes each chord's original velocity sum according to the spacing and register of its notes. Intermediate values blend the two. Equal velocity sums can still sound different on a velocity-sensitive instrument.
+
+- Click **Chord accent** to bypass the effect and click again to restore the previous amount. Clicking the name at zero starts at 100%. Hold Shift for finer adjustments or double-click the fader to reset it to zero.
+- The Velocity lane keeps the original editable values. Short cyan marks show the adjusted attacks. A held note keeps sounding until its release.
+- The model uses three or more distinct, unmuted pitches starting on the same tick in one clip. It skips attacks with duplicate pitches, pairs, single notes and linked drum clips. It never moves notes to make a chord.
+- The project stores the blend and bypass state per clip. Playback, bounce, MIDI export and consolidation use the active setting. Bypass it first to render the original velocities. Written score markings and the source pattern stay unchanged when adjusting the fader.
 
 ## Inspector and View
 

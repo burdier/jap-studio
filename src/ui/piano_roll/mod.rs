@@ -1,4 +1,5 @@
 //! Visual state of the piano roll. Content remains a `MidiClip` in ticks.
+mod accent;
 mod actions;
 mod audition;
 mod choices;
@@ -214,6 +215,7 @@ pub(super) struct PianoRoll {
     push: Option<push::PushGesture>,
     push_error: Option<String>,
     pub snap_guide: crate::ui::components::snap_guide::SnapGuide,
+    pub accent_drag: Option<elevate::musical::clip::ClipId>,
     pub control_drag: bool,
     pub selected_control: Option<u64>,
     pub paint_stroke: Option<std::collections::HashSet<(i64, u8)>>,
@@ -283,6 +285,7 @@ impl Default for PianoRoll {
             push_error: None,
             snap_guide: Default::default(),
             paint_stroke: None,
+            accent_drag: None,
             control_drag: false,
             selected_control: None,
             ghost_notes: true,

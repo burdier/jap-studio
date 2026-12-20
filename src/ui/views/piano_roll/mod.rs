@@ -1,4 +1,5 @@
 //! Editor shared between the Arrangement bottom panel and its detached window.
+mod accent;
 mod arp;
 mod choices;
 mod chord;
@@ -200,6 +201,9 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
+                            .when(clip.drum_target.is_none(), |v| {
+                                v.child(self.chord_accent_fader(clip, cx))
+                            })
                             .child(self.score_modes(cx))
                             .child(self.workspace_zoom_button(cx))
                             .when(!compact, |v| {

@@ -220,6 +220,7 @@ impl DawApp {
             || self.piano_roll.pitch_drag.is_some()
             || self.piano_roll.paint_stroke.is_some()
             || self.piano_roll.lane_span.is_some()
+            || self.piano_roll.accent_drag.is_some()
             || self.piano_roll.control_drag
             || self.pattern_editor.is_dragging()
             || self.piano_ui.drag.is_some()

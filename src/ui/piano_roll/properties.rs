@@ -35,6 +35,22 @@ impl DawApp {
         spec.parameters[0].parse(&args[0])?;
         let value = args[0].trim();
         match name {
+            "midi.clip.accent" => {
+                let id = self
+                    .timeline
+                    .midi_clip
+                    .as_ref()
+                    .ok_or("Select a MIDI clip")?
+                    .id;
+                let amount = value
+                    .parse::<u8>()
+                    .map_err(|_| "Invalid accent percentage")?;
+                self.change_chord_accent(
+                    id,
+                    elevate::musical::chord_accent::ChordAccent::new(amount),
+                    false,
+                )?;
+            }
             "midi.clip.channel" | "midi.clip.rename" => {
                 let clip = self
                     .timeline
