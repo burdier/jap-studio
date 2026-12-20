@@ -503,5 +503,13 @@
   "wine.prompt_vst3": "Select a Windows .vst3 bundle folder to install",
   "wine.runner_default": "Auto (wine)",
   "wine.runner_label": "RUNNER:",
-  "wine.tools_label": "TOOLS:"
+  "wine.tools_label": "TOOLS:",
+  "fx.levels": "Levels",
+  "fx.input_trim": "Input trim",
+  "fx.headroom": "Headroom",
+  "fx.clear": "Clear peaks",
+  "fx.peak_delta": "Held output peak minus held input peak. The peaks can occur at different times.",
+  "fx.peak_hint": "Held sample peaks. OVER ≥ 0 dBFS. Click a device meter to clear its peaks.",
+  "fx.trim_hint": "Insert a −6 dB Utility before all effects. Undo with Ctrl/Cmd+Z.",
+  "fx.no_levels": "No active FX meters"
 }

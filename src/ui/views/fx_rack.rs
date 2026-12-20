@@ -25,6 +25,7 @@ use gpui::{
 use std::rc::Rc;
 mod controls;
 mod device;
+mod levels;
 mod presets;
 mod strip;
 mod thread;
@@ -246,6 +247,9 @@ impl DawApp {
                 this.sync_midi_focus();
             }))
             .child(top_bar)
+            .when_some(chain.filter(|_| self.fx.show_levels), |v, c| {
+                v.child(self.rack_levels(track_id, c, cx))
+            })
             .when_some(active_track.filter(|t| t.hilo.is_some()), |rack, group| {
                 rack.child(self.render_rack_hilo_strip(group.id, cx))
             })

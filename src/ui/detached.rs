@@ -329,6 +329,7 @@ impl Render for DetachedModule {
             if kind == DetachedModuleKind::Fx {
                 app.sync_fx(window, cx);
                 app.poll_fx_analyzers();
+                app.poll_fx_levels();
             } else if kind == DetachedModuleKind::Explorer {
                 app.sync_explorer(window, cx);
             } else if kind == DetachedModuleKind::Mixer {

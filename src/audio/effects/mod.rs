@@ -1,16 +1,19 @@
 //! Immutable FX plan published outside RT; independent instances per FxId.
+mod compiler;
 mod component;
 mod convolver;
 mod crossover;
 pub(super) use crossover::CrossoverHistory;
 mod pdc;
 pub(crate) use pdc::DelayLine as CompensationDelay;
+pub(crate) mod levels;
 mod plan;
 
 use super::publication::Publication;
 use super::vst3::{EditorHandle, TransportContext, VstEngine};
+pub(crate) use compiler::{compile, compile_live, contains_vst, needs_rack};
 pub(crate) use component::ComponentEffect;
-pub(crate) use plan::{Plan, compile, contains_vst, needs_rack};
+pub(crate) use plan::Plan;
 use std::{
     cell::UnsafeCell,
     sync::{

@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+Track and master FX racks show stereo input and output sample peaks, held maxima, smoothed RMS in tooltips and output headroom. The mixer marks hot inserts. The first warning follows rack order, including the sum of parallel branches. Meters are transient and restart when a chain is rebuilt. Utility-only chains observe target gains on a copy while playback keeps the scalar ramp. Export does not collect live meters.
+
 VST3 instrument and effect edits participate in project undo and redo when the plugin exposes recoverable state. On Linux, the host handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z received by its editor window. Plugins that consume their own keystrokes can still require focus in the DAW. Older history entries without a captured preset cannot reconstruct it. Export warns about each silent master or stem and keeps the files. Freeze and Bounce leave the source unchanged on silent output.
 
 Each Vitalis LFO has an independent 16-point pattern saved in projects and user presets. Drag across Curve to draw a smooth loop or switch to Steps to hold each point. With Sync on, choose straight, triplet or dotted timing. With Sync off, the arrows halve or double the frequency. The marker previews the base rate on audition, and S&H shows eight example cycles.

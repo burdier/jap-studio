@@ -503,5 +503,13 @@
   "wine.prompt_vst3": "Sélectionnez un dossier .vst3 Windows à installer",
   "wine.runner_default": "Auto (wine)",
   "wine.runner_label": "RUNNER :",
-  "wine.tools_label": "OUTILS :"
+  "wine.tools_label": "OUTILS :",
+  "fx.levels": "Niveaux",
+  "fx.input_trim": "Gain d’entrée",
+  "fx.headroom": "Marge",
+  "fx.clear": "Effacer les crêtes",
+  "fx.peak_delta": "Crête de sortie moins crête d’entrée. Elles peuvent survenir à des instants différents.",
+  "fx.peak_hint": "Crêtes mémorisées. OVER ≥ 0 dBFS. Cliquez sur le niveau d’un effet pour effacer ses crêtes.",
+  "fx.trim_hint": "Ajoute une Utility à −6 dB avant les effets. Annuler avec Ctrl/Cmd+Z.",
+  "fx.no_levels": "Aucun indicateur d’effet actif"
 }

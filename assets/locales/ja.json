@@ -503,5 +503,13 @@
   "wine.prompt_vst3": "インストールする Windows .vst3 フォルダを選択",
   "wine.runner_default": "自動 (wine)",
   "wine.runner_label": "ランナー:",
-  "wine.tools_label": "ツール:"
+  "wine.tools_label": "ツール:",
+  "fx.levels": "レベル",
+  "fx.input_trim": "入力ゲイン",
+  "fx.headroom": "余裕",
+  "fx.clear": "ピークを消去",
+  "fx.peak_delta": "出力と入力それぞれの最大ピークの差。ピークの時刻が異なる場合があります。",
+  "fx.peak_hint": "サンプルピークを保持。OVER ≥ 0 dBFS。各エフェクトのメーターをクリックしてピークを消去。",
+  "fx.trim_hint": "全エフェクトの前に −6 dB の Utility を追加。Ctrl/Cmd+Z で取り消し。",
+  "fx.no_levels": "有効な FX メーターなし"
 }

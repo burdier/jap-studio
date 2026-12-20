@@ -503,5 +503,13 @@
   "wine.prompt_vst3": "Selecione uma pasta .vst3 do Windows para instalar",
   "wine.runner_default": "Auto (wine)",
   "wine.runner_label": "RUNNER:",
-  "wine.tools_label": "FERRAMENTAS:"
+  "wine.tools_label": "FERRAMENTAS:",
+  "fx.levels": "Níveis",
+  "fx.input_trim": "Ganho de entrada",
+  "fx.headroom": "Margem",
+  "fx.clear": "Limpar picos",
+  "fx.peak_delta": "Pico máximo de saída menos pico máximo de entrada. Podem ocorrer em momentos diferentes.",
+  "fx.peak_hint": "Picos de amostra retidos. OVER ≥ 0 dBFS. Clique no medidor do efeito para limpar os picos.",
+  "fx.trim_hint": "Insere uma Utility a −6 dB antes dos efeitos. Desfaça com Ctrl/Cmd+Z.",
+  "fx.no_levels": "Sem medidores de FX ativos"
 }

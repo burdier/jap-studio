@@ -906,6 +906,11 @@ flatpak run dev.sevenpitch.jap</code></pre>
     in parallel branches with automatic plugin delay compensation (<b>PDC</b>).
   </p>
 
+  <h3>Checking gain between effects</h3>
+  <p>Open <b>FX Rack → Levels</b> on a track or the master. Play the loudest passage. The two bars show left and right. IN and OUT keep the highest sample peak in dBFS. Hover over them to see each channel and the smoothed stereo RMS level. Headroom is the distance from the rack’s highest output peak to 0 dBFS. Δ compares the highest output and input peaks. They may occur at different times.</p>
+  <p><b>OVER</b> marks a sample at or above 0 dBFS. Check IN first, then follow the inserts in order. An effect can exceed zero even if a limiter brings the final level down. Floating-point audio can exceed zero without audible distortion. Check the master true peak separately. A mixer insert with <b>!</b> reached the threshold on input or output.</p>
+  <p>Click a device meter to clear its peaks or use <b>Clear peaks</b> for the whole rack. A rebuilt chain starts fresh. <b>+ Trim −6 dB</b> inserts a Utility before all effects, including when you are viewing a group. Each click adds a stage. Adjust the gain or undo it, then replay the passage. Hiding Levels only changes the display.</p>
+
   <h3>7.1 Built-In Native FX Catalog</h3>
   <table>
     <thead>
