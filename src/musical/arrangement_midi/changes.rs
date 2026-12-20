@@ -71,7 +71,12 @@ impl PreparedMidiArrangement {
         let mut changes = Vec::new();
         for (key, note) in old.map(Self::held_notes).unwrap_or_default() {
             let new = next.remove(&key);
-            if new != Some(note) {
+            // Velocity belongs to the attack. Updating it in the next plan
+            // must not release and strike an otherwise identical held key.
+            if !new.is_some_and(|mut candidate| {
+                candidate.on.event.kind = note.on.event.kind;
+                candidate == note
+            }) {
                 changes.push(NoteChange {
                     old: Some(note),
                     new,

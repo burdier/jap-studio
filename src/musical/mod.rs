@@ -4,6 +4,7 @@ pub mod arp;
 pub mod arrangement_midi;
 pub mod automation;
 pub mod chord;
+pub mod chord_accent;
 pub mod clip;
 pub mod controller;
 pub mod drums;

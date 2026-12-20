@@ -57,6 +57,10 @@ pub(super) fn write_clips(
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
         score::write(&map, clip.score_setup)?;
+        if clip.chord_accent.encoded() != 0 || map.get("chord_accent").is_some() {
+            map.insert("chord_accent", clip.chord_accent.encoded())
+                .map_err(err)?;
+        }
         map.insert("name", clip.name.as_str()).map_err(err)?;
         map.insert("channel", i64::from(clip.channel))
             .map_err(err)?;
@@ -133,6 +137,11 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
             },
             drum_target: read_drum_target(&map)?,
             score_setup: score::read(&map)?,
+            chord_accent: if map.get("chord_accent").is_none() {
+                Default::default()
+            } else {
+                crate::musical::chord_accent::ChordAccent::decode(read_i64(&map, "chord_accent")?)?
+            },
             start_beat: read_f64(&map, "start")?,
             pattern,
             channel: if map.get("channel").is_none() {
