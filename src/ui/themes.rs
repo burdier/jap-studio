@@ -3,11 +3,11 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(in crate::ui) enum ThemePreset {
     Cyberpunk,
-    #[default]
     DaylightStudio,
     DaylightDark,
     Cuaderno,
     CuadernoOscuro,
+    #[default]
     Sevenpitch,
 }
 
