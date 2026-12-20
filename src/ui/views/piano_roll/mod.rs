@@ -201,9 +201,6 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .when(clip.drum_target.is_none(), |v| {
-                                v.child(self.chord_accent_fader(clip, cx))
-                            })
                             .child(self.score_modes(cx))
                             .child(self.workspace_zoom_button(cx))
                             .when(!compact, |v| {
@@ -234,6 +231,9 @@ impl DawApp {
                             }),
                     ),
             )
+            .when(clip.drum_target.is_none() && mode != Mode::Pages, |v| {
+                v.child(self.dynamics_strip(clip, cx))
+            })
             .when(!compact && mode == Mode::Grid, |v| {
                 v.child(self.render_roll_toolbar(cx))
             })

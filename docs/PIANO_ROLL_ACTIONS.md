@@ -14,7 +14,11 @@ Visual preferences persist when switching clips during the session.
 | Clip selector | `midi.clip.select`; menu with clip names and tracks. `midi.clip.select <ID>` selects directly |
 | Len | `midi.clip.length <bars>`; pattern length, accepts fractions. Rejects end points that would delete notes; preserves IDs and valid trim |
 | Ch | `midi.clip.channel <1–16>`; clip MIDI output channel for playback and export. Saved in the Loro document; older documents default to channel 1 |
-| Chord accent | `midi.clip.accent <0–100>` sets the active clip's playback blend. Click the name to bypass or restore it. |
+| G · Global | `midi.clip.global <0–100>` sets the slow phrase movement. |
+| B · Balance | `midi.clip.balance <0–100>` adjusts the gap between simultaneous voices. |
+| L · Local | `midi.clip.local <0–100>` sets the faster changes between attacks. |
+| C · Chord accent | `midi.clip.accent <0–100>` redistributes velocity within a chord. |
+| Original | Compare the source velocities with the four current settings. |
 | Grid / finer / coarser | `midi.grid <denominator>`, `midi.grid.finer`, `midi.grid.coarser`. Note values 1/1–1/128; Alt+1/2 |
 | Swing | `midi.swing <0–100>`; form and Lua transformation |
 | Q | `midi.quantize [denominator] [strength]`; form with grid and strength |
@@ -59,14 +63,22 @@ dragging, pulling back restores the original length; Esc cancels and release com
 snap. The note and its neighbors share visual smoothing. The thin border and shadow do not
 alter picking geometry.
 
-## Chord accent
+## Piano Roll dynamics
 
-Open a pitched MIDI clip. Drag **Chord accent** in the header while playing. At 0% you hear the source. At 100% the model redistributes each chord's original velocity sum according to the spacing and register of its notes. Intermediate values blend the two. Equal velocity sums can still sound different on a velocity-sensitive instrument.
+Open a pitched MIDI clip and play a passage. The four faders above the notes start at 0% on new clips. Raise **G** to hear the phrase, then try **L** for the shorter accents. Add **B** where melody and accompaniment strike together. Set **C** to bring out individual chord tones. Short cyan marks in the Velocity lane show the sounding levels alongside the original editable values.
 
-- Click **Chord accent** to bypass the effect and click again to restore the previous amount. Clicking the name at zero starts at 100%. Hold Shift for finer adjustments or double-click the fader to reset it to zero.
-- The Velocity lane keeps the original editable values. Short cyan marks show the adjusted attacks. A held note keeps sounding until its release.
-- The model uses three or more distinct, unmuted pitches starting on the same tick in one clip. It skips attacks with duplicate pitches, pairs, single notes and linked drum clips. It never moves notes to make a chord.
-- The project stores the blend and bypass state per clip. Playback, bounce, MIDI export and consolidation use the active setting. Bypass it first to render the original velocities. Written score markings and the source pattern stay unchanged when adjusting the fader.
+- Click **Original** to hear the source velocities. Click again to restore the mix. Moving a fader also leaves Original mode.
+- Click a field name to bypass just that field or restore its last amount. Clicking a name at zero starts it at 100%. Hold Shift for fine adjustments. Double-click a fader to reset it to zero.
+- Each drag is one undo step. The project remembers each clip's amounts and bypass states. Held notes keep sounding while you adjust the next attacks.
+- Playback, note audition, bounce, MIDI export and consolidation use the active settings. Choose **Original** before exporting to omit these adjustments. Adjusting the faders leaves the source pattern, note timing and written dynamics intact.
+
+### What the controls hear
+
+**G** and **L** share a prediction based on earlier and later notes in the clip. G follows the slow part of the change. L adds the remaining short changes. Both use the clip's original average attack level as an anchor. Velocity limits and the instrument's response can still affect perceived loudness.
+
+**B** changes the relative level of two voices starting on the same tick in the same clip. A solo line has no B adjustment. The importer recognizes named melody and accompaniment parts, such as MELODY and PIANO, and leaves other tracks in that file alone. It also reads hand assignments when present. For unmarked passages it estimates the melody from the highest note and follows the register between chords. Crossed hands and staggered entries can give different results from a written voice assignment.
+
+**C** uses the spacing and register of three or more distinct pitches struck together. It preserves the sum of their velocities before the other fields are mixed in. It skips muted notes and groups with duplicate pitches. Named melody and accompaniment parts are processed separately. The faders leave linked drum clips alone.
 
 ## Inspector and View
 

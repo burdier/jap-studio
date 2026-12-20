@@ -215,7 +215,10 @@ pub(super) struct PianoRoll {
     push: Option<push::PushGesture>,
     push_error: Option<String>,
     pub snap_guide: crate::ui::components::snap_guide::SnapGuide,
-    pub accent_drag: Option<elevate::musical::clip::ClipId>,
+    pub accent_drag: Option<(
+        elevate::musical::clip::ClipId,
+        elevate::musical::motion::Field,
+    )>,
     pub control_drag: bool,
     pub selected_control: Option<u64>,
     pub paint_stroke: Option<std::collections::HashSet<(i64, u8)>>,

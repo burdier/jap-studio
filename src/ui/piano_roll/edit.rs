@@ -214,7 +214,7 @@ impl DawApp {
                     },
                 );
                 if self.player.is_none() {
-                    if clip.chord_accent.active()
+                    if clip.dynamics_active()
                         && let Some(n) = clip.notes().iter().find(|n| n.id == id)
                     {
                         self.audition_roll_note(note_pitch, clip.audition_velocity(n));

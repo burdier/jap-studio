@@ -672,6 +672,7 @@ fn same_midi_sources(a: &[MidiClip], b: &[MidiClip]) -> bool {
                 && a.start_beat == b.start_beat
                 && a.pattern == b.pattern
                 && a.chord_accent == b.chord_accent
+                && a.motion == b.motion
                 && a.props == b.props
                 && a.channel == b.channel
                 && a.trim_start == b.trim_start

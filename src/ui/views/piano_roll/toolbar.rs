@@ -38,6 +38,7 @@ impl DawApp {
                     || before.props != clip.props
                     || before.channel != clip.channel
                     || before.chord_accent != clip.chord_accent
+                    || before.motion != clip.motion
                     || before.pattern != clip.pattern
                     || before.muted_notes != clip.muted_notes
                     || before.trim_start != clip.trim_start

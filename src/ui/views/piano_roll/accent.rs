@@ -4,7 +4,11 @@ use crate::ui::{
     components::{button::choice_button, slider::slider_bar, tree::TreeStyle},
     piano_roll::geometry::Grid,
 };
-use elevate::musical::{chord_accent::ChordAccent, clip::MidiClip, time::PPQ};
+use elevate::musical::{
+    clip::MidiClip,
+    motion::{Amount, Field},
+    time::PPQ,
+};
 use gpui::{
     ContentMask, Context, ElementId, IntoElement, MouseButton, MouseUpEvent, Window,
     component::tooltip::Tooltip, div, prelude::*, px, rgb,
@@ -12,73 +16,146 @@ use gpui::{
 use std::rc::Rc;
 
 impl DawApp {
-    pub(super) fn chord_accent_fader(
+    pub(super) fn dynamics_strip(
         &self,
         clip: &MidiClip,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let id = clip.id;
-        let setting = clip.chord_accent;
-        let amount = setting.percent();
-        let locked = clip.props.locked;
-        let color = if setting.active() { ds.cyan } else { ds.muted };
-        let hint = self.tr(if locked {
+        let hint = self.tr(if clip.props.locked {
             "piano_roll.accent_locked"
         } else {
-            "piano_roll.accent_hint"
+            "piano_roll.original_hint"
         });
+        div()
+            .id("roll-dynamics")
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .h(px(30.))
+            .overflow_x_scroll()
+            .bg(rgb(ds.panel))
+            .border_b_1()
+            .border_color(rgb(ds.border))
+            .when(clip.props.locked, |v| v.opacity(0.55))
+            .child(
+                choice_button(
+                    ds,
+                    self.tr("piano_roll.original"),
+                    clip.motion.original,
+                    ds.orange,
+                )
+                .id("roll-dry")
+                .flex_shrink_0()
+                .h(px(21.))
+                .tooltip(move |w, cx| Tooltip::new(hint).build(w, cx))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Err(e) = this.toggle_original(id) {
+                            this.piano_roll.hint = e;
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+            )
+            .children(
+                Field::ALL
+                    .into_iter()
+                    .map(|field| self.dynamics_fader(clip, field, cx)),
+            )
+    }
+
+    fn dynamics_fader(
+        &self,
+        clip: &MidiClip,
+        field: Field,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let ds = &self.ds;
+        let id = clip.id;
+        let setting = clip.amount(field);
+        let amount = setting.percent();
+        let (label, detail, tint) = match field {
+            Field::Global => ("piano_roll.global", "piano_roll.global_hint", ds.accent),
+            Field::Balance => ("piano_roll.balance", "piano_roll.balance_hint", ds.orange),
+            Field::Local => ("piano_roll.local", "piano_roll.local_hint", ds.pink),
+            Field::Chord => ("piano_roll.accent", "piano_roll.accent_hint", ds.cyan),
+        };
+        let active = setting.active() && !clip.motion.original;
+        let color = if active { tint } else { ds.muted };
+        let hint = if clip.props.locked {
+            self.tr("piano_roll.accent_locked").to_owned()
+        } else if field == Field::Chord {
+            self.tr(detail).to_owned()
+        } else {
+            format!("{} {}", self.tr(detail), self.tr("piano_roll.fader_hint"))
+        };
         let set = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
-            let value = ChordAccent::new((fraction * 100.).round() as u8);
-            if let Err(e) = this.change_chord_accent(id, value, true) {
+            let value = Amount::new((fraction * 100.).round() as u8);
+            if let Err(e) = this.change_dynamics(id, field, value, true) {
                 this.piano_roll.hint = e;
             }
             cx.notify();
         }));
         let reset = Rc::new(cx.listener(move |this, _: &(), _, cx| {
-            if let Err(e) = this.change_chord_accent(id, ChordAccent::default(), false) {
+            if let Err(e) = this.change_dynamics(id, field, Amount::default(), false) {
                 this.piano_roll.hint = e;
             }
             cx.notify();
         }));
         let finish = |this: &mut Self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>| {
             if this.piano_roll.accent_drag.is_some() {
-                this.finish_chord_accent();
+                this.finish_dynamics();
                 cx.notify();
             }
         };
         div()
-            .id("roll-chord-accent")
+            .id(("roll-field", field as usize))
             .flex()
-            .flex_shrink_0()
+            .flex_1()
+            .min_w(px(210.))
+            .max_w(px(338.))
             .items_center()
             .gap(px(6.))
-            .mr_2()
-            .when(locked, |v| v.opacity(0.55))
-            .tooltip(move |w, cx| Tooltip::new(hint).build(w, cx))
+            .pl_2()
+            .border_l_1()
+            .border_color(rgb(ds.border))
+            .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
             .child(
-                choice_button(ds, self.tr("piano_roll.accent"), setting.active(), ds.cyan)
-                    .h(px(21.))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Err(e) = this.change_chord_accent(id, setting.toggled(), false) {
-                                this.piano_roll.hint = e;
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
+                choice_button(
+                    ds,
+                    format!("{} · {}", field.letter(), self.tr(label)),
+                    active,
+                    tint,
+                )
+                .flex_shrink_0()
+                .h(px(21.))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if let Err(e) = this.change_dynamics(id, field, setting.toggled(), false) {
+                            this.piano_roll.hint = e;
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
             )
             .child(
                 div()
-                    .w(px(106.))
+                    .flex_1()
+                    .min_w(px(60.))
                     .on_mouse_up(MouseButton::Left, cx.listener(finish))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(finish))
                     .child(slider_bar(
                         TreeStyle::from(ds),
                         color,
-                        ElementId::from(("roll-accent", id.value() as usize)),
+                        ElementId::from((field.command(), id.value() as usize)),
                         f32::from(amount) / 100.,
                         set,
                         reset,
@@ -87,6 +164,7 @@ impl DawApp {
             .child(
                 div()
                     .w(px(34.))
+                    .flex_shrink_0()
                     .text_size(px(ds.caption()))
                     .text_color(rgb(color))
                     .child(format!("{amount:>3}%")),
@@ -96,7 +174,7 @@ impl DawApp {
 
 /// Show sounding levels next to the editable source velocity stems, never in CC lanes.
 pub(super) fn paint_preview(grid: &Grid, ds: &DesignSystem, clip: &MidiClip, window: &mut Window) {
-    if !clip.chord_accent.active() || grid.pixels_per_beat <= 0. {
+    if !clip.dynamics_active() || grid.pixels_per_beat <= 0. {
         return;
     }
     let ppq = PPQ as f64;
@@ -108,7 +186,7 @@ pub(super) fn paint_preview(grid: &Grid, ds: &DesignSystem, clip: &MidiClip, win
             bounds: grid.velocity,
         }),
         |window| {
-            clip.visit_chord_accents(ticks, |_, note, value| {
+            clip.visit_performance(ticks, |_, note, value| {
                 if value == note.velocity {
                     return;
                 }

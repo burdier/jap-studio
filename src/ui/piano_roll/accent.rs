@@ -1,14 +1,12 @@
-//! One undo step per fader drag, regardless of how many plans were previewed.
+//! One undo step per dynamics gesture, regardless of the number of preview plans.
 use crate::ui::DawApp;
-use elevate::musical::{chord_accent::ChordAccent, clip::ClipId};
+use elevate::musical::{
+    clip::{ClipId, MidiClip},
+    motion::{Amount, Field},
+};
 
 impl DawApp {
-    pub(in crate::ui) fn change_chord_accent(
-        &mut self,
-        id: ClipId,
-        value: ChordAccent,
-        dragging: bool,
-    ) -> Result<(), String> {
+    fn dynamics_clip(&mut self, id: ClipId) -> Result<&mut MidiClip, String> {
         let clip = self
             .timeline
             .midi_clip
@@ -21,33 +19,58 @@ impl DawApp {
         if clip.drum_target.is_some() {
             return Err("Choose a pitched MIDI clip".into());
         }
-        if clip.chord_accent == value {
+        Ok(clip)
+    }
+
+    pub(in crate::ui) fn toggle_original(&mut self, id: ClipId) -> Result<(), String> {
+        let clip = self.dynamics_clip(id)?;
+        clip.motion.original = !clip.motion.original;
+        let label = if clip.motion.original {
+            "Original velocities"
+        } else {
+            "Restore dynamics"
+        };
+        self.timeline.mark_history_dirty();
+        self.publish_clip_edit();
+        self.commit_history_now(format!("{label} · Clip {}", id.value()));
+        Ok(())
+    }
+
+    pub(in crate::ui) fn change_dynamics(
+        &mut self,
+        id: ClipId,
+        field: Field,
+        value: Amount,
+        dragging: bool,
+    ) -> Result<(), String> {
+        let clip = self.dynamics_clip(id)?;
+        if clip.amount(field) == value && !clip.motion.original {
             return Ok(());
         }
-        clip.chord_accent = value;
+        clip.motion.original = false;
+        clip.set_amount(field, value);
         self.timeline.mark_history_dirty();
         if dragging {
-            self.piano_roll.accent_drag = Some(id);
+            self.piano_roll.accent_drag = Some((id, field));
             self.publish_roll_preview();
         } else {
             self.publish_clip_edit();
-            self.commit_chord_accent(id);
+            self.commit_dynamics(id, field);
         }
         Ok(())
     }
 
-    pub(in crate::ui) fn finish_chord_accent(&mut self) {
-        if let Some(id) = self.piano_roll.accent_drag.take() {
+    pub(in crate::ui) fn finish_dynamics(&mut self) {
+        if let Some((id, field)) = self.piano_roll.accent_drag.take() {
             if self.file_playback.is_some() {
                 self.publish_clip_edit();
             }
-            self.commit_chord_accent(id);
+            self.commit_dynamics(id, field);
         }
     }
 
-    fn commit_chord_accent(&mut self, id: ClipId) {
-        // Loro may merge consecutive single-field writes with the same label.
-        // Keep a bypass and the preceding drag independently undoable.
+    fn commit_dynamics(&mut self, id: ClipId, field: Field) {
+        // Distinct labels prevent Loro merging a drag with the following bypass.
         let Some(clip) = self
             .timeline
             .midi_clip
@@ -56,14 +79,14 @@ impl DawApp {
         else {
             return;
         };
-        let setting = clip.chord_accent;
+        let setting = clip.amount(field);
         let action = if setting.active() {
-            "Chord accent"
+            "Dynamics"
         } else {
-            "Bypass chord accent"
+            "Bypass"
         };
         self.commit_history_now(format!(
-            "{action} {}% · Clip {}",
+            "{action} {field:?} {}% · Clip {}",
             setting.percent(),
             id.value()
         ));
