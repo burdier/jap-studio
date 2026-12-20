@@ -1,15 +1,15 @@
 {
- "43cd180eeca0": {
-  "src": "Jap Studio v0.12.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Jap Studio v0.12.0 — DAW open source en Rust + GPUI pour Linux et Windows"
+ "90223b69adca": {
+  "src": "Jap Studio v0.13.0 — Open Source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon",
+  "t": "Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon"
  },
  "4b10c69b0a7d": {
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "d603780b77da": {
-  "src": "v0.12.0",
-  "t": "v0.12.0"
+ "25ca5bbaa0d7": {
+  "src": "v0.13.0",
+  "t": "v0.13.0"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -135,9 +135,9 @@
   "src": "Everything in three tabs",
   "t": "Tout en trois onglets"
  },
- "75a98d3d3c7c": {
-  "src": "What's new in v0.12.0",
-  "t": "Nouveautés de la v0.12.0"
+ "ce81a032c51e": {
+  "src": "What's new in v0.13.0",
+  "t": "Nouveautés de la v0.13.0"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -191,25 +191,29 @@
   "src": "A single {{0}} / {{1}}, <b2>5 languages</b2> and <b3>Jap / Ableton / FL</b3> profiles",
   "t": "Un seul {{0}} / {{1}}, <b2>5 langues</b2> et profils <b3>Jap / Ableton / FL</b3>"
  },
- "8a30efc62236": {
-  "src": "Four velocity faders",
-  "t": "Quatre faders de vélocité"
+ "d9280bcba600": {
+  "src": "Flujo 14",
+  "t": "Flujo 14"
  },
- "27ea35a67671": {
-  "src": "Open a MIDI clip. Shape the phrase, balance the voices, accent individual notes or bring out a chord tone. Click Original to compare.",
-  "t": "Ouvrez un clip MIDI. Façonnez la phrase, équilibrez les voix, accentuez une note ou faites ressortir un son de l’accord. Cliquez sur Original pour comparer."
+ "a716984852b2": {
+  "src": "Give a flat MIDI phrase a new set of accents. Blend it with your take and switch back to Original at any time.",
+  "t": "Variez les accents d’une phrase MIDI uniforme. Dosez le mélange avec votre prise et revenez à Original à tout moment."
  },
- "c1d9230bcc21": {
-  "src": "Per-note {{0}} pitch curves, <b1>Scoop</b1>, <b2>Fall</b2>, <b3>Vibrato</b3>, <b4>Legato Slide</b4>, <b5>Slide Y</b5> and <b6>Pressure Z</b6> in the Piano Roll, <b7>Hay Synth</b7> and VST3.",
-  "t": "Courbes de pitch {{0}}, <b1>Scoop</b1>, <b2>Fall</b2>, <b3>Vibrato</b3>, <b4>Legato Slide</b4>, <b5>Slide Y</b5> et <b6>Pressure Z</b6> par note dans le Piano Roll, <b7>Hay Synth</b7> et VST3."
+ "fadcb85f60b2": {
+  "src": "FX levels",
+  "t": "Niveaux des effets"
  },
- "88fa33b7f6bf": {
-  "src": "Sevenpitch",
-  "t": "Sevenpitch"
+ "0a3ebd80dbea": {
+  "src": "Find the first effect that pushes a peak to 0 dBFS. Insert a −6 dB trim before the chain and play the passage again.",
+  "t": "Repérez le premier effet qui fait monter une crête à 0 dBFS. Insérez une atténuation de 6 dB en tête de chaîne et rejouez le passage."
  },
- "41fbcf379a9a": {
-  "src": "New installations open in Sevenpitch. If you already use Jap Studio, choose it in Settings → Appearance.",
-  "t": "Sevenpitch est le thème par défaut des nouvelles installations. Si vous utilisez déjà Jap Studio, choisissez-le dans Réglages → Apparence."
+ "e73fc062c208": {
+  "src": "Native window controls",
+  "t": "Commandes de fenêtre natives"
+ },
+ "69476d926cce": {
+  "src": "On macOS and Windows, use the familiar system buttons to manage the Jap Studio window.",
+  "t": "Sous macOS et Windows, gérez la fenêtre de Jap Studio avec les boutons habituels du système."
  },
  "2e0c8b3e160e": {
   "src": "RT engine + lock-free LFO",
@@ -275,9 +279,9 @@
   "src": "Download Jap Studio",
   "t": "Téléchargez Jap Studio"
  },
- "71a16da7080b": {
-  "src": "GitHub · v0.12.0",
-  "t": "GitHub · v0.12.0"
+ "f5cb492e827f": {
+  "src": "GitHub · v0.13.0",
+  "t": "GitHub · v0.13.0"
  },
  "9a0917c65e2d": {
   "src": "Linux · Single Flatpak",
@@ -327,9 +331,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Télécharger macOS (.zip)"
  },
- "c01270569906": {
-  "src": "Jap Studio v0.12.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.12.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
+ "928acdf52e05": {
+  "src": "Jap Studio v0.13.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.13.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -847,9 +851,9 @@
   "src": "keyboard or mouse: your call",
   "t": "clavier ou souris : peu importe"
  },
- "1b32c3660bbb": {
-  "src": "↓ v0.12.0 · Sevenpitch · G / B / L / C",
-  "t": "↓ v0.12.0 · Sevenpitch · G / B / L / C"
+ "0beda0e5e0e8": {
+  "src": "↓ v0.13.0 · Flujo 14 · FX",
+  "t": "↓ v0.13.0 · Flujo 14 · FX"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -931,33 +935,33 @@
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
   "t": "<h20>Choisissez un module</h20> <p1>tout vit sur cette page</p1> <p2>Chaque cadre du dessin est une vraie partie du DAW. Cliquez sur n'importe lequel pour voir son croquis animé et ses détails.</p2> <p3>Utilisez <b4>Tab</b4>, <b5>Entrée</b5> ou les flèches <b6>← / →</b6> pour parcourir les 12 modules sans faire défiler.</p3> <div7> <button8>commencer par le 1 →</button8> <button9>voir Hay Synth MPE</button9> </div7>"
  },
- "c7f6401d6898": {
-  "src": "Jap Studio v0.12.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
-  "t": "Jap Studio v0.12.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux et Windows."
+ "539b729fcd7b": {
+  "src": "Jap Studio v0.13.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux, Windows and macOS Apple Silicon.",
+  "t": "Jap Studio v0.13.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux, Windows et macOS Apple Silicon."
  },
- "36ef091896fa": {
-  "src": "Jap Studio v0.12.0 — A DAW where you never have to switch screens",
-  "t": "Jap Studio v0.12.0 — Un DAW où vous n'avez pas à changer d'écran"
+ "854c543d087f": {
+  "src": "Jap Studio v0.13.0 — A DAW where you never have to switch screens",
+  "t": "Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran"
  },
- "156c70b0ed7c": {
-  "src": "Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
-  "t": "DAW open source en Rust + GPUI pour Linux et Windows. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P en direct et IA MCP."
+ "9581276aae57": {
+  "src": "Open source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
+  "t": "DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P en direct et IA MCP."
  },
- "c086bac11800": {
-  "src": "Jap Studio v0.12.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
-  "t": "Jap Studio v0.12.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP."
+ "757bb3ee1928": {
+  "src": "Jap Studio v0.13.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
+  "t": "Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP."
  },
- "dd88e05a641a": {
-  "src": "Jap Studio v0.12.0 — An open source DAW in Rust + GPUI",
-  "t": "Jap Studio v0.12.0 — Un DAW open source en Rust + GPUI"
+ "ad54ef6fdddb": {
+  "src": "Jap Studio v0.13.0 — An open source DAW in Rust + GPUI",
+  "t": "Jap Studio v0.13.0 — Un DAW open source en Rust + GPUI"
  },
  "aa3ef8c49643": {
   "src": "Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.",
   "t": "Arrangement, Piano roll avec MPE polyphonique, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 langues, VST3, FX avec sidechain, P2P en direct et IA MCP sur une seule toile."
  },
- "909ce027266b": {
-  "src": "Jap Studio v0.12.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Carnet interactif de Jap Studio v0.12.0 — DAW open source en Rust + GPUI pour Linux et Windows"
+ "98f407dedb11": {
+  "src": "Jap Studio v0.13.0 interactive notebook — open source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon",
+  "t": "Carnet interactif de Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon"
  },
  "efd197f3fce4": {
   "src": "Main navigation",
@@ -1071,8 +1075,8 @@
   "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
   "t": "Jap Studio inclut un serveur MCP natif (--mcp) avec 22 outils qui permettent à Gemini CLI ou Claude d'analyser vos samples, de créer des pistes, d'écrire du MIDI ou des Drums, de régler les FX et d'exporter l'audio."
  },
- "2ef5c2ba6760": {
-  "src": "Jap Studio Docs — Complete Feature Guide (v0.12.0)",
+ "cbf2dc10cd5e": {
+  "src": "Jap Studio Docs — Complete Feature Guide (v0.13.0)",
   "t": null
  },
  "70f8bb9a8a53": {
@@ -1087,13 +1091,17 @@
   "src": "Feature-by-Feature Guide",
   "t": "Guide des fonctionnalités"
  },
- "a403b04fbad4": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.12.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.12.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
+ "d4770b8f1089": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.13.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.13.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
  },
- "a2ee5d0e777c": {
-  "src": "↓ Download v0.12.0",
-  "t": "Télécharger v0.12.0"
+ "6a90d84eca03": {
+  "src": "Step-by-step tutorials (ES)",
+  "t": "Tutoriels pas à pas (ES)"
+ },
+ "26c3a81be22d": {
+  "src": "↓ Download v0.13.0",
+  "t": "Télécharger v0.13.0"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
@@ -1154,6 +1162,22 @@
  "b9b1ab6d4995": {
   "src": "Score controls",
   "t": null
+ },
+ "6fe89a778763": {
+  "src": "Velocity workshop",
+  "t": "Atelier de vélocité"
+ },
+ "ef588572540b": {
+  "src": "Tempo, meter and swing",
+  "t": "Tempo, mesure et swing"
+ },
+ "5a72f757bc4c": {
+  "src": "Check a score",
+  "t": "Vérifier une partition"
+ },
+ "1a7415dd2a8e": {
+  "src": "Save and share",
+  "t": "Enregistrer et partager"
  },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
@@ -1219,9 +1243,17 @@
   "src": "Sevenpitch · Daylight Studio · Nightly Studio",
   "t": "Sevenpitch · Daylight Studio · Nightly Studio"
  },
+ "41fbcf379a9a": {
+  "src": "New installations open in Sevenpitch. If you already use Jap Studio, choose it in Settings → Appearance.",
+  "t": "Sevenpitch est le thème par défaut des nouvelles installations. Si vous utilisez déjà Jap Studio, choisissez-le dans Réglages → Apparence."
+ },
  "0ccb87a52ece": {
   "src": "<b0>Platform note on macOS:</b0> Native embedded third-party <b1>VST3</b1> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b2>Hay Synth</b2>, <b3>Hay Sampler</b3>, <b4>Hay Piano</b4>, <b5>Drums/MPC</b5>), bundled SoundFonts, and all native Rust DSP effects run natively.",
   "t": null
+ },
+ "6d9cf31be733": {
+  "src": "Try this exercise (ES)",
+  "t": "Exercice guidé (ES)"
  },
  "ae16d2973690": {
   "src": "02 · Workspace",
@@ -1439,6 +1471,18 @@
   "src": "Clicking any MIDI clip (or pressing <kbd0>F4</kbd0>) opens the bottom-docked <b1>Piano Roll</b1> with auto-framing, scale highlighting, per-clip tuning ({{2}}, {{3}}), multi-note simultaneous resize, <kbd4>↑/↓</kbd4> transpose (<kbd5>Shift</kbd5> = octave), <kbd6>Alt+←/→</kbd6> nudge, and right-click note deletion.",
   "t": null
  },
+ "f89c43814cb0": {
+  "src": "Open a pitched MIDI clip in the Piano Roll. Choose Flujo 14 and press Use Flujo 14. Loop a phrase and adjust Mix. Direction reverses the accents on the left, evens them out in the middle and follows the proposal on the right.",
+  "t": "Ouvrez un clip de piano dans le Piano Roll. Choisissez Flujo 14 et cliquez sur Activer Flujo 14. Répétez une phrase et réglez Dosage. Déplacez Direction à gauche pour inverser les accents, au centre pour les égaliser ou à droite pour suivre la proposition."
+ },
+ "a9e3c9a08817": {
+  "src": "Raise Freedom and choose New take. The same take repeats until you change it. Shading estimates the range of likely variations around each suggestion. The project saves your notes and settings separately. Exported MIDI carries the velocities you hear.",
+  "t": "Augmentez Liberté et choisissez Autre prise. La variation se répète tant que vous la gardez. La zone ombrée estime la variation par note. Le projet enregistre séparément les notes et les réglages. Le MIDI exporté contient les vélocités entendues."
+ },
+ "130cd7fe3334": {
+  "src": "Classic",
+  "t": "Classique"
+ },
  "47187fea3027": {
   "src": "Each MIDI clip starts with all four faders at 0%. G shapes the phrase. B balances voices that start together. L shapes short accents. C redistributes velocity across three or more distinct pitches played together.",
   "t": "Les quatre faders démarrent à 0 % dans chaque nouveau clip MIDI. G façonne la phrase. B équilibre les voix qui entrent ensemble. L règle les accents courts. C répartit la vélocité entre au moins trois notes de hauteurs différentes qui démarrent ensemble."
@@ -1606,6 +1650,14 @@
  "9a6f29590d6b": {
   "src": "Open any track or bus FX chain with <kbd0>Ctrl+Shift+F</kbd0> (or {{1}} for Master Bus). All native primitives run allocation-free across {{2}} and match identically between real-time playback and offline export.",
   "t": null
+ },
+ "c6056fc69769": {
+  "src": "Open FX Rack → Levels and play the loudest passage. Read IN and OUT from the first effect onward. The bars show left and right. Hover for RMS. Δ compares the highest input and output peaks, which can occur at different times.",
+  "t": "Ouvrez le rack d’effets → Niveaux et jouez le passage le plus fort. Lisez IN et OUT dès le premier effet. Les barres indiquent les canaux gauche et droit. Survolez-les pour lire le RMS. Δ compare les crêtes d’entrée et de sortie, parfois décalées dans le temps."
+ },
+ "3d4f72bc9de4": {
+  "src": "OVER marks a sample at or above 0 dBFS. Floating point can carry that peak without distortion. Each click on + Trim −6 dB adds a Utility before the chain. Clear the peaks, replay the passage and check true peak on the master separately.",
+  "t": "OVER signale un échantillon à 0 dBFS ou plus. Le calcul en virgule flottante peut préserver cette crête sans distorsion. Chaque clic sur + Trim −6 dB ajoute un module Utility en tête de chaîne. Effacez les crêtes, rejouez et vérifiez séparément la crête vraie du master."
  },
  "720b5dbc5319": {
   "src": "Effect",
@@ -2011,9 +2063,9 @@
   "src": "Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.",
   "t": "Choisissez File → Import LilyPond (.ly), utilisez Import .ly dans Score ou Print preview, ou déposez un fichier dans l’arrangement. Chaque portée reçoit sa propre piste Hay Piano modifiable. PianoStaff et GrandStaff gardent les deux mains ensemble. Les pistes s’alignent au curseur ou au point de dépôt. Un projet vide adopte le tempo et la mesure importés. Les projets existants conservent leurs réglages temporels. Une annulation supprime l’import entier."
  },
- "de90ca4049ef": {
-  "src": "The importer reads self-contained UTF-8 files up to 4 MiB, supporting relative and absolute pitches, chords, voices, ties, slurs, tuplets, pickups, transposition, basic lyrics, grace notes and repeats. Voltas and endings follow their written sequence once. External includes, executable Scheme, unsupported music commands and changing meters or tempos are unsupported. The original page layout may differ after re-engraving.",
-  "t": "L’importateur lit des fichiers UTF-8 autonomes jusqu’à 4 Mio et accepte hauteurs relatives et absolues, accords, voix, liaisons de prolongation et de phrasé, divisions irrégulières, anacrouses, transpositions, paroles simples, petites notes et reprises. Les voltas et leurs fins suivent une seule fois l’ordre écrit. Les inclusions externes, le Scheme exécutable, les commandes musicales inconnues et les changements de mesure ou de tempo ne sont pas pris en charge. La mise en page d’origine peut différer après gravure."
+ "86dffd0e9ea1": {
+  "src": "Use a self-contained UTF-8 file up to 4 MiB. The reader supports relative pitches, chords, voices, ties, tuplets, pickups, transposition, basic lyrics and grace notes. It can retain tempo and meter changes. A written volta and an explicitly unfolded performance may have different lengths. Compare the same repeat plan. External includes are unavailable and the importer never executes Scheme.",
+  "t": "Utilisez un fichier UTF-8 autonome de 4 Mio maximum. Le lecteur accepte hauteurs relatives, accords, voix, liaisons, n-olets, anacrouses, transposition, paroles simples et notes d’ornement. Il peut conserver les changements de tempo et de mesure. Une reprise écrite et sa version dépliée peuvent avoir des durées différentes. Comparez le même parcours. L’importateur ne charge aucun fichier externe et n’exécute pas de Scheme."
  },
  "3c97bfadb604": {
   "src": "Print, PDF and LilyPond source",
@@ -2611,12 +2663,156 @@
   "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
   "t": null
  },
+ "ab9889d31857": {
+  "src": "Start with four bars",
+  "t": "Commencer par quatre mesures"
+ },
+ "bf0a9b1b1811": {
+  "src": "Open Flujo 14 and choose Classic for this exercise.",
+  "t": "Ouvrez Flujo 14 et choisissez Classique pour cet exercice."
+ },
+ "d096f785ec07": {
+  "src": "Loop a melody with accompaniment on one unlocked piano clip. Start at zero and keep the same instrument, preset and listening level. A fader changes the next attacks. A note already ringing keeps its attack.",
+  "t": "Mettez en boucle la mélodie et son accompagnement dans un même clip de piano déverrouillé. Partez de zéro et gardez le même son et le même volume. Le réglage agit sur les prochains départs de notes. Les notes tenues gardent leur attaque."
+ },
+ "6bb7df7f0027": {
+  "src": "G and L · phrase and detail",
+  "t": "G et L · phrase et détail"
+ },
+ "c1cc182da486": {
+  "src": "Try G at 35%. Listen through the end of the phrase. Add L at 15% and compare repeated notes. Both use earlier and later notes in this clip. If every note seems accented, reduce L first. These are listening exercises, not factory settings.",
+  "t": "Essayez G à 35 % sur la phrase entière. Ajoutez L à 15 % et écoutez les notes répétées. Les deux tiennent compte des notes précédentes et suivantes du clip. Si chaque note paraît accentuée, baissez L en premier. Ces valeurs sont des suggestions."
+ },
+ "e55629f01baa": {
+  "src": "B and C · two different tests",
+  "t": "B et C · deux essais distincts"
+ },
+ "6b5581215769": {
+  "src": "Play a bass note and a melody note on the same tick. Try B alone, then stagger one entry. B needs simultaneous voices in one clip. With no voice labels, the highest pitch helps estimate the melody. Check passages where the hands cross.",
+  "t": "Placez basse et mélodie au même tick. Essayez B seul, puis décalez une entrée. B exige des voix simultanées dans le même clip. Sans indication de voix, la note la plus aiguë aide à repérer la mélodie. Vérifiez les croisements de mains."
+ },
+ "23a132a2917d": {
+  "src": "For C, play C–E–G together. Raise C, then move E up an octave and listen again. Spacing and register affect the result. C skips muted notes, groups with duplicate pitches and groups with fewer than three distinct pitches.",
+  "t": "Pour C, jouez do, mi et sol ensemble. Montez C, puis transposez le mi une octave plus haut. L’espacement et le registre comptent. C ignore les notes muettes et les groupes avec doublons de hauteur ou moins de trois hauteurs distinctes."
+ },
+ "cdd1ffd03347": {
+  "src": "Compare and restore",
+  "t": "Comparer et rétablir"
+ },
+ "962bf12e4491": {
+  "src": "The short marks in Velocity show the sounding values. Edit the underlying points to change the source. Original bypasses all four fields. Click again to restore them. Moving any fader leaves Original mode.",
+  "t": "Les petits traits de Velocity indiquent les valeurs jouées. Modifier les points change la source. Original désactive les quatre réglages. Cliquez à nouveau pour les rétablir. Déplacer un curseur quitte aussi ce mode."
+ },
+ "077074ba96ed": {
+  "src": "Click a field name to bypass or restore it. At zero, clicking its name starts at 100%. Hold Shift for fine changes. Double-click the fader to reset it. One drag takes one undo step. Linked drum clips use their own controls.",
+  "t": "Cliquez sur le nom pour couper ou rétablir un réglage. À zéro, le nom active 100 %. Maintenez Maj pour affiner. Un double clic sur le curseur remet à zéro. Une annulation suffit par geste. Les clips de batterie liés ont leurs propres commandes."
+ },
+ "456be0690d09": {
+  "src": "Which clock is running?",
+  "t": "Quel tempo est actif ?"
+ },
+ "9e7927f47189": {
+  "src": "Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.",
+  "t": "Importez un fichier à 106 BPM en 4/4 dans un arrangement vide. Recommencez dans une session à 120 BPM contenant un clip audio. La session conserve son tempo et sa mesure. Dans Score, la flèche applique les valeurs du fichier à tout le projet. Enregistrez avant de modifier la synchronisation."
+ },
+ "0e120de50c0e": {
+  "src": "Key and pickup",
+  "t": "Tonalité et anacrouse"
+ },
+ "022c22506758": {
+  "src": "Check the first downbeat against the bass. A pickup can make the first note look early. Check the file key if present, then the staff and hand split. Changing the scale guide does not transpose existing pitches.",
+  "t": "Repérez le premier temps fort grâce à la basse. Une anacrouse peut donner l’impression que la première note est en avance. Vérifiez la tonalité indiquée, la portée et la séparation des mains. Changer le guide de gamme conserve les hauteurs."
+ },
+ "492d0be414a9": {
+  "src": "Two eighths or a triplet?",
+  "t": "Deux croches ou un triolet ?"
+ },
+ "555d88902bc7": {
+  "src": "A quarter note spans 960 ticks. Straight eighths start at 0 and 480. At 66.7% swing the second lands near 640. A full triplet starts at 0, 320 and 640. Listen for the middle attack before moving anything.",
+  "t": "Une noire vaut 960 ticks. Deux croches régulières commencent à 0 et 480. À 66,7 % de swing, la seconde arrive vers 640. Un triolet complet commence à 0, 320 et 640. Écoutez l’attaque du milieu avant de déplacer les notes."
+ },
+ "e78bbce35187": {
+  "src": "Swing · MIDI means the delay is already in the performance. The Score control leaves it alone. Otherwise, click Swing to cycle through 55%, 60%, 66.7%, 70%, 75% and off. Beats with triplet or sixteenth-note attacks are protected.",
+  "t": "Si Swing affiche « · MIDI », le décalage est déjà joué et Score le conserve. Sinon, cliquez sur Swing pour parcourir 55 %, 60 %, 66,7 %, 70 %, 75 % et arrêt. Les temps contenant des attaques de triolet ou de double croche sont protégés."
+ },
+ "068ab88a8961": {
+  "src": "Check the current clip",
+  "t": "Contrôler le clip actuel"
+ },
+ "0c1e69408f01": {
+  "src": "Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.",
+  "t": "Ouvrez Score → Fidelity · ? → Check render. Jap Studio compile la notation produite avec LilyPond et compare son MIDI au clip entier, même hors écran. Cliquez sur le résultat pour les détails. Recommencez après avoir modifié les notes ou la lecture."
+ },
+ "1026a4ee1d9d": {
+  "src": "Check the original import",
+  "t": "Contrôler l’import initial"
+ },
+ "42b6d5aac379": {
+  "src": "Use Import vs MIDI with a separate MIDI compiled from the same edition and repeat plan. It reads every part from the saved source and ignores subsequent edits. If the option is absent, check the first imported part for the original text.",
+  "t": "Avec Import vs MIDI, choisissez un MIDI indépendant de la même édition avec les mêmes reprises. La vérification relit toutes les parties du fichier conservé et ignore les modifications ultérieures. Si nécessaire, cherchez la source dans la première partie importée."
+ },
+ "b27a47745f82": {
+  "src": "Read the first difference",
+  "t": "Lire le premier écart"
+ },
+ "504d6c2f1cbe": {
+  "src": "Copy differences lists pitch, start and duration. If MIDI note 60 starts at tick 960 and lasts 480 ticks instead of 960, the list shows one missing event and one extra event. Check the written figure, tie and articulation before deleting a note.",
+  "t": "Copy differences indique hauteur, début et durée. Si la note MIDI 60 commence au tick 960 et dure 480 ticks au lieu de 960, la liste indique un événement manquant et un en trop. Vérifiez figure, liaison et articulation avant de supprimer une note."
+ },
+ "3766fc4f0230": {
+  "src": "A match covers these three properties only. Check unisons by ear and inspect clefs, spelling, lyrics, dynamics and page turns in Print preview. A green result cannot establish visual or expressive equivalence.",
+  "t": "Le contrôle porte sur ces trois propriétés uniquement. Écoutez les unissons et vérifiez clés, altérations, paroles, nuances et changements de page dans Print preview. Même au vert, présentation et interprétation peuvent varier."
+ },
+ "d364818e307f": {
+  "src": "Piano 01 · four bars at 96 BPM",
+  "t": "Piano 01 · quatre mesures à 96 BPM"
+ },
+ "d40d1cbf184c": {
+  "src": "Download both files. Import the .ly into an empty project. Use the .mid as the reference in Import vs MIDI. In bar one, compare the two repeated melody notes with L. In bar four, listen for the bass change with B. Switch back to Original between tests.",
+  "t": "Téléchargez les deux fichiers. Importez le .ly dans un projet vide et utilisez le .mid comme référence dans Import vs MIDI. Comparez les deux mi de la première mesure avec L. À la quatrième, écoutez le changement de basse avec B. Revenez à Original entre les essais."
+ },
+ "3c2e79430b83": {
+  "src": "Keep an editable mix",
+  "t": "Garder un mixage modifiable"
+ },
+ "fe8ceae73409": {
+  "src": "Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.",
+  "t": "Enregistrez le projet .loro pour garder les quatre valeurs, les réglages désactivés et les signes par clip. Conservez les échantillons externes et vérifiez les plug-ins sur l’autre ordinateur. Joignez une référence stéréo."
+ },
+ "91f7d72768e5": {
+  "src": "Deliver two MIDI versions",
+  "t": "Livrer deux versions MIDI"
+ },
+ "4a15e61a923f": {
+  "src": "Select the clip and export with the faders active. Name it Piano-Mix.mid. Enable Original and export Piano-Base.mid. Restore your mix afterward. The files carry velocities, while the four adjustable controls stay in the project.",
+  "t": "Exportez le clip avec les curseurs actifs sous Piano-Mix.mid. Activez Original et exportez Piano-Base.mid. Rétablissez le mixage ensuite. Les fichiers contiennent les vélocités et le projet garde les quatre réglages modifiables."
+ },
+ "5729561ff506": {
+  "src": "Original bypasses the faders only. It keeps manual velocity edits and changes made in Playback. To check the export, reimport it on a fresh clip with the faders at zero and compare the same bar.",
+  "t": "Original neutralise uniquement les curseurs. Les retouches manuelles et les changements de Playback restent. Réimportez le fichier dans un nouveau clip avec les curseurs à zéro et comparez la même mesure."
+ },
+ "86317c2f3ca4": {
+  "src": "MIDI export writes notes and velocities. Keep the project for pedal CC, pitch bends and pressure curves. Check the WAV if the receiving musician needs the full performance.",
+  "t": "L’export MIDI écrit les notes et les vélocités. Gardez le projet pour les CC de pédale, les courbes de hauteur et la pression. Vérifiez le WAV pour livrer l’interprétation complète."
+ },
+ "895e3eae6ba4": {
+  "src": "Choose the right copy",
+  "t": "Choisir la bonne copie"
+ },
+ "76b4386d77f1": {
+  "src": "Copy original .ly retrieves the saved input. Copy .ly generates notation for the current clip. Use PDF for the player at the music stand and WAV for someone who needs to hear the instrument, effects and pedal.",
+  "t": "Copy original .ly récupère la source conservée. Copy .ly génère la partition du clip actuel. Choisissez le PDF pour le pupitre et le WAV pour entendre l’instrument, les effets et la pédale."
+ },
+ "0d98c2a38b9f": {
+  "src": "If a bounce sounds different, solo each version in turn at equal loudness. Check stereo routing, tail length and any extra master processing on the return. For a silent result, test a short passage on the built-in piano before checking the plug-in.",
+  "t": "Si le rendu diffère, comparez en solo à volume perçu égal. Vérifiez le routage stéréo, la fin de réverbération et un éventuel second passage dans les effets du master. En cas de silence, testez un extrait avec le piano intégré pour isoler le plug-in."
+ },
  "8bd94dffa111": {
   "src": "No documentation sections match your filter. Clear the search box to see everything.",
   "t": null
  },
- "42a890fd1260": {
-  "src": "Jap Studio v0.12.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+ "29eb0caff84f": {
+  "src": "Jap Studio v0.13.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
   "t": null
  },
  "28a06c8edc64": {
@@ -2631,24 +2827,24 @@
   "src": "GitHub (GPL-3.0)",
   "t": null
  },
- "c381ad7c11b0": {
-  "src": "Complete feature documentation for Jap Studio v0.12.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
+ "f0ff5265ebdf": {
+  "src": "Complete feature documentation for Jap Studio v0.13.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
   "t": null
  },
- "d32b6dc1de4f": {
-  "src": "Everything inside Jap Studio v0.12.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
+ "568ee761795e": {
+  "src": "Everything inside Jap Studio v0.13.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
   "t": null
  },
- "ff2572ff3b76": {
-  "src": "Jap Studio v0.12.0 feature documentation notebook",
+ "d45354ca7618": {
+  "src": "Jap Studio v0.13.0 feature documentation notebook",
   "t": null
  },
  "828166393c55": {
   "src": "Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
   "t": null
  },
- "a6158d3404a0": {
-  "src": "Jap Studio v0.12.0 documentation",
+ "f8174068e5d1": {
+  "src": "Jap Studio v0.13.0 documentation",
   "t": null
  },
  "05ee4a2fbc8b": {
@@ -2674,6 +2870,14 @@
  "a121c516dcbb": {
   "src": "Piano grand staff with tied bass notes and MIDI piano roll",
   "t": "Grande portée de piano avec notes liées à la basse et piano roll MIDI"
+ },
+ "6aa2c847a00b": {
+  "src": "G · B · L · C",
+  "t": "G · B · L · C"
+ },
+ "98d74b3e1dcc": {
+  "src": "Piano 01",
+  "t": "Piano 01"
  },
  "371f4ae5921f": {
   "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",

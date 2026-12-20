@@ -44,11 +44,19 @@ composed from DSP primitives, every operation is a REAPER-style *action*, and ma
 connections that affect the sound — not UI decorations. The same actions answer to the keyboard,
 the `:` command bar, Lua scripts and AI agents via MCP.
 
-Jap Studio v0.11.0 is available on **Linux** (PipeWire/ALSA), **Windows** (WASAPI) and **macOS Apple Silicon** (CoreAudio).
+Jap Studio v0.13.0 is available on **Linux** (PipeWire/ALSA), **Windows** (WASAPI) and **macOS Apple Silicon** (CoreAudio).
+
+## New in v0.13.0
+
+- [Flujo 14](https://jap.sevenpitch.dev/docs/#flujo-14) proposes note velocities from pitch, timing and meter. Blend the result with your MIDI, try another take or recall the Classic controls. [How to read the shaded range](docs/FLUJO14.md).
+- [FX Rack levels](https://jap.sevenpitch.dev/docs/#fx-levels) show where a signal crosses 0 dBFS. Compare input and output peaks, insert a −6 dB trim before the chain and check the master true peak.
+- Windows and macOS use native window controls.
+
+[Manual in English](https://jap.sevenpitch.dev/manual-jap-studio.pdf) · [Manual en español](https://jap.sevenpitch.dev/manual-jap-studio-es.pdf) · [Tutoriales y ejercicios](https://jap.sevenpitch.dev/es/docs/tutoriales/)
 
 ## LilyPond meets the DAW
 
-**For composers, arrangers, engravers and the LilyPond community.** Jap Studio v0.11.0 brings
+**For composers, arrangers, engravers and the LilyPond community.** Jap Studio v0.13.0 brings
 LilyPond engraving into an interactive music production workspace. Open a score, hear your
 arrangement, change its instrumentation, refine the written notation, and export the music
 from the same project.
@@ -76,7 +84,7 @@ tempo and time signature. The whole import is one undoable operation.
 3. **Refine notation and performance** in the Score and Piano Roll views, keeping timing and written interpretation independently editable.
 4. **Produce and share** the arrangement with audio effects, mixing, stem export, PDF and LilyPond source.
 
-[Try the three-part LilyPond example](https://github.com/burdier/jap-studio/blob/v0.11.0/examples/trio.ly)
+[Try the three-part LilyPond example](https://github.com/burdier/jap-studio/blob/v0.13.0/examples/trio.ly)
 (flute, violin and piano) or use the command palette:
 
 ```text
@@ -89,7 +97,7 @@ External includes and executable Scheme are unsupported, and the regenerated pag
 differ from the source. The Linux Flatpak does not bundle the engraving executable. If needed,
 use the portable Linux tarball with a host installation of LilyPond.
 
-[**Download Jap Studio v0.11.0 for Linux, Windows or macOS Apple Silicon**](https://github.com/burdier/jap-studio/releases/tag/v0.11.0)
+[**Download Jap Studio v0.13.0 for Linux, Windows or macOS Apple Silicon**](https://github.com/burdier/jap-studio/releases/tag/v0.13.0)
 · [Score editor guide](docs/SCORE_EDITOR.md)
 · [User manual (PDF)](https://jap.sevenpitch.dev/manual-jap-studio.pdf)
 
@@ -123,7 +131,7 @@ flatpak run dev.sevenpitch.jap
 
 **macOS Apple Silicon:** extract `JapStudio-macOS-AppleSilicon.zip` and move `JapStudio.app` to Applications. The bundle is ad-hoc signed. If Gatekeeper blocks the verified download, the [online installation guide](https://jap.sevenpitch.dev/docs/#getting-started) describes the launch procedure.
 
-[Download v0.11.0](https://github.com/burdier/jap-studio/releases/tag/v0.11.0) · [User manual (PDF)](https://jap.sevenpitch.dev/manual-jap-studio.pdf) · [Score editor guide](docs/SCORE_EDITOR.md).
+[Download v0.13.0](https://github.com/burdier/jap-studio/releases/tag/v0.13.0) · [User manual (PDF)](https://jap.sevenpitch.dev/manual-jap-studio.pdf) · [Score editor guide](docs/SCORE_EDITOR.md).
 
 **From source** (Fedora / `gpui-dev` with `pipewire-devel`, `clang-devel`, `alsa-lib-devel`):
 

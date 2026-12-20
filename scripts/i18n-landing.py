@@ -516,6 +516,8 @@ def build_page(src, ext, lang, lookup, page=""):
     page_html = fill_regions(page_html, lang, page)
     # Pages live under /<lang>/: rewrite relative asset URLs to root-relative.
     page_html = re.sub(r'(\s(?:href|src|poster)=")(?!https?:|/|#|mailto:|data:)([^"]+")', r"\1/\2", page_html)
+    if lang == "es":
+        page_html = page_html.replace('href="/manual-jap-studio.pdf"', 'href="/manual-jap-studio-es.pdf"')
     return page_html
 
 

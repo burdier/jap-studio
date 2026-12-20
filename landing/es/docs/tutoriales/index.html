@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tutoriales de Jap Studio · Producción musical paso a paso</title>
+<style>
+@font-face{font-family:Inter;src:url(../../../sevenpitch/Inter.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#faf9f5;color:#20261f;font:16px/1.58 Inter,system-ui,sans-serif}
+a{color:#145e50;text-underline-offset:3px}a:hover{color:#a03616}
+button,input{font:inherit;color:inherit}button,summary{cursor:pointer}
+button{background:white;border:1px solid #b7c3bb;padding:7px 13px;border-radius:7px}
+header,main,footer{max-width:1160px;margin:auto;padding:24px}
+nav,.links,.end,.search{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;font-size:.88rem}
+nav strong{margin-right:auto;font-size:1.05rem}nav b,.num{color:#a33b15}
+h1,h2{line-height:1.14;letter-spacing:-.04em}h1{font-size:clamp(2.35rem,5.8vw,4.6rem);margin:48px 0 14px}
+header p{max-width:760px;margin:0 0 22px}
+.routes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:26px 0}
+.routes a{padding:16px;background:#fce3cc;color:#20261f;border-radius:12px;font-weight:650;text-decoration:none}
+.routes a:nth-child(2){background:#d5eae0}.routes a:nth-child(3){background:#e4dff9}.routes a:nth-child(4){background:#f6eab8}
+.routes a:hover{outline:2px solid currentColor}
+.routes small{display:block;font-weight:450;margin-top:8px}
+main{display:grid;grid-template-columns:245px minmax(0,1fr);gap:34px;padding-top:0}
+aside{position:sticky;top:12px;align-self:start;max-height:95vh;overflow:auto;font-size:.89rem}
+aside a{display:block;padding:5px 0;text-decoration:none}aside span{display:inline-block;width:29px;color:#767467}
+progress{display:block;width:95%;accent-color:#14604e;margin-bottom:12px}
+.search{padding:12px 0;border-block:1px solid #d7d7cc}
+input{min-width:0;flex:1 1 200px;padding:10px;border:1px solid #989e93;border-radius:8px}
+h2{margin:36px 0 14px;font-size:1.7rem}
+section,details{scroll-margin-top:16px}
+details{border-top:1px solid #d7d7cc}
+summary{display:flex;align-items:center;gap:12px;padding:16px 6px;font-weight:600;line-height:1.4;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';margin-left:auto;font-size:1.25rem}
+summary:hover{color:#a03616}details[open] summary:after{content:'−'}
+.num{font:500 .88rem monospace}.done .num:before{content:'✓ ';color:#15694e}
+details[open]{background:white;padding:0 22px 22px;border:1px solid #cccfc5;border-radius:12px;margin:10px 0}
+details[open] summary{padding:20px 0 4px;font-size:1.23rem}
+li{padding:4px 0 4px 6px}li::marker{font-weight:700;color:#a33b15}ol{padding-left:24px}
+.check,.tip{padding:12px 15px;border-radius:8px;background:#e5f3eb}
+.tip{background:#faf1df}.end{justify-content:space-between}
+.done button{background:#155747;color:white}
+footer{border-top:1px solid #cdcfc7}
+.print,button.finish{display:none}.js button.finish{display:block}
+[hidden]{display:none!important}
+@media(max-width:790px){main{display:block}aside{position:static;max-height:none;margin-bottom:18px}aside a{display:inline-block;margin-right:12px;text-decoration:underline}aside span{display:none}.routes{grid-template-columns:1fr 1fr}header,main,footer{padding:16px}.routes a{padding:12px}details[open]{padding:0 12px 14px}nav strong{width:100%}h1{margin-top:22px}}
+@page{size:A4;margin:14mm 16mm 15mm}
+@media print{
+ body{background:white;font-size:10.5pt;line-height:1.43}
+ nav,.end,.search,aside,footer,.links,main h2,summary:after,.done .num:before,#empty{display:none!important}
+ .print{display:block}header,main,section,details[open]{display:block;margin:0;padding:0;border:0}
+ header{break-after:page}h1{font-size:36pt}header h2{font-size:16pt}
+ .index a{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #ccc;text-decoration:none}
+ .routes{grid-template-columns:1fr 1fr;margin:18px 0}.routes a{padding:10px}
+ details[open]{break-inside:avoid}details.newpage{break-before:page}details.lesson:not(#sonido){padding-top:8mm}
+ details[open] summary{font-size:14pt;padding:5px 0;line-height:1.2}
+ .label{font-size:9pt;font-weight:600;letter-spacing:.04em;color:#155747;padding-bottom:1mm;border-bottom:1px solid #bac6bd;margin-bottom:2mm}
+ p,ol{margin:6px 0}li{padding:2px 0}.check,.tip{padding:6px 10px}
+}
+</style>
+<header id="inicio">
+<nav><strong><b>Jap Studio</b> / v0.13.0</strong><a href="../index.html">Referencia de funciones</a><a href="../../../manual-jap-studio-es.pdf">Manual en PDF</a><button id="print" hidden>Imprimir tutoriales</button></nav>
+<strong class="print">Jap Studio  /  v0.13.0  ·  Cuaderno de producción musical</strong><h1>Del primer sonido a la mezcla</h1>
+<p>74 tutoriales para practicar en Jap Studio. Elige una tarea o sigue los capítulos en orden. Los atajos usan el perfil Jap Studio. Para ejecutar un comando que empieza por dos puntos, abre Ctrl+P.</p>
+<div class="routes">
+<a href="#sonido">Empezar de cero ↗<small>Escucha y guarda tu primer piano</small></a>
+<a href="#midi">Importar MIDI ↗<small>Asigna un instrumento y revisa el tempo</small></a>
+<a href="#sidechain">Probar sidechain ↗<small>Haz espacio al bombo en el bajo</small></a>
+<a href="#wav">Exportar audio ↗<small>Entrega la mezcla en WAV estéreo</small></a>
+</div>
+<div class="links"><strong>Archivos de práctica</strong><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<div class="print index"><h2>Capítulos y ejercicios</h2>
+<a href="#sonido">Primeros pasos<span>01 – 04</span></a>
+<a href="#audio">Importación y grabación<span>05 – 11</span></a>
+<a href="#cortar">Arreglo y audio<span>12 – 17</span></a>
+<a href="#dibujar">Piano roll y composición<span>18 – 25</span></a>
+<a href="#lectura">Partitura y LilyPond<span>26 – 31</span></a>
+<a href="#piano">Instrumentos y batería<span>32 – 38</span></a>
+<a href="#balance">Mezcla y sidechain<span>39 – 46</span></a>
+<a href="#filtro">Efectos y diseño sonoro<span>47 – 58</span></a>
+<a href="#automatizar">Automatización y control<span>59 – 63</span></a>
+<a href="#wav">Exportación y entrega<span>64 – 72</span></a>
+<a href="#sesion">Colaboración y asistencia<span>73 – 74</span></a>
+<p>Usa los dos WAV de práctica a 120 BPM y los archivos de piano MIDI y LilyPond a 96 BPM. Están incluidos en la carpeta examples del paquete de ejercicios.</p></div>
+</header>
+<main>
+<aside><div id="progress" hidden><strong id="status"></strong><progress max="74" value="0"></progress></div>
+<a href="#primeros"><span>01</span>Primeros pasos</a>
+<a href="#importar"><span>02</span>Importación y grabación</a>
+<a href="#arreglo"><span>03</span>Arreglo y audio</a>
+<a href="#piano-roll"><span>04</span>Piano roll y composición</a>
+<a href="#partitura"><span>05</span>Partitura y LilyPond</a>
+<a href="#instrumentos"><span>06</span>Instrumentos y batería</a>
+<a href="#mezcla"><span>07</span>Mezcla y sidechain</a>
+<a href="#efectos"><span>08</span>Efectos y diseño sonoro</a>
+<a href="#automatizacion"><span>09</span>Automatización y control</a>
+<a href="#exportar"><span>10</span>Exportación y entrega</a>
+<a href="#compartir"><span>11</span>Colaboración y asistencia</a>
+</aside>
+<div>
+<div class="search" hidden><input type="search" aria-label="Buscar tutoriales" placeholder="Buscar por tarea, control o comando"><button id="clear">Limpiar</button><span id="count" aria-live="polite"></span></div>
+<p id="empty" hidden>Prueba con «bombo», «grabar», «MIDI» o «exportar».</p>
+<section id="primeros"><h2>Primeros pasos</h2>
+<details id="sonido" class="lesson">
+<summary><span class="num">01</span>Escuchar tu primera nota</summary>
+<div class="print label">Jap Studio   /   Primeros pasos</div>
+<p>Empieza con los audífonos a volumen bajo. Para esta prueba basta el piano incluido.</p>
+<ol>
+<li>Abre Ajustes con Ctrl+, y entra en Audio. Elige la salida física a la que conectaste los audífonos.</li>
+<li>En el selector [+] busca Hay Piano o ejecuta :piano. Elige Upright Piano KW.</li>
+<li>Pulsa varias teclas del piano en pantalla. Abre el mezclador con F3 y observa primero la pista y luego el máster.</li>
+<li>Guarda con Ctrl+S en una carpeta propia y abre de nuevo el proyecto .loro con Ctrl+O.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La misma tecla produce sonido antes y después de reabrir.</p>
+<p class="tip"><strong>Consejo. </strong>Si se mueve el máster pero no oyes nada, revisa la salida del sistema. En Linux comprueba también la ruta de PipeWire después de desconectar una interfaz.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#preferencias">Siguiente ejercicio →</a></div>
+</details>
+<details id="preferencias" class="lesson">
+<summary><span class="num">02</span>Preparar el espacio de trabajo y los atajos</summary>
+<div class="print label">Jap Studio   /   Primeros pasos</div>
+<p>Usa el perfil Jap Studio para seguir los atajos de esta guía.</p>
+<ol>
+<li>En Ajustes → Apariencia elige Sevenpitch, Daylight Studio o Nightly Studio. Sube un nivel el tamaño de letra y comprueba que puedes leer los nombres de las pistas.</li>
+<li>Abre la barra con Ctrl+P o la tecla de dos puntos. Ejecuta :lang es y después :keymap jap por separado.</li>
+<li>Alterna F1 para el arreglo, F2 para batería, F3 para mezcla y F4 para el piano roll de un clip MIDI. Amplía el panel con F11 y vuelve con Esc.</li>
+<li>Abre Ctrl+/ para consultar los atajos actuales. Si vienes de otro DAW, prueba :keymap ableton o :keymap fl y vuelve a mirar la tabla.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes entrar al editor y regresar al arreglo sin cambiar la posición de reproducción.</p>
+<p class="tip"><strong>Consejo. </strong>Si un atajo escribe letras, cierra el campo de texto o devuelve el foco al arreglo. M activa y desactiva el teclado musical del ordenador.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#tempo">Siguiente ejercicio →</a></div>
+</details>
+<details id="tempo" class="newpage">
+<summary><span class="num">03</span>Fijar tempo, compás y un bucle de cuatro compases</summary>
+<div class="print label">Jap Studio   /   Primeros pasos</div>
+<p>Trabaja en una sesión vacía. Un compás de 4/4 a 120 BPM dura dos segundos.</p>
+<ol>
+<li>En el transporte ajusta el BPM a 120 y el compás a 4/4. Para deducir un tempo pulsa TAP varias veces siguiendo las negras.</li>
+<li>Activa el metrónomo. Marca el intervalo desde el inicio del compás 1 hasta el inicio del 5 en la regla del arreglo.</li>
+<li>Activa Loop, sitúa el cursor al principio y pulsa Espacio. Cuenta cuatro grupos de cuatro pulsos.</li>
+<li>Detén la reproducción. Ejecuta :countin para alternar entre cero, uno y dos compases de entrada antes de grabar.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El bucle vuelve al inicio a los ocho segundos sin repetir el primer golpe dos veces.</p>
+<p class="tip"><strong>Consejo. </strong>Si se repite un solo clip, revisa si usaste Loop dentro del piano roll. La región del transporte controla el arreglo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#guardar">Siguiente ejercicio →</a></div>
+</details>
+<details id="guardar" class="lesson">
+<summary><span class="num">04</span>Guardar versiones y reunir los audios</summary>
+<div class="print label">Jap Studio   /   Primeros pasos</div>
+<p>Haz esta prueba antes de mover la sesión a otro disco.</p>
+<ol>
+<li>Guarda con Ctrl+S. Crea una copia con Ctrl+Mayús+S y añade una versión al nombre, por ejemplo Tema-02.loro.</li>
+<li>Si el arreglo depende de WAV externos, usa :audio.collect &quot;~/Tema-recursos-02&quot; en la copia. Elige una carpeta nueva y espera a que termine.</li>
+<li>Guarda la copia tras la recogida. Conserva el proyecto junto con los recursos reunidos. Guarda también los presets y bancos externos que uses.</li>
+<li>Abre la copia con Ctrl+O y comprueba una pista de audio, una de instrumento y el máster. Renderiza una referencia estéreo.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Vuelves a escuchar la sesión y puedes localizar sus archivos sin depender del historial reciente.</p>
+<p class="tip"><strong>Consejo. </strong>Si falla el guardado de un VST3, conserva la sesión abierta, guarda el preset desde el plugin si lo permite y exporta una referencia antes de intentar recargarlo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#audio">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="importar"><h2>Importación y grabación</h2>
+<details id="audio" class="newpage">
+<summary><span class="num">05</span>Importar un WAV, MP3 o FLAC</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Descarga bombo-120.wav y bajo-120.wav. Los dos duran ocho segundos.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>En una sesión vacía fija 120 BPM y 4/4. Crea dos pistas de audio con Ctrl+T, una para el bombo y otra para el bajo.</li>
+<li>Arrastra el bombo a la rejilla de la primera pista, al inicio del compás 1. Arrastra el bajo al mismo punto de la segunda.</li>
+<li>Amplía el comienzo y comprueba que los bordes izquierdos coinciden. Deja Warp en Off para este ejercicio.</li>
+<li>Pulsa Espacio. Alterna Solo en cada pista y vuelve a escuchar ambas. Guarda la sesión para el ejercicio de sidechain.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Los dos clips terminan al inicio del compás 5. Hay cuatro golpes de bombo por compás.</p>
+<p class="tip"><strong>Consejo. </strong>Al soltar en la cabecera se usa el cursor de edición. Suelta sobre la rejilla para indicar la posición con el ratón.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#explorador">Siguiente ejercicio →</a></div>
+</details>
+<details id="explorador" class="lesson">
+<summary><span class="num">06</span>Encontrar muestras por sonido y afinación</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Prepara una carpeta con una muestra grave, una de caja y un hi-hat.</p>
+<ol>
+<li>Añade la carpeta en Ajustes → Rutas. Abre el explorador con Ctrl+E.</li>
+<li>Selecciona cada archivo y escucha su preescucha. Compara la distribución de energía en Sub, Low, Mid y High.</li>
+<li>Busca la fundamental de una muestra sostenida y contrástala con el piano. Identifica qué sonidos dejan espacio al bajo.</li>
+<li>Selecciona la pista de destino, coloca el cursor y ejecuta :explorer.insert o arrastra la muestra a la rejilla.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La muestra queda en una pista del arreglo y se oye con el transporte.</p>
+<p class="tip"><strong>Consejo. </strong>La afinación estimada de ruido o percusión puede fluctuar. Comprueba la parte estable del sonido antes de transponerlo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#midi">Siguiente ejercicio →</a></div>
+</details>
+<details id="midi" class="newpage">
+<summary><span class="num">07</span>Importar un MIDI y asignarle un piano</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Descarga piano-study.mid. Un MIDI necesita un instrumento para sonar.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>Crea una pista MIDI con Ctrl+Mayús+T y elige Hay Piano en [+]. Deja el arreglo sin clips para que adopte el tempo del archivo.</li>
+<li>Arrastra piano-study.mid al primer compás de la pista melódica. Mira el número de notas en el estado de importación.</li>
+<li>Abre el clip con F4. Elige MIDI y luego Both para cotejar la rejilla con la partitura. Escucha por separado la melodía y los cambios de bajo.</li>
+<li>Comprueba 96 BPM, 4/4 y cuatro compases. No cuantices antes de escuchar el resultado original.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El ejemplo contiene 42 ataques. La última nota termina tras 16 pulsos de negra.</p>
+<p class="tip"><strong>Consejo. </strong>Si aparece un patrón de percusión, has usado una pista de batería. Deshaz e importa en una pista de piano. El lector puede reunir varias pistas MIDI en un solo clip.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#lilypond">Siguiente ejercicio →</a></div>
+</details>
+<details id="lilypond" class="lesson">
+<summary><span class="num">08</span>Importar LilyPond con varias partes</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Descarga piano-study.ly o prepara una partitura UTF-8 autónoma de hasta 4 MiB.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>En un arreglo vacío sitúa el cursor. Elige Archivo → Importar LilyPond (.ly) o ejecuta :lilypond.import y selecciona el archivo.</li>
+<li>En una obra con varias partes, revisa cada pista de piano por separado. PianoStaff y GrandStaff reúnen las dos manos. El ejemplo produce una parte de piano.</li>
+<li>Abre Both. Comprueba la anacrusa si existe, la primera entrada del bajo y la duración del último compás.</li>
+<li>Guarda el .loro antes de sustituir el piano de cada parte por otro instrumento. Un solo deshacer revierte la importación completa justo después de realizarla.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El ejemplo entra a 96 BPM en 4/4 y las dos manos quedan sincronizadas.</p>
+<p class="tip"><strong>Consejo. </strong>La lectura funciona sin el compilador. Para maquetar instala LilyPond 2.26. Si hay includes externos, prepara una copia autónoma. El lector no ejecuta Scheme.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#hydrogen">Siguiente ejercicio →</a></div>
+</details>
+<details id="hydrogen" class="newpage">
+<summary><span class="num">09</span>Traer una canción o un kit de Hydrogen</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Guarda una copia del proyecto antes de cambiar los sonidos de batería.</p>
+<ol>
+<li>Abre F2 y revisa el patrón activo. Elige Archivo → Import Hydrogen o ejecuta :hydrogen.import.</li>
+<li>Selecciona la canción .h2song o el drumkit.xml del kit descomprimido. Mantén las muestras junto a su estructura de carpetas.</li>
+<li>Si hace falta indicar el directorio, usa :hydrogen.import &quot;/ruta/tema.h2song&quot; &quot;/ruta/muestras&quot; con tus rutas reales.</li>
+<li>Escucha bombo, caja y platos por separado. Compara el primer patrón y la sucesión de patrones con la sesión de origen.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Los golpes disparan las muestras esperadas y la duración del patrón encaja en el arreglo.</p>
+<p class="tip"><strong>Consejo. </strong>Si falta un sonido, comprueba el nombre y las mayúsculas de su archivo en disco. Un XML por sí solo no contiene los WAV.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#voz">Siguiente ejercicio →</a></div>
+</details>
+<details id="voz" class="lesson">
+<summary><span class="num">10</span>Grabar voz o guitarra sin eco doble</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Conecta la fuente y usa audífonos. Baja el nivel antes de activar la escucha de entrada.</p>
+<ol>
+<li>Crea y selecciona una pista de audio con Ctrl+T. Elige la interfaz y el canal en Ajustes → Audio.</li>
+<li>Para un micrófono usa entrada mono. :rec.stereo alterna mono y estéreo. Habla o toca fuerte y ajusta la ganancia física para evitar recorte.</li>
+<li>Haz clic derecho en Mon. Usa In para oír a través del DAW u Off si ya escuchas directamente por la interfaz. Prueba Auto durante una toma corta.</li>
+<li>Coloca el cursor, pulsa Alt+R para grabar y de nuevo para terminar. Apaga la monitorización de entrada y reproduce el clip.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Se ve una forma de onda y la voz se escucha centrada una sola vez.</p>
+<p class="tip"><strong>Consejo. </strong>Si solo llega un lado, revisa mono y canal de entrada. Si hay retardo, desactiva temporalmente efectos con anticipación y prueba un búfer menor si el equipo lo admite.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#grabar-midi">Siguiente ejercicio →</a></div>
+</details>
+<details id="grabar-midi" class="newpage">
+<summary><span class="num">11</span>Grabar un teclado USB o el teclado del ordenador</summary>
+<div class="print label">Jap Studio   /   Importación y grabación</div>
+<p>Carga Hay Piano en la pista seleccionada y elige un sonido que responda a la intensidad.</p>
+<ol>
+<li>Conecta el controlador y ejecuta :midi-scan si no aparece. Sin controlador, activa M y prueba las teclas musicales.</li>
+<li>Toca tres notas y comprueba que el indicador de entrada y el instrumento responden. Ajusta el tempo y usa :countin para preparar la entrada.</li>
+<li>Sitúa el cursor, pulsa R, interpreta cuatro compases y vuelve a pulsar R. Abre el clip en el piano roll.</li>
+<li>Revisa la posición y el carril Velocity. Guarda una copia de la toma antes de aplicar Q o H.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes cambiar de instrumento sin volver a interpretar las notas.</p>
+<p class="tip"><strong>Consejo. </strong>Si hay actividad MIDI pero ningún sonido, revisa el instrumento de la pista. Alt+R graba audio y R graba MIDI en el perfil Jap Studio.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#cortar">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="arreglo"><h2>Arreglo y audio</h2>
+<details id="cortar" class="lesson">
+<summary><span class="num">12</span>Cortar, repetir y consolidar una sección</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Usa una copia del bajo de práctica de cuatro compases.</p>
+<ol>
+<li>Selecciona el clip en F1. Coloca el cursor de edición al inicio del compás 3.</li>
+<li>Pulsa Ctrl+Mayús+X. Selecciona solo la segunda mitad y pulsa Ctrl+D para repetirla.</li>
+<li>Escucha el empalme. Selecciona las dos mitades que quieres unir con Ctrl+clic y pulsa Ctrl+J si deseas consolidar.</li>
+<li>Reproduce desde un pulso antes del corte y compara con Ctrl+Z y Ctrl+Y.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La división conserva la posición musical y la copia comienza justo después del fragmento elegido.</p>
+<p class="tip"><strong>Consejo. </strong>Si se corta otro clip, revisa el foco, la selección y el bloqueo. En el perfil Ableton el atajo de división es Ctrl+E.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#crossfade">Siguiente ejercicio →</a></div>
+</details>
+<details id="crossfade" class="newpage">
+<summary><span class="num">13</span>Unir dos tomas sin clics</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Trabaja con dos clips de audio de la misma pista y deja margen alrededor de la unión.</p>
+<ol>
+<li>Arrastra el final de una toma y el inicio de la siguiente hasta que se solapen brevemente. Revisa las filas Z.</li>
+<li>Selecciona las dos tomas con Ctrl+clic. Abre el menú contextual y elige Create crossfade.</li>
+<li>Mueve Crossfade center hacia la toma que deba ceder antes. Escucha en bucle con un pulso de margen a cada lado.</li>
+<li>Ajusta la ganancia del clip con Ctrl+Mayús y arrastre vertical si hay un salto de nivel. Compara con Remove crossfade.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La transición suena continua sin duplicar consonantes ni golpes.</p>
+<p class="tip"><strong>Consejo. </strong>Si el sonido pierde cuerpo, acorta el solapamiento y alinea los transitorios. Si falta el menú, confirma que los dos clips se superponen y están desbloqueados.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#warp">Siguiente ejercicio →</a></div>
+</details>
+<details id="warp" class="lesson">
+<summary><span class="num">14</span>Sincronizar un loop a otro tempo con Warp</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Importa bombo-120.wav y cambia el proyecto a 100 BPM.</p>
+<ol>
+<li>Abre el clip y entra en Warp / Pitch. Escucha primero en Off contra el metrónomo.</li>
+<li>Pulsa Auto y comprueba el tempo de origen. Si detecta 60 o 240 en lugar de 120, corrige la relación de mitad o doble.</li>
+<li>Elige Beats para conservar los golpes y usa =DAW para seguir el transporte. Compara con Complex en material armónico.</li>
+<li>Prueba Re-Pitch y escucha cómo cambia la afinación con la velocidad. Vuelve a Beats para la batería.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Al seguir 100 BPM los cuatro compases ocupan diez segundos y el último golpe sigue a la rejilla.</p>
+<p class="tip"><strong>Consejo. </strong>Si el primer ataque cae bien y el último se desplaza, comprueba el BPM de origen y los silencios al comienzo y final del archivo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#transcribir">Siguiente ejercicio →</a></div>
+</details>
+<details id="transcribir" class="newpage">
+<summary><span class="num">15</span>Convertir una grabación en notas MIDI</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Elige un fragmento corto con notas definidas. Un bajo aislado facilita la primera comprobación.</p>
+<ol>
+<li>Selecciona el clip de audio. Abre su menú contextual y pulsa Audio → MIDI (Polyphonic) o ejecuta :audio.to_midi.</li>
+<li>Espera a que termine la transcripción. Conserva la toma de audio como referencia.</li>
+<li>Abre el resultado en el piano roll y escúchalo con un piano. Alterna la pista de referencia y el MIDI para evitar duplicar ataques.</li>
+<li>Corrige primero las octavas falsas y las notas muy cortas. Ajusta el ritmo después de revisar las alturas.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes tocar la frase transcrita con un instrumento diferente.</p>
+<p class="tip"><strong>Consejo. </strong>Una mezcla con reverberación puede producir notas extra. Recorta un pasaje limpio y repite la comparación antes de cuantizar.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#freeze">Siguiente ejercicio →</a></div>
+</details>
+<details id="freeze" class="lesson">
+<summary><span class="num">16</span>Congelar una pista y recuperar su instrumento</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Busca una pista de instrumento con efectos que consuma bastante CPU.</p>
+<ol>
+<li>Guarda una copia del proyecto y reproduce la frase más exigente. Observa el medidor de CPU y el nivel de la pista.</li>
+<li>Selecciona la pista y pulsa Alt+F o ejecuta :freeze. Espera la confirmación antes de continuar.</li>
+<li>Escucha la versión congelada. Mueve el fader, panorama o envío para ajustar la mezcla.</li>
+<li>Ejecuta :unfreeze antes de cambiar el preset o editar el instrumento. Modifica una nota y vuelve a escuchar.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La congelación reproduce audio renderizado y permite recuperar el instrumento y su cadena.</p>
+<p class="tip"><strong>Consejo. </strong>Si la operación detecta silencio, revisa mute, el instrumento y la presencia de material reproducible. El origen se mantiene al fallar.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#bounce">Siguiente ejercicio →</a></div>
+</details>
+<details id="bounce" class="newpage">
+<summary><span class="num">17</span>Pasar un clip MIDI a WAV y comparar el resultado</summary>
+<div class="print label">Jap Studio   /   Arreglo y audio</div>
+<p>Elige un clip de piano y guarda una copia con el preset que estés escuchando.</p>
+<ol>
+<li>Selecciona únicamente el pasaje deseado. Compara Flujo 14, Clásico y Original antes de renderizar.</li>
+<li>Usa el menú del clip → Bounce to Audio (WAV) o Ctrl+B en el perfil Jap Studio. Espera a que aparezca la pista de audio.</li>
+<li>Verifica que el MIDI original queda silenciado. Para comparar, silencia primero el WAV y vuelve a activar el MIDI. Invierte los estados para volver al audio.</li>
+<li>Compara a igual volumen, con la misma ruta al máster. Escucha el centro, la apertura estéreo y el final de la reverberación.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Obtienes un WAV estéreo de 32 bits flotantes en el arreglo. El bounce excluye los efectos del máster y añade un segundo de cola.</p>
+<p class="tip"><strong>Consejo. </strong>Si el pedal o la reverb duran más, usa exportación de audio con Tail mayor. Dos copias simultáneas pueden engañarte por el aumento de nivel.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#dibujar">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="piano-roll"><h2>Piano roll y composición</h2>
+<details id="dibujar" class="lesson">
+<summary><span class="num">18</span>Escribir una melodía y ajustar la rejilla</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Crea una pista de piano y haz doble clic en un espacio libre del arreglo para abrir un clip MIDI.</p>
+<ol>
+<li>Abre F4, elige Draw y fija la rejilla en 1/8. Elige una corchea como duración de dibujo.</li>
+<li>Inserta do, do, sol, sol, la, la y sol. En el último sol arrastra el borde derecho hasta que dure dos corcheas.</li>
+<li>Vuelve a Select. Selecciona varias notas con Ctrl+clic. Usa ↑ o ↓ para moverlas por semitonos y Mayús con la flecha para una octava.</li>
+<li>Prueba Alt+1 y Alt+2 para cambiar la rejilla. Usa :midi.view.reset para volver a encuadrar el clip.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La última nota se sostiene durante el doble de tiempo sin desplazar los ataques anteriores.</p>
+<p class="tip"><strong>Consejo. </strong>Al acercar notas del mismo tono el editor puede acortar la vecina. Pulsa Esc durante el arrastre para cancelar o Ctrl+Z al terminar.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#cuantizar">Siguiente ejercicio →</a></div>
+</details>
+<details id="cuantizar" class="newpage">
+<summary><span class="num">19</span>Corregir el ritmo sin perder la toma</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Duplica un clip interpretado en vivo. Conserva una versión sin procesar.</p>
+<ol>
+<li>Selecciona solo los ataques que se salen del pulso. Abre Q, elige la figura más corta que deba conservarse y empieza con intensidad parcial.</li>
+<li>Escucha con metrónomo. Si las síncopas se han desplazado, deshaz y prueba una rejilla más fina.</li>
+<li>Aplica :midi.gate 80 a una selección de notas repetidas para separarlas. Compara el resultado antes de usar H, que introduce variación de tiempo e intensidad.</li>
+<li>Alterna ambas versiones sin que se solapen. Decide si prefieres corregir una nota manualmente.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Los ataques importantes caen más cerca del pulso sin convertir todas las notas en golpes idénticos.</p>
+<p class="tip"><strong>Consejo. </strong>Si desaparece el swing, vuelve a la toma inicial. Una rejilla recta puede arrastrar la segunda corchea hacia el centro del pulso.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#carriles">Siguiente ejercicio →</a></div>
+</details>
+<details id="carriles" class="lesson">
+<summary><span class="num">20</span>Editar velocity, probabilidad y pedal</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Usa el clip de piano y elige una nota corta de paso.</p>
+<ol>
+<li>En el carril Velocity baja solo el segundo ataque de un par. Reproduce de nuevo desde antes del primero.</li>
+<li>Elige Probability y fija la nota de paso al 50 %. Escucha varias vueltas y vuelve al 100 % antes de comparar dos exportaciones.</li>
+<li>Abre el carril de controles. Crea una entrada de pedal con :midi.cc 64 127 0 y suelta con :midi.cc 64 0 3.5 en un piano compatible.</li>
+<li>Comprueba los dos puntos de CC64. Cambia a Release Velocity o Pan y prueba una nota por separado.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Al levantar la tecla se mantiene el sonido hasta que llega el segundo punto de pedal.</p>
+<p class="tip"><strong>Consejo. </strong>El tiempo del comando empieza en cero y se mide en negras. El instrumento debe responder al mensaje. Conserva el .loro para mantener estos controles.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#acordes">Siguiente ejercicio →</a></div>
+</details>
+<details id="acordes" class="newpage">
+<summary><span class="num">21</span>Crear una progresión con Hay Chord</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Abre Chords en un clip de cuatro compases. Elige do mayor.</p>
+<ol>
+<li>Configura el primer acorde de do mayor y haz clic en un espacio vacío. Continúa con la menor, fa mayor y sol mayor.</li>
+<li>Mantén pulsado cada espacio para escuchar. Usa ▲ y ▼ para probar inversiones que acerquen las notas superiores.</li>
+<li>Elige Bar, coloca el cursor en el primer compás y pulsa Insert sequence. Para una secuencia más rápida, prueba Beat en una copia.</li>
+<li>Añade posiciones con + Slot hasta 16 o marca una pausa con ×. Compara el recorrido de la nota más grave.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Cada acorde entra al principio de su compás. Las inversiones modifican el registro sin cambiar la raíz elegida.</p>
+<p class="tip"><strong>Consejo. </strong>La inserción requiere espacio para la secuencia completa. Si no cabe, alarga el clip o reduce los espacios.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#arpegio">Siguiente ejercicio →</a></div>
+</details>
+<details id="arpegio" class="lesson">
+<summary><span class="num">22</span>Transformar acordes en un arpegio</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Parte de dos acordes largos y duplica el clip antes de fijar las notas.</p>
+<ol>
+<li>Abre Arp y pulsa Enable Arp. En Rate elige 1/8 y en Octaves empieza con 1×.</li>
+<li>Cambia Order y compara un mismo acorde. Añade un paso con + Step y ajusta una barra para cambiar qué voz toca.</li>
+<li>Acorta Gate para separar las notas. Alterna el estado del arpegiador para volver a escuchar los acordes de partida.</li>
+<li>Cuando el patrón te convenza, pulsa Bake sobre la copia para editar los ataques individuales.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El piano roll muestra notas independientes después de Bake.</p>
+<p class="tip"><strong>Consejo. </strong>Si se pierden notas de un acorde corto, prueba una división más rápida o una secuencia más breve. Guarda el clip de acordes para reconstruir la armonía.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#mpe">Siguiente ejercicio →</a></div>
+</details>
+<details id="mpe" class="newpage">
+<summary><span class="num">23</span>Doblar una sola voz con MPE</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Carga Hay Synth y escribe una tríada que dure dos pulsos.</p>
+<ol>
+<li>Activa MPE en el piano roll y selecciona únicamente la nota superior. Abre la curva Pitch.</li>
+<li>Dibuja una subida suave y regresa al centro antes de terminar la nota. También puedes probar Scoop o Fall.</li>
+<li>Sostén las otras dos notas sin curva. Reproduce el acorde y compara con la curva deshecha.</li>
+<li>En Slide Y o Pressure Z dibuja un movimiento corto. En un plugin externo activa la respuesta MPE del propio instrumento cuando corresponda.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La voz superior cambia de afinación mientras la base permanece estable.</p>
+<p class="tip"><strong>Consejo. </strong>Si todo el acorde cambia, comprueba si editaste el pitch bend de canal. Si no hay cambio de timbre, revisa el destino de Slide y Pressure en el preset.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#dinamica">Siguiente ejercicio →</a></div>
+</details>
+<details id="dinamica" class="lesson">
+<summary><span class="num">24</span>Ajustar la dinámica del piano con G, B, L y C</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Importa piano-study.ly. Repite cuatro compases con el mismo preset y volumen. Los porcentajes son puntos de partida.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>Abre Flujo 14 y pulsa Activar Flujo 14. Escucha una vuelta con Dirección a la derecha y otra a la izquierda. Sube Libertad y pulsa Otra toma. Vuelve a Original para comparar.</li>
+<li>Elige Clásico. Sube G (Global) al 35 %. Escucha el recorrido de la frase entera. Añade L (Local) al 15 % y compara los dos mi del primer compás.</li>
+<li>Prueba B (Balance) al 20 % cuando coinciden bajo y melodía. Prueba C (Chord accent) al 25 % en las tríadas de la mano izquierda. Alterna cada campo pulsando su nombre.</li>
+<li>Observa las marcas cortas de Velocity y compáralas con los puntos originales. Pulsa Original dos veces para escuchar la base y recuperar tu ajuste.</li>
+<li>Afina con Mayús. Haz doble clic en un fader para llevarlo a cero. Guarda y abre otra vez la sesión para comprobar los ajustes del clip.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Cambia la intensidad de los ataques siguientes sin mover los puntos de las notas fuente.</p>
+<p class="tip"><strong>Consejo. </strong>B necesita voces simultáneas en el clip. C omite grupos duplicados o con menos de tres alturas distintas. Mover un fader sale de Original. Pulsar un nombre a cero lo activa al 100 %.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#herramientas">Siguiente ejercicio →</a></div>
+</details>
+<details id="herramientas" class="newpage">
+<summary><span class="num">25</span>Subdividir notas y crear acordes con las herramientas MIDI</summary>
+<div class="print label">Jap Studio   /   Piano roll y composición</div>
+<p>Prueba los procesos sobre una copia de un compás con cuatro negras.</p>
+<ol>
+<li>Selecciona una negra y ejecuta :midi.subdivide 8. Comprueba que las nuevas notas ocupan el intervalo de origen.</li>
+<li>Deshaz, configura raíz y modo y selecciona varias fundamentales. Abre Roots to Chords desde el catálogo [+].</li>
+<li>Escucha cómo se añaden terceras y quintas según la escala. Para corregir alturas en otra copia prueba :midi.scale.clamp.</li>
+<li>Selecciona dos notas y ejecuta :midi.velocity 80. Revisa qué puntos del carril han cambiado antes de guardar.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes distinguir un proceso que edita notas de los faders de dinámica reversibles.</p>
+<p class="tip"><strong>Consejo. </strong>Sin selección, Velocity puede afectar al clip completo. Subdivide requiere una selección explícita. Deshaz antes de probar otro proceso.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#lectura">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="partitura"><h2>Partitura y LilyPond</h2>
+<details id="lectura" class="lesson">
+<summary><span class="num">26</span>Limpiar una partitura MIDI difícil de leer</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Elige un MIDI con melodía y bajo. Conserva una copia de la interpretación antes de cuantizar.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>Abre Both en el piano roll. Pulsa Detect y compara el primer tiempo fuerte con la entrada del bajo. Busca una posible anacrusa.</li>
+<li>Activa Piano para dos pentagramas. Ajusta la separación de manos cuando un acorde grave se dibuje entre las notas de la melodía.</li>
+<li>Comprueba la tonalidad y el compás escrito. Prueba la rejilla de lectura y Legato para simplificar las duraciones. Revisa dos sistemas con 2×.</li>
+<li>Elige 1× para ampliar un compás denso y Follow para continuar con el transporte. Guarda la lectura en el proyecto.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las manos y los pulsos se distinguen mejor y el piano roll mantiene los tiempos originales.</p>
+<p class="tip"><strong>Consejo. </strong>Si ves muchas ligaduras cortas, revisa primero la división escrita. Cambiar la escala de referencia no transporta las notas existentes.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#swing">Siguiente ejercicio →</a></div>
+</details>
+<details id="swing" class="newpage">
+<summary><span class="num">27</span>Distinguir swing, tresillos y tempo importado</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Prueba una copia del mismo archivo en un proyecto vacío y en otro que ya contenga audio.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>En el proyecto vacío revisa BPM y compás. El segundo proyecto conserva el transporte existente. En Score, la flecha con los valores del archivo permite aplicarlos a todo el proyecto.</li>
+<li>En una negra de 960 ticks, busca dos ataques en 0 y 480 para corcheas rectas, o en 0 y aproximadamente 640 para swing de dos tercios.</li>
+<li>Comprueba si hay tres ataques en 0, 320 y 640. Un tresillo completo tiene la entrada intermedia. Revisa varios pulsos antes de decidir.</li>
+<li>Si Swing termina en «· MIDI», la interpretación ya lleva el retraso. En otro clip pulsa Swing para probar 55 %, 60 %, 66,7 %, 70 %, 75 % y apagado.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El cambio de swing se oye en corcheas compatibles. Los pulsos con ataques de tresillo o semicorchea quedan protegidos.</p>
+<p class="tip"><strong>Consejo. </strong>Si solo quieres ajustar la partitura, evita aplicar el botón de tempo del archivo al proyecto. Deshaz el cambio si afecta a otras pistas.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#ligaduras">Siguiente ejercicio →</a></div>
+</details>
+<details id="ligaduras" class="lesson">
+<summary><span class="num">28</span>Escribir figuras, puntillos y ligaduras</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Abre Both y busca una melodía que termine cruzando una barra de compás.</p>
+<ol>
+<li>Selecciona una nota. Elige la negra, activa el puntillo y pulsa Set figure. Comprueba que el valor escrito ocupa una negra y media.</li>
+<li>Para una prolongación, usa Tie sobre dos notas contiguas de la misma altura y voz. Para indicar fraseo, activa Multi y selecciona los extremos de la frase en la misma voz.</li>
+<li>Pulsa Slur. Repite el gesto sobre el mismo par para retirar el arco si elegiste otro extremo.</li>
+<li>Compara la longitud de las barras MIDI. Usa Auto sobre la selección si quieres quitar sus ajustes escritos.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El puntillo y la ligadura se ven en la partitura sin alargar la interpretación original.</p>
+<p class="tip"><strong>Consejo. </strong>Si Tie no une dos notas, comprueba si hay hueco, cambio de voz o cambio de altura. Insertar, mover y borrar notas sí cambia el MIDI.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#expresion">Siguiente ejercicio →</a></div>
+</details>
+<details id="expresion" class="newpage">
+<summary><span class="num">29</span>Escribir matices, articulaciones y pedal</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Elige una frase de dos compases en Score y conserva una copia sin cambios.</p>
+<ol>
+<li>En Expression selecciona la primera nota y marca p. Al final de la frase añade f. Activa Multi, marca los extremos y elige Cresc.</li>
+<li>Selecciona una nota intermedia y marca Staccato. En Ornaments &amp; piano añade un trino o una digitación a otra nota.</li>
+<li>Para una línea de pedal selecciona ambos extremos con Multi y usa Ped. Para retirarla, selecciona el inicio y repite el comando.</li>
+<li>Escucha el resultado. En una copia elige Playback y aplica Staccato a la misma nota. Compara su duración sonora y el valor del MIDI.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las marcas escritas se conservan en la lectura. Playback permite producir un cambio audible de duración o intensidad.</p>
+<p class="tip"><strong>Consejo. </strong>Si el crescendo se ve pero no se escucha, dibuja la evolución en Velocity. Para sostener el piano usa CC64 además de la indicación escrita.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#fidelidad">Siguiente ejercicio →</a></div>
+</details>
+<details id="fidelidad" class="lesson">
+<summary><span class="num">30</span>Revisar una importación nota por nota</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Descarga piano-study.ly y piano-study.mid. Importa solo el .ly en una sesión vacía.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>Abre Score → Fidelity · ? y elige Import vs MIDI. Selecciona el .mid independiente. La comparación usa todas las partes del original almacenado.</li>
+<li>En el clip sin editar ejecuta Check render. Esta prueba compara el MIDI del clip completo con el MIDI obtenido al compilar su notación actual.</li>
+<li>Pulsa el resultado y usa Copy differences. Localiza el primer cambio por altura, inicio y duración. Una nota acortada puede figurar como una ausente y otra extra.</li>
+<li>Cambia una figura escrita y vuelve a comprobar. Después deshaz. Compara las páginas en Print preview para evaluar también la presentación.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>En el ejemplo de referencia las 42 notas coinciden en altura, inicio y duración antes de editar.</p>
+<p class="tip"><strong>Consejo. </strong>Un resultado verde no evalúa matices, tempo, texto o diseño. Si falta Import vs MIDI, busca el original en la primera parte importada y verifica que conservas el .ly.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#imprimir">Siguiente ejercicio →</a></div>
+</details>
+<details id="imprimir" class="newpage">
+<summary><span class="num">31</span>Entregar PDF, código generado o fuente original</summary>
+<div class="print label">Jap Studio   /   Partitura y LilyPond</div>
+<p>Comprueba que el ejecutable de LilyPond 2.26 sea accesible desde el entorno del DAW.</p>
+<div class="links"><a download href="../../../examples/piano-study.mid">↓ piano-study.mid</a><a download href="../../../examples/piano-study.ly">↓ piano-study.ly</a></div>
+<ol>
+<li>Abre Print preview. Usa Fit para ver la página y 125 % para revisar alteraciones, ligaduras y cambios de sistema.</li>
+<li>Elige PDF / .ly para exportar la lectura del clip. Abre el PDF fuera del DAW y revisa la última página.</li>
+<li>Pulsa Copy .ly para recuperar el código generado de la versión actual. Guarda el texto como UTF-8.</li>
+<li>Si necesitas el original de una obra importada, abre Fidelity y usa Copy original .ly. Pon nombres distintos a las dos fuentes.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes compartir un documento legible y conservar una fuente editable sin confundir sus versiones.</p>
+<p class="tip"><strong>Consejo. </strong>Si el archivo entra pero no aparece la página, comprueba JAP_LILYPOND con la ruta completa del ejecutable. En Linux prueba la distribución portátil si Flatpak no ve el compilador.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#piano">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="instrumentos"><h2>Instrumentos y batería</h2>
+<details id="piano" class="lesson">
+<summary><span class="num">32</span>Cambiar de banco en Hay Piano</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>Prepara una frase con notas graves y agudas y dos ataques de intensidad distinta.</p>
+<ol>
+<li>Selecciona la pista MIDI y abre su instrumento con :inst. Para crear un piano usa :piano o [+].</li>
+<li>Escucha Upright Piano KW como referencia. Abre el selector de banco del piano y elige un .sf2 o .sfz local.</li>
+<li>En un banco con varios sonidos prueba el programa que quieres. Escucha el mismo registro y el pedal con ambos instrumentos.</li>
+<li>Guarda el proyecto y vuelve a abrirlo antes de enviar la canción a otro equipo.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las alturas del clip se conservan y cambia el timbre.</p>
+<p class="tip"><strong>Consejo. </strong>En un SFZ conserva las rutas relativas a las muestras. Si faltan notas, prueba otra octava y comprueba el rango del instrumento.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#synth">Siguiente ejercicio →</a></div>
+</details>
+<details id="synth" class="newpage">
+<summary><span class="num">33</span>Crear un sonido que evolucione con Hay Synth</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>Toca una nota larga y otra corta en un clip repetido.</p>
+<ol>
+<li>Carga Hay Synth con :sy. Empieza con una sola voz y mueve Frame sobre la forma de onda para elegir el color inicial.</li>
+<li>Alarga Attack hasta suavizar la entrada y ajusta Release para que la cola termine antes del siguiente acorde.</li>
+<li>En la matriz elige un LFO como fuente y un destino de timbre disponible. Aplica poca profundidad y escucha la nota larga.</li>
+<li>Prueba una curva suave frente a Steps. Activa Sync y compara una división recta con una de tresillo. Guarda una variación del preset.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La nota sostenida evoluciona aunque el clip conserve una velocity constante.</p>
+<p class="tip"><strong>Consejo. </strong>Si las notas cortas apenas suenan, acorta Attack. Si la armonía se embarra, reduce Release y vuelve a escuchar sin reverb.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#sampler">Siguiente ejercicio →</a></div>
+</details>
+<details id="sampler" class="lesson">
+<summary><span class="num">34</span>Tocar una muestra y dividirla en pads</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>Usa una copia de bajo-120.wav o un bucle propio.</p>
+<ol>
+<li>En el menú del clip de audio elige Send to Hay Sampler. También puedes abrir :sa y cargar una muestra.</li>
+<li>Prueba Classic manteniendo la tecla, después 1-Shot con un toque breve. En Loop ajusta el principio y el final de la repetición.</li>
+<li>En MPC Chop elige cuatro cortes iguales para el bajo de práctica. En un bucle de batería compara con la detección de transitorios.</li>
+<li>Envía los cortes a los pads y toca los cuatro en orden. Revisa el banco de destino antes de reemplazar sonidos existentes.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Cada pad dispara un fragmento distinto. En el ejemplo cada corte dura un compás.</p>
+<p class="tip"><strong>Consejo. </strong>Si un corte hace clic, ajusta el límite hasta una zona de menor amplitud. Si entra tarde, busca silencio antes del ataque.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#vst">Siguiente ejercicio →</a></div>
+</details>
+<details id="vst" class="newpage">
+<summary><span class="num">35</span>Cargar un VST3 y recuperar su preset</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>Instala un plugin compatible y localiza su carpeta. En Linux comprueba ~/.vst3 para instalaciones de usuario.</p>
+<ol>
+<li>Ve a Ajustes → Rutas. Incluye el directorio correspondiente y ejecuta el escaneo. Busca el nombre del plugin en [+].</li>
+<li>Para un instrumento elige una pista MIDI. Para un efecto abre primero el rack de la pista que ya suena. Abre el editor del plugin.</li>
+<li>Elige un preset reconocible y prueba dos notas o un bypass del efecto. Guarda tanto el preset como el proyecto.</li>
+<li>Vuelve a abrir una copia. Comprueba el preset y el canal estéreo antes de congelar o exportar.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El MIDI dispara el instrumento o el efecto modifica el audio existente, según el tipo de plugin.</p>
+<p class="tip"><strong>Consejo. </strong>Si el editor se abre sin sonido, prueba primero el piano interno en otra pista. Si el estado no se recupera, conserva el preset del fabricante y una copia WAV.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#pasos">Siguiente ejercicio →</a></div>
+</details>
+<details id="pasos" class="lesson">
+<summary><span class="num">36</span>Crear un ritmo y variar el hi-hat</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>En F2 elige un patrón de un compás con 16 pasos y carga un bombo, una caja y un hi-hat.</p>
+<ol>
+<li>Arrastra muestras desde el explorador a filas vacías. Programa bombo en 1 y 9 y caja en 5 y 13.</li>
+<li>Activa el hi-hat en los pasos impares. Con la rueda deja los golpes fuertes cerca de 95 y los alternos cerca de 65.</li>
+<li>Usa Mayús y rueda sobre una nota de paso para variar su probabilidad. Prueba clic derecho en un golpe para subdividirlo.</li>
+<li>Compara varias vueltas antes y después de añadir Swing al patrón. Guarda el kit con :kit.save.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El hi-hat alterna intensidades y los rellenos dejan espacio al pulso principal.</p>
+<p class="tip"><strong>Consejo. </strong>Si el ritmo cambia en cada exportación, comprueba la probabilidad. Para hacer comparaciones repetibles vuelve al 100 %.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#pads">Siguiente ejercicio →</a></div>
+</details>
+<details id="pads" class="newpage">
+<summary><span class="num">37</span>Grabar pads, redobles y capas</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>En la vista MPC elige un banco entre A y D con un pad cargado.</p>
+<ol>
+<li>Prueba las filas ZXCV, ASDF, QWER y 1234 con el panel enfocado. Con hardware, prueba notas MIDI 36–51.</li>
+<li>Activa Full Level para ataques a 127. Desactívalo antes de tocar con matices. Selecciona 16 Levels y compara Vel con Pitch.</li>
+<li>Pulsa Note Repeat y mantén un pad. Compara 1/16 con 1/16T. Empieza la reproducción y activa Overdub para grabar encima del patrón.</li>
+<li>Apaga Overdub para escuchar sin añadir golpes. Graba una segunda pasada solo cuando estés listo.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La primera capa permanece mientras añades redobles y variaciones.</p>
+<p class="tip"><strong>Consejo. </strong>Si todos los golpes suenan fuertes, revisa Full Level. Si suena un pad inesperado, vuelve al banco de partida y desactiva 16 Levels.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#patrones">Siguiente ejercicio →</a></div>
+</details>
+<details id="patrones" class="lesson">
+<summary><span class="num">38</span>Construir una canción con patrones de batería</summary>
+<div class="print label">Jap Studio   /   Instrumentos y batería</div>
+<p>Usa un ritmo sencillo como patrón A y escucha su última vuelta.</p>
+<ol>
+<li>Pulsa + Pattern. Crea un segundo compás con la misma base y un relleno al final. Llámalo B si usas nombres para las variaciones.</li>
+<li>En la matriz Song coloca A en los tres primeros compases y B en el cuarto. Sigue las columnas durante la reproducción.</li>
+<li>Para traer un patrón externo, usa + MIDI en la barra de batería y elige un .mid de percusión. Revisa el patrón y el arreglo antes de duplicarlo.</li>
+<li>Guarda el proyecto .loro y usa :kit.save si quieres reutilizar los sonidos en otro proyecto. Para recuperarlos usa :kit.load.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Escuchas tres compases de base y un cuarto con variación.</p>
+<p class="tip"><strong>Consejo. </strong>Si suena dos veces, revisa si están activos tanto el patrón importado como una copia anterior del mismo MIDI en el arreglo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#balance">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="mezcla"><h2>Mezcla y sidechain</h2>
+<details id="balance" class="newpage">
+<summary><span class="num">39</span>Hacer una primera mezcla y agrupar pistas</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Empieza con el bombo y el bajo de práctica a 120 BPM. Deja los efectos apagados.</p>
+<ol>
+<li>Pulsa F3 y baja ambos faders antes de reproducir. Sube el bombo hasta un nivel cómodo y añade bajo hasta distinguir ambos ataques.</li>
+<li>Coloca el bajo en el centro con doble clic en Pan. Prueba a abrir ligeramente hacia un lado una segunda parte de piano.</li>
+<li>En el arreglo selecciona las pistas que quieras procesar juntas y usa Ctrl+G. Abre los FX del grupo y prueba un filtro suave.</li>
+<li>Abre Niveles en el rack. Borra los picos y reproduce el tramo más fuerte. Compara IN y OUT. Si una etapa alcanza 0 dBFS, prueba + Trim −6 dB una vez, borra los picos y repite el mismo tramo.</li>
+<li>Compara la suma con y sin filtro, y después mueve el fader del grupo sin tocar la proporción entre sus pistas.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El grupo controla el conjunto y cada pista conserva su propio nivel.</p>
+<p class="tip"><strong>Consejo. </strong>Si el máster llega al rojo, baja la suma antes de aumentar la compresión. Revisa los envíos que también alimenten retornos.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#sidechain">Siguiente ejercicio →</a></div>
+</details>
+<details id="sidechain" class="lesson">
+<summary><span class="num">40</span>Hacer sidechain del bombo al bajo</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Importa bombo-120.wav y bajo-120.wav en pistas separadas desde el compás 1. Llama Bombo a la primera y Bajo a la segunda. Activa Loop.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>Selecciona Bajo, la pista que quieres atenuar. Abre sus FX con Ctrl+Mayús+F y añade Hay Comp desde el selector de efectos.</li>
+<li>En Hay Comp abre Sidechain. En Audio From selecciona Bombo. La opción Drums escucha la batería interna completa. Deja ambos canales activos.</li>
+<li>Prueba Ratio 4 a 1, Attack 2 ms, Release 120 ms y Dry/Wet al 100 %. Desactiva Auto Gain si está activo. Baja Threshold hasta ver 3 a 6 dB de reducción en GR con cada golpe.</li>
+<li>Pulsa bypass en el compresor y vuelve a activarlo. Ajusta Release hasta que el bajo recupere cuerpo antes del siguiente golpe. Guarda una copia con el ajuste que prefieras.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El bombo conserva su ataque y el bajo baja brevemente en cada negra. GR vuelve hacia cero entre golpes.</p>
+<p class="tip"><strong>Consejo. </strong>Si GR sigue la melodía, revisa Audio From y que el compresor esté en Bajo. Si no se mueve, baja Threshold y comprueba el nivel que llega al detector. El máster no ofrece el mismo selector de pistas.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#detector">Siguiente ejercicio →</a></div>
+</details>
+<details id="detector" class="newpage">
+<summary><span class="num">41</span>Evitar que la caja dispare el sidechain</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Usa una pista de batería con bombo y caja y un bajo sostenido. Configura Hay Comp sobre el bajo.</p>
+<ol>
+<li>Abre Sidechain, elige la batería como fuente y activa SC Listen a nivel bajo para escuchar qué recibe el detector.</li>
+<li>En Sidechain EQ baja SC EQ LP poco a poco hasta que predomine el bombo. Mantén SC EQ HP lo bastante bajo para conservar el fundamental.</li>
+<li>Ajusta SC Gain y Threshold. Desactiva SC Listen y observa GR durante los golpes de caja y de bombo.</li>
+<li>Si ambos comparten demasiado espectro, separa el bombo en otra pista y escógela en Audio From.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La reducción acompaña al bombo. El resto de la batería provoca mucha menos atenuación.</p>
+<p class="tip"><strong>Consejo. </strong>Si solo oyes la señal de control, apaga SC Listen. Un filtro del detector cambia qué dispara la compresión, no el tono de la pista fuente.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#compresion">Siguiente ejercicio →</a></div>
+</details>
+<details id="compresion" class="lesson">
+<summary><span class="num">42</span>Controlar picos sin apagar el ataque</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Carga una voz o piano con notas suaves y fuertes. En sus FX inserta Hay Comp con la entrada externa desactivada.</p>
+<ol>
+<li>Empieza con Ratio 2 a 1, Attack 20 ms y Release 100 ms. Mantén Output en cero y desactiva Auto Gain para comparar.</li>
+<li>Baja Threshold hasta que GR indique unos 2 a 4 dB solo en frases fuertes. Escucha el inicio de las consonantes o del martillo.</li>
+<li>Acorta Attack para controlar más el pico o alárgalo si se pierde definición. Ajusta Release para que la reducción ceda entre frases.</li>
+<li>Iguala el volumen percibido con Output y alterna bypass. Escucha primero en solo y luego en contexto.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Los picos sobresalen menos y las notas suaves siguen teniendo espacio.</p>
+<p class="tip"><strong>Consejo. </strong>Si todo suena pequeño, sube Threshold o reduce Ratio. Si el nivel oscila deprisa, alarga Release.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#retorno">Siguiente ejercicio →</a></div>
+</details>
+<details id="retorno" class="newpage">
+<summary><span class="num">43</span>Compartir una reverb por envío y retorno</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Prepara una voz y un piano en pistas distintas. Mantén ambas señales secas.</p>
+<ol>
+<li>Crea una pista de retorno con Ctrl+Alt+T y llámala Sala. En sus FX inserta Hay Reverb con Dry/Wet al 100 %.</li>
+<li>En F3 localiza el envío a Sala en la voz. Arrastra o usa la rueda para subirlo desde cero. Repite con menos cantidad en el piano.</li>
+<li>Ajusta Pre-Delay para separar el ataque de la sala y Decay para que la cola deje sitio a la frase siguiente. Reduce graves con Low Cut.</li>
+<li>Lleva temporalmente un envío a cero con doble clic y escucha qué desaparece. Vuelve a subirlo a gusto.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las dos pistas comparten la misma sala y cada una tiene una distancia distinta.</p>
+<p class="tip"><strong>Consejo. </strong>Si duplicas la señal seca, comprueba Dry/Wet en el retorno. Los envíos son posteriores al fader, así que bajar la pista también reduce su envío.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#paralelo">Siguiente ejercicio →</a></div>
+</details>
+<details id="paralelo" class="lesson">
+<summary><span class="num">44</span>Mezclar compresión paralela con la señal limpia</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Usa un bucle de percusión. Baja el volumen antes de sumar dos ramas.</p>
+<ol>
+<li>Abre Track FX y añade un contenedor. Cambia su modo de Series a Parallel. Inserta Hay Utility Pro en una rama y Hay Comp en la otra.</li>
+<li>Deja Utility en estéreo normal con ganancia reducida. En la rama del compresor usa una relación alta y baja Threshold hasta oír el cuerpo de los golpes.</li>
+<li>Usa Solo in parallel para comprobar cada rama. Ajusta la salida del compresor y el nivel limpio, empezando por valores bajos.</li>
+<li>Quita los solos y compara con bypass a igual nivel. Prueba Series en una copia para escuchar la diferencia de recorrido.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La señal limpia conserva el ataque y la comprimida añade peso al cuerpo.</p>
+<p class="tip"><strong>Consejo. </strong>Un aumento de volumen al sumar ramas puede parecer una mejora. Compensa la salida y comprueba que el máster no sature.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#weave">Siguiente ejercicio →</a></div>
+</details>
+<details id="weave" class="newpage">
+<summary><span class="num">45</span>Combinar instrumentos con Weave y Round Robin</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Prepara dos pistas de instrumentos con sonidos claramente distintos y un controlador MIDI.</p>
+<ol>
+<li>Selecciona ambas pistas y pulsa Ctrl+G para crear el grupo. Mantén el grupo como destino y abre Weave.</li>
+<li>Prueba :hilo.layer y toca una sola nota. Baja cada rama antes de escuchar la suma.</li>
+<li>Cambia a :hilo.rr. Toca la misma tecla cuatro veces y escucha cómo se alternan los instrumentos.</li>
+<li>Modifica la secuencia de pasos y prueba una nota larga que se solape con la siguiente. Suelta las teclas de una en una.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Layers superpone timbres y Round Robin reparte los ataques entre ramas.</p>
+<p class="tip"><strong>Consejo. </strong>Si oyes siempre el mismo timbre, comprueba que tocas el grupo y que ambas ramas tienen un instrumento audible.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#bandas">Siguiente ejercicio →</a></div>
+</details>
+<details id="bandas" class="lesson">
+<summary><span class="num">46</span>Procesar solo los agudos con Weave EQ</summary>
+<div class="print label">Jap Studio   /   Mezcla y sidechain</div>
+<p>Selecciona una pista con material grave y agudo. Guarda una versión sin tratamiento.</p>
+<ol>
+<li>Pulsa + Band en la pista y abre Weave EQ. Identifica cada banda por el gráfico, el nombre o su fila Z.</li>
+<li>Mueve el cruce mientras escuchas. Busca el punto en el que separarías el cuerpo del ataque.</li>
+<li>Elige la banda alta e inserta Hay Saturator con Drive bajo. Revisa el rack seleccionado antes de mover el control.</li>
+<li>Compara con el efecto apagado y prueba el mismo efecto en el rack general para reconocer qué cambia en los graves.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El color se concentra en la banda seleccionada y el grave se mantiene más estable.</p>
+<p class="tip"><strong>Consejo. </strong>Si se procesa todo, comprueba que editas la fila de banda y no el rack de pista o de grupo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#filtro">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="efectos"><h2>Efectos y diseño sonoro</h2>
+<details id="filtro" class="newpage">
+<summary><span class="num">47</span>Localizar y suavizar una resonancia</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Abre el rack de una pista con un pasaje repetitivo y baja el nivel de escucha.</p>
+<ol>
+<li>Añade Hay Spectrum, Hay Filter y otra instancia de Hay Spectrum en serie. Así puedes ver la entrada y la salida.</li>
+<li>En Hay Filter elige Bell. Usa una Q moderada y una pequeña subida temporal para localizar la zona áspera moviendo Frequency.</li>
+<li>Cambia la subida por un recorte suave. Si el problema es ruido muy grave, prueba HP en otra instancia y sube la frecuencia hasta antes de perder cuerpo.</li>
+<li>Compara en bypass y escucha el cambio con la mezcla completa. Contrasta ambos espectros.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El pico problemático baja sin adelgazar todo el instrumento.</p>
+<p class="tip"><strong>Consejo. </strong>Si el pico sigue las notas de la melodía, podría ser su fundamental. No intentes aplanar todas las cumbres del espectro.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#eco">Siguiente ejercicio →</a></div>
+</details>
+<details id="eco" class="lesson">
+<summary><span class="num">48</span>Crear un eco estéreo a tempo</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>En los FX de una melodía añade Hay Echo y deja huecos entre frases.</p>
+<ol>
+<li>Selecciona Ping Pong y Sync. Empieza con L en 1/8 y R en 1/4.</li>
+<li>Sube Dry/Wet poco a poco y deja Feedback bajo. Aumenta hasta escuchar dos o tres repeticiones claras.</li>
+<li>Usa HP Filter y LP Filter para adelgazar y oscurecer las repeticiones. Prueba Wobble con una cantidad pequeña.</li>
+<li>Detén las notas antes del final del bucle para comprobar cómo se extingue el eco. Aumenta Tail al exportar si hace falta.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las repeticiones alternan entre lados y se mantienen a tempo.</p>
+<p class="tip"><strong>Consejo. </strong>Si se acumulan, baja Feedback antes de subir el volumen. Si todo queda al centro, revisa que la salida sea estéreo.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#shaper">Siguiente ejercicio →</a></div>
+</details>
+<details id="shaper" class="newpage">
+<summary><span class="num">49</span>Crear bombeo rítmico sin una pista de bombo</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Usa el bajo de práctica sin batería, a 120 BPM. Inserta Hay Shaper en sus FX.</p>
+<ol>
+<li>Elige 4x4 Pump y Rate 1/4. Arranca con poca profundidad en Depth.</li>
+<li>Sube Depth hasta oír el hueco en cada negra. Ajusta Phase para colocarlo al inicio del pulso.</li>
+<li>Compara Tight Kick y Swell. Regula Curve y Smooth para adaptar la recuperación y evitar bordes bruscos.</li>
+<li>Vuelve a poner el bombo y compara con el compresor externo, activando solo uno de los dos procesos a la vez.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El bombeo sigue la rejilla aunque el bombo deje de sonar.</p>
+<p class="tip"><strong>Consejo. </strong>Si el ritmo tiene síncopas o silencios que deben dirigir la reducción, usa el tutorial de sidechain con Hay Comp.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#transitorios">Siguiente ejercicio →</a></div>
+</details>
+<details id="transitorios" class="lesson">
+<summary><span class="num">50</span>Dar pegada a una caja con Hay Transient</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Inserta Hay Transient en una caja o un bucle con ataques fáciles de reconocer.</p>
+<ol>
+<li>Empieza con Attack y Sustain neutros. Escucha el cuerpo y el ruido posterior al golpe por separado.</li>
+<li>Eleva ligeramente Attack y reduce Sustain para acortar la cola. Cambia Speed para adaptar la respuesta a la distancia entre golpes.</li>
+<li>Si domina el bombo, ajusta Detector HP y observa cómo cambia la respuesta a la caja.</li>
+<li>Compensa con Output y mezcla parte de la señal original con Dry/Wet. Comprueba los picos al activar Soft Clip.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El ataque se distingue mejor sin elevar toda la pista.</p>
+<p class="tip"><strong>Consejo. </strong>Si aparece un chasquido, reduce Attack. Si se corta el ambiente, recupera Sustain y comprueba el resultado con los demás instrumentos.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#ott">Siguiente ejercicio →</a></div>
+</details>
+<details id="ott" class="newpage">
+<summary><span class="num">51</span>Controlar una textura con Hay OTT</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Haz una copia de un pad o una línea de sintetizador. Inserta Hay OTT a volumen bajo.</p>
+<ol>
+<li>Comienza con Depth bajo. Alterna bypass para reconocer el nivel original.</li>
+<li>Prueba Upward para levantar detalles suaves y Downward para contener los fuertes. Escucha los silencios entre notas.</li>
+<li>Ajusta Low, Mid y High por separado. Mueve Time para evitar que el efecto respire demasiado rápido.</li>
+<li>Iguala el volumen con Out Gain antes de elegir la versión.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Se distinguen detalles internos de la textura sin que cada nota suene al máximo.</p>
+<p class="tip"><strong>Consejo. </strong>Si aparece ruido de fondo o demasiada cola, reduce Upward y vuelve a comparar a igual volumen.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#saturacion">Siguiente ejercicio →</a></div>
+</details>
+<details id="saturacion" class="lesson">
+<summary><span class="num">52</span>Hacer audible un bajo en altavoces pequeños</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Carga bajo-120.wav y abre Hay Saturator. Deja espacio en el máster.</p>
+<ol>
+<li>Prueba Warm Tape y sube Drive lentamente. Reduce Output para que el efecto activo y el bypass tengan volumen comparable.</li>
+<li>Cambia a Soft Sine y escucha el mismo fragmento. Ajusta Tone para controlar el brillo de los armónicos.</li>
+<li>Prueba 2x HQ y compara el carácter del registro agudo. Mezcla con Dry/Wet para conservar parte del bajo limpio.</li>
+<li>Escucha a volumen bajo y en mono antes de decidir.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Se reconoce mejor la altura del bajo aun cuando el grave profundo se oye poco.</p>
+<p class="tip"><strong>Consejo. </strong>Si el grave pierde definición, reduce Drive y comprueba si el aumento de nivel estaba ocultando la distorsión.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#erosion">Siguiente ejercicio →</a></div>
+</details>
+<details id="erosion" class="newpage">
+<summary><span class="num">53</span>Añadir textura con Hay Erosion</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Elige un golpe corto y trabaja a nivel moderado. Inserta Hay Erosion.</p>
+<ol>
+<li>Empieza con Amount al mínimo. Elige Noise y mueve Frequency hasta encontrar una zona audible al subir Amount.</li>
+<li>Ajusta Width Q para concentrar o extender el color. Mantén el ataque original con Dry/Wet.</li>
+<li>Prueba el otro modo disponible sobre una nota afinada y compara el componente tonal con el ruido.</li>
+<li>Desactiva el efecto durante una vuelta completa. Vuelve a activarlo solo si añade identidad al golpe.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El golpe adquiere textura conservando su duración.</p>
+<p class="tip"><strong>Consejo. </strong>Si el hi-hat se vuelve áspero, baja la cantidad y mueve Frequency lejos del brillo que ya ocupa.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#modulacion">Siguiente ejercicio →</a></div>
+</details>
+<details id="modulacion" class="lesson">
+<summary><span class="num">54</span>Crear movimiento con chorus, flanger o phaser</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>En una nota sostenida abre Hay Mod con poco Feedback.</p>
+<ol>
+<li>Empieza con Chorus, una velocidad lenta y poca Depth. Aumenta Dry/Wet hasta reconocer una segunda capa.</li>
+<li>Pasa a Flanger y mueve Feedback con cuidado. Prueba Phaser sobre la misma frase.</li>
+<li>Activa Sync para sincronizar el barrido a un compás. Cambia Stereo y escucha primero con audífonos y luego en mono.</li>
+<li>Elige el modo que siga dejando clara la afinación y guarda el preset o la sesión.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>La textura cambia durante la nota sostenida sin editar la interpretación.</p>
+<p class="tip"><strong>Consejo. </strong>Si desaparece parte del sonido al sumar a mono, reduce Stereo, Depth o Dry/Wet.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#disperser">Siguiente ejercicio →</a></div>
+</details>
+<details id="disperser" class="newpage">
+<summary><span class="num">55</span>Cambiar el contorno del ataque con Hay Disperser</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Trabaja sobre una copia de un bombo. Deja apagados los demás procesadores.</p>
+<ol>
+<li>Inserta Hay Disperser. Empieza con pocas etapas en Stages y una mezcla parcial.</li>
+<li>Mueve Frequency mientras repites el golpe para identificar dónde cambia la sensación de ataque.</li>
+<li>Ajusta Pinch y Spread poco a poco. Compara con bypass sin cambiar el fader de la pista.</li>
+<li>Vuelve a activar el bajo y revisa cómo encajan ambos ataques en mono.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El golpe cambia de forma aunque el balance de frecuencias parezca similar.</p>
+<p class="tip"><strong>Consejo. </strong>Si el bombo se siente retrasado o pierde pegada, reduce Stages y Dry/Wet.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#multibanda">Siguiente ejercicio →</a></div>
+</details>
+<details id="multibanda" class="lesson">
+<summary><span class="num">56</span>Filtrar tres bandas dentro de un efecto</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Inserta Hay Multiband Filter en una pista de sintetizador o en una mezcla de prueba.</p>
+<ol>
+<li>Ajusta Low Xover y High Xover para separar graves, medios y agudos. Escucha una banda cada vez con Solo.</li>
+<li>Prueba un cambio pequeño de frecuencia y resonancia en la banda media. Deja las otras dos estables.</li>
+<li>Desactiva Solo y ajusta Mid Gain con todas las bandas sonando. Usa Mix para recuperar señal sin procesar.</li>
+<li>Compara la mezcla completa antes y después. Si necesitas plugins distintos en cada banda, pasa a Weave EQ.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El cambio queda concentrado en la región elegida y vuelven a oírse los tres registros.</p>
+<p class="tip"><strong>Consejo. </strong>Si faltan graves o agudos, comprueba el estado de Solo y la posición de los dos cruces.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#estereo">Siguiente ejercicio →</a></div>
+</details>
+<details id="estereo" class="newpage">
+<summary><span class="num">57</span>Revisar estéreo, fase y graves en mono</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Coloca Hay Utility Pro después de los efectos estéreo de la pista que vayas a revisar.</p>
+<ol>
+<li>Empieza con Width al 100 % y Phase en Normal. Escucha el centro y los extremos.</li>
+<li>Lleva Width a cero para una escucha mono. Si desaparece un instrumento, vuelve al efecto estéreo anterior y reduce su amplitud.</li>
+<li>Restaura la anchura y activa Bass Mono. Ajusta Bass Freq alrededor de 100 Hz como prueba y comprueba la unión entre bombo y bajo.</li>
+<li>Compara con Stereo Full y recupera el ajuste que mejor conserve el centro. Revisa Balance antes de exportar.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El bajo se mantiene centrado y la parte alta conserva apertura.</p>
+<p class="tip"><strong>Consejo. </strong>Si un lado se cancela, comprueba que Phase no esté invirtiendo L o R. Conserva Normal salvo que hayas identificado una inversión.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#limitar">Siguiente ejercicio →</a></div>
+</details>
+<details id="limitar" class="lesson">
+<summary><span class="num">58</span>Controlar picos con Hay Limiter</summary>
+<div class="print label">Jap Studio   /   Efectos y diseño sonoro</div>
+<p>Abre el rack del máster con :mfx. Guarda una mezcla sin limitador para comparar.</p>
+<ol>
+<li>Añade Hay Limiter al final. Empieza con Ceiling a −1 dB y poca ganancia de entrada.</li>
+<li>Reproduce el estribillo y aumenta Gain hasta ver reducciones puntuales en GR. Escucha los golpes de batería.</li>
+<li>Compara los tiempos de Lookahead y ajusta Release hasta que el nivel se recupere sin bombeo audible.</li>
+<li>Exporta una prueba sin normalización adicional. Lee el pico verdadero en el informe y compara con el techo de entrega requerido.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Los golpes más altos quedan contenidos y la mezcla sigue respirando.</p>
+<p class="tip"><strong>Consejo. </strong>El techo del plugin y el pico verdadero medido pueden diferir. Si el informe supera tu objetivo, ajusta el techo o el límite True Peak de exportación y vuelve a medir.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#automatizar">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="automatizacion"><h2>Automatización y control</h2>
+<details id="automatizar" class="newpage">
+<summary><span class="num">59</span>Dibujar una bajada de volumen</summary>
+<div class="print label">Jap Studio   /   Automatización y control</div>
+<p>Usa cuatro compases de bajo. Deja la pista sin otros moduladores mientras haces la prueba.</p>
+<ol>
+<li>Selecciona la pista y ejecuta :auto.vol desde Ctrl+P. Pulsa en un espacio libre del carril al inicio del compás 2 para crear un punto al nivel actual.</li>
+<li>Crea otro al inicio del 3 y arrástralo hacia abajo. Añade un tercero en el 4 a la altura del primero.</li>
+<li>Reproduce desde antes del primer punto. Arrastra el control central de un tramo para que la bajada ocurra más tarde. Haz doble clic en el control para recuperar la recta.</li>
+<li>Prueba :auto.pan para dibujar el movimiento de izquierda a derecha. Haz doble clic sobre un punto sobrante para quitarlo.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El bajo baja durante un compás y recupera su nivel en el cuarto. El paneo sigue su propia curva.</p>
+<p class="tip"><strong>Consejo. </strong>Si el cambio aparece antes de lo previsto, añade un punto de anclaje al nivel inicial justo antes de la bajada.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#automatizar-vst">Siguiente ejercicio →</a></div>
+</details>
+<details id="automatizar-vst" class="lesson">
+<summary><span class="num">60</span>Abrir el filtro de un VST3 en el estribillo</summary>
+<div class="print label">Jap Studio   /   Automatización y control</div>
+<p>Elige un plugin que exponga el corte del filtro al DAW. Guarda primero el preset que te gusta.</p>
+<ol>
+<li>Abre su editor y mueve únicamente el control de frecuencia de corte. Vuelve al arreglo sin tocar otro parámetro.</li>
+<li>Ejecuta :auto.vst y lee el nombre que aparece en el carril. Comprueba que corresponde al control que moviste.</li>
+<li>Coloca dos puntos a nivel bajo antes de la entrada y otro más alto al principio del estribillo. Añade un cuarto para volver al valor inicial.</li>
+<li>Reproduce desde el verso y ajusta la pendiente. Guarda y vuelve a abrir el proyecto para comprobar el movimiento.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El sonido gana brillo siempre en la misma entrada.</p>
+<p class="tip"><strong>Consejo. </strong>Si aparece otro parámetro, mueve de nuevo el corte y ejecuta el comando enseguida. Si el plugin no lo expone, prueba con otro control automatizable.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#lfo">Siguiente ejercicio →</a></div>
+</details>
+<details id="lfo" class="newpage">
+<summary><span class="num">61</span>Mover el panorama al ritmo del tema</summary>
+<div class="print label">Jap Studio   /   Automatización y control</div>
+<p>Un LFO repite un movimiento. Empieza con una pista centrada y escucha en estéreo.</p>
+<ol>
+<li>Selecciona la pista. En Ctrl+P ejecuta :lfo.add pan 1/4 0.6 sine para crear una oscilación suave por negra.</li>
+<li>Reproduce y cambia a :lfo.rate 1/8 para duplicar la velocidad. Prueba :lfo.shape tri para comparar el cambio de dirección.</li>
+<li>Reduce el recorrido con :lfo.depth 0.2 y comprueba que la pista se mantiene cerca del centro.</li>
+<li>Ejecuta :lfo.list y abre :lfo para revisar el destino y los moduladores que quedaron activos.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Oyes un vaivén regular que sigue al tempo. Al reducir la profundidad cambia el recorrido y se mantiene la velocidad.</p>
+<p class="tip"><strong>Consejo. </strong>Si apenas lo notas, comprueba que la salida sea estéreo y que otra automatización no esté moviendo el mismo parámetro.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#envolvente">Siguiente ejercicio →</a></div>
+</details>
+<details id="envolvente" class="lesson">
+<summary><span class="num">62</span>Hacer que el volumen siga otra pista</summary>
+<div class="print label">Jap Studio   /   Automatización y control</div>
+<p>Un seguidor de envolvente convierte la intensidad de una señal en movimiento de un control. Prueba con el bajo y el bombo.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>Selecciona Bajo y ejecuta :env.add vol. En el panel cambia la fuente de SelfTrack a la pista Bombo.</li>
+<li>Selecciona Duck en Map. Empieza con Depth bajo y ajusta Gain hasta que el detector responda a cada golpe.</li>
+<li>Acorta Rise para que la bajada empiece antes. Aumenta Fall poco a poco para oír cuánto tarda en volver el bajo.</li>
+<li>Alterna el efecto y el sonido original al mismo nivel de escucha. Prueba una fuente con un silencio para comprobar que el bajo se recupera.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El volumen del bajo responde incluso si cambias la posición de un golpe.</p>
+<p class="tip"><strong>Consejo. </strong>Si el bajo se refuerza con el bombo, revisa la dirección del mapeo. Si pulsa con su propia melodía, revisa la fuente.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#learn">Siguiente ejercicio →</a></div>
+</details>
+<details id="learn" class="newpage">
+<summary><span class="num">63</span>Asignar una perilla física con MIDI Learn</summary>
+<div class="print label">Jap Studio   /   Automatización y control</div>
+<p>Conecta el controlador y activa su entrada MIDI. Usa una perilla que envíe mensajes CC.</p>
+<ol>
+<li>Ejecuta :learn y toca el control de volumen de la pista. Gira solo la perilla que vas a asignar.</li>
+<li>Mueve la perilla despacio en ambas direcciones y observa el fader con el transporte detenido.</li>
+<li>Abre :midi.map o :learn.list para revisar la asignación. Limita el mínimo y el máximo para evitar saltos bruscos. Invierte el recorrido si hace falta.</li>
+<li>Para un VST3 mueve primero el parámetro en su editor, ejecuta :learn.vst y gira otra perilla.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Cada perilla mueve el destino elegido sin necesidad de grabar notas.</p>
+<p class="tip"><strong>Consejo. </strong>Si se enlaza el control equivocado, revisa las asignaciones y repite el aprendizaje sin mover otros controles del teclado.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#wav">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="exportar"><h2>Exportación y entrega</h2>
+<details id="wav" class="lesson">
+<summary><span class="num">64</span>Exportar la mezcla completa en WAV</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Abre la sesión de bombo y bajo o tu propia canción. Guarda el proyecto para poder volver a mezclar después.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>Quita los solos de prueba, escucha la entrada y el final y comprueba el máster. Abre Archivo → Exportar audio con Ctrl+Mayús+R o :export.</li>
+<li>Elige Full mix y WAV. Escribe Mezcla-01 en File name y usa Choose folder en Save to para elegir una carpeta propia.</li>
+<li>En More options deja todas las pistas, inicio 0 y duración vacía. Prueba 48 kHz, 24 bits, estéreo y No normalization. Deja activos los efectos del máster si forman parte del sonido.</li>
+<li>Pulsa Export audio. Al terminar abre Show in folder y escucha el archivo de principio a fin fuera de la sesión.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Obtienes una mezcla estéreo que puedes reproducir sin el proyecto ni sus plugins.</p>
+<p class="tip"><strong>Consejo. </strong>Si cambiaste algo durante la exportación, vuelve a exportar con otro nombre. El trabajo en curso usa los ajustes del momento en que arrancó.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#formatos">Siguiente ejercicio →</a></div>
+</details>
+<details id="formatos" class="newpage">
+<summary><span class="num">65</span>Sacar un MP3 de escucha y un archivo sin pérdida</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Prepara la misma mezcla para enviar por mensaje y para conservarla.</p>
+<ol>
+<li>Abre :export, elige Full mix y selecciona WAV y MP3 a la vez. Usa un nombre nuevo y la misma carpeta para ambos.</li>
+<li>Ajusta la frecuencia a 44,1 o 48 kHz. Usa una tasa alta de MP3 para la copia de escucha.</li>
+<li>Si prefieres comprimir sin pérdida, selecciona FLAC. Para una entrega que pida AIFF marca ese formato y revisa los bits solicitados.</li>
+<li>Exporta y compara las extensiones y tamaños en la carpeta. Escucha una parte con platos o reverberación a volumen parecido.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Tienes una versión por formato con la misma interpretación y el mismo rango.</p>
+<p class="tip"><strong>Consejo. </strong>Si la entrega exige más de 48 kHz, exporta el archivo de alta frecuencia por separado del MP3. Convertir un MP3 a WAV no recupera el detalle perdido.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#rango">Siguiente ejercicio →</a></div>
+</details>
+<details id="rango" class="lesson">
+<summary><span class="num">66</span>Exportar dos compases como loop</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Usa los cuatro compases de práctica a 120 BPM en 4/4. Vamos a extraer los compases 3 y 4.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>Abre Exportar audio, selecciona Full mix y WAV. Despliega More options.</li>
+<li>En Start escribe 8 y en Length escribe 8. Ambos campos cuentan pulsos desde el inicio, donde el primer pulso tiene índice cero.</li>
+<li>Pon Audio tail en 0 segundos y exporta. Arrastra el resultado a una pista vacía en el compás 1 y repítelo en el 3.</li>
+<li>Silencia las fuentes originales y escucha la unión. Para conservar una reverberación larga, saca otra versión con dos segundos de cola y otro nombre.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El primer archivo dura cuatro segundos. La segunda versión con cola dura seis.</p>
+<p class="tip"><strong>Consejo. </strong>Si el loop entra dos compases tarde, revisa el comienzo del archivo y dónde lo soltaste. Para volver a la canción completa restaura inicio 0 y deja Length vacío.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#stems">Siguiente ejercicio →</a></div>
+</details>
+<details id="stems" class="newpage">
+<summary><span class="num">67</span>Entregar pistas separadas y alineadas</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Prepara una carpeta nueva y una mezcla estéreo de referencia. Cada archivo individual corresponderá a una pista.</p>
+<div class="links"><a download href="../../../examples/bombo-120.wav">↓ bombo-120.wav</a><a download href="../../../examples/bajo-120.wav">↓ bajo-120.wav</a></div>
+<ol>
+<li>Nombra las pistas, revisa mute y solo y abre :export. Selecciona Separate tracks y WAV.</li>
+<li>Elige todas las pistas o indica, por ejemplo, 1,3 para la primera y la tercera. Usa el mismo inicio, duración y cola para todas.</li>
+<li>Deja desactivados los efectos del máster y la normalización para conservar la relación de niveles. Exporta con la misma frecuencia que la referencia.</li>
+<li>Importa los archivos en una sesión vacía, todos en el compás 1. Mantén el silencio inicial aunque una pista entre mucho después.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las entradas coinciden con el arreglo y puedes silenciar cada instrumento de forma independiente.</p>
+<p class="tip"><strong>Consejo. </strong>Un compresor en el máster reacciona a la suma. Si al juntar los archivos cambia la pegada, compara con la mezcla completa y revisa también retornos y disparadores externos.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#lufs">Siguiente ejercicio →</a></div>
+</details>
+<details id="lufs" class="lesson">
+<summary><span class="num">68</span>Comprobar sonoridad y picos reales</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>LUFS-I resume el nivel percibido de toda la canción. dBTP estima los picos entre muestras. LRA describe cuánto cambia la sonoridad.</p>
+<ol>
+<li>Exporta primero con No normalization. Anota las lecturas al final y escucha la parte más fuerte.</li>
+<li>Para una prueba elige Streaming en Loudness &amp; True Peak. El objetivo del preset es −14 LUFS y el techo es −1 dBTP.</li>
+<li>Para mantener la dinámica y limitar únicamente los picos prueba True Peak only. Guarda las dos versiones con nombres distintos.</li>
+<li>Compara a volumen de escucha similar. Si el techo impide llegar al objetivo, revisa los golpes más fuertes en la mezcla antes de insistir.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes identificar cuál versión conserva mejor los ataques y cumple el límite de la entrega.</p>
+<p class="tip"><strong>Consejo. </strong>Los presets son puntos de partida. Si te han pedido otro nivel, abre More options e introduce los valores acordados. Evita normalizar cada pista de una entrega por separado.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#midi-clip">Siguiente ejercicio →</a></div>
+</details>
+<details id="midi-clip" class="newpage">
+<summary><span class="num">69</span>Enviar solo un clip MIDI</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Elige un clip de piano situado después del primer compás. Escucha primero su dinámica.</p>
+<ol>
+<li>En el piano roll revisa G, B, L y C. Si quieres las velocidades de origen, usa Original antes de exportar y verifica el resultado en la copia.</li>
+<li>Vuelve al arreglo, haz clic derecho sobre el clip y selecciona Export MIDI (.mid)… Guarda con un nombre que identifique la toma.</li>
+<li>Importa el archivo en una sesión vacía. Asigna un piano y compara las alturas y las velocidades de varias notas.</li>
+<li>Para compartir otra interpretación, cambia los controles de dinámica y exporta un segundo archivo. Conserva también el proyecto .loro.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El archivo empieza en el origen del clip. No incluye las otras pistas ni el tiempo de espera anterior al clip.</p>
+<p class="tip"><strong>Consejo. </strong>Si la otra persona quiere oír tu piano exacto, envíale también un WAV. Un MIDI no contiene las muestras ni el preset.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#midi-arreglo">Siguiente ejercicio →</a></div>
+</details>
+<details id="midi-arreglo" class="lesson">
+<summary><span class="num">70</span>Pasar el arreglo MIDI a otro DAW</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Usa dos pistas con entradas en compases diferentes. Deja activos los clips que quieras compartir.</p>
+<ol>
+<li>Guarda la sesión y revisa los clips silenciados. Pulsa Ctrl+Mayús+E o ejecuta :export.midi.</li>
+<li>Elige una ubicación y un nombre nuevo. Abre el .mid en un proyecto vacío y asigna instrumentos a las partes importadas.</li>
+<li>Compara la primera entrada de cada pista, las notas largas, el tempo y el compás. Comprueba las velocidades con los campos de interpretación en el estado deseado.</li>
+<li>Adjunta una mezcla de referencia y conserva el .loro para seguir editando los detalles de expresión.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Las notas de los clips activos mantienen sus posiciones relativas y se agrupan por pista.</p>
+<p class="tip"><strong>Consejo. </strong>El exportador de notas no conserva todas las curvas, el pedal CC64, la presión ni el pitch bend. Para transmitir el resultado sonoro de esos gestos incluye audio.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#silencio">Siguiente ejercicio →</a></div>
+</details>
+<details id="silencio" class="newpage">
+<summary><span class="num">71</span>Localizar una exportación muda o recortada</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Trabaja en una copia y usa un fragmento corto que claramente tenga sonido.</p>
+<ol>
+<li>Reproduce ese pasaje. Comprueba primero el medidor de pista y después el del máster. Revisa el instrumento, mute, solo y la ruta si alguno no se mueve.</li>
+<li>Exporta Full mix en WAV con todas las pistas, Start 0, Length vacío y sin normalizar. Lee los avisos de silencio o saturación.</li>
+<li>Si esa prueba funciona, repite con la selección de pistas y después con el rango original. Cambia una sola opción por prueba.</li>
+<li>Si falta el final, aumenta Audio tail y escucha la última nota. Si falla un instrumento, compara un bounce de ese clip en una copia sin duplicar su señal.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Puedes señalar en qué paso aparece el silencio, la saturación o el corte.</p>
+<p class="tip"><strong>Consejo. </strong>Si el informe indica señal pero el reproductor no suena, importa el WAV en una pista y mira la forma de onda. Revisa la salida del reproductor antes de subir el máster.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#receta">Siguiente ejercicio →</a></div>
+</details>
+<details id="receta" class="lesson">
+<summary><span class="num">72</span>Repetir una entrega con los mismos ajustes</summary>
+<div class="print label">Jap Studio   /   Exportación y entrega</div>
+<p>Usa las preferencias si haces la misma entrega a menudo. Prueba primero en una carpeta vacía.</p>
+<ol>
+<li>Ejecuta :export.settings y fija la carpeta, los formatos y la frecuencia que usas habitualmente. Pulsa Save Defaults.</li>
+<li>Vuelve a abrir :export y verifica los campos antes de iniciar otra exportación.</li>
+<li>Para una entrega rápida abre Ctrl+P y ejecuta :export -n &quot;Ensayo.[wav,mp3]&quot; -master -sr 48000 -bits 24 -tail 2 para sacar dos formatos con cola.</li>
+<li>Abre :export.help para consultar las opciones. Si arrancaste la tarea equivocada usa :export.cancel y comprueba la carpeta antes de repetir.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Encuentras Ensayo en WAV y MP3 sin configurar dos entregas por separado.</p>
+<p class="tip"><strong>Consejo. </strong>Si después vas a sacar un loop, revisa de nuevo la cola y el rango. Cambia el nombre para conservar la versión anterior.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#sesion">Siguiente ejercicio →</a></div>
+</details>
+</section>
+<section id="compartir"><h2>Colaboración y asistencia</h2>
+<details id="sesion" class="newpage">
+<summary><span class="num">73</span>Compartir una sesión con otra persona</summary>
+<div class="print label">Jap Studio   /   Colaboración y asistencia</div>
+<p>Prepara una copia del proyecto y acuerda quién hará el primer cambio. Utiliza una sesión de prueba sin grabaciones privadas.</p>
+<ol>
+<li>En el equipo anfitrión abre File → Share session y copia el código que empieza por hay-live: en un mensaje privado.</li>
+<li>En el segundo equipo abre File → Join session y pega el código completo. Espera a que aparezca el arreglo.</li>
+<li>Mueve un clip de prueba en el primer equipo. Comprueba su posición en el segundo antes de editar otra pista.</li>
+<li>Compara un pasaje con instrumentos externos en ambos equipos. Si falta un plugin, prepara un WAV alineado como referencia.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>Ambas personas identifican el mismo cambio por pista y compás.</p>
+<p class="tip"><strong>Consejo. </strong>Si la sesión abre pero suena distinta, compara las muestras, los instrumentos y sus presets. Trata el código de acceso como privado.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a><a href="#mcp">Siguiente ejercicio →</a></div>
+</details>
+<details id="mcp" class="lesson">
+<summary><span class="num">74</span>Conectar un asistente por MCP y verificar la sesión</summary>
+<div class="print label">Jap Studio   /   Colaboración y asistencia</div>
+<p>MCP permite que un cliente compatible consulte el proyecto y ejecute herramientas. Usa un cliente de confianza y una copia desechable.</p>
+<ol>
+<li>En la configuración del cliente añade un servidor local de tipo stdio. Para Flatpak usa el comando flatpak y los argumentos run dev.sevenpitch.jap --mcp.</li>
+<li>En Windows indica la ruta al ejecutable jap-studio.exe y pasa --mcp como argumento. Reinicia la conexión del cliente tras guardar.</li>
+<li>Pide únicamente una lectura con get_project_state. Solicita el tempo y los nombres de las pistas sin hacer modificaciones.</li>
+<li>Compara con la sesión que querías consultar antes de autorizar ediciones. Prueba un solo cambio reversible en la copia y compruébalo en pantalla.</li>
+</ol>
+<p class="check"><strong>Comprueba el resultado. </strong>El cliente identifica la sesión correcta y puedes verificar su respuesta en el arreglo.</p>
+<p class="tip"><strong>Consejo. </strong>Si recibes otro proyecto o una lista vacía, detén las ediciones. Comprueba el ejecutable, el perfil y la instancia conectada.</p>
+<div class="end"><button class="finish" type="button">Marcar como hecho</button><a href="#inicio">Volver al índice</a></div>
+</details>
+</section>
+</div>
+</main>
+<footer>Tu progreso se guarda en este navegador cuando el almacenamiento local está disponible. <a href="#inicio">Volver arriba ↑</a></footer>
+<script>
+const lessons = [...document.querySelectorAll('details')];
+const chapters = [...document.querySelectorAll('section')];
+const input = document.querySelector('input');
+const key = 'jap-tutoriales-v1';
+const done = new Set();
+try {
+  for (const id of JSON.parse(localStorage.getItem(key) || '[]')) {
+    if (lessons.some(item => item.id === id)) done.add(id);
+  }
+} catch {}
+function update() {
+  for (const item of lessons) {
+    const checked = done.has(item.id);
+    item.classList.toggle('done', checked);
+    const button = item.querySelector('button');
+    button.textContent = checked ? '✓ Hecho · Desmarcar' : 'Marcar como hecho';
+    button.setAttribute('aria-pressed', String(checked));
+  }
+  document.querySelector('progress').value = done.size;
+  document.querySelector('#status').textContent = done.size + ' de ' + lessons.length + ' completados';
+}
+for (const item of lessons) {
+  item.querySelector('button').onclick = () => {
+    if (done.has(item.id)) done.delete(item.id);
+    else done.add(item.id);
+    update();
+    try { localStorage.setItem(key, JSON.stringify([...done])); } catch {}
+  };
+}
+const clean = str => str.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const text = lessons.map(item => clean(item.parentNode.querySelector('h2').textContent + ' ' + item.textContent));
+function filter() {
+  const words = clean(input.value.trim()).split(/\s+/);
+  lessons.forEach((item,i) => item.hidden = !words.every(word => text[i].includes(word)));
+  for (const chapter of chapters) chapter.hidden = !chapter.querySelector('details:not([hidden])');
+  const total = lessons.filter(item => !item.hidden).length;
+  document.querySelector('#count').textContent = total + (total === 1 ? ' tutorial' : ' tutoriales');
+  document.querySelector('#empty').hidden = total !== 0;
+}
+input.oninput = filter;
+document.querySelector('#clear').onclick = () => {input.value = ''; filter(); input.focus();};
+function navigate() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (!target) return;
+  input.value = '';
+  filter();
+  if (target.matches('details')) target.open = true;
+  target.scrollIntoView();
+}
+window.addEventListener('hashchange', navigate);
+document.addEventListener('click', event => {
+  const a = event.target.closest('a[href^="#"]');
+  if (a && a.hash === location.hash) navigate();
+});
+let previous;
+window.addEventListener('beforeprint', () => {
+  previous = [input.value, lessons.map(item => item.open)];
+  input.value = ''; filter();
+  lessons.forEach(item => item.open = true);
+});
+window.addEventListener('afterprint', () => {
+  if (!previous) return;
+  input.value = previous[0]; filter();
+  lessons.forEach((item,i) => item.open = previous[1][i]);
+});
+document.querySelector('#print').hidden = false;
+document.querySelector('#print').onclick = () => window.print();
+document.body.classList.add('js');
+document.querySelector('.search').hidden = document.querySelector('#progress').hidden = false;
+update(); filter(); navigate();
+</script>
+</html>
