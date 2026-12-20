@@ -34,6 +34,23 @@ impl DawApp {
         }
         spec.parameters[0].parse(&args[0])?;
         let value = args[0].trim();
+        if let Some(field) = elevate::musical::motion::Field::from_command(name) {
+            let id = self
+                .timeline
+                .midi_clip
+                .as_ref()
+                .ok_or("Select a MIDI clip")?
+                .id;
+            let amount = value
+                .parse::<u8>()
+                .map_err(|_| "Invalid dynamics percentage")?;
+            return self.change_dynamics(
+                id,
+                field,
+                elevate::musical::motion::Amount::new(amount),
+                false,
+            );
+        }
         match name {
             "midi.clip.channel" | "midi.clip.rename" => {
                 let clip = self

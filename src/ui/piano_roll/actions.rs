@@ -128,7 +128,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn open_piano_roll(&mut self) {
-        self.stop_roll_audition();
+        self.end_roll_drag();
         self.release_chord_audition();
         let Some(clip) = &self.timeline.midi_clip else {
             return;
@@ -143,6 +143,10 @@ impl DawApp {
         if let Some(clip_arp) = &clip.arp {
             self.piano_roll.arp = clip_arp.clone();
         }
+        if let Some((root, minor)) = clip.pattern.import_timing().scale() {
+            self.piano_roll.scale_root = root;
+            self.piano_roll.scale_minor = minor;
+        }
         self.piano_roll.opened_clip = Some(clip.clone());
         self.piano_roll.open = true;
         self.piano_roll.cursor = cursor;
@@ -150,12 +154,6 @@ impl DawApp {
         self.piano_roll.selected_notes.clear();
         self.piano_roll.hovered_note = None;
         self.piano_roll.hovered_resize_edge = false;
-        self.piano_roll.drag = None;
-        self.piano_roll.motion.borrow_mut().clear();
-        self.piano_roll.push = None;
-        self.piano_roll.push_error = None;
-        self.piano_roll.paint_stroke = None;
-        self.piano_roll.control_drag = false;
         self.piano_roll.selected_control = None;
         self.piano_roll.lane_menu = None;
         self.piano_roll.lane_preset_menu = None;
@@ -231,7 +229,7 @@ impl DawApp {
                 self.toggle_piano_roll_window(cx)
             }
             RollAction::Close => {
-                self.stop_roll_audition();
+                self.end_roll_drag();
                 self.release_chord_audition();
                 self.piano_roll.open = false;
                 window.focus(&self.focus_handle, cx);
@@ -293,7 +291,19 @@ impl DawApp {
             RollAction::ChooseClipColor => self.choose_roll_value("color"),
             RollAction::ChooseClip => self.choose_roll_value("clip"),
             RollAction::OpenSettings => self.open_settings(),
-            RollAction::InspectorTab(tab) => self.piano_roll.inspector_tab = tab.min(6),
+            RollAction::InspectorTab(tab) => self.roll_inspector(tab),
+            RollAction::ToggleFlujoPanel => {
+                self.roll_inspector(if self.piano_roll.inspector_tab == 7 {
+                    0
+                } else {
+                    7
+                })
+            }
+            RollAction::Flujo(edit) => {
+                if let Err(e) = self.edit_flujo(edit) {
+                    self.piano_roll.hint = e;
+                }
+            }
             RollAction::ChordDegree(deg) => {
                 self.piano_roll.chord_pad.select_degree(deg);
                 let name = super::chord::ChordPadState::degree_chord_name(

@@ -1,16 +1,19 @@
 //! Immutable FX plan published outside RT; independent instances per FxId.
+mod compiler;
 mod component;
 mod convolver;
 mod crossover;
 pub(super) use crossover::CrossoverHistory;
 mod pdc;
 pub(crate) use pdc::DelayLine as CompensationDelay;
+pub(crate) mod levels;
 mod plan;
 
 use super::publication::Publication;
 use super::vst3::{EditorHandle, TransportContext, VstEngine};
+pub(crate) use compiler::{compile, compile_live, contains_vst, needs_rack};
 pub(crate) use component::ComponentEffect;
-pub(crate) use plan::{Plan, compile, contains_vst, needs_rack};
+pub(crate) use plan::Plan;
 use std::{
     cell::UnsafeCell,
     sync::{
@@ -242,6 +245,11 @@ pub(crate) struct Routing(Publication<Option<Arc<RackStream>>>);
 impl Routing {
     pub fn new() -> Self {
         Self(Publication::new(None))
+    }
+    /// Consecutive render plans of the same track never process concurrently.
+    /// Keep its pending samples unless set() changes the rack or sample rate.
+    pub fn successor(&self) -> Self {
+        Self(Publication::new(self.0.read(Clone::clone)))
     }
     pub fn tail_frames(&self) -> u64 {
         self.0.read(|stream| {

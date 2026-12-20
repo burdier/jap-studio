@@ -196,6 +196,15 @@ pub(in crate::ui::views) fn paint_arp_preview(
     });
 }
 
+pub(super) fn arp_preview(clip: &MidiClip) -> Vec<NoteEvent> {
+    clip.arp
+        .as_ref()
+        .filter(|_| !clip.notes().is_empty())
+        .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
+        .map(|pat| pat.notes().to_vec())
+        .unwrap_or_default()
+}
+
 /// Compact header indicator showing live MIDI pass-through notes or passed status for `clip`.
 pub(in crate::ui::views) fn render_midi_pass_badge(
     ds: &DesignSystem,
@@ -207,13 +216,7 @@ pub(in crate::ui::views) fn render_midi_pass_badge(
         return None;
     }
     if let Some(local_beat) = clip_playhead {
-        let arp_notes = clip
-            .arp
-            .as_ref()
-            .filter(|_| !clip.notes().is_empty())
-            .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
-            .map(|pat| pat.notes().to_vec())
-            .unwrap_or_default();
+        let arp_notes = arp_preview(clip);
         let state = RollPlayheadState::for_clip(clip, &arp_notes, local_beat);
         return Some(render_pass_pill(
             ds,

@@ -72,6 +72,7 @@ mod utility;
 mod views;
 mod vst;
 mod weave;
+mod window_frame;
 mod wine_installer;
 mod workspace_focus;
 mod workspace_presets;

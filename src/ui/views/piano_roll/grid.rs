@@ -33,15 +33,10 @@ impl DawApp {
         let ds = self.ds.clone();
         let cursor_beat = self.piano_roll.cursor.0 as f64 / PPQ as f64;
         let playhead = self.timeline.clip_visual_playhead(&clip);
-        let arp_preview = clip
-            .arp
-            .as_ref()
-            .filter(|_| !clip.notes().is_empty())
-            .and_then(|arp| elevate::musical::arp::arpeggiate_pattern(&clip.pattern, arp).ok())
-            .map(|pat| pat.notes().to_vec())
-            .unwrap_or_default();
+        let sounding = self.piano_roll.playback_clip(&clip);
+        let arp_preview = super::playhead::arp_preview(sounding);
         let playhead_state = playhead
-            .map(|beat| super::playhead::RollPlayheadState::for_clip(&clip, &arp_preview, beat));
+            .map(|beat| super::playhead::RollPlayheadState::for_clip(sounding, &arp_preview, beat));
         let selected = self.piano_roll.selected;
         let selected_notes: HashSet<_> = self.piano_roll.selected_notes.iter().copied().collect();
         let hovered_note = self.piano_roll.hovered_note;
@@ -71,6 +66,7 @@ impl DawApp {
             Vec::new()
         };
         let velocities = self.piano_roll.velocities;
+        let band = self.piano_roll.show_band && self.piano_roll.inspector_tab == 7;
         let active_lane = self.piano_roll.active_lane;
         let lane_contour = self.piano_roll.lane_contour;
         let lane_span = self.piano_roll.lane_span;
@@ -419,6 +415,9 @@ impl DawApp {
                                     lane_span,
                                     window,
                                 );
+                                if active_lane == crate::ui::piano_roll::RollLane::Velocity {
+                                    super::accent::paint_preview(&grid, &ds, &clip, band, window);
+                                }
                                 super::control_lane::paint_controls(
                                     &grid,
                                     &ds,

@@ -62,7 +62,7 @@ mod workspace_focus;
 use super::{
     CenterView, DawApp,
     components::{
-        button::{flat_control, led_dot},
+        button::{led_dot, switch_text, view_switch},
         splitter::{SplitDrag, vertical_splitter},
     },
     shortcuts::ShortcutAction,
@@ -117,14 +117,23 @@ impl DawApp {
                 "workspace.switch_to_tooltip",
                 &[("label", label), ("shortcut", shortcut)],
             );
-            flat_control(ds, active, ds.accent)
+            view_switch(ds, active, ds.accent)
                 .id(id)
                 .h(px(24.0))
                 .px(px(10.0))
                 .gap(px(5.0))
-                .rounded(px(ds.radius_md))
                 .tooltip(move |window, cx| Tooltip::new(switch_tip.clone()).build(window, cx))
-                .when(active, |el| el.child(led_dot(ds.accent, 5.0, true)))
+                .when(active, |el| {
+                    el.child(led_dot(
+                        if ds.sevenpitch() {
+                            ds.orange
+                        } else {
+                            ds.accent
+                        },
+                        5.0,
+                        !ds.sevenpitch(),
+                    ))
+                })
                 .child(
                     div()
                         .text_size(px(11.0))
@@ -133,13 +142,19 @@ impl DawApp {
                         } else {
                             FontWeight::MEDIUM
                         })
-                        .text_color(rgb(if active { ds.text } else { ds.muted }))
+                        .text_color(rgb(switch_text(ds, active)))
                         .child(label),
                 )
                 .child(
                     div()
                         .text_size(px(9.0))
-                        .text_color(rgb(if active { ds.accent } else { ds.muted }))
+                        .text_color(rgb(if active && ds.sevenpitch() {
+                            0xb6b9fa
+                        } else if active {
+                            ds.accent
+                        } else {
+                            ds.muted
+                        }))
                         .child(shortcut),
                 )
                 .on_mouse_down(
@@ -157,21 +172,26 @@ impl DawApp {
                             tip: &'static str,
                             active: bool,
                             accent: u32| {
-            flat_control(ds, active, accent)
+            view_switch(ds, active, accent)
                 .id(id)
                 .h(px(24.0))
                 .px(px(9.0))
                 .gap(px(5.0))
-                .rounded(px(ds.radius_md))
                 .text_size(px(10.5))
                 .font_weight(if active {
                     FontWeight::SEMIBOLD
                 } else {
                     FontWeight::NORMAL
                 })
-                .text_color(rgb(if active { ds.text } else { ds.muted }))
+                .text_color(rgb(switch_text(ds, active)))
                 .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
-                .when(active, |el| el.child(led_dot(accent, 4.5, true)))
+                .when(active, |el| {
+                    el.child(led_dot(
+                        if ds.sevenpitch() { ds.orange } else { accent },
+                        4.5,
+                        !ds.sevenpitch(),
+                    ))
+                })
                 .child(label)
         };
         let preset = self.settings.shortcut_preset;

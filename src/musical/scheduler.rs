@@ -51,13 +51,32 @@ impl PreparedPattern {
     /// Events are quantized to frames once. Minimum duration: one frame.
     /// Recompile outside the audio thread if notes, BPM, or sample rate change.
     pub fn compile(pattern: &Pattern, time_base: TimeBase) -> Result<Self, TimeError> {
-        let length_frames = time_base.frame_at(pattern.length())?.max(1);
+        let clock = pattern.tempo_segments();
+        let frame_at = |tick: Tick| {
+            if clock.is_empty() {
+                return time_base.frame_at(tick);
+            }
+            let units = Pattern::mapped_tick(&clock, tick.0);
+            let frame = units * f64::from(time_base.sample_rate()) * 60.
+                / (time_base.bpm() * super::time::PPQ as f64);
+            if !(0.0..9007199254740992.).contains(&frame) {
+                return Err(TimeError::OutOfRange);
+            }
+            Ok(frame.round() as u64)
+        };
+        let length_frames = frame_at(pattern.length())?.max(1);
         let mut events = Vec::with_capacity(pattern.notes().len() * 2);
         for note in pattern.notes() {
-            let start = time_base.frame_at(note.start)?;
-            let end = time_base
-                .frame_at(Tick(note.start.0 + note.duration.0))?
-                .max(start + 1);
+            let start = frame_at(note.start)?;
+            use super::note_expression::Articulation;
+            let (gate, velocity) = match note.expression.articulation {
+                Articulation::Normal => (note.duration.0, note.velocity),
+                Articulation::Staccato => ((note.duration.0 / 2).max(1), note.velocity),
+                Articulation::Accent => {
+                    (note.duration.0, note.velocity.saturating_add(16).min(127))
+                }
+            };
+            let end = frame_at(Tick(note.start.0 + gate))?.max(start + 1);
             let event = ScheduledEvent {
                 sample_offset: 0,
                 note: note.id,
@@ -66,9 +85,7 @@ impl PreparedPattern {
                 clip: None,
                 initial_pitch_cents: note.pitch_curve.points().first().map(|point| point.cents),
                 expression: note.expression,
-                kind: EventKind::NoteOn {
-                    velocity: note.velocity,
-                },
+                kind: EventKind::NoteOn { velocity },
             };
             events.push(PreparedEvent {
                 frame: start,
@@ -115,7 +132,7 @@ impl PreparedPattern {
         }
         for point in pattern.controls().points() {
             events.push(PreparedEvent {
-                frame: time_base.frame_at(point.at)?,
+                frame: frame_at(point.at)?,
                 event: ScheduledEvent {
                     sample_offset: 0,
                     note: NoteId(0),

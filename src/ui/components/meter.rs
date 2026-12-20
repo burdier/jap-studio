@@ -185,3 +185,78 @@ pub(in crate::ui) fn format_peak_db(linear: f32) -> String {
         }
     }
 }
+
+/// Compact stereo sample peaks, above/below the shared zero line. The number
+/// is the hotter channel's held peak, even when the bars have fallen back.
+pub(in crate::ui) fn stage_meter(
+    ds: &DesignSystem,
+    label: &'static str,
+    peak: [f32; 2],
+    hold: [f32; 2],
+) -> Div {
+    let max = hold[0].max(hold[1]);
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .gap(px(4.))
+        .text_size(px(10.5))
+        .child(div().w(px(23.)).text_color(rgb(ds.muted)).child(label))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .children(peak.into_iter().zip(hold).map(|(p, h)| {
+                    let level = db_fraction(p);
+                    div()
+                        .relative()
+                        .h(px(4.))
+                        .w_full()
+                        .overflow_hidden()
+                        .bg(rgb(ds.panel_dark))
+                        .children(
+                            meter_ranges(ds)
+                                .into_iter()
+                                .filter(|(start, _, _)| level > *start)
+                                .map(|(start, end, color)| {
+                                    div()
+                                        .absolute()
+                                        .left(relative(start))
+                                        .w(relative(level.min(end) - start))
+                                        .h_full()
+                                        .bg(rgb(color))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .absolute()
+                                .left(relative(db_mark_fraction(0.)))
+                                .w(px(1.))
+                                .h_full()
+                                .bg(rgb(ds.muted)),
+                        )
+                        .when(h > 0., |bar| {
+                            bar.child(
+                                div()
+                                    .absolute()
+                                    .left(relative(db_fraction(h)))
+                                    .ml(px(-2.))
+                                    .w(px(2.))
+                                    .h_full()
+                                    .bg(rgb(if h >= 1. { ds.danger } else { ds.text })),
+                            )
+                        })
+                })),
+        )
+        .child(
+            div()
+                .w(px(36.))
+                .text_right()
+                .text_color(rgb(if max >= 1. { ds.danger } else { ds.text }))
+                .child(format_peak_db(max)),
+        )
+}

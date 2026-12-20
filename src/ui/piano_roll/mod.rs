@@ -1,4 +1,5 @@
 //! Visual state of the piano roll. Content remains a `MidiClip` in ticks.
+pub(in crate::ui) mod accent;
 mod actions;
 mod audition;
 mod choices;
@@ -22,6 +23,7 @@ pub(super) mod pitch;
 mod pointer;
 mod properties;
 mod push;
+pub(in crate::ui) mod score;
 mod selection;
 mod window;
 
@@ -163,6 +165,8 @@ pub(super) enum RollAction {
     ChooseClip,
     OpenSettings,
     InspectorTab(u8),
+    ToggleFlujoPanel,
+    Flujo(accent::Edit),
     Subdivide,
     GridFiner,
     GridCoarser,
@@ -198,6 +202,7 @@ pub(super) enum RollAction {
 }
 
 pub(super) struct PianoRoll {
+    pub score: score::Staff,
     pub open: bool,
     pub opened_clip: Option<elevate::musical::clip::MidiClip>,
     pub tool: RollTool,
@@ -212,6 +217,10 @@ pub(super) struct PianoRoll {
     push: Option<push::PushGesture>,
     push_error: Option<String>,
     pub snap_guide: crate::ui::components::snap_guide::SnapGuide,
+    pub accent_drag: Option<(
+        elevate::musical::clip::ClipId,
+        elevate::musical::flujo::Control,
+    )>,
     pub control_drag: bool,
     pub selected_control: Option<u64>,
     pub paint_stroke: Option<std::collections::HashSet<(i64, u8)>>,
@@ -233,6 +242,7 @@ pub(super) struct PianoRoll {
     pub show_scale_keyboard: bool,
     pub show_note_names: bool,
     pub inspector_tab: u8,
+    pub show_band: bool,
     pub chord_pad: chord::ChordPadState,
     pub chord_sequence: chord_sequence::ChordSequenceState,
     pub arp: elevate::musical::arp::ArpSpec,
@@ -266,6 +276,7 @@ impl Default for PianoRoll {
     fn default() -> Self {
         Self {
             open: false,
+            score: Default::default(),
             opened_clip: None,
             tool: RollTool::Select,
             cursor: Tick(0),
@@ -280,6 +291,7 @@ impl Default for PianoRoll {
             push_error: None,
             snap_guide: Default::default(),
             paint_stroke: None,
+            accent_drag: None,
             control_drag: false,
             selected_control: None,
             ghost_notes: true,
@@ -298,6 +310,7 @@ impl Default for PianoRoll {
             show_scale_keyboard: true,
             show_note_names: false,
             inspector_tab: 0,
+            show_band: true,
             chord_pad: Default::default(),
             chord_sequence: Default::default(),
             arp: Default::default(),

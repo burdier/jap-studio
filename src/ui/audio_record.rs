@@ -288,9 +288,6 @@ impl DawApp {
     pub(in crate::ui) fn toggle_audio_record(&mut self, track_index: Option<usize>) {
         if self.audio_recorder.is_some() {
             self.finish_audio_recording();
-            if self.player.is_some() || self.file_playback.is_some() {
-                self.stop_audio();
-            }
             return;
         }
         if self.midi_capture.is_recording() {
@@ -358,7 +355,7 @@ impl DawApp {
         self.metronome.set_keep_running(true);
         if self.player.is_none() && self.file_playback.is_none() {
             self.publish_track_fx();
-            self.stop_pattern();
+            self.pattern_loop_beats = None;
             self.stop_instrument();
             self.request_file_playback_with_count_in(start_beat, bars);
         }

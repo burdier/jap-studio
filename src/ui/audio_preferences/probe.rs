@@ -10,7 +10,13 @@ impl DawApp {
         if self.settings.audio.busy || self.settings.audio.scanning {
             return;
         }
-        self.stop_all();
+        if self.transport_active() || self.is_any_recording() {
+            self.audio_message(
+                false,
+                "Stop playback before testing another audio device".into(),
+            );
+            return;
+        }
         self.instrument.stop();
         for piano in self.piano_instances.values_mut() {
             piano.stop();

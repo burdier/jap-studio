@@ -3,7 +3,11 @@ use crate::ui::{DawApp, DesignSystem, components::button::badge_tag, piano_roll:
 use gpui::{Context, Div, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
 impl DawApp {
-    pub(super) fn render_roll_inspector(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_roll_inspector(
+        &self,
+        tabs: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let ds = &self.ds;
         let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let clip_color = ds.clip_color(clip.track, clip.props);
@@ -11,6 +15,7 @@ impl DawApp {
             4 => 344.0,
             5 => 260.0,
             6 => 376.0,
+            7 => 356.0,
             _ => 224.0,
         };
         div()
@@ -25,23 +30,28 @@ impl DawApp {
             .bg(rgb(ds.panel_dark))
             .border_r_1()
             .border_color(rgb(ds.border))
-            .child(
-                div()
-                    .min_h(px(34.0))
-                    .flex_shrink_0()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .px_2()
-                    .py(px(5.0))
-                    .bg(rgb(ds.panel))
-                    .border_b_1()
-                    .border_color(rgb(ds.border))
-                    .children(
-                        ["Clip", "Notes", "Scale", "View", "Chords", "MPE", "Arp"]
+            .when(tabs, |root| {
+                root.child(
+                    div()
+                        .min_h(px(34.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py(px(5.0))
+                        .bg(rgb(ds.panel))
+                        .border_b_1()
+                        .border_color(rgb(ds.border))
+                        .children(
+                            [
+                                "Clip", "Notes", "Scale", "View", "Chords", "MPE", "Arp",
+                                "Flujo 14",
+                            ]
                             .into_iter()
                             .enumerate()
+                            .filter(|(i, _)| *i != 7 || clip.drum_target.is_none())
                             .map(|(index, label)| {
                                 self.roll_button(
                                     label,
@@ -52,8 +62,9 @@ impl DawApp {
                                 .px(px(6.0))
                                 .h(px(21.0))
                             }),
-                    ),
-            )
+                        ),
+                )
+            })
             .child(
                 div()
                     .id("roll-inspector-scroll")
@@ -289,7 +300,10 @@ impl DawApp {
                     }))
                     .child(div().when(self.piano_roll.inspector_tab == 6, |container| {
                         container.child(self.render_roll_arp_panel(cx))
-                    })),
+                    }))
+                    .when(self.piano_roll.inspector_tab == 7, |v| {
+                        v.child(self.flujo_panel(clip, cx))
+                    }),
             )
     }
 

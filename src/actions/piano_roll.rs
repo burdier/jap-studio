@@ -113,6 +113,50 @@ pub static SPECS: &[ActionSpec] = &[
         ],
     },
     ActionSpec {
+        command: "midi.clip.global",
+        description: "Blend the slow phrase contour with the original dynamics.",
+        parameters: &[number(
+            "amount",
+            "Global phrasing",
+            "%",
+            0.0,
+            100.0,
+            "0",
+            true,
+        )],
+    },
+    ActionSpec {
+        command: "midi.clip.balance",
+        description: "Adjust melody against accompaniment on shared attacks.",
+        parameters: &[number(
+            "amount",
+            "Voice balance",
+            "%",
+            0.0,
+            100.0,
+            "0",
+            true,
+        )],
+    },
+    ActionSpec {
+        command: "midi.clip.local",
+        description: "Blend local attack changes with the original phrasing.",
+        parameters: &[number(
+            "amount",
+            "Local accents",
+            "%",
+            0.0,
+            100.0,
+            "0",
+            true,
+        )],
+    },
+    ActionSpec {
+        command: "midi.clip.accent",
+        description: "Blend chord accents with the original MIDI velocities. Zero bypasses the effect.",
+        parameters: &[number("amount", "Chord accent", "%", 0.0, 100.0, "0", true)],
+    },
+    ActionSpec {
         command: "midi.clip.channel",
         description: "MIDI output channel for the clip (1–16). The sfizz sampler receives all channels on its single instance.",
         parameters: &[number(

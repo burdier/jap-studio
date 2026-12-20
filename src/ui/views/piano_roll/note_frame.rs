@@ -95,7 +95,9 @@ pub(in crate::ui::views) fn note_body_color(style: NoteFrameStyle, ds: &DesignSy
     }
     let vel = f32::from(style.velocity.clamp(1, 127)) / 127.0;
     let base = mix_rgb(ds.panel_dark, style.color, 0.42 + 0.58 * vel);
-    if style.playing {
+    if style.playing && ds.sevenpitch() {
+        ds.orange
+    } else if style.playing {
         mix_rgb(mix_rgb(base, ds.cyan, 0.42), 0xffffff, 0.34)
     } else if style.selected {
         mix_rgb(base, ds.text, 0.32)
@@ -118,7 +120,7 @@ pub(in crate::ui::views) fn paint(
     let vel = f32::from(style.velocity.clamp(1, 127)) / 127.0;
     let body = note_body_color(style, ds);
 
-    if !style.muted {
+    if !style.muted && !ds.sevenpitch() {
         let shadow_color = if style.playing {
             rgba((ds.cyan << 8) | 0x98)
         } else {
@@ -194,7 +196,7 @@ pub(in crate::ui::views) fn paint(
         }
     } else {
         // Top highlight bevel and bottom shadow to give each note physical depth.
-        if width >= 4.0 && height >= 5.0 {
+        if !ds.sevenpitch() && width >= 4.0 && height >= 5.0 {
             rectangle(
                 window,
                 bounds.left() + px(1.0),

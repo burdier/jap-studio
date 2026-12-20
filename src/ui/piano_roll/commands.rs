@@ -130,7 +130,11 @@ impl DawApp {
             "midi.inspector.notes" => A::InspectorTab(1),
             "midi.inspector.scale" => A::InspectorTab(2),
             "midi.inspector.view" => A::InspectorTab(3),
-            "midi.clip.channel"
+            "midi.clip.global"
+            | "midi.clip.balance"
+            | "midi.clip.local"
+            | "midi.clip.accent"
+            | "midi.clip.channel"
             | "midi.clip.rename"
             | "midi.clip.length"
             | "midi.draw.length"

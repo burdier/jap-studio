@@ -107,6 +107,12 @@ pub struct MidiClip {
     pub trim_len: Option<f64>,
     /// Non-destructive arpeggiator: reads `pattern` at playback without altering source notes.
     pub arp: Option<ArpSpec>,
+    /// Playback-only chord velocity blend, independent of the source notes.
+    pub chord_accent: super::chord_accent::ChordAccent,
+    /// Per-clip phrasing and voice balance. Zero preserves the original performance.
+    pub motion: super::motion::Motion,
+    /// Engraving preferences only. Never part of the sounding pattern.
+    pub score_setup: super::notation::ScoreSetup,
 }
 
 impl MidiClip {
@@ -125,6 +131,9 @@ impl MidiClip {
             trim_start: 0.0,
             trim_len: None,
             arp: None,
+            chord_accent: Default::default(),
+            motion: Default::default(),
+            score_setup: Default::default(),
         }
     }
 
@@ -220,13 +229,16 @@ impl MidiClip {
 
     /// Pattern to play back: visible window (looped/arpeggiated if active), without modifying the original.
     pub fn playback_pattern(&self) -> Pattern {
+        // Score attacks before trimming or looping. Sustains cut at the same
+        // window edge must not become a new chord.
+        let source = self.accented_source();
         let needs_loop = self.props.looped && self.duration_beats() > self.cycle_beats() + 1e-6;
         let base = if !needs_loop
             && self.trim_start == 0.0
             && self.trim_len.is_none()
             && self.muted_notes.is_empty()
         {
-            self.pattern.clone()
+            source.into_owned()
         } else {
             let window_start = (self.trim_start * PPQ as f64).round() as i64;
             let window_len = (self.duration_beats() * PPQ as f64).round().max(1.0) as i64;
@@ -246,7 +258,7 @@ impl MidiClip {
                 if cycle_span <= 0 {
                     break;
                 }
-                for note in self.pattern.notes() {
+                for note in source.notes() {
                     if self.muted_notes.contains(&note.id) {
                         continue;
                     }

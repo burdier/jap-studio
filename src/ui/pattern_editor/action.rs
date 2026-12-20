@@ -434,16 +434,7 @@ impl PatternEditor {
                 Ok("Note inserted")
             }
             PatternAction::MoveNote(note) => {
-                let pattern = &mut self.session.active_pattern_mut().notes;
-                let mut notes = pattern.notes().to_vec();
-                let current = notes
-                    .iter_mut()
-                    .find(|current| current.id == note.id)
-                    .ok_or("Note no longer exists")?;
-                *current = note;
-                *pattern = pattern
-                    .with_notes(notes, pattern.next_id())
-                    .map_err(|error| error.to_string())?;
+                super::roll::move_note(&mut self.session.active_pattern_mut().notes, note)?;
                 Ok("Note edited")
             }
             PatternAction::DeleteNote(id) => {

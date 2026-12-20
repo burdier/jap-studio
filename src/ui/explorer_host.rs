@@ -229,6 +229,10 @@ impl DawApp {
             return;
         };
         let kind = EntryKind::for_file(&path);
+        if kind == EntryKind::LilyPond {
+            self.import_lilypond(path, request.beat, cx);
+            return;
+        }
         if kind == EntryKind::Hydrogen {
             self.import_hydrogen(path, None, cx);
             return;

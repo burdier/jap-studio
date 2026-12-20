@@ -35,6 +35,9 @@ impl DawApp {
         vsts: Vec<snapshot::PreparedVst>,
         frozen: snapshot::PreparedFrozen,
     ) -> Result<(), String> {
+        if self.transport_active() || self.is_any_recording() {
+            return Err("Stop playback before replacing the open project".into());
+        }
         let mut pianos = std::collections::HashMap::new();
         for state in &snapshot.pianos {
             let mut piano = crate::instruments::Piano::restore_project(state)?;
@@ -44,7 +47,7 @@ impl DawApp {
         #[cfg(feature = "p2p")]
         self.leave_shared_project();
         self.import_task = None;
-        self.stop_all();
+        self.stop_instrument();
         self.midi_capture = Default::default();
         self.reset_midi_capture();
         self.audio_loop = None;

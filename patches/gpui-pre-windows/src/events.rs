@@ -86,6 +86,16 @@ impl WindowsWindowInner {
         lparam: LPARAM,
     ) -> LRESULT {
         let handled = match msg {
+            // Let USER32 own hover, drag, snap, double-click and button tracking
+            // on native frames. WM_CLOSE still goes through the unsaved-work guard.
+            WM_NCHITTEST | WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_NCLBUTTONDBLCLK
+            | WM_NCLBUTTONDOWN | WM_NCLBUTTONUP | WM_NCRBUTTONDOWN | WM_NCRBUTTONUP
+            | WM_NCMBUTTONDOWN | WM_NCMBUTTONUP
+                if !self.hide_title_bar =>
+            {
+                None
+            }
+            WM_SETCURSOR if !self.hide_title_bar && lparam.loword() as u32 != HTCLIENT => None,
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
             // The GPUI event is dispatched in between, so a click handler runs while `active_window` is still
@@ -989,11 +999,6 @@ impl WindowsWindowInner {
         } else {
             None
         };
-
-        if !self.hide_title_bar {
-            // If the OS draws the title bar, we don't need to handle hit test messages.
-            return drag_area;
-        }
 
         let dpi = unsafe { GetDpiForWindow(handle) };
         // We do not use the OS title bar, so the default `DefWindowProcW` will only register a 1px edge for resizes

@@ -8,6 +8,14 @@ impl DawApp {
         command: &str,
         fx_target: Option<FxTarget>,
     ) -> BTreeMap<&'static str, String> {
+        if let Some(field) = elevate::musical::motion::Field::from_command(command) {
+            let amount = self
+                .timeline
+                .midi_clip
+                .as_ref()
+                .map_or(0, |c| c.amount(field).percent());
+            return BTreeMap::from([("amount", amount.to_string())]);
+        }
         match command {
             "midi.cc" | "midi.pitch" | "midi.pressure" => {
                 let mut values = BTreeMap::from([(
