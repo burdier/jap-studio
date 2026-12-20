@@ -1091,6 +1091,10 @@
   "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.12.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
   "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.12.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
  },
+ "6a90d84eca03": {
+  "src": "Step-by-step tutorials (ES)",
+  "t": "Tutoriels pas à pas (ES)"
+ },
  "a2ee5d0e777c": {
   "src": "↓ Download v0.12.0",
   "t": "Télécharger v0.12.0"
@@ -1238,6 +1242,10 @@
  "0ccb87a52ece": {
   "src": "<b0>Platform note on macOS:</b0> Native embedded third-party <b1>VST3</b1> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b2>Hay Synth</b2>, <b3>Hay Sampler</b3>, <b4>Hay Piano</b4>, <b5>Drums/MPC</b5>), bundled SoundFonts, and all native Rust DSP effects run natively.",
   "t": null
+ },
+ "6d9cf31be733": {
+  "src": "Try this exercise (ES)",
+  "t": "Exercice guidé (ES)"
  },
  "ae16d2973690": {
   "src": "02 · Workspace",

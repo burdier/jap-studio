@@ -364,6 +364,7 @@
     <b>Jap Studio v0.12.0</b> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b>Linux</b>、<b>Windows x64</b>、<b>macOS Apple Silicon</b> に対応。
   </p>
   <div class="header-actions">
+    <a class="btn btn-accent" href="/es/docs/tutoriales/">ステップ別チュートリアル（スペイン語）</a>
     <a class="btn btn-accent" href="/ja/#descargar">v0.12.0 をダウンロード</a>
     <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF マニュアル</a>
     <a class="btn" href="/ja/">Jap Studio に戻る</a>
@@ -454,6 +455,7 @@ open /Applications/JapStudio.app</code></pre>
       <div class="callout blue">
         <b>Platform note on macOS:</b> Native embedded third-party <b>VST3</b> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b>Hay Synth</b>, <b>Hay Sampler</b>, <b>Hay Piano</b>, <b>Drums/MPC</b>), bundled SoundFonts, and all native Rust DSP effects run natively.
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#sonido">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 02 -->
@@ -484,6 +486,7 @@ open /Applications/JapStudio.app</code></pre>
           <tr><td><b>QWERTY MIDI Keyboard</b></td><td><kbd>M</kbd> · <code>:kbd</code></td><td>Plays chromatic notes directly from your computer keyboard when no hardware MIDI controller is attached.</td></tr>
         </tbody>
       </table>
+      <a class="btn" href="/es/docs/tutoriales/#tempo">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 03 -->
@@ -521,6 +524,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#audio">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 04 -->
@@ -559,6 +563,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#midi">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 05 -->
@@ -596,6 +601,7 @@ open /Applications/JapStudio.app</code></pre>
           <p>Automatic Plugin Delay Compensation (<b>PDC</b>) across parallel chains and groups, last-touched parameter discovery (<code>:learn.vst</code>, <code>:auto.vst</code>), auxiliary sidechain bus routing, and state persistence inside <code>.loro</code>.</p>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#vst">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 06 -->
@@ -629,6 +635,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#pasos">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 07 -->
@@ -675,6 +682,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#sidechain">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 08 -->
@@ -704,6 +712,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#wav">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 09 -->
@@ -748,6 +757,7 @@ open /Applications/JapStudio.app</code></pre>
           <tr><td><b>Sampler, Audio &amp; Control</b></td><td><code>load_sampler_sample</code>, <code>insert_audio_clip</code>, <code>set_transport</code>, <code>set_view</code>, <code>run_command</code>, <code>export_audio</code></td></tr>
         </tbody>
       </table>
+      <a class="btn" href="/es/docs/tutoriales/#sesion">演習を開く（スペイン語）</a>
     </section>
 
     <!-- 10 -->
@@ -780,6 +790,7 @@ open /Applications/JapStudio.app</code></pre>
       <div class="callout">
         <b>Quick <code>:</code> power commands:</b> <code>:sy</code> (Hay Synth) · <code>:sa</code> (Hay Sampler) · <code>:piano</code> · <code>:return</code> · <code>:freeze</code> · <code>:audio.to_midi</code> · <code>:capture</code> · <code>:lfo.add pan 1/4 0.6 sine</code> · <code>:learn.vst</code> · <code>:auto.vst</code> · <code>:kit.save</code> · <code>:kit.load</code> · <code>:export -lufs -14 -tp -1</code>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#preferencias">演習を開く（スペイン語）</a>
     </section>
 
     <section class="doc-section" id="score-editor">
@@ -818,6 +829,7 @@ open /Applications/JapStudio.app</code></pre>
       <p>4 MiB 以下の単独で完結する UTF-8 ファイルを使います。相対音高、和音、声部、タイ、連符、弱起、移調、簡単な歌詞、装飾音に対応し、テンポや拍子の変更も保持できます。反復記号のある楽譜と展開済みの演奏では長さが異なることがあるため、同じ反復順で比較します。外部ファイルの読み込みや Scheme の実行は行いません。</p>
       <h3>印刷、PDF、LilyPondソース</h3>
       <p>Print previewではクリップ全体を組版し、ページ移動、全体表示、ズームが可能です。PDF / .lyは保存された譜面設定と記譜記号を使って書き出します。Copy .lyは生成されたソースをコピーします。詳しい手順は<a href="/manual-jap-studio.pdf">PDFマニュアル</a>をご覧ください。</p>
+      <a class="btn" href="/es/docs/tutoriales/#lilypond">演習を開く（スペイン語）</a>
     </section>
 
 <section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
@@ -1156,7 +1168,8 @@ open /Applications/JapStudio.app</code></pre>
 <p>Phrase: enable Multi, select the start and end notes in one voice, and click Slur. Click the same pair again with Slur to remove it.</p>
 <p>Crescendo or pedal: enable Multi, select the start and end, then choose Cresc. or Ped. To remove the line, select its starting note and click the same command.</p>
 <p>Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.</p>
-</section>
+  <a class="btn" href="/es/docs/tutoriales/#expresion">演習を開く（スペイン語）</a>
+    </section>
 
 
     <section class="doc-section" id="velocity-workshop">
@@ -1176,6 +1189,7 @@ open /Applications/JapStudio.app</code></pre>
 :midi.clip.local 15
 :midi.clip.balance 20
 :midi.clip.accent 25</code></pre>
+      <a class="btn" href="/es/docs/tutoriales/#dinamica">演習を開く（スペイン語）</a>
     </section>
 
     <section class="doc-section" id="timing-workshop">
@@ -1187,6 +1201,7 @@ open /Applications/JapStudio.app</code></pre>
       <h3>8分音符と3連符</h3>
       <p>4分音符は960ティックです。均等な8分音符は0と480、66.7%のスウィングでは0と約640です。3連符は0、320、640です。音を動かす前に中央の打鍵を聴き取ります。</p>
       <p>Swing の末尾が「· MIDI」の場合、演奏にすでに含まれるずれを維持します。それ以外では Swing を押すたびに55%、60%、66.7%、70%、75%、オフと切り替わります。3連符や16分音符の打鍵を含む拍は保護されます。</p>
+      <a class="btn" href="/es/docs/tutoriales/#swing">演習を開く（スペイン語）</a>
     </section>
 
     <section class="doc-section" id="fidelity-workshop">
@@ -1202,6 +1217,7 @@ open /Applications/JapStudio.app</code></pre>
       <img src="/screenshots/piano-study.png" alt="Piano 01" style="display:block;max-width:100%;background:white">
       <p>両方をダウンロードし、空のプロジェクトに .ly を読み込みます。Import vs MIDI で .mid を参照に選びます。1小節目では L で旋律のミの連打を、4小節目では B で低音の変化を聴きます。各試行の間に Original に戻します。</p>
       <div class="header-actions"><a class="btn" href="/examples/piano-study.ly" download><code>↓ piano-study.ly</code></a><a class="btn" href="/examples/piano-study.mid" download><code>↓ piano-study.mid</code></a></div>
+      <a class="btn" href="/es/docs/tutoriales/#fidelidad">演習を開く（スペイン語）</a>
     </section>
 
     <section class="doc-section" id="delivery-workshop">
@@ -1215,6 +1231,7 @@ open /Applications/JapStudio.app</code></pre>
       <h3>用途に応じた形式</h3>
       <p>Copy original .ly は保存した原稿を取り出し、Copy .ly は現在のクリップから楽譜を作成します。譜面台で読むには PDF、楽器やエフェクト、ペダルの響きを聴くには WAV を選びます。</p>
       <p>バウンスが違って聴こえる場合は、聴感音量を合わせて片方ずつ聴きます。ステレオ経路、残響の長さ、マスター処理の二重適用を確認します。無音なら内蔵ピアノで短い区間を試し、プラグインの影響を切り分けます。</p>
+      <a class="btn" href="/es/docs/tutoriales/#stems">演習を開く（スペイン語）</a>
     </section>
 
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
