@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jap Studio v0.9.0 — Open Source DAW in Rust + GPUI for Linux and Windows</title>
-<meta name="description" content="Jap Studio v0.9.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.">
+<title>Jap Studio v0.11.0 — Open Source DAW in Rust + GPUI for Linux and Windows</title>
+<meta name="description" content="Jap Studio v0.11.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.">
 <meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, music production">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
-<meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f5ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191917" media="(prefers-color-scheme: dark)">
 <!-- i18n:head -->
 <link rel="canonical" href="https://jap.sevenpitch.dev/">
 <link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/">
@@ -31,13 +31,13 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:title" content="Jap Studio v0.9.0 — A DAW where you never have to switch screens">
+<meta property="og:title" content="Jap Studio v0.11.0 — A DAW where you never have to switch screens">
 <meta property="og:description" content="Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jap Studio v0.9.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.">
+<meta property="og:image:alt" content="Jap Studio v0.11.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.">
 <meta property="og:video" content="https://jap.sevenpitch.dev/jap-studio-release.mp4">
 <meta property="og:video:type" content="video/mp4">
 <meta property="og:video:width" content="1920">
@@ -45,10 +45,10 @@
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jap Studio v0.9.0 — An open source DAW in Rust + GPUI">
+<meta name="twitter:title" content="Jap Studio v0.11.0 — An open source DAW in Rust + GPUI">
 <meta name="twitter:description" content="Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.">
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
-<meta name="twitter:image:alt" content="Jap Studio v0.9.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows">
+<meta name="twitter:image:alt" content="Jap Studio v0.11.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows">
 
 <!-- Structured data (Google Rich Results) -->
 <script type="application/ld+json">
@@ -77,7 +77,7 @@
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Digital Audio Workstation",
       "operatingSystem": "Linux, Windows, macOS",
-      "softwareVersion": "0.9.0",
+      "softwareVersion": "0.11.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
       "screenshot": "https://jap.sevenpitch.dev/og-image.png",
       "isAccessibleForFree": true,
@@ -110,7 +110,7 @@
       "embedUrl": "https://jap.sevenpitch.dev/",
       "uploadDate": "2026-11-27T10:00:00-04:00",
       "duration": "PT1M7S",
-      "inLanguage": "en"
+      "inLanguage": "es"
     },
     {
       "@type": "FAQPage",
@@ -499,6 +499,9 @@
   .intro-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.big path{stroke-dashoffset:0}.big text,.big path.f{opacity:1}}
 </style>
+<link rel="preload" as="font" type="font/ttf" href="/sevenpitch/Inter.ttf" crossorigin>
+<link rel="stylesheet" href="/sevenpitch/studio.css">
+<script defer src="/sevenpitch/studio.js"></script>
 </head>
 <body>
 
@@ -509,9 +512,10 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.9.0</span>
+      <span class="ver-badge">v0.11.0</span>
     </a>
-    <div class="topbar-nav">
+    <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Main navigation"><span></span><span></span></button>
+    <div class="topbar-nav" id="mainNav">
       <a href="#boceto">Sketch</a>
       <a href="#explorar">What's new & modules</a>
       <a href="#descargar">Download</a>
@@ -564,22 +568,31 @@
   </div>
 </section>
 
-<header id="top">
-  <div>
-    <span class="kicker">interactive notebook · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
-    <h1>A DAW where you never have to <span class="strike">switch screens</span></h1>
-    <p class="lede">
-      Arrangement with <b>Warp</b> and <b>Audio → MIDI</b>, Piano roll and <b>Hay Synth</b> with <b>polyphonic MPE</b> (<code>.vital</code> / <code>.fxp</code>), click-free <b>MPC 4×4 pads</b>, FX with <b>sidechain</b> and <b>LFO</b>, VST3, <b>5 languages</b>, <b>3 shortcut profiles</b>, <b>P2P</b> collaboration and AI via <b>MCP</b> — all on a single canvas.
-    </p>
+<header class="studio-hero" id="top">
+  <div class="hero-copy">
+    <span class="kicker">Rust + GPUI · GPL-3.0</span>
+    <h1>Jap Studio</h1>
+    <p class="tagline">A DAW where you never have to <span class="strike">switch screens</span></p>
     <div class="cta-row">
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Linux Flatpak</a>
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
       <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
-      <a class="btn cta-link" href="/docs/">📚 Feature Docs</a>
-      <a class="btn cta-link" href="manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 User manual (PDF)</a>
-      <button type="button" class="btn" id="replayIntro">▶ Watch video (1 min)</button>
     </div>
-    <div class="pill-row" aria-label="Technical overview">
+    <div class="learn"><a class="btn cta-link" href="/docs/">📚 Feature Docs</a> <a class="btn cta-link" href="manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 User manual (PDF)</a></div>
+  </div>
+  <div class="studio-preview">
+    <picture class="sequencer">
+      <source media="(max-width: 640px)" srcset="/sevenpitch/sequencer-mobile.svg">
+      <img src="/sevenpitch/sequencer.svg" alt="">
+    </picture>
+    <div class="listen-row"><button type="button" class="btn" id="replayIntro">▶ Watch video (1 min)</button><span class="level" aria-hidden="true"></span></div>
+  </div>
+</header>
+<div class="overview-intro">
+  <p class="lede">
+      Arrangement with <b>Warp</b> and <b>Audio → MIDI</b>, Piano roll and <b>Hay Synth</b> with <b>polyphonic MPE</b> (<code>.vital</code> / <code>.fxp</code>), click-free <b>MPC 4×4 pads</b>, FX with <b>sidechain</b> and <b>LFO</b>, VST3, <b>5 languages</b>, <b>3 shortcut profiles</b>, <b>P2P</b> collaboration and AI via <b>MCP</b> — all on a single canvas.
+    </p>
+  <div class="pill-row" aria-label="Technical overview">
       <span class="pill">Rust + GPUI</span>
       <span class="pill">Polyphonic MPE</span>
       <span class="pill">ES · EN · PT · FR · JA</span>
@@ -587,15 +600,8 @@
       <span class="pill">P2P Loro + Iroh</span>
       <span class="pill">MCP · 22 AI tools</span>
     </div>
-    <p class="hint" id="boceto">↓ Click any module in the sketch: the carrot hops over to it and the note shows you its drawing.</p>
-  </div>
-  <svg class="hero-carrot" viewBox="-4 -4 24 24" aria-hidden="true">
-    <path d="M 14 5 C 14.55 5, 15 5.45, 15 6 M 11 2 C 11 1.45, 10.55 1, 10 1 M 13 3 L 15 1 M 0.99 15 L 10.45 9.69 C 11.28 9.22, 11.85 8.39, 11.98 7.44 C 12.1 6.49, 11.79 5.54, 11.11 4.87 C 10.44 4.2, 9.48 3.88, 8.54 4.02 C 7.6 4.15, 6.78 4.72, 6.31 5.55 Z" fill="var(--hero-carrot-fill)" stroke="var(--carrot)" stroke-width=".45" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="8.3" cy="7.6" r=".42" fill="var(--carrot-face)"/><circle cx="10" cy="9.1" r=".42" fill="var(--carrot-face)"/>
-    <path d="M8.6 9.4 Q9.5 10.3 10.3 9.7" fill="none" stroke="var(--carrot-face)" stroke-width=".3" stroke-linecap="round"/>
-    <path d="M3.5 12.5 l-2 -.6 M4.5 13.5 l-1.4 1.6" stroke="var(--graphite)" stroke-width=".25" stroke-linecap="round"/>
-  </svg>
-</header>
+  <p class="hint" id="boceto">↓ Click any module in the sketch: the carrot hops over to it and the note shows you its drawing.</p>
+</div>
 
 <main>
   <div class="sheet">
@@ -765,7 +771,7 @@ open /Applications/JapStudio.app</code></pre>
 </main>
 
 <footer>
-  <span>Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎</span>
+  <span>Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">Source code (GPL-3.0)</a>
     <a class="btn btn-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee</a>

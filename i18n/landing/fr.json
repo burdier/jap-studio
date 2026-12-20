@@ -1,15 +1,15 @@
 {
- "0a66eb93842e": {
-  "src": "Jap Studio v0.9.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Jap Studio v0.9.0 — DAW open source en Rust + GPUI pour Linux et Windows"
+ "7c6828f46e67": {
+  "src": "Jap Studio v0.11.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
+  "t": "Jap Studio v0.11.0 — DAW open source en Rust + GPUI pour Linux et Windows"
  },
  "4b10c69b0a7d": {
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "1237620f8fc5": {
-  "src": "v0.9.0",
-  "t": "v0.9.0"
+ "6ec50e69a76d": {
+  "src": "v0.11.0",
+  "t": "v0.11.0"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -25,7 +25,7 @@
  },
  "68a4194227be": {
   "src": "Docs",
-  "t": null
+  "t": "Guide"
  },
  "ff3595e70396": {
   "src": "Manual (PDF)",
@@ -67,17 +67,13 @@
   "src": "Back to the notebook →",
   "t": "Retour au carnet →"
  },
- "903ec02eed46": {
-  "src": "interactive notebook · Jap Studio (Hay / Elevate) · open source GPL-3.0",
-  "t": "carnet interactif · Jap Studio (Hay / Elevate) · open source GPL-3.0"
+ "10fa3d07838a": {
+  "src": "Rust + GPUI · GPL-3.0",
+  "t": "Rust + GPUI · GPL-3.0"
  },
  "27533463c598": {
   "src": "A DAW where you never have to <span0>switch screens</span0>",
   "t": "Un DAW où vous n'avez pas à <span0>changer d'écran</span0>"
- },
- "a3cf40faa039": {
-  "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
-  "t": "Arrangement avec <b0>Warp</b0> et <b1>Audio → MIDI</b1>, Piano roll et <b2>Hay Synth</b2> avec <b3>MPE polyphonique</b3> ({{4}} / {{5}}), <b6>Pads MPC 4×4</b6> sans clics, FX avec <b7>sidechain</b7> et <b8>LFO</b8>, VST3, <b9>5 langues</b9>, <b10>3 profils de raccourcis</b10>, collaboration <b11>P2P</b11> et IA via <b12>MCP</b12> — le tout sur une seule toile."
  },
  "c67617a457ce": {
   "src": "↓ Linux Flatpak",
@@ -93,7 +89,7 @@
  },
  "f4555c21c9b7": {
   "src": "📚 Feature Docs",
-  "t": null
+  "t": "Guide des fonctions"
  },
  "2d17d05be9fe": {
   "src": "📖 User manual (PDF)",
@@ -102,6 +98,10 @@
  "22754f1ef39e": {
   "src": "▶ Watch video (1 min)",
   "t": "▶ Voir la vidéo (1 min)"
+ },
+ "a3cf40faa039": {
+  "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
+  "t": "Arrangement avec <b0>Warp</b0> et <b1>Audio → MIDI</b1>, Piano roll et <b2>Hay Synth</b2> avec <b3>MPE polyphonique</b3> ({{4}} / {{5}}), <b6>Pads MPC 4×4</b6> sans clics, FX avec <b7>sidechain</b7> et <b8>LFO</b8>, VST3, <b9>5 langues</b9>, <b10>3 profils de raccourcis</b10>, collaboration <b11>P2P</b11> et IA via <b12>MCP</b12> — le tout sur une seule toile."
  },
  "fddd8c591eb4": {
   "src": "Rust + GPUI",
@@ -319,9 +319,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Télécharger macOS (.zip)"
  },
- "04a1f8ad72fb": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.9.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
+ "7415faa7ba95": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.11.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -923,33 +923,33 @@
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
   "t": "<h20>Choisissez un module</h20> <p1>tout vit sur cette page</p1> <p2>Chaque cadre du dessin est une vraie partie du DAW. Cliquez sur n'importe lequel pour voir son croquis animé et ses détails.</p2> <p3>Utilisez <b4>Tab</b4>, <b5>Entrée</b5> ou les flèches <b6>← / →</b6> pour parcourir les 12 modules sans faire défiler.</p3> <div7> <button8>commencer par le 1 →</button8> <button9>voir Hay Synth MPE</button9> </div7>"
  },
- "9cbacc0b43e1": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
-  "t": "Jap Studio v0.9.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux et Windows."
+ "1ac604eebbef": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
+  "t": "Jap Studio v0.11.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux et Windows."
  },
- "e437854dacd0": {
-  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens",
-  "t": "Jap Studio v0.9.0 — Un DAW où vous n'avez pas à changer d'écran"
+ "1119857d3951": {
+  "src": "Jap Studio v0.11.0 — A DAW where you never have to switch screens",
+  "t": "Jap Studio v0.11.0 — Un DAW où vous n'avez pas à changer d'écran"
  },
  "156c70b0ed7c": {
   "src": "Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
   "t": "DAW open source en Rust + GPUI pour Linux et Windows. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P en direct et IA MCP."
  },
- "afb500ea0e54": {
-  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
-  "t": "Jap Studio v0.9.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP."
+ "955f5ca4fe78": {
+  "src": "Jap Studio v0.11.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
+  "t": "Jap Studio v0.11.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP."
  },
- "1291c569947b": {
-  "src": "Jap Studio v0.9.0 — An open source DAW in Rust + GPUI",
-  "t": "Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI"
+ "2b335e292490": {
+  "src": "Jap Studio v0.11.0 — An open source DAW in Rust + GPUI",
+  "t": "Jap Studio v0.11.0 — Un DAW open source en Rust + GPUI"
  },
  "aa3ef8c49643": {
   "src": "Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.",
   "t": "Arrangement, Piano roll avec MPE polyphonique, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 langues, VST3, FX avec sidechain, P2P en direct et IA MCP sur une seule toile."
  },
- "0f4e40878674": {
-  "src": "Jap Studio v0.9.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Carnet interactif de Jap Studio v0.9.0 — DAW open source en Rust + GPUI pour Linux et Windows"
+ "37b583570468": {
+  "src": "Jap Studio v0.11.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
+  "t": "Carnet interactif de Jap Studio v0.11.0 — DAW open source en Rust + GPUI pour Linux et Windows"
  },
  "efd197f3fce4": {
   "src": "Main navigation",
@@ -1063,45 +1063,45 @@
   "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
   "t": "Jap Studio inclut un serveur MCP natif (--mcp) avec 22 outils qui permettent à Gemini CLI ou Claude d'analyser vos samples, de créer des pistes, d'écrire du MIDI ou des Drums, de régler les FX et d'exporter l'audio."
  },
- "ed1fd9046c14": {
-  "src": "Jap Studio Docs — Complete Feature Guide (v0.9.0)",
+ "e741f198ee49": {
+  "src": "Jap Studio Docs — Complete Feature Guide (v0.11.0)",
   "t": null
  },
  "70f8bb9a8a53": {
   "src": "Home",
-  "t": null
+  "t": "Accueil"
  },
  "bf6fa5ca9bcb": {
   "src": "feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0",
-  "t": null
+  "t": "Jap Studio · Documentation · GPL-3.0"
  },
  "a178e641bbed": {
   "src": "Feature-by-Feature Guide",
-  "t": null
+  "t": "Guide des fonctionnalités"
  },
- "3a73fb7644a8": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.9.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": null
+ "3eee857c64a5": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.11.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.11.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
  },
- "848c25ccc0ed": {
-  "src": "↓ Download v0.9.0",
-  "t": null
+ "215dd4ce7bed": {
+  "src": "↓ Download v0.11.0",
+  "t": "Télécharger v0.11.0"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
-  "t": null
+  "t": "Manuel PDF"
  },
  "fd4b96896869": {
   "src": "← Back to interactive notebook",
-  "t": null
+  "t": "Retour à Jap Studio"
  },
  "7ff5a6dafd80": {
   "src": "Sections",
-  "t": null
+  "t": "Rubriques"
  },
  "0303f4db590e": {
   "src": "Install &amp; Setup",
-  "t": null
+  "t": "Installation et réglages"
  },
  "87e4a4e5536d": {
   "src": "Canvas, Transport &amp; :",
@@ -1139,13 +1139,21 @@
   "src": "Shortcuts &amp; Commands",
   "t": null
  },
+ "5456f400e4c4": {
+  "src": "Score &amp; LilyPond",
+  "t": "Partition et LilyPond"
+ },
+ "b9b1ab6d4995": {
+  "src": "Score controls",
+  "t": null
+ },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
-  "t": null
+  "t": "01 · Plateformes et réglages"
  },
  "cda8d9ad164a": {
   "src": "Installation &amp; Initial Configuration",
-  "t": null
+  "t": "Installation et configuration initiale"
  },
  "93c0f2b7388f": {
   "src": "Linux · Windows · macOS",
@@ -1931,74 +1939,6 @@
   "src": "<b0>Quick {{1}} power commands:</b0> {{2}} (Hay Synth) · {{3}} (Hay Sampler) · {{4}} · {{5}} · {{6}} · {{7}} · {{8}} · {{9}} · {{10}} · {{11}} · {{12}} · {{13}} · {{14}}",
   "t": null
  },
- "8bd94dffa111": {
-  "src": "No documentation sections match your filter. Clear the search box to see everything.",
-  "t": null
- },
- "048d53567db1": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
-  "t": null
- },
- "28a06c8edc64": {
-  "src": "Landing notebook",
-  "t": null
- },
- "0e8a84534239": {
-  "src": "PDF Manual",
-  "t": null
- },
- "e4f99485954d": {
-  "src": "GitHub (GPL-3.0)",
-  "t": null
- },
- "410c337f1aeb": {
-  "src": "Complete feature documentation for Jap Studio v0.9.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
-  "t": null
- },
- "2feaa5bab857": {
-  "src": "Everything inside Jap Studio v0.9.0: platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
-  "t": null
- },
- "48cc7a57b192": {
-  "src": "Jap Studio v0.9.0 feature documentation notebook",
-  "t": null
- },
- "1223e99bb42b": {
-  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
-  "t": null
- },
- "a30e55b1868e": {
-  "src": "Jap Studio v0.9.0 documentation",
-  "t": null
- },
- "05ee4a2fbc8b": {
-  "src": "Documentation sections",
-  "t": null
- },
- "39baf88e4796": {
-  "src": "Filter features or :commands…",
-  "t": null
- },
- "09d46025d914": {
-  "src": "Filter features",
-  "t": null
- },
- "7a86e7f4339b": {
-  "src": "Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer",
-  "t": null
- },
- "354a9fc2a0d0": {
-  "src": "Jap Studio 4x4 MPC Pads and PCM Drum step sequencer",
-  "t": null
- },
- "371f4ae5921f": {
-  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
-  "t": null
- },
- "5456f400e4c4": {
-  "src": "Score &amp; LilyPond",
-  "t": "Partition et LilyPond"
- },
  "ae3527b831d1": {
   "src": "11 · Notation",
   "t": "11 · Notation musicale"
@@ -2051,6 +1991,10 @@
   "src": "Both view — editable piano score and MIDI piano roll.",
   "t": "Vue Both avec partition de piano modifiable et piano roll MIDI."
  },
+ "8030a6911e20": {
+  "src": "See every Score control and musical symbol",
+  "t": null
+ },
  "3b8d8b372209": {
   "src": "Import a .ly score",
   "t": "Importer une partition .ly"
@@ -2071,8 +2015,660 @@
   "src": "Print preview shows the full engraved clip with page navigation, fit and zoom. PDF / .ly exports it using the saved reading and written marks. Copy .ly copies the generated source. See the <a0>PDF manual</a0> for the complete walkthrough.",
   "t": "Print preview affiche le clip complet gravé avec navigation entre les pages, ajustement et zoom. PDF / .ly l’exporte avec la lecture enregistrée et les signes écrits. Copy .ly copie la source générée. Consultez le <a0>manuel PDF</a0> pour la procédure complète."
  },
+ "77bcab54dd89": {
+  "src": "12 · Reference",
+  "t": null
+ },
+ "564a3bfb8157": {
+  "src": "Score controls and musical symbols",
+  "t": null
+ },
+ "4f5c9c8ab4dd": {
+  "src": "Open a MIDI clip and choose Score or Both. The two toolbar rows contain notation controls and three palettes: Expression, Ornaments &amp; piano, and Playback. This reference follows their actual order. Select a note before applying a mark; click a written mark again to remove it.",
+  "t": null
+ },
+ "b839c32811d5": {
+  "src": "Score only preserves MIDI performance. Playback changes sounding velocity or gate. Written marks and manual readings are stored per clip in the .loro project. Note insertion, moving and deleting modify MIDI.",
+  "t": null
+ },
+ "09e9b3795b1e": {
+  "src": "View and reading",
+  "t": null
+ },
+ "e009d07bcbaa": {
+  "src": "Note figures",
+  "t": null
+ },
+ "57c3bd6bb27b": {
+  "src": "Note editing and links",
+  "t": null
+ },
+ "97b695b9b9cf": {
+  "src": "Expression",
+  "t": null
+ },
+ "cdbf1b70d8a6": {
+  "src": "Ornaments and piano",
+  "t": null
+ },
+ "c8e308704911": {
+  "src": "Playback",
+  "t": null
+ },
+ "eb01bf04c9a0": {
+  "src": "Examples",
+  "t": null
+ },
+ "2b57854f1b9e": {
+  "src": "Meaning and use",
+  "t": null
+ },
+ "7fe57943e436": {
+  "src": "MIDI / Score / Both / Print preview",
+  "t": null
+ },
+ "d97c08792665": {
+  "src": "Choose grid, interactive notation, combined editing or full-page engraving.",
+  "t": null
+ },
+ "9d76426ec76c": {
+  "src": "‹ / › and 1× / 2× / 4×",
+  "t": null
+ },
+ "80863b148159": {
+  "src": "Navigate systems and choose how many bars to display.",
+  "t": null
+ },
+ "e5fae7113e61": {
+  "src": "Print preview: Fit / zoom",
+  "t": null
+ },
+ "cc04a86db992": {
+  "src": "Use the page arrows and Fit, 75%, 100%, 125% or 150% to inspect the engraved pages.",
+  "t": null
+ },
+ "66587a7a62a9": {
+  "src": "Follow",
+  "t": null
+ },
+ "c91b5d8fcc38": {
+  "src": "Follow the transport while playing. Navigating manually during playback disables Follow.",
+  "t": null
+ },
+ "80628bd74638": {
+  "src": "Detect",
+  "t": null
+ },
+ "20df9a724a68": {
+  "src": "Restore automatic score interpretation for this clip. Written edits and system width remain saved.",
+  "t": null
+ },
+ "45fd555f266e": {
+  "src": "Piano / Treble / Bass",
+  "t": null
+ },
+ "0d79ede9d31d": {
+  "src": "Toggle the piano grand staff or choose the clef of a single staff.",
+  "t": null
+ },
+ "be9164c3a07c": {
+  "src": "3/4 and key signature",
+  "t": null
+ },
+ "51f46a4a9279": {
+  "src": "Change the written meter to 3/4 or back to the project meter, and cycle through key signatures in Piano view.",
+  "t": null
+ },
+ "c62140032865": {
+  "src": "≈ 1/8 / Legato",
+  "t": null
+ },
+ "4000ea09582b": {
+  "src": "Simplify the written rhythm using an estimated pulse. Legato infers sustained melody where appropriate.",
+  "t": null
+ },
+ "93567366e407": {
+  "src": "− / split note / +",
+  "t": null
+ },
+ "74c5db02f3ac": {
+  "src": "Move the pitch threshold separating the piano hands. Changing the split uses pitch-based assignment.",
+  "t": null
+ },
+ "576ed8fe8c50": {
+  "src": "Select a figure before inserting a note. Values below are quarter-note beats in a 4/4 meter. The dot adds half of the chosen value.",
+  "t": null
+ },
+ "3f84ef531f9d": {
+  "src": "Symbol",
+  "t": null
+ },
+ "5f70000668b7": {
+  "src": "Whole note",
+  "t": null
+ },
+ "e8b657473d73": {
+  "src": "4 beats.",
+  "t": null
+ },
+ "30ead96516c3": {
+  "src": "Half note",
+  "t": null
+ },
+ "fd229b39673f": {
+  "src": "2 beats.",
+  "t": null
+ },
+ "bfe4228e0050": {
+  "src": "Quarter note",
+  "t": null
+ },
+ "04cffb8cb043": {
+  "src": "1 beat.",
+  "t": null
+ },
+ "e7e2aea50fb9": {
+  "src": "Eighth note",
+  "t": null
+ },
+ "a7e6c0303fef": {
+  "src": "1/2 beat.",
+  "t": null
+ },
+ "a4777f3eb195": {
+  "src": "Sixteenth note",
+  "t": null
+ },
+ "cbc2c26ce59a": {
+  "src": "1/4 beat.",
+  "t": null
+ },
+ "800917835feb": {
+  "src": "Thirty-second note",
+  "t": null
+ },
+ "3fa1f9e09bf4": {
+  "src": "1/8 beat.",
+  "t": null
+ },
+ "58c7c19da6e6": {
+  "src": "Sixty-fourth note",
+  "t": null
+ },
+ "d730c495cb43": {
+  "src": "1/16 beat.",
+  "t": null
+ },
+ "46856bf70223": {
+  "src": "Dot",
+  "t": null
+ },
+ "ef59bd8de73e": {
+  "src": "Multiply the chosen duration by 1.5. A dotted quarter lasts 1.5 beats.",
+  "t": null
+ },
+ "398e7d19e21e": {
+  "src": "Set figure",
+  "t": null
+ },
+ "24b75830a018": {
+  "src": "Apply the chosen written duration and dot to selected notes. The written value must fit the score.",
+  "t": null
+ },
+ "660c10dac77a": {
+  "src": "Tie ~",
+  "t": null
+ },
+ "c57c90f0fb3e": {
+  "src": "Select one note to toggle its automatic/internal tie, or two touching notes of the same pitch and voice.",
+  "t": null
+ },
+ "aa7e568cc65c": {
+  "src": "Slur ( )",
+  "t": null
+ },
+ "963d79c2da79": {
+  "src": "Choose two notes in the same voice to add or remove a phrase mark.",
+  "t": null
+ },
+ "c614ba7c453c": {
+  "src": "Auto",
+  "t": null
+ },
+ "6325a2ff66d7": {
+  "src": "Clear written durations, signs and attached links for selected notes.",
+  "t": null
+ },
+ "d820aef4755c": {
+  "src": "Choose flat, natural or sharp for inserting notes on the staff.",
+  "t": null
+ },
+ "d26a862e80e9": {
+  "src": "Multi",
+  "t": null
+ },
+ "e51df6ad5896": {
+  "src": "Click to toggle selection of individual notes. Use two endpoints for ties, slurs, hairpins and pedal. Ctrl/Cmd-click also toggles selection.",
+  "t": null
+ },
+ "75f4c61882b7": {
+  "src": "Import .ly / Copy .ly / PDF / .ly",
+  "t": null
+ },
+ "cf43d2f8782c": {
+  "src": "Import a score, copy the generated LilyPond source, or export the clip as PDF and LilyPond.",
+  "t": null
+ },
+ "33bf4aab97f0": {
+  "src": "These articulation symbols and dynamics are written-only. Select notes first. One articulation and one dynamic per note can be active at a time. Fermata is independent.",
+  "t": null
+ },
+ "13ee2fccd9a9": {
+  "src": "Staccato",
+  "t": null
+ },
+ "a0e1efb61a8d": {
+  "src": "Short, detached articulation.",
+  "t": null
+ },
+ "0f2732ca442d": {
+  "src": "Staccatissimo",
+  "t": null
+ },
+ "6a5ef987dadb": {
+  "src": "Very short, sharply separated articulation.",
+  "t": null
+ },
+ "c8dfe67ef612": {
+  "src": "Tenuto",
+  "t": null
+ },
+ "6ede39691aa7": {
+  "src": "Give the note its full value, often with emphasis.",
+  "t": null
+ },
+ "92619b5ae328": {
+  "src": "Portato",
+  "t": null
+ },
+ "c8e86181a4f4": {
+  "src": "Gently separated notes within a sustained phrase.",
+  "t": null
+ },
+ "233064dd90bd": {
+  "src": "Accent",
+  "t": null
+ },
+ "e76c2327ca71": {
+  "src": "Emphasize this note.",
+  "t": null
+ },
+ "dee3b59a8e55": {
+  "src": "Marcato",
+  "t": null
+ },
+ "373eac8d3d41": {
+  "src": "Clearly marked, stronger attack.",
+  "t": null
+ },
+ "4a812c247498": {
+  "src": "Fermata",
+  "t": null
+ },
+ "cecddde9c663": {
+  "src": "Hold the note beyond its written duration at the performer’s discretion.",
+  "t": null
+ },
+ "27b82283d23a": {
+  "src": "Written dynamics",
+  "t": null
+ },
+ "b3054ff0797f": {
+  "src": "ppp",
+  "t": null
+ },
+ "4f6970fe3ef5": {
+  "src": "Pianississimo",
+  "t": null
+ },
+ "c143657ffb66": {
+  "src": "Extremely soft.",
+  "t": null
+ },
+ "6d3236ec3c88": {
+  "src": "pp",
+  "t": null
+ },
+ "3cdd96c41c5e": {
+  "src": "Pianissimo",
+  "t": null
+ },
+ "051624bc2ae2": {
+  "src": "Very soft.",
+  "t": null
+ },
+ "516b9783fca5": {
+  "src": "p",
+  "t": null
+ },
+ "71e5b1f87298": {
+  "src": "Piano",
+  "t": null
+ },
+ "e4d2c6081389": {
+  "src": "Soft.",
+  "t": null
+ },
+ "91f6e575920d": {
+  "src": "mp",
+  "t": null
+ },
+ "b6022501a78d": {
+  "src": "Mezzo piano",
+  "t": null
+ },
+ "7cc52938839d": {
+  "src": "Moderately soft.",
+  "t": null
+ },
+ "5d838ec8c2c3": {
+  "src": "mf",
+  "t": null
+ },
+ "99611340623d": {
+  "src": "Mezzo forte",
+  "t": null
+ },
+ "24def803411c": {
+  "src": "Moderately loud.",
+  "t": null
+ },
+ "4a0a19218e08": {
+  "src": "f",
+  "t": null
+ },
+ "a88f9d1ec764": {
+  "src": "Forte",
+  "t": null
+ },
+ "44f9cc9485d3": {
+  "src": "Loud.",
+  "t": null
+ },
+ "ed70c57d7564": {
+  "src": "ff",
+  "t": null
+ },
+ "6b88be97538e": {
+  "src": "Fortissimo",
+  "t": null
+ },
+ "74e1e9e59215": {
+  "src": "Very loud.",
+  "t": null
+ },
+ "f6949a8c7d5b": {
+  "src": "fff",
+  "t": null
+ },
+ "0ea9a1673627": {
+  "src": "Fortississimo",
+  "t": null
+ },
+ "eaea271232b2": {
+  "src": "Extremely loud.",
+  "t": null
+ },
+ "016566ebf652": {
+  "src": "sfz",
+  "t": null
+ },
+ "cdd5c55179d0": {
+  "src": "Sforzando",
+  "t": null
+ },
+ "f5e4f0a89a16": {
+  "src": "Sudden strong emphasis.",
+  "t": null
+ },
+ "1e3f4fd42cd5": {
+  "src": "fp",
+  "t": null
+ },
+ "bd375db0d8e1": {
+  "src": "Fortepiano",
+  "t": null
+ },
+ "6d56ba5c8b16": {
+  "src": "Strong attack followed immediately by soft playing.",
+  "t": null
+ },
+ "5d2c1a80d8c1": {
+  "src": "&lt;",
+  "t": null
+ },
+ "7382c2b449ab": {
+  "src": "Cresc.",
+  "t": null
+ },
+ "2f25cc16fb8f": {
+  "src": "Gradually increase intensity between two selected notes in the same voice.",
+  "t": null
+ },
+ "03c7b3d3b965": {
+  "src": "&gt;",
+  "t": null
+ },
+ "35bd3c67c7b8": {
+  "src": "Dim.",
+  "t": null
+ },
+ "52af984e4192": {
+  "src": "Gradually decrease intensity between two selected notes in the same voice.",
+  "t": null
+ },
+ "41087d9570be": {
+  "src": "Ornaments describe how a performer embellishes notes. Jap Studio draws them in the score and exports the marks. Add the sounding ornamental notes in MIDI when you want to hear them.",
+  "t": null
+ },
+ "bbc9fb5618cc": {
+  "src": "Trill",
+  "t": null
+ },
+ "4bd37e088206": {
+  "src": "Rapid alternation with the upper neighboring note.",
+  "t": null
+ },
+ "0695f687589f": {
+  "src": "Mordent",
+  "t": null
+ },
+ "2ab424732761": {
+  "src": "Quick alternation through the lower neighboring note.",
+  "t": null
+ },
+ "25cdf4b3c51b": {
+  "src": "Prall / upper mordent",
+  "t": null
+ },
+ "96fcde89b693": {
+  "src": "Quick alternation through the upper neighboring note.",
+  "t": null
+ },
+ "368e8081b781": {
+  "src": "Turn",
+  "t": null
+ },
+ "fc9878e0c8a9": {
+  "src": "A turn around the main note, commonly upper–main–lower–main.",
+  "t": null
+ },
+ "a54a3841dfdf": {
+  "src": "Inverted turn",
+  "t": null
+ },
+ "2c1f2d4891c4": {
+  "src": "The reverse melodic direction of a turn.",
+  "t": null
+ },
+ "2b3d0b1acc24": {
+  "src": "Arp.",
+  "t": null
+ },
+ "30d5c0299fdc": {
+  "src": "Arpeggio",
+  "t": null
+ },
+ "8071e59efde8": {
+  "src": "Mark the sounding order of a written chord. Select a note belonging to a chord.",
+  "t": null
+ },
+ "591746693681": {
+  "src": "Fingering",
+  "t": null
+ },
+ "4b09a3c4b129": {
+  "src": "Choose the finger number for a selected note, from thumb (1) to little finger (5).",
+  "t": null
+ },
+ "0ab91e2dc471": {
+  "src": "Ped. ✱",
+  "t": null
+ },
+ "134d8d1eb55c": {
+  "src": "Sustain pedal",
+  "t": null
+ },
+ "fa4520a180f2": {
+  "src": "Select two notes in the same voice to draw a pedal span. The star marks release.",
+  "t": null
+ },
+ "811d5529d7d7": {
+  "src": "The Playback palette affects the sound. Its dynamic values set the selected MIDI velocities directly. Normal, Staccato and Accent are playback articulation choices.",
+  "t": null
+ },
+ "34118050b206": {
+  "src": "Plain",
+  "t": null
+ },
+ "9c9cd2947c01": {
+  "src": "Clear the playback articulation so notes sound with their stored duration and velocity.",
+  "t": null
+ },
+ "5aa58bc8308c": {
+  "src": "Play for half the original note duration, with a minimum of one tick.",
+  "t": null
+ },
+ "2906d27631d0": {
+  "src": "Add 16 to the sounding velocity, capped at 127.",
+  "t": null
+ },
+ "b089703aa323": {
+  "src": "pp / p / mp",
+  "t": null
+ },
+ "0b9aff442639": {
+  "src": "Set MIDI velocity to 32 / 48 / 64.",
+  "t": null
+ },
+ "390691e7f427": {
+  "src": "mf / f / ff",
+  "t": null
+ },
+ "42d4d31f2a7b": {
+  "src": "Set MIDI velocity to 80 / 100 / 120.",
+  "t": null
+ },
+ "be6e03784ca6": {
+  "src": "× ƒ",
+  "t": null
+ },
+ "3e1407039d53": {
+  "src": "Hide the playback-derived dynamic mark. Keep the velocity already assigned.",
+  "t": null
+ },
+ "39f9abb3fee0": {
+  "src": "Dotted quarter: select the quarter note figure, click the dot, select a note and click Set figure. The written duration becomes 1.5 quarter-note beats.",
+  "t": null
+ },
+ "b6b68e32ba3c": {
+  "src": "Phrase: enable Multi, select the start and end notes in one voice, and click Slur. Click the same pair again with Slur to remove it.",
+  "t": null
+ },
+ "02df17c25639": {
+  "src": "Crescendo or pedal: enable Multi, select the start and end, then choose Cresc. or Ped. To remove the line, select its starting note and click the same command.",
+  "t": null
+ },
+ "57a75f0c6b02": {
+  "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
+  "t": null
+ },
+ "8bd94dffa111": {
+  "src": "No documentation sections match your filter. Clear the search box to see everything.",
+  "t": null
+ },
+ "7ea4f1ab3871": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+  "t": null
+ },
+ "28a06c8edc64": {
+  "src": "Landing notebook",
+  "t": null
+ },
+ "0e8a84534239": {
+  "src": "PDF Manual",
+  "t": null
+ },
+ "e4f99485954d": {
+  "src": "GitHub (GPL-3.0)",
+  "t": null
+ },
+ "c166c2e2a10b": {
+  "src": "Complete feature documentation for Jap Studio v0.11.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
+  "t": null
+ },
+ "1d05a021dcc8": {
+  "src": "Everything inside Jap Studio v0.11.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
+  "t": null
+ },
+ "5ccc82137dd5": {
+  "src": "Jap Studio v0.11.0 feature documentation notebook",
+  "t": null
+ },
+ "828166393c55": {
+  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
+  "t": null
+ },
+ "5033edfe2f98": {
+  "src": "Jap Studio v0.11.0 documentation",
+  "t": null
+ },
+ "05ee4a2fbc8b": {
+  "src": "Documentation sections",
+  "t": null
+ },
+ "39baf88e4796": {
+  "src": "Filter features or :commands…",
+  "t": "Chercher une fonction ou :commande…"
+ },
+ "09d46025d914": {
+  "src": "Filter features",
+  "t": "Rechercher des fonctions"
+ },
+ "7a86e7f4339b": {
+  "src": "Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer",
+  "t": null
+ },
+ "354a9fc2a0d0": {
+  "src": "Jap Studio 4x4 MPC Pads and PCM Drum step sequencer",
+  "t": null
+ },
  "a121c516dcbb": {
   "src": "Piano grand staff with tied bass notes and MIDI piano roll",
   "t": "Grande portée de piano avec notes liées à la basse et piano roll MIDI"
+ },
+ "371f4ae5921f": {
+  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
+  "t": null
  }
 }

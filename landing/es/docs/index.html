@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jap Studio Docs — Complete Feature Guide (v0.9.0)</title>
-<meta name="description" content="Complete feature documentation for Jap Studio v0.9.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.">
+<title>Jap Studio Docs — Complete Feature Guide (v0.11.0)</title>
+<meta name="description" content="Complete feature documentation for Jap Studio v0.11.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.">
 <meta name="keywords" content="Jap Studio docs, Hay DAW manual, Rust GPUI DAW documentation, Hay Synth MPE, Vital Serum preset import, MPC pads, VST3 sidechain, Loro Iroh P2P, MCP audio AI">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-<meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f5ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191917" media="(prefers-color-scheme: dark)">
 <!-- i18n:head -->
 <link rel="canonical" href="https://jap.sevenpitch.dev/es/docs/">
 <link rel="alternate" hreflang="en" href="https://jap.sevenpitch.dev/docs/">
@@ -31,26 +31,26 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:title" content="Jap Studio Docs — Complete Feature Guide (v0.9.0)">
-<meta property="og:description" content="Everything inside Jap Studio v0.9.0: platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.">
+<meta property="og:title" content="Jap Studio Docs — Complete Feature Guide (v0.11.0)">
+<meta property="og:description" content="Everything inside Jap Studio v0.11.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jap Studio v0.9.0 feature documentation notebook">
+<meta property="og:image:alt" content="Jap Studio v0.11.0 feature documentation notebook">
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jap Studio Docs — Complete Feature Guide (v0.9.0)">
-<meta name="twitter:description" content="Platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.">
+<meta name="twitter:title" content="Jap Studio Docs — Complete Feature Guide (v0.11.0)">
+<meta name="twitter:description" content="Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.">
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
-<meta name="twitter:image:alt" content="Jap Studio v0.9.0 documentation">
+<meta name="twitter:image:alt" content="Jap Studio v0.11.0 documentation">
 
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Jap Studio Docs — Complete Feature Guide (v0.9.0)",
+  "headline": "Jap Studio Docs — Complete Feature Guide (v0.11.0)",
   "description": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
   "url": "https://jap.sevenpitch.dev/es/docs/",
   "inLanguage": "es",
@@ -283,7 +283,35 @@
     body::after{left:14px}
     .topbar-inner,.docs-header,.docs-layout,footer{padding-left:28px;padding-right:16px}
   }
+
+  /* Score control reference */
+  #score-controls .score-control-table{overflow-x:auto}
+  #score-controls .score-icon-cell{width:58px;text-align:center;vertical-align:middle}
+  #score-controls .score-control-name{width:24%;font-weight:650}
+  #score-controls .score-icon{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;background:#faf5e9;color:#211e18;border:1px solid #c8bfae;border-radius:5px;min-width:34px;height:34px;padding:4px 7px;font-family:serif;font-weight:600}
+  #score-controls .score-icon img{display:block;max-height:24px;max-width:27px;width:auto;height:auto}
+  #score-controls .score-text-icon{font-size:1.05rem;white-space:nowrap}
+  #score-controls .score-control-table th,#score-controls .score-control-table td{overflow-wrap:break-word}
+  #score-controls .score-jump{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+  #score-controls .score-jump a{font-size:.87rem;padding:5px 9px;border:1px solid var(--dash);border-radius:7px;color:var(--blue);text-decoration:none}
+  #score-controls .score-jump a:hover,#score-controls .score-jump a:focus-visible{background:var(--fill-b)}
+  #score-controls h3{scroll-margin-top:92px}
+  @media(max-width:980px){
+    .docs-layout,.docs-content{grid-template-columns:minmax(0,1fr)}
+    .docs-content,.doc-section,.doc-section .card{min-width:0;overflow-wrap:anywhere}
+  }
+  @media(max-width:600px){
+    #score-controls{padding:14px 12px}
+    #score-controls .score-control-table th,#score-controls .score-control-table td{padding:5px 6px;font-size:.85rem}
+    #score-controls .score-icon-cell{width:41px}
+    #score-controls .score-control-name{width:26%;overflow-wrap:anywhere}
+    #score-controls .score-icon{min-width:29px;padding:3px 4px;height:30px}
+  }
+
 </style>
+<link rel="preload" as="font" type="font/ttf" href="/sevenpitch/Inter.ttf" crossorigin>
+<link rel="stylesheet" href="/sevenpitch/studio.css">
+<script defer src="/sevenpitch/studio.js"></script>
 </head>
 <body>
 
@@ -294,11 +322,12 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.9.0</span>
+      <span class="ver-badge">v0.11.0</span>
     </a>
-    <div class="topbar-nav">
-      <a href="/es/">Home</a>
-      <a href="/es/docs/" aria-current="page">Docs</a>
+    <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Navegación principal"><span></span><span></span></button>
+    <div class="topbar-nav" id="mainNav">
+      <a href="/es/">Inicio</a>
+      <a href="/es/docs/" aria-current="page">Guía</a>
       <a href="/es/#descargar">Descargar</a>
       <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">Manual (PDF)</a>
       <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -329,26 +358,26 @@
 </nav>
 
 <header class="docs-header" id="top">
-  <span class="kicker">feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0</span>
-  <h1>Feature-by-Feature Guide</h1>
+  <span class="kicker">Jap Studio · Documentación · GPL-3.0</span>
+  <h1>Guía de funciones</h1>
   <p class="lede">
-    Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b>Jap Studio v0.9.0</b> across <b>Linux</b>, <b>Windows x64</b>, and <b>macOS Apple Silicon</b>.
+    Instrumentos, edición de audio, efectos, modulación y colaboración de <b>Jap Studio v0.11.0</b> para <b>Linux</b>, <b>Windows x64</b> y <b>macOS Apple Silicon</b>.
   </p>
   <div class="header-actions">
-    <a class="btn btn-accent" href="/es/#descargar">↓ Download v0.9.0</a>
-    <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Download PDF Manual</a>
-    <a class="btn" href="/es/">← Back to interactive notebook</a>
+    <a class="btn btn-accent" href="/es/#descargar">Descargar v0.11.0</a>
+    <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">Manual en PDF</a>
+    <a class="btn" href="/es/">Volver a Jap Studio</a>
   </div>
 </header>
 
 <div class="docs-layout">
   <aside class="docs-sidebar" aria-label="Documentation sections">
     <div class="search-wrap">
-      <input type="search" id="docsSearch" class="docs-search" placeholder="Filter features or :commands…" aria-label="Filter features">
+      <input type="search" id="docsSearch" class="docs-search" placeholder="Buscar funciones o :comandos…" aria-label="Buscar funciones">
     </div>
-    <div class="toc-title">Sections</div>
+    <div class="toc-title">Secciones</div>
     <ul class="toc-list" id="tocList">
-      <li><a href="#getting-started"><span class="toc-num">01</span><span>Install &amp; Setup</span></a></li>
+      <li><a href="#getting-started"><span class="toc-num">01</span><span>Instalación y ajustes</span></a></li>
       <li><a href="#canvas-transport"><span class="toc-num">02</span><span>Canvas, Transport &amp; :</span></a></li>
       <li><a href="#arrangement-warp"><span class="toc-num">03</span><span>Arrangement, Warp &amp; Freeze</span></a></li>
       <li><a href="#piano-roll-mpe"><span class="toc-num">04</span><span>Piano Roll, MPE &amp; Chords</span></a></li>
@@ -358,6 +387,8 @@
       <li><a href="#weave-export"><span class="toc-num">08</span><span>Weave &amp; Pro Export</span></a></li>
       <li><a href="#explorer-p2p-mcp"><span class="toc-num">09</span><span>Explorer, P2P &amp; MCP AI</span></a></li>
       <li><a href="#shortcuts-commands"><span class="toc-num">10</span><span>Shortcuts &amp; Commands</span></a></li>
+      <li><a href="#score-editor"><span class="toc-num">11</span><span>Partitura y LilyPond</span></a></li>
+      <li><a href="#score-controls"><span class="toc-num">12</span><span>Controles de partitura</span></a></li>
     </ul>
   </aside>
 
@@ -367,8 +398,8 @@
     <section class="doc-section" id="getting-started">
       <div class="sec-head">
         <div>
-          <span class="sec-num">01 · Platforms &amp; Setup</span>
-          <h2>Installation &amp; Initial Configuration</h2>
+          <span class="sec-num">01 · Plataformas y ajustes</span>
+          <h2>Instalación y configuración inicial</h2>
         </div>
         <span class="sec-tag">Linux · Windows · macOS</span>
       </div>
@@ -742,12 +773,389 @@ open /Applications/JapStudio.app</code></pre>
       </div>
     </section>
 
+    <section class="doc-section" id="score-editor">
+      <div class="sec-head">
+        <div><span class="sec-num">11 · Notación musical</span><h2>Editor de partituras e importación LilyPond</h2></div>
+        <span class="sec-tag">v0.11.0</span>
+      </div>
+      <p>Abre un clip MIDI y elige <b>Score</b>, <b>Both</b> o <b>Print preview</b>. Instala LilyPond 2.26 para grabar la partitura. Si no se encuentra el ejecutable, configura <code>JAP_LILYPOND</code> con su ruta completa. El Flatpak de Linux no incluye LilyPond. Usa el <a href="https://github.com/burdier/jap-studio/releases/download/v0.11.0/JapStudio-Linux-x86_64.tar.xz">paquete portátil para Linux</a> con LilyPond instalado en el sistema si el entorno aislado impide el grabado. La importación funciona sin el compilador.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Lectura automática y edición de notas</h4>
+          <ul>
+            <li>Elige uno, dos o cuatro compases por sistema y activa Follow para seguir la reproducción.</li>
+            <li>Detect estima el pentagrama doble de piano, la tonalidad y el compás escrito. Ajusta la clave, la división de manos, el pulso estimado y Legato por clip.</li>
+            <li>Elige una figura y haz clic en el pentagrama para insertar una nota. Arrastra para moverla o haz clic derecho para borrarla. Set figure cambia la duración escrita y conserva la interpretación MIDI.</li>
+            <li>Arrastrar notas MIDI en Piano Roll o Stepper actualiza la reproducción en cada posición ajustada a la rejilla.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Expresión escrita y guardado</h4>
+          <ul>
+            <li>Usa Tie para unir notas contiguas de la misma altura y voz, o Slur para una frase en una misma voz.</li>
+            <li>Expression y Ornaments &amp; piano añaden dinámicas, articulaciones, adornos y digitaciones escritas. Multi selecciona los extremos de reguladores de intensidad y líneas de pedal.</li>
+            <li>La paleta Playback permite cambiar la velocidad o la duración sonora. Los signos y la lectura se guardan por clip en el proyecto .loro y admiten deshacer y rehacer.</li>
+          </ul>
+        </div>
+      </div>
+      <figure style="margin: 1.2rem 0;">
+        <img src="/screenshots/score-editor.png" alt="Pentagrama doble de piano con ligaduras en el bajo y piano roll MIDI" style="width:100%;height:auto;border-radius:8px;" loading="lazy">
+        <figcaption>Vista Both con la partitura de piano editable y su piano roll MIDI.</figcaption>
+      </figure>
+      <p><a href="#score-controls">Consulta cada control y símbolo de la partitura</a></p>
+      <h3>Importar una partitura .ly</h3>
+      <p>Elige Archivo → Importar LilyPond (.ly), usa Import .ly en Score o Print preview, o arrastra un archivo al arreglo. Cada pentagrama recibe su propia pista editable de Hay Piano. PianoStaff y GrandStaff mantienen juntas las dos manos. Las pistas se alinean en el cursor o punto de destino. Un proyecto vacío adopta el tempo y el compás importados. Los proyectos existentes conservan su configuración temporal. Deshacer elimina toda la importación.</p>
+      <pre><code>lilypond.import "/path/to/score.ly"</code></pre>
+      <p>El importador lee archivos UTF-8 autocontenidos de hasta 4 MiB y admite alturas relativas y absolutas, acordes, voces, ligaduras de prolongación y fraseo, grupos irregulares, anacrusas, transposición, letras sencillas, notas de adorno y repeticiones. Las repeticiones volta y sus finales siguen una vez el orden escrito. No admite archivos incluidos externos, Scheme ejecutable, comandos musicales desconocidos ni cambios de compás o tempo. La presentación original puede variar al volver a grabar la partitura.</p>
+      <h3>Impresión, PDF y código LilyPond</h3>
+      <p>Print preview muestra el clip completo grabado, con navegación de páginas, ajuste y zoom. PDF / .ly lo exporta con la lectura guardada y los signos escritos. Copy .ly copia el código generado. Consulta el <a href="/manual-jap-studio.pdf">manual PDF</a> para ver el procedimiento completo.</p>
+    </section>
+
+<section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Referencia</span><h2>Controles y símbolos de la partitura</h2>
+</div><span class="sec-tag">v0.11.0</span></div><p>Abre un clip MIDI y elige Partitura o Ambos. Las dos filas de herramientas contienen controles de notación y tres paletas: Expresión, Adornos y piano, y Reproducción. Esta referencia sigue su orden real. Selecciona una nota antes de aplicar un signo; vuelve a pulsar un signo escrito para quitarlo.</p>
+<div class="callout">Solo partitura conserva la interpretación MIDI. Reproducción modifica la velocidad o duración sonora. Los signos y la lectura manual se guardan por clip en el proyecto .loro. Insertar, mover y borrar notas modifica el MIDI.</div><nav class="score-jump" aria-label="Controles de partitura"><a href="#score-navigation">Vista y lectura</a>
+<a href="#score-figures">Figuras</a>
+<a href="#score-links">Edición y ligaduras</a>
+<a href="#score-expression">Expresión</a>
+<a href="#score-ornaments">Adornos y piano</a>
+<a href="#score-playback">Reproducción</a>
+<a href="#score-recipes">Ejemplos</a></nav>
+<h3 id="score-navigation">Vista y lectura</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">MIDI / Partitura / Ambos / Vista previa</td>
+  <td>Elige rejilla, notación interactiva, edición combinada o grabado de páginas completas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">‹ / › y 1× / 2× / 4×</td>
+  <td>Navega entre sistemas y elige cuántos compases mostrar.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Vista previa: Ajustar / zoom</td>
+  <td>Usa las flechas de página y Ajustar, 75%, 100%, 125% o 150% para inspeccionar las páginas grabadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Seguir (Follow)</td>
+  <td>Sigue el transporte durante la reproducción. Navegar manualmente mientras suena desactiva Follow.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Detectar</td>
+  <td>Restaura la interpretación automática de este clip. Conserva las ediciones escritas y el ancho del sistema.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Piano / Sol / Fa</td>
+  <td>Alterna el pentagrama doble o elige la clave de un pentagrama individual.</td>
+</tr>
+<tr>
+  <td class="score-control-name">3/4 y armadura</td>
+  <td>Cambia el compás escrito a 3/4 o al compás del proyecto y recorre las armaduras en la vista Piano.</td>
+</tr>
+<tr>
+  <td class="score-control-name">≈ 1/8 / Legato</td>
+  <td>Simplifica el ritmo escrito con un pulso estimado. Legato infiere una melodía sostenida cuando corresponde.</td>
+</tr>
+<tr>
+  <td class="score-control-name">− / nota de división / +</td>
+  <td>Mueve el umbral de altura entre las manos del piano. Al cambiarlo, se usa la asignación por altura.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-figures">Figuras</h3>
+<p>Elige una figura antes de insertar una nota. Los valores están expresados en pulsos de negra en 4/4. El puntillo añade la mitad del valor elegido.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/1.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Redonda</td>
+  <td>4 pulsos.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/2.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Blanca</td>
+  <td>2 pulsos.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/4.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Negra</td>
+  <td>1 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/8.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Corchea</td>
+  <td>1/2 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/16.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Semicorchea</td>
+  <td>1/4 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/32.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Fusa</td>
+  <td>1/8 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/64.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Semifusa</td>
+  <td>1/16 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">•</span></td>
+  <td class="score-control-name">Puntillo</td>
+  <td>Multiplica la duración elegida por 1,5. Una negra con puntillo dura 1,5 pulsos.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-links">Edición y ligaduras</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Fijar figura</td>
+  <td>Aplica la duración escrita y el puntillo elegidos a las notas seleccionadas. El valor debe caber en la partitura.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Ligar ~</td>
+  <td>Selecciona una nota para alternar su ligadura automática o interna, o dos notas contiguas de la misma altura y voz.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Frase ( )</td>
+  <td>Elige dos notas de la misma voz para añadir o quitar una ligadura de fraseo.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Auto</td>
+  <td>Borra duraciones escritas, signos y enlaces asociados a las notas seleccionadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">♭ / ♮ / ♯</td>
+  <td>Elige bemol, becuadro o sostenido al insertar notas en el pentagrama.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Multi</td>
+  <td>Pulsa para alternar la selección de notas individuales. Usa dos extremos para ligaduras, frases, reguladores y pedal. Ctrl/Cmd-clic también alterna la selección.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Importar .ly / Copiar .ly / PDF / .ly</td>
+  <td>Importa una partitura, copia el código LilyPond generado o exporta el clip a PDF y LilyPond.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-expression">Expresión</h3>
+<p>Estos signos de articulación y dinámica son solo de partitura. Selecciona las notas primero. Puede haber una articulación y una dinámica por nota a la vez. El calderón es independiente.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/staccato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccato</td>
+  <td>Articulación corta y separada.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/ustaccatissimo.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccatissimo</td>
+  <td>Articulación muy corta y claramente separada.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/tenuto.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Tenuto</td>
+  <td>Mantén el valor completo de la nota, a menudo con cierto énfasis.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/dportato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Portato</td>
+  <td>Notas suavemente separadas dentro de una frase sostenida.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/sforzato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Acento</td>
+  <td>Destaca esta nota.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/umarcato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Marcato</td>
+  <td>Ataque marcado y enérgico.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/ufermata.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Calderón</td>
+  <td>Mantén la nota más allá de su duración escrita según el criterio del intérprete.</td>
+</tr>
+</tbody>
+</table>
+</div><h4>Dinámicas escritas</h4>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ppp</span></td>
+  <td class="score-control-name">Pianississimo</td>
+  <td>Extremadamente suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">pp</span></td>
+  <td class="score-control-name">Pianissimo</td>
+  <td>Muy suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">p</span></td>
+  <td class="score-control-name">Piano</td>
+  <td>Suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mp</span></td>
+  <td class="score-control-name">Mezzo piano</td>
+  <td>Moderadamente suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mf</span></td>
+  <td class="score-control-name">Mezzo forte</td>
+  <td>Moderadamente fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">f</span></td>
+  <td class="score-control-name">Forte</td>
+  <td>Fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ff</span></td>
+  <td class="score-control-name">Fortissimo</td>
+  <td>Muy fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fff</span></td>
+  <td class="score-control-name">Fortississimo</td>
+  <td>Extremadamente fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">sfz</span></td>
+  <td class="score-control-name">Sforzando</td>
+  <td>Énfasis fuerte y repentino.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fp</span></td>
+  <td class="score-control-name">Fortepiano</td>
+  <td>Ataque fuerte seguido inmediatamente de un sonido suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&lt;</span></td>
+  <td class="score-control-name">Cresc.</td>
+  <td>Aumenta gradualmente la intensidad entre dos notas seleccionadas de la misma voz.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&gt;</span></td>
+  <td class="score-control-name">Dim.</td>
+  <td>Reduce gradualmente la intensidad entre dos notas seleccionadas de la misma voz.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-ornaments">Adornos y piano</h3>
+<p>Los adornos describen cómo un intérprete embellece las notas. Jap Studio los dibuja y exporta en la partitura. Añade las notas del adorno en MIDI cuando quieras escucharlas.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/trill.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Trino</td>
+  <td>Alternancia rápida con la nota vecina superior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/mordent.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Mordente inferior</td>
+  <td>Alternancia breve con la nota vecina inferior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/prall.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Mordente superior</td>
+  <td>Alternancia breve con la nota vecina superior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/turn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Grupeto</td>
+  <td>Adorno en torno a la nota principal, normalmente superior–principal–inferior–principal.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="/screenshots/score-glyphs/reverseturn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Grupeto invertido</td>
+  <td>Grupeto en el sentido melódico contrario.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Arp.</span></td>
+  <td class="score-control-name">Arpegio</td>
+  <td>Indica que las notas de un acorde se tocan sucesivamente. Selecciona una nota del acorde.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">1–5</span></td>
+  <td class="score-control-name">Digitación</td>
+  <td>Elige el dedo para una nota seleccionada, del pulgar (1) al meñique (5).</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Ped. ✱</span></td>
+  <td class="score-control-name">Pedal de resonancia</td>
+  <td>Selecciona dos notas de la misma voz para dibujar el intervalo de pedal. La estrella indica la liberación.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-playback">Reproducción</h3>
+<p>La paleta Reproducción afecta al sonido. Sus valores de dinámica fijan directamente las velocidades MIDI seleccionadas. Normal, Staccato y Acento son opciones de articulación sonora.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Normal</td>
+  <td>Quita la articulación sonora para que las notas suenen con su duración y velocidad guardadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Staccato</td>
+  <td>Reproduce durante la mitad de la duración original, con un mínimo de un tick.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Acento</td>
+  <td>Suma 16 a la velocidad sonora, con un máximo de 127.</td>
+</tr>
+<tr>
+  <td class="score-control-name">pp / p / mp</td>
+  <td>Fija la velocidad MIDI en 32 / 48 / 64.</td>
+</tr>
+<tr>
+  <td class="score-control-name">mf / f / ff</td>
+  <td>Fija la velocidad MIDI en 80 / 100 / 120.</td>
+</tr>
+<tr>
+  <td class="score-control-name">× ƒ</td>
+  <td>Oculta la dinámica derivada de la reproducción. Conserva la velocidad ya asignada.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-recipes">Ejemplos</h3>
+<p>Negra con puntillo: elige la negra, pulsa el puntillo, selecciona una nota y pulsa Fijar figura. Su duración escrita será de 1,5 pulsos de negra.</p>
+<p>Frase: activa Multi, selecciona las notas inicial y final de una voz y pulsa Frase. Vuelve a aplicar Frase al mismo par para quitarla.</p>
+<p>Crescendo o pedal: activa Multi, selecciona el inicio y el final y elige Cresc. o Ped. Para quitar la línea, selecciona la nota inicial y pulsa el mismo comando.</p>
+<p>Staccato audible: selecciona las notas, cambia a Reproducción y elige Staccato. Usa Staccato en Expresión para dibujar el punto conservando la interpretación original.</p>
+</section>
+
+
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
   </main>
 </div>
 
 <footer>
-  <span>Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
+  <span>Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="/es/">Landing notebook</a>
     <a href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">PDF Manual</a>
