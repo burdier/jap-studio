@@ -1155,6 +1155,22 @@
   "src": "Score controls",
   "t": null
  },
+ "6fe89a778763": {
+  "src": "Velocity workshop",
+  "t": "ベロシティの実習"
+ },
+ "ef588572540b": {
+  "src": "Tempo, meter and swing",
+  "t": "テンポ、拍子とスウィング"
+ },
+ "5a72f757bc4c": {
+  "src": "Check a score",
+  "t": "楽譜の検証"
+ },
+ "1a7415dd2a8e": {
+  "src": "Save and share",
+  "t": "保存と受け渡し"
+ },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
   "t": "01 · プラットフォームと設定"
@@ -2011,9 +2027,9 @@
   "src": "Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.",
   "t": "File → Import LilyPond (.ly)、ScoreまたはPrint previewのImport .lyを使用するか、ファイルをアレンジメントにドロップします。譜表ごとに編集可能なHay Pianoトラックが作成され、PianoStaffとGrandStaffでは左右の手がまとめられます。トラックはカーソルまたはドロップ位置に揃います。空のプロジェクトはインポートしたテンポと拍子を採用し、既存プロジェクトは時間設定を保持します。元に戻す操作でインポート全体を取り消せます。"
  },
- "de90ca4049ef": {
-  "src": "The importer reads self-contained UTF-8 files up to 4 MiB, supporting relative and absolute pitches, chords, voices, ties, slurs, tuplets, pickups, transposition, basic lyrics, grace notes and repeats. Voltas and endings follow their written sequence once. External includes, executable Scheme, unsupported music commands and changing meters or tempos are unsupported. The original page layout may differ after re-engraving.",
-  "t": "インポーターは最大4 MiBの自己完結型UTF-8ファイルを読み込み、相対・絶対音高、和音、声部、タイ、スラー、連符、弱起、移調、簡単な歌詞、装飾音、反復に対応します。反復括弧と終止部分は記譜順に一度だけ処理されます。外部ファイルの取り込み、実行可能なScheme、未対応の音楽コマンド、拍子やテンポの途中変更には対応していません。再組版により元のレイアウトとは異なる場合があります。"
+ "86dffd0e9ea1": {
+  "src": "Use a self-contained UTF-8 file up to 4 MiB. The reader supports relative pitches, chords, voices, ties, tuplets, pickups, transposition, basic lyrics and grace notes. It can retain tempo and meter changes. A written volta and an explicitly unfolded performance may have different lengths. Compare the same repeat plan. External includes are unavailable and the importer never executes Scheme.",
+  "t": "4 MiB 以下の単独で完結する UTF-8 ファイルを使います。相対音高、和音、声部、タイ、連符、弱起、移調、簡単な歌詞、装飾音に対応し、テンポや拍子の変更も保持できます。反復記号のある楽譜と展開済みの演奏では長さが異なることがあるため、同じ反復順で比較します。外部ファイルの読み込みや Scheme の実行は行いません。"
  },
  "3c97bfadb604": {
   "src": "Print, PDF and LilyPond source",
@@ -2611,6 +2627,146 @@
   "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
   "t": null
  },
+ "ab9889d31857": {
+  "src": "Start with four bars",
+  "t": "まずは4小節"
+ },
+ "d096f785ec07": {
+  "src": "Loop a melody with accompaniment on one unlocked piano clip. Start at zero and keep the same instrument, preset and listening level. A fader changes the next attacks. A note already ringing keeps its attack.",
+  "t": "ロックを解除したピアノクリップに旋律と伴奏を入れてループします。すべてのフェーダーをゼロにし、楽器、プリセット、音量を固定します。調整は次の打鍵から有効です。すでに鳴っている音のアタックは変わりません。"
+ },
+ "6bb7df7f0027": {
+  "src": "G and L · phrase and detail",
+  "t": "G と L · フレーズと細部"
+ },
+ "c1cc182da486": {
+  "src": "Try G at 35%. Listen through the end of the phrase. Add L at 15% and compare repeated notes. Both use earlier and later notes in this clip. If every note seems accented, reduce L first. These are listening exercises, not factory settings.",
+  "t": "G を35%にしてフレーズの最後まで聴きます。L を15%にして反復音を比べます。どちらもクリップ内の前後の音を参照します。すべての音が強調されるときは、まず L を下げます。数値は練習用の目安です。"
+ },
+ "e55629f01baa": {
+  "src": "B and C · two different tests",
+  "t": "B と C · 2つのテスト"
+ },
+ "6b5581215769": {
+  "src": "Play a bass note and a melody note on the same tick. Try B alone, then stagger one entry. B needs simultaneous voices in one clip. With no voice labels, the highest pitch helps estimate the melody. Check passages where the hands cross.",
+  "t": "低音と旋律を同じティックに置き、B だけを試します。次に片方を少し遅らせます。B は同じクリップ内で同時に始まる声部に作用します。声部情報がないときは最高音を手がかりにするため、両手が交差する箇所を確認します。"
+ },
+ "23a132a2917d": {
+  "src": "For C, play C–E–G together. Raise C, then move E up an octave and listen again. Spacing and register affect the result. C skips muted notes, groups with duplicate pitches and groups with fewer than three distinct pitches.",
+  "t": "ド・ミ・ソを同時に鳴らし、C を上げてからミを1オクターブ上げて聴き比べます。音域と音程の間隔によって配分が変わります。ミュートした音、同音を含むグループ、異なる音高が3つ未満のグループは対象外です。"
+ },
+ "cdd1ffd03347": {
+  "src": "Compare and restore",
+  "t": "比較と復元"
+ },
+ "962bf12e4491": {
+  "src": "The short marks in Velocity show the sounding values. Edit the underlying points to change the source. Original bypasses all four fields. Click again to restore them. Moving any fader leaves Original mode.",
+  "t": "Velocity の短い印が再生時の値です。点を編集すると元の値が変わります。Original で4つをまとめて無効にし、もう一度押して戻します。フェーダーを動かしても Original が解除されます。"
+ },
+ "077074ba96ed": {
+  "src": "Click a field name to bypass or restore it. At zero, clicking its name starts at 100%. Hold Shift for fine changes. Double-click the fader to reset it. One drag takes one undo step. Linked drum clips use their own controls.",
+  "t": "項目名をクリックすると個別にオフと復元を切り替えます。ゼロで名前を押すと100%になります。Shift で微調整し、ダブルクリックでゼロに戻します。ドラッグは1回で取り消せます。連動するドラムクリップには専用の操作があります。"
+ },
+ "456be0690d09": {
+  "src": "Which clock is running?",
+  "t": "テンポの基準"
+ },
+ "9e7927f47189": {
+  "src": "Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.",
+  "t": "106 BPM、4/4 のファイルを空のアレンジに読み込み、トランスポートを確認します。オーディオクリップのある120 BPMの曲に読み込むと曲の設定が維持されます。Score でファイルの値を示す矢印を押すとプロジェクト全体に適用されるため、先に保存してください。"
+ },
+ "0e120de50c0e": {
+  "src": "Key and pickup",
+  "t": "調と弱起"
+ },
+ "022c22506758": {
+  "src": "Check the first downbeat against the bass. A pickup can make the first note look early. Check the file key if present, then the staff and hand split. Changing the scale guide does not transpose existing pitches.",
+  "t": "低音を聴いて最初の強拍を探します。弱起では最初の音が早く見えます。ファイルに調の指定があれば確認し、譜表と左右の手の境界を確認します。スケール表示を変えても既存の音高は変わりません。"
+ },
+ "492d0be414a9": {
+  "src": "Two eighths or a triplet?",
+  "t": "8分音符と3連符"
+ },
+ "555d88902bc7": {
+  "src": "A quarter note spans 960 ticks. Straight eighths start at 0 and 480. At 66.7% swing the second lands near 640. A full triplet starts at 0, 320 and 640. Listen for the middle attack before moving anything.",
+  "t": "4分音符は960ティックです。均等な8分音符は0と480、66.7%のスウィングでは0と約640です。3連符は0、320、640です。音を動かす前に中央の打鍵を聴き取ります。"
+ },
+ "e78bbce35187": {
+  "src": "Swing · MIDI means the delay is already in the performance. The Score control leaves it alone. Otherwise, click Swing to cycle through 55%, 60%, 66.7%, 70%, 75% and off. Beats with triplet or sixteenth-note attacks are protected.",
+  "t": "Swing の末尾が「· MIDI」の場合、演奏にすでに含まれるずれを維持します。それ以外では Swing を押すたびに55%、60%、66.7%、70%、75%、オフと切り替わります。3連符や16分音符の打鍵を含む拍は保護されます。"
+ },
+ "068ab88a8961": {
+  "src": "Check the current clip",
+  "t": "現在のクリップ"
+ },
+ "0c1e69408f01": {
+  "src": "Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.",
+  "t": "Score → Fidelity · ? → Check render を開きます。生成した楽譜を LilyPond でコンパイルし、画面外の小節も含むクリップ全体と MIDI を比較します。結果を押して詳細を確認し、音符や譜面の読み取りを変えたら再検証します。"
+ },
+ "1026a4ee1d9d": {
+  "src": "Check the original import",
+  "t": "読み込み時の検証"
+ },
+ "42b6d5aac379": {
+  "src": "Use Import vs MIDI with a separate MIDI compiled from the same edition and repeat plan. It reads every part from the saved source and ignores subsequent edits. If the option is absent, check the first imported part for the original text.",
+  "t": "Import vs MIDI では同じ版と繰り返し設定から別途作成した MIDI を選びます。保存した原稿の全パートを読み直し、その後の編集は除外します。項目がない場合は最初に読み込んだパートを確認してください。"
+ },
+ "b27a47745f82": {
+  "src": "Read the first difference",
+  "t": "最初の差分を読む"
+ },
+ "504d6c2f1cbe": {
+  "src": "Copy differences lists pitch, start and duration. If MIDI note 60 starts at tick 960 and lasts 480 ticks instead of 960, the list shows one missing event and one extra event. Check the written figure, tie and articulation before deleting a note.",
+  "t": "Copy differences で音高、開始、長さを確認します。MIDI 60 が960ティックから始まり、長さが960から480に変わると、不足と余分が各1件になります。削除する前に音価、タイ、奏法記号を確認します。"
+ },
+ "3766fc4f0230": {
+  "src": "A match covers these three properties only. Check unisons by ear and inspect clefs, spelling, lyrics, dynamics and page turns in Print preview. A green result cannot establish visual or expressive equivalence.",
+  "t": "一致はこの3項目だけを示します。同音は耳で、音部記号、臨時記号、歌詞、強弱、改ページは Print preview で確認します。緑でも見た目や表現が異なる場合があります。"
+ },
+ "d364818e307f": {
+  "src": "Piano 01 · four bars at 96 BPM",
+  "t": "Piano 01 · 96 BPM の4小節"
+ },
+ "d40d1cbf184c": {
+  "src": "Download both files. Import the .ly into an empty project. Use the .mid as the reference in Import vs MIDI. In bar one, compare the two repeated melody notes with L. In bar four, listen for the bass change with B. Switch back to Original between tests.",
+  "t": "両方をダウンロードし、空のプロジェクトに .ly を読み込みます。Import vs MIDI で .mid を参照に選びます。1小節目では L で旋律のミの連打を、4小節目では B で低音の変化を聴きます。各試行の間に Original に戻します。"
+ },
+ "3c2e79430b83": {
+  "src": "Keep an editable mix",
+  "t": "再編集用の保存"
+ },
+ "fe8ceae73409": {
+  "src": "Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.",
+  "t": ".loro に保存すると、クリップごとの4つの値、バイパス状態、記譜を保持できます。外部サンプルを保管し、相手の環境でプラグインを確認します。参考用のステレオ音源も添えます。"
+ },
+ "91f7d72768e5": {
+  "src": "Deliver two MIDI versions",
+  "t": "2種類の MIDI を渡す"
+ },
+ "4a15e61a923f": {
+  "src": "Select the clip and export with the faders active. Name it Piano-Mix.mid. Enable Original and export Piano-Base.mid. Restore your mix afterward. The files carry velocities, while the four adjustable controls stay in the project.",
+  "t": "フェーダーを有効にして Piano-Mix.mid を書き出します。Original にして Piano-Base.mid を書き出し、最後に元のミックスに戻します。ファイルにはベロシティが入り、調整用の4つのフェーダーはプロジェクトに残ります。"
+ },
+ "5729561ff506": {
+  "src": "Original bypasses the faders only. It keeps manual velocity edits and changes made in Playback. To check the export, reimport it on a fresh clip with the faders at zero and compare the same bar.",
+  "t": "Original はフェーダーだけを無効にします。手入力や Playback の編集は残ります。書き出したファイルを新しいクリップに読み込み、フェーダーをゼロにして同じ小節を比較します。"
+ },
+ "86317c2f3ca4": {
+  "src": "MIDI export writes notes and velocities. Keep the project for pedal CC, pitch bends and pressure curves. Check the WAV if the receiving musician needs the full performance.",
+  "t": "MIDI には音符とベロシティが書き出されます。ペダルの CC、ピッチベンド、プレッシャーを保持するにはプロジェクトを保存します。演奏全体を渡す場合は WAV を確認します。"
+ },
+ "895e3eae6ba4": {
+  "src": "Choose the right copy",
+  "t": "用途に応じた形式"
+ },
+ "76b4386d77f1": {
+  "src": "Copy original .ly retrieves the saved input. Copy .ly generates notation for the current clip. Use PDF for the player at the music stand and WAV for someone who needs to hear the instrument, effects and pedal.",
+  "t": "Copy original .ly は保存した原稿を取り出し、Copy .ly は現在のクリップから楽譜を作成します。譜面台で読むには PDF、楽器やエフェクト、ペダルの響きを聴くには WAV を選びます。"
+ },
+ "0d98c2a38b9f": {
+  "src": "If a bounce sounds different, solo each version in turn at equal loudness. Check stereo routing, tail length and any extra master processing on the return. For a silent result, test a short passage on the built-in piano before checking the plug-in.",
+  "t": "バウンスが違って聴こえる場合は、聴感音量を合わせて片方ずつ聴きます。ステレオ経路、残響の長さ、マスター処理の二重適用を確認します。無音なら内蔵ピアノで短い区間を試し、プラグインの影響を切り分けます。"
+ },
  "8bd94dffa111": {
   "src": "No documentation sections match your filter. Clear the search box to see everything.",
   "t": null
@@ -2674,6 +2830,14 @@
  "a121c516dcbb": {
   "src": "Piano grand staff with tied bass notes and MIDI piano roll",
   "t": "低音部にタイがあるピアノ大譜表とMIDIピアノロール"
+ },
+ "6aa2c847a00b": {
+  "src": "G · B · L · C",
+  "t": "G · B · L · C"
+ },
+ "98d74b3e1dcc": {
+  "src": "Piano 01",
+  "t": "Piano 01"
  },
  "371f4ae5921f": {
   "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
