@@ -1091,6 +1091,10 @@
   "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.12.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
   "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.12.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
  },
+ "6a90d84eca03": {
+  "src": "Step-by-step tutorials (ES)",
+  "t": "Tutoriels pas à pas (ES)"
+ },
  "a2ee5d0e777c": {
   "src": "↓ Download v0.12.0",
   "t": "Télécharger v0.12.0"
@@ -1154,6 +1158,22 @@
  "b9b1ab6d4995": {
   "src": "Score controls",
   "t": null
+ },
+ "6fe89a778763": {
+  "src": "Velocity workshop",
+  "t": "Atelier de vélocité"
+ },
+ "ef588572540b": {
+  "src": "Tempo, meter and swing",
+  "t": "Tempo, mesure et swing"
+ },
+ "5a72f757bc4c": {
+  "src": "Check a score",
+  "t": "Vérifier une partition"
+ },
+ "1a7415dd2a8e": {
+  "src": "Save and share",
+  "t": "Enregistrer et partager"
  },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
@@ -1222,6 +1242,10 @@
  "0ccb87a52ece": {
   "src": "<b0>Platform note on macOS:</b0> Native embedded third-party <b1>VST3</b1> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b2>Hay Synth</b2>, <b3>Hay Sampler</b3>, <b4>Hay Piano</b4>, <b5>Drums/MPC</b5>), bundled SoundFonts, and all native Rust DSP effects run natively.",
   "t": null
+ },
+ "6d9cf31be733": {
+  "src": "Try this exercise (ES)",
+  "t": "Exercice guidé (ES)"
  },
  "ae16d2973690": {
   "src": "02 · Workspace",
@@ -2011,9 +2035,9 @@
   "src": "Choose File → Import LilyPond (.ly), use Import .ly in Score or Print preview, or drop a file into the arrangement. Each staff receives its own editable Hay Piano track, with PianoStaff and GrandStaff keeping both hands together. Tracks align at the cursor or drop point. An empty project adopts the imported tempo and meter; existing projects retain their timing. Undo removes the whole import.",
   "t": "Choisissez File → Import LilyPond (.ly), utilisez Import .ly dans Score ou Print preview, ou déposez un fichier dans l’arrangement. Chaque portée reçoit sa propre piste Hay Piano modifiable. PianoStaff et GrandStaff gardent les deux mains ensemble. Les pistes s’alignent au curseur ou au point de dépôt. Un projet vide adopte le tempo et la mesure importés. Les projets existants conservent leurs réglages temporels. Une annulation supprime l’import entier."
  },
- "de90ca4049ef": {
-  "src": "The importer reads self-contained UTF-8 files up to 4 MiB, supporting relative and absolute pitches, chords, voices, ties, slurs, tuplets, pickups, transposition, basic lyrics, grace notes and repeats. Voltas and endings follow their written sequence once. External includes, executable Scheme, unsupported music commands and changing meters or tempos are unsupported. The original page layout may differ after re-engraving.",
-  "t": "L’importateur lit des fichiers UTF-8 autonomes jusqu’à 4 Mio et accepte hauteurs relatives et absolues, accords, voix, liaisons de prolongation et de phrasé, divisions irrégulières, anacrouses, transpositions, paroles simples, petites notes et reprises. Les voltas et leurs fins suivent une seule fois l’ordre écrit. Les inclusions externes, le Scheme exécutable, les commandes musicales inconnues et les changements de mesure ou de tempo ne sont pas pris en charge. La mise en page d’origine peut différer après gravure."
+ "86dffd0e9ea1": {
+  "src": "Use a self-contained UTF-8 file up to 4 MiB. The reader supports relative pitches, chords, voices, ties, tuplets, pickups, transposition, basic lyrics and grace notes. It can retain tempo and meter changes. A written volta and an explicitly unfolded performance may have different lengths. Compare the same repeat plan. External includes are unavailable and the importer never executes Scheme.",
+  "t": "Utilisez un fichier UTF-8 autonome de 4 Mio maximum. Le lecteur accepte hauteurs relatives, accords, voix, liaisons, n-olets, anacrouses, transposition, paroles simples et notes d’ornement. Il peut conserver les changements de tempo et de mesure. Une reprise écrite et sa version dépliée peuvent avoir des durées différentes. Comparez le même parcours. L’importateur ne charge aucun fichier externe et n’exécute pas de Scheme."
  },
  "3c97bfadb604": {
   "src": "Print, PDF and LilyPond source",
@@ -2611,6 +2635,146 @@
   "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
   "t": null
  },
+ "ab9889d31857": {
+  "src": "Start with four bars",
+  "t": "Commencer par quatre mesures"
+ },
+ "d096f785ec07": {
+  "src": "Loop a melody with accompaniment on one unlocked piano clip. Start at zero and keep the same instrument, preset and listening level. A fader changes the next attacks. A note already ringing keeps its attack.",
+  "t": "Mettez en boucle la mélodie et son accompagnement dans un même clip de piano déverrouillé. Partez de zéro et gardez le même son et le même volume. Le réglage agit sur les prochains départs de notes. Les notes tenues gardent leur attaque."
+ },
+ "6bb7df7f0027": {
+  "src": "G and L · phrase and detail",
+  "t": "G et L · phrase et détail"
+ },
+ "c1cc182da486": {
+  "src": "Try G at 35%. Listen through the end of the phrase. Add L at 15% and compare repeated notes. Both use earlier and later notes in this clip. If every note seems accented, reduce L first. These are listening exercises, not factory settings.",
+  "t": "Essayez G à 35 % sur la phrase entière. Ajoutez L à 15 % et écoutez les notes répétées. Les deux tiennent compte des notes précédentes et suivantes du clip. Si chaque note paraît accentuée, baissez L en premier. Ces valeurs sont des suggestions."
+ },
+ "e55629f01baa": {
+  "src": "B and C · two different tests",
+  "t": "B et C · deux essais distincts"
+ },
+ "6b5581215769": {
+  "src": "Play a bass note and a melody note on the same tick. Try B alone, then stagger one entry. B needs simultaneous voices in one clip. With no voice labels, the highest pitch helps estimate the melody. Check passages where the hands cross.",
+  "t": "Placez basse et mélodie au même tick. Essayez B seul, puis décalez une entrée. B exige des voix simultanées dans le même clip. Sans indication de voix, la note la plus aiguë aide à repérer la mélodie. Vérifiez les croisements de mains."
+ },
+ "23a132a2917d": {
+  "src": "For C, play C–E–G together. Raise C, then move E up an octave and listen again. Spacing and register affect the result. C skips muted notes, groups with duplicate pitches and groups with fewer than three distinct pitches.",
+  "t": "Pour C, jouez do, mi et sol ensemble. Montez C, puis transposez le mi une octave plus haut. L’espacement et le registre comptent. C ignore les notes muettes et les groupes avec doublons de hauteur ou moins de trois hauteurs distinctes."
+ },
+ "cdd1ffd03347": {
+  "src": "Compare and restore",
+  "t": "Comparer et rétablir"
+ },
+ "962bf12e4491": {
+  "src": "The short marks in Velocity show the sounding values. Edit the underlying points to change the source. Original bypasses all four fields. Click again to restore them. Moving any fader leaves Original mode.",
+  "t": "Les petits traits de Velocity indiquent les valeurs jouées. Modifier les points change la source. Original désactive les quatre réglages. Cliquez à nouveau pour les rétablir. Déplacer un curseur quitte aussi ce mode."
+ },
+ "077074ba96ed": {
+  "src": "Click a field name to bypass or restore it. At zero, clicking its name starts at 100%. Hold Shift for fine changes. Double-click the fader to reset it. One drag takes one undo step. Linked drum clips use their own controls.",
+  "t": "Cliquez sur le nom pour couper ou rétablir un réglage. À zéro, le nom active 100 %. Maintenez Maj pour affiner. Un double clic sur le curseur remet à zéro. Une annulation suffit par geste. Les clips de batterie liés ont leurs propres commandes."
+ },
+ "456be0690d09": {
+  "src": "Which clock is running?",
+  "t": "Quel tempo est actif ?"
+ },
+ "9e7927f47189": {
+  "src": "Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.",
+  "t": "Importez un fichier à 106 BPM en 4/4 dans un arrangement vide. Recommencez dans une session à 120 BPM contenant un clip audio. La session conserve son tempo et sa mesure. Dans Score, la flèche applique les valeurs du fichier à tout le projet. Enregistrez avant de modifier la synchronisation."
+ },
+ "0e120de50c0e": {
+  "src": "Key and pickup",
+  "t": "Tonalité et anacrouse"
+ },
+ "022c22506758": {
+  "src": "Check the first downbeat against the bass. A pickup can make the first note look early. Check the file key if present, then the staff and hand split. Changing the scale guide does not transpose existing pitches.",
+  "t": "Repérez le premier temps fort grâce à la basse. Une anacrouse peut donner l’impression que la première note est en avance. Vérifiez la tonalité indiquée, la portée et la séparation des mains. Changer le guide de gamme conserve les hauteurs."
+ },
+ "492d0be414a9": {
+  "src": "Two eighths or a triplet?",
+  "t": "Deux croches ou un triolet ?"
+ },
+ "555d88902bc7": {
+  "src": "A quarter note spans 960 ticks. Straight eighths start at 0 and 480. At 66.7% swing the second lands near 640. A full triplet starts at 0, 320 and 640. Listen for the middle attack before moving anything.",
+  "t": "Une noire vaut 960 ticks. Deux croches régulières commencent à 0 et 480. À 66,7 % de swing, la seconde arrive vers 640. Un triolet complet commence à 0, 320 et 640. Écoutez l’attaque du milieu avant de déplacer les notes."
+ },
+ "e78bbce35187": {
+  "src": "Swing · MIDI means the delay is already in the performance. The Score control leaves it alone. Otherwise, click Swing to cycle through 55%, 60%, 66.7%, 70%, 75% and off. Beats with triplet or sixteenth-note attacks are protected.",
+  "t": "Si Swing affiche « · MIDI », le décalage est déjà joué et Score le conserve. Sinon, cliquez sur Swing pour parcourir 55 %, 60 %, 66,7 %, 70 %, 75 % et arrêt. Les temps contenant des attaques de triolet ou de double croche sont protégés."
+ },
+ "068ab88a8961": {
+  "src": "Check the current clip",
+  "t": "Contrôler le clip actuel"
+ },
+ "0c1e69408f01": {
+  "src": "Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.",
+  "t": "Ouvrez Score → Fidelity · ? → Check render. Jap Studio compile la notation produite avec LilyPond et compare son MIDI au clip entier, même hors écran. Cliquez sur le résultat pour les détails. Recommencez après avoir modifié les notes ou la lecture."
+ },
+ "1026a4ee1d9d": {
+  "src": "Check the original import",
+  "t": "Contrôler l’import initial"
+ },
+ "42b6d5aac379": {
+  "src": "Use Import vs MIDI with a separate MIDI compiled from the same edition and repeat plan. It reads every part from the saved source and ignores subsequent edits. If the option is absent, check the first imported part for the original text.",
+  "t": "Avec Import vs MIDI, choisissez un MIDI indépendant de la même édition avec les mêmes reprises. La vérification relit toutes les parties du fichier conservé et ignore les modifications ultérieures. Si nécessaire, cherchez la source dans la première partie importée."
+ },
+ "b27a47745f82": {
+  "src": "Read the first difference",
+  "t": "Lire le premier écart"
+ },
+ "504d6c2f1cbe": {
+  "src": "Copy differences lists pitch, start and duration. If MIDI note 60 starts at tick 960 and lasts 480 ticks instead of 960, the list shows one missing event and one extra event. Check the written figure, tie and articulation before deleting a note.",
+  "t": "Copy differences indique hauteur, début et durée. Si la note MIDI 60 commence au tick 960 et dure 480 ticks au lieu de 960, la liste indique un événement manquant et un en trop. Vérifiez figure, liaison et articulation avant de supprimer une note."
+ },
+ "3766fc4f0230": {
+  "src": "A match covers these three properties only. Check unisons by ear and inspect clefs, spelling, lyrics, dynamics and page turns in Print preview. A green result cannot establish visual or expressive equivalence.",
+  "t": "Le contrôle porte sur ces trois propriétés uniquement. Écoutez les unissons et vérifiez clés, altérations, paroles, nuances et changements de page dans Print preview. Même au vert, présentation et interprétation peuvent varier."
+ },
+ "d364818e307f": {
+  "src": "Piano 01 · four bars at 96 BPM",
+  "t": "Piano 01 · quatre mesures à 96 BPM"
+ },
+ "d40d1cbf184c": {
+  "src": "Download both files. Import the .ly into an empty project. Use the .mid as the reference in Import vs MIDI. In bar one, compare the two repeated melody notes with L. In bar four, listen for the bass change with B. Switch back to Original between tests.",
+  "t": "Téléchargez les deux fichiers. Importez le .ly dans un projet vide et utilisez le .mid comme référence dans Import vs MIDI. Comparez les deux mi de la première mesure avec L. À la quatrième, écoutez le changement de basse avec B. Revenez à Original entre les essais."
+ },
+ "3c2e79430b83": {
+  "src": "Keep an editable mix",
+  "t": "Garder un mixage modifiable"
+ },
+ "fe8ceae73409": {
+  "src": "Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.",
+  "t": "Enregistrez le projet .loro pour garder les quatre valeurs, les réglages désactivés et les signes par clip. Conservez les échantillons externes et vérifiez les plug-ins sur l’autre ordinateur. Joignez une référence stéréo."
+ },
+ "91f7d72768e5": {
+  "src": "Deliver two MIDI versions",
+  "t": "Livrer deux versions MIDI"
+ },
+ "4a15e61a923f": {
+  "src": "Select the clip and export with the faders active. Name it Piano-Mix.mid. Enable Original and export Piano-Base.mid. Restore your mix afterward. The files carry velocities, while the four adjustable controls stay in the project.",
+  "t": "Exportez le clip avec les curseurs actifs sous Piano-Mix.mid. Activez Original et exportez Piano-Base.mid. Rétablissez le mixage ensuite. Les fichiers contiennent les vélocités et le projet garde les quatre réglages modifiables."
+ },
+ "5729561ff506": {
+  "src": "Original bypasses the faders only. It keeps manual velocity edits and changes made in Playback. To check the export, reimport it on a fresh clip with the faders at zero and compare the same bar.",
+  "t": "Original neutralise uniquement les curseurs. Les retouches manuelles et les changements de Playback restent. Réimportez le fichier dans un nouveau clip avec les curseurs à zéro et comparez la même mesure."
+ },
+ "86317c2f3ca4": {
+  "src": "MIDI export writes notes and velocities. Keep the project for pedal CC, pitch bends and pressure curves. Check the WAV if the receiving musician needs the full performance.",
+  "t": "L’export MIDI écrit les notes et les vélocités. Gardez le projet pour les CC de pédale, les courbes de hauteur et la pression. Vérifiez le WAV pour livrer l’interprétation complète."
+ },
+ "895e3eae6ba4": {
+  "src": "Choose the right copy",
+  "t": "Choisir la bonne copie"
+ },
+ "76b4386d77f1": {
+  "src": "Copy original .ly retrieves the saved input. Copy .ly generates notation for the current clip. Use PDF for the player at the music stand and WAV for someone who needs to hear the instrument, effects and pedal.",
+  "t": "Copy original .ly récupère la source conservée. Copy .ly génère la partition du clip actuel. Choisissez le PDF pour le pupitre et le WAV pour entendre l’instrument, les effets et la pédale."
+ },
+ "0d98c2a38b9f": {
+  "src": "If a bounce sounds different, solo each version in turn at equal loudness. Check stereo routing, tail length and any extra master processing on the return. For a silent result, test a short passage on the built-in piano before checking the plug-in.",
+  "t": "Si le rendu diffère, comparez en solo à volume perçu égal. Vérifiez le routage stéréo, la fin de réverbération et un éventuel second passage dans les effets du master. En cas de silence, testez un extrait avec le piano intégré pour isoler le plug-in."
+ },
  "8bd94dffa111": {
   "src": "No documentation sections match your filter. Clear the search box to see everything.",
   "t": null
@@ -2674,6 +2838,14 @@
  "a121c516dcbb": {
   "src": "Piano grand staff with tied bass notes and MIDI piano roll",
   "t": "Grande portée de piano avec notes liées à la basse et piano roll MIDI"
+ },
+ "6aa2c847a00b": {
+  "src": "G · B · L · C",
+  "t": "G · B · L · C"
+ },
+ "98d74b3e1dcc": {
+  "src": "Piano 01",
+  "t": "Piano 01"
  },
  "371f4ae5921f": {
   "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",

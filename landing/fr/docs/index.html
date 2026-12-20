@@ -364,6 +364,7 @@
     Instruments, édition audio, effets, modulation et collaboration dans <b>Jap Studio v0.12.0</b> pour <b>Linux</b>, <b>Windows x64</b> et <b>macOS Apple Silicon</b>.
   </p>
   <div class="header-actions">
+    <a class="btn btn-accent" href="/es/docs/tutoriales/">Tutoriels pas à pas (ES)</a>
     <a class="btn btn-accent" href="/fr/#descargar">Télécharger v0.12.0</a>
     <a class="btn" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">Manuel PDF</a>
     <a class="btn" href="/fr/">Retour à Jap Studio</a>
@@ -389,6 +390,10 @@
       <li><a href="#shortcuts-commands"><span class="toc-num">10</span><span>Shortcuts &amp; Commands</span></a></li>
       <li><a href="#score-editor"><span class="toc-num">11</span><span>Partition et LilyPond</span></a></li>
       <li><a href="#score-controls"><span class="toc-num">12</span><span>Score controls</span></a></li>
+      <li><a href="#velocity-workshop"><span class="toc-num">13</span><span>Atelier de vélocité</span></a></li>
+      <li><a href="#timing-workshop"><span class="toc-num">14</span><span>Tempo, mesure et swing</span></a></li>
+      <li><a href="#fidelity-workshop"><span class="toc-num">15</span><span>Vérifier une partition</span></a></li>
+      <li><a href="#delivery-workshop"><span class="toc-num">16</span><span>Enregistrer et partager</span></a></li>
     </ul>
   </aside>
 
@@ -450,6 +455,7 @@ open /Applications/JapStudio.app</code></pre>
       <div class="callout blue">
         <b>Platform note on macOS:</b> Native embedded third-party <b>VST3</b> plugin GUIs are currently supported on Linux (X11/XWayland + yabridge) and Windows. On macOS Apple Silicon, native instruments (<b>Hay Synth</b>, <b>Hay Sampler</b>, <b>Hay Piano</b>, <b>Drums/MPC</b>), bundled SoundFonts, and all native Rust DSP effects run natively.
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#sonido">Exercice guidé (ES)</a>
     </section>
 
     <!-- 02 -->
@@ -480,6 +486,7 @@ open /Applications/JapStudio.app</code></pre>
           <tr><td><b>QWERTY MIDI Keyboard</b></td><td><kbd>M</kbd> · <code>:kbd</code></td><td>Plays chromatic notes directly from your computer keyboard when no hardware MIDI controller is attached.</td></tr>
         </tbody>
       </table>
+      <a class="btn" href="/es/docs/tutoriales/#tempo">Exercice guidé (ES)</a>
     </section>
 
     <!-- 03 -->
@@ -517,6 +524,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#audio">Exercice guidé (ES)</a>
     </section>
 
     <!-- 04 -->
@@ -555,6 +563,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#midi">Exercice guidé (ES)</a>
     </section>
 
     <!-- 05 -->
@@ -592,6 +601,7 @@ open /Applications/JapStudio.app</code></pre>
           <p>Automatic Plugin Delay Compensation (<b>PDC</b>) across parallel chains and groups, last-touched parameter discovery (<code>:learn.vst</code>, <code>:auto.vst</code>), auxiliary sidechain bus routing, and state persistence inside <code>.loro</code>.</p>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#vst">Exercice guidé (ES)</a>
     </section>
 
     <!-- 06 -->
@@ -625,6 +635,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#pasos">Exercice guidé (ES)</a>
     </section>
 
     <!-- 07 -->
@@ -671,6 +682,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#sidechain">Exercice guidé (ES)</a>
     </section>
 
     <!-- 08 -->
@@ -700,6 +712,7 @@ open /Applications/JapStudio.app</code></pre>
           </ul>
         </div>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#wav">Exercice guidé (ES)</a>
     </section>
 
     <!-- 09 -->
@@ -744,6 +757,7 @@ open /Applications/JapStudio.app</code></pre>
           <tr><td><b>Sampler, Audio &amp; Control</b></td><td><code>load_sampler_sample</code>, <code>insert_audio_clip</code>, <code>set_transport</code>, <code>set_view</code>, <code>run_command</code>, <code>export_audio</code></td></tr>
         </tbody>
       </table>
+      <a class="btn" href="/es/docs/tutoriales/#sesion">Exercice guidé (ES)</a>
     </section>
 
     <!-- 10 -->
@@ -776,6 +790,7 @@ open /Applications/JapStudio.app</code></pre>
       <div class="callout">
         <b>Quick <code>:</code> power commands:</b> <code>:sy</code> (Hay Synth) · <code>:sa</code> (Hay Sampler) · <code>:piano</code> · <code>:return</code> · <code>:freeze</code> · <code>:audio.to_midi</code> · <code>:capture</code> · <code>:lfo.add pan 1/4 0.6 sine</code> · <code>:learn.vst</code> · <code>:auto.vst</code> · <code>:kit.save</code> · <code>:kit.load</code> · <code>:export -lufs -14 -tp -1</code>
       </div>
+      <a class="btn" href="/es/docs/tutoriales/#preferencias">Exercice guidé (ES)</a>
     </section>
 
     <section class="doc-section" id="score-editor">
@@ -811,9 +826,10 @@ open /Applications/JapStudio.app</code></pre>
       <h3>Importer une partition .ly</h3>
       <p>Choisissez File → Import LilyPond (.ly), utilisez Import .ly dans Score ou Print preview, ou déposez un fichier dans l’arrangement. Chaque portée reçoit sa propre piste Hay Piano modifiable. PianoStaff et GrandStaff gardent les deux mains ensemble. Les pistes s’alignent au curseur ou au point de dépôt. Un projet vide adopte le tempo et la mesure importés. Les projets existants conservent leurs réglages temporels. Une annulation supprime l’import entier.</p>
       <pre><code>lilypond.import "/path/to/score.ly"</code></pre>
-      <p>L’importateur lit des fichiers UTF-8 autonomes jusqu’à 4 Mio et accepte hauteurs relatives et absolues, accords, voix, liaisons de prolongation et de phrasé, divisions irrégulières, anacrouses, transpositions, paroles simples, petites notes et reprises. Les voltas et leurs fins suivent une seule fois l’ordre écrit. Les inclusions externes, le Scheme exécutable, les commandes musicales inconnues et les changements de mesure ou de tempo ne sont pas pris en charge. La mise en page d’origine peut différer après gravure.</p>
+      <p>Utilisez un fichier UTF-8 autonome de 4 Mio maximum. Le lecteur accepte hauteurs relatives, accords, voix, liaisons, n-olets, anacrouses, transposition, paroles simples et notes d’ornement. Il peut conserver les changements de tempo et de mesure. Une reprise écrite et sa version dépliée peuvent avoir des durées différentes. Comparez le même parcours. L’importateur ne charge aucun fichier externe et n’exécute pas de Scheme.</p>
       <h3>Impression, PDF et source LilyPond</h3>
       <p>Print preview affiche le clip complet gravé avec navigation entre les pages, ajustement et zoom. PDF / .ly l’exporte avec la lecture enregistrée et les signes écrits. Copy .ly copie la source générée. Consultez le <a href="/manual-jap-studio.pdf">manuel PDF</a> pour la procédure complète.</p>
+      <a class="btn" href="/es/docs/tutoriales/#lilypond">Exercice guidé (ES)</a>
     </section>
 
 <section class="doc-section" id="score-controls"><div class="sec-head"><div><span class="sec-num">12 · Reference</span><h2>Score controls and musical symbols</h2>
@@ -1152,8 +1168,71 @@ open /Applications/JapStudio.app</code></pre>
 <p>Phrase: enable Multi, select the start and end notes in one voice, and click Slur. Click the same pair again with Slur to remove it.</p>
 <p>Crescendo or pedal: enable Multi, select the start and end, then choose Cresc. or Ped. To remove the line, select its starting note and click the same command.</p>
 <p>Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.</p>
-</section>
+  <a class="btn" href="/es/docs/tutoriales/#expresion">Exercice guidé (ES)</a>
+    </section>
 
+
+    <section class="doc-section" id="velocity-workshop">
+      <div class="sec-head"><div><span class="sec-num">13</span><h2>Atelier de vélocité</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <h3>Commencer par quatre mesures</h3>
+      <p>Mettez en boucle la mélodie et son accompagnement dans un même clip de piano déverrouillé. Partez de zéro et gardez le même son et le même volume. Le réglage agit sur les prochains départs de notes. Les notes tenues gardent leur attaque.</p>
+      <img src="/screenshots/velocity.png" alt="G · B · L · C" style="width:100%;height:auto">
+      <h3>G et L · phrase et détail</h3>
+      <p>Essayez G à 35 % sur la phrase entière. Ajoutez L à 15 % et écoutez les notes répétées. Les deux tiennent compte des notes précédentes et suivantes du clip. Si chaque note paraît accentuée, baissez L en premier. Ces valeurs sont des suggestions.</p>
+      <h3>B et C · deux essais distincts</h3>
+      <p>Placez basse et mélodie au même tick. Essayez B seul, puis décalez une entrée. B exige des voix simultanées dans le même clip. Sans indication de voix, la note la plus aiguë aide à repérer la mélodie. Vérifiez les croisements de mains.</p>
+      <p>Pour C, jouez do, mi et sol ensemble. Montez C, puis transposez le mi une octave plus haut. L’espacement et le registre comptent. C ignore les notes muettes et les groupes avec doublons de hauteur ou moins de trois hauteurs distinctes.</p>
+      <h3>Comparer et rétablir</h3>
+      <p>Les petits traits de Velocity indiquent les valeurs jouées. Modifier les points change la source. Original désactive les quatre réglages. Cliquez à nouveau pour les rétablir. Déplacer un curseur quitte aussi ce mode.</p>
+      <p>Cliquez sur le nom pour couper ou rétablir un réglage. À zéro, le nom active 100 %. Maintenez Maj pour affiner. Un double clic sur le curseur remet à zéro. Une annulation suffit par geste. Les clips de batterie liés ont leurs propres commandes.</p>
+      <pre><code>:midi.clip.global 35
+:midi.clip.local 15
+:midi.clip.balance 20
+:midi.clip.accent 25</code></pre>
+      <a class="btn" href="/es/docs/tutoriales/#dinamica">Exercice guidé (ES)</a>
+    </section>
+
+    <section class="doc-section" id="timing-workshop">
+      <div class="sec-head"><div><span class="sec-num">14</span><h2>Tempo, mesure et swing</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <h3>Quel tempo est actif ?</h3>
+      <p>Importez un fichier à 106 BPM en 4/4 dans un arrangement vide. Recommencez dans une session à 120 BPM contenant un clip audio. La session conserve son tempo et sa mesure. Dans Score, la flèche applique les valeurs du fichier à tout le projet. Enregistrez avant de modifier la synchronisation.</p>
+      <h3>Tonalité et anacrouse</h3>
+      <p>Repérez le premier temps fort grâce à la basse. Une anacrouse peut donner l’impression que la première note est en avance. Vérifiez la tonalité indiquée, la portée et la séparation des mains. Changer le guide de gamme conserve les hauteurs.</p>
+      <h3>Deux croches ou un triolet ?</h3>
+      <p>Une noire vaut 960 ticks. Deux croches régulières commencent à 0 et 480. À 66,7 % de swing, la seconde arrive vers 640. Un triolet complet commence à 0, 320 et 640. Écoutez l’attaque du milieu avant de déplacer les notes.</p>
+      <p>Si Swing affiche « · MIDI », le décalage est déjà joué et Score le conserve. Sinon, cliquez sur Swing pour parcourir 55 %, 60 %, 66,7 %, 70 %, 75 % et arrêt. Les temps contenant des attaques de triolet ou de double croche sont protégés.</p>
+      <a class="btn" href="/es/docs/tutoriales/#swing">Exercice guidé (ES)</a>
+    </section>
+
+    <section class="doc-section" id="fidelity-workshop">
+      <div class="sec-head"><div><span class="sec-num">15</span><h2>Vérifier une partition</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <h3>Contrôler le clip actuel</h3>
+      <p>Ouvrez Score → Fidelity · ? → Check render. Jap Studio compile la notation produite avec LilyPond et compare son MIDI au clip entier, même hors écran. Cliquez sur le résultat pour les détails. Recommencez après avoir modifié les notes ou la lecture.</p>
+      <h3>Contrôler l’import initial</h3>
+      <p>Avec Import vs MIDI, choisissez un MIDI indépendant de la même édition avec les mêmes reprises. La vérification relit toutes les parties du fichier conservé et ignore les modifications ultérieures. Si nécessaire, cherchez la source dans la première partie importée.</p>
+      <h3>Lire le premier écart</h3>
+      <p>Copy differences indique hauteur, début et durée. Si la note MIDI 60 commence au tick 960 et dure 480 ticks au lieu de 960, la liste indique un événement manquant et un en trop. Vérifiez figure, liaison et articulation avant de supprimer une note.</p>
+      <p>Le contrôle porte sur ces trois propriétés uniquement. Écoutez les unissons et vérifiez clés, altérations, paroles, nuances et changements de page dans Print preview. Même au vert, présentation et interprétation peuvent varier.</p>
+      <h3>Piano 01 · quatre mesures à 96 BPM</h3>
+      <img src="/screenshots/piano-study.png" alt="Piano 01" style="display:block;max-width:100%;background:white">
+      <p>Téléchargez les deux fichiers. Importez le .ly dans un projet vide et utilisez le .mid comme référence dans Import vs MIDI. Comparez les deux mi de la première mesure avec L. À la quatrième, écoutez le changement de basse avec B. Revenez à Original entre les essais.</p>
+      <div class="header-actions"><a class="btn" href="/examples/piano-study.ly" download><code>↓ piano-study.ly</code></a><a class="btn" href="/examples/piano-study.mid" download><code>↓ piano-study.mid</code></a></div>
+      <a class="btn" href="/es/docs/tutoriales/#fidelidad">Exercice guidé (ES)</a>
+    </section>
+
+    <section class="doc-section" id="delivery-workshop">
+      <div class="sec-head"><div><span class="sec-num">16</span><h2>Enregistrer et partager</h2></div><span class="sec-tag">v0.12.0</span></div>
+      <h3>Garder un mixage modifiable</h3>
+      <p>Enregistrez le projet .loro pour garder les quatre valeurs, les réglages désactivés et les signes par clip. Conservez les échantillons externes et vérifiez les plug-ins sur l’autre ordinateur. Joignez une référence stéréo.</p>
+      <h3>Livrer deux versions MIDI</h3>
+      <p>Exportez le clip avec les curseurs actifs sous Piano-Mix.mid. Activez Original et exportez Piano-Base.mid. Rétablissez le mixage ensuite. Les fichiers contiennent les vélocités et le projet garde les quatre réglages modifiables.</p>
+      <p>Original neutralise uniquement les curseurs. Les retouches manuelles et les changements de Playback restent. Réimportez le fichier dans un nouveau clip avec les curseurs à zéro et comparez la même mesure.</p>
+      <div class="callout">L’export MIDI écrit les notes et les vélocités. Gardez le projet pour les CC de pédale, les courbes de hauteur et la pression. Vérifiez le WAV pour livrer l’interprétation complète.</div>
+      <h3>Choisir la bonne copie</h3>
+      <p>Copy original .ly récupère la source conservée. Copy .ly génère la partition du clip actuel. Choisissez le PDF pour le pupitre et le WAV pour entendre l’instrument, les effets et la pédale.</p>
+      <p>Si le rendu diffère, comparez en solo à volume perçu égal. Vérifiez le routage stéréo, la fin de réverbération et un éventuel second passage dans les effets du master. En cas de silence, testez un extrait avec le piano intégré pour isoler le plug-in.</p>
+      <a class="btn" href="/es/docs/tutoriales/#stems">Exercice guidé (ES)</a>
+    </section>
 
     <div class="empty-state" id="emptyState">No documentation sections match your filter. Clear the search box to see everything.</div>
   </main>
