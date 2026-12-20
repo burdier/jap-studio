@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jap Studio v0.12.0 — Manual de usuario</title>
+<style>
+  @page {
+    size: A4;
+    margin: 10.5mm 12.5mm 11mm 14.5mm;
+  }
+  @page :first {
+    margin: 0;
+  }
+  :root {
+    --paper: #f6f0e2;
+    --page: #fdfbf6;
+    --ink: #2a2825;
+    --muted: #5c574f;
+    --red: #b8321f;
+    --blue: #274973;
+    --carrot: #e8641f;
+    --surface: #f7f1e3;
+    --surface-blue: #eef3f9;
+    --surface-warm: #fdf2e6;
+    --border: #d8ceba;
+    --border-strong: #3a3835;
+    --code-bg: #ebe4d5;
+    --sans: "Noto Sans", "Liberation Sans", "DejaVu Sans", Arial, sans-serif;
+    --serif: "Noto Serif", "Liberation Serif", "DejaVu Serif", Georgia, serif;
+    --mono: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    background: var(--page);
+    font-family: var(--sans);
+    font-weight: 400;
+    font-size: 8.55pt;
+    line-height: 1.38;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ===== COVER ===== */
+  .cover {
+    width: 210mm;
+    height: 297mm;
+    padding: 18mm 18mm 16mm 22mm;
+    position: relative;
+    background:
+      radial-gradient(ellipse at 18% 0%, #ffffffb8 0, transparent 58%),
+      repeating-linear-gradient(0deg, transparent 0 25px, rgba(106,143,183,.11) 25px 26px),
+      var(--paper);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+    overflow: hidden;
+  }
+  .cover::before {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0; left: 13mm;
+    width: 1.6pt;
+    background: rgba(184, 50, 31, .38);
+  }
+  .cover-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1.2pt dashed rgba(58,56,53,.35);
+    padding-bottom: 5mm;
+  }
+  .cover-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .cover-brand strong {
+    font-size: 16pt;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .pill {
+    display: inline-block;
+    font-size: 8.2pt;
+    font-weight: 700;
+    color: var(--red);
+    border: 1pt solid var(--red);
+    background: rgba(184,50,31,.08);
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+  .pill-blue {
+    color: var(--blue);
+    border-color: var(--blue);
+    background: rgba(39,73,115,.08);
+  }
+  .cover-hero {
+    margin-top: 6mm;
+  }
+  .cover-kicker {
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: var(--carrot);
+    margin: 0 0 3mm;
+  }
+  .cover h1 {
+    font-family: var(--serif);
+    font-size: 31pt;
+    line-height: 1.08;
+    margin: 0 0 4mm;
+    color: var(--ink);
+  }
+  .cover h1 span { color: var(--red); }
+  .cover-sub {
+    font-size: 11.2pt;
+    color: var(--muted);
+    max-width: 155mm;
+    margin: 0 0 7mm;
+    line-height: 1.45;
+  }
+  .cover-shot {
+    background: #1b1a18;
+    border: 1.4pt solid var(--border-strong);
+    border-radius: 8px;
+    padding: 5px;
+    box-shadow: 0 10px 24px -10px rgba(0,0,0,.35);
+  }
+  .cover-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 5px;
+  }
+  .cover-toc {
+    margin-top: 7mm;
+    background: rgba(255,252,244,.86);
+    border: 1pt solid var(--border);
+    border-radius: 8px;
+    padding: 4.5mm 6mm;
+  }
+  .cover-toc h2 {
+    font-size: 9.5pt;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--blue);
+    margin: 0 0 3mm;
+    border: none;
+    padding: 0;
+  }
+  .toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2.2mm 8mm;
+    font-size: 8.8pt;
+  }
+  .toc-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    border-bottom: 0.7pt dotted var(--border);
+    padding-bottom: 1.5mm;
+  }
+  .toc-num {
+    font-weight: 800;
+    color: var(--red);
+    min-width: 18px;
+  }
+  .toc-pg {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 8pt;
+    color: var(--muted);
+  }
+  .cover-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 8.3pt;
+    color: var(--muted);
+    border-top: 1pt dashed rgba(58,56,53,.3);
+    padding-top: 3.5mm;
+  }
+
+  /* ===== CHAPTERS ===== */
+  .chapter {
+    page-break-before: always;
+    position: relative;
+  }
+  .chapter-first {
+    page-break-before: auto;
+  }
+  .ch-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1.5pt solid var(--border-strong);
+    padding-bottom: 2mm;
+    margin-bottom: 3.2mm;
+  }
+  .ch-num {
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .1em;
+    color: var(--carrot);
+    display: block;
+    margin-bottom: 0.6mm;
+  }
+  .ch-header h2 {
+    font-family: var(--serif);
+    font-size: 16.5pt;
+    margin: 0;
+    line-height: 1.12;
+    color: var(--ink);
+  }
+  .ch-tag {
+    font-family: var(--mono);
+    font-size: 7.5pt;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  h3 {
+    font-size: 10.3pt;
+    color: var(--blue);
+    margin: 3.2mm 0 1.4mm;
+    padding-bottom: 0.8mm;
+    border-bottom: 0.7pt dashed var(--border);
+  }
+  h4 {
+    font-size: 9pt;
+    color: var(--red);
+    margin: 1.8mm 0 0.8mm;
+  }
+  p { margin: 0 0 2mm; }
+  ul, ol { margin: 0 0 2.2mm; padding-left: 4.4mm; }
+  li { margin-bottom: 0.85mm; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 7.7pt;
+    background: var(--code-bg);
+    padding: 0.4px 3.5px;
+    border-radius: 3px;
+    color: #26231f;
+  }
+  pre {
+    margin: 1.6mm 0 2.2mm;
+    padding: 2.2mm 3mm;
+    background: #23211e;
+    color: #f3ede0;
+    border-radius: 5px;
+    font-family: var(--mono);
+    font-size: 7.5pt;
+    line-height: 1.36;
+    white-space: pre-wrap;
+    break-inside: avoid;
+  }
+  pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  /* ===== EDITORIAL COMPONENTS ===== */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3.2mm;
+    margin: 2mm 0 2.6mm;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.8mm;
+    margin: 2mm 0 2.6mm;
+  }
+  .card {
+    background: var(--surface);
+    border: 0.85pt solid var(--border);
+    border-radius: 5px;
+    padding: 2.4mm 3mm;
+    break-inside: avoid;
+  }
+  .card h4 { margin-top: 0; }
+  .card p:last-child, .card ul:last-child { margin-bottom: 0; }
+
+  .callout {
+    border-left: 2.8pt solid var(--carrot);
+    background: var(--surface-warm);
+    padding: 2.2mm 3.2mm;
+    border-radius: 0 5px 5px 0;
+    margin: 2.2mm 0 2.6mm;
+    break-inside: avoid;
+  }
+  .callout-blue {
+    border-left-color: var(--blue);
+    background: var(--surface-blue);
+  }
+  .callout strong.label {
+    display: inline-block;
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--carrot);
+    margin-right: 4px;
+  }
+  .callout-blue strong.label { color: var(--blue); }
+
+  figure {
+    margin: 2.2mm 0 2.8mm;
+    text-align: center;
+    break-inside: avoid;
+  }
+  figure img {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    max-height: 76mm;
+    width: auto;
+    height: auto;
+    border-radius: 5px;
+    border: 0.9pt solid var(--border-strong);
+  }
+  figcaption {
+    font-size: 7.6pt;
+    color: var(--muted);
+    margin-top: 1.2mm;
+    text-align: center;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.6mm 0 2.6mm;
+    font-size: 7.9pt;
+    break-inside: avoid;
+  }
+  th, td {
+    text-align: left;
+    padding: 1.25mm 2mm;
+    border-bottom: 0.55pt solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface);
+    color: var(--blue);
+    font-weight: 700;
+    border-bottom: 1.1pt solid var(--border-strong);
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  tr:nth-child(even) td { background: rgba(246,240,226,.35); }
+  .kbd {
+    font-family: var(--mono);
+    font-size: 7.2pt;
+    background: #fff;
+    border: 0.75pt solid #b8ae99;
+    border-bottom-width: 1.4pt;
+    border-radius: 3px;
+    padding: 0.3px 3.5px;
+    white-space: nowrap;
+    display: inline-block;
+  }
+
+  /* Embedded SVG diagram */
+  .diagram {
+    background: var(--surface);
+    border: 0.85pt solid var(--border);
+    border-radius: 6px;
+    padding: 2.2mm;
+    margin: 2mm 0 2.6mm;
+    break-inside: avoid;
+  }
+  .diagram svg { display: block; width: 100%; height: auto; }
+
+  .page-foot {
+    margin-top: 3mm;
+    padding-top: 1.5mm;
+    border-top: 0.65pt dashed var(--border);
+    display: flex;
+    justify-content: space-between;
+    font-size: 7.4pt;
+    color: var(--muted);
+  }
+
+  .cover h1{font-size:25pt}.cover-hero{margin-top:4mm}.cover-sub{font-size:10pt;margin-bottom:3mm}
+  .cover-shot{padding:2px;margin:auto;width:139mm}.cover-toc{margin-top:4mm;padding:3mm 5mm}
+  .toc-grid{gap:1.25mm 5mm;font-size:8.1pt}.toc-item{padding-bottom:.65mm;text-decoration:none;color:var(--ink)}
+  .workshop{font-size:10.4pt;line-height:1.48}.workshop h3{font-size:12.1pt;margin:5mm 0 2mm}
+  .workshop p{margin-bottom:3mm}.workshop li{margin-bottom:1.7mm}
+  .workshop td{font-size:9.1pt;padding:1.8mm}.workshop th{font-size:8.2pt}
+  .workshop .callout{font-size:9.6pt;line-height:1.42}.workshop pre{font-size:9pt}
+  .workshop figure img{max-height:85mm}.workshop img{max-width:100%;height:auto}
+  .ref{font-size:9.4pt;line-height:1.35}.ref .score-icon img{max-height:6mm;max-width:7mm}
+  .ref .score-icon-cell{text-align:center;width:12mm;vertical-align:middle}
+  .ref .score-control-name{width:26%;font-weight:650}.ref td{font-size:8.8pt;padding:1.3mm 1.7mm}
+  .ref tr{break-inside:avoid}.ref h3{margin-top:3mm}.ref h4{font-size:10.4pt}
+  .workshop .study{display:block;width:113mm;margin:3mm auto}.page-foot a{color:inherit}
+  .page-foot{break-inside:avoid}.chapter{overflow-wrap:break-word}a{color:var(--blue)}
+  @media screen{body{max-width:210mm;margin:auto}.chapter{padding:12mm;border-bottom:1px solid var(--border)}}
+  #ch10.ref figure img{max-height:56mm}
+  #ch16.ref td{padding:0.75mm 1.5mm;font-size:8.15pt;line-height:1.25}
+  #ch16.ref h3{margin:1.8mm 0 1mm}
+  #ch16.ref .score-icon img{max-height:5mm}
+  #ch11.workshop{font-size:9.7pt;line-height:1.37}
+  #ch11.workshop h3{margin-top:3mm}
+  #ch18 pre{font-size:9pt;line-height:1.23}
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER ==================== -->
+<section class="cover" id="index">
+  <div>
+    <div class="cover-top">
+      <div class="cover-brand">
+        <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true">
+          <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="#ff6b35aa" stroke="#e8641f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <strong>Jap Studio</strong>
+        <span class="pill">Manual de usuario</span>
+      </div>
+      <div>
+        <span class="pill pill-blue">v0.12.0 · Linux · Windows · macOS</span>
+      </div>
+    </div>
+
+    <div class="cover-hero">
+      <p class="cover-kicker">Guía práctica de producción musical</p>
+      <h1>De la primera nota a <span>la mezcla final</span></h1>
+      <p class="cover-sub">Graba una idea, dale movimiento al piano, revisa la partitura y entrega tu mezcla. Incluye un estudio de cuatro compases y una guía visual de símbolos.</p>
+    </div>
+
+    <div class="cover-shot">
+      <img src="../../landing/screenshots/sevenpitch-piano.png" alt="Jap Studio con el piano roll abierto">
+    </div>
+
+    <div class="cover-toc">
+      <h2>Índice</h2>
+      <div class="toc-grid">
+<a href="#ch1" class="toc-item"><span class="toc-num">01</span><span>Instalación y primera escucha</span><span class="toc-pg">2</span></a>
+<a href="#ch2" class="toc-item"><span class="toc-num">02</span><span>El espacio de trabajo</span><span class="toc-pg">3</span></a>
+<a href="#ch3" class="toc-item"><span class="toc-num">03</span><span>Grabar y editar un arreglo</span><span class="toc-pg">4</span></a>
+<a href="#ch4" class="toc-item"><span class="toc-num">04</span><span>Piano roll y expresión por nota</span><span class="toc-pg">5</span></a>
+<a href="#ch5" class="toc-item"><span class="toc-num">05</span><span>Acordes, arpegios y variaciones</span><span class="toc-pg">6</span></a>
+<a href="#ch6" class="toc-item"><span class="toc-num">06</span><span>Instrumentos, muestras y VST3</span><span class="toc-pg">7</span></a>
+<a href="#ch7" class="toc-item"><span class="toc-num">07</span><span>Batería y pads</span><span class="toc-pg">8</span></a>
+<a href="#ch8" class="toc-item"><span class="toc-num">08</span><span>Mezcla, rutas y exportación</span><span class="toc-pg">9</span></a>
+<a href="#ch9" class="toc-item"><span class="toc-num">09</span><span>Proyectos, colaboración y atajos</span><span class="toc-pg">10</span></a>
+<a href="#ch10" class="toc-item"><span class="toc-num">10</span><span>Partitura e importación LilyPond</span><span class="toc-pg">11</span></a>
+<a href="#ch11" class="toc-item"><span class="toc-num">11</span><span>Taller de velocity</span><span class="toc-pg">12</span></a>
+<a href="#ch12" class="toc-item"><span class="toc-num">12</span><span>Tempo, compás y swing</span><span class="toc-pg">13</span></a>
+<a href="#ch13" class="toc-item"><span class="toc-num">13</span><span>Verificar una partitura</span><span class="toc-pg">14</span></a>
+<a href="#ch14" class="toc-item"><span class="toc-num">14</span><span>Guardar y compartir</span><span class="toc-pg">15</span></a>
+<a href="#ch15" class="toc-item"><span class="toc-num">15</span><span>Lectura y figuras musicales</span><span class="toc-pg">16</span></a>
+<a href="#ch16" class="toc-item"><span class="toc-num">16</span><span>Ligaduras, articulaciones y matices</span><span class="toc-pg">17</span></a>
+<a href="#ch17" class="toc-item"><span class="toc-num">17</span><span>Adornos, pedal y reproducción</span><span class="toc-pg">18</span></a>
+<a href="#ch18" class="toc-item"><span class="toc-num">18</span><span>Piano 01 · código y variaciones</span><span class="toc-pg">19</span></a>
+</div></div></div><div class="cover-foot">
+    <span>Jap Studio (Hay / Elevate) · Rust + GPUI · Licencia GPL-3.0</span>
+    <span>https://jap.sevenpitch.dev · https://github.com/burdier/jap-studio</span>
+  </div>
+</section>
+<section id="ch1" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 01</span><h2>Instalación y primera escucha</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Empieza con una prueba de sonido antes de abrir un proyecto grande. Así podrás distinguir un problema de salida de uno de instrumento o de archivo. Esta guía emplea los atajos del perfil Jap Studio y conserva los nombres de varios botones en inglés para que puedas reconocerlos en las capturas.</p>
+<h3>Elige el paquete para tu equipo</h3>
+<table><thead>
+<tr><th>Sistema</th><th>Instalación</th><th>Primera comprobación</th></tr>
+</thead><tbody>
+<tr><td>Linux · Flatpak</td><td>Descarga el paquete de la versión 0.12.0 y ejecuta las dos líneas de abajo por separado.</td><td>Si usas LilyPond del sistema, comprueba que la aplicación pueda localizarlo.</td></tr>
+<tr><td>Linux · portátil</td><td>Extrae el archivo .tar.xz completo y conserva sus carpetas junto al ejecutable.</td><td>Es una alternativa si el aislamiento de Flatpak impide abrir LilyPond.</td></tr>
+<tr><td>Windows x64</td><td>Extrae JapStudio-Windows-x64.zip y abre jap-studio.exe desde la carpeta extraída.</td><td>Comprueba el dispositivo de reproducción WASAPI.</td></tr>
+<tr><td>macOS · Apple Silicon</td><td>Extrae el paquete y mueve JapStudio.app a Aplicaciones.</td><td>Revisa la salida CoreAudio y permite el micrófono si vas a grabar audio.</td></tr>
+</tbody></table>
+<pre><code>flatpak install --user jap-studio-0.12.0-x86_64.flatpak</code></pre>
+<pre><code>flatpak run dev.sevenpitch.jap</code></pre>
+<h3>Del primer clic al primer sonido</h3>
+<ol>
+<li>Abre Ajustes con Ctrl+, y elige Audio. Selecciona el dispositivo al que estén conectados los audífonos. Empieza con el volumen de escucha bajo.</li>
+<li>Abre el selector [+] y carga Hay Piano con Upright Piano KW. También puedes abrir la barra de comandos con dos puntos y escribir piano.</li>
+<li>Pulsa una tecla del piano en pantalla. Comprueba primero el medidor de pista, después el del máster y finalmente la salida física.</li>
+<li>Guarda con Ctrl+S. Cierra y vuelve a abrir con Ctrl+O para comprobar que recuperas el proyecto antes de grabar una toma larga.</li>
+</ol>
+<div class="callout">Si el máster se mueve y no escuchas nada, revisa la salida del sistema. En Linux, al desconectar una interfaz comprueba que PipeWire no siga enviando el DAW a una salida virtual vinculada a ella.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 2</span></div>
+</section>
+<section id="ch2" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 02</span><h2>El espacio de trabajo</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>El arreglo organiza el tiempo. El editor inferior muestra el contenido del clip activo. El mezclador combina las pistas. Puedes cambiar de vista mientras el transporte sigue reproduciendo la misma posición.</p>
+<figure><img src="../../landing/screenshots/appearance.png" alt="Ajustes de apariencia. Sevenpitch es el tema inicial en instalaciones nuevas."><figcaption>Ajustes de apariencia. Sevenpitch es el tema inicial en instalaciones nuevas.</figcaption></figure>
+<h3>Prepara la pantalla para tu sesión</h3>
+<ol>
+<li>En Ajustes → Apariencia elige Sevenpitch, Daylight Studio o Nightly Studio. Si actualizaste una instalación existente, selecciona Sevenpitch aquí para probarlo.</li>
+<li>Ajusta el tamaño de letra y el tinte de los clips. Una pista con automatización y otra con notas cortas te ayudarán a verificar la legibilidad.</li>
+<li>Cambia el idioma con el menú o escribe :lang es. El perfil de teclado se elige aparte. Si sigues esta guía, selecciona :keymap jap.</li>
+</ol>
+<h3>Recorrido rápido</h3>
+<table><thead>
+<tr><th>Quiero…</th><th>Acción</th><th>Resultado esperado</th></tr>
+</thead><tbody>
+<tr><td>Ver cómo se distribuye la canción</td><td>F1</td><td>El arreglo muestra las pistas a lo largo del tiempo.</td></tr>
+<tr><td>Entrar al patrón rítmico</td><td>F2</td><td>Se abre la vista de batería y pads.</td></tr>
+<tr><td>Comparar niveles</td><td>F3</td><td>El mezclador muestra los canales.</td></tr>
+<tr><td>Editar las notas</td><td>Selecciona el clip y usa F4</td><td>El piano roll muestra el clip activo.</td></tr>
+<tr><td>Ganar espacio</td><td>F11 en el panel</td><td>Esc o F11 recupera el reparto anterior.</td></tr>
+</tbody></table>
+<div class="callout">El cursor de edición marca dónde vas a insertar o dividir. Antes de pegar un fragmento, confirma la pista activa y la regla de tiempo.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 3</span></div>
+</section>
+<section id="ch3" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 03</span><h2>Grabar y editar un arreglo</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Construye una frase de cuatro compases y deja una copia sin procesar. En una grabación de voz, guarda también el inicio de la respiración y la última consonante. En un piano, incluye la caída del pedal.</p>
+<h3>Captura MIDI y audio</h3>
+<ol>
+<li>Crea una pista MIDI con Ctrl+Mayús+T y asígnale un instrumento. Comprueba que al tocar el controlador se oye el piano. Usa R para grabar MIDI.</li>
+<li>Para una fuente conectada a la interfaz crea una pista de audio con Ctrl+T. Selecciona la entrada y comprueba su nivel. Usa Alt+R para grabar audio.</li>
+<li>Si escuchas dos ataques, comprueba si la interfaz y el DAW monitorizan al mismo tiempo. Usa una sola ruta de escucha. Si empleas un micrófono, utiliza audífonos.</li>
+<li>Detén la grabación, escucha la entrada y la salida y guarda. Duplica el clip con Ctrl+D para experimentar sobre la copia.</li>
+</ol>
+<h3>Empalmar dos tomas</h3>
+<p>Coloca dos clips de audio en la misma pista y solapa brevemente los extremos. Selecciona ambos con Ctrl+clic y usa Create crossfade. Mueve Crossfade center hasta que el cambio ocurra en una zona estable. Escucha el empalme en solo y después con la mezcla.</p>
+<table><thead>
+<tr><th>Síntoma</th><th>Prueba</th><th>Qué escuchar</th></tr>
+</thead><tbody>
+<tr><td>Clic en el corte</td><td>Extiende el solapamiento unos milisegundos.</td><td>La transición debe quedar continua.</td></tr>
+<tr><td>Ataque doble</td><td>Acerca el zoom y alinea los transitorios.</td><td>Debe percibirse un único golpe.</td></tr>
+<tr><td>La voz pierde cuerpo</td><td>Escucha una toma cada vez y acorta la zona común.</td><td>Comprueba si ambas se cancelan cuando coinciden.</td></tr>
+</tbody></table>
+<h3>Elegir Warp</h3>
+<p>En Warp / Pitch empieza con Off para escuchar la duración original. Prueba Beats en batería, Complex en material con varias alturas y Re-Pitch cuando quieras que la afinación siga la velocidad. Compara siempre el primer ataque y el último contra el metrónomo.</p>
+<div class="callout">Ctrl+Mayús+X divide en el cursor. Ctrl+J consolida. Conserva una copia editable antes de consolidar un pasaje que todavía estés ajustando.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 4</span></div>
+</section>
+<section id="ch4" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 04</span><h2>Piano roll y expresión por nota</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Prueba estas operaciones con cuatro notas y un acorde final. El tamaño de la rejilla decide dónde cae el inicio. La duración que elijas para dibujar determina cuánto se sostiene la nota nueva.</p>
+<h3>Editar sin perder el fraseo</h3>
+<ol>
+<li>Usa Alt+1 y Alt+2 para cambiar la resolución. Elige Draw para escribir. Con el puntero, un clic selecciona y el arrastre desplaza la nota.</li>
+<li>Añade notas con Ctrl+clic o amplía la selección con Ctrl+arrastre en una zona vacía. Mueve el grupo para mantener sus distancias internas.</li>
+<li>Observa el borde al acercar dos notas del mismo tono. El editor puede acortar la vecina para hacer sitio. Durante el arrastre, vuelve al punto de partida o pulsa Esc para cancelar.</li>
+<li>Activa Ghost para consultar otros clips de la misma pista. Follow acompaña la reproducción. Si pierdes las notas fuera de pantalla, usa :midi.view.reset.</li>
+</ol>
+<h3>Elegir un carril</h3>
+<table><thead>
+<tr><th>Carril</th><th>Qué cambia</th><th>Prueba de escucha</th></tr>
+</thead><tbody>
+<tr><td>Velocity</td><td>La fuerza del ataque de cada nota.</td><td>Alterna dos valores en cuatro notas iguales y escucha el timbre.</td></tr>
+<tr><td>Release Velocity</td><td>La intensidad con la que sueltas la tecla.</td><td>Prueba un instrumento que responda al mensaje de salida.</td></tr>
+<tr><td>Probability</td><td>La posibilidad de que suene en cada vuelta.</td><td>Pon una nota de paso al 50 % y escucha varias vueltas.</td></tr>
+<tr><td>Pan</td><td>La ubicación estéreo de la nota.</td><td>Compara dos notas alternadas con una separación pequeña.</td></tr>
+<tr><td>CC, bend y presión</td><td>Los eventos de control en el tiempo.</td><td>Selecciona CC64 para revisar el pedal de sustain.</td></tr>
+</tbody></table>
+<h3>Doblar una sola nota de un acorde</h3>
+<p>Selecciona la nota superior. Abre Pitch MPE y dibuja una subida corta con retorno al centro. Prueba en Hay Synth. Si todo el acorde se mueve, confirma que estás editando una curva por nota y que el instrumento recibe MPE. La respuesta de Slide y Pressure depende del destino.</p>
+<div class="callout">El comando :midi.velocity 80 afecta a todo el clip si no hay selección. Selecciona primero el pasaje y usa Ctrl+Z si el cambio abarcó más notas de las previstas.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 5</span></div>
+</section>
+<section id="ch5" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 05</span><h2>Acordes, arpegios y variaciones</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Crea un acompañamiento de cuatro compases en do mayor. Este ejercicio separa tres decisiones musicales. Primero elige la armonía, luego el movimiento de las voces y al final la intensidad.</p>
+<h3>Escribir la progresión</h3>
+<ol>
+<li>Abre Chords y elige la tonalidad. Configura cuatro espacios con do mayor, la menor, fa mayor y sol mayor. Mantén pulsado un espacio ocupado para escucharlo.</li>
+<li>Usa las flechas de inversión para acercar las notas superiores de acordes consecutivos. Si el bajo debe permanecer fijo, vuelve a escuchar su recorrido por separado.</li>
+<li>Elige Bar para un acorde por compás o Beat para uno por pulso. Sitúa el cursor en el inicio deseado y pulsa Insert Sequence.</li>
+<li>Si la secuencia no cabe, amplía la duración del clip o reduce el número de espacios. La inserción se realiza completa. Un espacio marcado con × deja un silencio.</li>
+</ol>
+<h3>Tres versiones con las mismas alturas</h3>
+<table><thead>
+<tr><th>Versión</th><th>Operación</th><th>Qué comparar</th></tr>
+</thead><tbody>
+<tr><td>Acordes en bloque</td><td>Deja las entradas alineadas y prueba C.</td><td>Escucha qué nota destaca dentro de cada acorde.</td></tr>
+<tr><td>Arpegio</td><td>Duplica el clip y abre Hay Arp. Distribuye los ataques dentro del compás.</td><td>Al separar los ataques cambia la respuesta de B y C.</td></tr>
+<tr><td>Pulso repetido</td><td>Selecciona las notas largas y aplica Subdivide en la copia.</td><td>Compara el movimiento corto de L con el arco de G.</td></tr>
+</tbody></table>
+<h3>Cuantización y articulación</h3>
+<p>Con Q elige rejilla e intensidad. Prueba primero una corrección parcial. Gate modifica la duración sonora. H introduce variaciones de tiempo y velocity. Para evaluar los cuatro faders de dinámica, deja esas transformaciones fuera de la primera escucha.</p>
+<div class="callout">Si quieres comparar exactamente la misma frase, alterna Original sin duplicar notas. Si quieres cambiar la armonía, usa dos clips y escucha uno cada vez.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 6</span></div>
+</section>
+<section id="ch6" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 06</span><h2>Instrumentos, muestras y VST3</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Empieza con el mismo clip en todas las pruebas. Una nota grave, una aguda, un acorde y dos ataques de distinta intensidad suelen bastar para descubrir cómo responde un instrumento.</p>
+<h3>Escoge la fuente</h3>
+<table><thead>
+<tr><th>Instrumento</th><th>Cuándo usarlo</th><th>Primer ajuste</th></tr>
+</thead><tbody>
+<tr><td>Hay Piano</td><td>Leer una partitura o probar un banco SF2 o SFZ.</td><td>Escucha la tesitura con Upright Piano KW antes de cambiar de banco.</td></tr>
+<tr><td>Hay Synth</td><td>Diseñar un sonido con movimiento por nota.</td><td>Ajusta la envolvente sin efectos y después incorpora el filtro.</td></tr>
+<tr><td>Hay Sampler</td><td>Afinar una muestra o cortar un bucle.</td><td>Revisa inicio y fin. Usa MPC Chop para enviar cortes a los pads.</td></tr>
+<tr><td>VST3</td><td>Recuperar un preset de un instrumento externo.</td><td>Comprueba ruta, preset, canal MIDI y salida estéreo.</td></tr>
+</tbody></table>
+<h3>Prueba con un piano externo</h3>
+<ol>
+<li>En Ajustes → Rutas comprueba el directorio de plugins y realiza el escaneo. En Linux revisa ~/.vst3 si instalaste el plugin para tu usuario.</li>
+<li>Carga el instrumento desde [+]. Selecciona un preset reconocible, toca el mismo acorde suave y fuerte y guarda el proyecto.</li>
+<li>Cierra y vuelve a abrir la sesión de prueba. Verifica preset, pedal, imagen estéreo y último acorde. El estado que se puede recuperar depende del plugin.</li>
+<li>Si aparece un error de captura de estado al guardar, mantén abierta la sesión. Guarda el preset desde el instrumento si lo permite y exporta una referencia de audio antes de intentar recargarlo.</li>
+</ol>
+<h3>Modulación en Vitalis</h3>
+<p>En el LFO dibuja una curva de 16 puntos. Alterna Curve y Steps para escuchar la diferencia entre una transición suave y valores sostenidos. Con Sync compara divisiones rectas, con puntillo y de tresillo. Prueba una profundidad pequeña antes de aumentar la velocidad.</p>
+<div class="callout">La exportación MIDI escribe notas y sus ataques. Conserva el proyecto para recuperar las curvas y los controles de pedal. Si necesitas que otra persona oiga exactamente tu piano, envía también el audio renderizado.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 7</span></div>
+</section>
+<section id="ch7" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 07</span><h2>Batería y pads</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Programa una base sencilla en 4/4 e introduce cambios de intensidad antes de añadir swing. Así reconocerás qué parte del movimiento proviene del acento y cuál de la posición del golpe.</p>
+<figure><img src="../../landing/screenshots/mpc-pads-drums.png" alt="El secuenciador y los pads permiten editar una base y tocar variaciones en directo."><figcaption>El secuenciador y los pads permiten editar una base y tocar variaciones en directo.</figcaption></figure>
+<h3>Un compás de dieciséis pasos</h3>
+<ol>
+<li>Coloca el bombo en los pasos 1 y 9. Añade la caja en 5 y 13. Escucha varios ciclos y comprueba que el patrón vuelve al primer paso.</li>
+<li>Programa el hi-hat cerrado en los pasos impares. Mantén el primero de cada par y baja el segundo con la rueda. Usa 95 y 65 como punto de partida.</li>
+<li>Añade un golpe de paso antes de la caja. Usa Mayús y la rueda para reducir su probabilidad. Si estás comparando dos mezclas, devuélvela al 100 % para repetir el mismo patrón.</li>
+</ol>
+<h3>Tocar con los pads</h3>
+<table><thead>
+<tr><th>Control</th><th>Uso práctico</th></tr>
+</thead><tbody>
+<tr><td>Bancos A–D</td><td>Organiza hasta 64 pads. Arrastra un WAV desde el explorador o envía cortes desde MPC Chop.</td></tr>
+<tr><td>Full Level</td><td>Fija el ataque en 127. Desactívalo para tocar matices con el controlador.</td></tr>
+<tr><td>16 Levels</td><td>Reparte un sonido en 16 intensidades o alturas. Prueba un redoble ascendente.</td></tr>
+<tr><td>Note Repeat</td><td>Mantén el pad y prueba 1/8, 1/16, 1/32 o 1/16T.</td></tr>
+<tr><td>Overdub</td><td>Añade una capa al patrón que ya se repite.</td></tr>
+</tbody></table>
+<div class="callout">Los faders de fraseo del piano roll están pensados para clips melódicos. En los clips vinculados a batería trabaja con la intensidad de cada paso.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 8</span></div>
+</section>
+<section id="ch8" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 08</span><h2>Mezcla, rutas y exportación</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Escucha primero el balance entre melodía y acompañamiento con los efectos desactivados. Ajusta el nivel de pista para colocar el instrumento en la mezcla y la fuerza de ataque para cambiar cómo se toca cada nota.</p>
+<h3>Elegir dónde procesar</h3>
+<table><thead>
+<tr><th>Objetivo</th><th>Ruta</th><th>Verificación</th></tr>
+</thead><tbody>
+<tr><td>Dar espacio al bombo</td><td>En la pista de bajo usa un compresor con el bombo como señal externa de sidechain.</td><td>Observa la reducción de ganancia en cada golpe y escucha cómo vuelve el bajo.</td></tr>
+<tr><td>Compartir un ambiente</td><td>Crea un retorno con Ctrl+Alt+T y envía varias pistas a la misma reverberación.</td><td>Baja los envíos por separado para encontrar qué pista llena demasiado la mezcla.</td></tr>
+<tr><td>Procesar un conjunto</td><td>Agrupa pistas con Ctrl+G y abre el rack del grupo.</td><td>Compara el grupo con y sin procesamiento al mismo volumen percibido.</td></tr>
+<tr><td>Procesar una zona del espectro</td><td>Abre + Band en una pista de audio o instrumento. Selecciona la banda en Weave EQ.</td><td>Prueba un efecto solo en la banda alta y revisa los cruces.</td></tr>
+</tbody></table>
+<h3>Automatización o LFO</h3>
+<p>Dibuja automatización cuando el cambio deba seguir una sección concreta, por ejemplo una subida al final del estribillo. Usa un LFO cuando el gesto deba repetirse. Prueba primero una sola fuente de modulación para saber qué está moviendo el parámetro.</p>
+<h3>Preparar el máster</h3>
+<ol>
+<li>Abre la exportación con Ctrl+Mayús+R. Elige el máster para una mezcla de referencia o stems para entregar pistas separadas. Deja margen al final para reverberaciones y pedal.</li>
+<li>Prueba primero sin normalizar. Si necesitas una entrega con objetivo de sonoridad, el comando de ejemplo de abajo solicita −14 LUFS y un techo de −1 dBTP. Adapta ambos al destino.</li>
+<li>Comprueba LUFS-I para la sonoridad integrada, dBTP para el pico verdadero y LRA para la variación de sonoridad. Escucha el archivo completo y comprueba cualquier aviso de silencio.</li>
+</ol>
+<pre><code>:export -lufs -14 -tp -1</code></pre>
+<div class="callout">Los efectos no lineales del máster pueden responder de forma distinta a las pistas separadas. Entrega un WAV estéreo de referencia junto con los stems.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 9</span></div>
+</section>
+<section id="ch9" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 09</span><h2>Proyectos, colaboración y atajos</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Guarda una versión .loro antes de una sesión compartida. Mantén una copia de los recursos originales y anota los bancos y presets que dependen de programas externos.</p>
+<h3>Compartir una sesión</h3>
+<ol>
+<li>La persona que inicia abre File → Share session y comparte el identificador hay-live solo con quienes deban entrar.</li>
+<li>La otra persona abre File → Join session y pega el identificador. Prueben un pequeño cambio de nota y comprueben que ambos ven la misma posición.</li>
+<li>Si la interpretación difiere, comparen primero los instrumentos disponibles. Una pista que depende de un VST3 ausente puede abrirse sin ese procesamiento.</li>
+</ol>
+<h3>Asistencia mediante MCP</h3>
+<p>El servidor MCP permite conectar un cliente compatible con la sesión. Empieza con una consulta sobre las pistas y el transporte. Después solicita un cambio limitado en una copia, por ejemplo renombrar una pista. Revisa el resultado antes de pedir operaciones que afecten al arreglo completo.</p>
+<h3>Atajos del perfil Jap Studio</h3>
+<table><thead>
+<tr><th>Acción</th><th>Atajo</th><th>Acción</th><th>Atajo</th></tr>
+</thead><tbody>
+<tr><td>Guardar / abrir</td><td>Ctrl+S / Ctrl+O</td><td>Deshacer / rehacer</td><td>Ctrl+Z / Ctrl+Y</td></tr>
+<tr><td>Barra de comandos</td><td>Ctrl+P o :</td><td>Ayuda de atajos</td><td>Ctrl+/</td></tr>
+<tr><td>Explorador</td><td>Ctrl+E</td><td>Dispositivos</td><td>Ctrl+Mayús+P</td></tr>
+<tr><td>Nueva pista de audio</td><td>Ctrl+T</td><td>Nueva pista MIDI</td><td>Ctrl+Mayús+T</td></tr>
+<tr><td>Duplicar / consolidar</td><td>Ctrl+D / Ctrl+J</td><td>Dividir en el cursor</td><td>Ctrl+Mayús+X</td></tr>
+<tr><td>Efectos de pista</td><td>Ctrl+Mayús+F</td><td>Automatización</td><td>Ctrl+Mayús+A</td></tr>
+<tr><td>Exportar audio</td><td>Ctrl+Mayús+R</td><td>Exportar MIDI</td><td>Ctrl+Mayús+E</td></tr>
+</tbody></table>
+<div class="callout">Si una tecla ejecuta otra acción, comprueba el perfil en Ajustes → Atajos y el panel con foco. Un editor de plugin puede consumir sus propias combinaciones. Haz clic en el DAW y vuelve a probar.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 10</span></div>
+</section>
+<section id="ch10" class="chapter ref">
+<div class="ch-header"><div><span class="ch-num">Capítulo 10</span><h2>Partitura e importación LilyPond</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<p>Abre un clip MIDI y elige <b>Score</b>, <b>Both</b> o <b>Print preview</b>. Instala LilyPond 2.26 para maquetar la partitura. Si no se encuentra el ejecutable, configura <code>JAP_LILYPOND</code> con su ruta completa. El Flatpak de Linux no incluye LilyPond. Usa el <a href="https://github.com/burdier/jap-studio/releases/download/v0.12.0/JapStudio-Linux-x86_64.tar.xz">paquete portátil para Linux</a> con LilyPond instalado en el sistema si el entorno aislado impide el grabado. La importación funciona sin el compilador.</p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Lectura automática y edición de notas</h4>
+          <ul>
+            <li>Elige uno, dos o cuatro compases por sistema y activa Follow para seguir la reproducción.</li>
+            <li>Detect estima el pentagrama doble de piano, la tonalidad y el compás escrito. Ajusta la clave, la división de manos, el pulso estimado y Legato por clip.</li>
+            <li>Elige una figura y haz clic en el pentagrama para insertar una nota. Arrastra para moverla o haz clic derecho para borrarla. Set figure cambia la duración escrita y conserva la interpretación MIDI.</li>
+            <li>Arrastrar notas MIDI en Piano Roll o Stepper actualiza la reproducción en cada posición ajustada a la rejilla.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Expresión escrita y guardado</h4>
+          <ul>
+            <li>Usa Tie para unir notas contiguas de la misma altura y voz, o Slur para una frase en una misma voz.</li>
+            <li>Expression y Ornaments &amp; piano añaden dinámicas, articulaciones, adornos y digitaciones escritas. Multi selecciona los extremos de reguladores de intensidad y líneas de pedal.</li>
+            <li>La paleta Playback permite cambiar la velocidad o la duración sonora. Los signos y la lectura se guardan por clip en el proyecto .loro y admiten deshacer y rehacer.</li>
+          </ul>
+        </div>
+      </div>
+      <figure>
+        <img src="../../landing/screenshots/score-editor.png" alt="Pentagrama doble de piano con ligaduras en el bajo y piano roll MIDI">
+        <figcaption>Vista Both con la partitura de piano editable y su piano roll MIDI.</figcaption>
+      </figure>
+      <h3>Importar una partitura .ly</h3>
+      <p>Elige Archivo → Importar LilyPond (.ly), usa Import .ly en Score o Print preview, o arrastra un archivo al arreglo. Cada pentagrama recibe su propia pista editable de Hay Piano. PianoStaff y GrandStaff mantienen juntas las dos manos. Las pistas se alinean en el cursor o punto de destino. Un proyecto vacío adopta el tempo y el compás importados. Los proyectos existentes conservan su configuración temporal. Deshacer elimina toda la importación.</p>
+      <pre><code>lilypond.import "/path/to/score.ly"</code></pre>
+      <p>Usa un archivo UTF-8 autónomo de hasta 4 MiB. El lector admite alturas relativas, acordes, voces, ligaduras, grupos irregulares, anacrusas, transposición, letras sencillas y notas de adorno. Puede conservar cambios de tempo y compás. Una volta escrita y una interpretación con repeticiones desplegadas pueden durar distinto. Compara el mismo recorrido. El importador no carga archivos externos ni ejecuta Scheme.</p>
+      <h3>Impresión, PDF y código LilyPond</h3>
+      <p>Print preview muestra el clip completo maquetado, con navegación de páginas, ajuste y zoom. PDF / .ly lo exporta con la lectura guardada y los signos escritos. Copy .ly copia el código generado.</p>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 11</span></div>
+</section>
+<section id="ch11" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 11</span><h2>Taller de velocity</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3>Empieza con cuatro compases</h3>
+      <p>Repite cuatro compases de melodía y acompañamiento en un mismo clip de piano desbloqueado. Empieza con los faders a cero. Mantén el instrumento, el preset y el volumen de escucha. Cada ajuste se oye en los ataques siguientes. Una nota que ya suena conserva su ataque.</p>
+      <img src="../../landing/screenshots/velocity.png" alt="G · B · L · C" style="width:100%;height:auto">
+      <h3>G · Global y L · Local</h3>
+      <p>G dibuja el arco de la frase. Pruébalo al 35 %. L añade acentos cortos. Súbelo al 15 % y compara notas repetidas. Ambos tienen en cuenta lo que viene antes y después dentro del clip. Si cada nota parece acentuada, baja primero L. Estos valores son sugerencias para el ejercicio.</p>
+      <h3>B · Balance y C · Chord accent</h3>
+      <p>Haz coincidir un bajo y una nota de la melodía en el mismo tick. Prueba solo B. Después retrasa una de las entradas. B equilibra voces simultáneas en un mismo clip. Si faltan etiquetas de voz, la nota más aguda ayuda a estimar la melodía. Revisa los cruces de manos.</p>
+      <p>Para probar C, toca do, mi y sol juntos. Sube C, mueve el mi una octava hacia arriba y vuelve a escuchar. La separación y el registro influyen en el reparto. C reparte la intensidad y omite las notas silenciadas, los grupos con alturas duplicadas y los de menos de tres alturas distintas.</p>
+      <h3>Comparar y recuperar ajustes</h3>
+      <p>Las marcas cortas del carril Velocity muestran los valores que suenan. Al editar los puntos de la curva cambias la fuente. Original desactiva los cuatro campos a la vez. Púlsalo de nuevo para recuperarlos. Mover un fader también sale de Original.</p>
+      <p>Pulsa el nombre de un campo para apagarlo o recuperar su ajuste. Si está a cero, pulsar el nombre lo activa al 100 %. Mantén Mayús para afinar. Haz doble clic en el fader para volver a cero. Un arrastre se deshace en un paso. Los clips vinculados a batería usan sus propios controles.</p>
+<h4>Prueba un comando a la vez en la barra de comandos</h4>
+      <pre><code>:midi.clip.global 35
+:midi.clip.local 15
+:midi.clip.balance 20
+:midi.clip.accent 25</code></pre>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 12</span></div>
+</section>
+<section id="ch12" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 12</span><h2>Tempo, compás y swing</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3>¿Qué tempo manda?</h3>
+      <p>Importa un archivo a 106 BPM en 4/4 en un arreglo vacío y mira el transporte. Repítelo en una sesión a 120 BPM que ya tenga un clip de audio. La sesión conserva su tempo y compás. En Score, pulsar la flecha con los valores del archivo los aplica a todo el proyecto. Guarda antes si otras pistas deben seguir sincronizadas.</p>
+      <h3>Tonalidad y anacrusa</h3>
+      <p>Busca el primer tiempo fuerte escuchando el bajo. Una anacrusa puede hacer que la primera nota parezca adelantada. Comprueba la tonalidad del archivo si la trae, luego el pentagrama y el punto de separación de las manos. Cambiar la guía de escala conserva las alturas existentes.</p>
+      <h3>¿Dos corcheas o un tresillo?</h3>
+      <p>Una negra ocupa 960 ticks. Dos corcheas rectas empiezan en 0 y 480. Con swing al 66,7 % la segunda cae cerca de 640. Un tresillo completo empieza en 0, 320 y 640. Escucha si hay un ataque en el centro del tresillo antes de mover notas.</p>
+      <p>Si el porcentaje de Swing termina en «· MIDI», el retraso ya está en la interpretación y el control de Score lo respeta. En los demás casos, pulsa Swing para recorrer 55 %, 60 %, 66,7 %, 70 %, 75 % y apagado. Los pulsos con ataques de tresillo o semicorchea quedan protegidos.</p><h3>Localiza el contratiempo</h3><table><thead><tr><th>Patrón</th><th>0</th><th>320</th><th>480</th><th>640</th><th>960</th></tr></thead><tbody><tr><td>Corcheas rectas</td><td>●</td><td>·</td><td>●</td><td>·</td><td>→</td></tr><tr><td>Swing</td><td>●</td><td>·</td><td>·</td><td>●</td><td>→</td></tr><tr><td>Tresillo</td><td>●</td><td>●</td><td>·</td><td>●</td><td>→</td></tr></tbody></table><p>Cada círculo grande representa un ataque. La flecha señala el pulso siguiente. Compara varios pulsos con el mismo dibujo melódico antes de atribuir el retraso al swing. Una nota tardía también puede ser una decisión del intérprete.</p><div class="callout">Si abundan silencios y ligaduras, abre Both. Comprueba el compás inicial y la anacrusa. Prueba Piano y ajusta el reparto de manos y la rejilla escrita. Corrige una duración aislada con Set figure. Revisa el MIDI antes de cuantizar una toma en vivo.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 13</span></div>
+</section>
+<section id="ch13" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 13</span><h2>Verificar una partitura</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3>Comprobar el clip actual</h3>
+      <p>Abre Score → Fidelity · ? → Check render. Jap Studio compila la notación generada con LilyPond y compara su MIDI con el clip entero, incluidos los compases fuera de pantalla. Pulsa el resultado para ver los detalles. Repite la prueba tras modificar notas o la lectura.</p>
+      <h3>Comprobar la importación original</h3>
+      <p>En Import vs MIDI elige un MIDI independiente compilado a partir de la misma edición, con las mismas repeticiones. Se vuelven a leer todas las partes del original guardado y se excluyen las ediciones posteriores. Si falta la opción, busca el texto original en la primera parte importada.</p>
+      <h3>Leer la primera diferencia</h3>
+      <p>Copy differences enumera altura, inicio y duración. Si la nota MIDI 60 empieza en el tick 960 y dura 480 ticks en lugar de 960, verás un evento ausente y otro extra. Revisa la figura escrita, la ligadura y la articulación antes de borrar una nota.</p>
+      <p>La coincidencia cubre solo esas tres propiedades. Escucha los unísonos y revisa claves, alteraciones, letras, matices y cambios de página en Print preview. Incluso con el indicador en verde pueden variar la presentación y la interpretación.</p>
+      <h3>Piano 01 · cuatro compases a 96 BPM</h3>
+      <img src="../../landing/screenshots/piano-study.png" class="study" alt="Piano 01" style="display:block;max-width:100%;background:white">
+      <p>Descarga ambos archivos. Importa el .ly en un proyecto vacío. Usa el .mid como referencia en Import vs MIDI. En el primer compás compara los dos mi de la melodía con L. En el cuarto escucha el cambio del bajo con B. Vuelve a Original entre pruebas.</p>
+      <div class="callout">Archivos de práctica incluidos en el paquete · piano-study.ly + piano-study.mid<br>Busca cuatro compases en 4/4, una parte de piano y 42 ataques. Compara antes de editar.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 14</span></div>
+</section>
+<section id="ch14" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 14</span><h2>Guardar y compartir</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3>Conservar una mezcla editable</h3>
+      <p>Guarda el proyecto .loro para conservar por clip las cuatro intensidades, los campos desactivados y las marcas escritas. Conserva una copia de las muestras externas y comprueba que el otro equipo tenga los plugins. Adjunta una referencia estéreo.</p>
+      <h3>Entregar dos versiones MIDI</h3>
+      <p>Selecciona el clip y expórtalo con los faders activos como Piano-Mezcla.mid. Activa Original y exporta Piano-Base.mid. Recupera tu mezcla al terminar. Los archivos llevan los valores de velocity y el proyecto conserva los cuatro controles editables.</p>
+      <p>Original solo desactiva los faders. Mantiene las ediciones manuales de velocity y los cambios hechos en Playback. Para comprobar el archivo, vuelve a importarlo en un clip nuevo con los faders a cero y compara el mismo compás.</p>
+      <h3>Elegir la copia adecuada</h3>
+      <p>Copy original .ly recupera la entrada guardada. Copy .ly genera la notación del clip actual. Elige PDF para quien va a leer en el atril y WAV para quien necesita escuchar el instrumento, los efectos y el pedal.</p>
+      <p>Si el bounce suena distinto, escucha cada versión por separado al mismo volumen percibido. Comprueba la ruta estéreo, la cola de la reverberación y si el retorno pasa otra vez por los efectos del máster. Ante un resultado silencioso, prueba un pasaje corto con el piano integrado para aislar el plugin.</p><h3>Control de entrega</h3><table><tbody><tr><td>.loro</td><td>Vuelve a abrir y comprueba preset, bypass y clip activo.</td></tr><tr><td>.mid</td><td>Comprueba el primer ataque y el acorde final. Los CC de pedal no se exportan.</td></tr><tr><td>.ly / PDF</td><td>Revisa ligaduras, repeticiones y saltos de sistema en la copia final.</td></tr><tr><td>.wav</td><td>Escucha en estéreo y mono. Conserva la caída natural del sonido.</td></tr></tbody></table>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 15</span></div>
+</section>
+<section id="ch15" class="chapter ref">
+<div class="ch-header"><div><span class="ch-num">Capítulo 15</span><h2>Lectura y figuras musicales</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3 id="score-navigation">Vista y lectura</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">MIDI / Partitura / Ambos / Vista previa</td>
+  <td>Elige rejilla, notación interactiva, edición combinada o grabado de páginas completas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">‹ / › y 1× / 2× / 4×</td>
+  <td>Navega entre sistemas y elige cuántos compases mostrar.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Vista previa: Ajustar / zoom</td>
+  <td>Usa las flechas de página y Ajustar, 75%, 100%, 125% o 150% para inspeccionar las páginas grabadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Seguir (Follow)</td>
+  <td>Sigue el transporte durante la reproducción. Navegar manualmente mientras suena desactiva Follow.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Detectar</td>
+  <td>Restaura la interpretación automática de este clip. Conserva las ediciones escritas y el ancho del sistema.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Piano / Sol / Fa</td>
+  <td>Alterna el pentagrama doble o elige la clave de un pentagrama individual.</td>
+</tr>
+<tr>
+  <td class="score-control-name">3/4 y armadura</td>
+  <td>Cambia el compás escrito a 3/4 o al compás del proyecto y recorre las armaduras en la vista Piano.</td>
+</tr>
+<tr>
+  <td class="score-control-name">≈ 1/8 / Legato</td>
+  <td>Simplifica el ritmo escrito con un pulso estimado. Legato infiere una melodía sostenida cuando corresponde.</td>
+</tr>
+<tr>
+  <td class="score-control-name">− / nota de división / +</td>
+  <td>Mueve el umbral de altura entre las manos del piano. Al cambiarlo, se usa la asignación por altura.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-figures">Figuras</h3>
+<p>Elige una figura antes de insertar una nota. Los valores están expresados en pulsos de negra en 4/4. El puntillo añade la mitad del valor elegido.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/1.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Redonda</td>
+  <td>4 pulsos.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/2.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Blanca</td>
+  <td>2 pulsos.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/4.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Negra</td>
+  <td>1 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/8.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Corchea</td>
+  <td>1/2 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/16.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Semicorchea</td>
+  <td>1/4 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/32.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Fusa</td>
+  <td>1/8 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/64.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Semifusa</td>
+  <td>1/16 pulso.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">•</span></td>
+  <td class="score-control-name">Puntillo</td>
+  <td>Multiplica la duración elegida por 1,5. Una negra con puntillo dura 1,5 pulsos.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 16</span></div>
+</section>
+<section id="ch16" class="chapter ref">
+<div class="ch-header"><div><span class="ch-num">Capítulo 16</span><h2>Ligaduras, articulaciones y matices</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3 id="score-links">Edición y ligaduras</h3>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Fijar figura</td>
+  <td>Aplica la duración escrita y el puntillo elegidos a las notas seleccionadas. El valor debe caber en la partitura.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Ligar ~</td>
+  <td>Selecciona una nota para alternar su ligadura automática o interna, o dos notas contiguas de la misma altura y voz.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Frase ( )</td>
+  <td>Elige dos notas de la misma voz para añadir o quitar una ligadura de fraseo.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Auto</td>
+  <td>Borra duraciones escritas, signos y enlaces asociados a las notas seleccionadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">♭ / ♮ / ♯</td>
+  <td>Elige bemol, becuadro o sostenido al insertar notas en el pentagrama.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Multi</td>
+  <td>Pulsa para alternar la selección de notas individuales. Usa dos extremos para ligaduras, frases, reguladores y pedal. Ctrl/Cmd-clic también alterna la selección.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Importar .ly / Copiar .ly / PDF / .ly</td>
+  <td>Importa una partitura, copia el código LilyPond generado o exporta el clip a PDF y LilyPond.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-expression">Expresión</h3>
+<p>Estos signos de articulación y dinámica son solo de partitura. Selecciona las notas primero. Puede haber una articulación y una dinámica por nota a la vez. El calderón es independiente.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/staccato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccato</td>
+  <td>Articulación corta y separada.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/ustaccatissimo.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Staccatissimo</td>
+  <td>Articulación muy corta y claramente separada.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/tenuto.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Tenuto</td>
+  <td>Mantén el valor completo de la nota, a menudo con cierto énfasis.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/dportato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Portato</td>
+  <td>Notas suavemente separadas dentro de una frase sostenida.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/sforzato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Acento</td>
+  <td>Destaca esta nota.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/umarcato.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Marcato</td>
+  <td>Ataque marcado y enérgico.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/ufermata.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Calderón</td>
+  <td>Mantén la nota más allá de su duración escrita según el criterio del intérprete.</td>
+</tr>
+</tbody>
+</table>
+</div><h4>Dinámicas escritas</h4>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ppp</span></td>
+  <td class="score-control-name">Pianississimo</td>
+  <td>Extremadamente suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">pp</span></td>
+  <td class="score-control-name">Pianissimo</td>
+  <td>Muy suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">p</span></td>
+  <td class="score-control-name">Piano</td>
+  <td>Suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mp</span></td>
+  <td class="score-control-name">Mezzo piano</td>
+  <td>Moderadamente suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">mf</span></td>
+  <td class="score-control-name">Mezzo forte</td>
+  <td>Moderadamente fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">f</span></td>
+  <td class="score-control-name">Forte</td>
+  <td>Fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">ff</span></td>
+  <td class="score-control-name">Fortissimo</td>
+  <td>Muy fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fff</span></td>
+  <td class="score-control-name">Fortississimo</td>
+  <td>Extremadamente fuerte.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">sfz</span></td>
+  <td class="score-control-name">Sforzando</td>
+  <td>Énfasis fuerte y repentino.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">fp</span></td>
+  <td class="score-control-name">Fortepiano</td>
+  <td>Ataque fuerte seguido inmediatamente de un sonido suave.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&lt;</span></td>
+  <td class="score-control-name">Cresc.</td>
+  <td>Aumenta gradualmente la intensidad entre dos notas seleccionadas de la misma voz.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">&gt;</span></td>
+  <td class="score-control-name">Dim.</td>
+  <td>Reduce gradualmente la intensidad entre dos notas seleccionadas de la misma voz.</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 17</span></div>
+</section>
+<section id="ch17" class="chapter ref">
+<div class="ch-header"><div><span class="ch-num">Capítulo 17</span><h2>Adornos, pedal y reproducción</h2></div><span class="ch-tag">Jap Studio · 0.12.0</span></div>
+<h3 id="score-ornaments">Adornos y piano</h3>
+<p>Los adornos describen cómo un intérprete embellece las notas. Jap Studio los dibuja y exporta en la partitura. Añade las notas del adorno en MIDI cuando quieras escucharlas.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Símbolo</th><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/trill.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Trino</td>
+  <td>Alternancia rápida con la nota vecina superior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/mordent.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Mordente inferior</td>
+  <td>Alternancia breve con la nota vecina inferior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/prall.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Mordente superior</td>
+  <td>Alternancia breve con la nota vecina superior.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/turn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Grupeto</td>
+  <td>Adorno en torno a la nota principal, normalmente superior–principal–inferior–principal.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon"><img src="../../landing/screenshots/score-glyphs/reverseturn.svg" alt="" aria-hidden="true"></span></td>
+  <td class="score-control-name">Grupeto invertido</td>
+  <td>Grupeto en el sentido melódico contrario.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Arp.</span></td>
+  <td class="score-control-name">Arpegio</td>
+  <td>Indica que las notas de un acorde se tocan sucesivamente. Selecciona una nota del acorde.</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">1–5</span></td>
+  <td class="score-control-name">Digitación</td>
+  <td>Elige el dedo para una nota seleccionada, del pulgar (1) al meñique (5).</td>
+</tr>
+<tr>
+  <td class="score-icon-cell"><span class="score-icon score-text-icon">Ped. ✱</span></td>
+  <td class="score-control-name">Pedal de resonancia</td>
+  <td>Selecciona dos notas de la misma voz para dibujar el intervalo de pedal. La estrella indica la liberación.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-playback">Reproducción</h3>
+<p>La paleta Reproducción afecta al sonido. Sus valores de dinámica fijan directamente las velocidades MIDI seleccionadas. Normal, Staccato y Acento son opciones de articulación sonora.</p>
+<div class="score-control-table"><table><thead>
+<tr><th>Control</th><th>Significado y uso</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td class="score-control-name">Normal</td>
+  <td>Quita la articulación sonora para que las notas suenen con su duración y velocidad guardadas.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Staccato</td>
+  <td>Reproduce durante la mitad de la duración original, con un mínimo de un tick.</td>
+</tr>
+<tr>
+  <td class="score-control-name">Acento</td>
+  <td>Suma 16 a la velocidad sonora, con un máximo de 127.</td>
+</tr>
+<tr>
+  <td class="score-control-name">pp / p / mp</td>
+  <td>Fija la velocidad MIDI en 32 / 48 / 64.</td>
+</tr>
+<tr>
+  <td class="score-control-name">mf / f / ff</td>
+  <td>Fija la velocidad MIDI en 80 / 100 / 120.</td>
+</tr>
+<tr>
+  <td class="score-control-name">× ƒ</td>
+  <td>Oculta la dinámica derivada de la reproducción. Conserva la velocidad ya asignada.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3 id="score-recipes">Ejemplos</h3>
+<p>Negra con puntillo: elige la negra, pulsa el puntillo, selecciona una nota y pulsa Fijar figura. Su duración escrita será de 1,5 pulsos de negra.</p>
+<p>Frase: activa Multi, selecciona las notas inicial y final de una voz y pulsa Frase. Vuelve a aplicar Frase al mismo par para quitarla.</p>
+<p>Crescendo o pedal: activa Multi, selecciona el inicio y el final y elige Cresc. o Ped. Para quitar la línea, selecciona la nota inicial y pulsa el mismo comando.</p>
+<p>Staccato audible: selecciona las notas, cambia a Reproducción y elige Staccato. Usa Staccato en Expresión para dibujar el punto conservando la interpretación original.</p>
+
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 18</span></div>
+</section>
+<section id="ch18" class="chapter workshop">
+<div class="ch-header"><div><span class="ch-num">Capítulo 18</span><h2>Piano 01 · código y variaciones</h2></div><span class="ch-tag">LilyPond · 2.26</span></div>
+<p>Guarda este ejemplo como texto plano UTF-8 en piano-study.ly. Impórtalo en un proyecto vacío. Para generar una referencia independiente, compila el archivo con LilyPond y selecciona el MIDI resultante en Import vs MIDI.</p>
+<pre><code>\version &quot;2.26.0&quot;
+\header { title = &quot;Jap Studio — Piano 01&quot; tagline = ##f }
+\score {
+  \new PianoStaff &lt;&lt;
+    \new Staff = &quot;upper&quot; {
+      \clef treble
+      \key c \major
+      \time 4/4
+      \tempo 4 = 96
+      e&#x27;&#x27;4 e&#x27;&#x27;8 f&#x27;&#x27; g&#x27;&#x27;4 e&#x27;&#x27; |
+      c&#x27;&#x27;4 c&#x27;&#x27;8 d&#x27;&#x27; e&#x27;&#x27;2 |
+      f&#x27;&#x27;4 a&#x27;&#x27; g&#x27;&#x27; f&#x27;&#x27; |
+      d&#x27;&#x27;8 e&#x27;&#x27; f&#x27;&#x27; d&#x27;&#x27; c&#x27;&#x27;2 |
+    }
+    \new Staff = &quot;lower&quot; {
+      \clef bass
+      \key c \major
+      \time 4/4
+      &lt;c e g&gt;2 &lt;c e g&gt; |
+      &lt;a, c e&gt;2 &lt;a, c e&gt; |
+      &lt;f, a, c&gt;2 &lt;f, a, c&gt; |
+      &lt;g, b, d&gt;2 &lt;c e g&gt; |
+    }
+  &gt;&gt;
+  \layout {}
+  \midi {}
+}</code></pre>
+<h3>Tres pasadas por la misma frase</h3>
+<ol>
+<li>Cuenta cuatro pulsos por compás. A 96 BPM los cuatro compases duran diez segundos antes de la caída del piano. Los acordes graves se tocan cada dos pulsos.</li>
+<li>En una copia, selecciona la primera nota y añade un acento escrito en Expression. Escucha otra vez. Después modifica la misma nota en Playback. Compara su punto de velocity antes y después.</li>
+<li>Regresa al clip sin editar. Sube solo C y compara las tríadas graves con Original. Después prueba solo G a lo largo de los cuatro compases. Guarda la versión que usarías en el arreglo.</li>
+</ol>
+<div class="callout">Si la partitura se importa pero la vista previa queda vacía, comprueba que LilyPond esté disponible en el entorno desde el que abres Jap Studio. Puedes revisar las notas en el piano roll.</div>
+<div class="page-foot"><a href="#index">Jap Studio · Índice</a><span>Página 19</span></div>
+</section>
+</body>
+</html>
