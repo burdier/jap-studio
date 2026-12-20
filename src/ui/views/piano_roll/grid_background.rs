@@ -20,6 +20,11 @@ pub(in crate::ui::views) fn paint_rows(
     cx: &mut App,
 ) {
     window.paint_quad(fill(grid.all, rgb(ds.panel_dark)));
+    let (natural, accidental) = if ds.sevenpitch() {
+        (ds.panel, ds.text)
+    } else {
+        (ds.text, ds.panel_dark)
+    };
     let keys_left = grid.all.left() + px(8.0);
     let keys_width = KEYBOARD_WIDTH - 14.0;
     rectangle(
@@ -28,7 +33,7 @@ pub(in crate::ui::views) fn paint_rows(
         grid.notes.top(),
         keys_width,
         f32::from(grid.notes.size.height),
-        (ds.text << 8) | 0xff,
+        (natural << 8) | 0xff,
     );
     for pitch in 0..=127 {
         let y = grid.y(pitch);
@@ -73,7 +78,7 @@ pub(in crate::ui::views) fn paint_rows(
                         point(keys_left, y + px(0.6)),
                         size(px(keys_width * 0.57), px((grid.row_height - 1.2).max(1.0))),
                     ),
-                    rgb(ds.panel_dark),
+                    rgb(accidental),
                 )
                 .corner_radii(px(1.0)),
             );
@@ -95,7 +100,7 @@ pub(in crate::ui::views) fn paint_rows(
                         keys_left + px(keys_width - 22.0),
                         y + px((grid.row_height - ds.font_size_xs).max(0.0) / 2.0),
                     ),
-                    ds.panel_dark,
+                    accidental,
                     ds.font_size_xs - 1.0,
                 );
             }

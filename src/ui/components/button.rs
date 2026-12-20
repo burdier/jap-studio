@@ -110,6 +110,13 @@ pub(in crate::ui) fn led_dot(color: u32, size_px: f32, glow: bool) -> Div {
 
 /// Etched recessed slot (search bars, status pockets, segmented tracks).
 pub(in crate::ui) fn recessed_well(ds: &DesignSystem) -> Div {
+    if ds.sevenpitch() {
+        return div()
+            .rounded(px(7.))
+            .bg(rgb(ds.panel))
+            .border_1()
+            .border_color(rgb(ds.border));
+    }
     div()
         .bg(recessed_fill(ds, ds.panel_dark))
         .rounded(px(ds.radius_md))
@@ -147,6 +154,35 @@ pub(in crate::ui) fn pill_button(
 
 /// One selection treatment for toggles and groups of mutually exclusive options.
 pub(in crate::ui) fn choice_control(ds: &DesignSystem, active: bool, color: u32) -> Div {
+    if ds.sevenpitch() {
+        // Some callers use semantic text colors. Keep the selection light.
+        let fill = if active { 0xb6b9fa } else { ds.panel_dark };
+        let hover = if active {
+            blend_color(fill, ds.text, 8)
+        } else {
+            ds.selection_background()
+        };
+        return div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .flex_shrink_0()
+            .cursor_pointer()
+            .gap(px(4.))
+            .px(px(6.))
+            .py(px(2.))
+            .rounded(px(8.))
+            .text_size(px(ds.caption()))
+            .line_height(px(ds.caption() + 4.))
+            .font_weight(if active {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .text_color(rgb(ds.text))
+            .bg(rgb(fill))
+            .hover(move |s| s.bg(rgb(hover)));
+    }
     let ink = if active {
         blend_color(color, ds.text, if ds.is_dark() { 42 } else { 52 })
     } else {
@@ -223,6 +259,13 @@ pub(in crate::ui) fn flat_control(ds: &DesignSystem, active: bool, color: u32) -
             .flex_shrink_0()
             .rounded(px(ds.radius_sm))
             .bg(rgb(blend_color(ds.panel, ink, if active { 18 } else { 5 })))
+            .when(ds.sevenpitch(), |el| {
+                el.rounded(px(6.)).bg(rgb(if active {
+                    blend_color(ds.panel, color, 16)
+                } else {
+                    ds.panel_dark
+                }))
+            })
             .hover(move |s| s.bg(rgb(hover)))
             .cursor_pointer();
     }
@@ -301,4 +344,26 @@ pub(in crate::ui) fn mix_badge(ds: &DesignSystem, solo: bool, active: bool) -> D
             .text_color(rgb(0x242329))
             .hover(move |s| s.bg(rgb(blend_color(color, 0xffffff, 15))))
     })
+}
+
+/// Common active surface for the primary view and editor tabs.
+pub(in crate::ui) fn view_switch(ds: &DesignSystem, active: bool, accent: u32) -> Div {
+    let base = flat_control(ds, active, accent);
+    if !ds.sevenpitch() {
+        return base.rounded(px(ds.radius_md));
+    }
+    let hover = if active { ds.muted } else { ds.panel_dark };
+    base.rounded(px(12.))
+        .bg(rgb(if active { ds.text } else { ds.bg }))
+        .hover(move |el| el.bg(rgb(hover)))
+}
+
+pub(in crate::ui) fn switch_text(ds: &DesignSystem, active: bool) -> u32 {
+    if !active {
+        ds.muted
+    } else if ds.sevenpitch() {
+        ds.panel
+    } else {
+        ds.text
+    }
 }

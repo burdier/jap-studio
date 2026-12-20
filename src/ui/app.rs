@@ -13,10 +13,7 @@ use elevate::musical::{
     midi_map::MidiMapper,
 };
 use gpui::application;
-use gpui::{
-    App, AppContext, Bounds, Context, ScrollHandle, TitlebarOptions, WindowBounds,
-    WindowDecorations, WindowOptions, point, px, size,
-};
+use gpui::{App, AppContext, Context, ScrollHandle, point, px};
 use std::time::Instant;
 
 pub(crate) fn run() {
@@ -31,20 +28,8 @@ pub(crate) fn run() {
         .run(|cx: &mut App| {
             cx.set_cursor_hide_mode(gpui::CursorHideMode::Never);
             super::kit::init(cx);
-            let bounds = Bounds::centered(None, size(px(1400.0), px(900.0)), cx);
-            if let Err(error) = gpui::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("Jap Studio".into()),
-                        appears_transparent: true,
-                        ..Default::default()
-                    }),
-                    // No compositor border: the custom title bar draws the window buttons.
-                    window_decorations: Some(WindowDecorations::Client),
-                    app_id: Some("hay-daw".to_string()),
-                    ..Default::default()
-                },
+            let opened = gpui::open_window(
+                super::window_frame::options("Jap Studio", 1400.0, 900.0, cx),
                 cx,
                 |window, cx| {
                     cx.new(|cx| {
@@ -59,10 +44,25 @@ pub(crate) fn run() {
                         app
                     })
                 },
-            ) {
-                eprintln!("Could not open window: {error}");
-                cx.quit();
-                return;
+            );
+            let (main, _) = match opened {
+                Ok(pair) => pair,
+                Err(error) => {
+                    eprintln!("Could not open window: {error}");
+                    cx.quit();
+                    return;
+                }
+            };
+            if cfg!(any(target_os = "macos", target_os = "windows")) {
+                // Only an accepted close removes the main window. A detached editor
+                // must neither quit the app on close nor keep it running by itself.
+                cx.set_quit_mode(gpui::QuitMode::Explicit);
+                cx.on_window_closed(move |cx, id| {
+                    if id == main.window_id() {
+                        cx.quit();
+                    }
+                })
+                .detach();
             }
             cx.activate(true);
         });

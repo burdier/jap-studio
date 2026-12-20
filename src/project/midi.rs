@@ -1,4 +1,5 @@
 //! MIDI clips and notes persisted by ID; track references use TrackId.
+mod score;
 use super::{
     ProjectTrack,
     track::{read_bool, read_i64, read_string},
@@ -7,7 +8,9 @@ use crate::musical::{
     arp::ArpSpec,
     clip::{ClipId, ClipProps, MidiClip},
     drums::{DrumClipTarget, DrumKitId, DrumPatternId},
+    flujo::Flujo,
     model::{InstrumentId, Pattern},
+    motion::{Amount, Motion},
     track::{TrackId, TrackKind},
 };
 use loro::{LoroDoc, LoroMap, LoroMovableList, ToJson};
@@ -55,6 +58,32 @@ pub(super) fn write_clips(
         )
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
+        score::write(&map, clip.score_setup)?;
+        for ((key, value), (_, default)) in clip
+            .motion
+            .flujo
+            .settings()
+            .into_iter()
+            .zip(Flujo::default().settings())
+        {
+            if value != default || map.get(key).is_some() {
+                map.insert(key, value).map_err(err)?;
+            }
+        }
+        if clip.motion.original || map.get("motion_original").is_some() {
+            map.insert("motion_original", clip.motion.original)
+                .map_err(err)?;
+        }
+        for (key, amount) in [
+            ("chord_accent", clip.chord_accent),
+            ("motion_global", clip.motion.global),
+            ("motion_balance", clip.motion.balance),
+            ("motion_local", clip.motion.local),
+        ] {
+            if amount.encoded() != 0 || map.get(key).is_some() {
+                map.insert(key, amount.encoded()).map_err(err)?;
+            }
+        }
         map.insert("name", clip.name.as_str()).map_err(err)?;
         map.insert("channel", i64::from(clip.channel))
             .map_err(err)?;
@@ -86,6 +115,13 @@ pub(super) fn write_clips(
         )?;
     }
     Ok(())
+}
+
+fn read_amount(map: &LoroMap, key: &str) -> Result<Amount, String> {
+    if map.get(key).is_none() {
+        return Ok(Amount::default());
+    }
+    Amount::decode(read_i64(map, key)?)
 }
 
 pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<MidiClip>, String> {
@@ -130,6 +166,26 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 Some(target)
             },
             drum_target: read_drum_target(&map)?,
+            score_setup: score::read(&map)?,
+            chord_accent: read_amount(&map, "chord_accent")?,
+            motion: Motion {
+                flujo: {
+                    let mut values = [0; 10];
+                    for (i, (key, default)) in Flujo::default().settings().into_iter().enumerate() {
+                        values[i] = if map.get(key).is_some() {
+                            read_i64(&map, key)?
+                        } else {
+                            default
+                        };
+                    }
+                    Flujo::decode(values)?
+                },
+                original: map.get("motion_original").is_some()
+                    && read_bool(&map, "motion_original")?,
+                global: read_amount(&map, "motion_global")?,
+                balance: read_amount(&map, "motion_balance")?,
+                local: read_amount(&map, "motion_local")?,
+            },
             start_beat: read_f64(&map, "start")?,
             pattern,
             channel: if map.get("channel").is_none() {

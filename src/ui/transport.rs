@@ -70,6 +70,9 @@ impl DawApp {
     }
 
     pub(super) fn play_context(&mut self) {
+        if self.transport_active() {
+            return;
+        }
         self.ensure_drum_arrangement_for_roll_playback();
         if self.center_view == super::CenterView::Session {
             self.play_pattern();

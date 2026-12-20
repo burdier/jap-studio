@@ -875,6 +875,9 @@ plugin host and action system, not this palette.
   identity for snapshots; `duplicate()` creates a new ID for duplication and
   splitting. Arrangement multi-selection uses those IDs and survives clip
   activation and reordering.
+- `MidiClip::score_setup` stores bars per system and an optional manual reading.
+  Older clips default to automatic analysis. The score editor fits the pulse on entry
+  and keeps it stable during edits. These choices affect LilyPond output only.
 - `musical::materialize` prepares a new pattern in ticks from the visible
   windows of selected MIDI clips. `timeline::materialize` replaces the originals
   only upon success; no preparation runs in the callback. Consolidating removes
@@ -1124,6 +1127,12 @@ mute overrides solo, multiple solos remain audible, and existing parent-group
 inheritance is preserved. Per-track atomics are addressed by TrackId,
 regardless of selection or visual order. The mixing test verifies changes
 during audio rendering and track reordering.
+
+## Live editing and transport ownership
+
+Only explicit transport commands may request Stop. The player also releases its stream at natural completion or device failure. The UI sends ordinary edits to the score queue and structural changes to `playback/graph.rs`. A worker prepares the new mix at the running stream rate, including missing voices, group routing and delay lines. It coalesces pending snapshots. Failed preparation leaves the current mix installed.
+
+At a block boundary the audio thread transfers surviving voices, track DSP state and the active drum bus. The transport cursor, master processing and count-in remain in the same callback. The return queue moves replaced graphs back to the control thread for destruction. The default Drums Pattern alone does not enable drum playback in Arrangement.
 
 ## Audio transport and sample-rate preparation (PR-04, commit 4)
 

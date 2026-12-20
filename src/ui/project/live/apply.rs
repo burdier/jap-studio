@@ -128,11 +128,8 @@ impl DawApp {
             self.sync_midi_focus();
         }
         if timing_changed {
-            let resume = self.capture_live_playback();
-            self.stop_audio();
             self.timeline.tempo = next.tempo;
             self.timeline.meter = next.meter;
-            self.resume_live_playback(resume);
         }
         if self.audio_loop.is_some() && before.navigation.loop_region != next.navigation.loop_region
         {
@@ -170,7 +167,14 @@ impl DawApp {
                 self.piano_roll.selected = self.piano_roll.selected.filter(|id| has_note(*id));
             }
         }
-        if arrangement_changed {
+        if timing_changed
+            || layout_changed
+            || before.pianos != next.pianos
+            || before.samplers != next.samplers
+            || before.synths != next.synths
+        {
+            self.publish_routing_edit();
+        } else if arrangement_changed {
             self.publish_clip_edit();
         } else if drums_changed {
             self.publish_drum_edit();

@@ -467,7 +467,7 @@ fn wav_and_midi_on_one_track_reach_the_same_bus() {
 }
 
 #[test]
-fn live_piano_note_joins_wav_without_a_midi_clip() {
+fn live_piano_note_survives_grouping_and_track_insertion_without_a_midi_clip() {
     use crate::audio::piano::{PianoSettings, PianoSnapshot, VoiceSource};
     use elevate::musical::{
         midi::MidiMessage,
@@ -496,7 +496,7 @@ fn live_piano_note_joins_wav_without_a_midi_clip() {
     });
     let wav = track(900, vec![clip([0.1, 0.1], 0., 48_000)]);
     let mut mix = Mix::prepare(
-        vec![wav, instrument],
+        vec![wav.clone(), instrument.clone()],
         None,
         48_000,
         120.0,
@@ -524,9 +524,31 @@ fn live_piano_note_joins_wav_without_a_midi_clip() {
             .all(|frame| frame[0].is_finite() && frame[1].is_finite())
     );
 
+    let mut group = track(910, vec![]);
+    group.gain = 0.5;
+    let mut child = wav;
+    child.parent = Some(group.id);
+    let previous = previous_mix(&mix);
+    let mut next = Mix::prepare_graph(
+        vec![group, child, track(911, vec![]), instrument],
+        None,
+        48_000,
+        120.,
+        Meter::default(),
+        Some(&previous),
+    )
+    .unwrap();
+    next.inherit(&mut mix, 1280);
+    let mut mix = next;
+    let mut held = [[0.0; 2]; 256];
+    mix.render(1280, &mut held);
+    assert!(
+        held.iter().any(|frame| (frame[0] - 0.05).abs() > 0.0001),
+        "held note was lost when the WAV moved into a group"
+    );
     mix.live_midi(id, MidiMessage::NoteOff { note: 60 });
     let mut after = [[0.0; 2]; 256];
-    mix.render(1280, &mut after);
+    mix.render(1536, &mut after);
     assert!(
         after
             .iter()
@@ -1302,4 +1324,113 @@ fn env_follower_ducks_target_track_gain_from_external_audio_in_mix() {
         recovered > 0.30,
         "Track 2 should recover once Track 1 stops, got {recovered}"
     );
+}
+
+fn previous_mix(mix: &Mix) -> graph::Previous {
+    graph::Previous {
+        delays: mix.delays.clone(),
+        tracks: mix
+            .tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.control.id, (i, t.control.clone())))
+            .collect(),
+        score: mix.score.clone(),
+    }
+}
+
+#[test]
+fn inserting_a_track_preserves_pending_rack_and_compensation_samples() {
+    let mut wet = track(10, vec![clip([0.25, 0.], 0., 1)]);
+    wet.rack = Some(Rack::new(Plan::Delay(elevate::musical::fx::FxId(1), 80), 0));
+    let dry = track(20, vec![clip([0., 0.5], 0., 1)]);
+    let mut live = Mix::prepare(
+        vec![wet.clone(), dry.clone()],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+    )
+    .unwrap();
+    let mut silent = [[0.; 2]; 64];
+    live.render(0, &mut silent);
+    assert_eq!(silent, [[0.; 2]; 64]);
+    let mut next = Mix::prepare_graph(
+        vec![track(30, vec![]), wet, dry],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+        Some(&previous_mix(&live)),
+    )
+    .unwrap();
+    next.inherit(&mut live, 64);
+    let mut output = [[0.; 2]; 32];
+    next.render(64, &mut output);
+    assert_eq!(output[16], [0.25, 0.5]);
+}
+
+#[test]
+fn routing_edits_keep_the_waveform_at_the_live_frame_and_reject_bad_plans() {
+    let mut ramp = clip([0.; 2], 0., 1024);
+    for (i, frame) in Arc::get_mut(&mut ramp.file)
+        .unwrap()
+        .frames
+        .iter_mut()
+        .enumerate()
+    {
+        *frame = [i as f32 / 2048.; 2];
+    }
+    let mut child = track(10, vec![ramp]);
+    let mut live = Mix::prepare(vec![child.clone()], None, 48000, 120., Meter::default()).unwrap();
+    let mut before = [[0.; 2]; 127];
+    live.render(0, &mut before);
+    let mut group = track(20, vec![]);
+    group.gain = 0.5;
+    child.parent = Some(group.id);
+    let previous = previous_mix(&live);
+    let mut next = Mix::prepare_graph(
+        vec![group, child.clone()],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+        Some(&previous),
+    )
+    .unwrap();
+    next.inherit(&mut live, 127);
+    let mut grouped = [[0.; 2]; 137];
+    next.render(127, &mut grouped);
+    for (i, sample) in grouped.iter().enumerate() {
+        assert!((sample[0] - (127 + i) as f32 / 4096.).abs() < 1e-5);
+    }
+    let previous = previous_mix(&next);
+    let invalid = vec![child.clone(); MAX_TRACKS + 1];
+    assert!(
+        Mix::prepare_graph(
+            invalid,
+            None,
+            48000,
+            120.,
+            Meter::default(),
+            Some(&previous)
+        )
+        .is_err()
+    );
+    let mut still_live = [[0.; 2]; 1];
+    next.render(264, &mut still_live);
+    assert!((still_live[0][0] - 264. / 4096.).abs() < 1e-5);
+    child.parent = None;
+    let mut plain = Mix::prepare_graph(
+        vec![child],
+        None,
+        48000,
+        120.,
+        Meter::default(),
+        Some(&previous),
+    )
+    .unwrap();
+    plain.inherit(&mut next, 265);
+    plain.render(265, &mut still_live);
+    assert!((still_live[0][0] - 265. / 2048.).abs() < 1e-5);
 }

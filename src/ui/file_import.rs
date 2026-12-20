@@ -1,4 +1,5 @@
 //! Shared import path for drag-and-drop, explorer, and commands; decoding happens off the UI thread.
+mod lilypond;
 use super::DawApp;
 use crate::audio::{AudioClip, AudioFile};
 use elevate::{
@@ -18,6 +19,43 @@ enum ImportedFile {
 }
 
 impl DawApp {
+    pub(in crate::ui) fn apply_file_timing(
+        &mut self,
+        timing: elevate::musical::notation::ImportTiming,
+        explicit: bool,
+    ) {
+        if let Some((root, minor)) = timing.scale() {
+            self.piano_roll.scale_root = root;
+            self.piano_roll.scale_minor = minor;
+        }
+        if !explicit
+            && (self.timeline.audio_clips().next().is_some()
+                || self.timeline.midi_clips().any(|c| {
+                    !c.notes().is_empty()
+                        || !c.pattern.controls().points().is_empty()
+                        || c.drum_target.is_some()
+                })
+                || self
+                    .pattern_editor
+                    .session
+                    .patterns
+                    .iter()
+                    .any(|p| !p.notes.notes().is_empty()))
+        {
+            return;
+        }
+        if let Some(m) = timing.meter
+            && m != self.timeline.meter
+        {
+            self.set_meter(m.numerator(), m.denominator());
+        }
+        if let Some(bpm) = timing.bpm()
+            && bpm != self.timeline.tempo.bpm()
+        {
+            self.set_tempo(bpm);
+        }
+    }
+
     /// Header drops use the edit cursor; grid drops use the drop position.
     pub(super) fn drop_arrangement_files(
         &mut self,
@@ -80,6 +118,15 @@ impl DawApp {
             window.mouse_position(),
             super::timeline::TimelineArea::Lanes,
         );
+        if EntryKind::for_file(path) == EntryKind::LilyPond {
+            let beat = if header.is_some() || self.tracks.is_empty() {
+                self.timeline.edit_beat()
+            } else {
+                drop_beat.unwrap_or_else(|| self.timeline.edit_beat())
+            };
+            self.import_lilypond(path.clone(), beat, cx);
+            return;
+        }
         let track = header.or_else(|| {
             self.timeline.place_cursor(
                 window.mouse_position(),
@@ -214,6 +261,10 @@ impl DawApp {
         start_beat: f64,
         cx: &mut Context<Self>,
     ) {
+        if EntryKind::for_file(&path) == EntryKind::LilyPond {
+            self.import_lilypond(path, start_beat, cx);
+            return;
+        }
         if EntryKind::for_file(&path) == EntryKind::Midi && self.is_pure_drum_track(track) {
             let piece = self.linked_drum_piece_for_track(track);
             self.import_midi_to_drums_and_arrangement(path, piece, Some(start_beat), true, cx);
@@ -262,6 +313,7 @@ impl DawApp {
                         match file {
                             ImportedFile::Midi(mut clip) => {
                                 clip.track = track;
+                                this.apply_file_timing(clip.pattern.import_timing(), false);
                                 this.status_message = format!(
                                     "MIDI on {} · {} notes · {:.1} beats",
                                     this.tracks[track].name,

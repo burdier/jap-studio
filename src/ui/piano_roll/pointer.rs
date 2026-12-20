@@ -47,6 +47,11 @@ impl DawApp {
     }
 
     pub(super) fn insert_roll_note(&mut self, tick: Tick, pitch: u8, length: Tick) {
+        let step = self.piano_roll.resolution.ticks().0;
+        self.insert_roll_note_at(Tick(tick.0 / step * step), pitch, length, false);
+    }
+
+    pub(super) fn insert_roll_note_at(&mut self, tick: Tick, pitch: u8, length: Tick, flat: bool) {
         let pitch = if self.piano_roll.scale_lock {
             self.piano_roll.pitch_scale().snap(pitch)
         } else {
@@ -59,8 +64,7 @@ impl DawApp {
             self.piano_roll.hint = "Clip locked".into();
             return;
         }
-        let step = self.piano_roll.resolution.ticks().0;
-        let start = tick.0 / step * step;
+        let start = tick.0;
         let duration = length.0.min(clip.pattern.length().0 - start);
         let instrument = self
             .tracks
@@ -71,7 +75,11 @@ impl DawApp {
         let before = self.timeline.midi_edit_draft(&ids);
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             if let Ok(id) = clip.edit_pattern(|pattern| {
-                pattern.add_note(instrument, Tick(start), Tick(duration), pitch, 100)
+                let id = pattern.add_note(instrument, tick, Tick(duration), pitch, 100)?;
+                if flat {
+                    pattern.set_flat_spelling(id, true)?;
+                }
+                Ok::<_, elevate::musical::model::EditError>(id)
             }) {
                 self.piano_roll.selected = Some(id);
                 self.piano_roll.selected_notes = vec![id];

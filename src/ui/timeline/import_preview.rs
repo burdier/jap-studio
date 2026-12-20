@@ -17,6 +17,7 @@ impl Timeline {
             [path] => {
                 let kind = match EntryKind::for_file(path) {
                     EntryKind::Midi => "MIDI",
+                    EntryKind::LilyPond => "LilyPond",
                     EntryKind::Audio => "Audio",
                     _ => {
                         self.import_preview = None;

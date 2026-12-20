@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="1.76mm" height="1.93mm" viewBox="-0.5000 -1.1000 1.0000 1.1000">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(0.0000, -0.0000)">
+<path transform="scale(0.0040, -0.0040)" d="M-112 0c-7 0 -13 5 -13 12c0 2 0 4 1 6l113 250c2 4 6 7 11 7s9 -3 11 -7l113 -250c1 -2 1 -4 1 -6c0 -7 -6 -12 -13 -12h-66c-5 0 -10 3 -12 7l-68 150l-67 -150c-2 -4 -6 -7 -11 -7z" fill="currentColor"/>
+</g>
+</svg>

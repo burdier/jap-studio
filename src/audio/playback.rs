@@ -1,4 +1,5 @@
 //! Clip mixer: single stream and shared frame position.
+mod graph;
 mod mix;
 mod pool;
 mod preplay;
@@ -47,12 +48,8 @@ use transport::{Cursor, Request, beat_frame, loop_frames};
 const MAX_TRACKS: usize = 256;
 
 struct PlaybackState {
-    delays: Arc<Publication<mix::MasterDelays>>,
     request: Publication<Request>,
     applied_request: AtomicU64,
-    tracks: Vec<Arc<TrackControl>>,
-    retire: Publication<[bool; MAX_TRACKS]>,
-    drums: Option<Arc<Publication<DrumBlock>>>,
     metronome: Arc<MetronomeControl>,
     master_fx: super::fx_gain::FxGain,
     utility: UtilitySlot,
@@ -68,6 +65,10 @@ struct PlaybackState {
 }
 
 pub(crate) struct Player {
+    graph: graph::Updates,
+    tracks: Vec<Arc<TrackControl>>,
+    delays: Arc<Publication<mix::MasterDelays>>,
+    retire: Arc<Publication<[bool; MAX_TRACKS]>>,
     edits: score::Edits,
     master: MasterMeter,
     stream: Option<cpal::Stream>,
@@ -183,12 +184,8 @@ impl PreparedPlayback {
         master_fx.set_rack(master_rack, rate);
         let state = Arc::new(PlaybackState {
             master_tap,
-            delays: mix.delays.clone(),
             request: Publication::new(request),
             applied_request: AtomicU64::new(0),
-            tracks: mix.tracks.iter().map(|t| t.control.clone()).collect(),
-            retire: Publication::new([false; MAX_TRACKS]),
-            drums: drums.as_ref().map(|(drums, _)| drums.state.clone()),
             metronome,
             master_fx,
             utility,
@@ -202,13 +199,21 @@ impl PreparedPlayback {
             xrun_count: AtomicU32::new(0),
         });
         let (edits, audio_edits) = score::Edits::new(mix.score.clone());
+        let delays = mix.delays.clone();
+        let tracks = mix.tracks.iter().map(|t| t.control.clone()).collect();
+        let retire = Arc::new(Publication::new([false; MAX_TRACKS]));
+        let (graph, receiver) = graph::Updates::new(graph::Render {
+            mix,
+            edits: audio_edits,
+            retire: retire.clone(),
+            drums: drums.as_ref().map(|(live, _)| live.state.clone()),
+        });
         let stream = match setup.format {
             SampleFormat::F32 => Player::stream::<f32>(
                 &device,
                 setup.config,
                 setup.first_channel,
-                mix,
-                audio_edits,
+                receiver,
                 live_rx,
                 live_ctrl_rx,
                 retired_ctrl_tx,
@@ -220,8 +225,7 @@ impl PreparedPlayback {
                 &device,
                 setup.config,
                 setup.first_channel,
-                mix,
-                audio_edits,
+                receiver,
                 live_rx,
                 live_ctrl_rx,
                 retired_ctrl_tx,
@@ -233,8 +237,7 @@ impl PreparedPlayback {
                 &device,
                 setup.config,
                 setup.first_channel,
-                mix,
-                audio_edits,
+                receiver,
                 live_rx,
                 live_ctrl_rx,
                 retired_ctrl_tx,
@@ -246,8 +249,7 @@ impl PreparedPlayback {
                 &device,
                 setup.config,
                 setup.first_channel,
-                mix,
-                audio_edits,
+                receiver,
                 live_rx,
                 live_ctrl_rx,
                 retired_ctrl_tx,
@@ -273,6 +275,10 @@ impl PreparedPlayback {
             return Err(error.to_string());
         }
         Ok(Player {
+            graph,
+            tracks,
+            delays,
+            retire,
             edits,
             master: MasterMeter {
                 samples: master_samples,
@@ -352,6 +358,7 @@ impl Drop for Player {
     fn drop(&mut self) {
         // Close the shared callback before returning the processor to audition.
         drop(self.stream.take());
+        self.graph.release_routes();
         for vst in &self.vsts {
             vst.leave_arrangement();
         }
@@ -360,21 +367,24 @@ impl Drop for Player {
 
 impl Player {
     pub fn has_instrument(&self, id: InstrumentId) -> bool {
-        self.state.retire.read(|retired| {
-            self.state
-                .tracks
+        self.retire.read(|retired| {
+            self.tracks
                 .iter()
                 .zip(retired)
                 .any(|(track, retired)| !*retired && track.instrument == Some(id))
         })
     }
     /// Publishes retired branches in bulk. The audio thread retains their resources until Stop.
-    pub fn retire_tracks(&self, ids: &[TrackId]) {
-        let mut retired = self.state.retire.read(|mask| *mask);
-        for (track, removed) in self.state.tracks.iter().zip(&mut retired) {
+    pub fn retire_tracks(&self, ids: &[TrackId]) -> bool {
+        if self.graph.preparing() {
+            return false;
+        }
+        let mut retired = self.retire.read(|mask| *mask);
+        for (track, removed) in self.tracks.iter().zip(&mut retired) {
             *removed |= ids.contains(&track.id);
         }
-        self.state.retire.publish(retired);
+        self.retire.publish(retired);
+        true
     }
     pub fn send_live_midi(&self, id: InstrumentId, message: MidiMessage) -> bool {
         if !self.has_instrument(id) {
@@ -452,31 +462,13 @@ impl Player {
     }
 
     pub fn drum_bus_solo(&self) -> bool {
-        self.state
-            .drums
+        self.drums
             .as_ref()
-            .is_some_and(|state| state.read(|block| block.bus_solo))
+            .is_some_and(|(live, _)| live.state.read(|block| block.bus_solo))
     }
 
     pub fn has_drum_kit(&self) -> bool {
         self.drums.is_some()
-    }
-
-    pub fn queue_arrangement(&mut self, inputs: Vec<TrackInput>) {
-        self.edits.queue(inputs);
-    }
-
-    pub fn poll_edits(&mut self) -> Result<(), String> {
-        if let Ok(mut retired) = self.retired_controls.try_lock() {
-            while let Ok(old) = retired.pop() {
-                drop(old);
-            }
-        }
-        self.edits
-            .poll(self.sample_rate, self.beats_per_second * 60.)?;
-        self.drums
-            .as_mut()
-            .map_or(Ok(()), |(drums, _)| drums.poll())
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -505,8 +497,7 @@ impl Player {
         device: &cpal::Device,
         config: cpal::StreamConfig,
         first_channel: u16,
-        mut mix: Mix,
-        mut edits: score::AudioEdits,
+        mut receiver: graph::Receiver,
         mut live_midi: rtrb::Consumer<(InstrumentId, MidiMessage)>,
         mut live_ctrl: rtrb::Consumer<(InstrumentId, LiveControl)>,
         mut retired_ctrl: Producer<Arc<elevate::devices::synth::CustomWavetable>>,
@@ -521,10 +512,11 @@ impl Player {
             .prepare(ProcessSpec::new(f64::from(config.sample_rate)).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         let mut master_fx = state.master_fx.prepare();
-        let mut bpm = mix.timing_bpm();
-        let meter = mix.timing_meter();
+        let mut bpm = receiver.active.mix.timing_bpm();
+        let mut meter = receiver.active.mix.timing_meter();
         let rate = config.sample_rate;
-        let clip_end = mix.end;
+        let clip_end = receiver.active.mix.end;
+        let mut drum_end = 0;
         let mut cursor = Cursor::new(state.position.load(Ordering::Relaxed), clip_end);
         let mut stop_tail = None;
         let error_state = state.clone();
@@ -537,14 +529,28 @@ impl Player {
                     let live_bpm = f64::from_bits(state.bpm.load(Ordering::Relaxed));
                     if live_bpm.is_finite() && live_bpm > 0.0 && (live_bpm - bpm).abs() > 1e-6 {
                         bpm = live_bpm;
-                        mix.set_timing_bpm(bpm);
+                        receiver.active.mix.set_timing_bpm(bpm);
                         metro.set_bpm(bpm, meter);
                     }
                     let request = state.request.read(|r| *r);
                     let mut block = [[0.0_f32; 2]; 256];
                     for output_block in output.chunks_mut(256 * channels) {
                         let count = output_block.len() / channels;
-                        if state.stopping.load(Ordering::Acquire) {
+                        let stopping = state.stopping.load(Ordering::Acquire);
+                        if !stopping && receiver.install(cursor.frame()) {
+                            receiver.active.mix.set_timing_bpm(bpm);
+                            if meter != receiver.active.mix.timing_meter() {
+                                meter = receiver.active.mix.timing_meter();
+                                metro.set_bpm(bpm, meter);
+                            }
+                        }
+                        let graph::Render {
+                            mix,
+                            edits,
+                            drums,
+                            retire,
+                        } = receiver.active.as_mut();
+                        if stopping {
                             let tail: &mut transport::StopTail =
                                 stop_tail.get_or_insert_with(|| {
                                     let at = cursor.frame();
@@ -572,7 +578,7 @@ impl Player {
                                     },
                                 );
                             };
-                            if let Some(drums) = &state.drums {
+                            if let Some(drums) = drums.as_ref() {
                                 drums.read(|drums| render(Some(drums)));
                             } else {
                                 render(None);
@@ -586,8 +592,8 @@ impl Player {
                             );
                             continue;
                         }
-                        edits.apply(&mut mix, cursor.frame());
-                        let retire = state.retire.read(|mask| *mask);
+                        edits.apply(mix, cursor.frame());
+                        let retire = retire.read(|mask| *mask);
                         let tail = mix.begin_retirements(&retire);
                         for _ in 0..2048 {
                             let Ok((id, control)) = live_ctrl.pop() else {
@@ -650,7 +656,10 @@ impl Player {
                             let end = if drums.is_some_and(DrumBlock::loops) || keep_open {
                                 u64::MAX
                             } else {
-                                let drum_end = drums.map_or(0, DrumBlock::arrangement_end);
+                                // Shortening or removing the last drum clip must not
+                                // pull the end of the arrangement behind the playhead.
+                                drum_end =
+                                    drum_end.max(drums.map_or(0, DrumBlock::arrangement_end));
                                 let longest = mix.delays.read(|d| d.longest);
                                 let end = mix
                                     .end
@@ -686,7 +695,7 @@ impl Player {
                                 },
                             );
                         };
-                        if let Some(drums) = &state.drums {
+                        if let Some(drums) = drums.as_ref() {
                             drums.read(|drums| render(Some(drums)));
                         } else {
                             render(None);
@@ -789,11 +798,7 @@ impl Player {
     fn track_control(&self, track: TrackId) -> Option<&TrackControl> {
         self.track_indices
             .get(&track)
-            .map(|&index| self.state.tracks[index].as_ref())
-    }
-
-    pub fn has_track(&self, track: TrackId) -> bool {
-        self.track_indices.contains_key(&track)
+            .map(|&index| self.tracks[index].as_ref())
     }
 
     /// True bus peak after FX, fader, and pan, before summing into the master bus.
@@ -836,17 +841,15 @@ impl Player {
 
     pub fn refresh_track_delays(&self) -> Result<(), String> {
         let latencies: Vec<_> = self
-            .state
             .tracks
             .iter()
             .map(|t| t.rack_latency.load(Ordering::Relaxed))
             .collect();
-        let parents: Vec<_> = self.state.tracks.iter().map(|t| t.parent).collect();
+        let parents: Vec<_> = self.tracks.iter().map(|t| t.parent).collect();
         let plan = self
-            .state
             .delays
-            .read(|old| mix::MasterDelays::prepare(&latencies, &parents, Some(old)))?;
-        self.state.delays.publish(plan);
+            .read(|old| mix::MasterDelays::prepare(&latencies, &parents, Some(old), Some))?;
+        self.delays.publish(plan);
         Ok(())
     }
     pub fn set_fx_gain(&self, track: TrackId, gain: f32) {
@@ -917,8 +920,7 @@ impl Player {
                     return None;
                 }
                 let idx = *self.track_indices.get(&target)?;
-                self.state
-                    .tracks
+                self.tracks
                     .get(idx)
                     .filter(|dest| dest.is_return)
                     .map(|_| (idx, gain.clamp(0.0, 2.0)))
@@ -949,7 +951,7 @@ impl Player {
             && self.state.finished.load(Ordering::Relaxed)
     }
     pub fn failed(&self) -> bool {
-        self.state.failed.load(Ordering::Relaxed) || self.vsts.iter().any(|vst| vst.failed())
+        self.state.failed.load(Ordering::Relaxed)
     }
     pub fn dsp_load_pct(&self) -> f32 {
         f32::from_bits(self.state.dsp_load_pct.load(Ordering::Relaxed))

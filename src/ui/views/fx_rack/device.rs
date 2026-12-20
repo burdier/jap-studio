@@ -339,6 +339,9 @@ impl DawApp {
                 }),
             )
             .child(header)
+            .when(self.fx.show_levels, |card| {
+                card.child(self.device_levels(track_id, node, collapsed, cx))
+            })
             .when_some(band_label.filter(|_| !collapsed), |card, label| {
                 card.child(
                     div()

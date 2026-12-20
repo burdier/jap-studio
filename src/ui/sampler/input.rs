@@ -35,8 +35,6 @@ impl DawApp {
             self.status_message = "Add the sampler to a child track of the Thread".into();
             return;
         }
-        let resume = self.capture_live_playback();
-        self.stop_all();
         let id = self
             .tracks
             .get(track)
@@ -60,7 +58,7 @@ impl DawApp {
         self.cursor_row = track;
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
-        self.resume_live_playback(resume);
+        self.publish_routing_edit();
         self.status_message =
             "Hay Sampler · load or drag a sample · M toggles MIDI keyboard".into();
     }
@@ -387,14 +385,9 @@ impl DawApp {
                                 sampler.install(asset, engine);
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
-                            let live = this
-                                .player
-                                .as_ref()
-                                .is_some_and(|p| p.has_instrument(target_instrument))
-                                || this.file_playback.is_some();
+                            let live = this.player.is_some() || this.file_playback.is_some();
                             if live {
-                                let resume = this.capture_live_playback();
-                                this.resume_live_playback(resume);
+                                this.publish_routing_edit();
                                 this.status_message = "Sampler updated · playback continues".into();
                             } else {
                                 this.status_message = "Sampler updated · play to listen".into();

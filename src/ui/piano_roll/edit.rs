@@ -214,7 +214,13 @@ impl DawApp {
                     },
                 );
                 if self.player.is_none() {
-                    self.audition_roll_pitch(note_pitch);
+                    if clip.dynamics_active()
+                        && let Some(n) = clip.notes().iter().find(|n| n.id == id)
+                    {
+                        self.audition_roll_note(note_pitch, clip.audition_velocity(n));
+                    } else {
+                        self.audition_roll_pitch(note_pitch);
+                    }
                 }
             }
             return;

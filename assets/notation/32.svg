@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.2" width="3.75mm" height="8.10mm" viewBox="-0.0000 -4.0650 2.1324 4.6100">
+<style type="text/css">
+<![CDATA[
+tspan { white-space: pre; }
+]]>
+</style>
+<g transform="translate(1.3042, -4.0000)">
+<path transform="scale(0.0040, -0.0040)" d="M0 -212v-5c0 -110 85 -194 144 -285c3 11 5 23 5 35c0 93 -85 187 -149 255zM0 0c0 -175 191 -292 191 -467c0 -29 -8 -57 -19 -84c17 -35 29 -71 29 -111c0 -36 -8 -72 -23 -105c18 -35 29 -72 29 -113c0 -60 -15 -119 -41 -173c-5 -8 -13 -11 -20 -11
+c-12 0 -23 8 -23 22v5c26 49 42 102 42 157c0 91 -94 175 -165 233v-125h-16v772h16zM0 -430v-5c0 -112 88 -194 149 -285c6 19 10 38 10 58c0 90 -91 173 -159 232z" fill="currentColor"/>
+</g>
+<g transform="translate(0.0000, -0.0000)">
+<rect x="1.1742" y="-4.0000" width="0.1300" height="3.8138" ry="0.0217" fill="currentColor"/>
+</g>
+<g transform="translate(0.0000, -0.0000)">
+<path transform="scale(0.0040, -0.0040)" d="M217 136c56 0 109 -27 109 -89c0 -18 -5 -38 -13 -55c-31 -66 -113 -128 -204 -128c-56 0 -109 27 -109 89c0 18 5 38 13 55c31 66 113 128 204 128z" fill="currentColor"/>
+</g>
+</svg>

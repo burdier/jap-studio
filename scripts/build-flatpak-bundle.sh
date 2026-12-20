@@ -61,7 +61,7 @@ fi
 cp -a "$ROOT_DIR/assets/icons" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/scripts" "$APP_SHARE/assets/"
 cp -a "$ROOT_DIR/assets/textures" "$APP_SHARE/assets/"
-cp -a "$ROOT_DIR/assets/themes" "$APP_SHARE/assets/"
+cp -a "$ROOT_DIR/assets/themes" "$ROOT_DIR/assets/fonts" "$APP_SHARE/assets/"
 # Include the main CC0 upright piano and the essential FreePats pack (pianos, basses,
 # organs, acoustic guitar, GM percussion, harp, kalimba, winds, pads), omitting only
 # the massive banks (>150 MB each: EGuitarFSBS-* and MuldjordKit) unless --full is passed.

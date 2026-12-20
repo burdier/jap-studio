@@ -5,9 +5,8 @@ use super::super::{
 };
 use super::menu_bar::MenuGroup;
 use gpui::{
-    App, Bounds, Context, CursorStyle, Decorations, IntoElement, MouseButton, ResizeEdge,
-    SharedString, Stateful, TitlebarOptions, Window, WindowBounds, WindowDecorations,
-    WindowOptions, component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba, size,
+    Context, CursorStyle, IntoElement, MouseButton, ResizeEdge, SharedString, Stateful, Window,
+    component::tooltip::Tooltip, div, prelude::*, px, rgb, rgba,
 };
 
 impl DawApp {
@@ -20,7 +19,7 @@ impl DawApp {
         let viewport_w = f32::from(window.viewport_size().width);
         let narrow = viewport_w < 1080.0;
         let compact = viewport_w < 860.0;
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let client = crate::ui::window_frame::draws_controls(window);
         let view_label = match self.center_view {
             CenterView::Arrangement => "Arrangement",
             CenterView::Session => "Drums",
@@ -52,6 +51,7 @@ impl DawApp {
         };
         div()
             .h(px(ds.title_bar_height))
+            .when(ds.sevenpitch(), |bar| bar.border_b_1().border_color(rgb(ds.border)))
             .mb(px(5.0))
             .flex_shrink_0()
             .flex()
@@ -94,10 +94,10 @@ impl DawApp {
                                     cx.notify();
                                 }),
                             )
-                            .child(brand_logo(18.0))
+                            .child(brand_logo(18.0).when(ds.sevenpitch(), |logo| logo.text_color(rgb(ds.orange))))
                             .child(
                                 div()
-                                    .text_color(rgb(MAMEY_LOGO_COLOR))
+                                    .text_color(rgb(if ds.sevenpitch() { ds.text } else { MAMEY_LOGO_COLOR }))
                                     .text_lg()
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .child("Jap Studio"),
@@ -587,26 +587,6 @@ fn stateless_window_button(
         .hover(move |button| button.bg(rgb(hover_bg)).text_color(rgb(hover_text)))
         .child(label)
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-}
-
-pub(in crate::ui) fn detached_window_options(
-    title: impl Into<SharedString>,
-    width: f32,
-    height: f32,
-    cx: &App,
-) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-    WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(TitlebarOptions {
-            title: Some(title.into()),
-            appears_transparent: true,
-            ..Default::default()
-        }),
-        window_decorations: Some(WindowDecorations::Client),
-        app_id: Some("hay-daw".to_string()),
-        ..Default::default()
-    }
 }
 
 pub(in crate::ui) fn detached_titlebar(

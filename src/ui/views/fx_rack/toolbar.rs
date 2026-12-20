@@ -202,6 +202,7 @@ impl DawApp {
                                 }),
                             ),
                     )
+                    .child(self.rack_levels_switch(track_id, cx))
                     .when_some(breadcrumb, |row, trail| {
                         let back_accent = ds.cyan;
                         row.child(

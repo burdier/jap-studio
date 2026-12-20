@@ -7,6 +7,7 @@ pub(in crate::ui) mod device_presets;
 mod drag;
 mod host;
 mod input;
+mod levels;
 mod menu;
 mod presentation;
 mod presets;

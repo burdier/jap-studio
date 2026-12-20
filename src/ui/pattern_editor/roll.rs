@@ -9,13 +9,13 @@ use crate::ui::{
     time_grid::TimeSpan,
 };
 use elevate::musical::{
-    drums::{DrumPatternId, DrumPiece},
+    drums::{DrumPatternId, DrumPiece, DrumSession},
     grid::NoteGrid,
     model::{InstrumentId, NoteEvent, NoteId, Pattern},
     time::{PPQ, Tick},
 };
 use gpui::{Pixels, Point, px};
-use std::{cell::Cell, rc::Rc};
+use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 #[derive(Default)]
 pub(in crate::ui) struct DrumRoll {
@@ -37,6 +37,37 @@ enum DrumRollDrag {
         note: NoteEvent,
         resize: bool,
     },
+}
+
+pub(super) fn move_note(pattern: &mut Pattern, note: NoteEvent) -> Result<(), String> {
+    let mut notes = pattern.notes().to_vec();
+    let current = notes
+        .iter_mut()
+        .find(|current| current.id == note.id)
+        .ok_or("Note no longer exists")?;
+    *current = note;
+    *pattern = pattern
+        .with_notes(notes, pattern.next_id())
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+impl super::PatternEditor {
+    pub(in crate::ui) fn playback_session(&self) -> Result<Cow<'_, DrumSession>, String> {
+        let mut session = Cow::Borrowed(&self.session);
+        if let Some(DrumRollDrag::Note { pattern, note, .. }) = &self.roll.drag
+            && let Some(edit) = &self.roll.preview
+            && *pattern == self.session.active
+            && note != edit
+            && self.pattern().notes().contains(note)
+        {
+            move_note(
+                &mut session.to_mut().active_pattern_mut().notes,
+                edit.clone(),
+            )?;
+        }
+        Ok(session)
+    }
 }
 
 impl DrumRoll {
@@ -72,6 +103,10 @@ impl DrumRoll {
 
     pub(in crate::ui) fn reset_selection(&mut self) {
         self.selected = None;
+        self.clear_drag();
+    }
+
+    pub(in crate::ui) fn clear_drag(&mut self) {
         self.drag = None;
         self.preview = None;
     }
@@ -201,7 +236,9 @@ impl DawApp {
             || grid.row_height <= 0.0
             || (delta.x.abs() < px(2.0) && (resize || delta.y.abs() < px(2.0)))
         {
-            editor.roll.preview = None;
+            if editor.roll.preview.take().is_some() && self.player.is_some() {
+                self.publish_drum_edit();
+            }
             return true;
         }
         let beat_delta = f64::from(f32::from(delta.x) / grid.pixels_per_beat);
@@ -224,7 +261,12 @@ impl DawApp {
                 i32::from(note.pitch) - (f32::from(delta.y) / grid.row_height).round() as i32;
             note.pitch = pitch.clamp(0, 127) as u8;
         }
-        editor.roll.preview = Some(note);
+        if editor.roll.preview.as_ref() != Some(&note) {
+            editor.roll.preview = Some(note);
+            if self.player.is_some() {
+                self.publish_drum_edit();
+            }
+        }
         true
     }
 
@@ -238,12 +280,15 @@ impl DawApp {
         let drag = self.pattern_editor.roll.drag.take();
         let active = drag.is_some();
         let preview = self.pattern_editor.roll.preview.take();
+        let had_preview = preview.is_some();
         if let (Some(DrumRollDrag::Note { pattern, note, .. }), Some(edit)) = (drag, preview)
             && pattern == self.pattern_editor.session.active
             && self.pattern_editor.pattern().notes().contains(&note)
             && note != edit
         {
             self.apply_pattern_action(PatternAction::MoveNote(edit));
+        } else if had_preview {
+            self.publish_drum_edit();
         }
         active
     }
@@ -252,8 +297,11 @@ impl DawApp {
         let editor = &mut self.pattern_editor;
         if key == "escape" {
             if editor.roll.drag.is_some() {
-                editor.roll.drag = None;
-                editor.roll.preview = None;
+                let had_preview = editor.roll.preview.is_some();
+                editor.roll.clear_drag();
+                if had_preview {
+                    self.publish_drum_edit();
+                }
             } else {
                 editor.roll.piece = None;
             }
@@ -287,5 +335,47 @@ impl DawApp {
             self.apply_pattern_action(PatternAction::MoveNote(note));
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::pattern_editor::PatternEditor;
+    use elevate::musical::drums::DrumPlaybackSource;
+
+    #[test]
+    fn drum_drag_replaces_the_hit_in_playback_only_until_cancelled() {
+        let mut editor = PatternEditor::default();
+        editor.session.source = DrumPlaybackSource::Pattern;
+        let piece = editor.session.kit.add_sample("kick.wav".into()).unwrap();
+        editor
+            .session
+            .active_pattern_mut()
+            .notes
+            .add_note(piece, Tick(0), Tick(120), 36, 100)
+            .unwrap();
+        let mut note = editor.pattern().notes()[0].clone();
+        editor.roll.drag = Some(DrumRollDrag::Note {
+            pattern: editor.session.active,
+            origin: Point::default(),
+            note: note.clone(),
+            resize: false,
+        });
+        note.start = Tick(PPQ);
+        editor.roll.preview = Some(note);
+        let preview = editor.playback_session().unwrap();
+        let plan = preview.playback_pattern().unwrap().unwrap();
+        assert_eq!(plan.notes().len(), 1);
+        assert_eq!(plan.notes()[0].start, Tick(PPQ));
+        assert_eq!(editor.pattern().notes()[0].start, Tick(0));
+        drop(plan);
+        drop(preview);
+        editor.roll.clear_drag();
+        let restored = editor.playback_session().unwrap();
+        assert_eq!(
+            restored.playback_pattern().unwrap().unwrap().notes()[0].start,
+            Tick(0)
+        );
     }
 }

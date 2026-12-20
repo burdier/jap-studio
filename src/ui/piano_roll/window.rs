@@ -1,8 +1,8 @@
 //! The window presents the same editor and observes the same clip as the Arrangement.
 use crate::ui::DawApp;
 use gpui::{
-    App, AppContext, Context, Decorations, Entity, FocusHandle, IntoElement, Render, Subscription,
-    Window, WindowHandle, div, prelude::*, px, rgb,
+    App, AppContext, Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window,
+    WindowHandle, div, prelude::*, px, rgb,
 };
 
 pub(in crate::ui) struct DetachedPianoRoll {
@@ -21,7 +21,7 @@ impl DetachedPianoRoll {
             // Closing the system window returns the editor to the bottom panel with its selection.
             if let Some(app) = weak.upgrade() {
                 app.update(cx, |app, cx| {
-                    app.stop_roll_audition();
+                    app.end_roll_drag();
                     app.release_chord_audition();
                     app.release_midi_chord_expander();
                     app.piano_roll_window = None;
@@ -49,6 +49,7 @@ impl Render for DetachedPianoRoll {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.app.update(cx, |app, cx| {
             app.tick_history(cx);
+            app.sync_score(cx);
             window.set_rem_size(px(app.ds.rem_size()));
             app.sync_audio_selectors(window, cx);
             let content = app
@@ -73,7 +74,7 @@ impl Render for DetachedPianoRoll {
             let command_bar = app
                 .command_open
                 .then(|| app.render_command_bar(cx).into_any_element());
-            let client = matches!(window.window_decorations(), Decorations::Client { .. });
+            let client = crate::ui::window_frame::draws_controls(window);
             let ds = app.ds.clone();
             div()
                 .relative()
@@ -149,12 +150,7 @@ fn open(app: Entity<DawApp>, cx: &mut App) {
     }
     let panel_app = app.clone();
     let opened = cx.open_window(
-        crate::ui::views::chrome::detached_window_options(
-            "Jap Studio · Piano roll",
-            1258.0,
-            654.0,
-            cx,
-        ),
+        crate::ui::window_frame::options("Jap Studio · Piano roll", 1258.0, 654.0, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedPianoRoll::new(panel_app, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))

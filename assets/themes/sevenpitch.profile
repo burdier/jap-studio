@@ -1,0 +1,18 @@
+# Sevenpitch · Inter, ink and warm paper
+THEME=sevenpitch
+BG=f7f5ee
+PANEL=fffdf7
+PANEL_HOVER=f0eee5
+PANEL_DARK=ebe9df
+BORDER=cbcac2
+TEXT=191917
+MUTED=585851
+ACCENT=bf390d
+ACCENT_DIM=ffdccd
+SUCCESS=28634c
+WARNING=945200
+DANGER=bb273c
+CYAN=4c508f
+ORANGE=ff5729
+PINK=854277
+GRID=d9d7cf

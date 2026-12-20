@@ -205,6 +205,33 @@ def check_boundaries() -> list[str]:
                 for lbl, rx in compiled:
                     if rx.search(line):
                         violations.append(f"{path}:{idx}: forbidden import/use of `{lbl}` -> {line.strip()[:80]}")
+    # Only explicit transport actions may stop the shared output. An edit
+    # publishes a score or a graph, even when it changes the track layout.
+    stop_callers = {
+        ("src/ui/transport.rs", "toggle_transport"),
+        ("src/ui/audio_actions.rs", "apply_mapped_effect"),
+        ("src/ui/input.rs", "execute_command"),
+        ("src/ui/mcp.rs", "mcp_set_transport"),
+        ("src/ui/views/transport.rs", "render_transport_cluster"),
+    }
+    for path in iter_rs_files("src/ui"):
+        with open(path, encoding="utf-8") as f:
+            code = "\n".join(strip_rust_comments_and_strings(f.read()))
+        for match in re.finditer(r"\.\s*(stop_all|stop_audio|stop_pattern|stop_transport|stop_with_tail)\s*\(|\.\s*player\s*(?:=\s*(?![=])|\.\s*take\s*\()", code):
+            method = match.group(1)
+            functions = re.findall(r"\bfn\s+(\w+)\s*\(", code[:match.start()])
+            owner = (path, functions[-1] if functions else "")
+            if method == "stop_transport" and owner in stop_callers:
+                continue
+            if owner == ("src/ui/audio_actions.rs", "stop_transport") and method in (None, "stop_with_tail"):
+                continue
+            if method is None and owner in {
+                ("src/ui/audio_actions.rs", "finish_playback"),
+                ("src/ui/file_playback.rs", "poll_file_playback"),
+            }:
+                continue
+            line = code.count("\n", 0, match.start()) + 1
+            violations.append(f"{path}:{line}: only transport may stop or replace playback")
     internal_timeline_rx = re.compile(r"\bother_audio_clips\b")
     for path in iter_rs_files("src/ui"):
         norm = path.replace("\\", "/")

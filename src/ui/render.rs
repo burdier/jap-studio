@@ -158,7 +158,7 @@ impl Render for DawApp {
                 } else {
                     self.status_message = "End of audio mix".into();
                 }
-                self.stop_audio();
+                self.finish_playback();
             }
         } else if let Some(midi_clip) = &self.timeline.midi_clip {
             let vst = self
@@ -177,21 +177,21 @@ impl Render for DawApp {
                     vst.and_then(|vst| vst.beat(midi_clip.start_beat, self.timeline.tempo.bpm()));
             } else if vst.is_some_and(|vst| vst.clip_finished()) {
                 self.status_message = "End of MIDI clip · VST3".into();
-                self.stop_audio();
+                self.finish_playback();
             } else if self.sampler.clip_playing() {
                 self.timeline.playhead = self
                     .sampler
                     .beat(midi_clip.start_beat, self.timeline.tempo.bpm());
             } else if self.sampler.clip_finished() {
                 self.status_message = "End of MIDI clip · Hay Sampler".into();
-                self.stop_audio();
+                self.finish_playback();
             } else if self.instrument.clip_playing() {
                 self.timeline.playhead = self
                     .instrument
                     .clip_beat(midi_clip.start_beat, self.timeline.tempo.bpm());
             } else if self.instrument.clip_finished() {
                 self.status_message = "End of MIDI clip".into();
-                self.stop_audio();
+                self.finish_playback();
             }
         }
         if let Some(beat) = audio_count_in_done {
@@ -214,7 +214,7 @@ impl Render for DawApp {
                 break;
             }
         }
-        self.follow_roll_playhead();
+        self.sync_roll_views(cx);
         if self.arrangement_visible() {
             self.timeline.follow_arrangement_playhead();
         }
@@ -380,6 +380,7 @@ impl Render for DawApp {
             .flex()
             .flex_col()
             .bg(rgb(ds.gutter_color()))
+            .when(ds.sevenpitch(), |root| root.font_family("Inter"))
             .text_color(rgb(ds.text))
             .child(etched_grain(ds))
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
@@ -821,12 +822,8 @@ impl Render for DawApp {
             .when_some(share_invite, |root, overlay| root.child(overlay))
             .when_some(command_bar, |root, bar| root.child(bar))
             .when_some(cursor_overlay, |root, cursor| root.child(cursor))
-            .when(
-                matches!(
-                    window.window_decorations(),
-                    gpui::Decorations::Client { .. }
-                ),
-                |root| root.children(Self::window_resize_edges()),
-            )
+            .when(super::window_frame::draws_controls(window), |root| {
+                root.children(Self::window_resize_edges())
+            })
     }
 }

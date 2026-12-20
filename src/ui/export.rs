@@ -187,7 +187,6 @@ impl DawApp {
             normalize_lufs: None,
             true_peak_limit_db: None,
         };
-        self.stop_audio();
         match self.build_export_job_inner(options, Some(track.id)) {
             Ok(job) => {
                 self.bounce_pending = None;
@@ -370,7 +369,7 @@ impl DawApp {
             .iter()
             .map(|c| c.start_beat)
             .fold(f64::INFINITY, f64::min);
-        let end_beat = clips.iter().map(|c| c.end_beat()).fold(0.0_f64, f64::max);
+        let end_beat = clips.iter().map(|c| c.render_end()).fold(0.0_f64, f64::max);
         if !start_beat.is_finite() || end_beat <= start_beat {
             self.status_message = "Invalid MIDI range for Bounce".into();
             return;
@@ -420,7 +419,6 @@ impl DawApp {
             true_peak_limit_db: None,
         };
         let source_midi_ids: Vec<ClipId> = clips.iter().map(|c| c.id).collect();
-        self.stop_audio();
         match self.build_export_job(options) {
             Ok(job) => {
                 let for_sampler = load_into_sampler.is_some();

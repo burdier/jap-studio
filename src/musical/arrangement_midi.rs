@@ -42,6 +42,20 @@ pub struct PreparedMidiArrangement {
     conventional_channels: HashMap<InstrumentId, u16>,
 }
 
+impl crate::musical::clip::MidiClip {
+    pub fn render_end(&self) -> f64 {
+        if self.pattern.tempo_changes.is_empty()
+            || self.trim_start != 0.0
+            || self.trim_len.is_some()
+            || self.props.looped
+        {
+            self.end_beat()
+        } else {
+            self.start_beat + self.pattern.performance_beats()
+        }
+    }
+}
+
 impl PreparedMidiArrangement {
     fn new(events: Vec<AtFrame>, end_frame: u64) -> Self {
         let mut conventional_channels = HashMap::new();
@@ -139,8 +153,11 @@ impl PreparedMidiArrangement {
                 continue;
             };
             let start = beat_frame(clip.start_beat, rate, bpm)?;
-            let pattern = PreparedPattern::compile(&clip.playback_pattern(), base)
-                .map_err(|e| e.to_string())?;
+            let mut performance = clip.playback_pattern();
+            performance.source_layout.timing = clip.pattern.import_timing();
+            performance.swing_playback((clip.trim_start * super::time::PPQ as f64).round() as i64);
+            let pattern =
+                PreparedPattern::compile(&performance, base).map_err(|e| e.to_string())?;
             let end = start
                 .checked_add(pattern.length_frames())
                 .ok_or("MIDI clip out of range")?;
