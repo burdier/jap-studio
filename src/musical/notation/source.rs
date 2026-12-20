@@ -5,6 +5,7 @@ use std::fmt::Write;
 #[derive(Default, Debug, PartialEq, Eq, Clone)]
 pub(crate) struct SourceMark {
     pub voice: u8,
+    pub part: Option<crate::musical::motion::Part>,
     pub grace: u16,
     // Retain the figure only while the imported MIDI gate is unchanged.
     pub written: i64,

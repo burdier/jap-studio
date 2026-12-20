@@ -9,6 +9,7 @@ use crate::musical::{
     clip::{ClipId, ClipProps, MidiClip},
     drums::{DrumClipTarget, DrumKitId, DrumPatternId},
     model::{InstrumentId, Pattern},
+    motion::{Amount, Motion},
     track::{TrackId, TrackKind},
 };
 use loro::{LoroDoc, LoroMap, LoroMovableList, ToJson};
@@ -57,9 +58,19 @@ pub(super) fn write_clips(
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
         score::write(&map, clip.score_setup)?;
-        if clip.chord_accent.encoded() != 0 || map.get("chord_accent").is_some() {
-            map.insert("chord_accent", clip.chord_accent.encoded())
+        if clip.motion.original || map.get("motion_original").is_some() {
+            map.insert("motion_original", clip.motion.original)
                 .map_err(err)?;
+        }
+        for (key, amount) in [
+            ("chord_accent", clip.chord_accent),
+            ("motion_global", clip.motion.global),
+            ("motion_balance", clip.motion.balance),
+            ("motion_local", clip.motion.local),
+        ] {
+            if amount.encoded() != 0 || map.get(key).is_some() {
+                map.insert(key, amount.encoded()).map_err(err)?;
+            }
         }
         map.insert("name", clip.name.as_str()).map_err(err)?;
         map.insert("channel", i64::from(clip.channel))
@@ -92,6 +103,13 @@ pub(super) fn write_clips(
         )?;
     }
     Ok(())
+}
+
+fn read_amount(map: &LoroMap, key: &str) -> Result<Amount, String> {
+    if map.get(key).is_none() {
+        return Ok(Amount::default());
+    }
+    Amount::decode(read_i64(map, key)?)
 }
 
 pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<MidiClip>, String> {
@@ -137,10 +155,13 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
             },
             drum_target: read_drum_target(&map)?,
             score_setup: score::read(&map)?,
-            chord_accent: if map.get("chord_accent").is_none() {
-                Default::default()
-            } else {
-                crate::musical::chord_accent::ChordAccent::decode(read_i64(&map, "chord_accent")?)?
+            chord_accent: read_amount(&map, "chord_accent")?,
+            motion: Motion {
+                original: map.get("motion_original").is_some()
+                    && read_bool(&map, "motion_original")?,
+                global: read_amount(&map, "motion_global")?,
+                balance: read_amount(&map, "motion_balance")?,
+                local: read_amount(&map, "motion_local")?,
             },
             start_beat: read_f64(&map, "start")?,
             pattern,

@@ -2,7 +2,7 @@
 //! This runs while preparing a playback plan or drawing visible notes, never on the audio thread.
 mod model;
 
-use super::{clip::MidiClip, model::NoteEvent};
+use super::{clip::MidiClip, model::NoteEvent, motion::Part};
 use std::ops::Range;
 
 /// Signed percent is one atomic project field. Negative retains a bypassed setting.
@@ -32,7 +32,7 @@ impl ChordAccent {
 
     pub(crate) fn decode(raw: i64) -> Result<Self, String> {
         if !(-100..=100).contains(&raw) {
-            return Err("Invalid chord accent percentage".into());
+            return Err("Invalid dynamics percentage".into());
         }
         Ok(Self(raw as i8))
     }
@@ -54,7 +54,11 @@ impl MidiClip {
         ticks: Range<i64>,
         mut visit: impl FnMut(usize, &NoteEvent, u8),
     ) {
-        if !self.chord_accent.active() || self.drum_target.is_some() || ticks.is_empty() {
+        if self.motion.original
+            || !self.chord_accent.active()
+            || self.drum_target.is_some()
+            || ticks.is_empty()
+        {
             return;
         }
         let notes = self.notes();
@@ -67,29 +71,39 @@ impl MidiClip {
             if attack.len() < 3 {
                 continue;
             }
-            keys.clear();
-            for (offset, n) in attack.iter().enumerate() {
-                if !self.muted_notes.contains(&n.id) {
-                    keys.push(Key {
-                        index: first + offset,
-                        pitch: f64::from(n.pitch),
-                        velocity: n.velocity,
-                        weight: 0.,
-                        remainder: 0.,
-                    });
+            // In a merged melody + accompaniment file, never redistribute
+            // a piano chord across another track, even on a shared pitch.
+            let role = |n: &NoteEvent| self.pattern.source_marks.get(&n.id).and_then(|m| m.part);
+            let groups: &[Option<Part>] = if attack.iter().any(|n| role(n).is_some()) {
+                &[Some(Part::Melody), Some(Part::Backing), None]
+            } else {
+                &[None]
+            };
+            for &part in groups {
+                keys.clear();
+                for (offset, n) in attack.iter().enumerate() {
+                    if !self.muted_notes.contains(&n.id) && role(n) == part {
+                        keys.push(Key {
+                            index: first + offset,
+                            pitch: f64::from(n.pitch),
+                            velocity: n.velocity,
+                            weight: 0.,
+                            remainder: 0.,
+                        });
+                    }
                 }
-            }
-            if keys.len() < 3 || keys.len() > 128 {
-                continue;
-            }
-            keys.sort_unstable_by_key(|k| k.pitch as u8);
-            if keys.windows(2).any(|w| w[0].pitch == w[1].pitch) {
-                continue;
-            }
-            score(&mut keys);
-            mix(&mut keys, self.chord_accent.percent());
-            for k in &keys {
-                visit(k.index, &notes[k.index], k.velocity);
+                if keys.len() < 3 || keys.len() > 128 {
+                    continue;
+                }
+                keys.sort_unstable_by_key(|k| k.pitch as u8);
+                if keys.windows(2).any(|w| w[0].pitch == w[1].pitch) {
+                    continue;
+                }
+                score(&mut keys);
+                mix(&mut keys, self.chord_accent.percent());
+                for k in &keys {
+                    visit(k.index, &notes[k.index], k.velocity);
+                }
             }
         }
     }
@@ -97,7 +111,7 @@ impl MidiClip {
     /// The same transient layer feeds the transport, offline bounce and clip preview.
     pub(super) fn accented_source(&self) -> std::borrow::Cow<'_, super::model::Pattern> {
         let mut source = std::borrow::Cow::Borrowed(&self.pattern);
-        self.visit_chord_accents(0..self.pattern.length().0, |i, _, velocity| {
+        self.visit_performance(0..self.pattern.length().0, |i, _, velocity| {
             source.to_mut().notes[i].velocity = velocity;
         });
         source
@@ -105,7 +119,7 @@ impl MidiClip {
 
     pub fn audition_velocity(&self, note: &NoteEvent) -> u8 {
         let mut velocity = note.velocity;
-        self.visit_chord_accents(note.start.0..note.start.0 + 1, |_, n, v| {
+        self.visit_performance(note.start.0..note.start.0 + 1, |_, n, v| {
             if n.id == note.id {
                 velocity = v;
             }

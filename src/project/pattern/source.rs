@@ -2,6 +2,7 @@
 use super::{LoroMap, err, read_i64};
 use crate::{
     musical::{
+        motion::Part,
         notation::{SourceLayout, SourceMark},
         time::PPQ,
     },
@@ -89,6 +90,13 @@ pub(super) fn write_note(map: &LoroMap, source: Option<&SourceMark>) -> Result<(
     };
     let flags = hand + i64::from(mark.breath) * 4 + i64::from(mark.upward) * 8;
     map.insert("score_source", flags).map_err(err)?;
+    let part = match mark.part {
+        None => 0,
+        Some(Part::Melody) => 1,
+        Some(Part::Backing) => 2,
+        Some(Part::Other) => 3,
+    };
+    save(map, "performance_part", part)?;
     save(map, "score_voice", mark.voice.into())?;
     save(map, "score_written", mark.written)?;
     save(map, "score_gate", mark.gate)?;
@@ -116,6 +124,12 @@ pub(super) fn read_note(map: &LoroMap) -> Result<Option<SourceMark>, String> {
         return Err("Invalid grace note".into());
     }
     let mark = SourceMark {
+        part: match number(map, "performance_part", 0, 3)? {
+            1 => Some(Part::Melody),
+            2 => Some(Part::Backing),
+            3 => Some(Part::Other),
+            _ => None,
+        },
         lower,
         grace,
         written: number(map, "score_written", 0, 1_000_000 * PPQ)?,

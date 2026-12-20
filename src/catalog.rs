@@ -328,6 +328,21 @@ pub const CATALOG: &[CatalogEntry] = &[
         "midi.track.solo",
     ),
     piano_action(
+        "action.midi.clip.global",
+        "MIDI global phrasing…",
+        "midi.clip.global",
+    ),
+    piano_action(
+        "action.midi.clip.balance",
+        "MIDI voice balance…",
+        "midi.clip.balance",
+    ),
+    piano_action(
+        "action.midi.clip.local",
+        "MIDI local accents…",
+        "midi.clip.local",
+    ),
+    piano_action(
         "action.midi.clip.accent",
         "MIDI chord accent…",
         "midi.clip.accent",

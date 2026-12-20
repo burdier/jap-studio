@@ -4,12 +4,11 @@ use super::{
     automation::ControlLane,
     clip::{CapturedNote, MidiClip},
     model::{InstrumentId, Pattern},
+    motion::Part,
     time::{Meter, PPQ, Tick},
 };
 use midly::{MidiMessage as SmfMsg, Smf, Timing, TrackEventKind};
-use std::collections::HashMap;
-
-const MIN_NOTE_TICKS: i64 = 60;
+use std::collections::{HashMap, VecDeque};
 
 /// Parses `.mid` file bytes and builds a `MidiClip` normalized to `PPQ = 960`.
 pub fn parse_smf_to_clip(
@@ -51,25 +50,46 @@ pub fn parse_smf_to_clip_with_meter(
     let mut timing = ImportTiming::default();
     let mut first = [u64::MAX; 2];
     let mut tempos = std::collections::BTreeMap::new();
-    let mut hands = HashMap::new();
-    let mut collected: Vec<CapturedNote> = Vec::new();
+    // A merged SMF still needs a voice identity for simultaneous unisons.
+    // Carry it with each captured note, never in a map keyed by (tick, pitch).
+    let names: Vec<_> = smf
+        .tracks
+        .iter()
+        .map(|track| {
+            track
+                .iter()
+                .find_map(|e| match e.kind {
+                    TrackEventKind::Meta(MetaMessage::TrackName(bytes)) => Some(
+                        String::from_utf8_lossy(bytes)
+                            .trim()
+                            .trim_end_matches(':')
+                            .to_lowercase(),
+                    ),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        })
+        .collect();
+    let named = |s: &str| match s {
+        "melody" | "melodía" | "melodia" | "lead" | "vocal" | "vocals" => Some(Part::Melody),
+        "piano" | "accompaniment" | "acompañamiento" | "accomp" | "backing" => Some(Part::Backing),
+        _ => None,
+    };
+    let pair = [Part::Melody, Part::Backing]
+        .into_iter()
+        .all(|part| names.iter().any(|name| named(name) == Some(part)));
+    let mut hands = [false; 2];
+    let mut collected = Vec::new();
     let mut controls = Vec::new();
-    for track in &smf.tracks {
-        let hand = track.iter().find_map(|e| match e.kind {
-            TrackEventKind::Meta(MetaMessage::TrackName(name)) => match std::str::from_utf8(name)
-                .ok()?
-                .trim_end_matches(':')
-                .to_ascii_lowercase()
-                .as_str()
-            {
-                "upper" | "right hand" | "rh" => Some(false),
-                "lower" | "left hand" | "lh" => Some(true),
-                _ => None,
-            },
+    for (track, label) in smf.tracks.iter().zip(names) {
+        let hand = match label.as_str() {
+            "upper" | "right hand" | "rh" => Some(false),
+            "lower" | "left hand" | "lh" => Some(true),
             _ => None,
-        });
+        };
+        let part = pair.then(|| named(&label).unwrap_or(Part::Other));
         let mut cursor_raw: u64 = 0;
-        let mut active: HashMap<(u8, u8), (Tick, u8)> = HashMap::new();
+        let mut active: HashMap<(u8, u8), VecDeque<(Tick, u8)>> = HashMap::new();
         for event in track {
             cursor_raw = cursor_raw.saturating_add(u64::from(event.delta.as_int()));
             let tick = Tick(((cursor_raw as i128 * i128::from(PPQ)) / i128::from(file_ppq)) as i64);
@@ -106,38 +126,34 @@ pub fn parse_smf_to_clip_with_meter(
             if let TrackEventKind::Midi { channel, message } = event.kind {
                 let ch = channel.as_int();
                 match message {
-                    SmfMsg::NoteOn { key, vel } => {
-                        let pitch = key.as_int();
-                        let velocity = vel.as_int();
-                        if velocity == 0 {
-                            if let Some((start, on_vel)) = active.remove(&(ch, pitch)) {
-                                let duration = Tick((tick.0 - start.0).max(MIN_NOTE_TICKS));
-                                collected.push(CapturedNote {
-                                    start,
-                                    duration,
-                                    pitch,
-                                    velocity: on_vel,
-                                    release_velocity: 64,
-                                });
-                            }
-                        } else {
-                            if let Some(lower) = hand {
-                                hands.insert((tick.0, pitch), lower);
-                            }
-                            active.insert((ch, pitch), (tick, velocity));
-                        }
+                    SmfMsg::NoteOn { key, vel } if vel.as_int() != 0 => {
+                        active
+                            .entry((ch, key.as_int()))
+                            .or_default()
+                            .push_back((tick, vel.as_int()));
                     }
-                    SmfMsg::NoteOff { key, vel } => {
+                    SmfMsg::NoteOn { key, vel } | SmfMsg::NoteOff { key, vel } => {
+                        // Pair overlapping strikes FIFO on this track, channel and pitch.
+                        // The smallest representable gate is one tick, independent of snap.
                         let pitch = key.as_int();
-                        if let Some((start, on_vel)) = active.remove(&(ch, pitch)) {
-                            let duration = Tick((tick.0 - start.0).max(MIN_NOTE_TICKS));
-                            collected.push(CapturedNote {
-                                start,
-                                duration,
-                                pitch,
-                                velocity: on_vel,
-                                release_velocity: vel.as_int(),
-                            });
+                        if let Some((start, velocity)) =
+                            active.get_mut(&(ch, pitch)).and_then(VecDeque::pop_front)
+                        {
+                            collected.push((
+                                CapturedNote {
+                                    start,
+                                    duration: Tick((tick.0 - start.0).max(1)),
+                                    pitch,
+                                    velocity,
+                                    release_velocity: if matches!(message, SmfMsg::NoteOn { .. }) {
+                                        64
+                                    } else {
+                                        vel.as_int()
+                                    },
+                                },
+                                hand,
+                                part,
+                            ));
                         }
                     }
                     SmfMsg::Controller { controller, value } => controls.push((
@@ -163,13 +179,13 @@ pub fn parse_smf_to_clip_with_meter(
 
     let min_start = collected
         .iter()
-        .map(|n| n.start.0)
+        .map(|(n, _, _)| n.start.0)
         .min()
         .or_else(|| controls.iter().map(|(at, _, _)| at.0).min())
         .unwrap_or(0);
     let max_end = collected
         .iter()
-        .map(|n| n.start.0 - min_start + n.duration.0)
+        .map(|(n, _, _)| n.start.0 - min_start + n.duration.0)
         .chain(
             controls
                 .iter()
@@ -180,15 +196,19 @@ pub fn parse_smf_to_clip_with_meter(
     let bar_ticks = timing.meter.unwrap_or(meter).ticks_per_bar();
     let length_ticks = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
     let mut pattern = Pattern::new(Tick(length_ticks)).map_err(|e| e.to_string())?;
-    collected.sort_by_key(|n| (n.start.0, n.pitch));
-    for note in collected {
+    collected.sort_by_key(|(n, _, _)| (n.start.0, n.pitch));
+    for (note, hand, part) in collected {
         let start = Tick((note.start.0 - min_start).max(0));
         let duration = Tick(note.duration.0.min(length_ticks - start.0).max(1));
         let id = pattern
             .add_note(instrument, start, duration, note.pitch, note.velocity)
             .map_err(|e| e.to_string())?;
-        if let Some(&lower) = hands.get(&(note.start.0, note.pitch)) {
+        if let Some(lower) = hand {
+            hands[usize::from(lower)] = true;
             pattern.source_marks.entry(id).or_default().lower = Some(lower);
+        }
+        if let Some(part) = part {
+            pattern.source_marks.entry(id).or_default().part = Some(part);
         }
         pattern
             .set_note_property(
@@ -222,7 +242,7 @@ pub fn parse_smf_to_clip_with_meter(
     pattern.source_layout.timing = timing;
     pattern.source_layout.fifths = timing.key.map_or(0, |k| k.0);
     let mut reading = Reading::detect(&pattern, timing.meter.unwrap_or(meter));
-    if hands.values().any(|&v| v) && hands.values().any(|&v| !v) {
+    if hands == [true, true] {
         reading.piano = Some(super::notation::Piano::analyze(&pattern));
     }
     if timing.meter.is_some() {
@@ -230,7 +250,7 @@ pub fn parse_smf_to_clip_with_meter(
     }
     if let Some(p) = &mut reading.piano {
         p.fifths = pattern.source_layout.fifths.clamp(-5, 5);
-        if !hands.is_empty()
+        if hands.contains(&true)
             || pattern
                 .notes()
                 .iter()

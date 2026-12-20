@@ -109,6 +109,8 @@ pub struct MidiClip {
     pub arp: Option<ArpSpec>,
     /// Playback-only chord velocity blend, independent of the source notes.
     pub chord_accent: super::chord_accent::ChordAccent,
+    /// Per-clip phrasing and voice balance. Zero preserves the original performance.
+    pub motion: super::motion::Motion,
     /// Engraving preferences only. Never part of the sounding pattern.
     pub score_setup: super::notation::ScoreSetup,
 }
@@ -130,6 +132,7 @@ impl MidiClip {
             trim_len: None,
             arp: None,
             chord_accent: Default::default(),
+            motion: Default::default(),
             score_setup: Default::default(),
         }
     }
