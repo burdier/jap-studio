@@ -208,6 +208,7 @@ Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/cr
 | GPU pointer / cursor effects (`Fueguito`, etc.) | `src/ui/cursor_fx.rs` | `render.rs`, `views/settings.rs`, `views/chrome.rs` |
 | Clickable piano | `src/ui/views/instrument.rs` | `instruments/piano.rs` |
 | Project and kit mixers | `src/ui/views/mixer.rs` | Shared strips and Player peaks |
+| System window controls | `src/ui/window_frame.rs`, `src/ui/app.rs` | Main, detached instrument, module and Piano Roll windows share the frame policy. See `ui/{render,detached,piano_roll/window,views/chrome}.rs` and `patches/gpui-pre-windows/src/{window,events}.rs`. Run the [native release checks](PROTOTYPE.md#window-controls-before-release). |
 | Title/status | `src/ui/views/chrome.rs` | `views/transport.rs` for buttons |
 | Zoom and visual conversion | `src/ui/timeline/viewport.rs` | `timeline/mod.rs` |
 | Drag/scroll/picking | `src/ui/timeline/interaction.rs` | `timeline/tests.rs` |

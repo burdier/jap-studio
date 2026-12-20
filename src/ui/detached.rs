@@ -2,8 +2,8 @@
 //! The window only presents UI and forwards input; state and audio stay in `DawApp`.
 use super::DawApp;
 use gpui::{
-    App, Context, Decorations, Entity, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent,
-    MouseButton, Render, Subscription, Window, WindowHandle, div, prelude::*, px, rgb,
+    App, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, Render,
+    Subscription, Window, WindowHandle, div, prelude::*, px, rgb,
 };
 
 /// Root view of a detached instrument window.
@@ -38,7 +38,7 @@ impl DetachedPanel {
 
 impl Render for DetachedPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let client = crate::ui::window_frame::draws_controls(window);
         let (content, ds, rem_size, title, loading) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             let panel_inst = app.active_panel_instrument();
@@ -232,7 +232,7 @@ fn open_instrument_window(app: Entity<DawApp>, cx: &mut App) {
     let name = app.read(cx).active_instrument_name().to_string();
     let panel_app = app.clone();
     let opened = cx.open_window(
-        super::views::chrome::detached_window_options(name.clone(), 900.0, 640.0, cx),
+        super::window_frame::options(name.clone(), 900.0, 640.0, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedPanel::new(panel_app, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))
@@ -323,7 +323,7 @@ impl DetachedModule {
 impl Render for DetachedModule {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kind = self.kind;
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let client = crate::ui::window_frame::draws_controls(window);
         let (content, ds, rem_size, animate) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             if kind == DetachedModuleKind::Fx {
@@ -464,7 +464,7 @@ fn open_module_window(app: Entity<DawApp>, kind: DetachedModuleKind, cx: &mut Ap
     let title = format!("Jap Studio · {}", kind.label());
     let panel_app = app.clone();
     let opened = cx.open_window(
-        super::views::chrome::detached_window_options(title, w, h, cx),
+        super::window_frame::options(title, w, h, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedModule::new(panel_app, kind, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))

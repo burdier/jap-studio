@@ -18,6 +18,7 @@
 - [ ] If touching `src/audio/` or `src/primitives/`: no allocations, locks, or I/O in the RT callback; `engine_qa` passes.
 - [ ] If adding visible UI text: keys updated across all 5 languages (`assets/locales/*.json`).
 - [ ] If changing a boundary or capability: updated [`docs/EDITING_GUIDE.md`](docs/EDITING_GUIDE.md).
+- [ ] For a desktop release, record the [native window checks](../docs/PROTOTYPE.md#window-controls-before-release) on macOS and Windows.
 
 ## Notes for Reviewers
 

@@ -822,12 +822,8 @@ impl Render for DawApp {
             .when_some(share_invite, |root, overlay| root.child(overlay))
             .when_some(command_bar, |root, bar| root.child(bar))
             .when_some(cursor_overlay, |root, cursor| root.child(cursor))
-            .when(
-                matches!(
-                    window.window_decorations(),
-                    gpui::Decorations::Client { .. }
-                ),
-                |root| root.children(Self::window_resize_edges()),
-            )
+            .when(super::window_frame::draws_controls(window), |root| {
+                root.children(Self::window_resize_edges())
+            })
     }
 }

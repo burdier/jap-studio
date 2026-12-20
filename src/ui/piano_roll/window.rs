@@ -1,8 +1,8 @@
 //! The window presents the same editor and observes the same clip as the Arrangement.
 use crate::ui::DawApp;
 use gpui::{
-    App, AppContext, Context, Decorations, Entity, FocusHandle, IntoElement, Render, Subscription,
-    Window, WindowHandle, div, prelude::*, px, rgb,
+    App, AppContext, Context, Entity, FocusHandle, IntoElement, Render, Subscription, Window,
+    WindowHandle, div, prelude::*, px, rgb,
 };
 
 pub(in crate::ui) struct DetachedPianoRoll {
@@ -74,7 +74,7 @@ impl Render for DetachedPianoRoll {
             let command_bar = app
                 .command_open
                 .then(|| app.render_command_bar(cx).into_any_element());
-            let client = matches!(window.window_decorations(), Decorations::Client { .. });
+            let client = crate::ui::window_frame::draws_controls(window);
             let ds = app.ds.clone();
             div()
                 .relative()
@@ -150,12 +150,7 @@ fn open(app: Entity<DawApp>, cx: &mut App) {
     }
     let panel_app = app.clone();
     let opened = cx.open_window(
-        crate::ui::views::chrome::detached_window_options(
-            "Jap Studio · Piano roll",
-            1258.0,
-            654.0,
-            cx,
-        ),
+        crate::ui::window_frame::options("Jap Studio · Piano roll", 1258.0, 654.0, cx),
         |window, cx| {
             let panel = cx.new(|cx| DetachedPianoRoll::new(panel_app, window, cx));
             cx.new(|cx| gpui::base::Root::new(panel, window, cx))

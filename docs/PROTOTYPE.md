@@ -770,6 +770,17 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
   colors are also updated so an older explicit palette does not override the theme
   on restart or reload. Save errors are shown in Settings and the status bar.
 
+## Window controls before release
+
+Jap requests the system title bar for the main window and detached instruments, modules and Piano Roll on macOS and Windows. Linux retains the existing compositor-aware controls. Buttons inside docked panels still manage the panels. External plugin editors can provide their own window controls.
+
+The UI tests cover window options on every host. Check the actual release candidates on both desktops and record the build, OS version and display scaling before sign-off.
+
+- [ ] macOS — verify one set of unobstructed traffic lights. Minimize and restore from the Dock, enter and exit full screen, drag and resize. Check File and View after leaving full screen.
+- [ ] Windows — verify one system caption. Test minimize, maximize, restore, drag, double-click, edge resize and Snap where available. Repeat with display scaling enabled.
+- [ ] Both — open a detached Piano Roll, built-in instrument and mixer. Close each with the system button and verify it docks again without closing the project.
+- [ ] Both — edit a throwaway project with an editor detached. Close the main window, cancel the unsaved-changes prompt and verify both windows remain usable. Save and close again. Check that the application exits and reopening restores the saved project.
+
 ## Current Limitations
 
 - Polyphony, Reverb+chorus, and `.sf2` file changes are only read by RustySynth on creation:
