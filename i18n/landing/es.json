@@ -1,15 +1,15 @@
 {
- "0a66eb93842e": {
-  "src": "Jap Studio v0.9.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Jap Studio v0.9.0 — DAW open source en Rust + GPUI para Linux y Windows"
+ "7c6828f46e67": {
+  "src": "Jap Studio v0.11.0 — Open Source DAW in Rust + GPUI for Linux and Windows",
+  "t": "Jap Studio v0.11.0 — DAW open source en Rust + GPUI para Linux y Windows"
  },
  "4b10c69b0a7d": {
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "1237620f8fc5": {
-  "src": "v0.9.0",
-  "t": "v0.9.0"
+ "6ec50e69a76d": {
+  "src": "v0.11.0",
+  "t": "v0.11.0"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -25,7 +25,7 @@
  },
  "68a4194227be": {
   "src": "Docs",
-  "t": null
+  "t": "Guía"
  },
  "ff3595e70396": {
   "src": "Manual (PDF)",
@@ -67,17 +67,13 @@
   "src": "Back to the notebook →",
   "t": "Volver al cuaderno →"
  },
- "903ec02eed46": {
-  "src": "interactive notebook · Jap Studio (Hay / Elevate) · open source GPL-3.0",
-  "t": "cuaderno interactivo · Jap Studio (Hay / Elevate) · open source GPL-3.0"
+ "10fa3d07838a": {
+  "src": "Rust + GPUI · GPL-3.0",
+  "t": "Rust + GPUI · GPL-3.0"
  },
  "27533463c598": {
   "src": "A DAW where you never have to <span0>switch screens</span0>",
   "t": "Un DAW donde no tienes que <span0>saltar de pantalla</span0>"
- },
- "a3cf40faa039": {
-  "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
-  "t": "Arrangement con <b0>Warp</b0> y <b1>Audio → MIDI</b1>, Piano roll y <b2>Hay Synth</b2> con <b3>MPE polifónico</b3> ({{4}} / {{5}}), <b6>Pads MPC 4×4</b6> sin clics, FX con <b7>sidechain</b7> y <b8>LFO</b8>, VST3, <b9>5 idiomas</b9>, <b10>3 perfiles de atajos</b10>, colaboración <b11>P2P</b11> e IA vía <b12>MCP</b12> — todo en un solo lienzo."
  },
  "c67617a457ce": {
   "src": "↓ Linux Flatpak",
@@ -93,7 +89,7 @@
  },
  "f4555c21c9b7": {
   "src": "📚 Feature Docs",
-  "t": null
+  "t": "Guía de funciones"
  },
  "2d17d05be9fe": {
   "src": "📖 User manual (PDF)",
@@ -102,6 +98,10 @@
  "22754f1ef39e": {
   "src": "▶ Watch video (1 min)",
   "t": "▶ Ver video (1 min)"
+ },
+ "a3cf40faa039": {
+  "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
+  "t": "Arrangement con <b0>Warp</b0> y <b1>Audio → MIDI</b1>, Piano roll y <b2>Hay Synth</b2> con <b3>MPE polifónico</b3> ({{4}} / {{5}}), <b6>Pads MPC 4×4</b6> sin clics, FX con <b7>sidechain</b7> y <b8>LFO</b8>, VST3, <b9>5 idiomas</b9>, <b10>3 perfiles de atajos</b10>, colaboración <b11>P2P</b11> e IA vía <b12>MCP</b12> — todo en un solo lienzo."
  },
  "fddd8c591eb4": {
   "src": "Rust + GPUI",
@@ -319,9 +319,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Descargar macOS (.zip)"
  },
- "04a1f8ad72fb": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.9.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Hecho con grafito, DSP sin bloqueos y zanahorias. ✎"
+ "7415faa7ba95": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.11.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Hecho con grafito, DSP sin bloqueos y zanahorias. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -923,33 +923,33 @@
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
   "t": "<h20>Elige un módulo</h20> <p1>todo vive en esta hoja</p1> <p2>Cada recuadro del dibujo es una parte real del DAW. Haz clic en cualquiera para ver su boceto animado y detalles.</p2> <p3>Usa <b4>Tab</b4>, <b5>Enter</b5> o las flechas <b6>← / →</b6> para recorrer los 12 módulos sin hacer scroll.</p3> <div7> <button8>empezar por el 1 →</button8> <button9>ver Hay Synth MPE</button9> </div7>"
  },
- "9cbacc0b43e1": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
-  "t": "Jap Studio v0.9.0 (Hay / Elevate): DAW open source en Rust + GPUI en un solo lienzo. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P Loro+Iroh e IA MCP. Linux y Windows."
+ "1ac604eebbef": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.",
+  "t": "Jap Studio v0.11.0 (Hay / Elevate): DAW open source en Rust + GPUI en un solo lienzo. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P Loro+Iroh e IA MCP. Linux y Windows."
  },
- "e437854dacd0": {
-  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens",
-  "t": "Jap Studio v0.9.0 — Un DAW donde no tienes que saltar de pantalla"
+ "1119857d3951": {
+  "src": "Jap Studio v0.11.0 — A DAW where you never have to switch screens",
+  "t": "Jap Studio v0.11.0 — Un DAW donde no tienes que saltar de pantalla"
  },
  "156c70b0ed7c": {
   "src": "Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
   "t": "DAW open source en Rust + GPUI para Linux y Windows. Hay Synth con MPE polifónico (.vital/.fxp), 5 idiomas, 3 perfiles de atajos, Pads MPC 4×4, VST3, FX con sidechain, P2P en vivo e IA MCP."
  },
- "afb500ea0e54": {
-  "src": "Jap Studio v0.9.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
-  "t": "Jap Studio v0.9.0 — Un DAW donde no tienes que saltar de pantalla. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P e IA MCP."
+ "955f5ca4fe78": {
+  "src": "Jap Studio v0.11.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
+  "t": "Jap Studio v0.11.0 — Un DAW donde no tienes que saltar de pantalla. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P e IA MCP."
  },
- "1291c569947b": {
-  "src": "Jap Studio v0.9.0 — An open source DAW in Rust + GPUI",
-  "t": "Jap Studio v0.9.0 — Un DAW open source en Rust + GPUI"
+ "2b335e292490": {
+  "src": "Jap Studio v0.11.0 — An open source DAW in Rust + GPUI",
+  "t": "Jap Studio v0.11.0 — Un DAW open source en Rust + GPUI"
  },
  "aa3ef8c49643": {
   "src": "Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.",
   "t": "Arrangement, Piano roll con MPE polifónico, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 idiomas, VST3, FX con sidechain, P2P en vivo e IA MCP en un solo lienzo."
  },
- "0f4e40878674": {
-  "src": "Jap Studio v0.9.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
-  "t": "Cuaderno interactivo de Jap Studio v0.9.0 — DAW open source en Rust + GPUI para Linux y Windows"
+ "37b583570468": {
+  "src": "Jap Studio v0.11.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows",
+  "t": "Cuaderno interactivo de Jap Studio v0.11.0 — DAW open source en Rust + GPUI para Linux y Windows"
  },
  "efd197f3fce4": {
   "src": "Main navigation",
@@ -1063,45 +1063,45 @@
   "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
   "t": "Jap Studio incluye un servidor MCP nativo (--mcp) con 22 herramientas que permiten a Gemini CLI o Claude analizar tus samples, crear pistas, escribir MIDI o Drums, ajustar FX y exportar audio."
  },
- "ed1fd9046c14": {
-  "src": "Jap Studio Docs — Complete Feature Guide (v0.9.0)",
+ "e741f198ee49": {
+  "src": "Jap Studio Docs — Complete Feature Guide (v0.11.0)",
   "t": null
  },
  "70f8bb9a8a53": {
   "src": "Home",
-  "t": null
+  "t": "Inicio"
  },
  "bf6fa5ca9bcb": {
   "src": "feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0",
-  "t": null
+  "t": "Jap Studio · Documentación · GPL-3.0"
  },
  "a178e641bbed": {
   "src": "Feature-by-Feature Guide",
-  "t": null
+  "t": "Guía de funciones"
  },
- "3a73fb7644a8": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.9.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": null
+ "3eee857c64a5": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.11.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instrumentos, edición de audio, efectos, modulación y colaboración de <b0>Jap Studio v0.11.0</b0> para <b1>Linux</b1>, <b2>Windows x64</b2> y <b3>macOS Apple Silicon</b3>."
  },
- "848c25ccc0ed": {
-  "src": "↓ Download v0.9.0",
-  "t": null
+ "215dd4ce7bed": {
+  "src": "↓ Download v0.11.0",
+  "t": "Descargar v0.11.0"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
-  "t": null
+  "t": "Manual en PDF"
  },
  "fd4b96896869": {
   "src": "← Back to interactive notebook",
-  "t": null
+  "t": "Volver a Jap Studio"
  },
  "7ff5a6dafd80": {
   "src": "Sections",
-  "t": null
+  "t": "Secciones"
  },
  "0303f4db590e": {
   "src": "Install &amp; Setup",
-  "t": null
+  "t": "Instalación y ajustes"
  },
  "87e4a4e5536d": {
   "src": "Canvas, Transport &amp; :",
@@ -1139,13 +1139,21 @@
   "src": "Shortcuts &amp; Commands",
   "t": null
  },
+ "5456f400e4c4": {
+  "src": "Score &amp; LilyPond",
+  "t": "Partitura y LilyPond"
+ },
+ "b9b1ab6d4995": {
+  "src": "Score controls",
+  "t": "Controles de partitura"
+ },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
-  "t": null
+  "t": "01 · Plataformas y ajustes"
  },
  "cda8d9ad164a": {
   "src": "Installation &amp; Initial Configuration",
-  "t": null
+  "t": "Instalación y configuración inicial"
  },
  "93c0f2b7388f": {
   "src": "Linux · Windows · macOS",
@@ -1931,74 +1939,6 @@
   "src": "<b0>Quick {{1}} power commands:</b0> {{2}} (Hay Synth) · {{3}} (Hay Sampler) · {{4}} · {{5}} · {{6}} · {{7}} · {{8}} · {{9}} · {{10}} · {{11}} · {{12}} · {{13}} · {{14}}",
   "t": null
  },
- "8bd94dffa111": {
-  "src": "No documentation sections match your filter. Clear the search box to see everything.",
-  "t": null
- },
- "048d53567db1": {
-  "src": "Jap Studio v0.9.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
-  "t": null
- },
- "28a06c8edc64": {
-  "src": "Landing notebook",
-  "t": null
- },
- "0e8a84534239": {
-  "src": "PDF Manual",
-  "t": null
- },
- "e4f99485954d": {
-  "src": "GitHub (GPL-3.0)",
-  "t": null
- },
- "410c337f1aeb": {
-  "src": "Complete feature documentation for Jap Studio v0.9.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
-  "t": null
- },
- "2feaa5bab857": {
-  "src": "Everything inside Jap Studio v0.9.0: platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
-  "t": null
- },
- "48cc7a57b192": {
-  "src": "Jap Studio v0.9.0 feature documentation notebook",
-  "t": null
- },
- "1223e99bb42b": {
-  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
-  "t": null
- },
- "a30e55b1868e": {
-  "src": "Jap Studio v0.9.0 documentation",
-  "t": null
- },
- "05ee4a2fbc8b": {
-  "src": "Documentation sections",
-  "t": null
- },
- "39baf88e4796": {
-  "src": "Filter features or :commands…",
-  "t": null
- },
- "09d46025d914": {
-  "src": "Filter features",
-  "t": null
- },
- "7a86e7f4339b": {
-  "src": "Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer",
-  "t": null
- },
- "354a9fc2a0d0": {
-  "src": "Jap Studio 4x4 MPC Pads and PCM Drum step sequencer",
-  "t": null
- },
- "371f4ae5921f": {
-  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
-  "t": null
- },
- "5456f400e4c4": {
-  "src": "Score &amp; LilyPond",
-  "t": "Partitura y LilyPond"
- },
  "ae3527b831d1": {
   "src": "11 · Notation",
   "t": "11 · Notación musical"
@@ -2051,6 +1991,10 @@
   "src": "Both view — editable piano score and MIDI piano roll.",
   "t": "Vista Both con la partitura de piano editable y su piano roll MIDI."
  },
+ "8030a6911e20": {
+  "src": "See every Score control and musical symbol",
+  "t": "Consulta cada control y símbolo de la partitura"
+ },
  "3b8d8b372209": {
   "src": "Import a .ly score",
   "t": "Importar una partitura .ly"
@@ -2070,18 +2014,6 @@
  "b41896dc4608": {
   "src": "Print preview shows the full engraved clip with page navigation, fit and zoom. PDF / .ly exports it using the saved reading and written marks. Copy .ly copies the generated source. See the <a0>PDF manual</a0> for the complete walkthrough.",
   "t": "Print preview muestra el clip completo grabado, con navegación de páginas, ajuste y zoom. PDF / .ly lo exporta con la lectura guardada y los signos escritos. Copy .ly copia el código generado. Consulta el <a0>manual PDF</a0> para ver el procedimiento completo."
- },
- "a121c516dcbb": {
-  "src": "Piano grand staff with tied bass notes and MIDI piano roll",
-  "t": "Pentagrama doble de piano con ligaduras en el bajo y piano roll MIDI"
- },
- "b9b1ab6d4995": {
-  "src": "Score controls",
-  "t": "Controles de partitura"
- },
- "8030a6911e20": {
-  "src": "See every Score control and musical symbol",
-  "t": "Consulta cada control y símbolo de la partitura"
  },
  "77bcab54dd89": {
   "src": "12 · Reference",
@@ -2670,5 +2602,73 @@
  "57a75f0c6b02": {
   "src": "Audible staccato: select notes, switch to Playback and choose Staccato. Use Expression Staccato for a written dot with the original performance preserved.",
   "t": "Staccato audible: selecciona las notas, cambia a Reproducción y elige Staccato. Usa Staccato en Expresión para dibujar el punto conservando la interpretación original."
+ },
+ "8bd94dffa111": {
+  "src": "No documentation sections match your filter. Clear the search box to see everything.",
+  "t": null
+ },
+ "7ea4f1ab3871": {
+  "src": "Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+  "t": null
+ },
+ "28a06c8edc64": {
+  "src": "Landing notebook",
+  "t": null
+ },
+ "0e8a84534239": {
+  "src": "PDF Manual",
+  "t": null
+ },
+ "e4f99485954d": {
+  "src": "GitHub (GPL-3.0)",
+  "t": null
+ },
+ "c166c2e2a10b": {
+  "src": "Complete feature documentation for Jap Studio v0.11.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
+  "t": null
+ },
+ "1d05a021dcc8": {
+  "src": "Everything inside Jap Studio v0.11.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
+  "t": null
+ },
+ "5ccc82137dd5": {
+  "src": "Jap Studio v0.11.0 feature documentation notebook",
+  "t": null
+ },
+ "828166393c55": {
+  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
+  "t": null
+ },
+ "5033edfe2f98": {
+  "src": "Jap Studio v0.11.0 documentation",
+  "t": null
+ },
+ "05ee4a2fbc8b": {
+  "src": "Documentation sections",
+  "t": null
+ },
+ "39baf88e4796": {
+  "src": "Filter features or :commands…",
+  "t": "Buscar funciones o :comandos…"
+ },
+ "09d46025d914": {
+  "src": "Filter features",
+  "t": "Buscar funciones"
+ },
+ "7a86e7f4339b": {
+  "src": "Jap Studio Multitrack Arrangement, Track FX chain, and Spectrum analyzer",
+  "t": null
+ },
+ "354a9fc2a0d0": {
+  "src": "Jap Studio 4x4 MPC Pads and PCM Drum step sequencer",
+  "t": null
+ },
+ "a121c516dcbb": {
+  "src": "Piano grand staff with tied bass notes and MIDI piano roll",
+  "t": "Pentagrama doble de piano con ligaduras en el bajo y piano roll MIDI"
+ },
+ "371f4ae5921f": {
+  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
+  "t": null
  }
 }
