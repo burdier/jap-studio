@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jap Studio v0.11.0 — Open Source DAW in Rust + GPUI for Linux and Windows</title>
-<meta name="description" content="Jap Studio v0.11.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.">
+<title>Jap Studio v0.12.0 — Open Source DAW in Rust + GPUI for Linux and Windows</title>
+<meta name="description" content="Jap Studio v0.12.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux and Windows.">
 <meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, music production">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
@@ -31,13 +31,13 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:title" content="Jap Studio v0.11.0 — A DAW where you never have to switch screens">
+<meta property="og:title" content="Jap Studio v0.12.0 — A DAW where you never have to switch screens">
 <meta property="og:description" content="Open source DAW in Rust + GPUI for Linux and Windows. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jap Studio v0.11.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.">
+<meta property="og:image:alt" content="Jap Studio v0.12.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.">
 <meta property="og:video" content="https://jap.sevenpitch.dev/jap-studio-release.mp4">
 <meta property="og:video:type" content="video/mp4">
 <meta property="og:video:width" content="1920">
@@ -45,10 +45,10 @@
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jap Studio v0.11.0 — An open source DAW in Rust + GPUI">
+<meta name="twitter:title" content="Jap Studio v0.12.0 — An open source DAW in Rust + GPUI">
 <meta name="twitter:description" content="Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.">
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
-<meta name="twitter:image:alt" content="Jap Studio v0.11.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows">
+<meta name="twitter:image:alt" content="Jap Studio v0.12.0 interactive notebook — open source DAW in Rust + GPUI for Linux and Windows">
 
 <!-- Structured data (Google Rich Results) -->
 <script type="application/ld+json">
@@ -72,12 +72,12 @@
       ],
       "description": "Open source DAW in Rust + GPUI that brings together Arrangement, Piano roll with polyphonic MPE, Hay Synth wavetable (.vital/.fxp), click-free MPC 4×4 pads, 5 languages, 3 shortcut profiles, native FX with sidechain and LFO, VST3, acoustic Explorer, P2P collaboration (Loro + Iroh) and a native MCP server on a single canvas.",
       "url": "https://jap.sevenpitch.dev/",
-      "downloadUrl": "https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak",
+      "downloadUrl": "https://dl.sevenpitch.dev/v0.12.0/jap-studio-0.12.0-x86_64.flatpak",
       "codeRepository": "https://github.com/burdier/jap-studio",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Digital Audio Workstation",
       "operatingSystem": "Linux, Windows, macOS",
-      "softwareVersion": "0.11.0",
+      "softwareVersion": "0.12.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
       "screenshot": "https://jap.sevenpitch.dev/og-image.png",
       "isAccessibleForFree": true,
@@ -121,7 +121,7 @@
           "name": "What operating systems does Jap Studio run on?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and 23 SoundFont banks), on Windows x64 (portable .zip package with WASAPI audio and native WAV export), and on macOS Apple Silicon (portable .app bundle in .zip with CoreAudio, Metal, sfizz and bundled audio libraries)."
+            "text": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and Upright Piano KW), on Windows x64 (portable .zip package with WASAPI audio and native WAV export), and on macOS Apple Silicon (portable .app bundle in .zip with CoreAudio, Metal, sfizz and bundled audio libraries)."
           }
         },
         {
@@ -512,7 +512,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.11.0</span>
+      <span class="ver-badge">v0.12.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Main navigation"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -574,9 +574,9 @@
     <h1>Jap Studio</h1>
     <p class="tagline">A DAW where you never have to <span class="strike">switch screens</span></p>
     <div class="cta-row">
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Linux Flatpak</a>
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/jap-studio-0.12.0-x86_64.flatpak" download>↓ Linux Flatpak</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
     </div>
     <div class="learn"><a class="btn cta-link" href="/docs/">📚 Feature Docs</a> <a class="btn cta-link" href="manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 User manual (PDF)</a></div>
   </div>
@@ -636,7 +636,7 @@
     <div class="sec-head">
       <h2 class="sec">Everything in three tabs</h2>
       <div class="tabs" role="tablist" aria-label="Explore Jap Studio">
-        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">✨ What's new in v0.9.0 & workflow</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">What's new in v0.12.0</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-componentes" data-tab="componentes">✎ The 12 modules</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-p2p" data-tab="p2p">⚡ Live P2P & AI (MCP)</button>
       </div>
@@ -671,12 +671,16 @@
         </div>
         <div class="cards-compact">
           <div class="card">
-            <h3>Polyphonic MPE (v0.9.0)</h3>
+            <h3>Four velocity faders</h3>
+            <p>Open a MIDI clip. Shape the phrase, balance the voices, accent individual notes or bring out a chord tone. Click Original to compare.</p>
+          </div>
+          <div class="card">
+            <h3>Polyphonic MPE</h3>
             <p>Per-note <code>±48 st</code> pitch curves, <b>Scoop</b>, <b>Fall</b>, <b>Vibrato</b>, <b>Legato Slide</b>, <b>Slide Y</b> and <b>Pressure Z</b> in the Piano Roll, <b>Hay Synth</b> and VST3.</p>
           </div>
           <div class="card">
-            <h3>5 languages & global font size</h3>
-            <p>Full interface in <b>ES, EN, PT, FR and JA</b> (standard JSON locales), live-adjustable font size (<code>10–20 px</code>) and 4 themes (<b>Notebook Light/Dark</b>).</p>
+            <h3>Sevenpitch</h3>
+            <p>New installations open in Sevenpitch. If you already use Jap Studio, choose it in Settings → Appearance.</p>
           </div>
           <div class="card">
             <h3>RT engine + lock-free LFO</h3>
@@ -732,18 +736,19 @@ jap-studio.exe --mcp</code></pre>
       <h2 class="sec">Download Jap Studio</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn cta-link" href="manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 User manual (PDF)</a>
-        <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases" target="_blank" rel="noopener noreferrer">All releases on GitHub ↗</a>
+        <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/tag/v0.12.0" target="_blank" rel="noopener noreferrer">GitHub · v0.12.0</a>
       </div>
     </div>
     <div class="three-col">
       <div class="install-box">
         <h3>Linux · Single Flatpak</h3>
-        <p>A single <code>.flatpak</code> with the release binary, <code>libsfizz</code>, <b>23 SoundFont banks</b>, P2P and MCP built in (PipeWire / ALSA).</p>
-        <pre><code>flatpak install --user jap-studio-x86_64.flatpak
+        <p>Includes Upright Piano KW, P2P and MCP. Supports PipeWire and ALSA.</p>
+        <pre><code>flatpak install --user jap-studio-0.12.0-x86_64.flatpak
 flatpak run dev.sevenpitch.jap</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/jap-studio-x86_64.flatpak" download>↓ Download .flatpak</a>
-          <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy commands</button>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/jap-studio-0.12.0-x86_64.flatpak" download>↓ Download .flatpak</a>
+          <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/download/v0.12.0/JapStudio-Linux-x86_64.tar.xz">Portable .tar.xz</a>
+          <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.12.0-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copy commands</button>
         </div>
       </div>
       <div class="install-box">
@@ -752,7 +757,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
         <pre><code># Build Windows package from Linux (optional)
 bash scripts/build-windows.sh</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-Windows-x64.zip" download>↓ Download Windows x64 (.zip)</a>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/JapStudio-Windows-x64.zip" download>↓ Download Windows x64 (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copy build</button>
         </div>
       </div>
@@ -762,7 +767,7 @@ bash scripts/build-windows.sh</code></pre>
         <pre><code>xattr -cr /Applications/JapStudio.app
 open /Applications/JapStudio.app</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/latest/JapStudio-macOS-AppleSilicon.zip" download>↓ Download macOS (.zip)</a>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.12.0/JapStudio-macOS-AppleSilicon.zip" download>↓ Download macOS (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="xattr -cr /Applications/JapStudio.app&#10;open /Applications/JapStudio.app">Copy commands</button>
         </div>
       </div>
@@ -771,7 +776,7 @@ open /Applications/JapStudio.app</code></pre>
 </main>
 
 <footer>
-  <span>Jap Studio v0.11.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎</span>
+  <span>Jap Studio v0.12.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">Source code (GPL-3.0)</a>
     <a class="btn btn-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee</a>
@@ -864,7 +869,7 @@ const COMPONENTS = [
     id: "plus", n: 2, title: "The [+] browser", sub: "a single entry point",
     box: [800, 15, 380, 62], tag: "[+]",
     quip: "Abracadabra: everything shows up here.",
-    html: `<p><code>[+]</code> brings together instruments, native FX, VST3 and commands without getting lost in menus.</p> <ul> <li><b>Hey</b> category: <b>Hay Synth</b> (<code>.vital</code> / <code>.fxp</code>), <b>Hay Piano</b> (23 SoundFonts), <b>Hay Sampler</b>, <b>Drums / MPC</b> and native FX.</li> <li>Settings for <b>5 languages</b>, global font size, <b>Notebook Light/Dark</b> themes and a <b>Paths</b> tab.</li> </ul>`,
+    html: `<p><code>[+]</code> brings together instruments, native FX, VST3 and commands without getting lost in menus.</p> <ul> <li><b>Hey</b> category: <b>Hay Synth</b> (<code>.vital</code> / <code>.fxp</code>), <b>Hay Piano</b>, <b>Hay Sampler</b>, <b>Drums / MPC</b> and native FX.</li> <li>Settings for <b>5 languages</b>, global font size, <b>Sevenpitch, Daylight Studio, Nightly Studio</b> themes and a <b>Paths</b> tab.</li> </ul>`,
     draw(g, w, h) {
       path(g, roughRect(10, 9, w - 20, h - 18), "shape");
       path(g, roughRect(22, 17, 34, 28), "shape");
@@ -1242,7 +1247,7 @@ function scribble(x, y, s, rot = 0) { const t = text(doodles, x, y, s, "scribble
 scribble(790, 112, "← your music lives here", -3);
 scribble(60, -22, "↓ click any module!", -2);
 scribble(640, 372, "keyboard or mouse: your call", 1);
-scribble(400, 678, "↓ v0.9.0: polyphonic MPE, 5 languages, MPC 4×4 & AI", -1);
+scribble(400, 678, "↓ v0.12.0 · Sevenpitch · G / B / L / C", -1);
 el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", fill: "none", stroke: "var(--red)", "stroke-width": 2, "stroke-linejoin": "round", class: "pulse" }, doodles);
 
 /* ---------- guide carrot ---------- */
