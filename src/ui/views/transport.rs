@@ -295,6 +295,8 @@ impl DawApp {
             .child({
                 let play_color = if !playing && self.audio_feedback.output_error.is_some() {
                     ds.warning
+                } else if ds.sevenpitch() && !playing {
+                    ds.text
                 } else {
                     ds.accent
                 };
@@ -309,7 +311,7 @@ impl DawApp {
                     })
                     .unwrap_or_else(|| "Play (Space)".into())
                     .into();
-                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-playback-start.svg"), playing, play_color, btn_h)
+                transport_action_btn(ds, include_bytes!("../../../assets/icons/toolbar/media-playback-start.svg"), playing || ds.sevenpitch(), play_color, btn_h)
                     .id("transport-play")
                     .when(!playing && self.audio_feedback.output_error.is_some(), |btn| {
                         btn.text_color(rgb(ds.warning))
@@ -702,6 +704,7 @@ fn transport_action_btn(ds: &DesignSystem, icon: &'static [u8], on: bool, c: u32
         .w(px(sz + 2.0))
         .h(px(sz))
         .rounded(px(ds.radius_md))
+        .when(ds.sevenpitch(), |b| b.rounded_full().bg(rgb(ds.panel_dark)))
         .when(on, |b| b.bg(rgb(c)).hover(move |s| s.bg(rgb(hover))))
         .child(
             gpui::svg()
@@ -734,7 +737,8 @@ fn capsule_toggle(
             FontWeight::MEDIUM
         })
         .text_color(rgb(if active { ds.text } else { ds.muted }))
-        .when(active, |el| el.child(led_dot(color, 5.0, true)))
+        .when(ds.sevenpitch(), |b| b.rounded(px(height * 0.5)))
+        .when(active, |el| el.child(led_dot(color, 5.0, !ds.sevenpitch())))
         .child(label.into())
 }
 

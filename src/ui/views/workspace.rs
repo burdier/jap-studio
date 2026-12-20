@@ -2,7 +2,7 @@
 use crate::ui::{
     CenterView, DawApp,
     components::{
-        button::{flat_control, led_dot},
+        button::{led_dot, switch_text, view_switch},
         splitter::{SplitDrag, horizontal_splitter, vertical_splitter},
         window_frame::{
             module_container, module_titlebar, window_caption_button, window_controls_group,
@@ -347,20 +347,25 @@ impl DawApp {
                     "FX Rack".into()
                 };
                 let dock_tab = |id: &'static str, label: String, active: bool, accent: u32| {
-                    flat_control(ds, active, accent)
+                    view_switch(ds, active, accent)
                         .id(id)
                         .h(px(22.0))
                         .px(px(10.0))
                         .gap(px(5.0))
-                        .rounded(px(ds.radius_md))
                         .text_size(px(10.5))
                         .font_weight(if active {
                             FontWeight::BOLD
                         } else {
                             FontWeight::MEDIUM
                         })
-                        .text_color(rgb(if active { ds.text } else { ds.muted }))
-                        .when(active, |el| el.child(led_dot(accent, 4.5, true)))
+                        .text_color(rgb(switch_text(ds, active)))
+                        .when(active, |el| {
+                            el.child(led_dot(
+                                if ds.sevenpitch() { ds.orange } else { accent },
+                                4.5,
+                                !ds.sevenpitch(),
+                            ))
+                        })
                         .child(label)
                 };
                 let tab_detached = match active_tab {

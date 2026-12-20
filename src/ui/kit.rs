@@ -20,6 +20,11 @@ gpui::actions!(
 
 pub(super) fn init(cx: &mut App) {
     gpui::init(cx);
+    if let Err(err) = cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(
+        include_bytes!("../../assets/fonts/Inter.ttf").as_slice(),
+    )]) {
+        eprintln!("Inter font unavailable: {err}");
+    }
     gpui::component::set_locale("es");
     cx.bind_keys([
         KeyBinding::new("tab", WorkspaceTab, Some("HayWorkspace")),
@@ -140,7 +145,7 @@ pub(super) fn sync_theme(ds: &DesignSystem, cx: &mut App) {
         theme.radius = px(ds.radius_sm);
         theme.radius_lg = px(ds.radius_lg);
         theme.font_size = px(signature.font_size);
-        theme.shadow = true;
+        theme.shadow = !ds.sevenpitch();
         theme.focus_ring = true;
     });
     cx.set_global(signature);

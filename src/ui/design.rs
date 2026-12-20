@@ -238,6 +238,13 @@ impl DesignSystem {
     }
 
     pub(in crate::ui) fn selection_background(&self) -> u32 {
+        if self.sevenpitch() {
+            return blend_color(
+                self.panel,
+                0xb6b9fa,
+                (self.selection_contrast * 230.0).min(100.0) as u32,
+            );
+        }
         self.selection_color(self.panel)
     }
 
@@ -270,10 +277,14 @@ impl DesignSystem {
             && self.playhead_particle_color == pal.success
     }
 
+    pub(in crate::ui) fn sevenpitch(&self) -> bool {
+        self.theme == ThemePreset::Sevenpitch
+    }
+
     pub(in crate::ui) fn studio(&self) -> bool {
         matches!(
             self.theme,
-            ThemePreset::DaylightStudio | ThemePreset::DaylightDark
+            ThemePreset::DaylightStudio | ThemePreset::DaylightDark | ThemePreset::Sevenpitch
         )
     }
     pub(in crate::ui) fn caption(&self) -> f32 {
@@ -353,6 +364,9 @@ impl DesignSystem {
 
     /// Continuous base chassis surface from which panels and controls emerge.
     pub(in crate::ui) fn gutter_color(&self) -> u32 {
+        if self.sevenpitch() {
+            return self.bg;
+        }
         if self.is_dark() {
             blend_color(self.bg, self.panel_dark, 72)
         } else {
@@ -412,6 +426,12 @@ impl DesignSystem {
     }
 
     pub(in crate::ui) fn track_palette(&self) -> [u32; 7] {
+        if self.sevenpitch() {
+            // Deeper than the cover swatches so tinted clips keep a visible outline.
+            return [
+                0x7477ce, 0x55856b, 0xe85a2c, 0xb68938, 0x946498, 0x407693, 0xc25a6b,
+            ];
+        }
         if self.studio() {
             return if self.is_dark() {
                 [

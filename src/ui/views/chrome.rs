@@ -52,6 +52,7 @@ impl DawApp {
         };
         div()
             .h(px(ds.title_bar_height))
+            .when(ds.sevenpitch(), |bar| bar.border_b_1().border_color(rgb(ds.border)))
             .mb(px(5.0))
             .flex_shrink_0()
             .flex()
@@ -94,10 +95,10 @@ impl DawApp {
                                     cx.notify();
                                 }),
                             )
-                            .child(brand_logo(18.0))
+                            .child(brand_logo(18.0).when(ds.sevenpitch(), |logo| logo.text_color(rgb(ds.orange))))
                             .child(
                                 div()
-                                    .text_color(rgb(MAMEY_LOGO_COLOR))
+                                    .text_color(rgb(if ds.sevenpitch() { ds.text } else { MAMEY_LOGO_COLOR }))
                                     .text_lg()
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .child("Jap Studio"),

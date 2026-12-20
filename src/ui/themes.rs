@@ -8,6 +8,7 @@ pub(in crate::ui) enum ThemePreset {
     DaylightDark,
     Cuaderno,
     CuadernoOscuro,
+    Sevenpitch,
 }
 
 #[derive(Clone, Copy)]
@@ -31,11 +32,12 @@ pub(in crate::ui) struct ThemePalette {
 }
 
 impl ThemePreset {
-    // Legacy profile tokens remain readable, but only the studio pair is offered.
-    pub const ALL: [Self; 2] = [Self::DaylightStudio, Self::DaylightDark];
+    // Legacy profile tokens remain readable, but the current studio themes are offered.
+    pub const ALL: [Self; 3] = [Self::Sevenpitch, Self::DaylightStudio, Self::DaylightDark];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Sevenpitch => "Sevenpitch",
             Self::Cyberpunk => "Cyberpunk Studio",
             Self::DaylightStudio => "Daylight Studio",
             Self::DaylightDark => "Nightly Studio",
@@ -46,6 +48,7 @@ impl ThemePreset {
 
     pub fn token(self) -> &'static str {
         match self {
+            Self::Sevenpitch => "sevenpitch",
             Self::Cyberpunk => "cyberpunk",
             Self::DaylightStudio => "daylight",
             Self::DaylightDark => "daylight-dark",
@@ -61,6 +64,7 @@ impl ThemePreset {
             .trim()
             .to_ascii_lowercase();
         match cleaned.as_str() {
+            "sevenpitch" => Self::Sevenpitch,
             "daylight" | "daylight-studio" | "daylight studio" | "daylight_studio"
             | "daylightlatte" | "latte" | "light" | "claro" => Self::DaylightStudio,
             "nightly" | "nightly studio" | "nightly-studio" | "nightly_studio"
@@ -80,6 +84,24 @@ impl ThemePreset {
 
     pub fn palette(self) -> ThemePalette {
         match self {
+            Self::Sevenpitch => ThemePalette {
+                bg: 0xf7f5ee,
+                panel: 0xfffdf7,
+                panel_hover: 0xf0eee5,
+                panel_dark: 0xebe9df,
+                border: 0xcbcac2,
+                text: 0x191917,
+                muted: 0x585851,
+                accent: 0xbf390d,
+                accent_dim: 0xffdccd,
+                success: 0x28634c,
+                warning: 0x945200,
+                danger: 0xbb273c,
+                cyan: 0x4c508f,
+                orange: 0xff5729,
+                pink: 0x854277,
+                grid: 0xd9d7cf,
+            },
             Self::Cyberpunk => ThemePalette {
                 // Continuous matte indigo-obsidian chassis: controls emerge from the same base.
                 bg: 0x171522,

@@ -380,6 +380,7 @@ impl Render for DawApp {
             .flex()
             .flex_col()
             .bg(rgb(ds.gutter_color()))
+            .when(ds.sevenpitch(), |root| root.font_family("Inter"))
             .text_color(rgb(ds.text))
             .child(etched_grain(ds))
             .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
