@@ -41,6 +41,7 @@ impl PaletteCategory {
                 entry.plugin.is_none()
                     && !entry.is_tool
                     && (entry.id == "instrument.piano"
+                        || entry.id == "instrument.coopiano"
                         || entry.id == "instrument.sampler"
                         || entry.id == "instrument.synth"
                         || entry.id.starts_with("hay.")

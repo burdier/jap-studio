@@ -948,6 +948,22 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("track.solo"),
     },
     CatalogEntry {
+        id: "instrument.coopiano",
+        kind: EntryKind::Instrument,
+        name: "Coopiano",
+        summary: "Acoustic piano · Physical model by Peter Cooper · 88 keys, sympathetic resonance and room",
+        keywords: &[
+            "piano",
+            "grand",
+            "coopiano",
+            "acoustic",
+            "physical",
+            "keys",
+            "sevenpitch",
+        ],
+        action: CatalogAction::Invoke("coopiano"),
+    },
+    CatalogEntry {
         id: "instrument.piano",
         kind: EntryKind::Instrument,
         name: "Upright Piano KW",

@@ -90,7 +90,38 @@ impl Piano {
     }
 
     pub fn descriptor(&self) -> &'static CatalogEntry {
-        catalog::find(ENTRY_ID).expect("catalog must declare instrument.piano")
+        catalog::find(if self.is_coopiano() {
+            "instrument.coopiano"
+        } else {
+            ENTRY_ID
+        })
+        .expect("catalog must declare the selected piano")
+    }
+
+    pub fn is_coopiano(&self) -> bool {
+        self.banks
+            .get(self.bank_index)
+            .is_some_and(|bank| bank.path == std::path::Path::new(crate::audio::piano::COOPIANO))
+    }
+
+    pub fn set_coopiano(&mut self, enabled: bool) {
+        if self.is_coopiano() == enabled {
+            return;
+        }
+        self.stop();
+        self.invalidate_resources();
+        self.loading.rescan = false;
+        self.banks.clear();
+        self.bank_index = 0;
+        self.presets.clear();
+        self.preset_index = 0;
+        if enabled {
+            self.banks.push(SoundFontBank {
+                name: "Coopiano".into(),
+                path: crate::audio::piano::COOPIANO.into(),
+                credits: "Physical model by Peter Cooper · MIT".into(),
+            });
+        }
     }
 
     pub fn active_name(&self) -> &str {

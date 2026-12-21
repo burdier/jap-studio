@@ -836,6 +836,11 @@ impl DawApp {
             "view.save c" => self.save_workspace_slot(2),
             "view.flip" => self.flip_workspace_side(false),
             "view.flip.explorer" => self.flip_workspace_side(true),
+            "coopiano" => {
+                if let Some(entry) = elevate::catalog::find("instrument.coopiano"){
+                    self.assign_instrument_to_track(self.cursor_row,entry);
+                }
+            }
             "piano" | "instrument" | "inst" => self.open_selected_instrument(),
             "session" | "pat" | "pattern" => self.set_center_view(CenterView::Session),
             "mixer" | "mix" => self.set_center_view(CenterView::Mixer),

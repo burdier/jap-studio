@@ -80,7 +80,7 @@ impl DawApp {
                     .child(
                         div().flex().flex_wrap().items_center().gap_2().children(
                             ids.iter()
-                                .map(|&id| self.piano_knob(id, cx).into_any_element())
+                                .map(|&id| self.piano_knob(&self.ds, id, cx).into_any_element())
                                 .collect::<Vec<_>>(),
                         ),
                     )
@@ -127,8 +127,12 @@ impl DawApp {
         true
     }
 
-    fn piano_knob(&self, id: ParamId, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
+    pub(super) fn piano_knob(
+        &self,
+        ds: &crate::ui::DesignSystem,
+        id: ParamId,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let spec = spec_of(id);
         let value = self.instrument.param(id);
         if spec.is_toggle() || id == ParamId::FilterMode {
@@ -168,16 +172,34 @@ impl DawApp {
                 )
                 .into_any_element();
         }
+        let model = self.instrument.is_coopiano();
+        let label = match (model, id) {
+            (true, ParamId::ReverbSend) => "Room",
+            (true, ParamId::MasterVolume) => "Output",
+            _ => spec.label,
+        };
+        let readout = match (model, id) {
+            (true, ParamId::Pan) if value == 64. => "Center".into(),
+            (true, ParamId::Pan) => format!(
+                "{} {}",
+                if value < 64. { "L" } else { "R" },
+                (value - 64.).abs() as i32
+            ),
+            (true, ParamId::ReverbSend | ParamId::Expression) => format!("{:.0}%", value / 1.27),
+            (true, ParamId::MasterVolume) if value == 0. => "−∞ dB".into(),
+            (true, ParamId::MasterVolume) => format!("{:+.1} dB", 20. * value.log10()),
+            _ => spec.display(value),
+        };
         labeled_knob(
             ds,
-            87.,
-            spec.label,
-            spec.display(value),
+            if model { 76. } else { 87. },
+            label,
+            readout,
             KnobSpec {
                 fraction: spec.fraction(value),
                 bipolar: spec.min < 0. || id == ParamId::Pan,
                 color: ds.accent,
-                diameter: 26.,
+                diameter: if model { 34. } else { 26. },
             },
             &[],
         )

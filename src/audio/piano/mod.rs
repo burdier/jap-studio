@@ -1,5 +1,7 @@
 //! SoundFont adapter (C `libfluidsynth` via `dlopen` with `RustySynth` fallback) → Volume → CPAL.
 mod backend;
+mod coopiano;
+pub(crate) use coopiano::SOURCE as COOPIANO;
 mod filter;
 mod fluidsynth;
 mod plan;

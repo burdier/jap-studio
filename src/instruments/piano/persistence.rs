@@ -30,7 +30,9 @@ impl Piano {
             }
             piano.params.set(spec.id, *value);
         }
-        if !state.source.is_empty() {
+        if state.source == crate::audio::piano::COOPIANO {
+            piano.set_coopiano(true);
+        } else if !state.source.is_empty() {
             let path = crate::audio::piano::resolve_soundfont_path(&state.source)
                 .ok_or_else(|| format!("Missing SoundFont: {}", state.source))?;
             let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
@@ -64,6 +66,13 @@ impl Piano {
 
     /// Applies parameters and bank/preset onto a live instance for Undo/Redo without rebuilding it if the bank did not change.
     pub fn apply_project_state(&mut self, state: &ProjectPiano) {
+        let model = state.source == crate::audio::piano::COOPIANO;
+        if self.is_coopiano() != model {
+            self.set_coopiano(model);
+            if !model {
+                self.banks = discover_soundfonts();
+            }
+        }
         if state.parameters.len() == piano_params::SPECS.len() {
             for (spec, &value) in piano_params::SPECS.iter().zip(&state.parameters) {
                 if value.is_finite() && value >= spec.min && value <= spec.max {

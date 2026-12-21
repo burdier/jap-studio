@@ -18,6 +18,64 @@ impl DawApp {
         if inst.is_some_and(|id| self.is_synth_id(id)) {
             return self.render_synth(cx).into_any_element();
         }
+        let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
+            this.release_mouse_note();
+            this.instrument.set_mouse_note(Some(*note));
+            this.note_on(*note);
+            cx.notify();
+        }));
+        div()
+            .id("hay-piano")
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .text_size(px(11.))
+            .bg(rgb(self.ds.bg))
+            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
+                if !this.instrument_detached() {
+                    return;
+                }
+                this.cursor_fx.on_mouse_move(event.position);
+                cx.notify();
+                this.update_piano_knob_drag(event, cx);
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.piano_ui.drag = None;
+                    this.release_mouse_note();
+                    cx.notify();
+                }),
+            )
+            .child(if self.instrument.is_coopiano() {
+                self.coopiano_panel(cx, press).into_any_element()
+            } else {
+                self.soundfont_panel(cx, press).into_any_element()
+            })
+            .into_any_element()
+    }
+
+    fn soundfont_panel(
+        &self,
+        cx: &mut Context<Self>,
+        press: NotePress,
+    ) -> impl IntoElement + use<> {
+        let keyboard = midi_keyboard(
+            self.instrument.layout(),
+            &self.ds,
+            &|note| self.instrument.held(note),
+            press,
+        );
         let ds = &self.ds;
         let header = div()
             .flex_shrink_0()
@@ -127,18 +185,6 @@ impl DawApp {
                         .child(self.instrument.active_credits().to_owned()),
                 )
             });
-        let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
-            this.release_mouse_note();
-            this.instrument.set_mouse_note(Some(*note));
-            this.note_on(*note);
-            cx.notify();
-        }));
-        let keyboard = midi_keyboard(
-            self.instrument.layout(),
-            ds,
-            &|note| self.instrument.held(note),
-            press,
-        );
         let performance = div()
             .flex_shrink_0()
             .flex()
@@ -170,38 +216,10 @@ impl DawApp {
                     .child(elevate::musical::controller::HINT),
             );
         div()
-            .id("hay-piano")
             .flex_1()
             .min_h_0()
-            .min_w_0()
             .flex()
             .flex_col()
-            .text_size(px(11.))
-            .bg(rgb(ds.bg))
-            .on_mouse_move(cx.listener(|this, event: &gpui::MouseMoveEvent, _, cx| {
-                if !this.instrument_detached() {
-                    return;
-                }
-                this.cursor_fx.on_mouse_move(event.position);
-                cx.notify();
-                this.update_piano_knob_drag(event, cx);
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.piano_ui.drag = None;
-                    this.release_mouse_note();
-                    cx.notify();
-                }),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.piano_ui.drag = None;
-                    this.release_mouse_note();
-                    cx.notify();
-                }),
-            )
             .child(header)
             .child(
                 div()

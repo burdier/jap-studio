@@ -25,6 +25,9 @@ default = ["ui", "p2p"]
 ui = ["dep:gpui", "dep:dirs", "dep:symphonia", "dep:cpal", "dep:rustysynth", "dep:particula-rs", "dep:fastrand", "dep:midir", "dep:rtrb", "dep:libc", "dep:realfft", "dep:vst3", "dep:ebur128", "dep:basic-pitch-rs", "dep:serde", "dep:serde_json"]
 p2p = ["dep:iroh", "dep:tokio", "dep:base64", "dep:serde", "dep:serde_json"]
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 fft-convolver = "=0.3.0"
 # La fachada conserva los imports gpui:: y alinea runtime, plataforma y controles.

@@ -382,7 +382,11 @@ impl DawApp {
         }
     }
 
-    fn assign_instrument_to_track(&mut self, track: usize, entry: &'static CatalogEntry) {
+    pub(in crate::ui) fn assign_instrument_to_track(
+        &mut self,
+        track: usize,
+        entry: &'static CatalogEntry,
+    ) {
         if track >= self.tracks.len() {
             self.status_message = "Invalid track".into();
             return;
@@ -394,6 +398,7 @@ impl DawApp {
         match entry.id {
             "instrument.sampler" => self.add_sampler(track),
             "instrument.synth" => self.add_synth(track),
+            "instrument.coopiano" => self.add_coopiano(track),
             "instrument.piano" => self.add_piano(track),
             _ => {
                 let _ = catalog::find(entry.id);

@@ -171,8 +171,7 @@ impl PreparedArrangementVoice {
             VoiceSource::Piano(snapshot) => {
                 filter_settings = snapshot.filter;
                 let filter = super::filter::StereoFilter::new(rate, snapshot.filter);
-                let font = super::load_soundfont(&snapshot.path)?;
-                let mut synth = SynthBackend::new(&snapshot.path, &font, rate, snapshot.settings)?;
+                let mut synth = SynthBackend::piano(&snapshot.path, rate, snapshot.settings, None)?;
                 synth.set_master_volume(snapshot.master_volume);
                 for (command, a, b) in snapshot.midi {
                     synth.midi(command, a, b);

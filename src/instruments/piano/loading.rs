@@ -20,7 +20,7 @@ pub(super) struct Loading {
     pub prepared: Option<PreparedPiano>,
     pub pending: Option<PendingPlayback>,
     pub error: Option<String>,
-    rescan: bool,
+    pub(super) rescan: bool,
 }
 
 #[cfg(test)]
@@ -109,11 +109,19 @@ impl Piano {
 
     pub fn resource_status(&self) -> &str {
         if self.loading() {
-            "Preparing SoundFont…"
+            if self.is_coopiano() {
+                "Preparing 88 keys…"
+            } else {
+                "Preparing SoundFont…"
+            }
         } else if let Some(error) = &self.loading.error {
             error
         } else if self.player.is_some() || self.loading.prepared.is_some() {
-            "Ready · SoundFont"
+            if self.is_coopiano() {
+                "Ready"
+            } else {
+                "Ready · SoundFont"
+            }
         } else {
             "Loads on demand"
         }

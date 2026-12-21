@@ -1,0 +1,149 @@
+//! Owner of a preallocated Coopiano engine. Construction and destruction are worker-only.
+use std::{ffi::c_void, ptr::NonNull};
+
+pub(crate) const SOURCE: &str = "builtin:coopiano";
+
+unsafe extern "C" {
+    fn jap_grand_new(rate: u32, voices: usize) -> *mut c_void;
+    fn jap_grand_delete(ptr: *mut c_void);
+    fn jap_grand_midi(ptr: *mut c_void, status: u8, key: u8, value: u8);
+    fn jap_grand_reset(ptr: *mut c_void);
+    fn jap_grand_process(ptr: *mut c_void, left: *mut f32, right: *mut f32, frames: usize) -> bool;
+}
+
+pub(crate) struct Coopiano {
+    ptr: NonNull<c_void>,
+    volume: f32,
+    expression: f32,
+    pan: f32,
+    pub master: f32,
+    gain: Option<[f32; 2]>,
+    slew: f32,
+    pub failed: bool,
+}
+
+// The adapter has one exclusive owner, no thread affinity and no GUI callbacks.
+// Only immutable key data are shared. MIDI and audio always require &mut self.
+unsafe impl Send for Coopiano {}
+
+impl Drop for Coopiano {
+    fn drop(&mut self) {
+        unsafe { jap_grand_delete(self.ptr.as_ptr()) };
+    }
+}
+
+impl Coopiano {
+    pub fn new(rate: u32, voices: usize) -> Result<Self, String> {
+        if !matches!(rate, 44100 | 48000 | 88200 | 96000) {
+            return Err(format!(
+                "Coopiano requires 44.1, 48, 88.2 or 96 kHz (device is {rate} Hz)"
+            ));
+        }
+        let ptr = NonNull::new(unsafe { jap_grand_new(rate, voices) })
+            .ok_or("Could not prepare Coopiano's hammer and string model")?;
+        Ok(Self {
+            ptr,
+            volume: 1.,
+            expression: 1.,
+            pan: 0.,
+            master: 0.7,
+            gain: None,
+            slew: 1. - (-1. / (rate as f32 * 0.005)).exp(),
+            failed: false,
+        })
+    }
+    pub fn midi(&mut self, status: u8, key: u8, value: u8) {
+        if status & 0xf0 == 0xb0 {
+            match key {
+                7 => self.volume = value as f32 / 100.,
+                11 => self.expression = value as f32 / 127.,
+                10 => self.pan = (value as f32 - 64.) / if value > 64 { 63. } else { 64. },
+                _ => {}
+            }
+        }
+        unsafe { jap_grand_midi(self.ptr.as_ptr(), status, key, value) };
+    }
+    pub fn reset(&mut self) {
+        unsafe { jap_grand_reset(self.ptr.as_ptr()) };
+        self.gain = None;
+    }
+    pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if left.len() != right.len() {
+            left.fill(0.);
+            right.fill(0.);
+            self.failed = true;
+            return;
+        }
+        let gain = self.master * self.volume * self.expression;
+        let target = [
+            gain * (1. - self.pan.max(0.)),
+            gain * (1. + self.pan.min(0.)),
+        ];
+        let smooth = self.gain.get_or_insert(target);
+        for (l, r) in left.chunks_mut(1024).zip(right.chunks_mut(1024)) {
+            // The two exclusive slices cannot alias and have the same length.
+            if self.failed
+                || !unsafe {
+                    jap_grand_process(self.ptr.as_ptr(), l.as_mut_ptr(), r.as_mut_ptr(), l.len())
+                }
+            {
+                self.failed = true;
+                l.fill(0.);
+                r.fill(0.);
+                continue;
+            }
+            for (a, b) in l.iter_mut().zip(r) {
+                for ch in 0..2 {
+                    smooth[ch] += (target[ch] - smooth[ch]) * self.slew;
+                }
+                *a *= smooth[0];
+                *b *= smooth[1];
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn capture(p: &mut Coopiano, frames: usize) -> Vec<f32> {
+        let mut left = vec![0.; frames];
+        let mut right = vec![0.; frames];
+        p.render(&mut left, &mut right);
+        assert!(!p.failed && left.iter().chain(&right).all(|x| x.is_finite()));
+        left
+    }
+    fn energy(a: &[f32]) -> f32 {
+        a.iter().map(|x| x * x).sum()
+    }
+    #[test]
+    fn physical_dynamics_pedal_release_and_independent_resets() {
+        let mut dry = Coopiano::new(48000, 64).unwrap();
+        let mut held = Coopiano::new(48000, 64).unwrap();
+        dry.midi(0x90, 60, 40);
+        held.midi(0x90, 60, 110);
+        let soft = capture(&mut dry, 7001);
+        let loud = capture(&mut held, 7001);
+        assert!(energy(&soft) > 0. && energy(&loud) > energy(&soft) * 1.5);
+        dry.reset();
+        dry.midi(0x90, 60, 110);
+        let attack = capture(&mut dry, 7001);
+        assert_eq!(attack, loud);
+        held.midi(0xb0, 64, 127);
+        for piano in [&mut held, &mut dry] {
+            piano.midi(0x80, 60, 64);
+        }
+        let ringing = capture(&mut held, 32000);
+        let damped = capture(&mut dry, 32000);
+        assert!(energy(&ringing[16000..]) > energy(&damped[16000..]) * 1.2);
+        dry.reset();
+        assert_eq!(energy(&capture(&mut dry, 2000)), 0.);
+        held.midi(0xb0, 64, 0);
+        let released = capture(&mut held, 96000);
+        assert!(energy(&released[80000..]) < energy(&ringing[16000..]) * 0.05);
+    }
+    #[test]
+    fn unsupported_device_rate_is_not_silently_transposed() {
+        assert!(Coopiano::new(32000, 64).is_err());
+    }
+}

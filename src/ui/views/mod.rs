@@ -10,6 +10,7 @@ pub(super) mod chrome;
 mod clip_menu;
 mod command_bar;
 mod convolver;
+mod coopiano;
 mod empty_arrangement;
 mod env_follower;
 mod export_dialog;

@@ -492,3 +492,31 @@ fn track_colors_and_frozen_tracks_round_trip_through_loro() {
     assert!(prepared_missing.tracks.is_empty());
     assert_eq!(prepared_missing.warnings.len(), 1);
 }
+
+#[test]
+fn coopiano_round_trip_needs_no_external_soundfont() {
+    use crate::instruments::piano_params::ParamId;
+    let fixture = Fixture::new();
+    let mut before = snapshot();
+    let id = InstrumentId::fresh();
+    let mut model = Piano::new_with_id(id);
+    model.set_coopiano(true);
+    model.set_param(ParamId::ReverbSend, 76.);
+    model.set_param(ParamId::FilterEnabled, 1.);
+    model.set_param(ParamId::Cutoff, 8800.);
+    before.tracks[1].instrument = Some(id);
+    before.pianos.push(model.project_state());
+    before.resolve_piano_sources().unwrap();
+    before.relativize_sources(&fixture.0).unwrap();
+    let path = fixture.0.join("grand.loro");
+    before.document("Coopiano").unwrap().save(&path).unwrap();
+    let (after, _, _) = Snapshot::load(&path).unwrap();
+    assert_eq!(after.pianos, before.pianos);
+    let restored = Piano::restore_project(&after.pianos[0]).unwrap();
+    assert!(restored.is_coopiano());
+    assert_eq!(restored.param(ParamId::ReverbSend), 76.);
+    assert_eq!(
+        restored.export_snapshot().unwrap().path,
+        std::path::Path::new(crate::audio::piano::COOPIANO)
+    );
+}

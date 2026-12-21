@@ -172,6 +172,7 @@ pub(in crate::ui) fn entry_vendor_and_format(entry: &PaletteEntry) -> (&'static 
     }
     match entry.id.as_str() {
         "instrument.synth" => ("Hay Audio · 7 Synth Engines", "Instrument"),
+        "instrument.coopiano" => ("Sevenpitch · Physical model", "Instrument"),
         "instrument.piano" => ("FreePats · RustySynth SF2", "Instrument"),
         "instrument.sampler" => ("Hay Audio · sfizz Engine", "Instrument"),
         _ => match entry.kind {

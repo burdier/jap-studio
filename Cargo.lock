@@ -1685,6 +1685,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "basic-pitch-rs",
+ "cc",
  "cpal",
  "dirs 5.0.1",
  "ebur128",
