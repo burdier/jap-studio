@@ -5,7 +5,7 @@ use gpui::{Bounds, PathBuilder, canvas, fill, point, size};
 
 fn long_routes(e: &Editor) -> Vec<Cable> {
     let mut routes = e
-        .draft
+        .live
         .0
         .iter()
         .copied()
@@ -45,7 +45,7 @@ pub(super) fn cables(
     }
     let routes = long_routes(e);
     let focus = e.pick;
-    for wire in &e.draft.0 {
+    for wire in &e.live.0 {
         let Some(&a) = coords.get(&(wire.0, true)) else {
             continue;
         };

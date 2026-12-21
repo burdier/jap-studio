@@ -61,7 +61,7 @@ impl Layout {
         )
     }
     pub fn check(&self, w: &Wiring) -> Result<Vec<u8>, String> {
-        let order = w.order(self.0.len(), true)?;
+        let order = w.signal_order(self.0.len())?;
         for &Cable(a, b) in &w.0 {
             for (Pin(i, bus, ch), dir) in [(a, 1), (b, 0)] {
                 if !matches!(i, INPUT | OUTPUT)
@@ -131,8 +131,14 @@ pub(super) fn compile(
     let mut latency = [0u64; 256];
     let mut space = 0;
     let mut stages = Vec::new();
-    for &id in order.iter().skip(1) {
-        let incoming: Vec<_> = w.0.iter().filter(|l| l.1.0 == id).collect();
+    // Always finish with an output mix, even when it has zero inputs.
+    // Otherwise the last processor's scratch buffer leaks into the speakers.
+    let processors = order.into_iter().filter(|&id| id != INPUT && id != OUTPUT);
+    for id in processors.chain([OUTPUT]) {
+        let incoming: Vec<_> =
+            w.0.iter()
+                .filter(|l| l.1.0 == id && signals.contains_key(&l.0))
+                .collect();
         let arrival = incoming
             .iter()
             .map(|l| latency[l.0.0 as usize])

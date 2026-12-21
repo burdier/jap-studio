@@ -111,6 +111,24 @@ impl Wiring {
         Ok(order)
     }
 
+    /// Validate every edge, including unplugged islands. Only a main input
+    /// fed from the rack can drive a processor. Keep taps on live dead ends.
+    pub fn signal_order(&self, count: usize) -> Result<Vec<u8>, String> {
+        let mut order = self.order(count, false)?;
+        let mut fed = [false; 256];
+        fed[INPUT as usize] = true;
+        order.retain(|&id| {
+            if id != INPUT {
+                fed[id as usize] = self
+                    .0
+                    .iter()
+                    .any(|Cable(a, b)| b.0 == id && b.1 == 0 && fed[a.0 as usize]);
+            }
+            fed[id as usize]
+        });
+        Ok(order)
+    }
+
     pub fn encode(&self) -> Vec<u8> {
         let mut data = vec![1];
         for &Cable(Pin(a, b, c), Pin(d, e, f)) in &self.0 {
@@ -128,7 +146,7 @@ impl Wiring {
                 .map(|x| Cable(Pin(x[0], x[1], x[2]), Pin(x[3], x[4], x[5])))
                 .collect(),
         );
-        w.order(count, true)?;
+        w.order(count, false)?;
         Ok(w)
     }
 
@@ -194,7 +212,7 @@ impl Wiring {
         }
         self.0.sort_unstable();
         self.0.dedup();
-        self.order(new.len(), true)?;
+        self.order(new.len(), false)?;
         Ok(())
     }
 }

@@ -30,7 +30,7 @@ impl FxChain {
         let selected = match edit {
             FxEdit::Wiring(w) => {
                 if let Some(w) = &w {
-                    w.order(next.nodes.len(), true)?;
+                    w.order(next.nodes.len(), false)?;
                 }
                 next.wiring = w;
                 None
@@ -159,7 +159,7 @@ impl FxChain {
         };
         let mut ids = std::collections::HashSet::new();
         validate(&next.nodes, 0, &mut ids)?;
-        if next.nodes.is_empty() {
+        if next.nodes.is_empty() && !self.nodes.is_empty() {
             next.wiring = None;
         } else if let Some(w) = &mut next.wiring
             && !self

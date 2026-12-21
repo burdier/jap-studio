@@ -104,7 +104,7 @@ impl DawApp {
         let pin = s.pin;
         let track = e.track;
         let wire = e
-            .draft
+            .live
             .0
             .iter()
             .find(|c| if output { c.0 == pin } else { c.1 == pin });
@@ -247,6 +247,23 @@ impl DawApp {
             } else {
                 ds.cyan
             };
+            let level = self.fx.levels.get(&track).and_then(|bank| match id {
+                INPUT => Some(bank.rack.read().0),
+                OUTPUT => Some(bank.rack.read().1),
+                _ => bank
+                    .devices
+                    .get(&chain.nodes()[i - 1].id)
+                    .map(|m| m.read().1),
+            });
+            let peak = level.map_or(0., |l| l.peak[0].max(l.peak[1]));
+            let lit = peak >= 0.001;
+            let light = if peak >= 1. {
+                ds.danger
+            } else if lit {
+                ds.success
+            } else {
+                blend_color(ds.panel, ds.muted, 38)
+            };
             let mut card = div()
                 .absolute()
                 .shadow(panel_shadow(ds))
@@ -269,7 +286,7 @@ impl DawApp {
                         .bg(rgb(blend_color(ds.panel, ink, 10)))
                         .border_b_1()
                         .border_color(rgb(ds.frame_border()))
-                        .child(led_dot(ink, 6., true))
+                        .child(led_dot(light, 6., lit))
                         .child(
                             div()
                                 .flex_1()
@@ -292,60 +309,51 @@ impl DawApp {
                     card = card.child(self.socket(e, s, output, idx, cx));
                 }
             }
-            if let Some(bank) = self.fx.levels.get(&track) {
-                let level = match id {
-                    INPUT => Some(bank.rack.read().0),
-                    OUTPUT => Some(bank.rack.read().1),
-                    _ => bank
-                        .devices
-                        .get(&chain.nodes()[i - 1].id)
-                        .map(|m| m.read().1),
-                };
-                if let Some(level) = level {
-                    let peak = level.peak[0].max(level.peak[1]);
-                    let bar = if peak >= 1. { ds.danger } else { ds.success };
-                    card = card.child(
-                        div()
-                            .absolute()
-                            .bottom(px(6.))
-                            .left(px(10.))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .h(px(4.))
-                                    .w(px(112.))
-                                    .rounded_full()
-                                    .bg(rgb(ds.panel_dark))
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .w(px(112.
-                                                * ((peak.max(0.001).log10() + 3.) / 3.)
-                                                    .clamp(0., 1.)))
-                                            .rounded_full()
-                                            .bg(rgb(bar)),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(10.))
-                                    .text_color(rgb(ds.muted))
-                                    .child(format!("{} dB", format_peak_db(peak))),
-                            ),
-                    );
-                }
+            if level.is_some() {
+                let bar = if peak >= 1. { ds.danger } else { ds.success };
+                card = card.child(
+                    div()
+                        .absolute()
+                        .bottom(px(6.))
+                        .left(px(10.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .h(px(4.))
+                                .w(px(112.))
+                                .rounded_full()
+                                .bg(rgb(ds.panel_dark))
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(px(112.
+                                            * ((peak.max(0.001).log10() + 3.) / 3.).clamp(0., 1.)))
+                                        .rounded_full()
+                                        .bg(rgb(bar)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(ds.muted))
+                                .child(format!("{} dB", format_peak_db(peak))),
+                        ),
+                );
             }
+
             cards.push(card);
         }
-        let valid = e.layout.check(&e.draft).is_ok();
-        let dirty = e.draft != e.applied;
+        let connected = e
+            .live
+            .signal_order(count)
+            .is_ok_and(|order| order.contains(&OUTPUT));
         let msg = e.error.clone().unwrap_or_else(|| {
             self.tr(if e.pick.is_some() {
                 "dsp.destination"
-            } else if !valid {
-                "ports.invalid"
+            } else if !connected {
+                "ports.silent_hint"
             } else {
                 "ports.hint"
             })
@@ -374,8 +382,12 @@ impl DawApp {
             .bg(rgb(ds.panel))
             .child(badge_tag(
                 ds,
-                self.tr(if dirty { "dsp.draft" } else { "dsp.playing" }),
-                if dirty { ds.orange } else { ds.success },
+                self.tr(if connected {
+                    "ports.live"
+                } else {
+                    "ports.silent"
+                }),
+                if connected { ds.success } else { ds.orange },
             ))
             .child(self.midi_switch(e, cx))
             .child(action(Action::Mix, "ports.mix", e.mix))
@@ -387,7 +399,7 @@ impl DawApp {
                     .flex_1()
                     .min_w(px(160.))
                     .text_size(px(11.))
-                    .text_color(rgb(if valid && e.error.is_none() {
+                    .text_color(rgb(if e.error.is_none() {
                         ds.muted
                     } else {
                         ds.danger
@@ -395,8 +407,7 @@ impl DawApp {
                     .child(msg),
             )
             .child(self.backdrop_tools(cx))
-            .child(action(Action::Revert, "dsp.revert", false))
-            .child(action(Action::Apply, "dsp.apply", dirty && valid));
+            .child(action(Action::Revert, "dsp.revert", e.live != e.initial));
         height += paint::extra_height(e);
         let board = paint::cables(ds, coords, e, height);
         let surface = div()

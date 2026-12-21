@@ -134,3 +134,76 @@ fn real_aux_output_through_jap() {
     drop(effects);
     editor.wait_for_shutdown();
 }
+
+#[test]
+fn unplugged_container_still_meters_input_but_never_reaches_output() {
+    let node = FxNode::new("Container", FxKind::SerialChain { children: vec![] });
+    let id = node.id;
+    let mut chain = FxChain::restore(vec![node]).unwrap();
+    let mut w = Wiring(vec![wire(0, 0, 1, 0), wire(0, 1, 1, 1)]);
+    for connected in 0..=2 {
+        chain.apply(FxEdit::Wiring(Some(w.clone()))).unwrap();
+        let (plan, mut bank) = compile_live(
+            &chain,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            48000,
+        )
+        .unwrap();
+        let mut frames = vec![[0.2, -0.3]; 1541];
+        plan.process(&mut frames, 48000);
+        bank.poll(0.);
+        let expected = match connected {
+            0 => [0., 0.],
+            1 => [0.2, 0.],
+            _ => [0.2, -0.3],
+        };
+        assert!(frames.iter().all(|&s| s == expected));
+        assert_eq!(bank.rack.read().0.peak, [0.2, 0.3]);
+        assert_eq!(bank.devices[&id].read().1.peak, [0.2, 0.3]);
+        assert_eq!(bank.rack.read().1.peak, expected.map(f32::abs));
+        if connected < 2 {
+            w.0.push(wire(1, connected, OUTPUT, connected));
+        }
+    }
+}
+
+#[test]
+fn partially_wired_mix_finishes_with_the_output_not_an_unrelated_branch() {
+    let chain = FxChain::restore(vec![native("hay.utility"), native("hay.utility")]).unwrap();
+    let w = Wiring(vec![
+        wire(0, 0, OUTPUT, 0),
+        wire(0, 1, 1, 1),
+        wire(2, 0, OUTPUT, 0),
+    ]);
+    let plan = compile(
+        &chain,
+        &BTreeMap::new(),
+        vec![Plan::Gain(2.), Plan::Gain(3.)],
+        &w,
+    )
+    .unwrap();
+    let mut frames = [[0.25, 0.5]; 512];
+    plan.process(&mut frames, 48000);
+    assert!(frames.iter().all(|&s| s == [0.25, 0.]));
+}
+
+#[test]
+fn no_cables_means_silence_even_without_effects() {
+    let mut chain = FxChain::restore(vec![]).unwrap();
+    chain
+        .apply(FxEdit::Wiring(Some(Wiring::default())))
+        .unwrap();
+    let (plan, _) = compile_live(
+        &chain,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        48000,
+    )
+    .unwrap();
+    let mut frames = [[0.5, -0.5]; 513];
+    plan.process(&mut frames, 48000);
+    assert!(frames.iter().all(|&s| s == [0., 0.]));
+}

@@ -470,6 +470,24 @@ mod tests {
         assert_eq!(read_chain(&doc, CHAIN_PRESET_TRACK).unwrap().wiring(), None);
     }
     #[test]
+    fn unplugged_output_survives_saving_and_reopening() {
+        use crate::musical::fx::{
+            FxEdit,
+            wiring::{OUTPUT, Wiring},
+        };
+        let n = FxNode::new("Container", FxKind::SerialChain { children: vec![] });
+        let mut chain = FxChain::restore(vec![n]).unwrap();
+        let mut w = Wiring::serial(&[(2, 2)]);
+        w.0.retain(|c| c.1.0 != OUTPUT);
+        let doc = LoroDoc::new();
+        for wires in [w, Wiring::default()] {
+            chain.apply(FxEdit::Wiring(Some(wires.clone()))).unwrap();
+            write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+            let copy = read_chain(&doc, CHAIN_PRESET_TRACK).unwrap();
+            assert_eq!(copy.wiring(), Some(&wires));
+        }
+    }
+    #[test]
     fn dsp_layout_roundtrips_and_removes_stale_state() {
         let mut n = FxNode::new(
             "Comp",

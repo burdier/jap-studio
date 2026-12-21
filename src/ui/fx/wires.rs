@@ -18,8 +18,8 @@ pub(in crate::ui) struct Editor {
     pub track: TrackId,
     ids: Vec<FxId>,
     pub layout: Layout,
-    pub applied: Wiring,
-    pub draft: Wiring,
+    pub initial: Wiring,
+    pub live: Wiring,
     pub pick: Option<Pin>,
     pub drag: Option<gesture::Grab>,
     pub cord: std::cell::RefCell<Option<rope::Rope>>,
@@ -33,7 +33,6 @@ pub(in crate::ui) enum Action {
     Clear,
     Serial,
     Undo,
-    Apply,
     Revert,
     Mix,
     Pick(Pin),
@@ -47,16 +46,15 @@ impl Editor {
             .iter()
             .copied()
             .eq(chain.nodes().iter().map(|n| n.id))
-            && chain.wiring().map_or_else(
-                || self.applied == self.layout.serial(),
-                |w| w == &self.applied,
-            )
+            && chain
+                .wiring()
+                .map_or_else(|| self.live == self.layout.serial(), |w| w == &self.live)
     }
     fn change(&mut self, op: Action) -> Result<(), String> {
         self.drag = None;
         let pick = self.pick.take();
         self.error = None;
-        let mut next = self.draft.clone();
+        let mut next = self.live.clone();
         match op {
             Action::Mix => self.mix = !self.mix,
             Action::Pick(p) => self.pick = (Some(p) != pick).then_some(p),
@@ -85,20 +83,20 @@ impl Editor {
             Action::Unplug(to) => next.0.retain(|w| w.1 != to),
             Action::Clear => next.0.clear(),
             Action::Serial => next = self.layout.serial(),
-            Action::Revert => next = self.applied.clone(),
+            Action::Revert => next = self.initial.clone(),
             Action::Undo => {
                 if let Some(w) = self.undo.pop() {
-                    self.draft = w;
+                    self.live = w;
                 };
                 return Ok(());
             }
             _ => return Ok(()),
         }
-        if next != self.draft {
+        if next != self.live {
             if self.undo.len() >= 32 {
                 self.undo.remove(0);
             }
-            self.undo.push(std::mem::replace(&mut self.draft, next));
+            self.undo.push(std::mem::replace(&mut self.live, next));
         }
         Ok(())
     }
@@ -140,7 +138,7 @@ impl DawApp {
                 return Err("ports.limit".into());
             }
             let layout = Layout::new(chain, &self.vst_effects.instances);
-            let applied = chain.wiring().cloned().unwrap_or_else(|| layout.serial());
+            let initial = chain.wiring().cloned().unwrap_or_else(|| layout.serial());
             self.fx.ports = Some(Editor {
                 midi: MidiPanel {
                     bank: 2,
@@ -149,8 +147,8 @@ impl DawApp {
                 track,
                 ids: chain.nodes().iter().map(|n| n.id).collect(),
                 layout,
-                draft: applied.clone(),
-                applied,
+                live: initial.clone(),
+                initial,
                 pick: None,
                 drag: None,
                 cord: Default::default(),
@@ -169,15 +167,22 @@ impl DawApp {
             .as_mut()
             .filter(|e| e.track == track)
             .ok_or("Missing rack")?;
+        let before = editor.live.clone();
+        let undo = editor.undo.clone();
         editor.change(op)?;
-        if matches!(op, Action::Apply) {
-            editor.layout.check(&editor.draft)?;
-            let data = (editor.draft != editor.layout.serial()).then(|| editor.draft.clone());
-            self.edit_fx(track, FxEdit::Wiring(data))?;
-            if let Some(editor) = &mut self.fx.ports {
-                editor.applied = editor.draft.clone();
-            }
+        if editor.live == before {
+            return Ok(());
         }
+        let data = (editor.live != editor.layout.serial()).then(|| editor.live.clone());
+        if let Err(error) = self.edit_fx(track, FxEdit::Wiring(data)) {
+            if let Some(editor) = &mut self.fx.ports {
+                editor.live = before;
+                editor.undo = undo;
+                editor.cord.take();
+            }
+            return Err(error);
+        }
+        self.refresh_project_dirty();
         Ok(())
     }
 }
@@ -196,8 +201,8 @@ mod tests {
             track: TrackId(1),
             ids: vec![FxId(1), FxId(2)],
             layout: Layout(vec![]),
-            applied: w.clone(),
-            draft: w.clone(),
+            initial: w.clone(),
+            live: w.clone(),
             pick: None,
             drag: None,
             cord: Default::default(),
@@ -207,15 +212,15 @@ mod tests {
         };
         let feedback = Cable(Pin(2, 0, 0), a.1);
         assert!(editor.change(Action::Drop(Some(a), feedback)).is_err());
-        assert_eq!(editor.draft, w);
+        assert_eq!(editor.live, w);
         editor.change(Action::Drop(Some(a), b)).unwrap();
-        assert_eq!(editor.draft, w);
+        assert_eq!(editor.live, w);
         assert!(editor.undo.is_empty());
         let moved = Cable(a.0, Pin(2, 0, 1));
         editor.change(Action::Drop(Some(a), moved)).unwrap();
-        assert_eq!(editor.draft, Wiring(vec![b, c, moved]));
-        assert_eq!(editor.applied, w);
+        assert_eq!(editor.live, Wiring(vec![b, c, moved]));
+        assert_eq!(editor.initial, w);
         editor.change(Action::Undo).unwrap();
-        assert_eq!(editor.draft, w);
+        assert_eq!(editor.live, w);
     }
 }
