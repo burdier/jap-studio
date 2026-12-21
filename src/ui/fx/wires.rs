@@ -1,3 +1,5 @@
+pub(in crate::ui) mod gesture;
+pub(in crate::ui) mod rope;
 use super::*;
 use crate::{audio::effects::ports::Layout, ui::DawApp};
 use elevate::musical::fx::wiring::{Cable, MAX_NODES, Pin, Wiring};
@@ -10,7 +12,6 @@ pub(in crate::ui) struct MidiPanel {
     pub device: usize,
     pub page: usize,
     pub pick: Option<elevate::musical::midi_map::MidiSource>,
-    pub drag: Option<(elevate::musical::midi_map::MidiSource, f32, f32)>,
 }
 pub(in crate::ui) struct Editor {
     pub midi: MidiPanel,
@@ -20,7 +21,8 @@ pub(in crate::ui) struct Editor {
     pub applied: Wiring,
     pub draft: Wiring,
     pub pick: Option<Pin>,
-    pub drag: Option<(Pin, f32, f32)>,
+    pub drag: Option<gesture::Grab>,
+    pub cord: std::cell::RefCell<Option<rope::Rope>>,
     pub mix: bool,
     pub error: Option<String>,
     undo: Vec<Wiring>,
@@ -36,6 +38,7 @@ pub(in crate::ui) enum Action {
     Mix,
     Pick(Pin),
     Connect(Option<Pin>, Pin),
+    Drop(Option<Cable>, Cable),
     Unplug(Pin),
 }
 impl Editor {
@@ -62,6 +65,23 @@ impl Editor {
                 self.mix,
                 self.ids.len(),
             )?,
+            Action::Drop(old, new) => {
+                if next.0.contains(&new) {
+                    return Ok(());
+                }
+                if let Some(old) = old {
+                    let Some(i) = next.0.iter().position(|&c| c == old) else {
+                        return Ok(());
+                    };
+                    next.0.remove(i);
+                }
+                // Changing the source on a mixed input must keep its other branches.
+                next.toggle(
+                    new,
+                    self.mix || old.is_some_and(|c| c.1 == new.1),
+                    self.ids.len(),
+                )?;
+            }
             Action::Unplug(to) => next.0.retain(|w| w.1 != to),
             Action::Clear => next.0.clear(),
             Action::Serial => next = self.layout.serial(),
@@ -133,6 +153,7 @@ impl DawApp {
                 applied,
                 pick: None,
                 drag: None,
+                cord: Default::default(),
                 mix: false,
                 error: None,
                 undo: vec![],
@@ -158,5 +179,43 @@ impl DawApp {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn moving_one_mixed_branch_is_atomic_and_undoable() {
+        let a = Cable(Pin(0, 0, 0), Pin(1, 0, 0));
+        let b = Cable(Pin(0, 0, 1), Pin(1, 0, 0));
+        let c = Cable(Pin(1, 0, 0), Pin(2, 0, 0));
+        let w = Wiring(vec![a, b, c]);
+        let mut editor = Editor {
+            midi: Default::default(),
+            track: TrackId(1),
+            ids: vec![FxId(1), FxId(2)],
+            layout: Layout(vec![]),
+            applied: w.clone(),
+            draft: w.clone(),
+            pick: None,
+            drag: None,
+            cord: Default::default(),
+            mix: false,
+            error: None,
+            undo: vec![],
+        };
+        let feedback = Cable(Pin(2, 0, 0), a.1);
+        assert!(editor.change(Action::Drop(Some(a), feedback)).is_err());
+        assert_eq!(editor.draft, w);
+        editor.change(Action::Drop(Some(a), b)).unwrap();
+        assert_eq!(editor.draft, w);
+        assert!(editor.undo.is_empty());
+        let moved = Cable(a.0, Pin(2, 0, 1));
+        editor.change(Action::Drop(Some(a), moved)).unwrap();
+        assert_eq!(editor.draft, Wiring(vec![b, c, moved]));
+        assert_eq!(editor.applied, w);
+        editor.change(Action::Undo).unwrap();
+        assert_eq!(editor.draft, w);
     }
 }

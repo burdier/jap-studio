@@ -9,24 +9,12 @@ const LEFT: f32 = 204.;
 const RIGHT: f32 = 460.;
 const START: f32 = 58.;
 
-#[derive(Clone)]
-struct Controller(TrackId, Source);
-impl Render for Controller {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size(px(12.))
-            .rounded_full()
-            .bg(rgb(ink(self.1)))
-            .border_2()
-            .border_color(rgb(0xffffff))
-    }
-}
 fn number(source: Source) -> u8 {
     match source {
         Source::Cc(n) | Source::Note(n) => n,
     }
 }
-fn ink(source: Source) -> u32 {
+pub(super) fn ink(source: Source) -> u32 {
     paint_color(Pin(0, 0, number(source) % 12), None)
 }
 fn y(row: usize) -> f32 {
@@ -51,7 +39,7 @@ impl DawApp {
                 if let Some(e) = &mut this.fx.ports {
                     e.midi.open = !active;
                     e.midi.pick = None;
-                    e.midi.drag = None;
+                    e.drag = None;
                     this.fx.rack_scroll.set_offset(Default::default());
                     if !active {
                         let track = e.track;
@@ -74,7 +62,7 @@ impl DawApp {
             }),
         )
     }
-    fn map_controller(&mut self, source: Option<Source>, target: Target) {
+    pub(super) fn map_controller(&mut self, source: Option<Source>, target: Target) {
         self.midi_mapper.set_learn_mode(false);
         if let Some(source) = source {
             self.midi_mapper.bind(source, target);
@@ -83,7 +71,7 @@ impl DawApp {
         }
         if let Some(e) = &mut self.fx.ports {
             e.midi.pick = None;
-            e.midi.drag = None;
+            e.drag = None;
         }
         self.refresh_project_dirty();
     }
@@ -298,7 +286,11 @@ impl DawApp {
                 Source::Cc(n)
             }
         });
+        let mut board = gesture::Board::new(258., 0.);
         for (i, &src) in sources.iter().enumerate() {
+            board
+                .sockets
+                .push((Port::Control(src), (LEFT, y(i)), LEFT - 20.));
             source_card = source_card.child(
                 row()
                     .id(("midi-src", i))
@@ -307,35 +299,29 @@ impl DawApp {
                         r.bg(rgb(ds.selection_background()))
                     })
                     .child(src.label())
-                    .child(jack(ink(src)))
-                    .on_drag(Controller(track, src), |plug, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.new(|_| plug.clone())
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(e) = &mut this.fx.ports {
-                            e.midi.pick = (e.midi.pick != Some(src)).then_some(src);
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    })),
+                    .child(jack(ink(src))),
             );
         }
-        let mut leads = vec![];
         if dest.is_empty() {
             target_card = target_card.child(div().p_2().child(self.tr("ports.no_params")));
         }
         for (i, (target, label)) in dest.into_iter().enumerate() {
+            board
+                .sockets
+                .push((Port::Param(target), (RIGHT, y(i)), 288.));
             let bound = self.midi_mapper.source_for(target);
             if let Some(source) = bound
                 && let Some(j) = sources.iter().position(|&s| s == source)
             {
-                leads.push((
-                    (LEFT, y(j)),
-                    (RIGHT, y(i)),
-                    ink(source),
-                    m.pick == Some(source),
-                    j as u8 % 3,
+                board.leads.push((
+                    (Port::Control(source), Port::Param(target)),
+                    (
+                        (LEFT, y(j)),
+                        (RIGHT, y(i)),
+                        ink(source),
+                        m.pick == Some(source),
+                        j as u8 % 3,
+                    ),
                 ));
             }
             let armed = self.midi_mapper.armed_target() == Some(target);
@@ -354,28 +340,6 @@ impl DawApp {
                                 bound.map_or_else(|| "Learn".into(), |s| s.label())
                             }),
                     )
-                    .drag_over::<Controller>(move |v, _, _, _| v.bg(rgb(color)))
-                    .on_drop(cx.listener(move |this, plug: &Controller, _, cx| {
-                        if plug.0 == track {
-                            this.map_controller(Some(plug.1), target);
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Some(source) = this.fx.ports.as_ref().and_then(|e| e.midi.pick) {
-                                this.map_controller(Some(source), target);
-                            } else if armed {
-                                this.midi_mapper.set_learn_mode(false);
-                            } else {
-                                this.arm_midi_learn(target);
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, _, _, cx| {
@@ -386,36 +350,13 @@ impl DawApp {
                     ),
             );
         }
-        if cx.has_active_drag()
-            && let Some((src, x, y1)) = m.drag
-            && let Some(j) = sources.iter().position(|&s| s == src)
-        {
-            leads.push(((LEFT, y(j)), (x, y1), ink(src), true, 0));
-        }
         let surface = div()
             .id("control-leads")
             .relative()
             .w(px(770.))
             .h(px(258.))
-            .flex_shrink_0()
-            .on_drag_move(
-                cx.listener(move |this, event: &DragMoveEvent<Controller>, _, cx| {
-                    let p = event.event.position - event.bounds.origin;
-                    if let Some(e) = &mut this.fx.ports {
-                        e.midi.drag = Some((event.drag(cx).1, p.x.into(), p.y.into()));
-                    }
-                    cx.notify();
-                }),
-            )
-            .child(paint::draw(
-                ds,
-                leads,
-                258.,
-                0.,
-                self.fx.backdrop.surface == crate::ui::fx::backdrop::Surface::Plain,
-            ))
-            .child(source_card)
-            .child(target_card);
+            .flex_shrink_0();
+        let surface = board.surface(self, e, surface, vec![source_card, target_card], cx);
         self.port_surface(tools, surface, cx)
     }
 }

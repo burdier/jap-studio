@@ -88,6 +88,9 @@ impl DawApp {
             return false;
         }
         let key = event.keystroke.key.as_str();
+        if key == "escape" && self.fx.ports.as_mut().and_then(|e| e.drag.take()).is_some() {
+            return true;
+        }
         if key == "escape" && self.piano_roll.drag.is_some() {
             self.apply_roll_action(super::piano_roll::RollAction::ClearSelection, window, cx);
             return true;

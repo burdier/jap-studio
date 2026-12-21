@@ -1,8 +1,11 @@
 //! Root rack patch bay. Cables run behind the sockets, in the same scrolling coordinate space.
 mod backdrop;
+mod gesture;
 mod midi;
+mod motion;
 mod paint;
 use super::*;
+use crate::ui::fx::wires::gesture::{Port, XY};
 use crate::{
     audio::vst3::Bus,
     ui::{
@@ -14,7 +17,6 @@ use elevate::musical::{
     fx::wiring::{INPUT, OUTPUT, Pin},
     track::TrackDevice,
 };
-use gpui::{DragMoveEvent, Render, Window};
 use std::collections::BTreeMap;
 
 const CARD: f32 = 196.;
@@ -44,18 +46,6 @@ fn paint_color(from: Pin, to: Option<Pin>) -> u32 {
         _ => usize::from(from.0) * 2 + usize::from(from.1),
     };
     PAIRS[(pair + usize::from(from.2 / 2)) % PAIRS.len()][usize::from(from.2 % 2)]
-}
-#[derive(Clone)]
-struct Plug(TrackId, Pin, u32);
-impl Render for Plug {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size(px(12.))
-            .rounded_full()
-            .bg(rgb(self.2))
-            .border_2()
-            .border_color(rgb(0xffffff))
-    }
 }
 struct Socket {
     pin: Pin,
@@ -176,36 +166,11 @@ impl DawApp {
                 .justify_end()
                 .child(label)
                 .child(jack)
-                .on_drag(Plug(track, pin, color), |plug, _, _, cx| {
-                    cx.stop_propagation();
-                    cx.new(|_| plug.clone())
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.port_action(track, Action::Pick(pin));
-                    cx.stop_propagation();
-                    cx.notify();
-                }))
                 .into_any_element()
         } else {
             r.left_0()
                 .child(jack)
                 .child(label)
-                .drag_over::<Plug>(move |v, _, _, _| v.bg(rgb(color)))
-                .on_drop(cx.listener(move |this, plug: &Plug, _, cx| {
-                    if plug.0 == track {
-                        this.port_action(track, Action::Connect(Some(plug.1), pin));
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        this.port_action(track, Action::Connect(None, pin));
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, _, _, cx| {
@@ -433,32 +398,14 @@ impl DawApp {
             .child(action(Action::Revert, "dsp.revert", false))
             .child(action(Action::Apply, "dsp.apply", dirty && valid));
         height += paint::extra_height(e);
-        let preview = if cx.has_active_drag() { e.drag } else { None };
+        let board = paint::cables(ds, coords, e, height);
         let surface = div()
             .id("wire-surface")
             .relative()
             .w(px(x(count + 1) + CARD + 18.))
             .h(px(height))
-            .flex_shrink_0()
-            .on_drag_move(
-                cx.listener(move |this, event: &DragMoveEvent<Plug>, _, cx| {
-                    let plug = event.drag(cx);
-                    if let Some(editor) = this.fx.ports.as_mut().filter(|e| e.track == plug.0) {
-                        let p = event.event.position - event.bounds.origin;
-                        editor.drag = Some((plug.1, p.x.into(), p.y.into()));
-                        cx.notify();
-                    }
-                }),
-            )
-            .child(paint::cables(
-                ds,
-                coords,
-                e,
-                preview,
-                height,
-                self.fx.backdrop.surface == crate::ui::fx::backdrop::Surface::Plain,
-            ))
-            .children(cards);
+            .flex_shrink_0();
+        let surface = board.surface(self, e, surface, cards, cx);
         self.port_surface(tools, surface, cx)
     }
     fn port_surface(
