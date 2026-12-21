@@ -435,25 +435,23 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        choice_button(
-                            ds,
-                            self.tr("ports.title"),
-                            ports || chain.is_some_and(|c| c.wiring().is_some()),
-                            ds.cyan,
-                        )
-                        .id("fx-mode-ports")
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                if ports {
-                                    this.fx.ports = None;
-                                } else {
-                                    this.port_action(track_id, crate::ui::fx::wires::Action::Open);
-                                }
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
+                        choice_button(ds, self.tr("ports.title"), ports, ds.cyan)
+                            .id("fx-mode-ports")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    if ports {
+                                        this.fx.ports = None;
+                                    } else {
+                                        this.port_action(
+                                            track_id,
+                                            crate::ui::fx::wires::Action::Open,
+                                        );
+                                    }
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
                     )
                     .child(self.render_fx_chain_preset_bar(track_id, cx)),
             )

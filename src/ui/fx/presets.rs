@@ -363,6 +363,7 @@ impl DawApp {
         let Some(slot) = self.fx_chain_mut(track_id) else {
             return;
         };
+        let wired = chain.wiring().is_some();
         *slot = chain;
         self.track_revision = self.track_revision.wrapping_add(1);
         self.fx.rack_container = None;
@@ -375,6 +376,12 @@ impl DawApp {
         self.refresh_project_dirty();
         let owner = self.fx_owner_name(track_id).unwrap_or("Master");
         self.status_message = format!("Loaded \"{preset_name}\" → {owner}");
+        // A preset replaces the entire rack, including any pending cable edits.
+        if wired {
+            self.port_action(track_id, super::wires::Action::Open);
+        } else if self.fx.ports.as_ref().is_some_and(|e| e.track == track_id) {
+            self.fx.ports = None;
+        }
     }
 
     fn swap_fx_chain_with_alt(&mut self, track_id: TrackId, current: FxChain, alt: FxChain) {
