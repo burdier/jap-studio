@@ -13,6 +13,7 @@ pub enum FxEdit {
     Remove(FxId),
     Duplicate(FxId),
     Rename(FxId, String),
+    Patch(FxId, Option<String>),
     Toggle(FxId),
     Cabinet(FxId, u8, Option<super::cabinet::CabinetImpulse>),
     BranchLevel(FxId, FxId, i16),
@@ -53,6 +54,10 @@ impl FxChain {
                 }
                 let node = take(&mut next.nodes, id).ok_or("Nonexistent FX")?;
                 insert(&mut next.nodes, node, place)?;
+                Some(id)
+            }
+            FxEdit::Patch(id, patch) => {
+                next.node_mut(id)?.dsp_patch = patch;
                 Some(id)
             }
             FxEdit::Rename(id, name) => {
@@ -179,6 +184,12 @@ pub(super) fn validate(
         super::bands::validate(nodes, 0, 24000)?;
     }
     for node in nodes {
+        if let Some(data) = &node.dsp_patch
+            && (data.len() > 4096
+                || !matches!(&node.kind,super::FxKind::Effect { plugin_id:super::TrackDevice::Hay{catalog_id},..} if catalog_id=="hay.fx.compressor"))
+        {
+            return Err("Incompatible FX patch".into());
+        }
         if !(BranchMix::MIN..=BranchMix::MAX).contains(&node.branch_mix.db10) {
             return Err("Branch level out of range".into());
         }

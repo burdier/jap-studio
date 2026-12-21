@@ -70,6 +70,8 @@ pub struct FxNode {
     pub branch_mix: BranchMix,
     pub cabinet_ir: Option<cabinet::CabinetImpulse>,
     pub vst_preset: Option<VstPreset>,
+    /// Versioned, inert graph data. Native compilation belongs to the component runtime.
+    pub dsp_patch: Option<String>,
     pub sidechain: Option<SidechainSource>,
     pub kind: FxKind,
 }
@@ -82,6 +84,7 @@ impl FxNode {
             branch_mix: BranchMix::default(),
             cabinet_ir: None,
             vst_preset: None,
+            dsp_patch: None,
             sidechain: None,
             kind,
         }

@@ -6,6 +6,8 @@ mod fields;
 mod graph;
 #[cfg(feature = "ui")]
 pub mod panel;
+#[cfg(feature = "ui")]
+pub mod patch;
 use fields::*;
 use graph::*;
 

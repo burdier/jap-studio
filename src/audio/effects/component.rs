@@ -21,6 +21,7 @@ unsafe impl Sync for PreparedComponent {}
 
 pub(crate) struct ComponentEffect {
     descriptor: Arc<AudioComponent>,
+    pub patch: Option<String>,
     processor: crate::audio::publication::Publication<
         std::collections::BTreeMap<u32, Arc<PreparedComponent>>,
     >,
@@ -120,6 +121,18 @@ impl ComponentEffect {
         &self.descriptor
     }
     pub fn prepare(descriptor: Arc<AudioComponent>, rate: u32) -> Result<Arc<Self>, String> {
+        Self::prepare_patch(descriptor, rate, None)
+    }
+    pub fn prepare_patch(
+        base: Arc<AudioComponent>,
+        rate: u32,
+        patch: Option<&str>,
+    ) -> Result<Arc<Self>, String> {
+        use elevate::scripting::audio_components::patch::Patch;
+        let descriptor = match patch {
+            Some(data) => Arc::new(Patch::decode(Some(data))?.compile(&base)?),
+            None => base,
+        };
         let spec = ProcessSpec::new(rate as f64).map_err(|e| e.to_string())?;
         let processor =
             AudioComponentDevice::new(descriptor.clone(), spec).map_err(|e| e.to_string())?;
@@ -129,6 +142,7 @@ impl ComponentEffect {
             .map(|c| (ParameterId(c.id), AtomicU32::new(c.default.to_bits())))
             .collect();
         Ok(Arc::new(Self {
+            patch: patch.map(str::to_owned),
             descriptor,
             processor: crate::audio::publication::Publication::new(
                 std::collections::BTreeMap::from([(

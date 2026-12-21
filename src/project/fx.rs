@@ -94,6 +94,20 @@ fn write_children(
             map.insert("branch_solo", node.branch_mix.solo)
                 .map_err(|e| e.to_string())?;
         }
+        let stored_patch = map.get("dsp_patch").and_then(|v| {
+            v.get_deep_value()
+                .to_json_value()
+                .as_str()
+                .map(str::to_owned)
+        });
+        if stored_patch != node.dsp_patch {
+            if let Some(data) = &node.dsp_patch {
+                map.insert("dsp_patch", data.as_str())
+                    .map_err(|e| e.to_string())?;
+            } else {
+                map.delete("dsp_patch").map_err(|e| e.to_string())?;
+            }
+        }
         let sc_encoded = node.sidechain.map(|sc| match sc {
             SidechainSource::Drums => "drums".to_owned(),
             SidechainSource::Track(tid) => format!("track:{}", tid.0),
@@ -273,6 +287,10 @@ fn read_children(
         nodes.push(FxNode {
             id: FxId(id),
             name: read_text("name")?,
+            dsp_patch: map
+                .get("dsp_patch")
+                .map(|_| read_text("dsp_patch"))
+                .transpose()?,
             enabled,
             cabinet_ir: map
                 .get("ir_pcm")
@@ -407,6 +425,34 @@ pub fn decode_chain_preset(bytes: &[u8]) -> Result<FxChain, String> {
 mod tests {
     use super::*;
     use crate::musical::fx::VstPreset;
+
+    #[test]
+    fn dsp_layout_roundtrips_and_removes_stale_state() {
+        let mut n = FxNode::new(
+            "Comp",
+            FxKind::Effect {
+                plugin_id: TrackDevice::Hay {
+                    catalog_id: "hay.fx.compressor".into(),
+                },
+                parameters: BTreeMap::from([(0, -21.)]),
+            },
+        );
+        let id = n.id;
+        n.dsp_patch = Some(r#"{"version":1,"blocks":[],"wires":[[0,1],[1,7]]}"#.into());
+        let mut chain = FxChain::restore(vec![n]).unwrap();
+        let doc = LoroDoc::new();
+        write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+        let copy = decode_chain_preset(&encode_chain_preset(&chain).unwrap()).unwrap();
+        assert_eq!(copy.nodes()[0].dsp_patch, chain.nodes()[0].dsp_patch);
+        chain
+            .apply(crate::musical::fx::FxEdit::Patch(id, None))
+            .unwrap();
+        write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+        assert_eq!(
+            read_chain(&doc, CHAIN_PRESET_TRACK).unwrap().nodes()[0].dsp_patch,
+            None
+        );
+    }
 
     #[test]
     fn haychain_preset_round_trips_nested_effects_with_fresh_ids() {
