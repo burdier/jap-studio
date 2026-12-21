@@ -8,6 +8,7 @@ mod pdc;
 pub(crate) use pdc::DelayLine as CompensationDelay;
 pub(crate) mod levels;
 mod plan;
+pub(crate) mod ports;
 
 use super::publication::Publication;
 use super::vst3::{EditorHandle, TransportContext, VstEngine};
@@ -61,6 +62,7 @@ impl<'a> SidechainInputs<'a> {
 }
 
 pub(crate) struct Effect {
+    pub buses: [Vec<super::vst3::Bus>; 2],
     engine: UnsafeCell<VstEngine>,
     busy: AtomicBool,
     pub failed: AtomicBool,
@@ -107,6 +109,7 @@ impl Effect {
             tail_frames: engine.effect_tail_frames(rate),
             name: engine.name.clone(),
             editor: engine.editor.clone(),
+            buses: engine.buses(),
             engine: UnsafeCell::new(engine),
             busy: AtomicBool::new(false),
             failed: AtomicBool::new(false),
@@ -134,6 +137,16 @@ impl Effect {
         params: &[(u32, f64)],
         sidechain: Option<&[[f32; 2]]>,
     ) {
+        self.process_pins(frames, time, params, sidechain, None)
+    }
+    fn process_pins(
+        &self,
+        frames: &mut [[f32; 2]],
+        time: Option<TransportContext>,
+        params: &[(u32, f64)],
+        sidechain: Option<&[[f32; 2]]>,
+        pins: Option<&mut super::vst3::Aux>,
+    ) {
         if self
             .busy
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
@@ -144,7 +157,9 @@ impl Effect {
             return;
         }
         let engine = unsafe { &mut *self.engine.get() };
-        if time.is_some() || !params.is_empty() || sidechain.is_some() {
+        if let Some(aux) = pins {
+            engine.process_pins(frames, time, params, sidechain, aux);
+        } else if time.is_some() || !params.is_empty() || sidechain.is_some() {
             engine.process_effect_timed_params_sidechain(frames, time, params, sidechain);
         } else {
             engine.process_effect(frames);

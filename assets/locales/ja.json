@@ -562,5 +562,16 @@
   "core.hint": "ブロックを選び、点をドラッグして接続します。経路と RMS 窓は適用後に反映されます。",
   "core.bypass": "Env を含む経路を選択してください。",
   "core.peak": "RMS、Opto、Punch では RMS 窓を設定できます。",
-  "core.window": "RMS 窓 · ms"
+  "core.window": "RMS 窓 · ms",
+  "ports.title": "ケーブル",
+  "ports.in": "入力",
+  "ports.out": "出力",
+  "ports.mix": "Σ ミックス",
+  "ports.serial": "直列",
+  "ports.hint": "出力から入力へドラッグ。右クリックで切断。Σ で信号を平均。",
+  "ports.invalid": "入力と出力を接続し、各分岐を完成するか取り外してください。",
+  "ports.cycle": "ループが発生します。",
+  "ports.limit": "最大 64 モジュール、512 ケーブル。",
+  "ports.missing": "プラグインでこのポートは無効です。",
+  "ports.pick": "出力を選択するかケーブルをドラッグ。"
 }

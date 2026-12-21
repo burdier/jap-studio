@@ -562,5 +562,16 @@
   "core.hint": "Selecione um bloco e arraste entre pontos. Aplique a rota e a janela RMS.",
   "core.bypass": "Envelope desligado. Escolha uma rota com Env.",
   "core.peak": "Escolha RMS, Opto ou Punch para ajustar a janela RMS.",
-  "core.window": "Janela RMS · ms"
+  "core.window": "Janela RMS · ms",
+  "ports.title": "Cabos",
+  "ports.in": "Entrada",
+  "ports.out": "Saída",
+  "ports.mix": "Σ Misturar",
+  "ports.serial": "Em série",
+  "ports.hint": "Arraste da saída para a entrada. Botão direito desconecta. Σ calcula a média.",
+  "ports.invalid": "Ligue entrada e saída. Complete ou desligue cada ramo.",
+  "ports.cycle": "Essa ligação cria um ciclo.",
+  "ports.limit": "Máximo de 64 módulos e 512 cabos.",
+  "ports.missing": "O plugin não ativou essa porta.",
+  "ports.pick": "Escolha uma saída ou arraste um cabo."
 }

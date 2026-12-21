@@ -7,6 +7,19 @@ use loro::{LoroDoc, LoroMovableList, ToJson};
 use std::collections::{BTreeMap, HashSet};
 
 pub(super) fn write_chain(doc: &LoroDoc, track: TrackId, chain: &FxChain) -> Result<(), String> {
+    let map = doc.get_map(format!("fx-pins:{}", track.0));
+    if let Some(w) = chain.wiring() {
+        let bytes = w.encode();
+        if map.get("v1").is_none_or(|v| {
+            v.get_deep_value()
+                .as_binary()
+                .is_none_or(|b| b.as_slice() != bytes)
+        }) {
+            map.insert("v1", bytes).map_err(|e| e.to_string())?;
+        }
+    } else if map.get("v1").is_some() {
+        map.delete("v1").map_err(|e| e.to_string())?;
+    }
     write_children(doc, track, None, chain.nodes())
 }
 
@@ -192,7 +205,16 @@ fn write_children(
 
 pub(super) fn read_chain(doc: &LoroDoc, track: TrackId) -> Result<FxChain, String> {
     let mut ids = HashSet::new();
-    FxChain::restore(read_children(doc, track, None, 0, &mut ids)?)
+    let mut chain = FxChain::restore(read_children(doc, track, None, 0, &mut ids)?)?;
+    if let Some(v) = doc.get_map(format!("fx-pins:{}", track.0)).get("v1") {
+        let v = v.get_deep_value();
+        let w = crate::musical::fx::wiring::Wiring::decode(
+            v.as_binary().ok_or("Invalid rack wiring")?.as_slice(),
+            chain.nodes().len(),
+        )?;
+        chain.apply(crate::musical::fx::FxEdit::Wiring(Some(w)))?;
+    }
+    Ok(chain)
 }
 
 fn read_children(
@@ -426,6 +448,27 @@ mod tests {
     use super::*;
     use crate::musical::fx::VstPreset;
 
+    #[test]
+    fn cables_follow_preset_ids_and_serial_reset() {
+        use crate::musical::fx::{
+            FxEdit,
+            wiring::{Cable, OUTPUT, Pin, Wiring},
+        };
+        let n = FxNode::new("Module", FxKind::SerialChain { children: vec![] });
+        let mut chain = FxChain::restore(vec![n]).unwrap();
+        let mut w = Wiring::serial(&[(2, 2)]);
+        w.toggle(Cable(Pin(1, 0, 0), Pin(OUTPUT, 0, 1)), false, 1)
+            .unwrap();
+        chain.apply(FxEdit::Wiring(Some(w.clone()))).unwrap();
+        let copy = decode_chain_preset(&encode_chain_preset(&chain).unwrap()).unwrap();
+        assert_ne!(copy.nodes()[0].id, chain.nodes()[0].id);
+        assert_eq!(copy.wiring(), Some(&w));
+        let doc = LoroDoc::new();
+        write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+        chain.apply(FxEdit::Wiring(None)).unwrap();
+        write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+        assert_eq!(read_chain(&doc, CHAIN_PRESET_TRACK).unwrap().wiring(), None);
+    }
     #[test]
     fn dsp_layout_roundtrips_and_removes_stale_state() {
         let mut n = FxNode::new(

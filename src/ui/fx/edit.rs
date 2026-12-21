@@ -22,6 +22,7 @@ impl DawApp {
             FxEdit::Toggle(_)
                 | FxEdit::Parameter(..)
                 | FxEdit::Rename(..)
+                | FxEdit::Wiring(..)
                 | FxEdit::Patch(..)
                 | FxEdit::Remove(_)
                 | FxEdit::BranchLevel(..)

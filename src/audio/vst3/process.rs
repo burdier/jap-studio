@@ -107,18 +107,37 @@ impl VstEngine {
             });
             self.buffers.input(block);
             self.buffers.sidechain_input(sc_slice, block.len());
-            self.render_effect_slice(block, time.map(|time| time.offset(offset)), params);
+            self.buffers.patch_inputs(None, block.len());
+            self.render_effect_slice(block, time.map(|time| time.offset(offset)), params, None);
             if self.failed {
                 block.fill([0.0; 2]);
             }
         }
     }
 
+    pub(crate) fn process_pins(
+        &mut self,
+        block: &mut [[f32; 2]],
+        time: Option<TransportContext>,
+        params: &[(u32, f64)],
+        sidechain: Option<&[[f32; 2]]>,
+        aux: &mut super::Aux,
+    ) {
+        if self.failed || block.len() > 512 {
+            block.fill([0.; 2]);
+            return;
+        }
+        self.buffers.input(block);
+        self.buffers.sidechain_input(sidechain, block.len());
+        self.buffers.patch_inputs(Some(aux), block.len());
+        self.render_effect_slice(block, time, params, Some(aux));
+    }
     fn render_effect_slice(
         &mut self,
         block: &mut [[f32; 2]],
         time: Option<TransportContext>,
         params: &[(u32, f64)],
+        aux: Option<&mut super::Aux>,
     ) {
         let _access = match self.editor.latency.enter(self.export_latency) {
             Ok(Some(guard)) => guard,
@@ -173,6 +192,9 @@ impl VstEngine {
                     .store(seq, std::sync::atomic::Ordering::Release);
             }
             self.feedback.send_latest(&mut self.to_controller);
+            if let Some(aux) = aux {
+                self.buffers.patch_outputs(aux, len);
+            }
             if !self.buffers.copy_output_interleaved(block) {
                 self.failed = true;
                 block.fill([0.0; 2]);

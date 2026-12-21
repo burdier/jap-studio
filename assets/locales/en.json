@@ -562,5 +562,16 @@
   "core.hint": "Select a block to edit it. Drag between dots to rewire. Apply commits the path and RMS window.",
   "core.bypass": "Envelope is out of circuit. Choose a path with Env to activate it.",
   "core.peak": "Peak responds instantly. Choose RMS, Opto or Punch to set the RMS window.",
-  "core.window": "RMS window · ms"
+  "core.window": "RMS window · ms",
+  "ports.title": "Cables",
+  "ports.in": "Input",
+  "ports.out": "Output",
+  "ports.mix": "Σ Mix",
+  "ports.serial": "Serial",
+  "ports.hint": "Drag from output to input. Right-click to unplug. Σ averages sources.",
+  "ports.invalid": "Connect input to output. Complete or disconnect each branch.",
+  "ports.cycle": "That connection creates a loop.",
+  "ports.limit": "Up to 64 modules and 512 cables.",
+  "ports.missing": "The plugin did not activate that port.",
+  "ports.pick": "Select an output or drag a cable."
 }

@@ -562,5 +562,16 @@
   "core.hint": "Choisissez un bloc et reliez les points. Appliquez le trajet et la fenêtre RMS.",
   "core.bypass": "Enveloppe déconnectée. Choisissez un trajet avec Env.",
   "core.peak": "Choisissez RMS, Opto ou Punch pour ajuster la fenêtre RMS.",
-  "core.window": "Fenêtre RMS · ms"
+  "core.window": "Fenêtre RMS · ms",
+  "ports.title": "Câbles",
+  "ports.in": "Entrée",
+  "ports.out": "Sortie",
+  "ports.mix": "Σ Mixer",
+  "ports.serial": "En série",
+  "ports.hint": "Reliez une sortie à une entrée. Clic droit pour débrancher. Σ calcule la moyenne.",
+  "ports.invalid": "Reliez entrée et sortie. Complétez ou débranchez les branches.",
+  "ports.cycle": "Cette connexion crée une boucle.",
+  "ports.limit": "64 modules et 512 câbles maximum.",
+  "ports.missing": "Le plugin n’a pas activé ce port.",
+  "ports.pick": "Choisissez une sortie ou tirez un câble."
 }

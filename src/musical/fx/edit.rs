@@ -9,6 +9,7 @@ pub enum FxPlacement {
 }
 #[derive(Clone, Debug)]
 pub enum FxEdit {
+    Wiring(Option<super::wiring::Wiring>),
     Insert(FxNode, FxPlacement),
     Remove(FxId),
     Duplicate(FxId),
@@ -27,6 +28,13 @@ impl FxChain {
     pub fn apply(&mut self, edit: FxEdit) -> Result<Option<FxId>, String> {
         let mut next = self.clone();
         let selected = match edit {
+            FxEdit::Wiring(w) => {
+                if let Some(w) = &w {
+                    w.order(next.nodes.len(), true)?;
+                }
+                next.wiring = w;
+                None
+            }
             FxEdit::Insert(node, place) => {
                 let id = node.id;
                 insert(&mut next.nodes, node, place)?;
@@ -151,6 +159,17 @@ impl FxChain {
         };
         let mut ids = std::collections::HashSet::new();
         validate(&next.nodes, 0, &mut ids)?;
+        if next.nodes.is_empty() {
+            next.wiring = None;
+        } else if let Some(w) = &mut next.wiring
+            && !self
+                .nodes
+                .iter()
+                .map(|n| n.id)
+                .eq(next.nodes.iter().map(|n| n.id))
+        {
+            w.rebase(&self.nodes, &next.nodes)?;
+        }
         next.revision = self.revision.wrapping_add(1);
         *self = next;
         Ok(selected)

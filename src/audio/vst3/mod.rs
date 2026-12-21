@@ -2,6 +2,7 @@
 //! Exclusive ownership: non-RT preparation, process in the callback, teardown
 //! after stopping the stream. COM objects are released before unloading the module.
 mod buffers;
+pub(crate) use buffers::{Aux, Bus, Channel};
 mod context;
 pub(crate) use context::TransportContext;
 mod editor;

@@ -1,9 +1,33 @@
-//! Buffers for all buses, allocated before processing; only main output is active.
+//! Buffers for all buses, allocated before processing; effect ports are discovered once, before activation.
 use vst3::{
     ComPtr,
     Steinberg::{Vst::*, kResultOk},
 };
+#[derive(Clone, Debug)]
+pub(crate) struct Bus {
+    pub index: u8,
+    pub channels: u8,
+    pub name: String,
+}
+pub(crate) struct Channel {
+    pub bus: u8,
+    pub channel: u8,
+    pub data: Box<[f32; 512]>,
+}
+#[derive(Default)]
+pub(crate) struct Aux {
+    pub inputs: Vec<Channel>,
+    pub outputs: Vec<Channel>,
+    pub key: Option<Box<[[f32; 2]; 512]>>,
+}
+impl super::VstEngine {
+    pub(crate) fn buses(&self) -> [Vec<Bus>; 2] {
+        self.buffers.buses.clone()
+    }
+}
+
 pub(super) struct Buffers {
+    buses: [Vec<Bus>; 2],
     pub inputs: Vec<AudioBusBuffers>,
     pub outputs: Vec<AudioBusBuffers>,
     input_samples: Vec<Vec<Box<[f32; 512]>>>,
@@ -13,6 +37,7 @@ pub(super) struct Buffers {
 impl Buffers {
     pub fn empty() -> Self {
         Self {
+            buses: Default::default(),
             inputs: Vec::new(),
             outputs: Vec::new(),
             input_samples: Vec::new(),
@@ -65,11 +90,25 @@ impl Buffers {
                     buffers.output_samples.push(samples);
                     buffers.outputs.push(bus);
                 }
-                let is_sidechain = effect && direction == 0 && index == 1;
-                let active = (index == 0 && (direction == 1 || effect)) || is_sidechain;
+                let active = effect || (direction == 1 && index == 0);
                 let result =
                     unsafe { component.activateBus(0, direction, index, u8::from(active)) };
-                if active && !is_sidechain && result != kResultOk {
+                if active && result == kResultOk {
+                    let end = info
+                        .name
+                        .iter()
+                        .position(|&n| n == 0)
+                        .unwrap_or(info.name.len());
+                    let name = String::from_utf16_lossy(&info.name[..end])
+                        .trim()
+                        .to_owned();
+                    buffers.buses[direction as usize].push(Bus {
+                        index: index as u8,
+                        channels: info.channelCount as u8,
+                        name,
+                    });
+                }
+                if active && index == 0 && result != kResultOk {
                     return Err("VST3: could not activate main output".into());
                 }
             }
@@ -124,6 +163,37 @@ impl Buffers {
             self.inputs[1].silenceFlags = u64::MAX;
         }
     }
+    pub fn patch_inputs(&mut self, aux: Option<&Aux>, len: usize) {
+        for (index, bus) in self.input_samples.iter_mut().enumerate().skip(1) {
+            if index == 1 && !aux.is_some_and(|a| a.inputs.iter().any(|p| p.bus == 1)) {
+                continue;
+            }
+            self.inputs[index].silenceFlags = u64::MAX;
+            for channel in bus {
+                channel[..len].fill(0.);
+            }
+        }
+        if let Some(aux) = aux {
+            for p in &aux.inputs {
+                let b = p.bus as usize;
+                self.input_samples[b][p.channel as usize][..len].copy_from_slice(&p.data[..len]);
+                self.inputs[b].silenceFlags &= !(1u64 << p.channel);
+            }
+        }
+    }
+    pub fn patch_outputs(&self, aux: &mut Aux, len: usize) {
+        for p in &mut aux.outputs {
+            let b = p.bus as usize;
+            if self.outputs[b].silenceFlags & (1u64 << p.channel) != 0 {
+                p.data[..len].fill(0.);
+                continue;
+            }
+            let samples = &self.output_samples[b][p.channel as usize][..len];
+            for (out, &v) in p.data.iter_mut().zip(samples) {
+                *out = if v.is_finite() { v } else { 0. };
+            }
+        }
+    }
     pub fn clear_len(&mut self, len: usize) {
         let count = len.min(512);
         for bus in &mut self.outputs {
@@ -153,5 +223,46 @@ impl Buffers {
             *frame = [l, r];
         }
         all_finite
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn routed_channels_override_external_key_and_clear_disconnected_aux() {
+        let mut b = Buffers::empty();
+        for _ in 0..3 {
+            b.inputs.push(AudioBusBuffers {
+                numChannels: 2,
+                silenceFlags: 0,
+                __field0: AudioBusBuffers__type0 {
+                    channelBuffers32: std::ptr::null_mut(),
+                },
+            });
+            b.input_samples
+                .push(vec![Box::new([0.; 512]), Box::new([0.; 512])]);
+        }
+        let port = |bus, channel, v| Channel {
+            bus,
+            channel,
+            data: Box::new([v; 512]),
+        };
+        let aux = Aux {
+            inputs: vec![port(1, 1, 0.4), port(2, 0, 0.7)],
+            ..Default::default()
+        };
+        b.sidechain_input(Some(&[[1., 1.]; 37]), 37);
+        b.patch_inputs(Some(&aux), 37);
+        assert_eq!(b.input_samples[1][0][21], 0.);
+        assert_eq!(b.input_samples[1][1][21], 0.4);
+        assert_eq!(b.input_samples[2][0][21], 0.7);
+        assert_eq!(b.inputs[1].silenceFlags & 3, 1);
+        assert_eq!(b.inputs[2].silenceFlags & 3, 2);
+        b.sidechain_input(Some(&[[1., 1.]; 37]), 37);
+        b.patch_inputs(None, 37);
+        assert_eq!(b.input_samples[1][0][21], 1.);
+        assert_eq!(b.input_samples[2][0][21], 0.);
     }
 }

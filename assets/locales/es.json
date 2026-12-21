@@ -562,5 +562,16 @@
   "core.hint": "Toca un bloque para editarlo. Arrastra entre puntos para conectar. Aplica la ruta y la ventana RMS.",
   "core.bypass": "Envolvente desconectada. Elige una ruta con Env para activarla.",
   "core.peak": "Peak mide picos. Elige RMS, Opto o Punch para ajustar la ventana RMS.",
-  "core.window": "Ventana RMS · ms"
+  "core.window": "Ventana RMS · ms",
+  "ports.title": "Cables",
+  "ports.in": "Entrada",
+  "ports.out": "Salida",
+  "ports.mix": "Σ Mezclar",
+  "ports.serial": "En serie",
+  "ports.hint": "Arrastra de salida a entrada. Clic derecho para desconectar. Σ promedia las señales.",
+  "ports.invalid": "Conecta la entrada con la salida. Completa las ramas o desconéctalas.",
+  "ports.cycle": "Esa conexión crea un bucle.",
+  "ports.limit": "Máximo 64 módulos y 512 cables.",
+  "ports.missing": "El plugin no activó ese puerto.",
+  "ports.pick": "Elige un punto de salida o arrastra un cable."
 }

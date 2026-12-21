@@ -44,6 +44,7 @@ fn cables(d: &Draft, ds: &DesignSystem) -> impl IntoElement + use<> {
         d.patch.wires.clone()
     };
     let selected = d.selected;
+    let shadow = ds.panel_dark;
     let active = ds.accent;
     let ink = ds.cyan;
     canvas(
@@ -60,28 +61,41 @@ fn cables(d: &Draft, ds: &DesignSystem) -> impl IntoElement + use<> {
                 let y = center(j, ports.len()) - NODE / 2. + 8.;
                 let at =
                     |x: f32, dy: f32| point(bounds.left() + px(x), bounds.top() + px(H / 2. + dy));
-                let mut path = PathBuilder::stroke(px(1.8));
-                path.move_to(at(x, 0.));
-                let color = if *a == selected || *b == selected {
-                    active
-                } else {
-                    ink
-                };
-                if i + 1 != j {
-                    let span = i.abs_diff(j);
-                    let dy =
-                        (23. + (span as f32) * 2.) * if j < i || span % 2 == 1 { 1. } else { -1. };
-                    path.line_to(at(x + 10., 0.));
-                    path.line_to(at(x + 16., dy));
-                    path.line_to(at(y - 16., dy));
-                    path.line_to(at(y - 10., 0.));
-                }
-                path.line_to(at(y, 0.));
-                path.move_to(at(y - 15., -3.));
-                path.line_to(at(y - 10., 0.));
-                path.line_to(at(y - 15., 3.));
-                if let Ok(p) = path.build() {
-                    window.paint_path(p, rgb(color));
+                let lit = *a == selected || *b == selected;
+                let color = if lit { active } else { ink };
+                let span = i.abs_diff(j);
+                for (width, shade, offset) in [
+                    (4.5, shadow, 1.),
+                    (if lit { 3.2 } else { 2.6 }, color, 0.),
+                    (1., blend_color(color, 0xffffff, 35), -0.7),
+                ] {
+                    let mut path = PathBuilder::stroke(px(width));
+                    path.move_to(at(x, offset));
+                    if i + 1 == j {
+                        let curl = ((y - x) * 0.34).min(76.);
+                        path.cubic_bezier_to(
+                            at(y, offset),
+                            at(x + curl, offset + 13.),
+                            at(y - curl, offset + 13.),
+                        );
+                    } else {
+                        let dy = (24. + span as f32 * 1.5)
+                            * if j < i || span % 2 == 1 { 1. } else { -1. };
+                        let mid = (x + y) / 2.;
+                        path.cubic_bezier_to(
+                            at(mid, dy + offset),
+                            at(x + 28., offset),
+                            at(x + 14., dy + offset),
+                        );
+                        path.cubic_bezier_to(
+                            at(y, offset),
+                            at(y - 14., dy + offset),
+                            at(y - 28., offset),
+                        );
+                    }
+                    if let Ok(p) = path.build() {
+                        window.paint_path(p, rgb(shade));
+                    }
                 }
             }
         },

@@ -19,6 +19,7 @@ pub(in crate::ui) struct FxDock {
     pub last_level_poll: std::time::Instant,
     pub show_levels: bool,
     pub rack_tree_mode: bool,
+    pub ports: Option<super::wires::Editor>,
     pub rack_container: Option<(TrackId, elevate::musical::fx::FxId)>,
     pub tejer: Option<FxTarget>,
     pub tejer_width: Option<f32>,
@@ -85,6 +86,7 @@ impl FxDock {
             last_level_poll: std::time::Instant::now(),
             show_levels: true,
             rack_tree_mode: false,
+            ports: None,
             rack_container: None,
             tejer: None,
             tejer_width: None,
@@ -276,6 +278,7 @@ impl DawApp {
         self.show_fx();
     }
     pub(in crate::ui) fn sync_fx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_ports();
         self.drain_pending_fx_clones(cx);
         if let Some((target, command)) = self.fx.pending.take() {
             self.open_fx_form(target, command, window, cx);

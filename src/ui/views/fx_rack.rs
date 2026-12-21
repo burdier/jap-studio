@@ -27,6 +27,7 @@ mod controls;
 mod device;
 mod levels;
 mod patch;
+mod ports;
 mod presets;
 mod strip;
 mod thread;
@@ -118,7 +119,12 @@ impl DawApp {
             node: container_id,
         };
         let top_bar = self.rack_toolbar(active_track, chain, container, &path, insert_target, cx);
-        let body: AnyElement = if self.fx.rack_tree_mode {
+        let body: AnyElement = if let (Some(editor), Some(chain)) = (
+            self.fx.ports.as_ref().filter(|e| e.track == track_id),
+            chain,
+        ) {
+            self.port_view(editor, chain, cx).into_any_element()
+        } else if self.fx.rack_tree_mode {
             let lua_component = self.selected_lua_component();
             let vst3_fx = self.selected_vst3_fx();
             let cabinet = self.cabinet_panel(cx);

@@ -3,6 +3,7 @@ mod bands;
 pub mod cabinet;
 mod edit;
 mod preset;
+pub mod wiring;
 use super::track::TrackDevice;
 pub use bands::Band;
 pub use edit::{FxEdit, FxPlacement};
@@ -134,6 +135,7 @@ impl FxNode {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct FxChain {
+    wiring: Option<wiring::Wiring>,
     nodes: Vec<FxNode>,
     revision: u64,
 }
@@ -151,13 +153,21 @@ impl FxChain {
             let next = max.checked_add(1).ok_or("FX IDs exhausted")?;
             NEXT_FX_ID.fetch_max(next, Ordering::Relaxed);
         }
-        Ok(Self { nodes, revision: 0 })
+        Ok(Self {
+            nodes,
+            revision: 0,
+            wiring: None,
+        })
     }
     pub const fn new() -> Self {
         Self {
+            wiring: None,
             nodes: Vec::new(),
             revision: 0,
         }
+    }
+    pub fn wiring(&self) -> Option<&wiring::Wiring> {
+        self.wiring.as_ref()
     }
     pub fn nodes(&self) -> &[FxNode] {
         &self.nodes
@@ -170,6 +180,7 @@ impl FxChain {
     }
     pub fn duplicate(&self) -> Self {
         Self {
+            wiring: self.wiring.clone(),
             nodes: self.nodes.iter().map(FxNode::duplicate).collect(),
             revision: 0,
         }

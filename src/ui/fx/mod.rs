@@ -14,6 +14,7 @@ mod presentation;
 mod presets;
 mod thread;
 mod view;
+pub(in crate::ui) mod wires;
 use super::components::tree::TreeStyle;
 pub(in crate::ui) use drag::FxDrag;
 use elevate::musical::{

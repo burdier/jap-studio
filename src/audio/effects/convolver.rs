@@ -337,7 +337,10 @@ impl StreamDsp {
                         });
                     out.insert(*id, instance);
                 }
-                Plan::Serial(v) | Plan::Parallel(v) | Plan::Crossover(_, _, v) => {
+                Plan::Patched(_, v)
+                | Plan::Serial(v)
+                | Plan::Parallel(v)
+                | Plan::Crossover(_, _, v) => {
                     for n in v {
                         visit(n, rate, old, out)
                     }
