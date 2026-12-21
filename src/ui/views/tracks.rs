@@ -11,7 +11,8 @@ use crate::ui::{
     design::blend_color,
 };
 use gpui::{
-    AnyElement, Context, IntoElement, MouseButton, MouseDownEvent, div, prelude::*, px, rgb,
+    AnyElement, Context, IntoElement, MouseButton, MouseDownEvent, component::tooltip::Tooltip,
+    div, prelude::*, px, rgb,
 };
 
 /// Fader level (0–100) corresponding to 1.0x unity gain.
@@ -512,6 +513,7 @@ impl DawApp {
                 continue;
             }
             let is_title_pair = active.as_slice() == [TcpWidget::Name, TcpWidget::Type];
+            let dense = ds.track_header_width < 220.;
             let mut row_el = div()
                 .h(px(if height < 36.0 { 13.0 } else { 15.0 }))
                 .flex()
@@ -520,7 +522,7 @@ impl DawApp {
             row_el = if is_title_pair {
                 row_el.justify_between()
             } else {
-                row_el.gap(px(5.0))
+                row_el.gap(px(if dense { 2. } else { 5. }))
             };
             let mut start = 0;
             while start < active.len() {
@@ -529,7 +531,17 @@ impl DawApp {
                 while end < active.len() && active[end].group() == group {
                     end += 1;
                 }
-                let mut group_el = div().flex().items_center().min_w_0().gap(px(3.0));
+                let mut group_el =
+                    div()
+                        .flex()
+                        .items_center()
+                        .min_w_0()
+                        .gap(px(if dense { 1. } else { 3. }));
+                if active[start..end] == [TcpWidget::Vol, TcpWidget::Pan]
+                    && ds.track_header_width >= 245.
+                {
+                    group_el = group_el.flex_1().justify_between();
+                }
                 if active[start..end].contains(&TcpWidget::Name) {
                     group_el = group_el.flex_1();
                 }
@@ -651,10 +663,37 @@ impl DawApp {
     fn render_tcp_widget(&self, i: usize, widget: TcpWidget, cx: &mut Context<Self>) -> AnyElement {
         let ds = &self.ds;
         let track = &self.tracks[i];
-        let has_audio = self
-            .timeline
-            .active_audio()
-            .is_some_and(|clip| clip.track == i);
+        let narrow = ds.track_header_width < 205.;
+        let tiny = ds.track_header_width < 170.;
+        let badge = |el: gpui::Div, id: &'static str, help: &'static str, active: bool| {
+            el.rounded(px(3.))
+                .h(px(17.))
+                .min_w(px(if tiny {
+                    12.
+                } else if narrow {
+                    16.
+                } else {
+                    21.
+                }))
+                .px(px(if tiny {
+                    1.
+                } else if narrow {
+                    2.
+                } else {
+                    5.
+                }))
+                .text_size(px(if narrow {
+                    10.
+                } else {
+                    ds.caption().clamp(10., 11.5)
+                }))
+                .when(!active, |b| {
+                    b.bg(rgb(ds.panel_dark))
+                        .text_color(rgb(blend_color(ds.text, ds.muted, 30)))
+                })
+                .id((id, track.id.0 as usize))
+                .tooltip(move |w, cx| Tooltip::new(help).build(w, cx))
+        };
         match widget {
             TcpWidget::Name => div()
                 .flex()
@@ -1013,25 +1052,24 @@ impl DawApp {
                     } else {
                         self.piano_instances[&id].active_name().to_string()
                     }
-                } else if has_audio {
+                } else if self.timeline.audio_clips().any(|clip| clip.track == i) {
                     "Audio".to_string()
                 } else {
                     track.kind.label().to_string()
                 };
                 let el = div()
-                    .max_w(px(82.0))
+                    .max_w(px((ds.track_header_width * 0.35).min(112.)))
                     .min_w_0()
                     .px(px(5.0))
                     .py(px(1.0))
                     .rounded(px(ds.radius_sm))
                     .bg(rgb(ds.panel_dark))
-                    .font_family("monospace")
                     .truncate()
-                    .text_size(px(9.0))
+                    .text_size(px(10.))
                     .text_color(rgb(if track.is_return() {
                         ds.cyan
                     } else if track.instrument.is_some() {
-                        blend_color(ds.muted, ds.accent, 55)
+                        ds.focus_ink()
                     } else {
                         ds.muted
                     }))
@@ -1049,26 +1087,36 @@ impl DawApp {
                     .child(format!("{volume_percent}%"))
                     .into_any_element()
             }
-            TcpWidget::Mute => mix_badge(ds, false, track.muted)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        this.toggle_track_mute(i);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-                .into_any_element(),
-            TcpWidget::Solo => mix_badge(ds, true, track.solo)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _, _, cx| {
-                        this.toggle_track_solo(i);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }),
-                )
-                .into_any_element(),
+            TcpWidget::Mute => badge(
+                mix_badge(ds, false, track.muted),
+                "tcp-mute",
+                "Mute track",
+                track.muted,
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    this.toggle_track_mute(i);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .into_any_element(),
+            TcpWidget::Solo => badge(
+                mix_badge(ds, true, track.solo),
+                "tcp-solo",
+                "Solo track",
+                track.solo,
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    this.toggle_track_solo(i);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .into_any_element(),
             TcpWidget::Rec => {
                 let recording = (self.midi_capture.is_recording() && self.cursor_row == i)
                     || self
@@ -1086,59 +1134,94 @@ impl DawApp {
                     .flex()
                     .items_center()
                     .gap(px(2.0))
-                    .child(toggle_badge(ds, "R", recording, ds.danger).on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.toggle_track_record(i);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ))
+                    .child(
+                        badge(
+                            toggle_badge(ds, "R", recording, ds.danger),
+                            "tcp-record",
+                            "Record on this track",
+                            recording,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.toggle_track_record(i);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                    )
                     .when(
                         track.accepts_clips()
                             && track.kind != elevate::musical::track::TrackKind::Group
                             && !track.is_return(),
                         |row| {
                             row.child(
-                                toggle_badge(ds, mon_mode.badge(), mon_active, mon_color)
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(move |this, _, _, cx| {
-                                            this.cycle_track_monitor(Some(i));
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .on_mouse_down(
-                                        MouseButton::Right,
-                                        cx.listener(move |this, _, _, cx| {
-                                            this.toggle_audio_record_stereo();
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
+                                badge(
+                                    toggle_badge(
+                                        ds,
+                                        if tiny {
+                                            match mon_mode.badge() {
+                                                "AUTO" => "A",
+                                                "IN" => "I",
+                                                _ => "–",
+                                            }
+                                        } else {
+                                            mon_mode.badge()
+                                        },
+                                        mon_active,
+                                        mon_color,
                                     ),
+                                    "tcp-monitor",
+                                    "Input monitor · Off / In / Auto · Right-click for stereo",
+                                    mon_active,
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.cycle_track_monitor(Some(i));
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.toggle_audio_record_stereo();
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
                             )
                         },
                     )
                     .into_any_element()
             }
-            TcpWidget::Midi => toggle_badge(
-                ds,
-                "MIDI",
-                self.midi_armed_tracks.contains(&track.id),
-                ds.cyan,
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    this.toggle_track_midi(i);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .into_any_element(),
+            TcpWidget::Midi => {
+                let armed = self.midi_armed_tracks.contains(&track.id);
+                badge(
+                    toggle_badge(ds, if tiny { "♪" } else { "MIDI" }, armed, ds.cyan),
+                    "tcp-midi",
+                    "Route MIDI input to this track",
+                    armed,
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        this.toggle_track_midi(i);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .into_any_element()
+            }
             TcpWidget::Add => {
-                let add = toggle_badge(ds, "+", false, ds.accent).on_mouse_down(
+                let add = badge(
+                    toggle_badge(ds, "+", false, ds.accent),
+                    "tcp-palette",
+                    "Add an instrument or effect",
+                    false,
+                )
+                .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
                         this.open_palette_for_track(i);
@@ -1160,11 +1243,28 @@ impl DawApp {
                         |r| {
                             let split = !track.chain.bands().is_empty();
                             r.child(
-                                toggle_badge(
-                                    ds,
-                                    if split { "Bands" } else { "+ Band" },
-                                    false,
-                                    ds.cyan,
+                                badge(
+                                    toggle_badge(
+                                        ds,
+                                        if tiny {
+                                            "B"
+                                        } else if narrow {
+                                            "Band"
+                                        } else if split {
+                                            "Bands"
+                                        } else {
+                                            "+ Band"
+                                        },
+                                        split,
+                                        ds.cyan,
+                                    ),
+                                    "tcp-band",
+                                    if split {
+                                        "Show frequency bands"
+                                    } else {
+                                        "Split into frequency bands"
+                                    },
+                                    split,
                                 )
                                 .on_mouse_down(
                                     MouseButton::Left,
@@ -1182,12 +1282,15 @@ impl DawApp {
                         },
                     )
                     .child(
-                        toggle_badge(
-                            ds,
-                            "FX",
-                            i == self.cursor_row && self.fx.width > 0.0,
-                            ds.cyan,
-                        )
+                        {
+                            let opened = i == self.cursor_row && self.fx.width > 0.;
+                            badge(
+                                toggle_badge(ds, "FX", opened, ds.cyan),
+                                "tcp-fx",
+                                "Open track effects",
+                                opened,
+                            )
+                        }
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _, window, cx| {

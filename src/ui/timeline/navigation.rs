@@ -553,6 +553,10 @@ impl Timeline {
         ((ticks / step as f64).round() as i64).saturating_mul(step)
     }
 
+    pub(in crate::ui) fn wave_zoom(&self) -> f32 {
+        self.wave_zoom
+    }
+
     pub(in crate::ui) fn change_wave_zoom(&mut self, factor: f32) {
         self.wave_zoom = (self.wave_zoom * factor).clamp(0.5, 8.0);
     }

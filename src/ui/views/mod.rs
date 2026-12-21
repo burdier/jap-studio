@@ -4,6 +4,7 @@ mod arrangement;
 mod arrangement_navigation;
 mod arrangement_repeat;
 mod arrangement_scroll;
+mod arrangement_tools;
 mod automation_picker;
 pub(super) mod chrome;
 mod clip_menu;

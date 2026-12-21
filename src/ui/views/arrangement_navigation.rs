@@ -31,30 +31,6 @@ impl DawApp {
             .take_while(|&(&tick, _)| x_at(tick) < width);
         let loop_region = self.timeline.visible_loop();
         let time_sel = self.timeline.visible_time_selection();
-        let has_region = self.timeline.active_region_ticks().is_some();
-        let region_tool = self.timeline.region_tool;
-        let follow_playhead = self.timeline.follow_playhead;
-        let follow_auto = self.timeline.automation_follow_clips;
-        let snap = self.timeline.snap;
-        let snap_on = snap != crate::ui::timeline::viewport::ArrangementSnap::Off;
-        let auto_mode = self.timeline.automation_mode;
-        let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
-        let auto_param = active_track_id
-            .map(|id| self.timeline.active_automation_param(id))
-            .unwrap_or(self.timeline.automation_param);
-        let auto_label = active_track_id
-            .map(|id| self.automation_param_label_for_track(id, auto_param))
-            .unwrap_or_else(|| self.automation_param_label(auto_param));
-        let last_vst_auto = self.last_touched_vst_automation_preview();
-        let selected_track_has_auto =
-            active_track_id.is_some_and(|id| self.timeline.automation.has_points(id, auto_param));
-        let auto_color = match auto_param {
-            elevate::musical::track_automation::AutomationParam::Volume => ds.warning,
-            elevate::musical::track_automation::AutomationParam::Pan => ds.cyan,
-            elevate::musical::track_automation::AutomationParam::Send(_) => ds.success,
-            elevate::musical::track_automation::AutomationParam::FxParam { .. } => ds.accent,
-            elevate::musical::track_automation::AutomationParam::InstrumentParam(_) => 0xa78bfa,
-        };
         let header_bg = ds.arrangement_header();
 
         let lane = div()
@@ -259,486 +235,13 @@ impl DawApp {
                     .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .justify_between()
-                    .gap_1()
-                    .px_2()
+                    .overflow_hidden()
                     .bg(rgb(header_bg))
                     .rounded_tl(px(ds.radius_lg))
                     .border_t_1()
                     .border_x_1()
                     .border_color(rgb(ds.frame_border()))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            // Region tool (Ableton-style)
-                            .child(
-                                div()
-                                    .id("arrangement-region-tool")
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(if region_tool {
-                                        rgba((ds.accent << 8) | 0x38)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x0d)
-                                    })
-                                    .border_1()
-                                    .border_color(if region_tool {
-                                        rgb(ds.accent)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x22)
-                                    })
-                                    .hover(|b| b.bg(rgba((ds.accent << 8) | 0x2e)))
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if region_tool { ds.accent } else { ds.text }))
-                                    .cursor_pointer()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new(
-                                            "Region Tool · Drag across tracks to select time (or Alt+Drag)",
-                                        )
-                                        .build(window, cx)
-                                    })
-                                    .child("⌶ Region")
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.timeline.region_tool = !this.timeline.region_tool;
-                                            if this.timeline.region_tool {
-                                                this.paint_sample.active = false;
-                                                this.paint_sample.stroke = None;
-                                                this.timeline.paint_preview = None;
-                                            }
-                                            this.status_message = if this.timeline.region_tool {
-                                                "Region Tool active · drag across tracks (Ctrl+L loop · Ctrl+Shift+D duplicate time)".into()
-                                            } else {
-                                                "Normal Selection tool".into()
-                                            };
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            // Set button (Ableton-style Locator)
-                            .child(
-                                div()
-                                    .id("new-arrangement-marker")
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(rgba((ds.warning << 8) | 0x1e))
-                                    .border_1()
-                                    .border_color(rgba((ds.warning << 8) | 0x55))
-                                    .hover(|btn| {
-                                        btn.bg(rgba((ds.warning << 8) | 0x38))
-                                            .border_color(rgb(ds.warning))
-                                    })
-                                    .text_size(px(10.))
-                                    .text_color(rgb(ds.warning))
-                                    .cursor_pointer()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new("Set Locator at cursor or region start (Ctrl+Shift+M)")
-                                            .build(window, cx)
-                                    })
-                                    .child("Set")
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, window, cx| {
-                                            let beat = this
-                                                .timeline
-                                                .active_region_ticks()
-                                                .map(|(s, _)| s as f64 / PPQ as f64)
-                                                .unwrap_or_else(|| this.timeline.edit_beat());
-                                            this.edit_arrangement_marker(beat, window, cx);
-                                            cx.stop_propagation();
-                                        }),
-                                    ),
-                            )
-                            // Automation mode (Volume / Pan)
-                            .child(
-                                div()
-                                    .id("arrangement-automation-toggle")
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(if auto_mode {
-                                        rgba((auto_color << 8) | 0x38)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x0d)
-                                    })
-                                    .border_1()
-                                    .border_color(if auto_mode {
-                                        rgb(auto_color)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x22)
-                                    })
-                                    .hover(|b| b.bg(rgba((auto_color << 8) | 0x2e)))
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if auto_mode { auto_color } else { ds.text }))
-                                    .cursor_pointer()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new(
-                                            "Automation Mode (Ctrl+Shift+A) · Click: toggle · Right-click: choose component and parameter",
-                                        )
-                                        .build(window, cx)
-                                    })
-                                    .child(if auto_mode { "⚡ Auto" } else { "⚡ Auto" })
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.toggle_automation_mode();
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .on_mouse_down(
-                                        MouseButton::Right,
-                                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                                            this.open_automation_picker(
-                                                this.cursor_row,
-                                                event.position,
-                                                window,
-                                                cx,
-                                            );
-                                            cx.stop_propagation();
-                                        }),
-                                    ),
-                            )
-                            .when(auto_mode, |row| {
-                                let tip_picker = format!(
-                                    "Choose component and parameter (Mixer, VST3, FX, and native) · Current: {auto_label}"
-                                );
-                                row.child(
-                                    div()
-                                        .id("arrangement-automation-param")
-                                        .max_w(px(145.))
-                                        .px(px(6.))
-                                        .py(px(2.))
-                                        .rounded(px(3.))
-                                        .bg(rgba((auto_color << 8) | 0x1e))
-                                        .border_1()
-                                        .border_color(rgba((auto_color << 8) | 0x88))
-                                        .hover(|b| b.bg(rgba((auto_color << 8) | 0x36)))
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(4.))
-                                        .text_size(px(9.5))
-                                        .text_color(rgb(ds.text))
-                                        .cursor_pointer()
-                                        .tooltip(move |window, cx| {
-                                            Tooltip::new(tip_picker.clone()).build(window, cx)
-                                        })
-                                        .child(div().min_w_0().truncate().child(auto_label.clone()))
-                                        .child(
-                                            div()
-                                                .flex_shrink_0()
-                                                .text_color(rgb(auto_color))
-                                                .child("▾"),
-                                        )
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(
-                                                |this, event: &MouseDownEvent, window, cx| {
-                                                    this.open_automation_picker(
-                                                        this.cursor_row,
-                                                        event.position,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                    cx.stop_propagation();
-                                                },
-                                            ),
-                                        )
-                                        .on_mouse_down(
-                                            MouseButton::Right,
-                                            cx.listener(|this, _, _, cx| {
-                                                this.cycle_automation_param();
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        ),
-                                )
-                                .when_some(last_vst_auto, |row, vst_label| {
-                                    let tip = format!(
-                                        "Automate last touched VST3 parameter: {vst_label}"
-                                    );
-                                    row.child(
-                                        div()
-                                            .id("arrangement-automation-vst")
-                                            .px(px(5.))
-                                            .py(px(2.))
-                                            .rounded(px(3.))
-                                            .bg(rgba((ds.accent << 8) | 0x1f))
-                                            .border_1()
-                                            .border_color(rgba((ds.accent << 8) | 0x77))
-                                            .hover(|b| b.bg(rgba((ds.accent << 8) | 0x38)))
-                                            .text_size(px(9.5))
-                                            .text_color(rgb(ds.text))
-                                            .cursor_pointer()
-                                            .tooltip(move |window, cx| {
-                                                Tooltip::new(tip.clone()).build(window, cx)
-                                            })
-                                            .child("+ VST3")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(|this, _, _, cx| {
-                                                    this.automate_last_touched_vst();
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    )
-                                })
-                                .when(selected_track_has_auto, |row| {
-                                    row.child(
-                                        div()
-                                            .id("arrangement-automation-clear")
-                                            .px(px(4.))
-                                            .py(px(2.))
-                                            .rounded(px(3.))
-                                            .bg(rgba((ds.danger << 8) | 0x22))
-                                            .hover(|b| b.bg(rgba((ds.danger << 8) | 0x45)))
-                                            .text_size(px(9.5))
-                                            .text_color(rgb(ds.danger))
-                                            .cursor_pointer()
-                                            .tooltip(|window, cx| {
-                                                Tooltip::new(
-                                                    "Clear automation on the selected track",
-                                                )
-                                                .build(window, cx)
-                                            })
-                                            .child("✕")
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                cx.listener(|this, _, _, cx| {
-                                                    this.clear_selected_track_automation();
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }),
-                                            ),
-                                    )
-                                })
-                            }),
-                    )
-                    // Automation Follow Clips + Playhead Auto-Follow + Snap Grid toggles
-                    .child(
-                        div()
-                            .id("arrangement-follow-automation")
-                            .px(px(5.))
-                            .py(px(2.))
-                            .rounded(px(3.))
-                            .bg(if follow_auto {
-                                rgba((ds.accent << 8) | 0x2a)
-                            } else {
-                                rgba((ds.text << 8) | 0x0d)
-                            })
-                            .border_1()
-                            .border_color(if follow_auto {
-                                rgba((ds.accent << 8) | 0x88)
-                            } else {
-                                rgba((ds.text << 8) | 0x22)
-                            })
-                            .hover(|b| b.bg(rgba((ds.accent << 8) | 0x38)))
-                            .text_size(px(10.))
-                            .text_color(rgb(if follow_auto { ds.accent } else { ds.muted }))
-                            .cursor_pointer()
-                            .tooltip(|window, cx| {
-                                Tooltip::new(
-                                    "Automation Follows Clips · Move, copy, or delete track automation with clips",
-                                )
-                                .build(window, cx)
-                            })
-                            .child("🔗")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.timeline.automation_follow_clips =
-                                        !this.timeline.automation_follow_clips;
-                                    this.status_message =
-                                        if this.timeline.automation_follow_clips {
-                                            "Automation follows clips: ON".into()
-                                        } else {
-                                            "Automation follows clips: OFF".into()
-                                        };
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    // Playhead Auto-Follow toggle
-                    .child(
-                        div()
-                            .id("arrangement-follow-playhead")
-                            .px(px(5.))
-                            .py(px(2.))
-                            .rounded(px(3.))
-                            .bg(if follow_playhead {
-                                rgba((ds.cyan << 8) | 0x30)
-                            } else {
-                                rgba((ds.text << 8) | 0x0d)
-                            })
-                            .border_1()
-                            .border_color(if follow_playhead {
-                                rgb(ds.cyan)
-                            } else {
-                                rgba((ds.text << 8) | 0x22)
-                            })
-                            .hover(|b| b.bg(rgba((ds.cyan << 8) | 0x2e)))
-                            .text_size(px(10.))
-                            .text_color(rgb(if follow_playhead { ds.cyan } else { ds.muted }))
-                            .cursor_pointer()
-                            .tooltip(|window, cx| {
-                                Tooltip::new(
-                                    "Follow Playhead · Auto-scroll timeline horizontally during playback",
-                                )
-                                .build(window, cx)
-                            })
-                            .child("⌖")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.timeline.follow_playhead = !this.timeline.follow_playhead;
-                                    if this.timeline.follow_playhead {
-                                        this.timeline.follow_arrangement_playhead();
-                                    }
-                                    this.status_message = if this.timeline.follow_playhead {
-                                        "Timeline: Follow playhead ON".into()
-                                    } else {
-                                        "Timeline: Follow playhead OFF".into()
-                                    };
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
-                    // Arrangement Grid Snap toggle + resolution cycle
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .id("arrangement-snap-toggle")
-                                    .px(px(4.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(if snap_on {
-                                        rgba((ds.warning << 8) | 0x28)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x0d)
-                                    })
-                                    .border_1()
-                                    .border_color(if snap_on {
-                                        rgba((ds.warning << 8) | 0x88)
-                                    } else {
-                                        rgba((ds.text << 8) | 0x22)
-                                    })
-                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x3c)))
-                                    .text_size(px(10.))
-                                    .text_color(rgb(if snap_on { ds.warning } else { ds.muted }))
-                                    .cursor_pointer()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new(
-                                            "Toggle Grid Snap · Hold Ctrl/Cmd while dragging to temporarily bypass",
-                                        )
-                                        .build(window, cx)
-                                    })
-                                    .child("🧲")
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.timeline.toggle_snap();
-                                            this.status_message = format!(
-                                                "Grid snap: {}",
-                                                this.timeline.snap.label()
-                                            );
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .id("arrangement-snap-grid")
-                                    .px(px(5.))
-                                    .py(px(2.))
-                                    .rounded(px(3.))
-                                    .bg(rgba((ds.text << 8) | 0x0d))
-                                    .border_1()
-                                    .border_color(rgba((ds.text << 8) | 0x22))
-                                    .hover(|b| b.bg(rgba((ds.warning << 8) | 0x2e)))
-                                    .text_size(px(9.5))
-                                    .text_color(rgb(if snap_on { ds.text } else { ds.muted }))
-                                    .cursor_pointer()
-                                    .tooltip(|window, cx| {
-                                        Tooltip::new(
-                                            "Snap resolution · Click: cycle (Auto / Bar / 1/4 / 1/8 / 1/16 / 1/32 / 1/8T) · Right-click: Auto",
-                                        )
-                                        .build(window, cx)
-                                    })
-                                    .child(snap.label())
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.timeline.cycle_snap();
-                                            this.status_message = format!(
-                                                "Grid snap: {}",
-                                                this.timeline.snap.label()
-                                            );
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .on_mouse_down(
-                                        MouseButton::Right,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.timeline.snap =
-                                                crate::ui::timeline::viewport::ArrangementSnap::Auto;
-                                            this.status_message = "Grid snap: Auto".into();
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            ),
-                    )
-                    // Quick actions when a region or selection is active
-                    .when(has_region, |left| {
-                        left.child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(3.))
-                                .child(
-                                    div()
-                                        .id("region-action-dup-time")
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded(px(3.))
-                                        .bg(rgba((ds.accent << 8) | 0x22))
-                                        .border_1()
-                                        .border_color(rgba((ds.accent << 8) | 0x66))
-                                        .hover(|b| b.bg(rgba((ds.accent << 8) | 0x44)))
-                                        .text_size(px(10.))
-                                        .text_color(rgb(ds.accent))
-                                        .cursor_pointer()
-                                        .tooltip(|window, cx| {
-                                            Tooltip::new("Duplicate time (Ctrl+Shift+D)")
-                                                .build(window, cx)
-                                        })
-                                        .child("⧉")
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _, _, cx| {
-                                                this.duplicate_arrangement_time();
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        ),
-                                ),
-                        )
-                    }),
+                    .child(self.arrangement_tools(cx)),
             )
             .child(
                 div()
@@ -771,37 +274,128 @@ impl DawApp {
             )
     }
 
-    pub(super) fn render_wave_zoom(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn arrangement_automation_strip(&self, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
-        div()
+        let active_track_id = self.tracks.get(self.cursor_row).map(|t| t.id);
+        let auto_param = active_track_id
+            .map(|id| self.timeline.active_automation_param(id))
+            .unwrap_or(self.timeline.automation_param);
+        let auto_label = active_track_id
+            .map(|id| self.automation_param_label_for_track(id, auto_param))
+            .unwrap_or_else(|| self.automation_param_label(auto_param));
+        let last_vst_auto = self.last_touched_vst_automation_preview();
+        let selected_track_has_auto =
+            active_track_id.is_some_and(|id| self.timeline.automation.has_points(id, auto_param));
+        let auto_color = match auto_param {
+            elevate::musical::track_automation::AutomationParam::Volume => ds.warning,
+            elevate::musical::track_automation::AutomationParam::Pan => ds.cyan,
+            elevate::musical::track_automation::AutomationParam::Send(_) => ds.success,
+            elevate::musical::track_automation::AutomationParam::FxParam { .. } => ds.accent,
+            elevate::musical::track_automation::AutomationParam::InstrumentParam(_) => 0xa78bfa,
+        };
+        let row = div()
             .flex()
             .items_center()
-            .gap_1()
-            .child(div().text_xs().text_color(rgb(ds.muted)).child("Wave"))
-            .children([("−", 0.5), ("+", 2.0)].into_iter().enumerate().map(
-                |(i, (label, factor))| {
-                    Button::new(("arrangement-wave-zoom", i))
-                        .small()
-                        .ghost()
-                        .label(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.timeline.change_wave_zoom(factor);
-                            cx.notify();
-                        }))
-                },
-            ))
-            .when(self.timeline.focused_audio.is_some(), |row| {
-                row.child(
-                    Button::new("arrangement-zoom-clip")
-                        .small()
-                        .ghost()
-                        .label("Zoom")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.timeline.zoom_to_clip();
-                            cx.notify();
-                        })),
+            .flex_shrink_0()
+            .gap(px(5.))
+            .h(px(28.))
+            .px(px(7.))
+            .overflow_hidden()
+            .bg(rgb(ds.arrangement_header()))
+            .text_size(px(ds.caption()))
+            .child(div().text_color(rgb(ds.muted)).child("Automation"));
+        let tip_picker = format!(
+            "Choose component and parameter (Mixer, VST3, FX, and native) · Current: {auto_label}"
+        );
+        row.child(
+            div()
+                .id("arrangement-automation-param")
+                .max_w(px(260.))
+                .px(px(6.))
+                .py(px(2.))
+                .rounded(px(3.))
+                .bg(rgba((auto_color << 8) | 0x1e))
+                .border_1()
+                .border_color(rgba((auto_color << 8) | 0x88))
+                .hover(|b| b.bg(rgba((auto_color << 8) | 0x36)))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .text_size(px(ds.caption()))
+                .text_color(rgb(ds.text))
+                .cursor_pointer()
+                .tooltip(move |window, cx| Tooltip::new(tip_picker.clone()).build(window, cx))
+                .child(div().min_w_0().truncate().child(auto_label.clone()))
+                .child(div().flex_shrink_0().text_color(rgb(auto_color)).child("▾"))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                        this.open_automation_picker(this.cursor_row, event.position, window, cx);
+                        cx.stop_propagation();
+                    }),
                 )
-            })
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        this.cycle_automation_param();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ),
+        )
+        .when_some(last_vst_auto, |row, vst_label| {
+            let tip = format!("Automate last touched VST3 parameter: {vst_label}");
+            row.child(
+                div()
+                    .id("arrangement-automation-vst")
+                    .px(px(5.))
+                    .py(px(2.))
+                    .rounded(px(3.))
+                    .bg(rgba((ds.accent << 8) | 0x1f))
+                    .border_1()
+                    .border_color(rgba((ds.accent << 8) | 0x77))
+                    .hover(|b| b.bg(rgba((ds.accent << 8) | 0x38)))
+                    .text_size(px(ds.caption()))
+                    .text_color(rgb(ds.text))
+                    .cursor_pointer()
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                    .child("+ Last VST3")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.automate_last_touched_vst();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+        })
+        .when(selected_track_has_auto, |row| {
+            row.child(
+                div()
+                    .id("arrangement-automation-clear")
+                    .px(px(4.))
+                    .py(px(2.))
+                    .rounded(px(3.))
+                    .bg(rgba((ds.danger << 8) | 0x22))
+                    .hover(|b| b.bg(rgba((ds.danger << 8) | 0x45)))
+                    .text_size(px(ds.caption()))
+                    .text_color(rgb(ds.danger))
+                    .cursor_pointer()
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Clear automation on the selected track").build(window, cx)
+                    })
+                    .child("Clear")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.clear_selected_track_automation();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+        })
     }
 
     pub(in crate::ui) fn automation_param_label(

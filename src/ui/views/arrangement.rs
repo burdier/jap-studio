@@ -58,6 +58,7 @@ impl DawApp {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .when(self.timeline.automation_mode, |col| col.child(self.arrangement_automation_strip(cx)))
             .child(self.render_arrangement_navigation(cx))
             .child(
                 div()
@@ -71,13 +72,11 @@ impl DawApp {
                             .flex_shrink_0()
                             .flex()
                             .items_center()
-                            .justify_between()
-                            .px_3()
                             .bg(rgb(ds.arrangement_header()))
                             .border_1()
                             .border_color(rgb(ds.frame_border()))
-                            .child(self.render_wave_zoom(cx))
-                            .when(self.timeline.time_selection.is_none() && self.timeline.active_region_ticks().is_some(), |row| row.child(self.repeat_button(false,cx))),
+                            .overflow_hidden()
+                            .child(self.arrangement_view_tools(cx)),
                     )
                     .child(div().w(px(7.0)).h_full().flex_shrink_0().bg(rgb(ds.gutter_color())))
                     .child(
@@ -162,114 +161,7 @@ impl DawApp {
                                             self.render_tejer_header(*row, cx).into_any_element()
                                         }
                                     }))
-                                    .child(
-                                        div()
-                                            .mx(px(6.0))
-                                            .my(px(6.0))
-                                            .h(px(26.0))
-                                            .flex_shrink_0()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(4.0))
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-track-footer")
-                                                    .flex_1()
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba(if ds.is_dark() {
-                                                        0xffffff10
-                                                    } else {
-                                                        0x0f172a16
-                                                    }))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.text))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.muted))
-                                                    .cursor_pointer()
-                                                    .child("+ Track")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.insert_audio_track_at_end();
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-synth-footer")
-                                                    .flex_1()
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba((ds.accent << 8) | 0x44))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.accent))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.accent))
-                                                    .cursor_pointer()
-                                                    .child("+ Synth")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.insert_audio_track_at_end();
-                                                            if this.track_accepts_clips(this.cursor_row)
-                                                            {
-                                                                this.add_synth(this.cursor_row);
-                                                            }
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-vst-footer")
-                                                    .px(px(7.0))
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba((ds.cyan << 8) | 0x44))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.cyan))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.cyan))
-                                                    .cursor_pointer()
-                                                    .child("[+]")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.open_palette();
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            ),
-                                    )
+                                    .child(self.arrangement_add_buttons(cx))
                                     .when_some(
                                         track_preview,
                                         |column, (top, line, color, rows)| {
