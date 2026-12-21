@@ -24,6 +24,20 @@ use std::{collections::BTreeMap, rc::Rc};
 
 const AMBER: u32 = 0xf59e0b;
 
+pub(super) fn knob_accent(
+    ds: &DesignSystem,
+    parameter: u32,
+    accent: elevate::scripting::audio_components::panel::Accent,
+) -> u32 {
+    use elevate::scripting::audio_components::panel::Accent;
+    match accent {
+        Accent::Auto => fx_control_color(ds, super::COMP_ID, parameter),
+        Accent::Amber => AMBER,
+        Accent::Cyan => ds.cyan,
+        Accent::Accent => ds.accent,
+    }
+}
+
 pub(super) fn format_fx_value(unit: &str, value: f32) -> String {
     match unit {
         "Hz" if value >= 10_000.0 => format!("{:.1}kHz", value / 1000.0),
@@ -124,7 +138,20 @@ pub(super) fn render_lua_control_knob(
     let spec = control.clone();
     let frac = control.fraction(value);
     let mods = collect_mod_arcs(app, ds, track, fx_id, parameter, frac);
-    let color = fx_control_color(ds, desc_id, parameter);
+    let skin = (desc_id == super::COMP_ID)
+        .then(|| {
+            app.lua_components
+                .panels
+                .for_fx(fx_id)
+                .knobs
+                .iter()
+                .find(|k| k.key == control.key)
+        })
+        .flatten();
+    let color = skin.map_or_else(
+        || fx_control_color(ds, desc_id, parameter),
+        |k| knob_accent(ds, parameter, k.accent),
+    );
     let armed = app.lfo_map_armed();
 
     let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
@@ -193,7 +220,11 @@ pub(super) fn render_lua_control_knob(
         ds,
         FxKnobConfig {
             id: ElementId::from(("lua-fx-knob", (fx_id.0 as usize) * 64 + parameter as usize)),
-            label: label.to_owned().into(),
+            label: skin
+                .and_then(|k| k.label.as_deref())
+                .unwrap_or(label)
+                .to_owned()
+                .into(),
             value_text,
             fraction: frac,
             bipolar: is_bipolar_control(control),

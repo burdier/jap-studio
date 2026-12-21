@@ -96,6 +96,13 @@ impl DawApp {
             }
             "midi.gate" => BTreeMap::from([("amount", "100".into())]),
             "midi.swing" => BTreeMap::from([("amount", "0".into())]),
+            "fx.panel.label" => BTreeMap::from([(
+                "name",
+                fx_target
+                    .and_then(|t| t.node)
+                    .and_then(|id| self.panel_knob_label(id))
+                    .unwrap_or_default(),
+            )]),
             "fx.rename" => BTreeMap::from([(
                 "name",
                 fx_target

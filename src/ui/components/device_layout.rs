@@ -73,6 +73,22 @@ impl DeviceWidth {
         }
     }
 
+    /// Reserve a seventh dial column while editing so toggling Pressure never moves the inspector.
+    pub(in crate::ui) const fn compressor_width(
+        self,
+        sidechain: bool,
+        editor: bool,
+        pressure: bool,
+    ) -> f32 {
+        let wing = SIDECHAIN_WING_W + DEVICE_PAD;
+        let extra_column = if editor || pressure {
+            DEVICE_KNOB_W + DEVICE_PAD
+        } else {
+            0.0
+        };
+        self.with_wing(sidechain, wing) + extra_column + if editor { wing } else { 0. }
+    }
+
     pub(in crate::ui) const fn with_wing(self, wing_open: bool, wing_px: f32) -> f32 {
         if wing_open {
             self.px() + wing_px

@@ -1,4 +1,5 @@
 //! Lua component registry and instances; the audio callback only sees prepared plans.
+pub(super) mod panels;
 use super::{DawApp, fx::FxTarget};
 use crate::audio::effects::ComponentEffect;
 use elevate::{
@@ -14,6 +15,7 @@ use gpui::{AppContext, Context, Task};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct LuaComponents {
+    pub panels: panels::Panels,
     pub registry: BTreeMap<String, Arc<AudioComponent>>,
     pub instances: BTreeMap<FxId, Arc<ComponentEffect>>,
     pub task: Option<Task<()>>,
@@ -21,7 +23,7 @@ pub(super) struct LuaComponents {
 
 impl LuaComponents {
     pub fn new() -> Self {
-        let registry = [
+        let registry: BTreeMap<String, Arc<AudioComponent>> = [
             include_str!("../../assets/scripts/components/audio/double_volume.lua"),
             include_str!("../../assets/scripts/components/audio/filter.lua"),
             include_str!("../../assets/scripts/components/audio/compressor.lua"),
@@ -45,6 +47,9 @@ impl LuaComponents {
         })
         .collect();
         Self {
+            panels: panels::Panels::new(
+                &registry[elevate::scripting::audio_components::panel::COMP],
+            ),
             registry,
             instances: BTreeMap::new(),
             task: None,

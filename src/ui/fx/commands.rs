@@ -43,6 +43,20 @@ impl DawApp {
                 .ok_or_else(|| "Select an effect or container".to_string())
         };
         let edit = match command {
+            "fx.panel" => {
+                return self.edit_component_panel(
+                    target,
+                    parts.get(1).map_or("edit", String::as_str),
+                    None,
+                );
+            }
+            "fx.panel.label" => {
+                return self.edit_component_panel(
+                    target,
+                    "label",
+                    parts.get(1).map(String::as_str),
+                );
+            }
             "fx.convolver" => return self.insert_fx(target, elevate::musical::fx::cabinet::ID),
             "fx.spectrum" => {
                 return self.insert_fx(target, elevate::devices::spectrum::ID);
@@ -217,7 +231,9 @@ impl DawApp {
                 return;
             }
         }
-        let id = if command == "fx.rename" {
+        let id = if command == "fx.panel.label" {
+            "action.fx.panel.label"
+        } else if command == "fx.rename" {
             "action.fx.rename"
         } else {
             "action.fx.parameters"

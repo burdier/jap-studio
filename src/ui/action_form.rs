@@ -104,7 +104,15 @@ impl DawApp {
         };
         let mut defaults = self.action_defaults(spec.command, fx_target);
         let export = (spec.command == "export").then(|| self.init_export_form(&mut defaults));
-        let mut form = ActionForm::new(entry.name.into(), spec.to_owned(), defaults, window, cx);
+        let mut title = entry.name.to_string();
+        let mut form_spec = spec.to_owned();
+        if spec.command == "fx.panel.label" {
+            title = format!("Hay Comp · {}", self.tr("panel.label"));
+            form_spec.description = self.tr("panel.label_tip").into();
+            form_spec.parameters[0].label = self.tr("panel.label").into();
+            form_spec.parameters[0].hint = self.tr("panel.label_hint").into();
+        }
+        let mut form = ActionForm::new(title, form_spec, defaults, window, cx);
         if spec.command == "time.insert" {
             self.center_view = super::CenterView::Arrangement;
             let beat = self.timeline.edit_beat();

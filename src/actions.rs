@@ -184,8 +184,7 @@ pub fn find(command: &str) -> Option<&'static ActionSpec> {
     match command {
         "instrument.vst3.load" => Some(&vst::LOAD),
         "fx.vst3.load" => Some(&vst::EFFECT),
-        "fx.rename" => Some(&fx::RENAME),
-        "fx.parameters" => Some(&fx::PARAMETERS),
+        cmd if cmd.starts_with("fx.") => fx::find(cmd),
         "export" => Some(&crate::export::action::SPEC),
         "file.import" => Some(&FILE_IMPORT),
         "audio.collect" => Some(&AUDIO_COLLECT),

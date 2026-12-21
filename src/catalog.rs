@@ -3,6 +3,7 @@
 use std::fmt;
 
 mod entry;
+mod fx;
 pub mod plugins;
 pub mod tools;
 pub use entry::{CatalogAction, CatalogEntry, OwnedCatalogEntry};
@@ -617,14 +618,8 @@ pub const CATALOG: &[CatalogEntry] = &[
         keywords: &["fx", "plugin", "effect", "chain"],
         action: CatalogAction::Invoke("fx.parallel"),
     },
-    CatalogEntry {
-        id: "action.fx.rename",
-        kind: EntryKind::Action,
-        name: "Rename FX…",
-        summary: "Rename effect or container",
-        keywords: &["fx", "plugin", "effect", "chain"],
-        action: CatalogAction::Invoke("fx.rename"),
-    },
+    fx::PANEL_LABEL,
+    fx::RENAME,
     CatalogEntry {
         id: "action.fx.parameters",
         kind: EntryKind::Action,

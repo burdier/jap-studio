@@ -16,7 +16,11 @@ impl DawApp {
                 "hay.fx.double_volume" => DeviceWidth::Mini.px(),
                 "hay.fx.limiter" => DeviceWidth::CompactNarrow.px(),
                 "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
-                "hay.fx.compressor" => DeviceWidth::Wide.with_wing(sc_open, SIDECHAIN_WING_W),
+                "hay.fx.compressor" => {
+                    let editor = self.lua_components.panels.editing(id).is_some();
+                    let macro_on = self.lua_components.panels.for_fx(id).pressure.enabled;
+                    DeviceWidth::Wide.compressor_width(sc_open, editor, macro_on)
+                }
                 "hay.fx.ott" => DeviceWidth::Dual.px(),
                 "hay.fx.transient" => DeviceWidth::Compact.with_wing(sc_open, SIDECHAIN_WING_W),
                 _ => DeviceWidth::Compact.px(),
@@ -142,6 +146,33 @@ impl DawApp {
                 )
             })
             .when_some(header_preset, |bar, stepper| bar.child(stepper))
+            .when(
+                !collapsed
+                    && self.lua_components.instances.get(&id).is_some_and(|c| {
+                        c.descriptor().id == elevate::scripting::audio_components::panel::COMP
+                    }),
+                |bar| {
+                    bar.child(
+                        card_icon_btn(
+                            ds,
+                            ("fx-edit-panel", id.0 as usize),
+                            self.tr("panel.edit"),
+                            self.tr("panel.tip"),
+                            ds.accent,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.execute_fx_at(target, "fx.panel edit") {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                },
+            )
             .when(!collapsed && is_mode_container, |bar| {
                 bar.child(self.render_container_mode_switch(
                     track_id,

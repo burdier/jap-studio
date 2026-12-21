@@ -5,6 +5,7 @@ pub(in crate::ui) mod clone;
 mod commands;
 pub(in crate::ui) mod device_presets;
 mod drag;
+mod edit;
 mod host;
 mod input;
 mod levels;

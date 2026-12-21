@@ -111,6 +111,7 @@ impl DawApp {
         self.track_presentation.clear();
         let count = snapshot.tracks.len();
         self.vst_effects.instances = effects;
+        self.lua_components.panels.draft = None;
         self.lua_components.instances = components;
         let track_colors = snapshot.track_colors;
         self.commit_track_plan(
