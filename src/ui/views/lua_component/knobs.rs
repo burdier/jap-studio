@@ -72,6 +72,11 @@ pub(super) fn fx_control_color(ds: &DesignSystem, desc_id: &str, param_id: u32) 
             12..=14 => ds.pink,
             _ => ds.accent,
         },
+        "hay.fx.grain_cloud" | "hay.fx.grain_harmony" | "hay.fx.grain_reverse" => match param_id {
+            2 | 7 => ds.orange,
+            0 | 1 => ds.accent,
+            _ => ds.cyan,
+        },
         "hay.fx.ott" => match param_id {
             4 => ds.orange,
             5 => ds.cyan,

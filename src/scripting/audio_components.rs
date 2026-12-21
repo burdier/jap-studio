@@ -351,6 +351,18 @@ mod tests {
                 "hay.fx.modulation",
             ),
             (
+                include_str!("../../assets/scripts/components/audio/grain_cloud.lua"),
+                "hay.fx.grain_cloud",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/grain_harmony.lua"),
+                "hay.fx.grain_harmony",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/grain_reverse.lua"),
+                "hay.fx.grain_reverse",
+            ),
+            (
                 include_str!("../../assets/scripts/components/audio/erosion.lua"),
                 "hay.fx.erosion",
             ),

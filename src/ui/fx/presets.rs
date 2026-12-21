@@ -251,6 +251,9 @@ impl DawApp {
                         }
                         match std::fs::write(&path, &bytes) {
                             Ok(()) => {
+                                this.explorer
+                                    .view
+                                    .update(cx, |view, cx| view.refresh_presets(cx));
                                 let name = path
                                     .file_stem()
                                     .map(|s| s.to_string_lossy().into_owned())
@@ -300,7 +303,7 @@ impl DawApp {
         .detach();
     }
 
-    fn load_fx_chain_preset_from_path(
+    pub(super) fn load_fx_chain_preset_from_path(
         &mut self,
         track_id: TrackId,
         path: &std::path::Path,
@@ -359,7 +362,12 @@ impl DawApp {
         self.install_loaded_fx_chain(track_id, chain, &preset_name);
     }
 
-    fn install_loaded_fx_chain(&mut self, track_id: TrackId, chain: FxChain, preset_name: &str) {
+    pub(super) fn install_loaded_fx_chain(
+        &mut self,
+        track_id: TrackId,
+        chain: FxChain,
+        preset_name: &str,
+    ) {
         let Some(slot) = self.fx_chain_mut(track_id) else {
             return;
         };
@@ -470,7 +478,7 @@ impl DawApp {
     }
 }
 
-fn fx_presets_dir() -> PathBuf {
+pub(super) fn fx_presets_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("hay-daw")

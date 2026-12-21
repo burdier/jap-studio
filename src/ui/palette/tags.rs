@@ -115,7 +115,11 @@ pub(super) fn entry_tags(entry: &PaletteEntry) -> Vec<BrowserTag> {
     {
         tags.push(BrowserTag::Dynamics);
     }
-    if text.contains("reverb") || text.contains("echo") || text.contains("delay") {
+    if text.contains("grain")
+        || text.contains("reverb")
+        || text.contains("echo")
+        || text.contains("delay")
+    {
         tags.push(BrowserTag::SpaceTime);
     }
     if text.contains("filter")

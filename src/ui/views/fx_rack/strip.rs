@@ -12,6 +12,9 @@ const QUICK_FX: &[(&str, &str)] = &[
     ("Limiter", "hay.fx.limiter"),
     ("Transient", "hay.fx.transient"),
     ("Mod", "hay.fx.modulation"),
+    ("Grain Cloud", "hay.fx.grain_cloud"),
+    ("Grain Harmony", "hay.fx.grain_harmony"),
+    ("Grain Reverse", "hay.fx.grain_reverse"),
 ];
 impl DawApp {
     #[allow(clippy::too_many_arguments)]

@@ -41,6 +41,9 @@ impl LuaComponents {
             include_str!("../../assets/scripts/components/audio/disperser.lua"),
             include_str!("../../assets/scripts/components/audio/modulation.lua"),
             include_str!("../../assets/scripts/components/audio/multiband_filter.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_cloud.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_harmony.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_reverse.lua"),
             include_str!("../../assets/scripts/components/audio/erosion.lua"),
         ]
         .into_iter()

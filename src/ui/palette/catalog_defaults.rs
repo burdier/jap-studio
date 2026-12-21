@@ -1,6 +1,9 @@
 //! Default built-in Hay DSP components exposed in the browser before package discovery.
-pub(super) fn default_components() -> Vec<(String, String, String)> {
+pub(in crate::ui) fn default_components() -> Vec<(String, String, String)> {
     vec![
+        ("hay.fx.grain_cloud".into(),"Hay Grain Cloud".into(),"Granular stereo texture with scattered grains and a live freeze buffer.".into()),
+        ("hay.fx.grain_harmony".into(),"Hay Grain Harmony".into(),"Granular harmonizer with two pitched voices, interval and stereo separation.".into()),
+        ("hay.fx.grain_reverse".into(),"Hay Grain Reverse".into(),"Tempo-synced reverse granular slices with adjustable length and pitch.".into()),
         (
             "hay.fx.multiband_filter".into(),
             "Hay Multiband Filter".into(),

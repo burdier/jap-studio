@@ -5,6 +5,7 @@ pub(super) mod compressor;
 mod curves_dynamics;
 mod curves_space;
 mod curves_texture;
+mod grain;
 pub(super) mod knobs;
 mod multiband;
 mod panel;
@@ -115,6 +116,10 @@ impl DawApp {
         let is_disperser = desc.id == DISPERSER_ID;
         let is_modulation = desc.id == MODULATION_ID;
         let is_multiband_filter = desc.id == MULTIBAND_FILTER_ID;
+        let is_grain = matches!(
+            desc.id.as_str(),
+            "hay.fx.grain_cloud" | "hay.fx.grain_reverse" | "hay.fx.grain_harmony"
+        );
         let is_erosion = desc.id == EROSION_ID;
         let is_two_col = is_comp || is_ott || is_multiband_filter;
         let left_visual_w = if is_ott {
@@ -151,6 +156,9 @@ impl DawApp {
                 continue;
             }
             if (is_echo || is_reverb) && tempo_sync && (parameter == 1 || parameter == 2) {
+                continue;
+            }
+            if is_grain && parameter == 1 && parameters.get(&8).copied().unwrap_or(0.) > 0. {
                 continue;
             }
             if is_modulation && !mod_sync && parameter == 3 {
@@ -308,6 +316,12 @@ impl DawApp {
             let stereo = parameters.get(&6).copied().unwrap_or(90.0);
             visual_block = visual_block.child(render_modulation_curve(
                 ds, track, id, mode, sync, rate_hz, rate_div, depth, feedback, stereo, cx,
+            ));
+            has_visual = true;
+        }
+        if is_grain {
+            visual_block = visual_block.child(grain::display(
+                ds, target, id, desc, parameters, bpm as f32, cx,
             ));
             has_visual = true;
         }

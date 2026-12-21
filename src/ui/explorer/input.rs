@@ -68,6 +68,9 @@ impl Explorer {
         if !unmodified {
             return;
         }
+        if self.filter == super::ExplorerFilter::Presets {
+            return self.preset_key(key, event.is_held, cx);
+        }
         let current = self
             .visible_rows()
             .iter()

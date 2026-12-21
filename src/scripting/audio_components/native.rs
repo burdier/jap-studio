@@ -4,9 +4,10 @@ use crate::{
     PrimitiveInfo,
     primitives::{
         amplitude::Volume, compressor::Compressor, disperser::Disperser, echo::Echo,
-        erosion::Erosion, filter::Filter, limiter::Limiter, modulation::ModulationFx,
-        multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb, saturator::Saturator,
-        shaper::Shaper, transient_shaper::TransientShaper, utility_pro::UtilityPro,
+        erosion::Erosion, filter::Filter, granular::Granular, limiter::Limiter,
+        modulation::ModulationFx, multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb,
+        saturator::Saturator, shaper::Shaper, transient_shaper::TransientShaper,
+        utility_pro::UtilityPro,
     },
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,7 @@ pub enum NativeKind {
     Modulation,
     MultibandFilter,
     Erosion,
+    Granular,
     Ott,
     UtilityPro,
 }
@@ -48,6 +50,7 @@ impl AudioNode {
             NativeKind::Disperser => Disperser::INFO,
             NativeKind::Modulation => ModulationFx::INFO,
             NativeKind::MultibandFilter => MultibandFilter::INFO,
+            NativeKind::Granular => Granular::INFO,
             NativeKind::Erosion => Erosion::INFO,
             NativeKind::Ott => Ott::INFO,
             NativeKind::UtilityPro => UtilityPro::INFO,
@@ -73,6 +76,7 @@ pub(super) fn parse_node(
         "elevate.phase.disperser" if version == 2 => NativeKind::Disperser,
         "elevate.modulation.chorus" if version == 2 => NativeKind::Modulation,
         "elevate.filter.multiband" if version == 2 => NativeKind::MultibandFilter,
+        "elevate.time.granular" if version == 2 => NativeKind::Granular,
         "elevate.texture.erosion" if version == 2 => NativeKind::Erosion,
         "elevate.dynamics.ott" if version == 2 => NativeKind::Ott,
         "elevate.spatial.utility_pro" if version == 2 => NativeKind::UtilityPro,

@@ -6,6 +6,7 @@ pub mod disperser;
 pub mod echo;
 pub mod erosion;
 pub mod filter;
+pub mod granular;
 pub mod limiter;
 pub mod modulation;
 pub mod multiband_filter;

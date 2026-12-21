@@ -1,4 +1,6 @@
 //! Root rack patch bay. Cables run behind the sockets, in the same scrolling coordinate space.
+mod backdrop;
+mod midi;
 mod paint;
 use super::*;
 use crate::{
@@ -24,13 +26,24 @@ const ROW: f32 = 24.;
 fn x(i: usize) -> f32 {
     18. + i as f32 * (CARD + GAP)
 }
-fn paint_color(ds: &DesignSystem, p: Pin) -> u32 {
-    match (p.1 != 0, p.2 % 2) {
-        (true, 0) => ds.orange,
-        (true, _) => ds.pink,
-        (false, 0) => ds.accent,
-        _ => ds.cyan,
-    }
+// Paired jackets stay stable across themes and cable edits. A mult gets a
+// distinct pair on each branch so it can be followed back to its socket.
+fn paint_color(from: Pin, to: Option<Pin>) -> u32 {
+    const PAIRS: [[u32; 2]; 6] = [
+        [0xff5032, 0x227ef4],
+        [0x00b785, 0x9b59f5],
+        [0xffaf13, 0x00bdce],
+        [0xf74394, 0x555dfa],
+        [0x73bd21, 0xe34b42],
+        [0xff7319, 0x188bbd],
+    ];
+    let pair = match to {
+        Some(Pin(OUTPUT, _, _)) if from.0 == INPUT => 3,
+        Some(Pin(_, bus, _)) if bus != 0 => 1,
+        Some(Pin(dest, _, _)) if dest != OUTPUT && dest > from.0.saturating_add(1) => 2,
+        _ => usize::from(from.0) * 2 + usize::from(from.1),
+    };
+    PAIRS[(pair + usize::from(from.2 / 2)) % PAIRS.len()][usize::from(from.2 % 2)]
 }
 #[derive(Clone)]
 struct Plug(TrackId, Pin, u32);
@@ -100,19 +113,14 @@ impl DawApp {
         let ds = &self.ds;
         let pin = s.pin;
         let track = e.track;
-        let linked = e
+        let wire = e
             .draft
             .0
             .iter()
-            .any(|c| if output { c.0 == pin } else { c.1 == pin });
+            .find(|c| if output { c.0 == pin } else { c.1 == pin });
+        let linked = wire.is_some();
         let active = output && e.pick == Some(pin);
-        let incoming = e
-            .draft
-            .0
-            .iter()
-            .find(|wire| wire.1 == pin)
-            .map(|wire| wire.0);
-        let color = paint_color(ds, if output { pin } else { incoming.unwrap_or(pin) });
+        let color = wire.map_or_else(|| paint_color(pin, None), |c| paint_color(c.0, Some(c.1)));
         let jack = div()
             .flex()
             .items_center()
@@ -153,9 +161,9 @@ impl DawApp {
                 r.child(
                     div()
                         .absolute()
-                        .top(px(ROW / 2. - 1.6))
+                        .top(px(ROW / 2. - 2.5))
                         .w(px(10.))
-                        .h(px(3.2))
+                        .h(px(5.))
                         .when(output, |v| v.right(px(-2.)))
                         .when(!output, |v| v.left(px(-2.)))
                         .bg(rgb(color)),
@@ -212,6 +220,9 @@ impl DawApp {
     pub(super) fn port_view(&self, e: &Editor, chain: &FxChain, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let track = e.track;
+        if e.midi.open {
+            return self.midi_ports(e, chain, cx);
+        }
         let mut coords = BTreeMap::new();
         let mut cards = vec![];
         let mut height = 210_f32;
@@ -273,6 +284,7 @@ impl DawApp {
             };
             let mut card = div()
                 .absolute()
+                .shadow(panel_shadow(ds))
                 .left(px(w))
                 .top(px(TOP))
                 .w(px(CARD))
@@ -400,6 +412,7 @@ impl DawApp {
                 self.tr(if dirty { "dsp.draft" } else { "dsp.playing" }),
                 if dirty { ds.orange } else { ds.success },
             ))
+            .child(self.midi_switch(e, cx))
             .child(action(Action::Mix, "ports.mix", e.mix))
             .child(action(Action::Serial, "ports.serial", false))
             .child(action(Action::Clear, "dsp.clear", false))
@@ -416,8 +429,10 @@ impl DawApp {
                     }))
                     .child(msg),
             )
+            .child(self.backdrop_tools(cx))
             .child(action(Action::Revert, "dsp.revert", false))
             .child(action(Action::Apply, "dsp.apply", dirty && valid));
+        height += paint::extra_height(e);
         let preview = if cx.has_active_drag() { e.drag } else { None };
         let surface = div()
             .id("wire-surface")
@@ -435,8 +450,24 @@ impl DawApp {
                     }
                 }),
             )
-            .child(paint::cables(ds, coords, e, preview, height))
+            .child(paint::cables(
+                ds,
+                coords,
+                e,
+                preview,
+                height,
+                self.fx.backdrop.surface == crate::ui::fx::backdrop::Surface::Plain,
+            ))
             .children(cards);
+        self.port_surface(tools, surface, cx)
+    }
+    fn port_surface(
+        &self,
+        tools: Div,
+        surface: gpui::Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ds = &self.ds;
         let viewport = div()
             .id("ports-scroll")
             .flex_1()
@@ -460,6 +491,6 @@ impl DawApp {
             .text_size(px(ds.caption()))
             .text_color(rgb(ds.text))
             .child(tools)
-            .child(self.wrap_fx_rack_scrollbars(viewport, cx))
+            .child(self.rack_backdrop(self.wrap_fx_rack_scrollbars(viewport, cx)))
     }
 }

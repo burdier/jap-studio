@@ -24,7 +24,10 @@ impl DawApp {
                     let macro_on = self.lua_components.panels.for_fx(id).pressure.enabled;
                     DeviceWidth::Wide.compressor_width(sc_open, editor, macro_on)
                 }
-                "hay.fx.ott" => DeviceWidth::Dual.px(),
+                "hay.fx.grain_cloud"
+                | "hay.fx.grain_harmony"
+                | "hay.fx.grain_reverse"
+                | "hay.fx.ott" => DeviceWidth::Dual.px(),
                 "hay.fx.transient" => DeviceWidth::Compact.with_wing(sc_open, SIDECHAIN_WING_W),
                 _ => DeviceWidth::Compact.px(),
             };

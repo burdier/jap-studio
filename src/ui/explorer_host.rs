@@ -27,6 +27,7 @@ pub(super) struct ExplorerDock {
     focus_request: Option<bool>,
     maximize_request: bool,
     pending_import: Option<ImportRequest>,
+    preset: Option<(super::fx::library::Preset, bool)>,
     _subscription: Subscription,
 }
 
@@ -35,6 +36,9 @@ impl ExplorerDock {
         let view = cx.new(|cx| Explorer::new(ExplorerStyle::from(ds), cx));
         let subscription = cx.subscribe(&view, |this, _, event, cx| {
             match event {
+                ExplorerEvent::Preset(p, synth) => {
+                    this.explorer.preset = Some((p.clone(), *synth));
+                }
                 ExplorerEvent::Insert(path) => {
                     this.request_file_import(ImportSource::Path(path.clone()));
                     this.flush_file_import(cx);
@@ -104,6 +108,7 @@ impl ExplorerDock {
             focus_request: None,
             maximize_request: false,
             pending_import: None,
+            preset: None,
             _subscription: subscription,
         }
     }
@@ -167,6 +172,9 @@ impl DawApp {
     pub(super) fn sync_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.explorer.maximize_request) {
             self.toggle_workspace_focus(window, cx);
+        }
+        if let Some((preset, synth)) = self.explorer.preset.take() {
+            self.open_library_preset(preset, synth, window, cx);
         }
         self.flush_file_import(cx);
         let style = ExplorerStyle::from(&self.ds);

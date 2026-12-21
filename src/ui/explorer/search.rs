@@ -93,6 +93,9 @@ impl Explorer {
     }
 
     pub(super) fn update_search(&mut self, cx: &mut Context<Self>) {
+        if self.filter == super::ExplorerFilter::Presets {
+            return self.filter_presets(cx);
+        }
         self.search.rows.clear();
         self.search.truncated = false;
         let filtering = self.is_filtered_view();

@@ -4,9 +4,10 @@ use crate::{
     ComponentError, ParameterId, ProcessSpec, StereoFrame,
     primitives::{
         Primitive, amplitude::Volume, compressor::Compressor, disperser::Disperser, echo::Echo,
-        erosion::Erosion, filter::Filter, limiter::Limiter, modulation::ModulationFx,
-        multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb, saturator::Saturator,
-        shaper::Shaper, transient_shaper::TransientShaper, utility_pro::UtilityPro,
+        erosion::Erosion, filter::Filter, granular::Granular, limiter::Limiter,
+        modulation::ModulationFx, multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb,
+        saturator::Saturator, shaper::Shaper, transient_shaper::TransientShaper,
+        utility_pro::UtilityPro,
     },
     scripting::audio_components::{AudioComponent, NativeKind},
 };
@@ -45,6 +46,7 @@ impl AudioComponentDevice {
                 NativeKind::Disperser => Box::new(Disperser::new(spec)),
                 NativeKind::Modulation => Box::new(ModulationFx::new(spec)),
                 NativeKind::MultibandFilter => Box::new(MultibandFilter::new(spec)),
+                NativeKind::Granular => Box::new(Granular::new(spec)),
                 NativeKind::Erosion => Box::new(Erosion::new(spec)),
                 NativeKind::Ott => Box::new(Ott::new(spec)),
                 NativeKind::UtilityPro => Box::new(UtilityPro::new(spec)),

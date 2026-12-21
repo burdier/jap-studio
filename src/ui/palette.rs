@@ -6,7 +6,7 @@ use gpui::ScrollHandle;
 use std::{collections::HashSet, path::PathBuf};
 
 mod activate;
-mod catalog_defaults;
+pub(in crate::ui) mod catalog_defaults;
 mod entry;
 mod plugins;
 mod tags;

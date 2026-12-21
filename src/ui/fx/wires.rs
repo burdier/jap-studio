@@ -2,7 +2,18 @@ use super::*;
 use crate::{audio::effects::ports::Layout, ui::DawApp};
 use elevate::musical::fx::wiring::{Cable, MAX_NODES, Pin, Wiring};
 
+#[derive(Default)]
+pub(in crate::ui) struct MidiPanel {
+    pub open: bool,
+    pub notes: bool,
+    pub bank: u8,
+    pub device: usize,
+    pub page: usize,
+    pub pick: Option<elevate::musical::midi_map::MidiSource>,
+    pub drag: Option<(elevate::musical::midi_map::MidiSource, f32, f32)>,
+}
 pub(in crate::ui) struct Editor {
+    pub midi: MidiPanel,
     pub track: TrackId,
     ids: Vec<FxId>,
     pub layout: Layout,
@@ -111,6 +122,10 @@ impl DawApp {
             let layout = Layout::new(chain, &self.vst_effects.instances);
             let applied = chain.wiring().cloned().unwrap_or_else(|| layout.serial());
             self.fx.ports = Some(Editor {
+                midi: MidiPanel {
+                    bank: 2,
+                    ..Default::default()
+                },
                 track,
                 ids: chain.nodes().iter().map(|n| n.id).collect(),
                 layout,

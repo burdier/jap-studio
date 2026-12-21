@@ -1,9 +1,6 @@
 use super::{Explorer, ExplorerEvent, ExplorerFilter, ExplorerStyle};
 use crate::ui::{
-    components::{
-        slider,
-        tree::{self, ADD as ADD_FOLDER, AUDIO, CLOSE, FILE, FOLDER, TreeRow},
-    },
+    components::tree::{self, ADD as ADD_FOLDER, AUDIO, CLOSE, FILE, FOLDER, TreeRow},
     i18n::{active_language, tr},
     icons::render_svg_icon,
 };
@@ -18,7 +15,6 @@ use std::path::PathBuf;
 const PREVIEW_PLAY: &[u8] =
     include_bytes!("../../../assets/icons/toolbar/media-playback-start.svg");
 const PREVIEW_STOP: &[u8] = include_bytes!("../../../assets/icons/toolbar/media-playback-stop.svg");
-const HEADPHONES: &[u8] = include_bytes!("../../../assets/icons/toolbar/headphones.svg");
 const MIDI: &[u8] = include_bytes!("../../../assets/icons/toolbar/piano.svg");
 
 #[derive(Clone)]
@@ -63,7 +59,8 @@ impl Render for Explorer {
         self.init_search_input(window, cx);
         let lang = active_language();
         let style = self.style;
-        let empty = self.tree.roots().is_empty();
+        let presets = self.filter == ExplorerFilter::Presets;
+        let empty = self.tree.roots().is_empty() && !presets;
         let message = self.save_error.as_ref().or(self.status.as_ref()).cloned();
         let selected_status = self
             .visible_rows()
@@ -219,10 +216,17 @@ impl Render for Explorer {
                             .child(tr(lang, "explorer.refresh"))
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(|this, _, _, cx| this.refresh(cx)),
+                                cx.listener(|this, _, _, cx| {
+                                    if this.filter == ExplorerFilter::Presets {
+                                        this.refresh_presets(cx)
+                                    } else {
+                                        this.refresh(cx)
+                                    }
+                                }),
                             ),
                     ),
             )
+            .child(self.render_filter_chips(cx))
             .when(empty, |panel| {
                 panel.child(
                     div()
@@ -248,18 +252,20 @@ impl Render for Explorer {
                 )
             })
             .when(!empty, |panel| {
+                panel.when_some(self.search.input.as_ref(), |panel, input| {
+                    panel.child(
+                        div()
+                            .px_2()
+                            .pb_2()
+                            .flex_shrink_0()
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(Input::new(input).w_full().cleanable(true)),
+                    )
+                })
+            })
+            .when(presets, |panel| panel.child(self.preset_list(cx)))
+            .when(!empty && !presets, |panel| {
                 panel
-                    .when_some(self.search.input.as_ref(), |panel, input| {
-                        panel.child(
-                            div()
-                                .px_2()
-                                .pb_2()
-                                .flex_shrink_0()
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .child(Input::new(input).w_full().cleanable(true)),
-                        )
-                    })
-                    .child(self.render_filter_chips(cx))
                     .child(self.render_preview_controls(cx))
                     .when_some(self.preview_progress(), |panel, frac| {
                         panel.child(self.render_preview_scrub_bar(frac, cx))
@@ -279,138 +285,49 @@ impl Render for Explorer {
                         panel.child(self.render_selected_inspector(selected, cx))
                     })
             })
-            .child(
-                tree::footer(style)
-                    .when_some(message, |footer, text| {
-                        footer.child(div().text_color(rgb(style.accent)).child(text))
-                    })
-                    .when(self.saving, |footer| {
-                        footer.child(tr(lang, "explorer.saving"))
-                    })
-                    .when_some(selected_status, |footer, status| footer.child(status))
-                    .when_some(self.selected.as_ref(), |footer, path| {
-                        footer.child(div().truncate().child(path.to_string_lossy().into_owned()))
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_x(px(6.0))
-                            .gap_y(px(1.0))
-                            .text_size(px(10.0))
-                            .child(
-                                div()
-                                    .whitespace_nowrap()
-                                    .child(tr(lang, "explorer.hint_drag")),
-                            )
-                            .child("·")
-                            .child(tr(lang, "explorer.hint_insert"))
-                            .child("·")
-                            .child(tr(lang, "explorer.hint_preview"))
-                            .child("·")
-                            .child(
-                                div()
-                                    .whitespace_nowrap()
-                                    .child(tr(lang, "explorer.hint_close")),
-                            ),
-                    ),
-            )
+            .when(!presets, |panel| {
+                panel.child(
+                    tree::footer(style)
+                        .when_some(message, |footer, text| {
+                            footer.child(div().text_color(rgb(style.accent)).child(text))
+                        })
+                        .when(self.saving, |footer| {
+                            footer.child(tr(lang, "explorer.saving"))
+                        })
+                        .when_some(selected_status, |footer, status| footer.child(status))
+                        .when_some(self.selected.as_ref(), |footer, path| {
+                            footer
+                                .child(div().truncate().child(path.to_string_lossy().into_owned()))
+                        })
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .gap_x(px(6.0))
+                                .gap_y(px(1.0))
+                                .text_size(px(10.0))
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .child(tr(lang, "explorer.hint_drag")),
+                                )
+                                .child("·")
+                                .child(tr(lang, "explorer.hint_insert"))
+                                .child("·")
+                                .child(tr(lang, "explorer.hint_preview"))
+                                .child("·")
+                                .child(
+                                    div()
+                                        .whitespace_nowrap()
+                                        .child(tr(lang, "explorer.hint_close")),
+                                ),
+                        ),
+                )
+            })
     }
 }
 
 impl Explorer {
-    fn render_preview_controls(&self, cx: &mut Context<Self>) -> Div {
-        let style = self.style;
-        let automatic = self.preview.automatic;
-        let icon_color = if automatic { style.accent } else { style.muted };
-        div()
-            .flex()
-            .flex_wrap()
-            .flex_shrink_0()
-            .items_center()
-            .gap_1()
-            .px_2()
-            .pb_1()
-            .child(
-                div()
-                    .id("library-preview-auto")
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .h(px(22.0))
-                    .px_1()
-                    .rounded(px(style.radius))
-                    .cursor_pointer()
-                    .bg(rgb(if automatic {
-                        style.selected
-                    } else {
-                        style.panel
-                    }))
-                    .hover(move |s| s.bg(rgb(style.hover)))
-                    .text_color(rgb(icon_color))
-                    .child(render_svg_icon(HEADPHONES, 13.0, icon_color))
-                    .child("Auto")
-                    .tooltip(|window, cx| {
-                        gpui::component::tooltip::Tooltip::new(
-                            "Preview when selecting or navigating with arrow keys",
-                        )
-                        .build(window, cx)
-                    })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.toggle_auto_preview(cx);
-                        }),
-                    ),
-            )
-            .child(self.render_sync_bpm_button(cx))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .ml_auto()
-                    .child(div().text_color(rgb(style.muted)).child("Vol"))
-                    .child(self.render_preview_level_button("−", -10, cx))
-                    .child(
-                        div()
-                            .w(px(32.0))
-                            .text_center()
-                            .whitespace_nowrap()
-                            .font_family("monospace")
-                            .child(format!("{}%", self.preview.level)),
-                    )
-                    .child(self.render_preview_level_button("+", 10, cx)),
-            )
-    }
-
-    fn render_preview_level_button(
-        &self,
-        label: &'static str,
-        direction: i16,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let style = self.style;
-        div()
-            .id(("library-preview-volume", usize::from(direction > 0)))
-            .size(px(20.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(style.radius))
-            .bg(rgb(style.hover))
-            .hover(move |s| s.bg(rgb(style.selected)))
-            .cursor_pointer()
-            .text_color(rgb(style.accent))
-            .child(label)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    this.change_preview_level(direction, cx);
-                }),
-            )
-    }
-
     fn render_row(&self, index: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let row = &self.visible_rows()[index];
         let style = self.style;
@@ -533,10 +450,12 @@ impl Explorer {
             ("All", ExplorerFilter::All),
             ("Audio", ExplorerFilter::Audio),
             ("MIDI", ExplorerFilter::Midi),
+            ("Presets", ExplorerFilter::Presets),
             ("★ Favs", ExplorerFilter::Favorites),
         ];
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_1()
             .px_2()
@@ -569,78 +488,6 @@ impl Explorer {
                         }),
                     )
             }))
-    }
-
-    fn render_sync_bpm_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let style = self.style;
-        let active = self.preview.sync_bpm;
-        let label = match self.preview.synced_bpm {
-            Some(bpm) if active => format!("Sync {bpm:.0}"),
-            _ => "Sync BPM".into(),
-        };
-        div()
-            .id("library-preview-sync-bpm")
-            .h(px(22.0))
-            .px_1()
-            .flex()
-            .items_center()
-            .rounded(px(style.radius))
-            .cursor_pointer()
-            .text_xs()
-            .bg(rgb(if active { style.selected } else { style.panel }))
-            .text_color(rgb(if active { style.accent } else { style.muted }))
-            .hover(move |s| s.bg(rgb(style.hover)))
-            .child(label)
-            .tooltip(|window, cx| {
-                gpui::component::tooltip::Tooltip::new(
-                    "Warp & loop audio previews to match project BPM",
-                )
-                .build(window, cx)
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, _, cx| {
-                    this.toggle_sync_bpm(cx);
-                    cx.stop_propagation();
-                }),
-            )
-    }
-
-    fn render_preview_scrub_bar(&self, fraction: f64, cx: &mut Context<Self>) -> Div {
-        let style = self.style;
-        let pct = (fraction * 100.0).clamp(0.0, 100.0);
-        let on_seek: slider::FractionSet =
-            std::rc::Rc::new(cx.listener(|this, frac: &f32, _, cx| {
-                this.seek_preview(f64::from(*frac), cx);
-            }));
-        let on_reset: slider::Reset = std::rc::Rc::new(cx.listener(|this, _, _, cx| {
-            this.seek_preview(0.0, cx);
-        }));
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .pb_1()
-            .flex_shrink_0()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().flex_1().min_w_0().child(slider::slider_bar(
-                style,
-                style.accent,
-                gpui::ElementId::Name("explorer-preview-scrub".into()),
-                fraction as f32,
-                on_seek,
-                on_reset,
-            )))
-            .child(
-                div()
-                    .w(px(30.0))
-                    .text_right()
-                    .text_xs()
-                    .font_family("monospace")
-                    .text_color(rgb(style.muted))
-                    .child(format!("{pct:.0}%")),
-            )
     }
 
     fn render_favorite_button(
