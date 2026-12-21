@@ -3,17 +3,17 @@
 //! stored inside the `.loro` file, enabling Ctrl+Z / Ctrl+Y and instant time-travel.
 mod plugins;
 use super::DawApp;
-use crate::audio::{AudioClip, AudioFile, effects::ComponentEffect};
+use crate::audio::{AudioClip, AudioFile};
 use elevate::{
     devices::utility_slot::UtilityState,
     musical::{
         clip::{ClipId, MidiClip},
         drums::DrumSession,
-        fx::{FxId, FxKind, FxNode},
+        fx::FxNode,
         midi_map::{MidiBinding, MidiMapper},
         modulation::ModulationMatrix,
         time::{Meter, Tempo},
-        track::{Track, TrackDevice, TrackSnapshot},
+        track::{Track, TrackSnapshot},
     },
     project::{
         ArrangementNavigation, ProjectCommit, ProjectDoc, ProjectPiano, ProjectSampler,
@@ -22,7 +22,7 @@ use elevate::{
 };
 use gpui::{Context, MouseButton, Task, div, prelude::*, px, rgb, rgba};
 use std::{
-    collections::{HashMap, HashSet, hash_map::DefaultHasher},
+    collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::Arc,
@@ -749,55 +749,6 @@ impl DawApp {
         self.jump_history(target, Some(format!("↷ Redid: {label}")));
     }
 
-    /// Reconciles native/Lua component DSP instances with the restored chains.
-    fn sync_lua_component_instances(&mut self) {
-        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
-        let mut keep = HashSet::new();
-        let mut nodes_to_sync = Vec::new();
-        fn collect(nodes: &[FxNode], out: &mut Vec<(FxId, String, Vec<(u32, f32)>)>) {
-            for node in nodes {
-                if let FxKind::Effect {
-                    plugin_id: TrackDevice::Hay { catalog_id },
-                    parameters,
-                } = &node.kind
-                {
-                    out.push((
-                        node.id,
-                        catalog_id.clone(),
-                        parameters.iter().map(|(&k, &v)| (k, v)).collect(),
-                    ));
-                }
-                if let Some(children) = node.children() {
-                    collect(children, out);
-                }
-            }
-        }
-        for track in &self.tracks {
-            collect(track.chain.nodes(), &mut nodes_to_sync);
-        }
-        collect(self.master_chain.nodes(), &mut nodes_to_sync);
-
-        for (id, catalog_id, params) in nodes_to_sync {
-            let Some(descriptor) = self.lua_components.registry.get(&catalog_id).cloned() else {
-                continue;
-            };
-            keep.insert(id);
-            if let Some(effect) = self.lua_components.instances.get(&id) {
-                for (param_id, value) in params {
-                    let _ = effect.set(param_id, value);
-                }
-            } else if let Ok(effect) = ComponentEffect::prepare(descriptor, rate) {
-                for (param_id, value) in params {
-                    let _ = effect.set(param_id, value);
-                }
-                self.lua_components.instances.insert(id, effect);
-            }
-        }
-        self.lua_components
-            .instances
-            .retain(|id, _| keep.contains(id));
-    }
-
     /// Real Loro time-travel: reconstructs exact state from `doc.checkout_commit(frontiers)`.
     pub(in crate::ui) fn jump_history(&mut self, index: usize, message: Option<String>) {
         self.history.settle_task = None;
@@ -1515,7 +1466,7 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
 mod tests {
     use super::*;
     use elevate::musical::{
-        fx::{FxEdit, FxPlacement},
+        fx::{FxEdit, FxKind, FxPlacement},
         midi_map::{MidiBindTarget, MidiBinding, MidiSource},
         modulation::{LfoRate, LfoShape},
         track::{Track, TrackKind},

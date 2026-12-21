@@ -1,5 +1,19 @@
 # Lua Audio Components
 
+## Hay Comp DSP
+
+Click **DSP** in the Hay Comp header. Each instance starts with **IN → Comp → OUT**. A dot next to DSP in the closed header means this instance has an applied patch.
+
+1. Click the **IN** label and choose **+ HP** to filter the input. Click **Comp** and choose **+ Sat** to saturate the compressed signal. Inserting a block moves the selected block's outgoing wires to the new block.
+2. Select a block by its name and adjust the knobs below the graph. The extra blocks and their controls are drafts until **Apply**. The original compressor knobs marked **Live** still control the playing compressor directly.
+3. Drag the right dot of **Comp** to the left dot of **OUT**, or click the two dots in that order. This adds a parallel path around **Sat**. Repeat to remove that wire. **Clear wires** keeps the blocks. **Remove block** reconnects its neighbors.
+4. Click **Apply** to hear the patch. The current graph keeps playing during incomplete edits. **Undo** steps back through draft changes. **Revert** returns to the applied graph. **Close DSP** discards pending wiring and extra block edits. **Factory**, then **Apply**, restores the original path and keeps the compressor settings.
+5. Save the project or FX chain preset to keep the sound. Each copy has its own graph. Use a build that supports DSP patches to reopen and edit the project. Older builds may omit the patch when saving.
+
+The six available blocks are Gain, LP (low-pass), HP (high-pass), Sat (saturation), Echo and Reverb. Up to five extra blocks and twelve stereo cables are available. Parallel inputs are averaged equally at each junction. All paths must go through Comp so its lookahead affects them equally. Use its existing Dry/Wet control for parallel compression. Feedback loops, unconnected blocks and invalid settings cannot be applied. The sidechain and the compressor's parameter identifiers remain unchanged.
+
+Applying a changed patch prepares fresh processors, so delay and reverb tails can restart. This version connects native audio processors. Editing their source code, third-party plugins, MIDI cables and modulation cables are outside this editor.
+
 ## Hay Comp panel
 
 1. Insert **Hay Comp** on a track or the master. Expand its rack card and click **Edit**.

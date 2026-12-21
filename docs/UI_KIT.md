@@ -1,5 +1,9 @@
 # Jap Studio UI Kit & Device Layout System
 
+### Stereo patch editor
+
+The DSP view temporarily widens the existing Hay Comp device card to `PATCH_WIDTH`. Keep the rack header, metering, horizontal scroll and normal card size when closed. The graph uses a recessed well, native choice controls and the same rotary controls as other FX. The right dot sends stereo audio. The left dot accepts a cable. A selected block and its cables use the current accent color. The status badge distinguishes an applied patch from a draft, including when both use the same colors.
+
 This document defines the canonical visual grammar, sizing tokens, and reusable primitives for Jap Studio (`src/ui/components/`). Every FX card, modulator, instrument panel, and studio inspector **must** compose these primitives so components never drift into inconsistent widths, random paddings, or empty vertical gaps.
 
 ---

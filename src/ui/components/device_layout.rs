@@ -35,6 +35,8 @@ pub(in crate::ui) const DEVICE_KNOB_W: f32 = 46.0;
 pub(in crate::ui) const DEVICE_KNOB_D: f32 = 24.0;
 /// Width added when a collapsible Sidechain drawer wing is opened.
 pub(in crate::ui) const SIDECHAIN_WING_W: f32 = 224.0;
+/// Horizontal patch editor with up to eight audio ports.
+pub(in crate::ui) const PATCH_WIDTH: f32 = 860.;
 /// Width added when a Modulator (LFO / Env) Quick-Target or Multimap drawer is opened.
 pub(in crate::ui) const MOD_ROUTES_WING_W: f32 = 204.0;
 

@@ -122,7 +122,7 @@ pub(super) fn collect_mod_arcs(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_lua_control_knob(
+pub(in crate::ui::views) fn render_lua_control_knob(
     app: &DawApp,
     ds: &DesignSystem,
     track: TrackId,

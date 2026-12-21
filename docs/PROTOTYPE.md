@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Hay Comp DSP** opens a stereo patch editor inside the current device card. The user can insert and connect native audio blocks, adjust their parameters, then apply a validated graph to one instance without rebuilding Jap. Projects and chain presets retain the patch. The editor currently supports six types of blocks, up to five additional blocks and twelve wires. See [Hay Comp DSP](LUA_AUDIO_COMPONENTS.md#hay-comp-dsp).
+
 **Hay Comp** now has a personal panel editor in the FX rack. Select **Edit** to preview knob order, labels, colors, visibility, the gain reduction meter, the transfer curve and the optional Pressure macro. Save applies the layout to all Hay Comp instances on this computer. The project keeps the actual sound parameters. The [panel format and editing instructions](LUA_AUDIO_COMPONENTS.md#hay-comp-panel) cover what can change without rebuilding Jap.
 
 Track and master FX racks show stereo input and output sample peaks, held maxima, smoothed RMS in tooltips and output headroom. The mixer marks hot inserts. The first warning follows rack order, including the sum of parallel branches. Meters are transient and restart when a chain is rebuilt. Utility-only chains observe target gains on a copy while playback keeps the scalar ramp. Export does not collect live meters.

@@ -26,6 +26,7 @@ use std::rc::Rc;
 mod controls;
 mod device;
 mod levels;
+mod patch;
 mod presets;
 mod strip;
 mod thread;

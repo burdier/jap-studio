@@ -22,6 +22,7 @@ impl DawApp {
             FxEdit::Toggle(_)
                 | FxEdit::Parameter(..)
                 | FxEdit::Rename(..)
+                | FxEdit::Patch(..)
                 | FxEdit::Remove(_)
                 | FxEdit::BranchLevel(..)
                 | FxEdit::BranchSolo(..)
@@ -40,6 +41,7 @@ impl DawApp {
             FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
             _ => None,
         };
+        let changed_patch = matches!(edit, FxEdit::Patch(..));
         let was_duplicate = matches!(edit, FxEdit::Duplicate(_));
         let selected = chain.apply(edit)?;
         if let Some((id, parameter, value)) = linked {
@@ -58,6 +60,20 @@ impl DawApp {
             chain.apply(FxEdit::Parameter(id, parameter, value))?;
         }
         let mut component_instances = self.lua_components.instances.clone();
+        if changed_patch {
+            let node = selected
+                .and_then(|id| chain.find(id))
+                .ok_or("Missing Hay Comp")?;
+            component_instances.remove(&node.id);
+            self.prepare_subtree_components(node, &mut component_instances)?;
+            let effect = component_instances
+                .get(&node.id)
+                .ok_or("Missing compressor processor")?;
+            effect.set_bpm(self.timeline.tempo.bpm() as f32);
+            if let Some(previous) = self.lua_components.instances.get(&node.id) {
+                effect.prepare_rate(previous.sample_rate());
+            }
+        }
         if was_duplicate
             && let Some(new_id) = selected
             && let Some(new_node) = chain.find(new_id)
@@ -104,6 +120,9 @@ impl DawApp {
             self.show_fx();
         }
         self.sync_vst_effects();
+        self.lua_components
+            .patches
+            .retain(|key, _| self.lua_components.instances.contains_key(key));
         self.publish_track_fx();
         let owner_name = self.fx_owner_name(track).unwrap_or("Master").to_owned();
         self.status_message = format!("FX · {owner_name}");

@@ -16,6 +16,9 @@ impl DawApp {
                 "hay.fx.double_volume" => DeviceWidth::Mini.px(),
                 "hay.fx.limiter" => DeviceWidth::CompactNarrow.px(),
                 "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
+                "hay.fx.compressor" if self.lua_components.patches.contains_key(&id) => {
+                    crate::ui::components::device_layout::PATCH_WIDTH
+                }
                 "hay.fx.compressor" => {
                     let editor = self.lua_components.panels.editing(id).is_some();
                     let macro_on = self.lua_components.panels.for_fx(id).pressure.enabled;
@@ -152,7 +155,41 @@ impl DawApp {
                         c.descriptor().id == elevate::scripting::audio_components::panel::COMP
                     }),
                 |bar| {
-                    bar.child(
+                    let editing = self.lua_components.patches.contains_key(&id);
+                    let dsp = card_icon_btn(
+                        ds,
+                        ("fx-dsp", id.0 as usize),
+                        if editing {
+                            self.tr("dsp.close")
+                        } else if node.dsp_patch.is_some() {
+                            "DSP •"
+                        } else {
+                            "DSP"
+                        },
+                        self.tr("dsp.tip"),
+                        ds.cyan,
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            if let Err(e) = this.execute_fx_at(
+                                target,
+                                if editing {
+                                    "fx.dsp close"
+                                } else {
+                                    "fx.dsp open"
+                                },
+                            ) {
+                                this.status_message = e;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    );
+                    if editing {
+                        return bar.child(dsp);
+                    }
+                    bar.child(dsp).child(
                         card_icon_btn(
                             ds,
                             ("fx-edit-panel", id.0 as usize),
@@ -264,6 +301,9 @@ impl DawApp {
 
         let inner_body: AnyElement = if collapsed {
             self.render_collapsed_fx_strip_body(track_id, node, cx)
+                .into_any_element()
+        } else if let Some(editor) = self.lua_components.patches.get(&id) {
+            self.render_comp_patch(target, node, editor, cx)
                 .into_any_element()
         } else if self.lua_components.instances.contains_key(&id) {
             self.render_lua_component_controls(target, cx)

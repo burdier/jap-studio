@@ -1,5 +1,7 @@
 //! Lua component registry and instances; the audio callback only sees prepared plans.
 pub(super) mod panels;
+pub(super) mod patch;
+mod restore;
 use super::{DawApp, fx::FxTarget};
 use crate::audio::effects::ComponentEffect;
 use elevate::{
@@ -16,6 +18,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct LuaComponents {
     pub panels: panels::Panels,
+    pub patches: BTreeMap<FxId, patch::Editor>,
     pub registry: BTreeMap<String, Arc<AudioComponent>>,
     pub instances: BTreeMap<FxId, Arc<ComponentEffect>>,
     pub task: Option<Task<()>>,
@@ -47,6 +50,7 @@ impl LuaComponents {
         })
         .collect();
         Self {
+            patches: BTreeMap::new(),
             panels: panels::Panels::new(
                 &registry[elevate::scripting::audio_components::panel::COMP],
             ),
