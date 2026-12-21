@@ -31,7 +31,11 @@ impl AudioComponentDevice {
             let mut primitive: Box<dyn Primitive> = match node.kind {
                 NativeKind::Volume => Box::new(Volume::new(spec)),
                 NativeKind::Filter => Box::new(Filter::new(spec)),
-                NativeKind::Compressor => Box::new(Compressor::new(spec)),
+                NativeKind::Compressor => {
+                    let mut comp = Compressor::new(spec);
+                    comp.configure_detector(descriptor.detector.0, descriptor.detector.1);
+                    Box::new(comp)
+                }
                 NativeKind::Limiter => Box::new(Limiter::new(spec)),
                 NativeKind::Echo => Box::new(Echo::new(spec)),
                 NativeKind::Reverb => Box::new(Reverb::new(spec)),
@@ -108,9 +112,9 @@ impl AudioComponentDevice {
         let mut offset = 0;
         while offset < frames.len() {
             let len = (frames.len() - offset).min(BLOCK);
-            let sc_slice = sidechain
-                .filter(|sc| sc.len() >= offset + len)
-                .map(|sc| &sc[offset..offset + len]);
+            static SILENCE: [StereoFrame; BLOCK] = [[0.; 2]; BLOCK];
+            let sc_slice =
+                sidechain.map(|sc| sc.get(offset..offset + len).unwrap_or(&SILENCE[..len]));
             self.process_chunk(&mut frames[offset..offset + len], sc_slice);
             offset += len;
         }

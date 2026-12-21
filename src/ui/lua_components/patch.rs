@@ -11,6 +11,7 @@ pub(in crate::ui) struct Draft {
     pub selected: u8,
     pub source: Option<u8>,
     pub order: Vec<u8>,
+    pub inner: bool,
 }
 
 impl Draft {
@@ -33,6 +34,26 @@ impl Draft {
             selected: CORE,
             source: None,
             order,
+            inner: false,
+        }
+    }
+
+    pub fn displayed_order(&self) -> Vec<u8> {
+        if !self.inner {
+            return self.order.clone();
+        }
+        if self.patch.circuit.wires.contains(&[3, 2]) {
+            vec![IN, 1, 3, 2, OUT]
+        } else {
+            vec![IN, 1, 2, 3, OUT]
+        }
+    }
+
+    fn has(&self, port: u8) -> bool {
+        if self.inner {
+            matches!(port, IN..=3 | OUT)
+        } else {
+            self.patch.has(port)
         }
     }
 
@@ -112,10 +133,37 @@ impl Draft {
     }
 
     fn action(&mut self, op: &str, arg: &str) -> Result<(), String> {
+        use elevate::scripting::audio_components::patch::circuit::{DIRECT, LEVEL, REDUCTION};
+        if matches!(op, "inside" | "outside") {
+            self.inner = op == "inside";
+            self.source = None;
+            self.selected = CORE;
+            return Ok(());
+        }
+        if self.inner && !matches!(op, "select" | "from" | "to") {
+            let c = &mut self.patch.circuit;
+            match op {
+                "level" => c.wires = LEVEL.to_vec(),
+                "reduction" => c.wires = REDUCTION.to_vec(),
+                "instant" => c.wires = DIRECT.to_vec(),
+                "clear" => c.wires.clear(),
+                "factory" => *c = Default::default(),
+                "window" => {
+                    c.window_ms = arg
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|n| *n == 0. || (0.1..=200.).contains(n))
+                        .ok_or("dsp.invalid")?
+                }
+                _ => return Err("dsp.invalid".into()),
+            }
+            self.source = None;
+            return Ok(());
+        }
         let port = || {
             arg.parse::<u8>()
                 .ok()
-                .filter(|&i| self.patch.has(i))
+                .filter(|&i| self.has(i))
                 .ok_or("dsp.invalid")
         };
         match op {
@@ -129,6 +177,11 @@ impl Draft {
                     return Err("dsp.invalid".into());
                 }
                 self.source = (self.source != Some(a)).then_some(a);
+            }
+            "to" if self.inner => {
+                let to = port()?;
+                let from = self.source.take().ok_or("dsp.pick")?;
+                self.patch.circuit.toggle(from, to)?;
             }
             "to" => self.wire(port()?)?,
             "add" => self.add(
@@ -164,6 +217,14 @@ impl Editor {
             undo: vec![],
             gesture: None,
         }
+    }
+    fn refreshed(&self, patch: Patch) -> Self {
+        let mut next = Self::new(patch);
+        next.draft.inner = self.draft.inner;
+        if next.draft.has(self.draft.selected) {
+            next.draft.selected = self.draft.selected;
+        }
+        next
     }
     fn remember(&mut self, before: Draft) {
         if self.undo.len() == 32 {
@@ -220,7 +281,7 @@ impl DawApp {
         }
         let editor = self.lua_components.patches.get_mut(&id).ok_or("Open DSP")?;
         if op == "revert" {
-            *editor = Editor::new(editor.applied.clone());
+            *editor = editor.refreshed(editor.applied.clone());
             return Ok(());
         }
         if op == "apply" {
@@ -229,11 +290,12 @@ impl DawApp {
                 editor.draft.source = None;
                 return Ok(());
             }
+            let next = editor.refreshed(patch.clone());
             let data = patch
                 .encode()
                 .map_err(|_| self.tr("dsp.invalid").to_string())?;
             self.edit_fx(target.track, FxEdit::Patch(id, data))?;
-            self.lua_components.patches.insert(id, Editor::new(patch));
+            self.lua_components.patches.insert(id, next);
             self.status_message = self.tr("dsp.applied").into();
             return Ok(());
         }
@@ -241,7 +303,7 @@ impl DawApp {
             let source = args
                 .get(1)
                 .and_then(|s| s.parse::<u8>().ok())
-                .filter(|&p| editor.draft.patch.has(p) && p != OUT)
+                .filter(|&p| editor.draft.has(p) && p != OUT)
                 .ok_or("Missing source")?;
             editor.draft.source = Some(source);
         }
@@ -249,6 +311,7 @@ impl DawApp {
         let result = editor.change(op, args.last().map_or("", String::as_str));
         result.map_err(|e| {
             self.tr(match e.as_str() {
+                "core.incompatible" => "core.incompatible",
                 "dsp.limit" => "dsp.limit",
                 "dsp.fixed" => "dsp.fixed",
                 "dsp.pick" => "dsp.pick",
@@ -266,6 +329,7 @@ impl DawApp {
                 .patch
                 .blocks
                 .get(port.saturating_sub(2) as usize)
+            && !editor.draft.inner
             && port >= 2
             && editor.draft.selected == port
             && slot < block.values.len()
@@ -284,6 +348,27 @@ impl DawApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inner_wiring_is_isolated_and_undoable() {
+        let mut e = Editor::new(Patch::default());
+        e.change("add", "HP").unwrap();
+        let rack = e.draft.patch.clone();
+        e.change("inside", "").unwrap();
+        e.change("from", "1").unwrap();
+        e.change("to", "3").unwrap();
+        e.change("window", "25").unwrap();
+        assert!(e.draft.patch.validate().is_ok());
+        assert!(e.change("window", "NaN").is_err());
+        e.change("clear", "").unwrap();
+        assert!(e.draft.patch.encode().is_err());
+        e.change("undo", "").unwrap();
+        assert_eq!(e.draft.patch.circuit.window_ms, 25.);
+        e.change("reduction", "").unwrap();
+        assert_eq!(e.draft.displayed_order(), [0, 1, 3, 2, 7]);
+        e.change("factory", "").unwrap();
+        e.change("outside", "").unwrap();
+        assert_eq!(e.draft.patch, rack);
+    }
     #[test]
     fn insert_before_comp_rewire_and_remove_preserve_port_identity() {
         let mut editor = Editor::new(Patch::default());

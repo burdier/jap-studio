@@ -1,10 +1,12 @@
 //! Ableton/Pro-C-style stereo compressor (Peak/RMS/Opto/Punch, Lookahead, Hold,
 //! Auto-Release, Range, Dual-Filter Sidechain + Listen, Stereo Link, Auto-Gain, Drive).
 //! Zero RT allocations; deterministic in live Play and offline Export.
+mod control;
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
 };
+pub use control::Path;
 
 pub const THRESHOLD: ParameterId = ParameterId(0);
 pub const RATIO: ParameterId = ParameterId(1);
@@ -104,6 +106,8 @@ pub struct Compressor {
     makeup_db: f32,
     mix_pct: f32,
     style: u8,
+    path: Path,
+    window_ms: f32,
     sc_gain_db: f32,
     sc_hp_hz: f32,
     lookahead_ms: f32,
@@ -143,6 +147,8 @@ impl Compressor {
             makeup_db: 0.0,
             mix_pct: 100.0,
             style: 0,
+            path: Path::Level,
+            window_ms: 0.,
             sc_gain_db: 0.0,
             sc_hp_hz: 20.0,
             lookahead_ms: 0.0,
@@ -196,50 +202,6 @@ impl Compressor {
         (0.5 * raw_gr.min(range_db.max(0.0))).clamp(0.0, 24.0)
     }
 
-    fn update_channel_gr(
-        &mut self,
-        idx: usize,
-        level_lin: f32,
-        attack_coeff: f32,
-        base_release_ms: f32,
-        hold_limit: usize,
-        sr: f32,
-    ) -> f32 {
-        let level_db = if level_lin <= 1e-5 {
-            -100.0
-        } else {
-            20.0 * level_lin.log10()
-        };
-        if level_db > self.env_db[idx] {
-            self.env_db[idx] = level_db + (self.env_db[idx] - level_db) * attack_coeff;
-            self.hold_left[idx] = hold_limit;
-        } else if self.hold_left[idx] > 0 {
-            self.hold_left[idx] -= 1;
-        } else {
-            let mut rel_ms = base_release_ms;
-            if self.style == 2 {
-                // Opto style adds gentle optical tail when recovering from heavy compression.
-                rel_ms *= 1.0 + (self.auto_rel_gr[idx] / 14.0).clamp(0.0, 1.3);
-            }
-            if self.auto_release {
-                let norm = (self.auto_rel_gr[idx] / 12.0).clamp(0.0, 1.5);
-                rel_ms *= 0.45 + norm * 1.15;
-            }
-            let rel_coeff = (-1.0 / (rel_ms.max(1.0) * 0.001 * sr)).exp();
-            self.env_db[idx] = level_db + (self.env_db[idx] - level_db) * rel_coeff;
-        }
-        let out_db = Self::transfer_db(
-            self.env_db[idx],
-            self.threshold_db,
-            self.ratio,
-            self.knee_db,
-        );
-        let gr_db = (self.env_db[idx] - out_db).clamp(0.0, self.range_db.max(0.0));
-        let auto_coeff = (-1.0 / (0.350 * sr)).exp();
-        self.auto_rel_gr[idx] = gr_db + (self.auto_rel_gr[idx] - gr_db) * auto_coeff;
-        gr_db
-    }
-
     fn saturate(&self, x: f32) -> f32 {
         let drive = (self.drive_pct * 0.01).clamp(0.0, 1.0);
         if drive <= 0.001 {
@@ -254,6 +216,15 @@ impl Compressor {
             (x * g).tanh() / g
         };
         x + drive * (shaped - x)
+    }
+
+    pub fn latency_frames(&self) -> usize {
+        if self.bypassed || self.sc_listen || self.lookahead_ms <= 0.05 {
+            0
+        } else {
+            ((self.sample_rate * self.lookahead_ms * 0.001).round() as usize)
+                .clamp(1, MAX_LOOKAHEAD - 1)
+        }
     }
 
     fn run_block(&mut self, frames: &mut [StereoFrame], sidechain: Option<&[StereoFrame]>) {
@@ -273,6 +244,7 @@ impl Compressor {
         };
         let attack_coeff = (-1.0 / (eff_attack * 0.001 * sr)).exp();
         let rms_window = match self.style {
+            _ if self.window_ms > 0. => self.window_ms * 0.001,
             2 => 0.025,
             3 => 0.003,
             _ => 0.010,
@@ -289,11 +261,7 @@ impl Compressor {
         let wet = (self.mix_pct * 0.01).clamp(0.0, 1.0);
         let dry = 1.0 - wet;
         let link = (self.link_pct * 0.01).clamp(0.0, 1.0);
-        let delay_frames = if self.lookahead_ms <= 0.05 {
-            0
-        } else {
-            ((sr * self.lookahead_ms * 0.001).round() as usize).clamp(1, MAX_LOOKAHEAD - 1)
-        };
+        let delay_frames = self.latency_frames();
 
         let use_hp = self.sc_hp_hz > 22.0;
         let hp_alpha = if use_hp {
@@ -345,43 +313,7 @@ impl Compressor {
                 }
             }
 
-            let level_l;
-            let level_r;
-            let level_link;
-            if self.style == 1 || self.style == 2 {
-                let sq_l = det[0] * det[0];
-                let sq_r = det[1] * det[1];
-                let sq_link = 0.5 * (sq_l + sq_r);
-                let sqs = [sq_l, sq_r, sq_link];
-                for ch in 0..3 {
-                    self.rms_sq[ch] = sqs[ch] + (self.rms_sq[ch] - sqs[ch]) * rms_coeff;
-                    if self.rms_sq[ch] < 1e-24 {
-                        self.rms_sq[ch] = 0.0;
-                    }
-                }
-                level_l = self.rms_sq[0].sqrt();
-                level_r = self.rms_sq[1].sqrt();
-                level_link = self.rms_sq[2].sqrt();
-            } else if self.style == 3 {
-                let sq_l = det[0] * det[0];
-                let sq_r = det[1] * det[1];
-                let sq_link = 0.5 * (sq_l + sq_r);
-                let sqs = [sq_l, sq_r, sq_link];
-                for ch in 0..3 {
-                    self.rms_sq[ch] = sqs[ch] + (self.rms_sq[ch] - sqs[ch]) * rms_coeff;
-                    if self.rms_sq[ch] < 1e-24 {
-                        self.rms_sq[ch] = 0.0;
-                    }
-                }
-                level_l = 0.7 * det[0].abs() + 0.3 * self.rms_sq[0].sqrt();
-                level_r = 0.7 * det[1].abs() + 0.3 * self.rms_sq[1].sqrt();
-                level_link = 0.7 * det[0].abs().max(det[1].abs()) + 0.3 * self.rms_sq[2].sqrt();
-            } else {
-                level_l = det[0].abs();
-                level_r = det[1].abs();
-                level_link = level_l.max(level_r);
-            }
-
+            let [level_l, level_r, level_link] = self.detect(det, rms_coeff);
             let gr_link =
                 self.update_channel_gr(2, level_link, attack_coeff, eff_release, hold_limit, sr);
             let (gr_l, gr_r) = if link >= 0.999 {
@@ -509,7 +441,11 @@ impl Primitive for Compressor {
     fn reset(&mut self) {
         self.delay.fill([0.0; 2]);
         self.write_pos = 0;
-        self.env_db = [-96.0; 3];
+        self.env_db = if self.path == Path::Level {
+            [-96.; 3]
+        } else {
+            [0.; 3]
+        };
         self.rms_sq = [0.0; 3];
         self.hold_left = [0; 3];
         self.auto_rel_gr = [0.0; 3];

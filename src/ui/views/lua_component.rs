@@ -1,7 +1,7 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts),
 //! laid out via the canonical UI-Kit `device_layout` system (Ableton-compact stacked modules
 //! for single-screen FX, and compact dual-zone modules for high-parameter dynamics).
-mod compressor;
+pub(super) mod compressor;
 mod curves_dynamics;
 mod curves_space;
 mod curves_texture;

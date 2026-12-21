@@ -1,4 +1,5 @@
 //! Stereo patch bay in the existing device card. Ports accept clicks and native drops.
+mod inside;
 use super::*;
 use crate::ui::{
     components::{
@@ -36,8 +37,12 @@ fn center(i: usize, count: usize) -> f32 {
 }
 
 fn cables(d: &Draft, ds: &DesignSystem) -> impl IntoElement + use<> {
-    let ports = d.order.clone();
-    let wires = d.patch.wires.clone();
+    let ports = d.displayed_order();
+    let wires = if d.inner {
+        d.patch.circuit.wires.clone()
+    } else {
+        d.patch.wires.clone()
+    };
     let selected = d.selected;
     let active = ds.accent;
     let ink = ds.cyan;
@@ -88,11 +93,19 @@ fn cables(d: &Draft, ds: &DesignSystem) -> impl IntoElement + use<> {
 impl DawApp {
     fn patch_node(&self, target: FxTarget, d: &Draft, index: usize, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
-        let port = d.order[index];
+        let order = d.displayed_order();
+        let port = order[index];
         let fx = target.node.unwrap();
         let key = fx.0 as usize * 8 + port as usize;
-        let name = d.patch.title(port);
+        let name = if d.inner {
+            self.core_name(port)
+        } else {
+            d.patch.title(port)
+        };
         let selected = d.selected == port;
+        let bypassed = d.inner
+            && port == 2
+            && d.patch.circuit.route() == Some(elevate::primitives::compressor::Path::Instant);
         let color = if selected { ds.accent } else { ds.cyan };
         let port_dot = |lit: bool| {
             div()
@@ -151,7 +164,7 @@ impl DawApp {
             }));
         choice_control(ds, selected, color)
             .absolute()
-            .left(px(center(index, d.order.len()) - NODE / 2.))
+            .left(px(center(index, order.len()) - NODE / 2.))
             .top(px((H - 30.) / 2.))
             .w(px(NODE))
             .h(px(30.))
@@ -169,7 +182,7 @@ impl DawApp {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .text_color(rgb(ds.text))
+                    .text_color(rgb(if bypassed { ds.muted } else { ds.text }))
                     .child(name)
                     .on_mouse_down(
                         MouseButton::Left,
@@ -276,23 +289,68 @@ impl DawApp {
                 )
         };
         let row = || div().flex().items_center().gap(px(4.));
-        let palette = row()
-            .child(self.tr("dsp.add"))
-            .children(Kind::ALL.map(|kind| {
-                btn(
-                    format!("add {}", kind.name()),
-                    format!("+ {}", kind.name()),
-                    false,
-                    ds.cyan,
-                )
-            }));
+        let palette = if d.inner {
+            use elevate::primitives::compressor::Path;
+            let route = d.patch.circuit.route();
+            row()
+                .child(btn("outside".into(), "‹ Rack".into(), false, ds.text))
+                .child(btn(
+                    "level".into(),
+                    format!("Env → {}", self.tr("core.curve")),
+                    route == Some(Path::Level),
+                    ds.accent,
+                ))
+                .child(btn(
+                    "reduction".into(),
+                    format!("{} → Env", self.tr("core.curve")),
+                    route == Some(Path::Reduction),
+                    ds.accent,
+                ))
+                .child(btn(
+                    "instant".into(),
+                    self.tr("core.direct").into(),
+                    route == Some(Path::Instant),
+                    ds.accent,
+                ))
+                .when(node.sidechain.is_some(), |r| {
+                    r.child(
+                        div()
+                            .ml(px(6.))
+                            .max_w(px(146.))
+                            .truncate()
+                            .text_color(rgb(ds.cyan))
+                            .child(format!(
+                                "SC · {}",
+                                self.sidechain_source_label(node.sidechain)
+                            )),
+                    )
+                })
+        } else {
+            row()
+                .child(btn(
+                    "inside".into(),
+                    self.tr("core.open").into(),
+                    true,
+                    ds.accent,
+                ))
+                .children(Kind::ALL.map(|kind| {
+                    btn(
+                        format!("add {}", kind.name()),
+                        format!("+ {}", kind.name()),
+                        false,
+                        ds.cyan,
+                    )
+                }))
+        };
         let actions = row()
-            .child(btn(
-                "remove".into(),
-                self.tr("dsp.remove").into(),
-                false,
-                ds.danger,
-            ))
+            .when(!d.inner, |r| {
+                r.child(btn(
+                    "remove".into(),
+                    self.tr("dsp.remove").into(),
+                    false,
+                    ds.danger,
+                ))
+            })
             .child(btn(
                 "clear".into(),
                 self.tr("dsp.clear").into(),
@@ -324,8 +382,18 @@ impl DawApp {
                 dirty && valid,
                 ds.accent,
             ));
-        let mut inspector = row().child(badge_tag(ds, d.patch.title(d.selected), ds.accent));
-        if d.selected == CORE {
+        let mut inspector = row().child(badge_tag(
+            ds,
+            if d.inner {
+                self.core_name(d.selected)
+            } else {
+                d.patch.title(d.selected)
+            },
+            ds.accent,
+        ));
+        if d.inner {
+            inspector = self.core_inspector(target, node, d, cx);
+        } else if d.selected == CORE {
             if let FxKind::Effect { parameters, .. } = &node.kind {
                 let desc = self.lua_components.instances[&id].descriptor();
                 for control in desc.controls.iter().filter(|c| c.id <= 6) {
@@ -359,8 +427,12 @@ impl DawApp {
         }
         let status = if d.source.is_some() {
             "dsp.destination"
+        } else if d.inner && d.patch.circuit.route().is_none() {
+            "core.invalid"
         } else if !valid {
             "dsp.invalid"
+        } else if d.inner {
+            "core.hint"
         } else {
             "dsp.hint"
         };
@@ -380,7 +452,8 @@ impl DawApp {
                             .h(px(H))
                             .child(cables(d, ds))
                             .children(
-                                (0..d.order.len()).map(|i| self.patch_node(target, d, i, cx)),
+                                (0..d.displayed_order().len())
+                                    .map(|i| self.patch_node(target, d, i, cx)),
                             ),
                     ),
             )

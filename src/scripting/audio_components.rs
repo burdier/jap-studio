@@ -17,6 +17,7 @@ pub use native::{AudioNode, NativeKind};
 
 #[derive(Debug, Clone)]
 pub struct AudioComponent {
+    pub detector: (crate::primitives::compressor::Path, f32),
     pub id: String,
     pub name: String,
     pub description: String,
@@ -271,6 +272,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         _ => return Err("response_node requires a string ID and v2".into()),
     };
     Ok(AudioComponent {
+        detector: Default::default(),
         id,
         name,
         description,

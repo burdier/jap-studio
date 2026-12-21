@@ -551,5 +551,16 @@
   "dsp.limit": "追加は5ブロック、ケーブルは12本まで",
   "dsp.fixed": "IN、Comp、OUT は固定です",
   "dsp.pick": "先に右の出力を選んでください",
-  "dsp.cycle": "ループ接続です。音声は変更されません。"
+  "dsp.cycle": "ループ接続です。音声は変更されません。",
+  "core.open": "内部 ›",
+  "core.curve": "カーブ",
+  "core.source": "入力",
+  "core.self": "メイン入力",
+  "core.direct": "Env なし",
+  "core.incompatible": "入力を検出器につないでください。",
+  "core.invalid": "入力から Detector、カーブ、必要に応じて Env を経て VCA へ接続。",
+  "core.hint": "ブロックを選び、点をドラッグして接続します。経路と RMS 窓は適用後に反映されます。",
+  "core.bypass": "Env を含む経路を選択してください。",
+  "core.peak": "RMS、Opto、Punch では RMS 窓を設定できます。",
+  "core.window": "RMS 窓 · ms"
 }

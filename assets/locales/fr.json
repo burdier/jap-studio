@@ -551,5 +551,16 @@
   "dsp.limit": "Maximum de 5 blocs supplémentaires et 12 câbles",
   "dsp.fixed": "IN, Comp et OUT sont fixes",
   "dsp.pick": "Choisissez une sortie à droite",
-  "dsp.cycle": "Boucle de rétroaction. Son inchangé."
+  "dsp.cycle": "Boucle de rétroaction. Son inchangé.",
+  "core.open": "Intérieur ›",
+  "core.curve": "Courbe",
+  "core.source": "Source",
+  "core.self": "Entrée principale",
+  "core.direct": "Sans Env",
+  "core.incompatible": "Ports incompatibles. Reliez la source au détecteur.",
+  "core.invalid": "Reliez Source → Detector, Courbe et Env en option, puis VCA.",
+  "core.hint": "Choisissez un bloc et reliez les points. Appliquez le trajet et la fenêtre RMS.",
+  "core.bypass": "Enveloppe déconnectée. Choisissez un trajet avec Env.",
+  "core.peak": "Choisissez RMS, Opto ou Punch pour ajuster la fenêtre RMS.",
+  "core.window": "Fenêtre RMS · ms"
 }

@@ -551,5 +551,16 @@
   "dsp.limit": "Máximo de 5 blocos adicionais e 12 cabos",
   "dsp.fixed": "IN, Comp e OUT são fixos",
   "dsp.pick": "Escolha primeiro uma saída à direita",
-  "dsp.cycle": "Conexão circular. Áudio preservado."
+  "dsp.cycle": "Conexão circular. Áudio preservado.",
+  "core.open": "Interior ›",
+  "core.curve": "Curva",
+  "core.source": "Fonte",
+  "core.self": "Entrada principal",
+  "core.direct": "Sem Env",
+  "core.incompatible": "Portas incompatíveis. Ligue a fonte ao detector.",
+  "core.invalid": "Ligue Fonte → Detector, Curva e Env opcional até VCA.",
+  "core.hint": "Selecione um bloco e arraste entre pontos. Aplique a rota e a janela RMS.",
+  "core.bypass": "Envelope desligado. Escolha uma rota com Env.",
+  "core.peak": "Escolha RMS, Opto ou Punch para ajustar a janela RMS.",
+  "core.window": "Janela RMS · ms"
 }

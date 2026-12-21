@@ -49,6 +49,17 @@ pub(super) fn render_compressor_section(
     parameters: &BTreeMap<u32, f32>,
     cx: &mut Context<DawApp>,
 ) -> Div {
+    render_comp_curve(ds, track, fx_id, parameters, false, cx)
+}
+
+pub(in crate::ui::views) fn render_comp_curve(
+    ds: &DesignSystem,
+    track: TrackId,
+    fx_id: FxId,
+    parameters: &BTreeMap<u32, f32>,
+    compact: bool,
+    cx: &mut Context<DawApp>,
+) -> Div {
     let threshold = parameters.get(&0).copied().unwrap_or(-18.0);
     let ratio = parameters.get(&1).copied().unwrap_or(2.0);
     let knee = parameters.get(&4).copied().unwrap_or(6.0);
@@ -114,14 +125,18 @@ pub(super) fn render_compressor_section(
         }],
         header: "TRANSFER".into(),
         readout: readout.into(),
-        x_labels: vec![
-            "-60".into(),
-            "-45".into(),
-            "-30".into(),
-            "-15".into(),
-            "0dB".into(),
-        ],
-        height_px: DEVICE_DUAL_CURVE_H,
+        x_labels: if compact {
+            Vec::new()
+        } else {
+            vec![
+                "-60".into(),
+                "-45".into(),
+                "-30".into(),
+                "-15".into(),
+                "0dB".into(),
+            ]
+        },
+        height_px: if compact { 34. } else { DEVICE_DUAL_CURVE_H },
         ..Default::default()
     };
 
@@ -176,7 +191,7 @@ pub(super) fn render_compressor_section(
         )
         .into_any_element(),
     );
-    if !badges.is_empty() {
+    if !compact && !badges.is_empty() {
         wrapper = wrapper.child(
             div().flex().flex_wrap().gap(px(3.)).children(
                 badges

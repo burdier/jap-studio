@@ -551,5 +551,16 @@
   "dsp.limit": "Máximo 5 bloques adicionales y 12 cables",
   "dsp.fixed": "IN, Comp y OUT son fijos",
   "dsp.pick": "Elige primero un punto de salida a la derecha",
-  "dsp.cycle": "Conexión circular. Se conserva el audio anterior."
+  "dsp.cycle": "Conexión circular. Se conserva el audio anterior.",
+  "core.open": "Interior ›",
+  "core.curve": "Curva",
+  "core.source": "Fuente",
+  "core.self": "Entrada principal",
+  "core.direct": "Sin Env",
+  "core.incompatible": "Puertos incompatibles. Conecta la fuente al detector.",
+  "core.invalid": "Une Fuente → Detector, luego Curva y opcionalmente Env, hasta llegar al VCA.",
+  "core.hint": "Toca un bloque para editarlo. Arrastra entre puntos para conectar. Aplica la ruta y la ventana RMS.",
+  "core.bypass": "Envolvente desconectada. Elige una ruta con Env para activarla.",
+  "core.peak": "Peak mide picos. Elige RMS, Opto o Punch para ajustar la ventana RMS.",
+  "core.window": "Ventana RMS · ms"
 }

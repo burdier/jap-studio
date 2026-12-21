@@ -2,6 +2,8 @@
 //! Validate before constructing the native descriptor. The callback never sees JSON.
 use super::{AudioComponent, AudioNode, NativeKind, graph::validate_graph, panel::COMP};
 use serde::{Deserialize, Serialize};
+pub mod circuit;
+use circuit::Circuit;
 
 pub const IN: u8 = 0;
 pub const CORE: u8 = 1;
@@ -13,6 +15,8 @@ pub const MAX_WIRES: usize = 12;
 #[serde(deny_unknown_fields)]
 pub struct Patch {
     version: u8,
+    #[serde(default, skip_serializing_if = "Circuit::is_default")]
+    pub circuit: Circuit,
     pub blocks: Vec<Block>,
     pub wires: Vec<[u8; 2]>,
 }
@@ -154,6 +158,7 @@ impl Default for Patch {
     fn default() -> Self {
         Self {
             version: 1,
+            circuit: Circuit::default(),
             blocks: vec![],
             wires: vec![[IN, CORE], [CORE, OUT]],
         }
@@ -174,7 +179,7 @@ impl Patch {
     }
     pub fn encode(&self) -> Result<Option<String>, String> {
         self.validate()?;
-        if self.blocks.is_empty() {
+        if self.blocks.is_empty() && self.circuit.is_default() {
             return Ok(None);
         }
         serde_json::to_string(self)
@@ -205,6 +210,7 @@ impl Patch {
             .collect()
     }
     pub fn validate(&self) -> Result<(), String> {
+        self.circuit.compile()?;
         if self.version != 1 || self.blocks.len() > MAX_BLOCKS || self.wires.len() > MAX_WIRES {
             return Err("Invalid DSP patch version or size".into());
         }
@@ -249,6 +255,7 @@ impl Patch {
             return Err("Expected the original Hay Comp".into());
         }
         let mut desc = base.clone();
+        desc.detector = self.circuit.compile()?;
         for (i, b) in self.blocks.iter().enumerate() {
             desc.nodes.push(b.compile(i)?);
         }
@@ -307,6 +314,23 @@ mod tests {
         dev.process(&mut data);
         assert!(data.iter().flatten().all(|x| x.is_finite()));
         data
+    }
+    #[test]
+    fn routed_but_idle_key_never_falls_back_to_program_audio() {
+        let base = super::super::parse(include_str!(
+            "../../../assets/scripts/components/audio/compressor.lua"
+        ))
+        .unwrap();
+        let mut patch = Patch::default();
+        patch.circuit.wires = circuit::DIRECT.to_vec();
+        let desc = patch.compile(&base).unwrap();
+        let mut dev =
+            AudioComponentDevice::new(Arc::new(desc), ProcessSpec::new(48000.).unwrap()).unwrap();
+        let mut data = [[0.8, -0.8]; 1025];
+        dev.process_sidechain(&mut data, Some(&[]));
+        assert_eq!(data, [[0.8, -0.8]; 1025]);
+        dev.process(&mut data);
+        assert!(data.iter().all(|s| s[0] < 0.5));
     }
     #[test]
     fn all_blocks_render_and_round_trip() {

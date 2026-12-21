@@ -221,7 +221,9 @@ impl Plan {
                 }
             }
             Self::Component(fx_id, effect, sc_src) => {
-                let sc_frames = sc_src.and_then(|src| sidechain.and_then(|s| s.resolve(src)));
+                // None means self-keyed. An explicitly routed but idle bus is silence.
+                let sc_frames =
+                    sc_src.map(|src| sidechain.and_then(|s| s.resolve(src)).unwrap_or(&[]));
                 effect.process_automated_sidechain(
                     frames,
                     rate,

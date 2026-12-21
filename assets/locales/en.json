@@ -551,5 +551,16 @@
   "dsp.limit": "Maximum 5 additional blocks and 12 cables",
   "dsp.fixed": "IN, Comp and OUT are fixed",
   "dsp.pick": "Choose a right output port first",
-  "dsp.cycle": "Feedback loop. The current audio is unchanged."
+  "dsp.cycle": "Feedback loop. The current audio is unchanged.",
+  "core.open": "Inside Comp ›",
+  "core.curve": "Curve",
+  "core.source": "Source",
+  "core.self": "Main input",
+  "core.direct": "Skip Env",
+  "core.incompatible": "Incompatible ports. Connect the source to the detector first.",
+  "core.invalid": "Connect Source → Detector, then Curve and optionally Env, ending at VCA.",
+  "core.hint": "Select a block to edit it. Drag between dots to rewire. Apply commits the path and RMS window.",
+  "core.bypass": "Envelope is out of circuit. Choose a path with Env to activate it.",
+  "core.peak": "Peak responds instantly. Choose RMS, Opto or Punch to set the RMS window.",
+  "core.window": "RMS window · ms"
 }
