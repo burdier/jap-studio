@@ -109,7 +109,14 @@ impl DawApp {
                 self.fx.ports = None;
                 return;
             };
-            if !e.matches(c) {
+            if !e.matches(c)
+                || c.nodes().iter().zip(&e.layout.0).any(|(node, buses)| {
+                    self.vst_effects
+                        .instances
+                        .get(&node.id)
+                        .is_some_and(|fx| &fx.buses != buses)
+                })
+            {
                 self.fx.ports = None;
                 self.port_action(track, Action::Open);
             }

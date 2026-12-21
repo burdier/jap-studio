@@ -26,6 +26,8 @@ fn stereo(index: u8, name: &str) -> Bus {
         index,
         channels: 2,
         name: name.into(),
+        auxiliary: index > 0,
+        sidechain: index > 0,
     }
 }
 impl Layout {

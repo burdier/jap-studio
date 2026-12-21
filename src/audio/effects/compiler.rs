@@ -131,7 +131,11 @@ fn compile_plan(
                     if effect.rate != rate {
                         return Err("Audio sample rate changed; reload VST3 effects".into());
                     }
-                    Plan::effect_with_sidechain(n.id, effect.clone(), n.sidechain)
+                    Plan::effect_with_sidechain(
+                        n.id,
+                        effect.clone(),
+                        n.sidechain.filter(|_| effect.has_sidechain()),
+                    )
                 }
                 FxKind::Effect {
                     plugin_id: TrackDevice::Hay { catalog_id },

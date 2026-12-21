@@ -207,3 +207,23 @@ fn no_cables_means_silence_even_without_effects() {
     plan.process(&mut frames, 48000);
     assert!(frames.iter().all(|&s| s == [0., 0.]));
 }
+
+#[test]
+#[ignore = "requires a local VST3 effect and expected input/output/key counts"]
+fn real_vst_port_layout() {
+    let path = std::env::var("JAP_TEST_VST_PATH").unwrap();
+    let class_id = std::env::var("JAP_TEST_VST_CLASS").unwrap();
+    let effect = Effect::load(std::path::Path::new(&path), &class_id, 48000).unwrap();
+    let editor = effect.editor.clone();
+    let [ins, outs] = &effect.buses;
+    println!("{} buses {:?}", effect.name, effect.buses);
+    let actual = format!(
+        "{},{},{}",
+        ins.len(),
+        outs.len(),
+        u8::from(effect.has_sidechain())
+    );
+    drop(effect);
+    editor.wait_for_shutdown();
+    assert_eq!(actual, std::env::var("JAP_TEST_VST_EXPECT").unwrap());
+}

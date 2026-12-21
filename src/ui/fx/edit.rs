@@ -17,6 +17,15 @@ impl DawApp {
             .fx_chain(track)
             .ok_or("Track no longer exists")?
             .clone();
+        if let FxEdit::Sidechain(id, Some(_)) = &edit
+            && self
+                .vst_effects
+                .instances
+                .get(id)
+                .is_some_and(|fx| !fx.has_sidechain())
+        {
+            return Err("This VST3 has no detected sidechain input".into());
+        }
         let preserve = matches!(
             edit,
             FxEdit::Toggle(_)

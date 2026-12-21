@@ -69,7 +69,7 @@ fn sockets(id: u8, buses: &[Bus]) -> Vec<Socket> {
             };
             let short = if bus.index == 0 {
                 "Main".to_owned()
-            } else if bus.name.to_lowercase().contains("side") {
+            } else if bus.sidechain {
                 "SC".into()
             } else {
                 let name = bus
@@ -79,7 +79,11 @@ fn sockets(id: u8, buses: &[Bus]) -> Vec<Socket> {
                 if !name.is_empty() && name.chars().count() <= 7 {
                     name.to_owned()
                 } else {
-                    format!("Aux {}", bus.index)
+                    format!(
+                        "{} {}",
+                        if bus.auxiliary { "Aux" } else { "Bus" },
+                        bus.index + 1
+                    )
                 }
             };
             rows.push(Socket {
@@ -196,6 +200,8 @@ impl DawApp {
             index: 0,
             channels: 2,
             name: "Rack".into(),
+            auxiliary: false,
+            sidechain: false,
         }];
         for i in 0..count + 2 {
             let (id, title, kind, ins, outs) = if i == 0 {

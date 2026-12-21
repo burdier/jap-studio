@@ -76,6 +76,10 @@ pub(crate) struct Effect {
 unsafe impl Send for Effect {}
 unsafe impl Sync for Effect {}
 impl Effect {
+    pub(crate) fn has_sidechain(&self) -> bool {
+        self.buses[0].iter().any(|b| b.sidechain)
+    }
+
     pub fn prepare(
         path: &std::path::Path,
         class: &str,

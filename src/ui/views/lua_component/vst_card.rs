@@ -194,27 +194,50 @@ impl DawApp {
             );
         }
 
+        let effect = self.vst_effects.instances.get(&id);
         let status_badge = if let Some(t) = &touched {
             badge_tag(ds, format!("Last: {}", t.title), AMBER)
         } else {
-            badge_tag(ds, "VST3 · Aux #2", ds.muted)
+            let label = effect.map_or_else(
+                || "Ports unavailable".to_owned(),
+                |fx| {
+                    let [inputs, outputs] = &fx.buses;
+                    let channels = |buses: &[crate::audio::vst3::Bus]| {
+                        buses
+                            .iter()
+                            .filter(|b| !b.auxiliary && !b.sidechain)
+                            .map(|b| usize::from(b.channels))
+                            .sum::<usize>()
+                    };
+                    let mut label = format!("{} in · {} out", channels(inputs), channels(outputs));
+                    for (buses, dir) in [(inputs, "in"), (outputs, "out")] {
+                        let count = buses.iter().filter(|b| b.auxiliary && !b.sidechain).count();
+                        if count > 0 {
+                            label.push_str(&format!(" · Aux {dir} ×{count}"));
+                        }
+                    }
+                    label
+                },
+            );
+            badge_tag(ds, label, ds.muted)
         };
 
         let sc_open = self.fx.sidechain_open.contains(&id);
-        let sc_drawer = (track != MASTER_TRACK_ID).then(|| {
-            self.render_sidechain_drawer(
-                SidechainDrawerCtx {
-                    track,
-                    fx_id: id,
-                    current: node.sidechain,
-                    title: "SIDECHAIN · VST3 AUX",
-                    is_comp: false,
-                    parameters: None,
-                    sc_controls: &[],
-                },
-                cx,
-            )
-        });
+        let sc_drawer = (track != MASTER_TRACK_ID && effect.is_some_and(|fx| fx.has_sidechain()))
+            .then(|| {
+                self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: "SIDECHAIN · VST3",
+                        is_comp: false,
+                        parameters: None,
+                        sc_controls: &[],
+                    },
+                    cx,
+                )
+            });
 
         let mut main_col = div()
             .flex_1()

@@ -36,8 +36,15 @@ impl DawApp {
             FxKind::Effect {
                 plugin_id: TrackDevice::Vst3 { .. },
                 ..
-            } => DeviceWidth::CompactNarrow
-                .with_wing(self.fx.sidechain_open.contains(&id), SIDECHAIN_WING_W),
+            } => DeviceWidth::CompactNarrow.with_wing(
+                self.fx.sidechain_open.contains(&id)
+                    && self
+                        .vst_effects
+                        .instances
+                        .get(&id)
+                        .is_some_and(|fx| fx.has_sidechain()),
+                SIDECHAIN_WING_W,
+            ),
             FxKind::Effect {
                 plugin_id: TrackDevice::Hay { catalog_id },
                 ..
