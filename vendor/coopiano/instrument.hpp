@@ -154,6 +154,10 @@ class Engine {
     std::vector<double> region_force_; // SOUNDBOARD_REGIONS rows of one block
     std::array<std::pair<int,double>,88> key_region_{}; // lower region and crossfade toward the next
     std::array<double,piano::BLOCK_SIZE> region_left_{}, region_right_{};
+    // Jap virtual stereo pair. Only weight the early, directional response.
+    // The diffuse tail remains common to the whole soundboard.
+    struct Pickup { double gain = 1.0, target = 1.0; };
+    std::array<std::array<Pickup,2>,piano::detail::SOUNDBOARD_REGIONS> pickups_{};
     OutputEffects effects_;
     uint64_t order_ = 0, dropped_ = 0, stolen_ = 0, stolen_held_total_ = 0;
     size_t peak_voices_ = 0;
@@ -248,6 +252,21 @@ public:
     // Jap: accept a prepared strike from a private workspace backed by a shared contact table.
     bool start_cached(const piano::PreparedNote& note, int key, int channel) noexcept {
         return valid_channel(channel) && valid_key(key) && start_note(note, key, channel);
+    }
+    void position_mics(int lateral, int distance, bool idle) noexcept {
+        // Normalized bridge lengths. Reference at (64,64) preserves the
+        // factory stereo image exactly. Limit proximity boost on loud strikes.
+        const double x = (lateral-64) * (0.45/64.0);
+        const double y = 0.6 * std::exp2((distance-64)/48.0);
+        for (size_t r=0; r<pickups_.size(); ++r) {
+            for (int ch=0; ch<2; ++ch) {
+                const double ref = piano::detail::region_position(r) - 0.5 - (ch ? 0.12 : -0.12);
+                const double dx = ref - x;
+                auto& p = pickups_[r][ch];
+                p.target = std::clamp(std::sqrt((ref*ref+0.6*0.6)/(dx*dx+y*y)),0.35,1.8);
+                if (idle) p.gain = p.target;
+            }
+        }
     }
     void room_mix(double mix) noexcept { effects_.reverb.set_wet(mix); }
     // Setup/stopped engine only. A replacement is built in full before it is
@@ -488,7 +507,13 @@ private:
             const double* input = region_force_.data()+r*piano::BLOCK_SIZE+span_offset;
             if (streaming) region_streams_[r].process({input,span}, {region_left_.data(),span}, {region_right_.data(),span});
             else region_boards_[r].process({input,span}, {region_left_.data(),span}, {region_right_.data(),span});
-            for (size_t j = 0; j < span; ++j) { left_[span_offset+j] += region_left_[j]; right_[span_offset+j] += region_right_[j]; }
+            auto& pair = pickups_[r];
+            for (size_t j = 0; j < span; ++j) {
+                // 11 ms slew at internal sample rate, independent of host blocks.
+                for (auto& p : pair) p.gain += 0.002 * (p.target-p.gain);
+                left_[span_offset+j] += pair[0].gain * region_left_[j];
+                right_[span_offset+j] += pair[1].gain * region_right_[j];
+            }
         }
     }
     void finish_block() {
@@ -589,6 +614,7 @@ public:
             slot.level = -1; slot.energy = 0; slot.energy_count = 0;
         }
         active_.clear();
+        for (auto& pair : pickups_) for (auto& p : pair) p.gain = p.target;
         resonance_.reset(); board_.reset(); stream_board_.reset(); effects_.reset();
         for (auto& board : region_boards_) board.reset();
         for (auto& stream : region_streams_) stream.reset();

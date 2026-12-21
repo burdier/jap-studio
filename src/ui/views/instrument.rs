@@ -44,6 +44,9 @@ impl DawApp {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
+                    if this.piano_ui.mic_drag.take().is_some() {
+                        this.refresh_project_dirty();
+                    }
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     cx.notify();
@@ -52,6 +55,9 @@ impl DawApp {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
+                    if this.piano_ui.mic_drag.take().is_some() {
+                        this.refresh_project_dirty();
+                    }
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     cx.notify();

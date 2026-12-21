@@ -11,6 +11,7 @@ use gpui::{Context, IntoElement, MouseButton, Pixels, div, prelude::*, px, rgb};
 
 #[derive(Default)]
 pub(in crate::ui) struct PianoUi {
+    pub mic_drag: Option<gpui::Bounds<Pixels>>,
     pub drag: Option<(ParamId, Pixels, f32)>,
     pub banks_open: bool,
     pub credits_open: bool,
@@ -25,6 +26,15 @@ impl DawApp {
         event: &gpui::MouseMoveEvent,
         cx: &mut Context<Self>,
     ) {
+        if let Some(bounds) = self.piano_ui.mic_drag {
+            if event.dragging() && self.instrument.is_coopiano() {
+                self.move_coopiano_mics(bounds, event.position);
+            } else {
+                self.piano_ui.mic_drag = None;
+                self.refresh_project_dirty();
+            }
+            cx.notify();
+        }
         if let Some((id, origin, fraction)) = self.piano_ui.drag {
             if event.dragging() {
                 let delta = crate::ui::components::knob::drag_delta(

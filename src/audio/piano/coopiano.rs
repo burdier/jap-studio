@@ -143,6 +143,23 @@ mod tests {
         assert!(energy(&released[80000..]) < energy(&ringing[16000..]) * 0.05);
     }
     #[test]
+    fn mic_position_favors_nearby_register_and_preserves_center() {
+        let mut piano = Coopiano::new(48000, 64).unwrap();
+        piano.midi(0x90, 40, 88);
+        let original = capture(&mut piano, 10000);
+        let mut sample = |key, x, y| {
+            piano.reset();
+            piano.midi(0xb0, 16, x);
+            piano.midi(0xb0, 17, y);
+            piano.midi(0x90, key, 88);
+            capture(&mut piano, 10000)
+        };
+        assert_eq!(sample(40, 64, 64), original);
+        assert!(energy(&sample(40, 0, 12)) > energy(&sample(40, 127, 12)) * 1.4);
+        assert!(energy(&sample(86, 127, 12)) > energy(&sample(86, 0, 12)) * 1.4);
+        assert!(energy(&sample(60, 64, 0)) > energy(&sample(60, 64, 127)) * 1.4);
+    }
+    #[test]
     fn unsupported_device_rate_is_not_silently_transposed() {
         assert!(Coopiano::new(32000, 64).is_err());
     }

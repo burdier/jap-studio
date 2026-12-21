@@ -10,7 +10,91 @@ use crate::{
 };
 use gpui::{Context, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
+use gpui::{Bounds, MouseDownEvent, Pixels, Point, canvas};
+use std::{cell::Cell, rc::Rc};
+
+const PAD_W: f32 = 186.;
+const PAD_H: f32 = 54.;
+const X_INSET: f32 = 15.;
+const Y_INSET: f32 = 6.;
+
 impl DawApp {
+    pub(super) fn move_coopiano_mics(&mut self, bounds: Bounds<Pixels>, pos: Point<Pixels>) {
+        let x = (f32::from(pos.x - bounds.origin.x) - X_INSET) / (PAD_W - 2. * X_INSET);
+        let y = (f32::from(bounds.origin.y + bounds.size.height - pos.y) - Y_INSET)
+            / (PAD_H - 2. * Y_INSET);
+        self.set_coopiano_mics([x, y].map(|p| (p.clamp(0., 1.) * 127.).round() as u8));
+    }
+
+    fn mic_pad(
+        &self,
+        ds: &crate::ui::design::DesignSystem,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let [x, y] = self.instrument.virtual_mics();
+        let x = X_INSET + x as f32 / 127. * (PAD_W - 2. * X_INSET);
+        let y = Y_INSET + (127 - y) as f32 / 127. * (PAD_H - 2. * Y_INSET);
+        let geometry = Rc::new(Cell::new(Bounds::<Pixels>::default()));
+        let painted = geometry.clone();
+        let labels = div()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .h(px(PAD_H))
+            .text_size(px(10.))
+            .child("Far")
+            .child("Close");
+        let pad=div().id("coopiano-mic-pad").relative().flex_shrink_0().w(px(PAD_W)).h(px(PAD_H))
+            .rounded_md().bg(rgb(ds.bg)).cursor_pointer()
+            .tooltip(|w,cx| gpui::component::tooltip::Tooltip::new("Drag the stereo pair across the soundboard or change its distance. Double-click to reset.").build(w,cx))
+            .on_mouse_down(MouseButton::Left,cx.listener(move|this,event:&MouseDownEvent,_,cx|{
+                if event.click_count==2 {
+                    this.set_coopiano_mics([64,64]);
+                    this.refresh_project_dirty();
+                } else {
+                    this.piano_ui.mic_drag=Some(geometry.get());
+                    this.move_coopiano_mics(geometry.get(),event.position);
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }))
+            .child(canvas(move|bounds,_,_| painted.set(bounds),|_,(),_,_|{}).absolute().size_full())
+            .children((1..4).map(|i| div().absolute().left(px(PAD_W*i as f32/4.)).w(px(1.)).h_full().bg(rgb(ds.border))))
+            .child(div().absolute().top(px(PAD_H/2.)).w_full().h(px(1.)).bg(rgb(ds.border)))
+            .child(div().absolute().top(px(y-1.)).left(px(x-9.)).w(px(18.)).h(px(2.)).bg(rgb(ds.text)))
+            .children([-9.,9.].map(|dx| div().absolute().left(px(x+dx-5.)).top(px(y-5.)).rounded_full()
+                .size(px(10.)).bg(rgb(ds.orange)).border_1().border_color(rgb(ds.text))));
+        div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .gap(px(3.))
+            .text_color(rgb(ds.muted))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .w(px(PAD_W))
+                    .child("Bass")
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(ds.text))
+                            .child("Virtual mics"),
+                    )
+                    .child("Treble"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .items_center()
+                    .child(pad)
+                    .child(labels),
+            )
+    }
+
     pub(super) fn coopiano_panel(
         &self,
         cx: &mut Context<Self>,
@@ -173,6 +257,7 @@ impl DawApp {
                     .border_color(rgb(ds.border))
                     .child(title)
                     .child(voices)
+                    .child(self.mic_pad(ds, cx))
                     .child(knobs),
             )
             .child(

@@ -30,6 +30,7 @@ pub(crate) struct Piano {
     mouse: Option<u8>,
     layout: KeyboardLayout,
     params: PianoParams,
+    mics: [u8; 2],
     banks: Vec<SoundFontBank>,
     bank_index: usize,
     presets: Vec<PresetEntry>,
@@ -73,6 +74,7 @@ impl Piano {
             mouse: None,
             layout: KeyboardLayout::new(FIRST_NOTE, LAST_NOTE),
             params: PianoParams::new(),
+            mics: [64; 2],
             banks: Vec::new(),
             bank_index: 0,
             presets: Vec::new(),
@@ -104,6 +106,27 @@ impl Piano {
             .is_some_and(|bank| bank.path == std::path::Path::new(crate::audio::piano::COOPIANO))
     }
 
+    pub fn virtual_mics(&self) -> [u8; 2] {
+        self.mics
+    }
+
+    pub fn set_virtual_mics(&mut self, values: [u8; 2]) {
+        if !self.is_coopiano() {
+            return;
+        }
+        self.mics = values.map(|v| v.min(127));
+        if let Some(player) = &self.player {
+            self.send_mics(player);
+        }
+    }
+
+    fn send_mics(&self, player: &PianoPlayer) {
+        if self.is_coopiano() {
+            player.midi(0xb0, 16, self.mics[0]);
+            player.midi(0xb0, 17, self.mics[1]);
+        }
+    }
+
     pub fn set_coopiano(&mut self, enabled: bool) {
         if self.is_coopiano() == enabled {
             return;
@@ -111,6 +134,7 @@ impl Piano {
         self.stop();
         self.invalidate_resources();
         self.loading.rescan = false;
+        self.mics = [64; 2];
         self.banks.clear();
         self.bank_index = 0;
         self.presets.clear();
@@ -317,6 +341,9 @@ impl Piano {
                 }
             }
         }
+        if self.is_coopiano() {
+            midi.extend([(0xb0, 16, self.mics[0]), (0xb0, 17, self.mics[1])]);
+        }
         Ok(crate::audio::piano::PianoSnapshot {
             path: bank.path.clone(),
             midi,
@@ -356,6 +383,7 @@ impl Piano {
         {
             send(&player, spec.id, self.params.get(spec.id));
         }
+        self.send_mics(&player);
         player.set_fx_rack(self.fx_rack.clone());
         player.set_filter(self.params.filter());
         self.player = Some(player);
@@ -420,6 +448,7 @@ impl Piano {
             for spec in piano_params::SPECS {
                 send(player, spec.id, self.params.get(spec.id));
             }
+            self.send_mics(player);
             player.play_pattern(
                 &clip.playback_pattern(),
                 offset_beats,

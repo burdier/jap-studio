@@ -501,6 +501,7 @@ fn coopiano_round_trip_needs_no_external_soundfont() {
     let id = InstrumentId::fresh();
     let mut model = Piano::new_with_id(id);
     model.set_coopiano(true);
+    model.set_virtual_mics([22, 97]);
     model.set_param(ParamId::ReverbSend, 76.);
     model.set_param(ParamId::FilterEnabled, 1.);
     model.set_param(ParamId::Cutoff, 8800.);
@@ -514,6 +515,21 @@ fn coopiano_round_trip_needs_no_external_soundfont() {
     assert_eq!(after.pianos, before.pianos);
     let restored = Piano::restore_project(&after.pianos[0]).unwrap();
     assert!(restored.is_coopiano());
+    assert_eq!(restored.virtual_mics(), [22, 97]);
+    let live = restored.export_snapshot().unwrap();
+    assert!(live.midi.ends_with(&[(0xb0, 16, 22), (0xb0, 17, 97)]));
+    let mut legacy = after.pianos[0].clone();
+    legacy
+        .parameters
+        .truncate(crate::instruments::piano_params::SPECS.len());
+    assert_eq!(
+        Piano::restore_project(&legacy).unwrap().virtual_mics(),
+        [64; 2]
+    );
+    model.apply_project_state(&legacy);
+    assert_eq!(model.virtual_mics(), [64; 2]);
+    legacy.parameters.extend([128., 64.]);
+    assert!(Piano::restore_project(&legacy).is_err());
     assert_eq!(restored.param(ParamId::ReverbSend), 76.);
     assert_eq!(
         restored.export_snapshot().unwrap().path,

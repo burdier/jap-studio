@@ -1,5 +1,5 @@
 // Coopiano by Peter Cooper, MIT, github.com/peterc/coopiano @ bba9e06713552fadf33d93490526ae9c2ab66112.
-// Jap only extends the headers with start_cached and a wet level for the preallocated room.
+// Jap adds shared strike preparation, virtual soundboard pickups and room mix.
 #include "piano_host.hpp"
 #include <atomic>
 #include <future>
@@ -38,6 +38,7 @@ struct Grand {
     uint64_t seed = 1;
     unsigned quiet_frames = 0, rate;
     bool idle = true;
+    int mic[2] = {64,64};
 
     Grand(unsigned hz, size_t voices):engine(settings(voices)),host(engine),rate(hz) {
         for (size_t k=0;k<88;++k)
@@ -77,6 +78,10 @@ void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept
         case 0x80: p->engine.note_off(key,ch); break;
         case 0xb0:
             switch (key) {
+                case 16: case 17:
+                    p->mic[key-16] = value;
+                    p->engine.position_mics(p->mic[0],p->mic[1],p->idle);
+                    break;
                 case 64: p->engine.pedal(ch,value/127.0); break;
                 case 91: p->engine.room_mix(value/127.0); break;
                 case 120: jap_grand_reset(p); break;

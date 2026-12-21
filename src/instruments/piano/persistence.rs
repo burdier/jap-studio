@@ -2,6 +2,22 @@
 use super::*;
 use elevate::project::ProjectPiano;
 
+// Keep the original SoundFont layout. Legacy models open at factory position.
+fn read_mics(state: &ProjectPiano) -> Result<[u8; 2], String> {
+    match state.parameters.get(piano_params::SPECS.len()..) {
+        Some([]) => Ok([64; 2]),
+        Some([x, y])
+            if state.source == crate::audio::piano::COOPIANO
+                && [x, y]
+                    .iter()
+                    .all(|&&v| (0.0..=127.0).contains(&v) && v.fract() == 0.) =>
+        {
+            Ok([*x as u8, *y as u8])
+        }
+        _ => Err("Incompatible piano parameter version or microphone position".into()),
+    }
+}
+
 impl Piano {
     pub fn project_state(&self) -> ProjectPiano {
         ProjectPiano {
@@ -15,14 +31,18 @@ impl Piano {
             parameters: piano_params::SPECS
                 .iter()
                 .map(|s| self.params.get(s.id))
+                .chain(
+                    self.is_coopiano()
+                        .then_some(self.mics.map(f32::from))
+                        .into_iter()
+                        .flatten(),
+                )
                 .collect(),
         }
     }
 
     pub fn restore_project(state: &ProjectPiano) -> Result<Self, String> {
-        if state.parameters.len() != piano_params::SPECS.len() {
-            return Err("Incompatible piano parameter version".into());
-        }
+        let mics = read_mics(state)?;
         let mut piano = Self::new_with_id(state.id);
         for (spec, value) in piano_params::SPECS.iter().zip(&state.parameters) {
             if !value.is_finite() || *value < spec.min || *value > spec.max {
@@ -32,6 +52,7 @@ impl Piano {
         }
         if state.source == crate::audio::piano::COOPIANO {
             piano.set_coopiano(true);
+            piano.set_virtual_mics(mics);
         } else if !state.source.is_empty() {
             let path = crate::audio::piano::resolve_soundfont_path(&state.source)
                 .ok_or_else(|| format!("Missing SoundFont: {}", state.source))?;
@@ -73,7 +94,10 @@ impl Piano {
                 self.banks = discover_soundfonts();
             }
         }
-        if state.parameters.len() == piano_params::SPECS.len() {
+        if let Ok(mics) = read_mics(state) {
+            if model {
+                self.set_virtual_mics(mics);
+            }
             for (spec, &value) in piano_params::SPECS.iter().zip(&state.parameters) {
                 if value.is_finite() && value >= spec.min && value <= spec.max {
                     self.set_param(spec.id, value);

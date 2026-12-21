@@ -1730,6 +1730,22 @@ impl DawApp {
             }
         }
     }
+    pub(super) fn set_coopiano_mics(&mut self, values: [u8; 2]) {
+        if !self.instrument.is_coopiano() || values == self.instrument.virtual_mics() {
+            return;
+        }
+        self.instrument.set_virtual_mics(values);
+        let id = self.instrument.id();
+        if let Some(player) = &self.player
+            && player.has_instrument(id)
+        {
+            for (cc, value) in [(16, values[0]), (17, values[1])] {
+                player.send_live_midi(id, MidiMessage::ControlChange { cc, value });
+            }
+        }
+        self.track_revision = self.track_revision.wrapping_add(1);
+    }
+
     pub(super) fn set_piano_param(&mut self, id: ParamId, value: f32) {
         let restart = self.instrument.set_param(id, value);
         let applied = self.instrument.param(id);
