@@ -4,6 +4,8 @@ use mlua::{Table, Value, chunk::ChunkMode};
 use std::collections::{HashMap, HashSet};
 mod fields;
 mod graph;
+#[cfg(feature = "ui")]
+pub mod panel;
 use fields::*;
 use graph::*;
 

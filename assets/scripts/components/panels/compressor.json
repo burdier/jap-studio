@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "component": "hay.fx.compressor",
+  "meter": true,
+  "curve": true,
+  "pressure": { "enabled": false, "threshold": [-6, -30], "ratio": [1, 3] },
+  "knobs": [
+    { "key": "threshold" },
+    { "key": "ratio" },
+    { "key": "attack" },
+    { "key": "release" },
+    { "key": "knee" },
+    { "key": "makeup" },
+    { "key": "mix" },
+    { "key": "lookahead" },
+    { "key": "hold" },
+    { "key": "range" },
+    { "key": "link" },
+    { "key": "drive" }
+  ]
+}
