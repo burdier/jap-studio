@@ -1057,7 +1057,7 @@ mod tests {
         });
 
         // Clicking and dragging inside row Z1 (y = 55) should activate and move the parent clip,
-        // without falsely triggering the `[i|M|L|⟳]` pill (which only exists on the top lane).
+        // without falsely triggering the `[i|M|L]` pill (which only exists on the top lane).
         assert!(
             timeline
                 .hit_clip_bar(Point::new(px(48.0), px(46.0)), 40.0)

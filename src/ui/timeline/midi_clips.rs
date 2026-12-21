@@ -104,7 +104,7 @@ impl Timeline {
         false
     }
 
-    /// Detects whether the click hit a clip's top REAPER-style pill `[ i | M | L | ⟳ ]`.
+    /// Detects whether the click hit a clip's top REAPER-style pill `[ i | M | L ]`.
     pub(crate) fn hit_clip_bar(
         &mut self,
         position: Point<Pixels>,
@@ -152,15 +152,14 @@ impl Timeline {
         }
         let click_x = f32::from(position.x - bounds.left());
         let pill_offset = click_x - (clip_left_x + super::clip_frame::CONTROL_LEFT);
-        if !(0.0..=super::clip_frame::CONTROL_WIDTH).contains(&pill_offset) {
+        if !(0.0..super::clip_frame::CONTROL_SLOT * 3.).contains(&pill_offset) {
             return None;
         }
         let slot = (pill_offset / super::clip_frame::CONTROL_SLOT).floor() as usize;
         Some(match slot {
             0 => ClipBarHit::Inspector(kind),
             1 => ClipBarHit::Mute(kind),
-            2 => ClipBarHit::Lock(kind),
-            _ => ClipBarHit::Loop(kind),
+            _ => ClipBarHit::Lock(kind),
         })
     }
 }

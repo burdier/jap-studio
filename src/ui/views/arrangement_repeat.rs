@@ -22,15 +22,82 @@ use gpui::{
 use std::rc::Rc;
 
 impl DawApp {
-    pub(super) fn repeat_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn selection_overlay(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let range = self.timeline.settled_selection()?;
+        let (first, scale, width) = self.timeline.navigation_view();
+        let ds = &self.ds;
+        let (start, end) = crate::ui::timeline::loop_beats(range);
+        let left = ((start - first) * scale).max(0.);
+        let right = ((end - first) * scale).min(width);
+        if right <= left || width < 148. {
+            return None;
+        }
+        let show_range = width >= 300.;
+        let bar_w = if show_range { 266. } else { 144. };
+        let x = ((left + right) * 0.5 - bar_w * 0.5).clamp(2., width - bar_w - 2.);
+        let looping = self.loop_matches_selection(range);
+        let label = |t| self.timeline.meter.position_label(Tick(t));
+        let range_text = format!("{} – {}", label(range.0), label(range.1));
+        let loop_btn = choice_button(ds, "↻ Loop", looping, ds.cyan)
+            .id("selection-loop")
+            .tooltip(|w, cx| Tooltip::new("Loop · Ctrl+L").build(w, cx))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    this.toggle_loop_from_selection();
+                    window.focus(&this.focus_handle, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
+        Some(
+            div()
+                .absolute()
+                .bottom(px(6.))
+                .left(px(ds.track_header_width + 8. + x as f32))
+                .w(px(bar_w as f32))
+                .h(px(31.))
+                .occlude()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(4.))
+                .px(px(5.))
+                .rounded(px(10.))
+                .bg(rgb(ds.panel_dark))
+                .border_1()
+                .border_color(rgba((ds.accent << 8) | 0x98))
+                .shadow(vec![
+                    gpui::BoxShadow::new(px(0.), px(2.), rgba(0x00000031).into())
+                        .blur_radius(px(6.)),
+                ])
+                .when(show_range, |row| {
+                    row.child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .pl(px(4.))
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(ds.text))
+                            .child(range_text),
+                    )
+                })
+                .child(loop_btn)
+                .child(self.repeat_button(true, cx)),
+        )
+    }
+
+    pub(super) fn repeat_button(&self, floating: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let ds = &self.ds;
         let enabled = self.timeline.active_region_ticks().is_some();
-        let label = if ds.track_header_width
-            < if self.timeline.focused_audio.is_some() {
-                246.
-            } else {
-                192.
-            } {
+        let label = if !floating
+            && ds.track_header_width
+                < if self.timeline.focused_audio.is_some() {
+                    246.
+                } else {
+                    192.
+                } {
             "×N"
         } else {
             self.tr("repeat.button")

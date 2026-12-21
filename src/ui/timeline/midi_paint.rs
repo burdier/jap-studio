@@ -295,7 +295,7 @@ fn paint_midi_title(
             clip_bounds.left()
                 + px(
                     if f32::from(clip_bounds.size.width) >= clip_frame::CONTROLS_MIN_WIDTH {
-                        102.0
+                        clip_frame::TITLE_LEFT
                     } else {
                         6.0
                     },

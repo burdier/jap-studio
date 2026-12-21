@@ -538,31 +538,33 @@ impl Timeline {
                                 }
                             }
                         }
-                        if let Some((start, end)) = time_selection {
-                            let left = viewport.x_at(start).max(0.0);
-                            let right = viewport.x_at(end).min(width);
-                            if right > left {
-                                window.paint_quad(fill(
-                                    Bounds::new(
-                                        point(bounds.left() + px(left as f32), bounds.top()),
-                                        size(px((right - left) as f32), bounds.size.height),
-                                    ),
-                                    rgba((design.accent << 8) | 0x20),
-                                ));
-                                for edge_beat in [start, end] {
-                                    let ex = viewport.x_at(edge_beat);
-                                    if (0.0..=width).contains(&ex) {
-                                        window.paint_quad(fill(
-                                            Bounds::new(
-                                                point(bounds.left() + px(ex as f32), bounds.top()),
-                                                size(px(1.5), bounds.size.height),
-                                            ),
-                                            rgba((design.accent << 8) | 0xcc),
-                                        ));
-                                    }
+                    }
+                    if let Some((start, end)) = time_selection {
+                        let left = viewport.x_at(start).max(0.0);
+                        let right = viewport.x_at(end).min(width);
+                        if right > left {
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.left() + px(left as f32), bounds.top()),
+                                    size(px((right - left) as f32), bounds.size.height),
+                                ),
+                                rgba((design.accent << 8) | if lanes { 0x39 } else { 0x2b }),
+                            ));
+                            for edge_beat in [start, end] {
+                                let ex = viewport.x_at(edge_beat);
+                                if (0.0..=width).contains(&ex) {
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(bounds.left() + px(ex as f32), bounds.top()),
+                                            size(px(2.0), bounds.size.height),
+                                        ),
+                                        rgba((design.accent << 8) | 0xcc),
+                                    ));
                                 }
                             }
                         }
+                    }
+                    if lanes {
                         snap_guide.paint(viewport.grid(), bounds, meter, &design, window, cx);
                         if let Some(rect) = midi_box {
                             window.paint_quad(fill(rect, rgba((design.accent << 8) | 0x28)));

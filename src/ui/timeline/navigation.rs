@@ -20,7 +20,8 @@ pub(super) struct LoopDrag {
 
 #[derive(Clone, Copy)]
 pub(super) struct RegionDrag {
-    origin: i64,
+    origin: f64,
+    seek: Option<f64>,
     step: i64,
     range: Option<(i64, i64)>,
 }
@@ -49,9 +50,13 @@ impl Timeline {
     }
 
     pub(in crate::ui) fn visible_time_selection(&self) -> Option<(i64, i64)> {
-        self.region_drag
-            .and_then(|drag| drag.range)
-            .or(self.time_selection)
+        if let Some(drag) = self.region_drag {
+            return drag.range;
+        }
+        if let Some(drag) = self.loop_drag {
+            return drag.range.or(self.time_selection);
+        }
+        self.box_time_selection().or(self.time_selection)
     }
 
     /// Target range in ticks: first the marked time region, then the range
@@ -98,36 +103,65 @@ impl Timeline {
         }
     }
 
+    pub(in crate::ui) fn settled_selection(&self) -> Option<(i64, i64)> {
+        if self.region_drag.is_some() || self.loop_drag.is_some() || self.holds_clip_layout() {
+            return None;
+        }
+        self.time_selection.filter(|(start, end)| start < end)
+    }
+
+    pub(super) fn region_step(&self, fine: bool) -> i64 {
+        if fine {
+            1
+        } else {
+            beats_to_ticks(self.active_grid_step()).max(1)
+        }
+    }
+
+    pub(super) fn drag_range(&self, x: f64, y: f64, step: i64) -> Option<(i64, i64)> {
+        if (x - y).abs() < 3. {
+            return None;
+        }
+        let snap = |pos, grid| self.loop_tick(pos, grid).max(0);
+        let (left, right) = (x.min(y), x.max(y));
+        let (mut a, mut b) = (snap(left, step), snap(right, step));
+        // A deliberate short drag inside one grid cell still selects time.
+        if a == b {
+            a = snap(left, 1);
+            b = snap(right, 1);
+        }
+        (b > a).then_some((a, b))
+    }
+
     pub(in crate::ui) fn begin_region_drag(&mut self, point: Point<Pixels>, fine: bool) {
         let x = self.ruler_x(point);
-        let grid_step = self.active_grid_step();
-        let step = if grid_step <= 0.0 {
-            1.0 / 64.0
-        } else if fine {
-            grid_step
-        } else {
-            grid_step.max(1.0)
-        };
-        let step = ((step * PPQ as f64).round() as i64).max(1);
-        let origin = self.loop_tick(x, step).max(0);
-        self.edit_beat = origin as f64 / PPQ as f64;
+        let step = self.region_step(fine);
+        self.edit_beat = self.loop_tick(x, step).max(0) as f64 / PPQ as f64;
         self.region_drag = Some(RegionDrag {
-            origin,
+            origin: x,
             step,
             range: None,
+            seek: None,
         });
+    }
+
+    pub(in crate::ui) fn begin_ruler_selection(&mut self, point: Point<Pixels>, fine: bool) {
+        let beat = self.ruler_beat(point);
+        self.begin_region_drag(point, fine);
+        if let Some(drag) = &mut self.region_drag {
+            drag.seek = Some(beat);
+        }
+    }
+
+    pub(in crate::ui) fn pending_ruler_seek(&self) -> Option<f64> {
+        self.region_drag.and_then(|drag| drag.seek)
     }
 
     pub(in crate::ui) fn move_region_drag(&mut self, point: Point<Pixels>) -> bool {
         let Some(mut drag) = self.region_drag else {
             return false;
         };
-        let tick = self.loop_tick(self.ruler_x(point), drag.step).max(0);
-        drag.range = if tick == drag.origin {
-            None
-        } else {
-            Some((drag.origin.min(tick), drag.origin.max(tick)))
-        };
+        drag.range = self.drag_range(drag.origin, self.ruler_x(point), drag.step);
         self.region_drag = Some(drag);
         true
     }

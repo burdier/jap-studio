@@ -95,7 +95,6 @@ pub(crate) enum ClipBarHit {
     Inspector(DragKind),
     Mute(DragKind),
     Lock(DragKind),
-    Loop(DragKind),
 }
 
 #[derive(Clone, Copy)]

@@ -20,6 +20,7 @@ pub(super) struct SelectionBox {
     original_audio: Vec<ClipId>,
     moved: bool,
     additive: bool,
+    step: i64,
 }
 
 impl Timeline {
@@ -297,6 +298,7 @@ impl Timeline {
             self.selected_audio.clear();
         }
         self.midi_box = Some(SelectionBox {
+            step: self.region_step(false),
             origin: position,
             current: position,
             original,
@@ -377,10 +379,26 @@ impl Timeline {
         ))
     }
 
+    pub(super) fn box_time_selection(&self) -> Option<(i64, i64)> {
+        let drag = self.midi_box.as_ref().filter(|d| !d.additive && d.moved)?;
+        let bounds = self.lanes_bounds();
+        let x = |p: Point<Pixels>| {
+            f64::from(p.x - bounds.left()).clamp(0., f64::from(bounds.size.width))
+        };
+        self.drag_range(x(drag.origin), x(drag.current), drag.step)
+    }
+
     pub(super) fn finish_midi_box(&mut self) -> bool {
+        let range = self.box_time_selection();
         let Some(selection) = self.midi_box.take() else {
             return false;
         };
+        if !selection.additive {
+            self.time_selection = range;
+            if let Some(ticks) = range {
+                self.edit_beat = super::loop_beats(ticks).0;
+            }
+        }
         if selection.moved {
             if let Some(id) = self.selected_midi.first().copied()
                 && !self

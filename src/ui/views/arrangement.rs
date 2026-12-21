@@ -77,7 +77,7 @@ impl DawApp {
                             .border_1()
                             .border_color(rgb(ds.frame_border()))
                             .child(self.render_wave_zoom(cx))
-                            .child(self.repeat_button(cx)),
+                            .when(self.timeline.time_selection.is_none() && self.timeline.active_region_ticks().is_some(), |row| row.child(self.repeat_button(false,cx))),
                     )
                     .child(div().w(px(7.0)).h_full().flex_shrink_0().bg(rgb(ds.gutter_color())))
                     .child(
@@ -104,6 +104,7 @@ impl DawApp {
                     .min_h_0()
                     .min_w_0()
                     .flex()
+                    .relative()
                     .overflow_hidden()
                     .child(
                         div()
@@ -357,7 +358,8 @@ impl DawApp {
                             ),
                     ),
                     )
-                    .child(self.render_arrangement_vertical_scrollbar(cx)),
+                    .child(self.render_arrangement_vertical_scrollbar(cx))
+                    .when_some(self.selection_overlay(cx), |view, overlay| view.child(overlay)),
             )
             .when_some(self.timeline.crossfade_pair(), |panel, (from, to)| {
                 panel.child(self.render_crossfade_controls(from, to, cx))
@@ -488,7 +490,11 @@ impl DawApp {
                         this.workspace_focus.active =
                             crate::ui::workspace_focus::Panel::Arrangement;
                         window.focus(&this.focus_handle, cx);
-                        if let Some(beat) = this.timeline.beat_at_position(event.position, area)
+                        if area == TimelineArea::Ruler {
+                            this.timeline
+                                .begin_ruler_selection(event.position, event.modifiers.shift);
+                        } else if let Some(beat) =
+                            this.timeline.beat_at_position(event.position, area)
                             && let Err(error) = this.seek_audio(beat)
                         {
                             this.status_message = error;
@@ -499,6 +505,16 @@ impl DawApp {
                     this.timeline.end_clip_drag();
                     this.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
                     window.focus(&this.focus_handle, cx);
+                    if this.timeline.region_tool
+                        && !event.modifiers.control
+                        && !event.modifiers.platform
+                    {
+                        this.timeline
+                            .begin_region_drag(event.position, event.modifiers.shift);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     if this.timeline.automation_mode
                         && !event.modifiers.control
                         && !event.modifiers.platform
@@ -552,13 +568,7 @@ impl DawApp {
                         cx.notify();
                         return;
                     }
-                    if this.timeline.region_tool && !over_clip_title {
-                        this.timeline
-                            .begin_region_drag(event.position, event.modifiers.shift);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
+                    this.timeline.time_selection = None;
                     if !over_clip_title
                         && !event.modifiers.control
                         && !event.modifiers.shift
@@ -645,7 +655,7 @@ impl DawApp {
                     if !sample_open {
                         this.timeline.sample_editor.id = None;
                     }
-                    // Defer the `[i|M|L|⟳]` capsule to mouse-up without drag so
+                    // Defer the `[i|M|L]` capsule to mouse-up without drag so
                     // grabbing a clip by its header (including Z-tracks) never blocks dragging.
                     let pending_bar = this
                         .timeline

@@ -47,7 +47,20 @@ impl DawApp {
         };
         Ok(())
     }
+    pub(in crate::ui) fn loop_matches_selection(&self, range: (i64, i64)) -> bool {
+        let tick = super::super::timeline::beats_to_ticks;
+        self.audio_loop
+            .is_some_and(|(a, b)| (tick(a), tick(b)) == range)
+    }
     pub(in crate::ui) fn toggle_audio_loop(&mut self) {
+        if let Some(range) = self.timeline.time_selection.filter(|(a, b)| b > a) {
+            let next = (!self.loop_matches_selection(range))
+                .then(|| crate::ui::timeline::loop_beats(range));
+            if let Err(e) = self.set_audio_loop(next) {
+                self.status_message = e;
+            }
+            return;
+        }
         let range = if self.audio_loop.is_some() {
             None
         } else if let Some(region) = self.timeline.navigation.loop_region {

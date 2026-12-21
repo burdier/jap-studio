@@ -58,7 +58,7 @@ impl Timeline {
         if !midi && !self.activate_audio_clip_at(position, height) {
             return None;
         }
-        // Only keep the top-left `[i|M|L|⟳]` capsule clickable so Shift+drag works across the full clip body.
+        // Only keep the top-left `[i|M|L]` capsule clickable so Shift+drag works across the full clip body.
         let local_y = y - Self::lane_top(row, y);
         if local_y <= clip_frame::CONTROL_TOP + clip_frame::CONTROL_HEIGHT {
             let clip_start = if midi {

@@ -49,11 +49,10 @@ pub(super) fn paint_clip_control_pill(
         window.paint_quad(fill(bounds, frame));
     }
 
-    let items: [(&str, bool, u32); 4] = [
+    let items: [(&str, bool, u32); 3] = [
         ("i", selected, accent_color),
         ("M", props.muted, design.danger),
         ("L", props.locked, design.warning),
-        ("⟳", props.looped, design.cyan),
     ];
     for (idx, (glyph, active, active_col)) in items.into_iter().enumerate() {
         let slot_x = f32::from(pill_bounds.left()) + idx as f32 * clip_frame::CONTROL_SLOT + 2.0;
@@ -372,7 +371,7 @@ pub(super) fn paint(
                 point(
                     clip_bounds.left()
                         + px(if f32::from(clip_width) >= clip_frame::CONTROLS_MIN_WIDTH {
-                            102.0
+                            clip_frame::TITLE_LEFT
                         } else {
                             6.0
                         }),

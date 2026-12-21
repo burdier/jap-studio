@@ -4,7 +4,8 @@ use gpui::{Bounds, Pixels, Window, fill, point, px, rgb, rgba, size};
 
 pub(super) const CONTROL_LEFT: f32 = 4.0;
 pub(super) const CONTROL_TOP: f32 = 0.0;
-pub(super) const CONTROL_WIDTH: f32 = 92.0;
+pub(super) const CONTROL_WIDTH: f32 = CONTROL_SLOT * 3.0 + 4.0;
+pub(super) const TITLE_LEFT: f32 = CONTROL_LEFT + CONTROL_WIDTH + 6.0;
 pub(super) const CONTROL_HEIGHT: f32 = 15.0;
 pub(super) const CONTROL_SLOT: f32 = 22.0;
 pub(super) const CONTROLS_MIN_WIDTH: f32 = 130.0;

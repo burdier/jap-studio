@@ -712,33 +712,6 @@ impl DawApp {
                                 .gap(px(3.))
                                 .child(
                                     div()
-                                        .id("region-action-loop")
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded(px(3.))
-                                        .bg(rgba((ds.cyan << 8) | 0x22))
-                                        .border_1()
-                                        .border_color(rgba((ds.cyan << 8) | 0x66))
-                                        .hover(|b| b.bg(rgba((ds.cyan << 8) | 0x44)))
-                                        .text_size(px(10.))
-                                        .text_color(rgb(ds.cyan))
-                                        .cursor_pointer()
-                                        .tooltip(|window, cx| {
-                                            Tooltip::new("Loop selection (Ctrl+L)")
-                                                .build(window, cx)
-                                        })
-                                        .child("↻")
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            cx.listener(|this, _, _, cx| {
-                                                this.toggle_loop_from_selection();
-                                                cx.stop_propagation();
-                                                cx.notify();
-                                            }),
-                                        ),
-                                )
-                                .child(
-                                    div()
                                         .id("region-action-dup-time")
                                         .px(px(5.))
                                         .py(px(1.))
@@ -1017,9 +990,7 @@ impl DawApp {
             return;
         };
         let beats = loop_beats(range_ticks);
-        let already_same = self
-            .audio_loop
-            .is_some_and(|(a, b)| (a - beats.0).abs() < 1e-3 && (b - beats.1).abs() < 1e-3);
+        let already_same = self.loop_matches_selection(range_ticks);
         let next = if already_same { None } else { Some(beats) };
         if let Err(error) = self.set_audio_loop(next) {
             self.status_message = error;
@@ -1124,10 +1095,11 @@ impl DawApp {
         if !self.timeline.move_loop_drag(position) {
             return false;
         }
-        if let Some(range) = self.timeline.finish_loop_drag()
-            && let Err(error) = self.set_audio_loop(Some(loop_beats(range)))
-        {
-            self.status_message = error;
+        if let Some(range) = self.timeline.finish_loop_drag() {
+            match self.set_audio_loop(Some(loop_beats(range))) {
+                Ok(()) => self.timeline.time_selection = Some(range),
+                Err(error) => self.status_message = error,
+            }
         }
         true
     }
@@ -1139,12 +1111,17 @@ impl DawApp {
         if !self.timeline.move_region_drag(position) {
             return false;
         }
+        let seek = self.timeline.pending_ruler_seek();
         if let Some(Some(range)) = self.timeline.finish_region_drag() {
             self.sync_roll_cursor_from_timeline();
             let (a, b) = loop_beats(range);
             self.status_message = format!(
                 "Region: {a:.2}–{b:.2} beats · Ctrl+L loop · Ctrl+Shift+D duplicate · Ctrl+Shift+Del delete time"
             );
+        } else if let Some(beat) = seek
+            && let Err(error) = self.seek_audio(beat)
+        {
+            self.status_message = error;
         }
         true
     }
