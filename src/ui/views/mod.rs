@@ -2,6 +2,7 @@
 mod action_form;
 mod arrangement;
 mod arrangement_navigation;
+mod arrangement_repeat;
 mod arrangement_scroll;
 mod automation_picker;
 pub(super) mod chrome;

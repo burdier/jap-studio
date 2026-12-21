@@ -587,5 +587,20 @@
   "ports.cycle": "Esa conexión crea un bucle.",
   "ports.limit": "Máximo 64 módulos y 512 cables.",
   "ports.missing": "El plugin no activó ese puerto.",
-  "ports.pick": "Elige un punto de salida o arrastra un cable."
+  "ports.pick": "Elige un punto de salida o arrastra un cable.",
+  "repeat.button": "Repetir…",
+  "repeat.title": "Repetir en todas las pistas",
+  "repeat.count": "Copias extra",
+  "repeat.even": "Uniforme",
+  "repeat.faster": "Acelerar",
+  "repeat.slower": "Frenar",
+  "repeat.depth": "Intervalo final",
+  "repeat.apply": "Insertar repeticiones",
+  "repeat.cancel": "Cancelar",
+  "repeat.hint": "Escribe un número del 1 al 128",
+  "repeat.original": "Original",
+  "repeat.note": "La última copia suena completa. Lo que sigue se mueve a la derecha.",
+  "repeat.beats": "pulsos",
+  "repeat.select": "Primero marca una región en el arreglo.",
+  "repeat.full": "El original se conserva. Usa dos o más copias para una rampa."
 }

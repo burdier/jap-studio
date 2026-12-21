@@ -587,5 +587,20 @@
   "ports.cycle": "Essa ligação cria um ciclo.",
   "ports.limit": "Máximo de 64 módulos e 512 cabos.",
   "ports.missing": "O plugin não ativou essa porta.",
-  "ports.pick": "Escolha uma saída ou arraste um cabo."
+  "ports.pick": "Escolha uma saída ou arraste um cabo.",
+  "repeat.button": "Repetir…",
+  "repeat.title": "Repetir em todas as faixas",
+  "repeat.count": "Cópias extras",
+  "repeat.even": "Uniforme",
+  "repeat.faster": "Acelerar",
+  "repeat.slower": "Desacelerar",
+  "repeat.depth": "Intervalo final",
+  "repeat.apply": "Inserir repetições",
+  "repeat.cancel": "Cancelar",
+  "repeat.hint": "Digite um número de 1 a 128",
+  "repeat.original": "Original",
+  "repeat.note": "A última cópia toca inteira. O restante se move para a direita.",
+  "repeat.beats": "tempos",
+  "repeat.select": "Selecione uma região no arranjo.",
+  "repeat.full": "O original é mantido. Use duas ou mais cópias para uma rampa."
 }

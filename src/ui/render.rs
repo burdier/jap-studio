@@ -397,6 +397,9 @@ impl Render for DawApp {
                 }),
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.repeat_key(event, cx) {
+                    return;
+                }
                 if this.wine_installer_key(event, window, cx) {
                     return;
                 }
@@ -817,6 +820,7 @@ impl Render for DawApp {
                 self.render_arrangement_marker_editor(cx),
                 |root, overlay| root.child(overlay),
             )
+            .when_some(self.render_repeat(cx), |root, overlay| root.child(overlay))
             .when_some(general_note, |root, overlay| root.child(overlay))
             .when_some(wine_installer, |root, overlay| root.child(overlay))
             .when_some(share_invite, |root, overlay| root.child(overlay))

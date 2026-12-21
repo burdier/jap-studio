@@ -587,5 +587,20 @@
   "ports.cycle": "ループが発生します。",
   "ports.limit": "最大 64 モジュール、512 ケーブル。",
   "ports.missing": "プラグインでこのポートは無効です。",
-  "ports.pick": "出力を選択するかケーブルをドラッグ。"
+  "ports.pick": "出力を選択するかケーブルをドラッグ。",
+  "repeat.button": "繰り返す…",
+  "repeat.title": "全トラックで繰り返す",
+  "repeat.count": "追加コピー数",
+  "repeat.even": "等間隔",
+  "repeat.faster": "加速",
+  "repeat.slower": "減速",
+  "repeat.depth": "最終間隔",
+  "repeat.apply": "繰り返しを挿入",
+  "repeat.cancel": "キャンセル",
+  "repeat.hint": "1〜128 の数値を入力",
+  "repeat.original": "原音",
+  "repeat.note": "最後のコピーは最後まで再生され、後続の素材は右に移動します。",
+  "repeat.beats": "拍",
+  "repeat.select": "先にアレンジメントで範囲を選択してください。",
+  "repeat.full": "元の範囲は維持されます。加減速には 2 回以上のコピーが必要です。"
 }

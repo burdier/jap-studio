@@ -356,3 +356,117 @@ fn insert_silence_shifts_clips_automation_markers_and_loop() {
     assert_eq!(timeline.navigation.loop_region, Some((20 * PPQ, 28 * PPQ)));
     assert_eq!(timeline.time_selection, Some((0, 16 * PPQ)));
 }
+
+#[test]
+fn repeat_project_time_keeps_trimmed_tracks_aligned_and_moves_the_tail_once() {
+    use super::repeat::Repeat;
+    use elevate::musical::{track::TrackId, track_automation::AutomationParam};
+    let mut t = timeline_with_clips();
+    t.midi_clip.as_mut().unwrap().track = 1;
+    let id = TrackId(4);
+    let lane = t.automation.lane_mut(id, AutomationParam::Volume);
+    lane.upsert(5., 0.2);
+    lane.upsert(5.5, 0.6);
+    lane.upsert(6., 0.8);
+    lane.upsert(8., 0.1);
+    t.navigation.loop_region = Some((5 * PPQ, 6 * PPQ));
+    t.navigation.markers.insert(5 * PPQ, "A".into());
+    t.navigation.markers.insert(6 * PPQ, "B".into());
+    let mut later = t.clip.as_ref().unwrap().duplicate();
+    later.start_beat = 14.;
+    t.other_audio_clips.push(later);
+    let mut r = Repeat::new((5 * PPQ, 6 * PPQ));
+    r.count = 2;
+    let original = t.clip.as_ref().unwrap().clone();
+    assert_eq!(t.repeat_time(&r).unwrap(), 2.);
+    assert_eq!(t.clip.as_ref().unwrap().id, original.id);
+    assert_eq!(t.audio_clip_count(), 5);
+    assert_eq!(t.midi_clips().count(), 4);
+    assert!(t.audio_clips().any(|c| c.start_beat == 16.));
+    for at in [6., 7., 8.] {
+        let audio = t.audio_clips().find(|c| c.start_beat == at).unwrap();
+        let midi = t.midi_clips().find(|c| c.start_beat == at).unwrap();
+        assert_eq!(midi.track, 1);
+        assert_eq!(audio.track, 0);
+        assert!(Arc::ptr_eq(&audio.file, &original.file));
+        assert_eq!(audio.trim_start, if at == 8. { 1.5 } else { 1. });
+        assert_eq!(midi.trim_start, if at == 8. { 3. } else { 2. });
+        assert_eq!(audio.end_beat(120.), midi.end_beat());
+        assert_eq!(
+            t.navigation.markers[&(at as i64 * PPQ)],
+            if at == 8. { "B" } else { "A" }
+        );
+    }
+    assert_eq!(t.navigation.loop_region, Some((5 * PPQ, 8 * PPQ)));
+    let lane = t.automation.lane(id, AutomationParam::Volume).unwrap();
+    for at in [5.5, 6.5, 7.5] {
+        assert_eq!(lane.evaluate(at), Some(0.6));
+    }
+    assert_eq!(lane.evaluate(10.), Some(0.1));
+}
+
+#[test]
+fn ramp_retriggers_shorten_or_space_fragments_without_retiming_notes() {
+    use super::repeat::{Pace, Repeat};
+    for (pace, starts) in [
+        (Pace::Faster, [6., 6.5, 6.75, 7.75]),
+        (Pace::Slower, [6., 8., 12., 13.]),
+    ] {
+        let mut t = timeline_with_clips();
+        let notes = t.midi_clip.as_ref().unwrap().notes().to_vec();
+        let mut r = Repeat::new((5 * PPQ, 6 * PPQ));
+        r.count = 3;
+        r.pace = pace;
+        t.repeat_time(&r).unwrap();
+        for (i, at) in starts.into_iter().enumerate() {
+            let audio = t.audio_clips().find(|c| c.start_beat == at).unwrap();
+            let midi = t.midi_clips().find(|c| c.start_beat == at).unwrap();
+            assert_eq!(midi.notes(), notes);
+            let duration = if i == 3 {
+                4.
+            } else {
+                (starts[i + 1] - at).min(1.)
+            };
+            assert_eq!(audio.length_beats(120.), duration);
+            assert_eq!(midi.duration_beats(), duration);
+        }
+    }
+}
+
+#[test]
+fn repeat_keeps_loop_phase_across_both_edges() {
+    use super::repeat::Repeat;
+    let mut t = timeline_with_clips();
+    let clip = t.clip.as_mut().unwrap();
+    clip.props.looped = true;
+    clip.trim_len = Some(10.);
+    let mut r = Repeat::new((10 * PPQ, 12 * PPQ));
+    r.count = 1;
+    t.repeat_time(&r).unwrap();
+    for (at, trim, duration) in [
+        (12., 3.5, 1.),
+        (13., 0.5, 1.),
+        (14., 1., 6.),
+        (20., 0.5, 6.),
+    ] {
+        let c = t.audio_clips().find(|c| c.start_beat == at).unwrap();
+        assert_eq!(c.trim_start, trim);
+        assert_eq!(c.length_beats(120.), duration);
+    }
+}
+
+#[test]
+fn rejected_repeat_is_atomic_across_tracks() {
+    use super::repeat::Repeat;
+    let mut t = timeline_with_clips();
+    t.midi_clip.as_mut().unwrap().props.locked = true;
+    let r = Repeat::new((5 * PPQ, 6 * PPQ));
+    assert!(t.repeat_time(&r).is_err());
+    assert_eq!(t.audio_clip_count(), 1);
+    assert_eq!(t.clip.as_ref().unwrap().trim_len, Some(3.));
+    assert_eq!(t.midi_clips().count(), 1);
+    assert_eq!(t.time_selection, None);
+    t.midi_clip.as_mut().unwrap().props.locked = false;
+    assert!(t.repeat_time(&Repeat::new((11 * PPQ, 12 * PPQ))).is_err());
+    assert_eq!(t.clip.as_ref().unwrap().start_beat, 4.);
+}

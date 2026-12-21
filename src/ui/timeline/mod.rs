@@ -26,6 +26,7 @@ mod overlap;
 mod paint;
 mod particles;
 mod pitch_probe;
+pub(in crate::ui) mod repeat;
 mod rows;
 mod slip;
 #[cfg(test)]
@@ -139,6 +140,7 @@ pub(crate) struct Timeline {
     automation_drag: Option<automation::AutomationDrag>,
     automation_hover: Option<automation::AutomationHover>,
     pub(in crate::ui) marker_edit: Option<MarkerEdit>,
+    pub(in crate::ui) repeat: Option<repeat::Repeat>,
     pub(in crate::ui) region_tool: bool,
     pub(in crate::ui) time_selection: Option<(i64, i64)>,
     region_drag: Option<RegionDrag>,
@@ -210,6 +212,7 @@ impl Timeline {
             automation_drag: None,
             automation_hover: None,
             marker_edit: None,
+            repeat: None,
             region_tool: false,
             time_selection: None,
             region_drag: None,

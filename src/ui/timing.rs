@@ -211,6 +211,21 @@ impl DawApp {
         let len = bars * bpb;
         self.timeline.end_clip_drag();
         self.timeline.insert_silence(start, len);
+        self.finish_time_insert("Insert time");
+        let pos = self
+            .timeline
+            .meter
+            .position_label(elevate::musical::time::Tick(
+                super::timeline::beats_to_ticks(start),
+            ));
+        let bars_label = format_bars_label(bars);
+        let plural = if (bars - 1.0).abs() < 1e-6 { "" } else { "s" };
+        self.status_message = format!(
+            "Inserted {bars_label} bar{plural} (+{len:.2} beats) before cursor {pos} · Undo: Ctrl+Z"
+        );
+    }
+
+    pub(in crate::ui) fn finish_time_insert(&mut self, label: &str) {
         if self.audio_loop.is_some()
             && let Some(region) = self.timeline.navigation.loop_region
         {
@@ -232,19 +247,8 @@ impl DawApp {
         self.sync_roll_cursor_from_timeline();
         self.publish_clip_edit();
         self.publish_all_automation();
-        self.commit_history_now("Insert time");
+        self.commit_history_now(label);
         self.refresh_project_dirty();
-        let pos = self
-            .timeline
-            .meter
-            .position_label(elevate::musical::time::Tick(
-                super::timeline::beats_to_ticks(start),
-            ));
-        let bars_label = format_bars_label(bars);
-        let plural = if (bars - 1.0).abs() < 1e-6 { "" } else { "s" };
-        self.status_message = format!(
-            "Inserted {bars_label} bar{plural} (+{len:.2} beats) before cursor {pos} · Undo: Ctrl+Z"
-        );
     }
 
     pub(super) fn execute_timing_command(&mut self, cmd: &str) -> bool {

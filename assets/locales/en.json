@@ -587,5 +587,20 @@
   "ports.cycle": "That connection creates a loop.",
   "ports.limit": "Up to 64 modules and 512 cables.",
   "ports.missing": "The plugin did not activate that port.",
-  "ports.pick": "Select an output or drag a cable."
+  "ports.pick": "Select an output or drag a cable.",
+  "repeat.button": "Repeat…",
+  "repeat.title": "Repeat across all tracks",
+  "repeat.count": "Extra copies",
+  "repeat.even": "Even",
+  "repeat.faster": "Speed up",
+  "repeat.slower": "Slow down",
+  "repeat.depth": "Final spacing",
+  "repeat.apply": "Insert repeats",
+  "repeat.cancel": "Cancel",
+  "repeat.hint": "Type a number from 1 to 128",
+  "repeat.original": "Original",
+  "repeat.note": "The last copy plays in full. Everything after the region moves right.",
+  "repeat.beats": "beats",
+  "repeat.select": "Drag a region in Arrangement first.",
+  "repeat.full": "The original stays in place. Use two or more copies for a ramp."
 }

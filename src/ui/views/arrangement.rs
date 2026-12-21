@@ -76,7 +76,8 @@ impl DawApp {
                             .bg(rgb(ds.arrangement_header()))
                             .border_1()
                             .border_color(rgb(ds.frame_border()))
-                            .child(self.render_wave_zoom(cx)),
+                            .child(self.render_wave_zoom(cx))
+                            .child(self.repeat_button(cx)),
                     )
                     .child(div().w(px(7.0)).h_full().flex_shrink_0().bg(rgb(ds.gutter_color())))
                     .child(
