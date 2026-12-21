@@ -141,7 +141,7 @@ impl Piano {
         self.preset_index = 0;
         if enabled {
             self.banks.push(SoundFontBank {
-                name: "Coopiano".into(),
+                name: catalog::CHOPPIN_NAME.into(),
                 path: crate::audio::piano::COOPIANO.into(),
                 credits: "Physical model by Peter Cooper · MIT".into(),
             });

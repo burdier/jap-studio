@@ -44,6 +44,8 @@ const fn piano_action(id: &'static str, name: &'static str, command: &'static st
     }
 }
 
+pub const CHOPPIN_NAME: &str = "Choppin";
+
 pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "action.track.tuner",
@@ -950,18 +952,19 @@ pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "instrument.coopiano",
         kind: EntryKind::Instrument,
-        name: "Coopiano",
+        name: CHOPPIN_NAME,
         summary: "Acoustic piano · Physical model by Peter Cooper · 88 keys, sympathetic resonance and room",
         keywords: &[
             "piano",
             "grand",
+            "choppin",
             "coopiano",
             "acoustic",
             "physical",
             "keys",
             "sevenpitch",
         ],
-        action: CatalogAction::Invoke("coopiano"),
+        action: CatalogAction::Invoke("choppin"),
     },
     CatalogEntry {
         id: "instrument.piano",

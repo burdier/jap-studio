@@ -47,6 +47,7 @@ impl DawApp {
                     if this.piano_ui.mic_drag.take().is_some() {
                         this.refresh_project_dirty();
                     }
+                    this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     cx.notify();
@@ -58,6 +59,7 @@ impl DawApp {
                     if this.piano_ui.mic_drag.take().is_some() {
                         this.refresh_project_dirty();
                     }
+                    this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     cx.notify();

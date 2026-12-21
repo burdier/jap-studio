@@ -11,6 +11,7 @@ mod clip_menu;
 mod command_bar;
 mod convolver;
 mod coopiano;
+mod piano_wheels;
 mod empty_arrangement;
 mod env_follower;
 mod export_dialog;

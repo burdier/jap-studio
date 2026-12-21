@@ -39,6 +39,11 @@ struct Grand {
     unsigned quiet_frames = 0, rate;
     bool idle = true;
     int mic[2] = {64,64};
+    int rpn_msb = 127, rpn_lsb = 127, range = 2, cents = 0;
+    double bend = 0, mod = 0;
+    void update_wheels() noexcept {
+        engine.wheels(bend*(range+cents*0.01),mod*0.5,idle);
+    }
 
     Grand(unsigned hz, size_t voices):engine(settings(voices)),host(engine),rate(hz) {
         for (size_t k=0;k<88;++k)
@@ -58,7 +63,8 @@ Grand* jap_grand_new(unsigned rate, size_t voices) noexcept {
     try { return new Grand(rate,voices); } catch (...) { return nullptr; }
 }
 void jap_grand_delete(Grand* p) noexcept { delete p; }
-void jap_grand_reset(Grand* p) noexcept { p->host.reset(); p->idle=true; p->seed=1; p->quiet_frames=0; }
+void jap_grand_reset(Grand* p) noexcept { p->host.reset(); p->idle=true;
+    p->bend=p->mod=0; p->rpn_msb=p->rpn_lsb=127; p->seed=1; p->quiet_frames=0; }
 void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept {
     const int ch=status&15;
     if (key>127 || value>127) return;
@@ -76,8 +82,25 @@ void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept
             }
             [[fallthrough]];
         case 0x80: p->engine.note_off(key,ch); break;
+        case 0xe0: {
+            const int raw = (int(value)<<7)+key-8192;
+            p->bend = raw/(raw<0 ? 8192. : 8191.);
+            p->update_wheels();
+            break;
+        }
         case 0xb0:
             switch (key) {
+                case 1: p->mod = value/127.; p->update_wheels(); break;
+                case 101: p->rpn_msb = value; break;
+                case 100: p->rpn_lsb = value; break;
+                case 99: case 98: p->rpn_msb=p->rpn_lsb=127; break;
+                case 6: case 38:
+                    if (!p->rpn_msb && !p->rpn_lsb) {
+                        if (key == 6) p->range = std::min<int>(24,value);
+                        else p->cents = std::min<int>(99,value);
+                        p->update_wheels();
+                    }
+                    break;
                 case 16: case 17:
                     p->mic[key-16] = value;
                     p->engine.position_mics(p->mic[0],p->mic[1],p->idle);
@@ -85,7 +108,12 @@ void jap_grand_midi(Grand* p, uint8_t status,uint8_t key,uint8_t value) noexcept
                 case 64: p->engine.pedal(ch,value/127.0); break;
                 case 91: p->engine.room_mix(value/127.0); break;
                 case 120: jap_grand_reset(p); break;
-                case 121: p->engine.pedal(ch,false); break;
+                case 121:
+                    p->bend=p->mod=0;
+                    p->rpn_msb=p->rpn_lsb=127;
+                    p->update_wheels();
+                    p->engine.pedal(ch,false);
+                    break;
                 case 123: p->engine.all_notes_off(ch); break;
             }
     }

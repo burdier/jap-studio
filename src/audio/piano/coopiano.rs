@@ -36,11 +36,11 @@ impl Coopiano {
     pub fn new(rate: u32, voices: usize) -> Result<Self, String> {
         if !matches!(rate, 44100 | 48000 | 88200 | 96000) {
             return Err(format!(
-                "Coopiano requires 44.1, 48, 88.2 or 96 kHz (device is {rate} Hz)"
+                "Choppin requires 44.1, 48, 88.2 or 96 kHz (device is {rate} Hz)"
             ));
         }
         let ptr = NonNull::new(unsafe { jap_grand_new(rate, voices) })
-            .ok_or("Could not prepare Coopiano's hammer and string model")?;
+            .ok_or("Could not prepare Choppin's hammer and string model")?;
         Ok(Self {
             ptr,
             volume: 1.,
@@ -158,6 +158,53 @@ mod tests {
         assert!(energy(&sample(40, 0, 12)) > energy(&sample(40, 127, 12)) * 1.4);
         assert!(energy(&sample(86, 127, 12)) > energy(&sample(86, 0, 12)) * 1.4);
         assert!(energy(&sample(60, 64, 0)) > energy(&sample(60, 64, 127)) * 1.4);
+    }
+    // Look for the fundamental in a narrow band around the requested A4 bend.
+    fn tone(samples: &[f32], hz: f64) -> f64 {
+        let c = 2. * (std::f64::consts::TAU * hz / 48000.).cos();
+        let (mut prev, mut older) = (0., 0.);
+        for &x in samples {
+            (prev, older) = (f64::from(x) + c * prev - older, prev);
+        }
+        prev * prev + older * older - c * prev * older
+    }
+    #[test]
+    fn sustained_pitch_wheel_range_return_and_cc1_vibrato() {
+        let mut piano = Coopiano::new(48000, 16).unwrap();
+        piano.midi(0xb0, 91, 0);
+        piano.midi(0x90, 69, 96);
+        capture(&mut piano, 6000);
+        for (lo, hi, hz) in [(127, 127, 493.88), (0, 0, 392.), (0, 64, 440.)] {
+            piano.midi(0xe0, lo, hi);
+            let audio = capture(&mut piano, 14400);
+            let window = &audio[4800..];
+            let power = tone(window, hz);
+            assert!(
+                power > 1.0e-6
+                    && power > tone(window, hz + 15.) * 4.
+                    && power > tone(window, hz - 15.) * 4.,
+                "{hz}"
+            );
+        }
+        piano.midi(0xb0, 101, 0);
+        piano.midi(0xb0, 100, 0);
+        piano.midi(0xb0, 6, 12);
+        piano.midi(0xe0, 127, 127);
+        let up = capture(&mut piano, 14400);
+        assert!(tone(&up[4800..], 880.) > 4. * tone(&up[4800..], 440.));
+        piano.midi(0xe0, 0, 64);
+        piano.midi(0xb0, 1, 127);
+        let vib = capture(&mut piano, 28800);
+        let mut high = false;
+        let mut low = false;
+        for w in vib[4800..].chunks_exact(2400) {
+            high |= tone(w, 452.) > tone(w, 428.) * 3.;
+            low |= tone(w, 428.) > tone(w, 452.) * 3.;
+        }
+        assert!(low && high);
+        piano.midi(0xb0, 1, 0);
+        let flat = capture(&mut piano, 14400);
+        assert!(tone(&flat[4800..], 440.) > 4. * tone(&flat[4800..], 452.));
     }
     #[test]
     fn unsupported_device_rate_is_not_silently_transposed() {

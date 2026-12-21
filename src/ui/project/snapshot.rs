@@ -65,7 +65,7 @@ impl Snapshot {
             return if piano.preset == 0 {
                 Ok(())
             } else {
-                Err("Unknown Coopiano preset".into())
+                Err("Unknown Choppin preset".into())
             };
         }
         let resolved =

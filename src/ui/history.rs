@@ -224,6 +224,8 @@ impl DawApp {
             || self.piano_roll.control_drag
             || self.pattern_editor.is_dragging()
             || self.piano_ui.drag.is_some()
+            || self.piano_ui.mic_drag.is_some()
+            || self.piano_ui.wheel_drag.is_some()
             || self.sampler_ui.drag.is_some()
             || self.sampler_ui.wave_drag.is_some()
             || self.synth_ui.dragging()

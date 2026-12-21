@@ -142,7 +142,7 @@ impl DawApp {
                             .text_size(px(25.))
                             .font_weight(FontWeight::BOLD)
                             .line_height(px(29.))
-                            .child("Coopiano"),
+                            .child(model.descriptor().name),
                     )
                     .child(
                         div()
@@ -155,7 +155,7 @@ impl DawApp {
                                 ))
                                 .build(w, cx)
                             })
-                            .child("Physical model by Peter Cooper"),
+                            .child("Coopiano engine by Peter Cooper"),
                     ),
             );
         let voices = div()
@@ -199,7 +199,8 @@ impl DawApp {
                                     );
                                     this.set_piano_param(ReverbSend, room);
                                     this.refresh_project_dirty();
-                                    this.status_message = format!("Coopiano · {name}");
+                                    this.status_message =
+                                        format!("{} · {name}", this.instrument.descriptor().name);
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -217,7 +218,7 @@ impl DawApp {
                     .child(status.to_owned()),
             );
         let knobs = div().flex().flex_wrap().items_center().children(
-            [Expression, ReverbSend, Pan, MasterVolume, Sustain]
+            [BendRange, Expression, ReverbSend, Pan, MasterVolume, Sustain]
                 .into_iter()
                 .map(|id| self.piano_knob(ds, id, cx))
                 .collect::<Vec<_>>(),
@@ -285,6 +286,7 @@ impl DawApp {
                     .max_h(px(248.))
                     .px(px(14.))
                     .pb(px(6.))
+                    .child(self.piano_wheels(ds,cx))
                     .child(keyboard),
             )
     }

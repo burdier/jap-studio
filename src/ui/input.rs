@@ -836,7 +836,7 @@ impl DawApp {
             "view.save c" => self.save_workspace_slot(2),
             "view.flip" => self.flip_workspace_side(false),
             "view.flip.explorer" => self.flip_workspace_side(true),
-            "coopiano" => {
+            "choppin" | "coopiano" => {
                 if let Some(entry) = elevate::catalog::find("instrument.coopiano"){
                     self.assign_instrument_to_track(self.cursor_row,entry);
                 }

@@ -159,6 +159,11 @@ class Engine {
     struct Pickup { double gain = 1.0, target = 1.0; };
     std::array<std::array<Pickup,2>,piano::detail::SOUNDBOARD_REGIONS> pickups_{};
     OutputEffects effects_;
+    // Jap performance controls, in semitones. The control clock runs at the
+    // physical model rate, including when the host renders irregular blocks.
+    double bend_target_ = 0, bend_ = 0, depth_target_ = 0, depth_ = 0;
+    double phase_ = 0, ratio_ = 1;
+    size_t wheel_remaining_ = 0;
     uint64_t order_ = 0, dropped_ = 0, stolen_ = 0, stolen_held_total_ = 0;
     size_t peak_voices_ = 0;
     double output_peak_ = 0;
@@ -266,6 +271,15 @@ public:
                 p.target = std::clamp(std::sqrt((ref*ref+0.6*0.6)/(dx*dx+y*y)),0.35,1.8);
                 if (idle) p.gain = p.target;
             }
+        }
+    }
+    void wheels(double bend, double depth, bool idle) noexcept {
+        bend_target_ = bend;
+        depth_target_ = depth;
+        if (idle) {
+            bend_ = bend;
+            depth_ = depth;
+            wheel_remaining_ = 0;
         }
     }
     void room_mix(double mix) noexcept { effects_.reverb.set_wet(mix); }
@@ -423,6 +437,35 @@ public:
     }
 private:
     void render_force(size_t offset, size_t count) {
+        if (depth_ == 0 && depth_target_ == 0 && bend_ == 0 && bend_target_ == 0) {
+            ratio_ = 1;
+            phase_ = 0;
+            wheel_remaining_ = 0;
+            render_force_span(offset,count);
+            return;
+        }
+        constexpr size_t quantum = 64;
+        while (count) {
+            if (!wheel_remaining_) {
+                // About 6 ms of smoothing for stepped MIDI and the spring return.
+                auto glide = [](double value, double target) {
+                    return std::abs(target-value) < 1.e-6 ? target : value+0.22*(target-value);
+                };
+                bend_ = glide(bend_,bend_target_);
+                depth_ = glide(depth_,depth_target_);
+                ratio_ = std::exp2((bend_+depth_*std::sin(phase_))/12.);
+                phase_ += 2.*piano::detail::PI*5.2*quantum/piano::FS;
+                if (phase_ >= 2.*piano::detail::PI) phase_ -= 2.*piano::detail::PI;
+                wheel_remaining_ = quantum;
+            }
+            const size_t n = std::min(count,wheel_remaining_);
+            render_force_span(offset,n);
+            wheel_remaining_ -= n;
+            offset += n;
+            count -= n;
+        }
+    }
+    void render_force_span(size_t offset, size_t count) {
         double* force = force_.data()+offset;
         std::fill_n(force, count, 0.0);
         const bool own = !own_force_.empty(), regions = !region_force_.empty();
@@ -436,6 +479,7 @@ private:
             // Each voice renders into a zeroed scratch so its level can be
             // measured; the summed force is bit-identical to direct rendering.
             std::fill_n(voice_scratch_.data(), count, 0.0);
+            slot.voice.set_pitch_ratio(ratio_);
             bool sounding = slot.voice.render_bridge_force({voice_scratch_.data(),count});
             const int physical = std::clamp(slot.key,21,108)-21;
             double* own_row = own ? own_force_.data()+physical*piano::BLOCK_SIZE+offset : nullptr;
@@ -615,6 +659,9 @@ public:
         }
         active_.clear();
         for (auto& pair : pickups_) for (auto& p : pair) p.gain = p.target;
+        bend_ = bend_target_ = depth_ = depth_target_ = phase_ = 0;
+        ratio_ = 1;
+        wheel_remaining_ = 0;
         resonance_.reset(); board_.reset(); stream_board_.reset(); effects_.reset();
         for (auto& board : region_boards_) board.reset();
         for (auto& stream : region_streams_) stream.reset();

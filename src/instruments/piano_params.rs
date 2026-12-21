@@ -286,7 +286,8 @@ pub(crate) fn controls(id: ParamId, value: f32) -> Vec<Control> {
         ParamId::ChorusSend => vec![cc(93, value)],
         ParamId::Sustain => vec![cc(64, if value >= 0.5 { 127.0 } else { 0.0 })],
         ParamId::PitchBend => {
-            let raw = (8192.0 + value.clamp(-1.0, 1.0) * 8191.0).round() as u16;
+            let scale = if value < 0. { 8192. } else { 8191. };
+            let raw = (8192.0 + value.clamp(-1.0, 1.0) * scale).round() as u16;
             vec![Control::Midi(0xE0, (raw & 0x7F) as u8, (raw >> 7) as u8)]
         }
         ParamId::BendRange => rpn(0, value.round().clamp(0.0, 24.0) as u8, Some(0)),
@@ -347,7 +348,12 @@ impl PianoParams {
     /// Stores the value clamped to its range and snapped to its step; returns the effective value.
     pub fn set(&mut self, id: ParamId, value: f32) -> f32 {
         let spec = spec_of(id);
-        let fixed = spec.from_fraction(spec.fraction(value));
+        // Preserve all 14 bits received from the controller. Only UI gestures snap.
+        let fixed = if id == ParamId::PitchBend {
+            value.clamp(-1., 1.)
+        } else {
+            spec.from_fraction(spec.fraction(value))
+        };
         self.values[Self::index(id)] = fixed;
         fixed
     }
@@ -367,6 +373,18 @@ mod tests {
             controls(ParamId::PitchBend, 1.0),
             vec![Control::Midi(0xE0, 127, 127)]
         );
+        let mut params = PianoParams::new();
+        for raw in [0, 1, 8191, 8192, 8193, 16382, 16383] {
+            let bend = raw - 8192;
+            let v = params.set(
+                ParamId::PitchBend,
+                bend as f32 / if bend < 0 { 8192. } else { 8191. },
+            );
+            assert_eq!(
+                controls(ParamId::PitchBend, v),
+                vec![Control::Midi(0xe0, (raw & 127) as u8, (raw >> 7) as u8)]
+            );
+        }
         let tune = controls(ParamId::FineTune, 0.0);
         assert_eq!(tune[1], Control::Midi(CC, 100, 1));
         assert_eq!(tune[2], Control::Midi(CC, 6, 64));

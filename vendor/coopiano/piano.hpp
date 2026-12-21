@@ -582,6 +582,9 @@ struct Phasor {
     double sigma;                 // hold-stage decay rate
     bool longitudinal = false;   // sum-frequency component: smooth its onset
     bool fundamental = false;    // first transverse mode, including both polarizations
+    // Jap: keep the prepared coefficients intact through arbitrary wheel moves.
+    std::complex<double> base_step{}, base_release{};
+    double base_weight = 0.0, radians = 0.0;
 };
 
 // Shared lifecycle policy for both rendering loops. Keep the loops separate:
@@ -1921,6 +1924,7 @@ class Voice {
     int until_cull = detail::CULL_INTERVAL_SAMPLES;
     NoteDebug debug_{};
 
+    double pitch_ratio_ = 1.0;
     Voice(detail::NoteVoiceData data, bool damper)
         : ph(std::move(data.ph)), attack(std::move(data.attack)),
           damp_noise(std::move(data.damp_noise)), dn_pos(damp_noise.size()),
@@ -2129,6 +2133,7 @@ public:
     bool start(const PreparedNote& note) noexcept {
         if (!can_start(note)) return false;
         const auto& data = note.data_;
+        pitch_ratio_ = 1.0;
         ph.resize(data.ph.size());
         attack.resize(data.attack.size());
         damp_noise.resize(data.damp_noise.size());
@@ -2142,6 +2147,33 @@ public:
         until_cull = detail::CULL_INTERVAL_SAMPLES;
         debug_ = data.dbg;
         return true;
+    }
+    // Change phase advance without restarting the hammer or changing decay.
+    void set_pitch_ratio(double ratio) noexcept {
+        if (pitch_ratio_ == ratio) return;
+        for (auto& p : ph) {
+            if (pitch_ratio_ == 1.0) {
+                p.base_step = p.step;
+                p.base_release = p.step_r;
+                p.base_weight = p.w_out;
+                p.radians = std::arg(p.step);
+            }
+            if (ratio == 1.0) {
+                p.step = p.base_step;
+                p.step_r = p.base_release;
+                p.w_out = p.base_weight;
+                continue;
+            }
+            const auto rotate = std::polar(1.0,p.radians*(ratio-1.0));
+            p.step = p.base_step * rotate;
+            p.step_r = p.base_release * rotate;
+            // Fade upper partials out before they cross the internal Nyquist.
+            const double headroom = std::max(1.e-9,detail::PI-std::abs(p.radians));
+            p.w_out = p.base_weight * std::clamp((detail::PI-std::abs(p.radians)*ratio) /
+                std::min(headroom,0.08*detail::PI),0.0,1.0);
+        }
+        pitch_ratio_ = ratio;
+        commit_damper();
     }
     // Immediate silence for reset/transport handling; retains all capacity.
     void stop() noexcept {

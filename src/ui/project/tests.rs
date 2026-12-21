@@ -515,6 +515,9 @@ fn coopiano_round_trip_needs_no_external_soundfont() {
     assert_eq!(after.pianos, before.pianos);
     let restored = Piano::restore_project(&after.pianos[0]).unwrap();
     assert!(restored.is_coopiano());
+    assert_eq!(after.pianos[0].source, "builtin:coopiano");
+    assert_eq!(restored.active_name(), "Choppin");
+    assert_eq!(restored.descriptor().name, "Choppin");
     assert_eq!(restored.virtual_mics(), [22, 97]);
     let live = restored.export_snapshot().unwrap();
     assert!(live.midi.ends_with(&[(0xb0, 16, 22), (0xb0, 17, 97)]));

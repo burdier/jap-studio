@@ -379,7 +379,7 @@ impl DawApp {
         }
         if let Some(inst) = args.get("instrument").and_then(Value::as_str) {
             match inst {
-                "coopiano" => self.add_coopiano(index),
+                "choppin" | "coopiano" => self.add_coopiano(index),
                 "piano" => self.add_piano(index),
                 "sampler" => self.add_sampler(index),
                 "synth" => self.add_synth(index),

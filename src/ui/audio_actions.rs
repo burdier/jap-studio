@@ -909,17 +909,17 @@ impl DawApp {
                             self.piano_note_on(note, velocity)
                         }
                         MidiMessage::NoteOff { note } => self.piano_note_off(note),
+                        MidiMessage::ControlChange { cc: 1, value } if self.instrument.is_coopiano() => {
+                            self.set_piano_param(ParamId::Modulation, f32::from(value));
+                        }
                         MidiMessage::ControlChange { .. } => {
                             if let Some(player) = &self.player {
                                 player.send_live_midi(id, message);
                             }
                         }
                         MidiMessage::PitchBend { bend } => {
-                            if let Some(player) = &self.player {
-                                player.send_live_midi(id, message);
-                            }
-                            let norm = (f32::from(bend) / 8192.0).clamp(-1.0, 1.0);
-                            self.set_piano_param(ParamId::PitchBend, norm);
+                            let scale = if bend < 0 { 8192. } else { 8191. };
+                            self.set_piano_param(ParamId::PitchBend, f32::from(bend) / scale);
                         }
                         MidiMessage::ProgramChange { program } => {
                             if let Some(player) = &self.player {
@@ -1768,6 +1768,9 @@ impl DawApp {
                                         value: data2,
                                     }),
                                     0xc0 => Some(MidiMessage::ProgramChange { program: data1 }),
+                                    0xe0 => Some(MidiMessage::PitchBend {
+                                        bend: ((i16::from(data2) << 7) | i16::from(data1)) - 8192,
+                                    }),
                                     _ => None,
                                 };
                                 if let Some(msg) = msg {

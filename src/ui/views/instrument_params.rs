@@ -11,6 +11,7 @@ use gpui::{Context, IntoElement, MouseButton, Pixels, div, prelude::*, px, rgb};
 
 #[derive(Default)]
 pub(in crate::ui) struct PianoUi {
+    pub wheel_drag: Option<(ParamId, gpui::Bounds<Pixels>)>,
     pub mic_drag: Option<gpui::Bounds<Pixels>>,
     pub drag: Option<(ParamId, Pixels, f32)>,
     pub banks_open: bool,
@@ -26,6 +27,14 @@ impl DawApp {
         event: &gpui::MouseMoveEvent,
         cx: &mut Context<Self>,
     ) {
+        if let Some((id, bounds)) = self.piano_ui.wheel_drag {
+            if event.dragging() {
+                self.position_wheel(id, bounds, event.position.y);
+            } else {
+                self.release_piano_wheel();
+            }
+            cx.notify();
+        }
         if let Some(bounds) = self.piano_ui.mic_drag {
             if event.dragging() && self.instrument.is_coopiano() {
                 self.move_coopiano_mics(bounds, event.position);
@@ -123,7 +132,7 @@ impl DawApp {
             }))
     }
 
-    fn learn_piano_param(&mut self, id: ParamId) -> bool {
+    pub(super) fn learn_piano_param(&mut self, id: ParamId) -> bool {
         if !self.midi_mapper.learn_mode() {
             return false;
         }
@@ -184,6 +193,7 @@ impl DawApp {
         }
         let model = self.instrument.is_coopiano();
         let label = match (model, id) {
+            (true, ParamId::BendRange) => "Bend range",
             (true, ParamId::ReverbSend) => "Room",
             (true, ParamId::MasterVolume) => "Output",
             _ => spec.label,

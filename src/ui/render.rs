@@ -670,6 +670,7 @@ impl Render for DawApp {
                     this.finish_sample_drag(cx);
                     this.finish_synth_drag();
                     this.timeline.sample_editor.anchor = None;
+                    this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     this.release_chord_audition();
@@ -727,6 +728,7 @@ impl Render for DawApp {
                     this.finish_sample_drag(cx);
                     this.finish_synth_drag();
                     this.timeline.sample_editor.anchor = None;
+                    this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
                     this.release_chord_audition();
