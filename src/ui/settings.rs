@@ -19,9 +19,10 @@ pub(super) enum SettingsCategory {
     Export,
     MidiMap,
     Shortcuts,
+    Updates,
 }
 impl SettingsCategory {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Appearance,
         Self::Audio,
         Self::Paths,
@@ -29,6 +30,7 @@ impl SettingsCategory {
         Self::Export,
         Self::MidiMap,
         Self::Shortcuts,
+        Self::Updates,
     ];
     pub fn label_in(self, lang: Language) -> &'static str {
         match self {
@@ -38,6 +40,7 @@ impl SettingsCategory {
             Self::Tracks => tr(lang, "settings.cat.tracks"),
             Self::Export => tr(lang, "settings.cat.export"),
             Self::MidiMap => tr(lang, "settings.cat.midi_map"),
+            Self::Updates => tr(lang, "updates.title"),
             Self::Shortcuts => tr(lang, "settings.cat.shortcuts"),
         }
     }
@@ -49,6 +52,7 @@ pub(super) struct SettingsUi {
     pub welcome_open: bool,
     pub category: SettingsCategory,
     pub language: Language,
+    pub updates: super::updates::Updates,
     pub shortcut_preset: ShortcutPreset,
     pub audio: super::audio_preferences::AudioPreferences,
     pub export: super::export_preferences::ExportPreferences,
@@ -66,6 +70,7 @@ impl SettingsUi {
         Self {
             welcome_open: saved_lang.is_none(),
             language,
+            updates: super::updates::Updates::load(),
             shortcut_preset: ShortcutPreset::load(),
             export: super::export_preferences::ExportPreferences::load(),
             audio: super::audio_preferences::AudioPreferences::load(),

@@ -1,5 +1,9 @@
 # Prototype Architecture
 
+## Optional release discovery
+
+The main window starts one bounded HTTPS query to the public GitHub releases API via system curl. No project data is sent. The user profile stores `CHECK_UPDATES=0` to disable startup requests. Only numeric stable tags from the fixed repository can form a download link. The audio engine and plugin scanner never check for updates.
+
 ## Live audio and diagnostics
 
 On Linux, `audio/priority/linux.rs` creates a bounded helper queue outside rendering. A callback publishes its thread ID once. A separate thread requests a per-thread nice level through RealtimeKit. Missing services and denied requests leave audio usable. No system setting changes. Offline exports do not request the boost.

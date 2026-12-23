@@ -68,6 +68,7 @@ pub(crate) fn run() {
                 .detach();
             }
             cx.activate(true);
+            view.update(cx, |app, cx| app.check_updates(false, cx));
         });
 }
 

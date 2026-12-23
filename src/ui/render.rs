@@ -826,7 +826,7 @@ impl Render for DawApp {
             .when_some(self.render_audio_error_banner(cx), |root, banner| {
                 root.child(banner)
             })
-            .when_some(self.render_recovery_banner(cx), |root, banner| {
+            .when_some(self.render_startup_banner(cx), |root, banner| {
                 root.child(banner)
             })
             .child(self.render_center(cx))
