@@ -3,6 +3,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tutoriales de Jap Studio · Producción musical paso a paso</title>
+<link rel="canonical" href="https://jap.sevenpitch.dev/es/docs/tutoriales/">
+<meta name="description" content="Aprende a grabar, editar en el piano roll, leer partituras y mezclar en Jap Studio con ejercicios en español y archivos de práctica WAV, MIDI y LilyPond.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:locale" content="es_ES">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://jap.sevenpitch.dev/es/docs/tutoriales/">
+<meta property="og:title" content="Tutoriales de Jap Studio · Producción musical paso a paso">
+<meta property="og:description" content="Aprende a grabar, editar en el piano roll, leer partituras y mezclar en Jap Studio con ejercicios en español y archivos de práctica WAV, MIDI y LilyPond.">
+<meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "url": "https://jap.sevenpitch.dev/es/docs/tutoriales/", "inLanguage": "es", "name": "Tutoriales de Jap Studio · Producción musical paso a paso", "description": "Aprende a grabar, editar en el piano roll, leer partituras y mezclar en Jap Studio con ejercicios en español y archivos de práctica WAV, MIDI y LilyPond.", "learningResourceType": "Tutorial", "isAccessibleForFree": true}</script>
 <style>
 @font-face{font-family:Inter;src:url(../../../sevenpitch/Inter.ttf)}
 *{box-sizing:border-box}
@@ -59,8 +70,8 @@ footer{border-top:1px solid #cdcfc7}
 }
 </style>
 <header id="inicio">
-<nav><strong><b>Jap Studio</b> / v0.13.0</strong><a href="../index.html">Referencia de funciones</a><a href="../../../manual-jap-studio-es.pdf">Manual en PDF</a><button id="print" hidden>Imprimir tutoriales</button></nav>
-<strong class="print">Jap Studio  /  v0.13.0  ·  Cuaderno de producción musical</strong><h1>Del primer sonido a la mezcla</h1>
+<nav><strong><b>Jap Studio</b> / v0.14.0</strong><a href="../index.html">Referencia de funciones</a><a href="../../../manual-jap-studio-es.pdf">Manual en PDF</a><button id="print" hidden>Imprimir tutoriales</button></nav>
+<strong class="print">Jap Studio  /  v0.14.0  ·  Cuaderno de producción musical</strong><h1>Del primer sonido a la mezcla</h1>
 <p>74 tutoriales para practicar en Jap Studio. Elige una tarea o sigue los capítulos en orden. Los atajos usan el perfil Jap Studio. Para ejecutar un comando que empieza por dos puntos, abre Ctrl+P.</p>
 <div class="routes">
 <a href="#sonido">Empezar de cero ↗<small>Escucha y guarda tu primer piano</small></a>
@@ -100,6 +111,7 @@ footer{border-top:1px solid #cdcfc7}
 <div>
 <div class="search" hidden><input type="search" aria-label="Buscar tutoriales" placeholder="Buscar por tarea, control o comando"><button id="clear">Limpiar</button><span id="count" aria-live="polite"></span></div>
 <p id="empty" hidden>Prueba con «bombo», «grabar», «MIDI» o «exportar».</p>
+<p><a href="../#studio-workshop">Novedades de la versión 0.14 · Tomas, Groove Pool, MIDI FX y mezcla</a></p>
 <section id="primeros"><h2>Primeros pasos</h2>
 <details id="sonido" class="lesson">
 <summary><span class="num">01</span>Escuchar tu primera nota</summary>
@@ -107,7 +119,7 @@ footer{border-top:1px solid #cdcfc7}
 <p>Empieza con los audífonos a volumen bajo. Para esta prueba basta el piano incluido.</p>
 <ol>
 <li>Abre Ajustes con Ctrl+, y entra en Audio. Elige la salida física a la que conectaste los audífonos.</li>
-<li>En el selector [+] busca Hay Piano o ejecuta :piano. Elige Upright Piano KW.</li>
+<li>Escribe :choppin y pulsa Enter. Empieza con el sonido Grand.</li>
 <li>Pulsa varias teclas del piano en pantalla. Abre el mezclador con F3 y observa primero la pista y luego el máster.</li>
 <li>Guarda con Ctrl+S en una carpeta propia y abre de nuevo el proyecto .loro con Ctrl+O.</li>
 </ol>
@@ -559,7 +571,7 @@ footer{border-top:1px solid #cdcfc7}
 <div class="print label">Jap Studio   /   Instrumentos y batería</div>
 <p>Prepara una frase con notas graves y agudas y dos ataques de intensidad distinta.</p>
 <ol>
-<li>Selecciona la pista MIDI y abre su instrumento con :inst. Para crear un piano usa :piano o [+].</li>
+<li>Selecciona la pista MIDI y abre su instrumento con :inst. Para cargar un banco de muestras, busca Hay Piano en :add.</li>
 <li>Escucha Upright Piano KW como referencia. Abre el selector de banco del piano y elige un .sf2 o .sfz local.</li>
 <li>En un banco con varios sonidos prueba el programa que quieres. Escucha el mismo registro y el pedal con ambos instrumentos.</li>
 <li>Guarda el proyecto y vuelve a abrirlo antes de enviar la canción a otro equipo.</li>

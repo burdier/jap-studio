@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon</title>
-<meta name="description" content="Jap Studio v0.13.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux, Windows et macOS Apple Silicon.">
-<meta name="keywords" content="Jap Studio, Hay DAW, DAW Linux, DAW Windows, DAW open source, Rust DAW, GPUI, Hay Synth, MPE DAW, Vital presets, Serum fxp, MPC 4x4, VST3 Linux, P2P DAW, MCP audio AI, music production">
+<title>Jap Studio – DAW gratuit pour Linux, Windows et macOS</title>
+<meta name="description" content="Enregistrez audio et MIDI, éditez des partitions LilyPond et mixez avec des effets VST3. Jap Studio est un DAW libre pour Linux, Windows et macOS.">
 <meta name="author" content="Jap Studio (burdier)">
 <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
 <meta name="theme-color" content="#f7f5ee" media="(prefers-color-scheme: light)">
@@ -31,13 +30,13 @@
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jap Studio">
-<meta property="og:title" content="Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran">
-<meta property="og:description" content="DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P en direct et IA MCP.">
+<meta property="og:title" content="Jap Studio – DAW gratuit pour Linux, Windows et macOS">
+<meta property="og:description" content="Enregistrez audio et MIDI, éditez des partitions LilyPond et mixez avec des effets VST3. Jap Studio est un DAW libre pour Linux, Windows et macOS.">
 <meta property="og:image" content="https://jap.sevenpitch.dev/og-image.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP.">
+<meta property="og:image:alt" content="Espace de production musicale de Jap Studio">
 <meta property="og:video" content="https://jap.sevenpitch.dev/jap-studio-release.mp4">
 <meta property="og:video:type" content="video/mp4">
 <meta property="og:video:width" content="1920">
@@ -45,10 +44,10 @@
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Jap Studio v0.13.0 — Un DAW open source en Rust + GPUI">
-<meta name="twitter:description" content="Arrangement, Piano roll avec MPE polyphonique, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 langues, VST3, FX avec sidechain, P2P en direct et IA MCP sur une seule toile.">
+<meta name="twitter:title" content="Jap Studio – DAW gratuit pour Linux, Windows et macOS">
+<meta name="twitter:description" content="Enregistrez audio et MIDI, éditez des partitions LilyPond et mixez avec des effets VST3. Jap Studio est un DAW libre pour Linux, Windows et macOS.">
 <meta name="twitter:image" content="https://jap.sevenpitch.dev/og-image.png">
-<meta name="twitter:image:alt" content="Carnet interactif de Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon">
+<meta name="twitter:image:alt" content="Espace de production musicale de Jap Studio">
 
 <!-- Structured data (Google Rich Results) -->
 <script type="application/ld+json">
@@ -70,85 +69,46 @@
         "Hay DAW",
         "Elevate"
       ],
-      "description": "DAW open source en Rust + GPUI pour la production musicale qui réunit Arrangement, Piano roll avec MPE polyphonique, Hay Synth wavetable (.vital/.fxp), Pads MPC 4×4 sans clics, 5 langues, 3 profils de raccourcis, FX natifs avec sidechain et LFO, VST3, Explorer acoustique, collaboration P2P (Loro + Iroh) et serveur MCP natif sur une seule toile.",
+      "description": "Enregistrez audio et MIDI, éditez des partitions LilyPond et mixez avec des effets VST3. Jap Studio est un DAW libre pour Linux, Windows et macOS.",
       "url": "https://jap.sevenpitch.dev/fr/",
-      "downloadUrl": "https://dl.sevenpitch.dev/v0.13.0/jap-studio-0.13.0-x86_64.flatpak",
-      "codeRepository": "https://github.com/burdier/jap-studio",
+      "downloadUrl": [
+        "https://dl.sevenpitch.dev/v0.14.0/jap-studio-0.14.0-x86_64.flatpak",
+        "https://dl.sevenpitch.dev/v0.14.0/JapStudio-Windows-x64.zip",
+        "https://dl.sevenpitch.dev/v0.14.0/JapStudio-macOS-AppleSilicon.zip",
+        "https://github.com/burdier/jap-studio/releases/download/v0.14.0/JapStudio-Linux-x86_64.tar.xz"
+      ],
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "Digital Audio Workstation",
-      "operatingSystem": "Linux, Windows, macOS",
-      "softwareVersion": "0.13.0",
+      "operatingSystem": [
+        "Linux x86_64",
+        "Windows x64",
+        "macOS Apple Silicon"
+      ],
+      "softwareVersion": "0.14.0",
       "image": "https://jap.sevenpitch.dev/og-image.png",
-      "screenshot": "https://jap.sevenpitch.dev/og-image.png",
+      "screenshot": "https://jap.sevenpitch.dev/screenshots/score-editor.png",
       "isAccessibleForFree": true,
       "offers": {
         "@type": "Offer",
         "price": "0",
         "priceCurrency": "USD"
       },
-      "featureList": [
-        "Arrangement avec Warp et conversion Audio vers MIDI",
-        "Piano roll avec MPE polyphonique (courbes ±48 st, Slide Y, Pressure Z) et Hay Chord",
-        "Hay Synth wavetable avec MPE polyphonique et import de presets .vital et .fxp",
-        "Drums PCM natifs et Pads MPC 4×4 avec 16 Levels et Note Repeat RT",
-        "FX natifs avec vrai sidechain, LFO lock-free, Spectrum et plugins VST3",
-        "5 langues (ES/EN/PT/FR/JA), 3 profils de raccourcis (Jap/Ableton/FL) et taille de police globale",
-        "Explorer avec analyseur acoustique DSP hors ligne",
-        "Collaboration P2P en direct avec Loro CRDT et Iroh",
-        "Serveur MCP natif avec 22 outils pour agents IA"
-      ]
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "releaseNotes": "https://github.com/burdier/jap-studio/releases/tag/v0.14.0",
+      "sameAs": "https://github.com/burdier/jap-studio"
     },
     {
       "@type": "VideoObject",
       "@id": "https://jap.sevenpitch.dev/fr/#video",
-      "name": "Jap Studio v0.9.0 — Présentation (avec des effets sonores créés dans le DAW)",
-      "description": "Visite interactive des 12 composants de Jap Studio (Rust + GPUI) avec des effets sonores conçus, montés et mixés dans le DAW lui-même.",
+      "name": "Découvrir Jap Studio",
+      "description": "Écoutez les effets créés dans Jap Studio et découvrez les instruments et la console de mixage.",
       "thumbnailUrl": [
         "https://jap.sevenpitch.dev/og-image.png"
       ],
       "contentUrl": "https://jap.sevenpitch.dev/jap-studio-release.mp4",
-      "embedUrl": "https://jap.sevenpitch.dev/fr/",
       "uploadDate": "2026-11-27T10:00:00-04:00",
       "duration": "PT1M7S",
       "inLanguage": "es"
-    },
-    {
-      "@type": "FAQPage",
-      "@id": "https://jap.sevenpitch.dev/fr/#faq",
-      "mainEntity": [
-        {
-          "@type": "Question",
-          "name": "Sur quels systèmes d'exploitation fonctionne Jap Studio ?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et Upright Piano KW), sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif) et sous macOS Apple Silicon (paquet .app en .zip avec CoreAudio, Metal, sfizz et bibliothèques audio incluses)."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Jap Studio prend-il en charge le MPE, les plugins VST3 et les presets Vital ou Serum ?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Oui. Il inclut Hay Synth avec un moteur MPE polyphonique (courbes de pitch ±48 st, Slide Y et Pressure Z) et l'import de presets .vital, .vitalbank et .fxp (Serum), ainsi que des plugins VST3 et des FX natifs avec un vrai sidechain."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Comment fonctionne la collaboration P2P en direct de Jap Studio ?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Grâce à Loro CRDT et Iroh QUIC : ouvrez Fichier → Partager la session pour copier un jeton hay-live:... et une autre personne se connecte via Fichier → Rejoindre, sans compte ni serveur central."
-          }
-        },
-        {
-          "@type": "Question",
-          "name": "Comment l'IA s'intègre-t-elle via MCP dans Jap Studio ?",
-          "acceptedAnswer": {
-            "@type": "Answer",
-            "text": "Jap Studio inclut un serveur MCP natif (--mcp) avec 22 outils qui permettent à Gemini CLI ou Claude d'analyser vos samples, de créer des pistes, d'écrire du MIDI ou des Drums, de régler les FX et d'exporter l'audio."
-          }
-        }
-      ]
     }
   ]
 }
@@ -502,6 +462,10 @@
 <link rel="preload" as="font" type="font/ttf" href="/sevenpitch/Inter.ttf" crossorigin>
 <link rel="stylesheet" href="/sevenpitch/studio.css">
 <script defer src="/sevenpitch/studio.js"></script>
+<style>
+#panel-novedades .compare-compact p { line-height:1.55; margin:1rem 0 }
+#panel-novedades .cards-compact { align-content:start }
+</style>
 </head>
 <body>
 
@@ -512,7 +476,7 @@
         <path d="M14 5c.55 0 1 .45 1 1m-4-4c0-.55-.45-1-1-1m3 2 2-2M1 15l9.45-5.31A3.99 3.99 0 0 0 11.98 7.44c.12-.95-.19-1.9-.87-2.57A3.99 3.99 0 0 0 6.31 5.55L1 15Z" fill="var(--carrot-fill)" stroke="var(--carrot)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <strong>Jap Studio</strong>
-      <span class="ver-badge">v0.13.0</span>
+      <span class="ver-badge">v0.14.0</span>
     </a>
     <button type="button" id="openNav" aria-controls="mainNav" aria-expanded="false" aria-label="Navigation principale"><span></span><span></span></button>
     <div class="topbar-nav" id="mainNav">
@@ -572,11 +536,11 @@
   <div class="hero-copy">
     <span class="kicker">Rust + GPUI · GPL-3.0</span>
     <h1>Jap Studio</h1>
-    <p class="tagline">Un DAW où vous n'avez pas à <span class="strike">changer d'écran</span></p>
+    <p class="tagline">Un DAW libre pour enregistrer, écrire et mixer</p>
     <div class="cta-row">
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/jap-studio-0.13.0-x86_64.flatpak" download>↓ Linux Flatpak</a>
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
-      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/jap-studio-0.14.0-x86_64.flatpak" download>↓ Linux Flatpak</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/JapStudio-Windows-x64.zip" download>↓ Windows x64</a>
+      <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/JapStudio-macOS-AppleSilicon.zip" download>↓ macOS Apple Silicon</a>
     </div>
     <div class="learn"><a class="btn cta-link" href="/fr/docs/">Guide des fonctions</a> <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manuel d'utilisation (PDF)</a></div>
   </div>
@@ -636,7 +600,7 @@
     <div class="sec-head">
       <h2 class="sec">Tout en trois onglets</h2>
       <div class="tabs" role="tablist" aria-label="Explorer Jap Studio">
-        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">Nouveautés de la v0.13.0</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-novedades" data-tab="novedades">Nouveautés de la v0.14.0</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-componentes" data-tab="componentes">✎ Les 12 modules</button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-p2p" data-tab="p2p">⚡ P2P en direct et IA (MCP)</button>
       </div>
@@ -645,59 +609,19 @@
     <div id="panel-novedades" class="tab-panel active" role="tabpanel">
       <div class="overview-grid">
         <div class="compare-compact">
-          <h3>D'habitude vs dans Jap Studio</h3>
-          <ul class="diff-list">
-            <li>
-              <span class="diff-old">Acheter un synthé à part pour ouvrir des presets .vital ou .fxp</span>
-              <span class="diff-new"><b>Hay Synth</b> natif importe <code>.vital</code>, <code>.vitalbank</code> et <code>.fxp</code> avec <b>MPE polyphonique</b></span>
-            </li>
-            <li>
-              <span class="diff-old">Passer par une autre appli pour voir le spectre, faire du sidechain ou transcrire l'audio</span>
-              <span class="diff-new"><b>Spectrum</b>, <b>Comp + sidechain</b>, <b>LFO</b>, <b>Warp</b> et <b>Audio → MIDI</b> intégrés</span>
-            </li>
-            <li>
-              <span class="diff-old">Choisir ses samples à l'aveugle d'après le nom de fichier</span>
-              <span class="diff-new">L'<b>Explorer acoustique</b> mesure transitoire, brillance, 4 bandes et note instantanément</span>
-            </li>
-            <li>
-              <span class="diff-old">Envoyer un ZIP énorme pour collaborer ou copier du MIDI depuis une IA</span>
-              <span class="diff-new"><b>P2P Loro + Iroh</b> par jeton et serveur <b>MCP</b> natif (22 outils)</span>
-            </li>
-            <li>
-              <span class="diff-old">Installer 20 dépendances et lutter avec des raccourcis figés</span>
-              <span class="diff-new">Un seul <code>.flatpak</code> / <code>.zip</code>, <b>5 langues</b> et profils <b>Jap / Ableton / FL</b></span>
-            </li>
-          </ul>
+          <h3>Construisez un morceau à partir d’une phrase</h3>
+          <p>Tapez :add et cherchez un instrument ou un effet. Vérifiez la piste en bas puis appuyez sur Entrée.</p>
+          <p>Enregistrez deux passages en boucle. Gardez la première prise et reprenez la fin de la deuxième.</p>
+          <p>Lisez trois secondes d’un passage dense. Cliquez sur Δ pour ajuster une fois le volume de sortie au niveau d’entrée. Désactivez l’effet pour comparer.</p>
+          <a class="btn" href="/fr/docs/#studio-workshop">Essayer les outils</a>
         </div>
         <div class="cards-compact">
-          <div class="card">
-            <h3>Flujo 14</h3>
-            <p>Variez les accents d’une phrase MIDI uniforme. Dosez le mélange avec votre prise et revenez à Original à tout moment.</p>
-          </div>
-          <div class="card">
-            <h3>Niveaux des effets</h3>
-            <p>Repérez le premier effet qui fait monter une crête à 0 dBFS. Insérez une atténuation de 6 dB en tête de chaîne et rejouez le passage.</p>
-          </div>
-          <div class="card">
-            <h3>Commandes de fenêtre natives</h3>
-            <p>Sous macOS et Windows, gérez la fenêtre de Jap Studio avec les boutons habituels du système.</p>
-          </div>
-          <div class="card">
-            <h3>Moteur RT + LFO lock-free</h3>
-            <p>Mixage multipiste avec PDC, <b>LFO</b> en temps réel, mesure en direct de la latence de monitoring, <b>MPC 4×4</b> stable sans clics et clic droit sur <code>+MIDI</code> pour vider le tampon.</p>
-          </div>
-          <div class="card">
-            <h3>Profils de raccourcis et actions</h3>
-            <p>Passez à la volée des raccourcis <b>Jap Studio</b> à ceux d'<b>Ableton</b> ou de <b>FL Studio</b>. Clavier, souris, barre <code>:</code>, Lua et MCP appellent le même contrôleur.</p>
-          </div>
-          <div class="card">
-            <h3>Export EBU R128</h3>
-            <p>Mesure <b>LUFS-I</b> et <b>True Peak 4×</b>, stems alignés, Freeze/Unfreeze en WAV 32 bits et rendu natif sans dépendances externes.</p>
-          </div>
-          <div class="card">
-            <h3>Un seul fichier <code>.loro</code></h3>
-            <p>Enregistre pistes, Drums, FX, wavetables, courbes MPE et automation dans un CRDT prêt pour la collaboration P2P, sans compte ni serveur.</p>
-          </div>
+          <div class="card"><h3>Choppin</h3><p>Déposez un MIDI dans l’arrangement vide pour écouter Grand. Essayez Felt pour une attaque douce ou Vocal pour laisser de la place au chant.</p></div>
+          <div class="card"><h3>Lab 440</h3><p>Tapez :lab440, choisissez un son et ouvrez Circuit. Dans Cables, comparez deux filtres en série puis en parallèle.</p></div>
+          <div class="card"><h3>Hay Chop</h3><p>Déposez une boucle sur + Hay Chop. Choisissez Slice pour jouer chaque frappe au clavier.</p></div>
+          <div class="card"><h3>Groove Pool</h3><p>Choisissez Hi-hats, Kick ou Snare avant de déposer une boucle sur Audio. Sélectionnez le rythme sur le clip MIDI et augmentez progressivement l’intensité.</p></div>
+          <div class="card"><h3>Hey Toy</h3><p>Partez d’une mélodie courte dans le Piano Roll. Fixez les deux premières mesures, essayez une autre fin et gardez l’accompagnement sur une nouvelle piste.</p></div>
+          <div class="card"><h3>MIDI FX</h3><p>Enchaînez un outil d’accords et un outil rythmique. Désactivez chaque étape ou créez un nouveau clip en conservant l’original.</p></div>
         </div>
       </div>
     </div>
@@ -736,19 +660,19 @@ jap-studio.exe --mcp</code></pre>
       <h2 class="sec">Téléchargez Jap Studio</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a class="btn cta-link" href="/manual-jap-studio.pdf" target="_blank" rel="noopener noreferrer">📖 Manuel d'utilisation (PDF)</a>
-        <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/tag/v0.13.0" target="_blank" rel="noopener noreferrer">GitHub · v0.13.0</a>
+        <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/tag/v0.14.0" target="_blank" rel="noopener noreferrer">GitHub · v0.14.0</a>
       </div>
     </div>
     <div class="three-col">
       <div class="install-box">
         <h3>Linux · Flatpak unique</h3>
         <p>Inclut Upright Piano KW, P2P et MCP. Compatible avec PipeWire et ALSA.</p>
-        <pre><code>flatpak install --user jap-studio-0.13.0-x86_64.flatpak
+        <pre><code>flatpak install --user jap-studio-0.14.0-x86_64.flatpak
 flatpak run dev.sevenpitch.jap</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/jap-studio-0.13.0-x86_64.flatpak" download>↓ Télécharger .flatpak</a>
-          <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/download/v0.13.0/JapStudio-Linux-x86_64.tar.xz">Portable .tar.xz</a>
-          <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.13.0-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copier les commandes</button>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/jap-studio-0.14.0-x86_64.flatpak" download>↓ Télécharger .flatpak</a>
+          <a class="btn cta-link" href="https://github.com/burdier/jap-studio/releases/download/v0.14.0/JapStudio-Linux-x86_64.tar.xz">Portable .tar.xz</a>
+          <button type="button" class="btn copy-btn" data-copy="flatpak install --user jap-studio-0.14.0-x86_64.flatpak&#10;flatpak run dev.sevenpitch.jap">Copier les commandes</button>
         </div>
       </div>
       <div class="install-box">
@@ -757,7 +681,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
         <pre><code># Build Windows package from Linux (optional)
 bash scripts/build-windows.sh</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/JapStudio-Windows-x64.zip" download>↓ Télécharger Windows x64 (.zip)</a>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/JapStudio-Windows-x64.zip" download>↓ Télécharger Windows x64 (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="bash scripts/build-windows.sh">Copier le build</button>
         </div>
       </div>
@@ -767,7 +691,7 @@ bash scripts/build-windows.sh</code></pre>
         <pre><code>xattr -cr /Applications/JapStudio.app
 open /Applications/JapStudio.app</code></pre>
         <div class="install-actions">
-          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.13.0/JapStudio-macOS-AppleSilicon.zip" download>↓ Télécharger macOS (.zip)</a>
+          <a class="btn btn-accent cta-link" href="https://dl.sevenpitch.dev/v0.14.0/JapStudio-macOS-AppleSilicon.zip" download>↓ Télécharger macOS (.zip)</a>
           <button type="button" class="btn copy-btn" data-copy="xattr -cr /Applications/JapStudio.app&#10;open /Applications/JapStudio.app">Copier les commandes</button>
         </div>
       </div>
@@ -776,7 +700,7 @@ open /Applications/JapStudio.app</code></pre>
 </main>
 
 <footer>
-  <span>Jap Studio v0.13.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎</span>
+  <span>Jap Studio v0.14.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎</span>
   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
     <a href="https://github.com/burdier/jap-studio" target="_blank" rel="noopener noreferrer">Code source (GPL-3.0)</a>
     <a class="btn btn-coffee cta-link" href="https://paypal.me/burhub" target="_blank" rel="noopener noreferrer">☕ Offrir un café</a>
@@ -1247,7 +1171,7 @@ function scribble(x, y, s, rot = 0) { const t = text(doodles, x, y, s, "scribble
 scribble(790, 112, "← ta musique vit ici", -3);
 scribble(60, -22, "↓ clique sur n'importe quel module !", -2);
 scribble(640, 372, "clavier ou souris : peu importe", 1);
-scribble(400, 678, "↓ v0.13.0 · Flujo 14 · FX", -1);
+scribble(400, 678, "↓ v0.14.0 · Lab 440", -1);
 el("path", { d: "M1120 360 l6 -14 l6 14 l14 6 l-14 6 l-6 14 l-6 -14 l-14 -6 Z", fill: "none", stroke: "var(--red)", "stroke-width": 2, "stroke-linejoin": "round", class: "pulse" }, doodles);
 
 /* ---------- guide carrot ---------- */

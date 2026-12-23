@@ -1,7 +1,7 @@
 {
-  "name": "Jap Studio — Open Source DAW in Rust + GPUI",
+  "name": "Jap Studio – Free DAW for Linux, Windows and macOS",
   "short_name": "Jap Studio",
-  "description": "A DAW where you never have to switch screens. Hay Synth, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
+  "description": "Record audio and MIDI, edit LilyPond scores and mix with VST3 effects. Download Jap Studio, a free, open-source DAW for Linux, Windows and macOS.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f1e8d4",

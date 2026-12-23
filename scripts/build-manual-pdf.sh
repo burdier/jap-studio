@@ -26,7 +26,7 @@ for suffix in "" "-es"; do
   test -s "$raw"
   if command -v pdfinfo >/dev/null 2>&1; then
     pages="$(LC_ALL=C pdfinfo "$raw" | awk '/^Pages:/ {print $2}')"
-    if [[ "$pages" != 19 ]]; then
+    if [[ "$pages" != 21 ]]; then
       echo "Unexpected page count ($pages). Check the chapter index before publishing." >&2
       exit 1
     fi

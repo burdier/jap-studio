@@ -17,18 +17,35 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
 - **Release video:** [`landing/video.html`](../landing/video.html) (animated scenes using the landing artwork);
   `python3 scripts/render_video.py` exports it to `dist/video/jap-studio-release.mp4` (headless Chrome + `ffmpeg`).
 
+## Start a session
+
+1. Drag a MIDI file into an empty Arrangement. **Choppin** opens on Grand. Try Felt, Vocal, Pop or Cinema and drag the microphone pair toward Close or Far. **Original** recalls the earlier piano. A saved project keeps its instrument. For a SoundFont, add **Hay Piano** instead.
+2. Press **Insert** or run `:add`. Type a name and check the destination in the footer. Use ↑/↓ to pick, Tab or Shift+Tab for categories, Ctrl+D for favorites and Ctrl+I for details. Enter loads the result. Ctrl+U clears search. Esc dismisses an open drawer before closing the launcher.
+3. Add **Lab 440** with `:lab440`. Play Medianoche, try a patch from the factory list and open Circuit to edit the components. In Cables compare filters in series and in parallel. Check the output level each time. **Bank** looks for locally installed patches. The [standalone plugins](https://github.com/burdier/sevenpitch-lab440) are optional.
+4. Add a loop with [Hay Chop](SAMPLER.md#play-a-loop-with-hay-chop). To borrow only its feel, open [Groove Pool](PIANO_ROLL_ACTIONS.md#timing-and-accompaniment) on the target MIDI clip. For notation, open [Score](SCORE_EDITOR.md) and compare the performance with [Flujo 14](FLUJO14.md).
+5. Select time in Arrangement and choose **Loop** to rehearse or **Repeat** to repeat the project region with a count and optional rate ramp. Use [Takes](LORO_SESSION.md#keep-a-take-and-change-one-phrase) to assemble the recording. One click selects an audio clip. Double-click opens its editor.
+6. Add a processor in FX Rack. Compare the passage at [matched loudness](EXPORT.md#match-a-processor-before-export), save the project with its audio, then export.
+
+### Audio settings under load
+
+In **Settings → Audio**, refresh devices and use **Switch available** to choose another output. Stop playback and recording before applying the change. On PipeWire, the Loopback input captures the system default output. Keep other applications quiet during capture.
+
+On Linux, Jap asks RealtimeKit to prioritize the live audio thread and mix workers. A denial leaves ordinary scheduling in place. The mix can finish unclaimed work without waiting for a sleeping worker. Offline rendering keeps its normal priority.
+
+Hover over **CPU**. **XR** counts callbacks whose own work exceeded one buffer period. **IO** counts xruns the audio backend reported to Jap. These counts may overlap or miss a late start. Click the meter to reset them, loop the same section and compare. Red peak indicators concern signal level. For interruptions under load, try a larger buffer and check the audio service as well.
+
 ## What Jap Studio Includes Today
 
 ### Native Instruments and VST3 Host
 
-- **Hay Synth (Voice Lab):** native Hi-Fi *band-limited* synthesizer (0 aliasing in RT) with
+- **Hay Synth (Voice Lab):** native Hi-Fi *band-limited* synthesizer with
   **Space, Body, and Intention** controls, a **12-slot Mod Matrix**, true legato, anti-click micro-fades,
   a live oscilloscope/transient/ADSR viewer, and a clear signal-flow bar.
   Imports **`.vital` / `.vitalbank`** and **`.fxp` (Serum)** presets and banks with their actual
   wavetables (compactly encoded and persisted in `.loro` and P2P), with a browser organized by source.
 - **Hay Piano (SoundFont):** **FluidSynth** engine (with **RustySynth 1.3.8** fallback), multiple
   independent instances per track, stereo LP/HP/BP filter with RealFFT spectrum, and background lazy
-  loading. Includes **Upright Piano KW** (CC0, FreePats) and a FreePats bank pack in the Flatpak
+  loading. Includes **Upright Piano KW** (CC0, FreePats) in the standard release
   bundle (`HAY_SOUNDFONT` or **Settings → Paths** to add your own `.sf2` files).
 - **Hay Sampler (`:sa` / `:sampler`):** powered by **sfizz**, multiple instances per track,
   **Classic / Loop / 1-Shot** modes, LP/HP/BP filter with interactive curve, ADSR, automatic root-note
@@ -136,7 +153,7 @@ visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).
   **Notebook Light**, and **Notebook Dark**, inspired by [`landing/index.html`](../landing/index.html)),
   adjustable selection contrast, direct tab navigation (`F1` Arrangement, `F2` Drums,
   `F3` Mixer), panel maximize (`f` in Normal mode or `F11`), command palette (`:` / `Ctrl+P`),
-  universal picker (`[+]` / `A` / `:add`), and **optional Vim navigation** (`:vim.toggle`).
+  quick insert (`Insert` / `:add`), and **optional Vim navigation** (`:vim.toggle`).
 
 ### Bundled SoundFont Credits
 

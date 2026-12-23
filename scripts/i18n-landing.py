@@ -510,7 +510,7 @@ def build_page(src, ext, lang, lookup, page=""):
     page_html = "".join(out)
     page_html = re.sub(r'<html lang="[^"]*"', f'<html lang="{lang}"', page_html, count=1)
     if lang != BASE:
-        page_html = page_html.replace('href="/docs/"', f'href="/{lang}/docs/"')
+        page_html = re.sub(r'href="/docs/(?=["#])', f'href="/{lang}/docs/', page_html)
         page_html = page_html.replace('href="/#', f'href="/{lang}/#')
         page_html = page_html.replace('href="/"', f'href="/{lang}/"')
     page_html = fill_regions(page_html, lang, page)
@@ -525,8 +525,8 @@ def sitemap(lastmod):
     video = """
     <video:video>
       <video:thumbnail_loc>{site}/og-image.png</video:thumbnail_loc>
-      <video:title>Jap Studio v0.9.0 — An open source DAW in Rust + GPUI without switching screens</video:title>
-      <video:description>Interactive presentation of the 12 components of Jap Studio for Linux and Windows. All sound effects and audio in this video were created and mixed inside the DAW itself.</video:description>
+      <video:title>Jap Studio product tour</video:title>
+      <video:description>Hear the sound effects made in Jap Studio and see the instruments and mixer in action.</video:description>
       <video:content_loc>{site}/jap-studio-release.mp4</video:content_loc>
       <video:duration>67</video:duration>
       <video:family_friendly>yes</video:family_friendly>
@@ -546,7 +546,14 @@ def sitemap(lastmod):
 {alt}{extra}
   </url>""")
     urls.append(f"""  <url>
-    <loc>{SITE}/manual-jap-studio.pdf</loc>
+    <loc>{SITE}/es/docs/tutoriales/</loc>
+    <lastmod>{lastmod}</lastmod>
+  </url>""")
+    for suffix in ("", "-es"):
+        urls.append(f"""  <url>
+    <loc>{SITE}/manual-jap-studio{suffix}.pdf</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="{SITE}/manual-jap-studio.pdf"/>
+    <xhtml:link rel="alternate" hreflang="es" href="{SITE}/manual-jap-studio-es.pdf"/>
     <lastmod>{lastmod}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
