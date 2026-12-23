@@ -7,9 +7,9 @@
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "283ef8cb75e7": {
-  "src": "v0.14.0",
-  "t": "v0.14.0"
+ "5109cc39a6ca": {
+  "src": "v0.14.1",
+  "t": "v0.14.1"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -135,9 +135,9 @@
   "src": "Everything in three tabs",
   "t": "すべてを3つのタブに"
  },
- "757936372146": {
-  "src": "What's new in v0.14.0",
-  "t": "v0.14.0 の新機能"
+ "e90c70ee9594": {
+  "src": "What's new in v0.14.1",
+  "t": "v0.14.1 の新機能"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -243,9 +243,13 @@
   "src": "Download Jap Studio",
   "t": "Jap Studioをダウンロード"
  },
- "500573d7f21e": {
-  "src": "GitHub · v0.14.0",
-  "t": "GitHub · v0.14.0"
+ "8f616ee9622d": {
+  "src": "GitHub · v0.14.1",
+  "t": "GitHub · v0.14.1"
+ },
+ "8ca64a918c3c": {
+  "src": "Install this version once to get future update notices. You can turn them off in Settings → Updates.",
+  "t": "このバージョンをインストールすると、今後の更新通知を受け取れます。設定 → アップデートで通知をオフにできます。"
  },
  "9a0917c65e2d": {
   "src": "Linux · Single Flatpak",
@@ -295,9 +299,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ macOS をダウンロード (.zip)"
  },
- "2b719a8cf0d2": {
-  "src": "Jap Studio v0.14.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.14.0（Hay / Elevate）— Rust + GPUI製のオープンソースDAW。黒鉛とロックフリーDSPとニンジンでできています。✎"
+ "1c868336c3e8": {
+  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.14.1（Hay / Elevate）— Rust + GPUI製のオープンソースDAW。黒鉛とロックフリーDSPとニンジンでできています。✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -815,9 +819,9 @@
   "src": "keyboard or mouse: your call",
   "t": "キーボードでもマウスでもOK"
  },
- "41c628169b26": {
-  "src": "↓ v0.14.0 · Lab 440",
-  "t": "↓ v0.14.0 · Lab 440"
+ "9f23a4e04dae": {
+  "src": "↓ v0.14.1 · Lab 440",
+  "t": "↓ v0.14.1 · Lab 440"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -963,17 +967,17 @@
   "src": "Jap Studio user guide",
   "t": "Jap Studio ユーザーガイド"
  },
- "8d8babeecbfd": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "<b0>Jap Studio v0.14.0</b0> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b1>Linux</b1>、<b2>Windows x64</b2>、<b3>macOS Apple Silicon</b3> に対応。"
+ "6e0576a42fce": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.1</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "<b0>Jap Studio v0.14.1</b0> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b1>Linux</b1>、<b2>Windows x64</b2>、<b3>macOS Apple Silicon</b3> に対応。"
  },
  "6a90d84eca03": {
   "src": "Step-by-step tutorials (ES)",
   "t": "ステップ別チュートリアル（スペイン語）"
  },
- "540538517e0c": {
-  "src": "↓ Download v0.14.0",
-  "t": "v0.14.0 をダウンロード"
+ "d96fa9a8ad77": {
+  "src": "↓ Download v0.14.1",
+  "t": "v0.14.1 をダウンロード"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
@@ -1066,6 +1070,18 @@
  "93c0f2b7388f": {
   "src": "Linux · Windows · macOS",
   "t": null
+ },
+ "1421463ca43c": {
+  "src": "Settings → Updates",
+  "t": "設定 → アップデート"
+ },
+ "6c8e671ad3eb": {
+  "src": "Jap checks GitHub for stable releases when it opens. View downloads opens the release in your browser. Save your work and quit Jap before installing. Later brings the reminder back next time.",
+  "t": "起動時に GitHub で安定版を確認します。「ダウンロードを見る」でブラウザーにリリースページが開きます。保存して Jap を終了してからインストールしてください。「後で」を選ぶと次回の起動時に再び通知します。"
+ },
+ "2c39fb6de684": {
+  "src": "Uncheck Check for updates at startup to stop automatic requests and reminders. Check now still works. If you are offline, use it when you reconnect.",
+  "t": "「起動時に更新を確認」をオフにすると、自動確認と通知が停止します。接続が回復したら「今すぐ確認」で手動確認できます。"
  },
  "e3de240ad4ec": {
   "src": "<b0>Jap Studio</b0> is a native DAW built with <b1>Rust + GPUI</b1>. Its real-time audio engine avoids allocations on the audio callback and runs on PipeWire/ALSA (Linux), WASAPI (Windows), and CoreAudio (macOS Apple Silicon). Sessions save into a single CRDT project file ({{2}}).",
@@ -2759,8 +2775,8 @@
   "src": "Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.",
   "t": "CPU にカーソルを置くと XR は遅れたブロック、IO はバックエンドが報告した xrun を示します。クリックで両方をリセットします。Linux では RealtimeKit が使える場合にライブ音声の優先度を上げるよう要求します。"
  },
- "e155b1bc3f9e": {
-  "src": "Jap Studio v0.14.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+ "902dc9e72f1f": {
+  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
   "t": null
  },
  "28a06c8edc64": {
