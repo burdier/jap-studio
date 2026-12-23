@@ -214,6 +214,7 @@ impl DawApp {
             .filter(|t| t.accepts_clips())
         else {
             self.status_message = "Select an audio or MIDI track".into();
+            cx.notify();
             return;
         };
         let target = track.id;
