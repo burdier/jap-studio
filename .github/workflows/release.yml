@@ -122,7 +122,7 @@ jobs:
           echo "86d1cc6e143a289aa2c7baf1249d33d0fc9517c58182140ba9571adf688e6772  prior/JapStudio-macOS-AppleSilicon.zip" | shasum -a 256 -c -
           ditto -x -k prior/JapStudio-macOS-AppleSilicon.zip prior
           for dylib in prior/JapStudio.app/Contents/Frameworks/*.dylib; do
-            lipo -verify_arch arm64 "$dylib"
+            lipo "$dylib" -verify_arch arm64
           done
 
       - name: Build release binary (ui + p2p) for Apple Silicon
@@ -131,7 +131,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: '12.0'
         run: |
           cargo build --locked --release --features ui,p2p --target aarch64-apple-darwin --bin daw-gpui
-          lipo -verify_arch arm64 target/aarch64-apple-darwin/release/daw-gpui
+          lipo target/aarch64-apple-darwin/release/daw-gpui -verify_arch arm64
 
       - name: Package JapStudio.app bundle
         run: |
