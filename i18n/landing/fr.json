@@ -43,29 +43,17 @@
   "src": "Dark",
   "t": "Sombre"
  },
- "a7eec4874946": {
-  "src": "<b0>Jap Studio</b0> · interactive presentation",
-  "t": "<b0>Jap Studio</b0> · présentation interactive"
+ "43fe972d6f23": {
+  "src": "Enter site",
+  "t": "Accéder au site"
  },
- "efe81652dc7e": {
-  "src": "Every sound effect in this video was edited inside the DAW itself",
-  "t": "Tous les effets sonores de cette vidéo ont été montés dans le DAW lui-même"
+ "d972cc13b1dd": {
+  "src": "From one note to a multitrack session",
+  "t": "D’une note à une session multipiste"
  },
- "9ad50ed1fb04": {
-  "src": "🔊 Turn on sound · SFX made in Jap Studio",
-  "t": "🔊 Activer le son · SFX créés dans Jap Studio"
- },
- "9ff46e84a682": {
-  "src": "Press <b0>Esc</b0> to return to the notebook at any time.",
-  "t": "Appuyez sur <b0>Échap</b0> pour revenir au carnet à tout moment."
- },
- "c4caae33fc06": {
-  "src": "🔊 Turn on sound",
-  "t": "🔊 Activer le son"
- },
- "7e117d2ae2bb": {
-  "src": "Back to the notebook →",
-  "t": "Retour au carnet →"
+ "967f1a26292d": {
+  "src": "Sound on",
+  "t": "Activer le son"
  },
  "10fa3d07838a": {
   "src": "Rust + GPUI · GPL-3.0",
@@ -95,9 +83,13 @@
   "src": "📖 User manual (PDF)",
   "t": "📖 Manuel d'utilisation (PDF)"
  },
- "22754f1ef39e": {
-  "src": "▶ Watch video (1 min)",
-  "t": "▶ Voir la vidéo (1 min)"
+ "c700deec5ab1": {
+  "src": "Play intro · 0:45",
+  "t": "Voir l’intro · 0:45"
+ },
+ "7eca90e6807e": {
+  "src": "Studio tour · 1:07",
+  "t": "Visite du studio · 1:07"
  },
  "a3cf40faa039": {
   "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
@@ -891,9 +883,13 @@
   "src": "Light",
   "t": "Clair"
  },
- "4830d0602d7a": {
-  "src": "🔇 Mute",
-  "t": "🔇 Couper le son"
+ "0f0973483d91": {
+  "src": "Mute",
+  "t": "Couper le son"
+ },
+ "cef4a35a852e": {
+  "src": "Jap Studio product tour",
+  "t": "Découvrir Jap Studio"
  },
  "d6bbb3ab8b23": {
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
@@ -919,10 +915,6 @@
   "src": "Toggle light and dark mode",
   "t": "Basculer entre mode clair et sombre"
  },
- "ffdd35ee55aa": {
-  "src": "Jap Studio presentation video",
-  "t": "Vidéo de présentation de Jap Studio"
- },
  "14b5d1335629": {
   "src": "Technical overview",
   "t": "Résumé technique"
@@ -939,9 +931,9 @@
   "src": "Explore Jap Studio",
   "t": "Explorer Jap Studio"
  },
- "cef4a35a852e": {
-  "src": "Jap Studio product tour",
-  "t": "Découvrir Jap Studio"
+ "bbd4db7bebab": {
+  "src": "Follow a note from a LilyPond score into a multitrack MIDI arrangement in Jap Studio.",
+  "t": "Suivez une note depuis une partition LilyPond jusqu’à un arrangement MIDI multipiste dans Jap Studio."
  },
  "457680d9284e": {
   "src": "Hear the sound effects made in Jap Studio and see the instruments and mixer in action.",
