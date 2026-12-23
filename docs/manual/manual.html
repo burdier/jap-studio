@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Jap Studio v0.14.0 — User Manual</title>
+<title>Jap Studio v0.14.1 — User Manual</title>
 <style>
   @page {
     size: A4;
@@ -432,7 +432,7 @@
         <span class="pill">User Manual</span>
       </div>
       <div>
-        <span class="pill pill-blue">v0.14.0 · Linux · Windows · macOS</span>
+        <span class="pill pill-blue">v0.14.1 · Linux · Windows · macOS</span>
       </div>
     </div>
 
@@ -495,8 +495,8 @@
   <div class="grid-2">
     <div class="card">
       <h4>Linux (Recommended Single Flatpak)</h4>
-      <p>Download <code>jap-studio-0.14.0-x86_64.flatpak</code> from <code>jap.sevenpitch.dev</code>. Includes the release engine, <code>libsfizz</code>, PipeWire/ALSA, P2P, MCP, and ready-to-play SoundFont banks:</p>
-      <pre><code>flatpak install --user jap-studio-0.14.0-x86_64.flatpak
+      <p>Download <code>jap-studio-0.14.1-x86_64.flatpak</code> from <code>jap.sevenpitch.dev</code>. Includes the release engine, <code>libsfizz</code>, PipeWire/ALSA, P2P, MCP, and ready-to-play SoundFont banks:</p>
+      <pre><code>flatpak install --user jap-studio-0.14.1-x86_64.flatpak
 flatpak run dev.sevenpitch.jap</code></pre>
       <p>It also reads plugins installed in <code>~/.vst3</code> and <code>~/.clap</code> (native or via yabridge) as well as your <code>~/Music</code> and <code>~/Documents</code> folders.</p>
     </div>
@@ -532,6 +532,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 
   <h3>1.2 Audio, MIDI, and Library Paths</h3>
   <ul>
+    <li><b>Settings → Updates.</b> Later reminds you at next launch. Disable startup checks to use Check now on demand. Save your work and quit Jap before installing.</li>
     <li><b>Audio interface:</b> open <b>Settings → Audio</b> (or run <code>:list device</code> and <code>:use device N</code>) to select your PipeWire, ALSA, WASAPI, or CoreAudio output/input device and sample rate.</li>
     <li><b>USB MIDI controllers:</b> supports hot-plugging. If you connect a keyboard or pad controller after launching the DAW, run <code>:midi-scan</code> or click the scan button in <b>Settings → MIDI</b>.</li>
     <li><b>Content paths:</b> in <b>Settings → Paths</b>, add your folders for <b>samples</b> (for the Acoustic Explorer), <b>SoundFonts (.sf2/.sfz)</b>, <b>Vital/Serum presets (.vital/.fxp)</b>, <b>kits (.haykit)</b>, and extra <b>VST3</b> directories.</li>
@@ -1140,10 +1141,10 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <section id="ch10" class="chapter">
   <div class="ch-header">
     <div><span class="ch-num">Chapter 10</span><h2>Score Editing &amp; LilyPond</h2></div>
-    <span class="ch-tag">Score · v0.14.0</span>
+    <span class="ch-tag">Score · v0.14.1</span>
   </div>
   <p>Open a MIDI clip and choose <b>Score</b> for the notation, <b>Both</b> to edit staff and MIDI together, or <b>Print preview</b> for the complete engraved clip. Install LilyPond 2.26 for engraving. Set <code>JAP_LILYPOND</code> to its executable path if Jap Studio cannot find it.</p>
-  <div class="callout"><b>Linux Flatpak:</b> LilyPond must be runnable inside the application's environment. The bundle does not include it. Use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.14.0/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation of LilyPond if the sandbox prevents engraving. Supported <code>.ly</code> import works without the compiler.</div>
+  <div class="callout"><b>Linux Flatpak:</b> LilyPond must be runnable inside the application's environment. The bundle does not include it. Use the <a href="https://github.com/burdier/jap-studio/releases/download/v0.14.1/JapStudio-Linux-x86_64.tar.xz">portable Linux tarball</a> with a host installation of LilyPond if the sandbox prevents engraving. Supported <code>.ly</code> import works without the compiler.</div>
   <h3>10.1 Read and refine the score</h3>
   <p>Choose <b>1× / 2× / 4×</b> bars per system, use the arrows to navigate and <b>Follow</b> during playback. Automatic analysis estimates the piano grand staff, key and written meter. Refine the clef, hand split, pulse fitting and Legato in Piano view. <b>Detect</b> restores automatic reading. Written choices are saved per clip.</p>
   <div class="grid-2">
@@ -1170,7 +1171,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
   <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 11</span></div>
 </section>
 <section id="ch11" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 11</span><h2>Velocity workshop</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 11</span><h2>Velocity workshop</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Try Flujo 14</h3>
 <p>Open a pitched clip in the Piano Roll. Choose <b>Flujo 14 → Use Flujo 14</b>. Blend with Mix. Move Direction past the center toward Reverse to invert the accents, center to even them out or right to follow the proposal. Raise Freedom and click New take for a repeatable variation. The shading estimates a range. Compare with Original and save the project to keep both layers. MIDI export writes the velocities you hear.</p>
 <h3>Start with four bars</h3>
@@ -1193,7 +1194,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 12</span></div>
 </section>
 <section id="ch12" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 12</span><h2>Tempo, meter and swing</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 12</span><h2>Tempo, meter and swing</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Which clock is running?</h3>
       <p>Import a file at 106 BPM in 4/4 into an empty arrangement. Check the transport. Import it into a song at 120 BPM with an existing audio clip. The song keeps its timing. In Score, pressing the arrow with the file values applies them to the whole project. Save first if other tracks must stay in sync.</p>
       <h3>Key and pickup</h3>
@@ -1204,7 +1205,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 13</span></div>
 </section>
 <section id="ch13" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 13</span><h2>Check a score</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 13</span><h2>Check a score</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Check the current clip</h3>
       <p>Open Score → Fidelity · ? → Check render. Jap Studio compiles the generated notation with LilyPond and compares its MIDI with the whole clip, including bars outside the screen. Click the result for details. Run it again after changing notes or the reading.</p>
       <h3>Check the original import</h3>
@@ -1219,7 +1220,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 14</span></div>
 </section>
 <section id="ch14" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 14</span><h2>Save and share</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 14</span><h2>Save and share</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Keep an editable mix</h3>
       <p>Save a .loro project to keep the four amounts, bypass states and written marks per clip. Keep a copy of external samples and check plug-in availability on the destination computer. Send a stereo reference alongside the project.</p>
       <h3>Deliver two MIDI versions</h3>
@@ -1231,7 +1232,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 15</span></div>
 </section>
 <section id="ch15" class="chapter ref">
-<div class="ch-header"><div><span class="ch-num">Chapter 15</span><h2>Reading and note values</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 15</span><h2>Reading and note values</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3 id="score-navigation">View and reading</h3>
 <div class="score-control-table"><table><thead>
 <tr><th>Control</th><th>Meaning and use</th></tr>
@@ -1329,7 +1330,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 16</span></div>
 </section>
 <section id="ch16" class="chapter ref">
-<div class="ch-header"><div><span class="ch-num">Chapter 16</span><h2>Links, articulations and dynamics</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 16</span><h2>Links, articulations and dynamics</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3 id="score-links">Note editing and links</h3>
 <div class="score-control-table"><table><thead>
 <tr><th>Control</th><th>Meaning and use</th></tr>
@@ -1481,7 +1482,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 17</span></div>
 </section>
 <section id="ch17" class="chapter ref">
-<div class="ch-header"><div><span class="ch-num">Chapter 17</span><h2>Ornaments, pedal and playback</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 17</span><h2>Ornaments, pedal and playback</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3 id="score-ornaments">Ornaments and piano</h3>
 <p>Ornaments describe how a performer embellishes notes. Jap Studio draws them in the score and exports the marks. Add the sounding ornamental notes in MIDI when you want to hear them.</p>
 <div class="score-control-table"><table><thead>
@@ -1612,7 +1613,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 19</span></div>
 </section>
 <section id="ch19" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 19</span><h2>From a loop to a backing track</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 19</span><h2>From a loop to a backing track</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Start with two bars</h3>
 <p>Drop a MIDI file onto an empty Arrangement. New piano parts open with Choppin Grand. Try Felt for softer attacks or Vocal to leave room for a singer. Older projects keep their saved piano. To change instruments, type <code>:add</code>, search by name, move with the arrows and press Enter. Check the destination track in the footer.</p>
 <h3>Find the pulse</h3><p>Press Q and check whether the selection or the whole clip is targeted. Pick straight or triplet subdivisions. At 50% strength, each onset moves halfway to the grid. The note length and velocity stay intact. Use Undo to compare.</p>
@@ -1626,7 +1627,7 @@ flatpak run dev.sevenpitch.jap</code></pre>
 <div class="page-foot"><a href="#index">Jap Studio · Table of Contents</a><span>Page 20</span></div>
 </section>
 <section id="ch20" class="chapter workshop">
-<div class="ch-header"><div><span class="ch-num">Chapter 20</span><h2>Choose a take and match levels</h2></div><span class="ch-tag">Jap Studio · 0.14.0</span></div>
+<div class="ch-header"><div><span class="ch-num">Chapter 20</span><h2>Choose a take and match levels</h2></div><span class="ch-tag">Jap Studio · 0.14.1</span></div>
 <h3>Record the same phrase twice</h3>
 <p>Select a range in Arrangement and turn on Loop. Leave Punch off. For MIDI, turn off Ovr and use Record. For audio, choose the input and use Mic. Keep tempo and loop boundaries fixed. Finish two complete passes, stop and select the clip marked ↻.</p>
 <h3>Keep the first take and change its ending</h3>
