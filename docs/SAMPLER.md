@@ -1,5 +1,23 @@
 # Hay Sampler · sfizz
 
+## Play a loop with Hay Chop
+
+Run `:chop` or drag audio onto **+ Hay Chop**. A drop on an existing Hay Chop track header, lane or instrument panel replaces the sample on that track. To keep both sounds, create another track first.
+
+| What you want | Mode | Try this |
+| --- | --- | --- |
+| A pitched instrument | Classic | Play a chord and try a sustain loop. |
+| A hit at its recorded pitch | 1-Shot | Use Trigger to let the sound finish or Gate to stop on release. |
+| A playable break | Slice | Start with the eight regions from C3 (MIDI 48). Double-click to split, drag a marker to move it or right-click to remove it. |
+
+Transients finds attacks. Beats uses the current tempo when pressed. Regions divides the range evenly. Snap looks for a nearby zero crossing. Up to 32 cuts are saved with the loaded sample in the project.
+
+### Recover a drum part
+
+Double-click an audio clip, select a passage and choose **Separate stems + MIDI**. [Install the optional SCNet model](../scripts/stems/README.md) first. Processing is local. Listen to the four estimates separately and keep the original audio. A full unlocked source may be muted automatically. For a partial range, check the mute states before playback. When a kit and attacks are available, audition the muted drum MIDI separately from the drum stem to avoid doubling. Use **Drum candidate** on one pad to audition a replacement while keeping its pattern.
+
+## Load a sample with Hay Sampler
+
 **Insert Sampler** is available in `[+]`, the track context menu, and as `:sa`
 (`:track.insert_sampler`). It creates and selects a track named Hay Sampler with the
 instrument assigned and opens its panel. It respects insertion inside groups.

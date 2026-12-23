@@ -1,5 +1,13 @@
 # Session State and Collaboration
 
+## Keep a take and change one phrase
+
+Select a range, activate Loop, leave Punch off and disable Ovr for MIDI. Use Record for MIDI or Mic for audio. Keep tempo and loop bounds fixed through at least two passes. Stop, select the clip marked ↻ and compare the numbered takes above the ruler. Use **Choose range**, drag over a phrase in the clip and choose its take. **Whole clip** restores full-length selection. An asterisk marks an incomplete pass. Undo restores the previous choice.
+
+Work on one unlocked clip without loop extension. Keep the recording files beside the project and verify playback on the receiving computer. A project path can be passed directly to the executable, for example `jap-studio "/path/My song.loro"`.
+
+## Session architecture
+
 Ardour serves as a reference for separation of concerns: the XML session file
 describes editable objects, while the session directory stores audio, MIDI, and other
 assets. Ardour does not use Loro for that file. Its objects expose state-reading and

@@ -1,5 +1,11 @@
 # VST3 Host: Instruments and Effects
 
+## Route a plugin
+
+Press Insert or type `:add`, search by name and check the destination track. In FX Rack, open Cables and route the main left and right channels through the effect to Output. A disconnected output goes silent. Connect a key signal to the sidechain only if the plugin exposes a suitable input. The additional buses and channel names depend on the plugin. Check the device meters and compare [matched levels](EXPORT.md#match-a-processor-before-export).
+
+## Open the editor
+
 Launch Hay from the desktop shortcut or `bash scripts/run.sh`. On a MIDI track, open
 `[+]` → Instruments, search for **Pianoteq**, and press Enter. Loading runs in the
 background; the track is assigned only after the plugin is prepared and output opens

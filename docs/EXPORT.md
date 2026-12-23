@@ -1,5 +1,13 @@
 # Audio Export
 
+## Match a processor before export
+
+Play three seconds of a representative passage in **FX Rack → Levels**. LUFS-S compares short-term loudness in LU. Switch to RMS for a faster reading in dB. Green is within ±0.5, amber extends through ±1.5, red means a larger loss and purple a larger increase. Silence may leave the comparison blank.
+
+Click the device’s **Δ** to apply a fixed output trim once. Shift-click to clear. Compare bypass, check the loudest section and watch the peak indicator. The trim follows the effect on the main stereo path and leaves auxiliary and sidechain outputs alone. Recent peaks constrain boosts, but a later passage can still clip. This adjustment is independent of export loudness targets.
+
+For **Separate stems + MIDI** from a mixed recording, see [Hay Chop](SAMPLER.md#recover-a-drum-part). Export stems renders tracks already present in the project.
+
 Exports the **Arrangement** in the background using libsndfile, LAME, and libsoxr.
 The command and the "Export Audio" catalog action share the same controller.
 Open **File → Export Audio…** and choose **Full Mix** or **Individual Tracks**.

@@ -1,5 +1,11 @@
 # Prototype Architecture
 
+## Live audio and diagnostics
+
+On Linux, `audio/priority/linux.rs` creates a bounded helper queue outside rendering. A callback publishes its thread ID once. A separate thread requests a per-thread nice level through RealtimeKit. Missing services and denied requests leave audio usable. No system setting changes. Offline exports do not request the boost.
+
+In `audio/playback/pool.rs`, a worker must claim an offer before reading the borrowed job. The publisher revokes outstanding offers after it drains the task index and waits for claimed workers before releasing buffers. The final mix order is unchanged. `get_project_state.audio_timing` reports sample rate, DSP load, late callback blocks and backend xruns separately. See [CPU diagnostics](FEATURES.md#audio-settings-under-load).
+
 VST3 project history uses the same cached plugin snapshots as project saving. The plugin owner captures edits and the history worker prepares changed instances before publishing a revision. Save and autosave require successful live capture requests and replies. The offline meter flags outputs with no samples above 1e-7 after channel conversion and mastering, before encoding.
 
 ## Lab 440 and the native synth workspace

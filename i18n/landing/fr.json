@@ -1,15 +1,15 @@
 {
- "90223b69adca": {
-  "src": "Jap Studio v0.13.0 — Open Source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon",
-  "t": "Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon"
+ "10978acf4e12": {
+  "src": "Jap Studio – Free DAW for Linux, Windows and macOS",
+  "t": "Jap Studio – DAW gratuit pour Linux, Windows et macOS"
  },
  "4b10c69b0a7d": {
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "25ca5bbaa0d7": {
-  "src": "v0.13.0",
-  "t": "v0.13.0"
+ "283ef8cb75e7": {
+  "src": "v0.14.0",
+  "t": "v0.14.0"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -71,9 +71,9 @@
   "src": "Rust + GPUI · GPL-3.0",
   "t": "Rust + GPUI · GPL-3.0"
  },
- "27533463c598": {
-  "src": "A DAW where you never have to <span0>switch screens</span0>",
-  "t": "Un DAW où vous n'avez pas à <span0>changer d'écran</span0>"
+ "4baa05692ebb": {
+  "src": "An open-source DAW for recording, notation and mixing",
+  "t": "Un DAW libre pour enregistrer, écrire et mixer"
  },
  "c67617a457ce": {
   "src": "↓ Linux Flatpak",
@@ -135,9 +135,9 @@
   "src": "Everything in three tabs",
   "t": "Tout en trois onglets"
  },
- "ce81a032c51e": {
-  "src": "What's new in v0.13.0",
-  "t": "Nouveautés de la v0.13.0"
+ "757936372146": {
+  "src": "What's new in v0.14.0",
+  "t": "Nouveautés de la v0.14.0"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -147,105 +147,69 @@
   "src": "⚡ Live P2P & AI (MCP)",
   "t": "⚡ P2P en direct et IA (MCP)"
  },
- "36f64c4a9093": {
-  "src": "The usual way vs. Jap Studio",
-  "t": "D'habitude vs dans Jap Studio"
+ "bf5f4936bae0": {
+  "src": "Build a track from one phrase",
+  "t": "Construisez un morceau à partir d’une phrase"
  },
- "c42ebbefc283": {
-  "src": "Buying a separate synth just to open .vital or .fxp presets",
-  "t": "Acheter un synthé à part pour ouvrir des presets .vital ou .fxp"
+ "ef285925bbf3": {
+  "src": "Type :add and search for an instrument or effect. Check the track at the bottom, then press Enter to load it.",
+  "t": "Tapez :add et cherchez un instrument ou un effet. Vérifiez la piste en bas puis appuyez sur Entrée."
  },
- "4fae2c2efde3": {
-  "src": "Native <b0>Hay Synth</b0> imports {{1}}, {{2}} and {{3}} with <b4>polyphonic MPE</b4>",
-  "t": "<b0>Hay Synth</b0> natif importe {{1}}, {{2}} et {{3}} avec <b4>MPE polyphonique</b4>"
+ "129161f4944b": {
+  "src": "Record two passes in a loop. Keep the first take and borrow just the ending of the second.",
+  "t": "Enregistrez deux passages en boucle. Gardez la première prise et reprenez la fin de la deuxième."
  },
- "13ebdf0359ce": {
-  "src": "Jumping to another app to view the spectrum, sidechain or transcribe audio",
-  "t": "Passer par une autre appli pour voir le spectre, faire du sidechain ou transcrire l'audio"
+ "72673b6e4583": {
+  "src": "Play a busy passage for three seconds. Click Δ on an effect to match its input loudness once, then bypass it and listen.",
+  "t": "Lisez trois secondes d’un passage dense. Cliquez sur Δ pour ajuster une fois le volume de sortie au niveau d’entrée. Désactivez l’effet pour comparer."
  },
- "ac561215f110": {
-  "src": "<b0>Spectrum</b0>, <b1>Comp + sidechain</b1>, <b2>LFO</b2>, <b3>Warp</b3> and <b4>Audio → MIDI</b4> built in",
-  "t": "<b0>Spectrum</b0>, <b1>Comp + sidechain</b1>, <b2>LFO</b2>, <b3>Warp</b3> et <b4>Audio → MIDI</b4> intégrés"
+ "bc60a37b280b": {
+  "src": "Try the new tools",
+  "t": "Essayer les outils"
  },
- "81c85b5de624": {
-  "src": "Picking samples blindly by file name",
-  "t": "Choisir ses samples à l'aveugle d'après le nom de fichier"
+ "65cebabdd4a8": {
+  "src": "Choppin",
+  "t": "Choppin"
  },
- "e7b86fffb96b": {
-  "src": "The <b0>acoustic Explorer</b0> measures transient, brightness, 4 bands and pitch instantly",
-  "t": "L'<b0>Explorer acoustique</b0> mesure transitoire, brillance, 4 bandes et note instantanément"
+ "dccc23d5251d": {
+  "src": "Drop a MIDI file into an empty Arrangement to play it on Grand. Try Felt for a softer attack or Vocal to leave room for a singer.",
+  "t": "Déposez un MIDI dans l’arrangement vide pour écouter Grand. Essayez Felt pour une attaque douce ou Vocal pour laisser de la place au chant."
  },
- "3060b7ff607f": {
-  "src": "Sending a giant ZIP to collaborate, or copying MIDI from an AI",
-  "t": "Envoyer un ZIP énorme pour collaborer ou copier du MIDI depuis une IA"
+ "487f4a972710": {
+  "src": "Lab 440",
+  "t": "Lab 440"
  },
- "cb280f9c0160": {
-  "src": "<b0>P2P Loro + Iroh</b0> via token and a native <b1>MCP</b1> server (22 tools)",
-  "t": "<b0>P2P Loro + Iroh</b0> par jeton et serveur <b1>MCP</b1> natif (22 outils)"
+ "6999044cb7b3": {
+  "src": "Type :lab440, choose a patch and open Circuit. Use Cables to hear how two filters sound in series or in parallel.",
+  "t": "Tapez :lab440, choisissez un son et ouvrez Circuit. Dans Cables, comparez deux filtres en série puis en parallèle."
  },
- "d0893daf6cdd": {
-  "src": "Installing 20 dependencies and fighting fixed shortcuts",
-  "t": "Installer 20 dépendances et lutter avec des raccourcis figés"
+ "1490f2620e5b": {
+  "src": "Hay Chop",
+  "t": "Hay Chop"
  },
- "e160f8601ecb": {
-  "src": "A single {{0}} / {{1}}, <b2>5 languages</b2> and <b3>Jap / Ableton / FL</b3> profiles",
-  "t": "Un seul {{0}} / {{1}}, <b2>5 langues</b2> et profils <b3>Jap / Ableton / FL</b3>"
+ "4b22be47e9ab": {
+  "src": "Drag a loop onto + Hay Chop. Choose Slice to play the individual hits on your keyboard.",
+  "t": "Déposez une boucle sur + Hay Chop. Choisissez Slice pour jouer chaque frappe au clavier."
  },
- "d9280bcba600": {
-  "src": "Flujo 14",
-  "t": "Flujo 14"
+ "979716bf6696": {
+  "src": "Groove Pool",
+  "t": "Groove Pool"
  },
- "a716984852b2": {
-  "src": "Give a flat MIDI phrase a new set of accents. Blend it with your take and switch back to Original at any time.",
-  "t": "Variez les accents d’une phrase MIDI uniforme. Dosez le mélange avec votre prise et revenez à Original à tout moment."
+ "79bad95c9b74": {
+  "src": "Choose Hi-hats, Kick or Snare before dropping a loop on Audio. Select the rhythm on your MIDI clip and raise Intensity gradually.",
+  "t": "Choisissez Hi-hats, Kick ou Snare avant de déposer une boucle sur Audio. Sélectionnez le rythme sur le clip MIDI et augmentez progressivement l’intensité."
  },
- "fadcb85f60b2": {
-  "src": "FX levels",
-  "t": "Niveaux des effets"
+ "a799482667fc": {
+  "src": "Hey Toy",
+  "t": "Hey Toy"
  },
- "0a3ebd80dbea": {
-  "src": "Find the first effect that pushes a peak to 0 dBFS. Insert a −6 dB trim before the chain and play the passage again.",
-  "t": "Repérez le premier effet qui fait monter une crête à 0 dBFS. Insérez une atténuation de 6 dB en tête de chaîne et rejouez le passage."
+ "c2a3f390785b": {
+  "src": "Start with a short melody in Piano Roll. Pin the first two bars, try another ending and keep the backing on a new track.",
+  "t": "Partez d’une mélodie courte dans le Piano Roll. Fixez les deux premières mesures, essayez une autre fin et gardez l’accompagnement sur une nouvelle piste."
  },
- "e73fc062c208": {
-  "src": "Native window controls",
-  "t": "Commandes de fenêtre natives"
- },
- "69476d926cce": {
-  "src": "On macOS and Windows, use the familiar system buttons to manage the Jap Studio window.",
-  "t": "Sous macOS et Windows, gérez la fenêtre de Jap Studio avec les boutons habituels du système."
- },
- "2e0c8b3e160e": {
-  "src": "RT engine + lock-free LFO",
-  "t": "Moteur RT + LFO lock-free"
- },
- "8e558ecda250": {
-  "src": "Multitrack mixing with PDC, real-time <b0>LFO</b0>, live monitoring latency readout, stable click-free <b1>MPC 4×4</b1> and right-click on {{2}} to clear the buffer.",
-  "t": "Mixage multipiste avec PDC, <b0>LFO</b0> en temps réel, mesure en direct de la latence de monitoring, <b1>MPC 4×4</b1> stable sans clics et clic droit sur {{2}} pour vider le tampon."
- },
- "bfea90cbe47c": {
-  "src": "Shortcut profiles & actions",
-  "t": "Profils de raccourcis et actions"
- },
- "731eae929da9": {
-  "src": "Switch between <b0>Jap Studio</b0>, <b1>Ableton</b1> or <b2>FL Studio</b2> shortcuts on the fly. Keyboard, mouse, the {{3}} bar, Lua and MCP all call the same controller.",
-  "t": "Passez à la volée des raccourcis <b0>Jap Studio</b0> à ceux d'<b1>Ableton</b1> ou de <b2>FL Studio</b2>. Clavier, souris, barre {{3}}, Lua et MCP appellent le même contrôleur."
- },
- "04631dd20df6": {
-  "src": "EBU R128 export",
-  "t": "Export EBU R128"
- },
- "c4fc23af5f74": {
-  "src": "<b0>LUFS-I</b0> and <b1>4× True Peak</b1> metering, aligned stems, Freeze/Unfreeze to 32-bit WAV and native rendering with no external dependencies.",
-  "t": "Mesure <b0>LUFS-I</b0> et <b1>True Peak 4×</b1>, stems alignés, Freeze/Unfreeze en WAV 32 bits et rendu natif sans dépendances externes."
- },
- "0653ea99e167": {
-  "src": "A single {{0}} file",
-  "t": "Un seul fichier {{0}}"
- },
- "92c0e6887af8": {
-  "src": "Saves tracks, Drums, FX, wavetables, MPE curves and automation in a CRDT ready for P2P collaboration — no accounts, no servers.",
-  "t": "Enregistre pistes, Drums, FX, wavetables, courbes MPE et automation dans un CRDT prêt pour la collaboration P2P, sans compte ni serveur."
+ "3be2136e0c70": {
+  "src": "Chain a chord tool and a rhythm tool. Bypass each step or print the result to a new clip while keeping the original.",
+  "t": "Enchaînez un outil d’accords et un outil rythmique. Désactivez chaque étape ou créez un nouveau clip en conservant l’original."
  },
  "935578aa4f92": {
   "src": "Live P2P collaboration (Loro + Iroh)",
@@ -279,9 +243,9 @@
   "src": "Download Jap Studio",
   "t": "Téléchargez Jap Studio"
  },
- "f5cb492e827f": {
-  "src": "GitHub · v0.13.0",
-  "t": "GitHub · v0.13.0"
+ "500573d7f21e": {
+  "src": "GitHub · v0.14.0",
+  "t": "GitHub · v0.14.0"
  },
  "9a0917c65e2d": {
   "src": "Linux · Single Flatpak",
@@ -331,9 +295,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Télécharger macOS (.zip)"
  },
- "928acdf52e05": {
-  "src": "Jap Studio v0.13.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.13.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
+ "2b719a8cf0d2": {
+  "src": "Jap Studio v0.14.0 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.14.0 (Hay / Elevate) — DAW open source en Rust + GPUI. Fait de graphite, de DSP sans verrous et de carottes. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -851,9 +815,9 @@
   "src": "keyboard or mouse: your call",
   "t": "clavier ou souris : peu importe"
  },
- "0beda0e5e0e8": {
-  "src": "↓ v0.13.0 · Flujo 14 · FX",
-  "t": "↓ v0.13.0 · Flujo 14 · FX"
+ "41c628169b26": {
+  "src": "↓ v0.14.0 · Lab 440",
+  "t": "↓ v0.14.0 · Lab 440"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -935,33 +899,13 @@
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
   "t": "<h20>Choisissez un module</h20> <p1>tout vit sur cette page</p1> <p2>Chaque cadre du dessin est une vraie partie du DAW. Cliquez sur n'importe lequel pour voir son croquis animé et ses détails.</p2> <p3>Utilisez <b4>Tab</b4>, <b5>Entrée</b5> ou les flèches <b6>← / →</b6> pour parcourir les 12 modules sans faire défiler.</p3> <div7> <button8>commencer par le 1 →</button8> <button9>voir Hay Synth MPE</button9> </div7>"
  },
- "539b729fcd7b": {
-  "src": "Jap Studio v0.13.0 (Hay / Elevate): open source DAW in Rust + GPUI on a single canvas. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, P2P Loro+Iroh and MCP AI. Linux, Windows and macOS Apple Silicon.",
-  "t": "Jap Studio v0.13.0 (Hay / Elevate) : DAW open source en Rust + GPUI sur une seule toile. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P Loro+Iroh et IA MCP. Linux, Windows et macOS Apple Silicon."
+ "f264c40e2e91": {
+  "src": "Record audio and MIDI, edit LilyPond scores and mix with VST3 effects. Download Jap Studio, a free, open-source DAW for Linux, Windows and macOS.",
+  "t": "Enregistrez audio et MIDI, éditez des partitions LilyPond et mixez avec des effets VST3. Jap Studio est un DAW libre pour Linux, Windows et macOS."
  },
- "854c543d087f": {
-  "src": "Jap Studio v0.13.0 — A DAW where you never have to switch screens",
-  "t": "Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran"
- },
- "9581276aae57": {
-  "src": "Open source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon. Hay Synth with polyphonic MPE (.vital/.fxp), 5 languages, 3 shortcut profiles, MPC 4×4 pads, VST3, sidechain FX, live P2P and MCP AI.",
-  "t": "DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon. Hay Synth avec MPE polyphonique (.vital/.fxp), 5 langues, 3 profils de raccourcis, Pads MPC 4×4, VST3, FX avec sidechain, P2P en direct et IA MCP."
- },
- "757bb3ee1928": {
-  "src": "Jap Studio v0.13.0 — A DAW where you never have to switch screens. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P and MCP AI.",
-  "t": "Jap Studio v0.13.0 — Un DAW où vous n'avez pas à changer d'écran. Rust + GPUI, Linux Flatpak, Windows x64, Hay Synth MPE, P2P et IA MCP."
- },
- "ad54ef6fdddb": {
-  "src": "Jap Studio v0.13.0 — An open source DAW in Rust + GPUI",
-  "t": "Jap Studio v0.13.0 — Un DAW open source en Rust + GPUI"
- },
- "aa3ef8c49643": {
-  "src": "Arrangement, Piano roll with polyphonic MPE, Hay Synth (.vital/.fxp), MPC 4×4 pads, 5 languages, VST3, sidechain FX, live P2P and MCP AI on a single canvas.",
-  "t": "Arrangement, Piano roll avec MPE polyphonique, Hay Synth (.vital/.fxp), Pads MPC 4×4, 5 langues, VST3, FX avec sidechain, P2P en direct et IA MCP sur une seule toile."
- },
- "98f407dedb11": {
-  "src": "Jap Studio v0.13.0 interactive notebook — open source DAW in Rust + GPUI for Linux, Windows and macOS Apple Silicon",
-  "t": "Carnet interactif de Jap Studio v0.13.0 — DAW open source en Rust + GPUI pour Linux, Windows et macOS Apple Silicon"
+ "ea7afedf9ec2": {
+  "src": "Jap Studio music production workspace",
+  "t": "Espace de production musicale de Jap Studio"
  },
  "efd197f3fce4": {
   "src": "Main navigation",
@@ -995,89 +939,17 @@
   "src": "Explore Jap Studio",
   "t": "Explorer Jap Studio"
  },
- "38f64bfb9317": {
-  "src": "Open source DAW in Rust + GPUI that brings together Arrangement, Piano roll with polyphonic MPE, Hay Synth wavetable (.vital/.fxp), click-free MPC 4×4 pads, 5 languages, 3 shortcut profiles, native FX with sidechain and LFO, VST3, acoustic Explorer, P2P collaboration (Loro + Iroh) and a native MCP server on a single canvas.",
-  "t": "DAW open source en Rust + GPUI pour la production musicale qui réunit Arrangement, Piano roll avec MPE polyphonique, Hay Synth wavetable (.vital/.fxp), Pads MPC 4×4 sans clics, 5 langues, 3 profils de raccourcis, FX natifs avec sidechain et LFO, VST3, Explorer acoustique, collaboration P2P (Loro + Iroh) et serveur MCP natif sur une seule toile."
+ "cef4a35a852e": {
+  "src": "Jap Studio product tour",
+  "t": "Découvrir Jap Studio"
  },
- "c08ef4c700b2": {
-  "src": "Arrangement with Warp and Audio to MIDI",
-  "t": "Arrangement avec Warp et conversion Audio vers MIDI"
+ "457680d9284e": {
+  "src": "Hear the sound effects made in Jap Studio and see the instruments and mixer in action.",
+  "t": "Écoutez les effets créés dans Jap Studio et découvrez les instruments et la console de mixage."
  },
- "90a70afe2846": {
-  "src": "Piano roll with polyphonic MPE (±48 st curves, Slide Y, Pressure Z) and Hay Chord",
-  "t": "Piano roll avec MPE polyphonique (courbes ±48 st, Slide Y, Pressure Z) et Hay Chord"
- },
- "55f94f7deb87": {
-  "src": "Hay Synth wavetable with polyphonic MPE and .vital and .fxp preset import",
-  "t": "Hay Synth wavetable avec MPE polyphonique et import de presets .vital et .fxp"
- },
- "2f09e2c5826e": {
-  "src": "Native PCM Drums and MPC 4×4 pads with 16 Levels and Note Repeat RT",
-  "t": "Drums PCM natifs et Pads MPC 4×4 avec 16 Levels et Note Repeat RT"
- },
- "9575e7c544dc": {
-  "src": "Native FX with real sidechain, lock-free LFO, Spectrum and VST3 plugins",
-  "t": "FX natifs avec vrai sidechain, LFO lock-free, Spectrum et plugins VST3"
- },
- "1373ed8ca313": {
-  "src": "5 languages (ES/EN/PT/FR/JA), 3 shortcut profiles (Jap/Ableton/FL) and global font size",
-  "t": "5 langues (ES/EN/PT/FR/JA), 3 profils de raccourcis (Jap/Ableton/FL) et taille de police globale"
- },
- "84f028eb4d4b": {
-  "src": "Explorer with offline DSP acoustic analyzer",
-  "t": "Explorer avec analyseur acoustique DSP hors ligne"
- },
- "1282132428ae": {
-  "src": "Live P2P collaboration with Loro CRDT and Iroh",
-  "t": "Collaboration P2P en direct avec Loro CRDT et Iroh"
- },
- "d18bc96b6248": {
-  "src": "Native MCP server with 22 tools for AI agents",
-  "t": "Serveur MCP natif avec 22 outils pour agents IA"
- },
- "2e046be1f898": {
-  "src": "Jap Studio v0.9.0 — Presentation (with sound effects made inside the DAW)",
-  "t": "Jap Studio v0.9.0 — Présentation (avec des effets sonores créés dans le DAW)"
- },
- "033af7dbe078": {
-  "src": "Interactive tour of the 12 components of Jap Studio (Rust + GPUI) with sound effects designed, edited and mixed inside the DAW itself.",
-  "t": "Visite interactive des 12 composants de Jap Studio (Rust + GPUI) avec des effets sonores conçus, montés et mixés dans le DAW lui-même."
- },
- "40f905f6dd82": {
-  "src": "What operating systems does Jap Studio run on?",
-  "t": "Sur quels systèmes d'exploitation fonctionne Jap Studio ?"
- },
- "9a0f174f45d6": {
-  "src": "Jap Studio runs on Linux (via a single .flatpak package with PipeWire/ALSA and Upright Piano KW), on Windows x64 (portable .zip package with WASAPI audio and native WAV export), and on macOS Apple Silicon (portable .app bundle in .zip with CoreAudio, Metal, sfizz and bundled audio libraries).",
-  "t": "Jap Studio fonctionne sous Linux (via un paquet unique .flatpak avec PipeWire/ALSA et Upright Piano KW), sous Windows x64 (paquet portable .zip avec audio WASAPI et export WAV natif) et sous macOS Apple Silicon (paquet .app en .zip avec CoreAudio, Metal, sfizz et bibliothèques audio incluses)."
- },
- "d661f1d2857a": {
-  "src": "Does Jap Studio support MPE, VST3 plugins and Vital or Serum presets?",
-  "t": "Jap Studio prend-il en charge le MPE, les plugins VST3 et les presets Vital ou Serum ?"
- },
- "f74ed04b7df7": {
-  "src": "Yes. It includes Hay Synth with a polyphonic MPE engine (±48 st pitch curves, Slide Y and Pressure Z) and import of .vital, .vitalbank and .fxp (Serum) presets, plus VST3 plugins and native FX with real sidechain.",
-  "t": "Oui. Il inclut Hay Synth avec un moteur MPE polyphonique (courbes de pitch ±48 st, Slide Y et Pressure Z) et l'import de presets .vital, .vitalbank et .fxp (Serum), ainsi que des plugins VST3 et des FX natifs avec un vrai sidechain."
- },
- "582c7fc9a7c0": {
-  "src": "How does live P2P collaboration work in Jap Studio?",
-  "t": "Comment fonctionne la collaboration P2P en direct de Jap Studio ?"
- },
- "9c562f258dda": {
-  "src": "Through Loro CRDT and Iroh QUIC: open File → Share session to copy a hay-live:... token, and someone else connects via File → Join — no accounts or central servers.",
-  "t": "Grâce à Loro CRDT et Iroh QUIC : ouvrez Fichier → Partager la session pour copier un jeton hay-live:... et une autre personne se connecte via Fichier → Rejoindre, sans compte ni serveur central."
- },
- "d10ffa6e82e7": {
-  "src": "How does Jap Studio integrate AI through MCP?",
-  "t": "Comment l'IA s'intègre-t-elle via MCP dans Jap Studio ?"
- },
- "ce083b9f3f36": {
-  "src": "Jap Studio includes a native MCP server (--mcp) with 22 tools that let Gemini CLI or Claude analyze your samples, create tracks, write MIDI or Drums, adjust FX and export audio.",
-  "t": "Jap Studio inclut un serveur MCP natif (--mcp) avec 22 outils qui permettent à Gemini CLI ou Claude d'analyser vos samples, de créer des pistes, d'écrire du MIDI ou des Drums, de régler les FX et d'exporter l'audio."
- },
- "cbf2dc10cd5e": {
-  "src": "Jap Studio Docs — Complete Feature Guide (v0.13.0)",
-  "t": null
+ "578957b1ebc1": {
+  "src": "Jap Studio manual – Audio, MIDI, LilyPond and VST3",
+  "t": "Manuel de Jap Studio – Audio, MIDI, LilyPond et VST3"
  },
  "70f8bb9a8a53": {
   "src": "Home",
@@ -1087,21 +959,21 @@
   "src": "feature documentation · Jap Studio (Hay / Elevate) · open source GPL-3.0",
   "t": "Jap Studio · Documentation · GPL-3.0"
  },
- "a178e641bbed": {
-  "src": "Feature-by-Feature Guide",
-  "t": "Guide des fonctionnalités"
+ "c9cf69c5982d": {
+  "src": "Jap Studio user guide",
+  "t": "Guide de Jap Studio"
  },
- "d4770b8f1089": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.13.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.13.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
+ "8d8babeecbfd": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.0</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instruments, édition audio, effets, modulation et collaboration dans <b0>Jap Studio v0.14.0</b0> pour <b1>Linux</b1>, <b2>Windows x64</b2> et <b3>macOS Apple Silicon</b3>."
  },
  "6a90d84eca03": {
   "src": "Step-by-step tutorials (ES)",
   "t": "Tutoriels pas à pas (ES)"
  },
- "26c3a81be22d": {
-  "src": "↓ Download v0.13.0",
-  "t": "Télécharger v0.13.0"
+ "540538517e0c": {
+  "src": "↓ Download v0.14.0",
+  "t": "Télécharger v0.14.0"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
@@ -1178,6 +1050,10 @@
  "1a7415dd2a8e": {
   "src": "Save and share",
   "t": "Enregistrer et partager"
+ },
+ "699066b32d96": {
+  "src": "Studio workshop",
+  "t": "Atelier de production"
  },
  "5883ae4532a7": {
   "src": "01 · Platforms &amp; Setup",
@@ -1471,6 +1347,14 @@
   "src": "Clicking any MIDI clip (or pressing <kbd0>F4</kbd0>) opens the bottom-docked <b1>Piano Roll</b1> with auto-framing, scale highlighting, per-clip tuning ({{2}}, {{3}}), multi-note simultaneous resize, <kbd4>↑/↓</kbd4> transpose (<kbd5>Shift</kbd5> = octave), <kbd6>Alt+←/→</kbd6> nudge, and right-click note deletion.",
   "t": null
  },
+ "d9280bcba600": {
+  "src": "Flujo 14",
+  "t": "Flujo 14"
+ },
+ "caaa9c7b44f2": {
+  "src": "Choose a playing style for the phrase. Open Advanced to adjust phrasing, voice balance, accents and chord voicing individually.",
+  "t": "Choisissez un style de jeu. Ouvrez les réglages avancés pour ajuster le phrasé, l’équilibre des voix, les accents et la disposition des accords."
+ },
  "f89c43814cb0": {
   "src": "Open a pitched MIDI clip in the Piano Roll. Choose Flujo 14 and press Use Flujo 14. Loop a phrase and adjust Mix. Direction reverses the accents on the left, evens them out in the middle and follows the proposal on the right.",
   "t": "Ouvrez un clip de piano dans le Piano Roll. Choisissez Flujo 14 et cliquez sur Activer Flujo 14. Répétez une phrase et réglez Dosage. Déplacez Direction à gauche pour inverser les accents, au centre pour les égaliser ou à droite pour suivre la proposition."
@@ -1650,6 +1534,10 @@
  "9a6f29590d6b": {
   "src": "Open any track or bus FX chain with <kbd0>Ctrl+Shift+F</kbd0> (or {{1}} for Master Bus). All native primitives run allocation-free across {{2}} and match identically between real-time playback and offline export.",
   "t": null
+ },
+ "fadcb85f60b2": {
+  "src": "FX levels",
+  "t": "Niveaux des effets"
  },
  "c6056fc69769": {
   "src": "Open FX Rack → Levels and play the loudest passage. Read IN and OUT from the first effect onward. The bars show left and right. Hover for RMS. Δ compares the highest input and output peaks, which can occur at different times.",
@@ -2811,8 +2699,68 @@
   "src": "No documentation sections match your filter. Clear the search box to see everything.",
   "t": null
  },
- "29eb0caff84f": {
-  "src": "Jap Studio v0.13.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+ "6010ba71afa9": {
+  "src": ":add",
+  "t": ":add"
+ },
+ "eeabd6065e5c": {
+  "src": "Insert opens the launcher directly. Use the arrows to select, Tab to change categories, Ctrl+I for details and Ctrl+U to clear the query. Escape closes the open panel first.",
+  "t": "Insert ouvre le lanceur. Utilisez les flèches pour choisir, Tab pour changer de catégorie, Ctrl+I pour les détails et Ctrl+U pour vider la recherche. Échap ferme d’abord le panneau ouvert."
+ },
+ "29ae6055f0c4": {
+  "src": "Choppin · Lab 440",
+  "t": "Choppin · Lab 440"
+ },
+ "051f6828bff4": {
+  "src": "Older projects keep their saved piano. Choose Hay Piano for SoundFonts. The Lab 440 Bank tab reads locally installed patches.",
+  "t": "Les anciens projets gardent leur piano. Pour les SoundFonts, choisissez Hay Piano. L’onglet Bank de Lab 440 lit les sons installés en local."
+ },
+ "55bff2839ef2": {
+  "src": "Groove Pool · Hey Toy · MIDI FX",
+  "t": "Groove Pool · Hey Toy · MIDI FX"
+ },
+ "5e47dda49721": {
+  "src": "Print → New copy finds a free gap after the clip. Replace original writes the notes back and clears the chain. Groove and Flujo 14 remain separate.",
+  "t": "Imprimer → Nouvelle copie cherche une place après le clip. Remplacer l’original écrit les notes et retire la chaîne. Groove et Flujo 14 restent indépendants."
+ },
+ "28a95d9d0c5d": {
+  "src": "Loop · Takes",
+  "t": "Loop · Takes"
+ },
+ "f17c1f5d9d0f": {
+  "src": "Turn off Punch and MIDI overdub. Keep the tempo and loop fixed. Stop, select the clip marked ↻, choose a range and click the take number above the ruler. Keep your recordings folder.",
+  "t": "Désactivez Punch et la superposition MIDI. Gardez le tempo et la boucle fixes. Arrêtez, sélectionnez le clip ↻, délimitez le passage et cliquez sur le numéro de prise au-dessus de la règle. Conservez les enregistrements."
+ },
+ "96190c0d5f80": {
+  "src": "Hay Chop · SCNet",
+  "t": "Hay Chop · SCNet"
+ },
+ "9a244875a550": {
+  "src": "Double-click audio to edit it. Separate stems + MIDI estimates drums, bass, vocals and other instruments locally. Install SCNet separately and check for leakage and keep the original.",
+  "t": "Double-cliquez pour éditer l’audio. Separate stems + MIDI estime localement batterie, basse, chant et autres instruments. Installez SCNet séparément puis écoutez les éventuelles fuites entre pistes."
+ },
+ "748498cde0bc": {
+  "src": "SCNet · install_scnet.py",
+  "t": "SCNet · install_scnet.py"
+ },
+ "d1fb537ca1a7": {
+  "src": "FX Rack · LUFS-S",
+  "t": "FX Rack · LUFS-S"
+ },
+ "c4912198d11a": {
+  "src": "Shift-click Δ to remove the trim. This adjustment stays fixed. Check peak levels again after changing the mix.",
+  "t": "Maj et clic sur Δ annule la correction. Le gain reste fixe. Vérifiez de nouveau les crêtes après une modification du mixage."
+ },
+ "fe8b000e78b0": {
+  "src": "CPU · XR · IO",
+  "t": "CPU · XR · IO"
+ },
+ "adfde59d4e50": {
+  "src": "Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.",
+  "t": "Survolez CPU. XR compte les blocs en retard et IO les xruns signalés par le moteur audio. Cliquez pour remettre les deux à zéro. Sous Linux, Jap demande une priorité supérieure pour l’audio en direct si RealtimeKit est disponible."
+ },
+ "e155b1bc3f9e": {
+  "src": "Jap Studio v0.14.0 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
   "t": null
  },
  "28a06c8edc64": {
@@ -2827,25 +2775,9 @@
   "src": "GitHub (GPL-3.0)",
   "t": null
  },
- "f0ff5265ebdf": {
-  "src": "Complete feature documentation for Jap Studio v0.13.0 (Hay / Elevate): installation on Linux, Windows and macOS Apple Silicon, shortcuts, Piano Roll MPE, LilyPond score editing and import, Hay Synth, MPC pads, DSP FX, LFO, P2P CRDT and MCP AI tools.",
-  "t": null
- },
- "568ee761795e": {
-  "src": "Everything inside Jap Studio v0.13.0: platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, P2P collaboration and MCP AI.",
-  "t": null
- },
- "d45354ca7618": {
-  "src": "Jap Studio v0.13.0 feature documentation notebook",
-  "t": null
- },
- "828166393c55": {
-  "src": "Platforms, shortcuts, Warp, MPE Piano Roll, LilyPond notation, Hay Synth, MPC pads, Rust DSP FX, Weave, Pro Export, P2P and MCP AI.",
-  "t": null
- },
- "f8174068e5d1": {
-  "src": "Jap Studio v0.13.0 documentation",
-  "t": null
+ "3adea863e846": {
+  "src": "Set up your audio interface, record loop takes, edit MIDI in the piano roll and turn LilyPond scores into music. Follow the Jap Studio tutorials and get the PDF.",
+  "t": "Configurez l’interface audio, enregistrez en boucle, éditez le MIDI et importez des partitions LilyPond. Suivez les tutoriels et téléchargez le manuel PDF."
  },
  "05ee4a2fbc8b": {
   "src": "Documentation sections",
@@ -2878,9 +2810,5 @@
  "98d74b3e1dcc": {
   "src": "Piano 01",
   "t": "Piano 01"
- },
- "371f4ae5921f": {
-  "src": "Feature-by-feature reference for Jap Studio, an open-source DAW written in Rust + GPUI for Linux, Windows and macOS Apple Silicon.",
-  "t": null
  }
 }

@@ -6,7 +6,9 @@
 
 **An open-source DAW for composing, recording and mixing.**
 
-Edit LilyPond notation and MIDI side by side in a multitrack session.
+Write a LilyPond score, play it with Choppin, record several takes and mix the best phrases in one session.
+
+[**New in 0.14**](docs/FEATURES.md#start-a-session) · [Taller en español](https://jap.sevenpitch.dev/es/docs/#studio-workshop)
 
 [**Download**](https://github.com/burdier/jap-studio/releases/latest)　·　[Website](https://jap.sevenpitch.dev)　·　[Manual](https://jap.sevenpitch.dev/manual-jap-studio.pdf)　·　[Español](https://jap.sevenpitch.dev/es/)
 

@@ -1,5 +1,14 @@
 # Piano Roll: Actions and Current State
 
+## Timing and accompaniment
+
+- **Quantize (Q)** moves note starts. Check the selection or whole-clip count, choose straight or triplet grid and audition 50% strength before snapping fully. Durations and velocities stay intact. Undo reverses the edit.
+- **Groove Pool** (`:groove`) transfers timing and relative velocity without adding notes. Extract one, two or four bars of MIDI, or select Hi-hats, Kick or Snare before dropping a loop on Audio. Select the destination clip, click the saved rhythm and dial up Intensity. Original bypasses the groove. Remove detaches it. Overlapping hits can fool the detector.
+- **Hey Toy** sits beside Hay Chord and Hay Arp. Start with a short melody. Gravity encourages a return, Movement increases the attacks and the variation control changes the pattern. Pin the first two bars and generate another ending. **+ Track** keeps the accompaniment as separate MIDI. Check the harmony by ear.
+- **[MIDI FX](LUA.md#from-the-browser)** runs compatible tools in order. Bypass each step or the whole chain. **Print → New copy** preserves the original and its chain. **Replace original** changes the source and clears the chain. Groove and Flujo remain separate.
+
+## Command access
+
 Toolbar buttons, the `[+]` catalog, `:` command mode, and configurable icons share the
 same controllers. `catalog.rs` registers the actions; `actions/piano_roll.rs` and
 `scripting/actions.rs` describe their parameters. Without arguments, commands that need
