@@ -100,7 +100,7 @@ jobs:
   build-macos:
     name: macOS Apple Silicon (.app + .zip)
     needs: [meta]
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -108,34 +108,30 @@ jobs:
         with:
           ref: ${{ needs.meta.outputs.source }}
 
-      - name: Install native audio and bundling dependencies
-        run: brew install cmake libsndfile libsoxr lame fluid-synth dylibbundler
-
-      - name: Install Rust stable
+      - name: Install Rust stable for Apple Silicon
         uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
         with:
-          save-if: "true"
+          targets: aarch64-apple-darwin
 
-      - name: Cache sfizz shared library
-        id: cache-sfizz
-        uses: actions/cache@v4
-        with:
-          path: .local/sfizz
-          key: ${{ runner.os }}-${{ runner.arch }}-sfizz-${{ hashFiles('scripts/build-sfizz.sh') }}
-
-      - name: Build sfizz shared library
-        if: steps.cache-sfizz.outputs.cache-hit != 'true'
+      - name: Verify and extract the unchanged Apple Silicon framework set
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          HAY_BUILD_JOBS=$(sysctl -n hw.ncpu) bash scripts/build-sfizz.sh
-          rm -rf .local/sfizz-source .local/sfizz-build
+          set -euo pipefail
+          gh release download v0.14.0 -p JapStudio-macOS-AppleSilicon.zip -D prior
+          echo "86d1cc6e143a289aa2c7baf1249d33d0fc9517c58182140ba9571adf688e6772  prior/JapStudio-macOS-AppleSilicon.zip" | shasum -a 256 -c -
+          ditto -x -k prior/JapStudio-macOS-AppleSilicon.zip prior
+          for dylib in prior/JapStudio.app/Contents/Frameworks/*.dylib; do
+            lipo -verify_arch arm64 "$dylib"
+          done
 
-      - name: Build release binary (ui + p2p)
+      - name: Build release binary (ui + p2p) for Apple Silicon
         env:
           JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
-        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
+          MACOSX_DEPLOYMENT_TARGET: '12.0'
+        run: |
+          cargo build --locked --release --features ui,p2p --target aarch64-apple-darwin --bin daw-gpui
+          lipo -verify_arch arm64 target/aarch64-apple-darwin/release/daw-gpui
 
       - name: Package JapStudio.app bundle
         run: |
@@ -145,7 +141,7 @@ jobs:
           rm -rf "$APP"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/assets/soundfonts" "$APP/Contents/Frameworks"
 
-          cp target/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
+          cp target/aarch64-apple-darwin/release/daw-gpui "$APP/Contents/MacOS/jap-studio-bin"
           strip -x "$APP/Contents/MacOS/jap-studio-bin" || true
           chmod 755 "$APP/Contents/MacOS/jap-studio-bin"
 
@@ -192,22 +188,11 @@ jobs:
           cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$APP/Contents/Resources/assets/soundfonts/"
           cp README.md LICENSE "$APP/Contents/Resources/"
 
-          cp -a .local/sfizz/lib/libsfizz*.dylib "$APP/Contents/Frameworks/"
-          BREW_PREFIX="$(brew --prefix)"
-          for lib in libsndfile.1.dylib libsoxr.0.dylib libmp3lame.0.dylib libfluidsynth.3.dylib; do
-            if [[ -f "$BREW_PREFIX/lib/$lib" ]]; then
-              cp -L "$BREW_PREFIX/lib/$lib" "$APP/Contents/Frameworks/$lib"
-            fi
-          done
-          chmod u+w "$APP/Contents/Frameworks/"*.dylib
-
-          dylibbundler -b -cd -x "$APP/Contents/MacOS/jap-studio-bin" -d "$APP/Contents/Frameworks" -p "@executable_path/../Frameworks"
-          for fw_lib in "$APP/Contents/Frameworks/"*.dylib; do
-            dylibbundler -of -cd -b -x "$fw_lib" -d "$APP/Contents/Frameworks" -p "@loader_path" || true
-          done
-          chmod u+w "$APP/Contents/Frameworks/"*.dylib
-
+          ditto prior/JapStudio.app/Contents/Frameworks "$APP/Contents/Frameworks"
+          otool -L "$APP/Contents/MacOS/jap-studio-bin"
+          if otool -L "$APP/Contents/MacOS/jap-studio-bin" | grep -E '/usr/local/|/opt/homebrew/|/Users/'; then exit 1; fi
           codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
           ditto -c -k --keepParent "$APP" "JapStudio-macOS-AppleSilicon.zip"
           ls -lh JapStudio-macOS-AppleSilicon.zip
 
@@ -236,6 +221,8 @@ jobs:
           STAGING: ${{ needs.meta.outputs.staging }}
         run: |
           set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51362298121" --jq .conclusion)" = failure
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.14.1" --jq length)" = 0
           gh release download "$STAGING" --dir release-assets
           cd release-assets
           cat Linux.sha256 Windows.sha256 MacOS.sha256 > SHA256SUMS.txt
