@@ -146,61 +146,26 @@ with the collaboration of Inma Martínez de Miguel, released under the **CC0** l
 
 ## Elevate Principles and Architecture
 
-1. **Plugins from the ground up.** A plugin contributes capabilities to the DAW: primitives, components,
-   parameters, and actions. Built-in plugins must use the same contract as extensions.
-2. **Compose instead of duplicating.** Components connect primitive instances with stable identities
-   and addressable parameters.
-3. **Primitives and parameters are distinct.** A primitive processes signal or control; parameters
-   govern that operation, and knobs/faders are merely their visual representation.
-4. **Real mapping.** A mapping connects source and target with range, depth, and effective value in DSP,
-   regardless of whether the UI is open.
-5. **Actions as the operational language.** Keyboard, mouse, the `:` bar, Lua scripts, and the MCP server
-   all route through the same controllers and actions.
-6. **Events as the observational language.** Operations emit observable changes and errors;
-   continuous DSP/control signals run in audio blocks without turning into per-sample UI events.
-7. **Clean boundaries.** `src/musical/` does not import GPUI or CPAL; `src/audio/` does not import GPUI;
-   `src/instruments/` owns runtime execution state without importing GPUI; `src/catalog.rs` and `src/paths.rs`
-   are headless; the RT callback never performs I/O or costly allocations (`rtrb` + `Publication`).
+### How a component works today
 
-### Conceptual Diagram — Target Architecture
+[Hay Double Volume](../assets/scripts/components/audio/double_volume.lua) has one Gain control and two gain stages. Set Gain to 0.5× and each stage halves the signal. Once the smoothing settles, a sample entering at 0.8 leaves at 0.2.
 
 ```text
-Keyboard / mouse / : commands / Lua scripts / MCP (AI)
-                         │ invoke
-                         ▼
-                   ACTION SYSTEM
-      Play · Move clip · Change parameter · Map
-                         │ executes
-                         ▼
-                      HAY HOST
-             Plugin registry & instances
-               │                       │
-               ▼                       ▼
-         Volume Plugin         Component (e.g. jeyeq / FX)
-         └─ Volume Primitive   ├─ Filter Primitive
-            └─ gain            │  ├─ frequency
-                               │  └─ res ◄──────────────┐
-                               └─ Volume Primitive      │
-                                  └─ gain               │
-                                                        │
-         LFO Plugin → LFO Primitive → REAL MAPPING ─────┘
-                                     range / depth
-
-    Audio: input → [filter → Volume] → output
-    Control: LFO output → mapping → filter res parameter
-
-    Executed actions / changes / errors
-                         │ emit events
-                         ▼
-                UI / observers / debugger
+                   Gain 0.5×
+                   ↙       ↘
+Input 0.8 → Volume 0.4 → Volume 0.2 → Output
 ```
+
+Each stage is an instance of a **primitive**, a reusable processor that works on audio blocks. The **component** describes the connections. A **mapping** tells the control which parameters it changes. [Lua declares the graph](LUA.md) and [Rust runs it](../src/devices/audio_component.rs) in the [FX rack](../src/audio/effects/component.rs).
+
+Hosted VST3 plug-ins and instruments have their own processing paths. The editor also shares actions between controls and shortcuts where they perform the same operation. A single registry for every kind of plug-in and an event stream for every edit are still design goals.
 
 ### Code Map and Status Against the Philosophy
 
 | Piece | Primary Location | Current Status |
 | --- | --- | --- |
 | Headless musical core | [`src/musical/`](../src/musical/) | Time, tracks, groups, Threads, Weave, clips, MPE, automation, LFO, MIDI Learn, Drums, chords |
-| DSP primitives (FunDSP) | [`src/primitives/`](../src/primitives/) | 15 native primitives (`Volume`, `Filter`, `MultibandFilter`, `Compressor`, `Limiter`, `Echo`, `Reverb`, `Saturator`, `OTT`, `Transient`, `UtilityPro`, `Shaper`, `Disperser`, `Mod`, `Erosion`); `[f32; 2]` blocks with zero RT allocations |
+| Native DSP primitives | [`src/primitives/`](../src/primitives/) | 15 native primitives (`Volume`, `Filter`, `MultibandFilter`, `Compressor`, `Limiter`, `Echo`, `Reverb`, `Saturator`, `OTT`, `Transient`, `UtilityPro`, `Shaper`, `Disperser`, `Mod`, `Erosion`); `[f32; 2]` stereo blocks |
 | Headless devices | [`src/devices/`](../src/devices/) | `Utility`, `Filter`, `Sampler`, `Spectrum`, `Synth` (Voice Lab + `.vital`/`.fxp`), `AudioComponent` |
 | Audio and mixing engine | [`src/audio/`](../src/audio/) | Multitrack mixing, PDC, Sidechain, Send/Return, Warp, VST3, SoundFont, sfizz, PCM Drums, EBU R128 Export |
 | Project and P2P | [`src/project/`](../src/project/), [`src/collaboration/`](../src/collaboration/) | Loro CRDT schema, global Undo/Redo with time-travel, `audio.collect`, live P2P collaboration via Iroh + asset transfer |

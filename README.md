@@ -31,7 +31,7 @@ Import works without LilyPond. To display and print scores, install [LilyPond 2.
 <details>
 <summary>Build and contribute</summary>
 
-Jap Studio uses Rust and GPUI. In the Hay / Elevate architecture, components combine DSP primitives, mappings drive audio processing, and shared actions report changes through events. [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
+Jap Studio uses Rust and GPUI. You can build effects by connecting reusable audio processors in Lua. [Hay Double Volume](assets/scripts/components/audio/double_volume.lua) links two gain stages to one knob. [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 On Fedora, install `pipewire-devel`, `clang-devel` and `alsa-lib-devel` in your Rust development environment, then run `bash scripts/run.sh`.
 
