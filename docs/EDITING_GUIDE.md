@@ -2,7 +2,9 @@
 
 **Shared editing.** See `src/collaboration/live/transport.rs` for authentication, reconnection and replay, `src/ui/project/live.rs` for local changes and conflict recovery, its `apply.rs` and `assets.rs` for publication and media, and `src/musical/edit_ids.rs` for peer ID allocation. Exercise the two Iroh endpoints with `reconnect_two_editors_during_transfers` in `src/ui/project/tests/reconnect.rs`.
 
-**Update notifications.** See `src/ui/updates.rs` for release discovery, numeric version checks and the profile preference. The startup banner and Settings → Updates live in `src/ui/views/settings_updates.rs`. Release builds embed the workflow tag via `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local and rolling builds.
+**Update notifications.** Release discovery and the user-triggered download live in `src/ui/updates.rs`. Check `src/ui/updates/portable.rs` for Linux layout, digest, staging and atomic directory exchange, `src/ui/project/mod.rs` for restart guards, and `src/ui/views/settings_updates.rs` for the banner and Settings → Updates. Release builds embed `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local builds. Test in a disposable portable tree with a lower build version and verify the public package, launcher alias, prior tree, and dirty/playing session blocks.
+
+**Audio interface list.** The device selectors remain in Audio settings. Only `:list device` and `:audio.devices` request the detailed inventory. Clear the request on close or category change.
 
 **Audio scheduling.** `src/audio/priority.rs` and `src/audio/priority/linux.rs` request per-thread nice levels through RealtimeKit outside callbacks. The first live buffer publishes the thread ID once. `src/audio/playback/mix/prepare.rs` keeps offline exports at normal priority. In `src/audio/playback/pool.rs`, the caller can withdraw unclaimed work but must await every claimed job before releasing the borrowed buffer. Check the parallel sample-equivalence test when changing this path. Compare `get_project_state.audio_timing` with PipeWire client and device counters separately under the same buffer size and workload.
 

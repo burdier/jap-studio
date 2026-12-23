@@ -40,13 +40,40 @@ impl DawApp {
     }
 
     fn update_link(&self, cx: &mut Context<Self>) -> Div {
-        chip_option(&self.ds, self.tr("updates.download"), true, self.ds.accent).on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|app, _, _, cx| {
-                cx.stop_propagation();
-                app.open_update(cx);
-            }),
-        )
+        let updates = &self.settings.updates;
+        let label = self.tr(updates.action());
+        if updates.downloading() {
+            return div().text_color(rgb(self.ds.accent)).child(label);
+        }
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .when_some(updates.error, |row, key| {
+                row.child(div().text_color(rgb(self.ds.danger)).child(self.tr(key)))
+            })
+            .when(updates.error.is_some(), |row| {
+                row.child(
+                    chip_option(&self.ds, self.tr("updates.download"), false, self.ds.accent)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|app, _, _, cx| {
+                                cx.stop_propagation();
+                                app.open_download_page(cx);
+                            }),
+                        ),
+                )
+            })
+            .child(
+                chip_option(&self.ds, label, true, self.ds.accent).on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|app, _, _, cx| {
+                        cx.stop_propagation();
+                        app.open_update(cx);
+                    }),
+                ),
+            )
     }
 
     pub(in crate::ui) fn render_startup_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -134,7 +161,7 @@ impl DawApp {
                     .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .when(!matches!(state, Status::Checking), |row| {
+                    .when(self.settings.updates.can_check(), |row| {
                         row.child(
                             chip_option(ds, self.tr("updates.check"), false, ds.accent)
                                 .on_mouse_down(

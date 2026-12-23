@@ -31,6 +31,11 @@ on:
         description: "Release tag (e.g. v0.9.1 or empty for latest)"
         required: false
         type: string
+      linux_only:
+        description: "Publish only Linux x86_64 (requires a new version tag)"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}
@@ -48,6 +53,8 @@ env:
 
 jobs:
   meta:
+    # A versioned manual release can replace the rolling main build.
+    if: github.ref != 'refs/heads/main' || github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip release]')
     name: Resolve release metadata
     runs-on: ubuntu-24.04
     outputs:
@@ -62,9 +69,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag }}
+          LINUX_ONLY: ${{ inputs.linux_only }}
         run: |
           set -euo pipefail
           source="$GITHUB_SHA"
+          if [[ "$LINUX_ONLY" == true ]]; then
+            [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$INPUT_TAG" --jq length)" = 0
+          fi
           if [[ -n "$INPUT_TAG" && "$INPUT_TAG" != latest ]]; then
             TAG="$INPUT_TAG"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -170,6 +182,7 @@ jobs:
           gh release upload "$STAGING" JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak Linux.sha256 --clobber
 
   build-windows:
+    if: inputs.linux_only != true
     name: Windows x64 Portable
     needs: [meta]
     runs-on: windows-latest
@@ -222,6 +235,7 @@ jobs:
           gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
 
   build-macos:
+    if: inputs.linux_only != true
     name: macOS Apple Silicon (.app + .zip)
     needs: [meta]
     runs-on: macos-15
@@ -347,6 +361,12 @@ jobs:
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
     needs: [meta, build-linux, build-windows, build-macos]
+    if: >-
+      !cancelled() && needs.meta.result == 'success' && needs.build-linux.result == 'success' &&
+      ((inputs.linux_only == true && needs.build-windows.result == 'skipped' && needs.build-macos.result == 'skipped') ||
+       (inputs.linux_only != true && needs.build-windows.result == 'success' && needs.build-macos.result == 'success'))
+    env:
+      LINUX_ONLY: ${{ inputs.linux_only }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -354,7 +374,7 @@ jobs:
         with:
           ref: ${{ needs.meta.outputs.source }}
 
-      - name: Verify the packages from all three builders
+      - name: Verify the packages from the selected builders
         env:
           GH_TOKEN: ${{ github.token }}
           STAGING: ${{ needs.meta.outputs.staging }}
@@ -362,8 +382,12 @@ jobs:
           set -euo pipefail
           gh release download "$STAGING" --dir release-assets
           cd release-assets
-          cat Linux.sha256 Windows.sha256 MacOS.sha256 > SHA256SUMS.txt
-          mv Linux.sha256 Windows.sha256 MacOS.sha256 ..
+          checks=(Linux.sha256)
+          if [[ "$LINUX_ONLY" != true ]]; then
+            checks+=(Windows.sha256 MacOS.sha256)
+          fi
+          cat "${checks[@]}" > SHA256SUMS.txt
+          mv "${checks[@]}" ..
           sha256sum --check SHA256SUMS.txt
           diff -u <(cut -c67- SHA256SUMS.txt | sort) <(ls -1 | grep -vx SHA256SUMS.txt | sort)
 
@@ -374,7 +398,11 @@ jobs:
           IS_VERSIONED: ${{ needs.meta.outputs.is_versioned }}
         run: |
           if [[ "$IS_VERSIONED" == "true" ]]; then
-            if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            if [[ "$LINUX_ONLY" == true ]]; then
+              gh release create "$TAG_NAME" release-assets/* --latest=false \
+                --target "$(git rev-parse HEAD)" --title "Jap Studio $TAG_NAME · Linux" \
+                --notes "Linux x86_64 only. [Windows and macOS downloads](https://jap.sevenpitch.dev/)"
+            elif gh release view "$TAG_NAME" >/dev/null 2>&1; then
               test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_NAME" --jq .object.sha)" = "$(git rev-parse HEAD)"
               gh release upload "$TAG_NAME" release-assets/* --clobber
             else
@@ -417,23 +445,27 @@ jobs:
           npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/jap-studio-x86_64.flatpak" \
             --file "release-assets/jap-studio-x86_64.flatpak" \
             --content-type "application/vnd.flatpak" --remote
-          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-Windows-x64.zip" \
-            --file "release-assets/JapStudio-Windows-x64.zip" \
-            --content-type "application/zip" --remote
+          if [[ "$LINUX_ONLY" != true ]]; then
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-Windows-x64.zip" \
+              --file "release-assets/JapStudio-Windows-x64.zip" \
+              --content-type "application/zip" --remote
 
-          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-macOS-AppleSilicon.zip" \
-            --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/latest/JapStudio-macOS-AppleSilicon.zip" \
+              --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
+          fi
 
           # If this is a versioned tag vX.Y.Z, also publish under /vX.Y.Z/
           if [[ "$IS_VERSIONED" == "true" ]]; then
             npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/jap-studio-${VER}-x86_64.flatpak" \
               --file "release-assets/jap-studio-${VER}-x86_64.flatpak" \
               --content-type "application/vnd.flatpak" --remote
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-Windows-x64.zip" \
-              --file "release-assets/JapStudio-Windows-x64.zip" \
-              --content-type "application/zip" --remote
-            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-macOS-AppleSilicon.zip" \
-              --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
+            if [[ "$LINUX_ONLY" != true ]]; then
+              npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-Windows-x64.zip" \
+                --file "release-assets/JapStudio-Windows-x64.zip" \
+                --content-type "application/zip" --remote
+              npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${TAG_NAME}/JapStudio-macOS-AppleSilicon.zip" \
+                --file "release-assets/JapStudio-macOS-AppleSilicon.zip" --content-type "application/zip" --remote
+            fi
           fi
 
       - name: Remove this run's unpublished staging draft

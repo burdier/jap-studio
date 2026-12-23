@@ -1,4 +1,6 @@
-//! One optional startup query per process. Only a validated version crosses into the UI.
+//! Stable release discovery and user-initiated updates.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod portable;
 use super::{DawApp, profile};
 use gpui::{AppContext, Context};
 use std::process::Command;
@@ -27,7 +29,7 @@ pub(super) fn installed() -> &'static str {
         .unwrap_or(include_str!("../../VERSION").trim())
 }
 
-fn newest(bytes: &[u8]) -> Option<Version> {
+fn newest(bytes: &[u8]) -> Option<(Version, serde_json::Value)> {
     let rows: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     rows.as_array()?
         .iter()
@@ -35,12 +37,16 @@ fn newest(bytes: &[u8]) -> Option<Version> {
             if row.get("draft")?.as_bool()? || row.get("prerelease")?.as_bool()? {
                 return None;
             }
-            parse_version(row.get("tag_name")?.as_str()?.strip_prefix('v')?)
+            Some((
+                parse_version(row.get("tag_name")?.as_str()?.strip_prefix('v')?)?,
+                row,
+            ))
         })
-        .max()
+        .max_by_key(|(v, _)| *v)
+        .map(|(v, row)| (v, row.clone()))
 }
 
-fn fetch() -> Option<Version> {
+fn fetch() -> Option<(Version, Install)> {
     #[cfg(target_os = "windows")]
     let mut curl = {
         use std::os::windows::process::CommandExt;
@@ -76,7 +82,12 @@ fn fetch() -> Option<Version> {
     if !result.status.success() {
         return None;
     }
-    newest(&result.stdout)
+    let (version, _row) = newest(&result.stdout)?;
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if let Some((dir, asset)) = portable::root().zip(portable::Asset::from_feed(&_row)) {
+        return Some((version, Install::Offer(dir, asset)));
+    }
+    Some((version, Install::Browser))
 }
 
 #[derive(Default, PartialEq, Debug)]
@@ -90,11 +101,24 @@ pub(super) enum Status {
 }
 
 #[derive(Default)]
+enum Install {
+    #[default]
+    Browser,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    Offer(std::path::PathBuf, portable::Asset),
+    Downloading,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    Ready(portable::Prepared),
+}
+
+#[derive(Default)]
 pub(super) struct Updates {
     pub automatic: bool,
     pub status: Status,
     pub save_error: bool,
     show_banner: bool,
+    install: Install,
+    pub error: Option<&'static str>,
 }
 
 impl Updates {
@@ -110,9 +134,11 @@ impl Updates {
     }
 
     fn begin(&mut self, manual: bool) -> bool {
-        if self.status == Status::Checking || (!manual && !self.automatic) {
+        if !self.can_check() || (!manual && !self.automatic) {
             return false;
         }
+        self.install = Install::Browser;
+        self.error = None;
         self.status = Status::Checking;
         self.show_banner = !manual;
         true
@@ -136,6 +162,32 @@ impl Updates {
         }
     }
 
+    pub fn can_check(&self) -> bool {
+        if self.status == Status::Checking || matches!(self.install, Install::Downloading) {
+            return false;
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if matches!(self.install, Install::Ready(_)) {
+            return false;
+        }
+        true
+    }
+
+    pub fn action(&self) -> &'static str {
+        match self.install {
+            Install::Browser => "updates.download",
+            Install::Downloading => "updates.downloading",
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            Install::Offer(..) => "updates.install",
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            Install::Ready(_) => "updates.restart",
+        }
+    }
+
+    pub fn downloading(&self) -> bool {
+        matches!(self.install, Install::Downloading)
+    }
+
     pub fn dismiss(&mut self) {
         self.show_banner = false;
     }
@@ -157,7 +209,12 @@ impl DawApp {
         cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |app, cx| {
-                app.settings.updates.finish(result);
+                let updates = &mut app.settings.updates;
+                let latest = result.map(|(version, install)| {
+                    updates.install = install;
+                    version
+                });
+                updates.finish(latest);
                 cx.notify();
             });
         })
@@ -176,9 +233,74 @@ impl DawApp {
     }
 
     pub(super) fn open_update(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.settings.updates.install, Install::Browser) {
+            self.open_download_page(cx);
+            return;
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        self.install_portable(cx);
+    }
+
+    pub(super) fn open_download_page(&mut self, cx: &mut Context<Self>) {
         let updates = &mut self.settings.updates;
         cx.open_url(&updates.download_url());
         updates.dismiss();
+        cx.notify();
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+impl DawApp {
+    fn install_portable(&mut self, cx: &mut Context<Self>) {
+        let u = &mut self.settings.updates;
+        let Status::Available(version) = &u.status else {
+            return;
+        };
+        u.error = None;
+        if matches!(u.install, Install::Ready(_)) {
+            if let Some(reason) = self.update_restart_blocker() {
+                self.settings.updates.error = Some(reason);
+            } else if let Install::Ready(prepared) = &mut self.settings.updates.install {
+                match prepared.activate() {
+                    Ok(exe) => {
+                        cx.set_restart_path(exe);
+                        cx.restart();
+                        return;
+                    }
+                    Err(_) => self.settings.updates.error = Some("updates.disk"),
+                }
+            }
+        } else if matches!(u.install, Install::Offer(..)) {
+            let version = version.clone();
+            let Install::Offer(path, asset) =
+                std::mem::replace(&mut u.install, Install::Downloading)
+            else {
+                return;
+            };
+            let job = cx.background_spawn(async move {
+                let result = portable::prepare(path.clone(), &version, &asset);
+                (path, asset, result)
+            });
+            cx.spawn(async move |this, cx| {
+                let (dir, asset, result) = job.await;
+                let _ = this.update(cx, |app, cx| {
+                    let u = &mut app.settings.updates;
+                    u.install = match result {
+                        Ok(prepared) => Install::Ready(prepared),
+                        Err(error) => {
+                            u.error = Some(match error {
+                                portable::Error::Network => "updates.network",
+                                portable::Error::Integrity => "updates.integrity",
+                                portable::Error::Layout | portable::Error::Disk => "updates.disk",
+                            });
+                            Install::Offer(dir, asset)
+                        }
+                    };
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 }
@@ -195,7 +317,7 @@ mod tests {
           {"tag_name":"v7.0.0","draft":true,"prerelease":false},
           {"tag_name":"v8.0.0","draft":false,"prerelease":true},
           {"tag_name":"v9.0.0/evil","draft":false,"prerelease":false}]"#;
-        assert_eq!(newest(feed), Some([1, 10, 2]));
+        assert_eq!(newest(feed).map(|(version, _)| version), Some([1, 10, 2]));
         for raw in ["", "1.2", "0.01.0", "1.2.3-rc1", "1.2.3.4", "1.2.+3"] {
             assert_eq!(parse_version(raw), None);
         }

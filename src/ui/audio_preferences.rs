@@ -38,6 +38,7 @@ pub(super) struct AudioPreferences {
     pub selectors: std::collections::HashMap<gpui::WindowId, selectors::AudioSelectors>,
     pub message: Option<(bool, String)>,
     pub show_outputs: bool,
+    pub show_inventory: bool,
     pub busy: bool,
     pub scanning: bool,
     pub task: Option<Task<()>>,
@@ -48,6 +49,7 @@ pub(super) struct AudioPreferences {
 impl DawApp {
     pub(in crate::ui) fn open_audio_settings(&mut self, cx: &mut Context<Self>) {
         self.open_settings();
+        self.settings.audio.show_inventory = false;
         self.settings.category = super::settings::SettingsCategory::Audio;
         self.refresh_audio_devices(cx);
     }

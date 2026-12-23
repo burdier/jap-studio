@@ -8,7 +8,7 @@ The UI publishes local edits before materializing incoming revisions, rechecks t
 
 ## Optional release discovery
 
-The main window starts one bounded HTTPS query to the public GitHub releases API via system curl. No project data is sent. The user profile stores `CHECK_UPDATES=0` to disable startup requests. Only numeric stable tags from the fixed repository can form a download link. The audio engine and plugin scanner never check for updates.
+The main window queries stable releases from the fixed GitHub repository over HTTPS using system curl. No project data is sent. The profile key `CHECK_UPDATES=0` disables startup requests. The optional Linux x86_64 portable installer uses the size and SHA-256 digest from that same release response. This trusts GitHub and the release publisher, without an independent signing key. A worker downloads only the fixed asset of a newer numeric stable tag into a private sibling directory and verifies it before extraction. On explicit restart, the UI checks session safety and swaps both directories atomically with RENAME_EXCHANGE, keeping the old one. Flatpak, other platforms, custom layouts and releases without a valid digest retain browser downloads. Neither the audio engine nor the scanner checks or installs updates.
 
 ## Live audio and diagnostics
 
