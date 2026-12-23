@@ -20,7 +20,12 @@ static NEXT_CLIP_ID: AtomicU64 = AtomicU64::new(1);
 
 impl ClipId {
     pub fn fresh() -> Self {
-        Self(NEXT_CLIP_ID.fetch_add(1, Ordering::Relaxed))
+        loop {
+            let id = NEXT_CLIP_ID.fetch_add(1, Ordering::Relaxed);
+            if super::edit_ids::accepts(id) {
+                return Self(id);
+            }
+        }
     }
 
     pub fn value(self) -> u64 {

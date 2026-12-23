@@ -132,10 +132,7 @@ impl DawApp {
                     let plan = if let Some(tuner) = tuner {
                         effects::Plan::Serial(vec![
                             plan,
-                            effects::Plan::Observe(Box::new(effects::Plan::effect(
-                                elevate::musical::fx::FxId(0),
-                                tuner.effect.clone(),
-                            ))),
+                            effects::Plan::Analyzer(tuner.tap.clone()),
                         ])
                     } else {
                         plan

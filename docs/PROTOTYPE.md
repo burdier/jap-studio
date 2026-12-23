@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Live sessions.** Two users on 0.14.2 can keep editing through a network interruption. Leave both projects open. Jap retries the same peer, transfers missing changes and skips duplicates. A control can hold only one value. When overlapping edits are detected, check the warning for the local pre-merge copy. Closing a session ends automatic recovery. Save locally before quitting.
+
 **Update notifications.** On launch, Jap checks public GitHub releases in the background. Later defers a newer stable version to the next launch. Uncheck the startup option to stop requests and reminders. Settings → Updates can check manually even when startup checks are off. Downloads open in the browser and installation remains manual.
 
 **Audio under CPU load.** On Linux, Jap asks RealtimeKit to give the live audio stream and its mix workers a higher scheduling priority. Without a grant, playback continues at its existing priority. Hover the CPU meter to see blocks that ran over their time budget (XR) and xruns reported by the audio backend (IO). The two counts can overlap and the backend may not report every dropout. Click the CPU meter to reset both counters for the current playback session.
@@ -953,7 +955,7 @@ pixels/second, and pixels/second². Rate 0 disables emission. Max pool: 512.
 Emits only while the visible playhead advances; when stopped, the trail fades out.
 Its visual clock is separate from the musical transport.
 
-The **Tune track · StompTuner** (`track.tuner`) action enables a note, Hz, and cents readout in the top bar from the post-FX signal of the track under the cursor. The same button closes the readout and removes the monitor. The monitor is local and temporary. When splitting a WAV during Play, the editor follows the new fragment and both adjacent halves retain the original crossfade curve.
+The **Tune track · Chromatic tuner** (`track.tuner`) action enables a note, Hz, and cents readout in the top bar from the post-FX signal of the track under the cursor. The same button closes the readout and removes the monitor. The monitor is local and temporary. Play one note or enable MON on a live input. No plug-in is required. When splitting a WAV during Play, the editor follows the new fragment and both adjacent halves retain the original crossfade curve.
 
 Track FX opens in Route view. Each chain is traversed serially or across parallel branches, with its input and output. Each parallel branch has its own level and Solo. Active solos sum within that parallel container; Play and Export use the same mix. Double-clicking the fader resets to 0 dB. Tree view lets you reorder nodes by dragging.
 

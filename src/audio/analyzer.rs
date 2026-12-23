@@ -1,6 +1,7 @@
 //! Offline (non-RT) analysis. The callback only pushes samples into a bounded queue.
 pub(crate) mod loudness;
 pub(crate) mod tap;
+pub(crate) mod tuner;
 use realfft::{RealFftPlanner, RealToComplex, num_complex::Complex32};
 use std::{collections::VecDeque, sync::Arc};
 

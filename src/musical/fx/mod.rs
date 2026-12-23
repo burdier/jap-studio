@@ -18,7 +18,12 @@ pub struct FxId(pub u64);
 static NEXT_FX_ID: AtomicU64 = AtomicU64::new(1);
 impl FxId {
     fn fresh() -> Self {
-        Self(NEXT_FX_ID.fetch_add(1, Ordering::Relaxed))
+        loop {
+            let id = NEXT_FX_ID.fetch_add(1, Ordering::Relaxed);
+            if super::edit_ids::accepts(id) {
+                return Self(id);
+            }
+        }
     }
 }
 #[derive(Debug, Clone, PartialEq)]

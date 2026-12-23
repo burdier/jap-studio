@@ -704,13 +704,12 @@ fn transport_group(ds: &DesignSystem) -> Div {
 }
 
 fn transport_action_btn(ds: &DesignSystem, icon: &'static [u8], on: bool, c: u32, sz: f32) -> Div {
-    let hover = crate::ui::design::blend_color(c, ds.text, 12);
     flat_control(ds, on, c)
         .w(px(sz + 2.0))
         .h(px(sz))
         .rounded(px(ds.radius_md))
         .when(ds.sevenpitch(), |b| b.rounded_full().bg(rgb(ds.panel_dark)))
-        .when(on, |b| b.bg(rgb(c)).hover(move |s| s.bg(rgb(hover))))
+        .when(on, |b| b.bg(rgb(c)))
         .child(
             gpui::svg()
                 .data(icon)

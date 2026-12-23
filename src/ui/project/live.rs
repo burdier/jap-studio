@@ -1,7 +1,10 @@
 //! Shares the same editable state as Open and Save.
 mod apply;
+mod assets;
+use assets::{canonicalize_snapshot_assets, fnv1a_64, store_received_asset};
 mod invite;
 mod presence;
+mod sync;
 pub(super) use invite::ShareInvite;
 pub(super) use presence::IdentityDialog;
 
@@ -20,7 +23,6 @@ use std::{
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(100);
 const MAX_PENDING: usize = 32;
-const CONFLICT: &str = "Simultaneous edits · Session closed · Save your changes in this copy";
 
 struct Incoming {
     base: Option<Vec<u8>>,
@@ -30,6 +32,7 @@ struct Incoming {
 
 struct Prepared {
     effects: super::effects::PreparedEffects,
+    frozen: Option<super::snapshot::PreparedFrozen>,
     components: std::collections::BTreeMap<
         elevate::musical::fx::FxId,
         std::sync::Arc<crate::audio::effects::ComponentEffect>,
@@ -49,8 +52,10 @@ pub(super) struct SharedProject {
     document: ProjectDoc,
     origin: u64,
     room: Room,
+    _lane: elevate::musical::edit_ids::EditLane,
     host: bool,
     connected: bool,
+    reconnecting: bool,
     initialized: bool,
     invite: Option<String>,
     last_drum_step: Option<(
@@ -82,7 +87,13 @@ impl SharedProject {
 impl DawApp {
     pub(in crate::ui) fn shared_project_label(&self) -> Option<String> {
         let shared = self.project.shared.as_ref()?;
-        Some(if shared.connected && shared.initialized {
+        Some(if shared.reconnecting {
+            "Offline · Reconnecting…".into()
+        } else if shared.connected
+            && (shared.prepare.is_some() || shared.prepared.is_some() || !shared.inbox.is_empty())
+        {
+            "Syncing…".into()
+        } else if shared.connected && shared.initialized {
             shared.peer.as_ref().map_or_else(
                 || "In session".into(),
                 |p| {
@@ -107,7 +118,7 @@ impl DawApp {
         self.project.share_invite = Some(ShareInvite::default());
         window.focus(&self.focus_handle, cx);
         if let Some(shared) = &self.project.shared {
-            if shared.connected || !shared.host {
+            if shared.connected || shared.reconnecting || !shared.host {
                 self.show_share_error("You are already in a shared session".into());
             }
             return;
@@ -184,15 +195,19 @@ impl DawApp {
             let mut persisted = local.clone();
             persisted.validate_support()?;
             persisted.resolve_piano_sources()?;
+            let mut sent = shared.sent_assets.clone();
             let assets = canonicalize_snapshot_assets(
                 &mut persisted,
                 &shared.root,
                 &mut shared.asset_paths,
                 &mut shared.path_to_asset,
-                &mut shared.sent_assets,
+                &mut sent,
                 true,
             )?;
             let asset_count = assets.len();
+            if shared.room.available() <= asset_count {
+                return Err("Sync busy · Try again shortly".into());
+            }
             let candidate = shared.document.collaboration_fork();
             persisted.write_document(&candidate)?;
             let bytes = candidate.all_updates()?;
@@ -200,10 +215,10 @@ impl DawApp {
                 shared.room.send(Packet::Asset(asset))?;
             }
             shared.room.send(Packet::ForceSync(bytes))?;
+            shared.sent_assets = sent;
             shared.document = candidate;
             shared.last = local;
-            shared.inbox.clear();
-            shared.prepared = None;
+
             Ok(asset_count)
         })();
         self.project.shared = Some(shared);
@@ -239,8 +254,11 @@ impl DawApp {
                         .ok()
                         .flatten()
                         .and_then(|item| item.text())
-                        .filter(|text| text.trim_start().starts_with("hay-live:"))
-                        .ok_or("Copy a Jap Studio invitation and click Join again")?;
+                        .filter(|text| {
+                            text.trim_start()
+                                .starts_with(crate::collaboration::live::INVITE_PREFIX)
+                        })
+                        .ok_or("Copy a new invitation from Jap Studio 0.14.2 or later")?;
                     // No need to have the same project saved beforehand: the ID travels in the token.
                     let document = ProjectDoc::new("Shared session")?;
                     let root = this
@@ -287,6 +305,18 @@ impl DawApp {
         let (room, mut events) = Room::start(origin, start).map_err(|e| e.to_string())?;
         let task = cx.spawn(async move |this, cx| {
             while let Some(event) = events.recv().await {
+                // Leave the bounded channel in charge of backpressure during long edits.
+                while this
+                    .update(cx, |this, _| {
+                        this.project
+                            .shared
+                            .as_ref()
+                            .is_some_and(|s| s.inbox.len() >= MAX_PENDING)
+                    })
+                    .unwrap_or(false)
+                {
+                    cx.background_executor().timer(FLUSH_INTERVAL).await;
+                }
                 let done = matches!(event, Event::Ended(_));
                 if this
                     .update(cx, |this, cx| {
@@ -315,8 +345,10 @@ impl DawApp {
             document,
             origin: initial_origin,
             room,
+            _lane: elevate::musical::edit_ids::EditLane::enter(host),
             host,
             connected: false,
+            reconnecting: false,
             initialized: host,
             last_drum_step: None,
             sent_presence: None,
@@ -356,7 +388,6 @@ impl DawApp {
     ) -> Result<Option<Vec<u8>>, String> {
         if let Some(shared) = &self.project.shared
             && shared.initialized
-            && shared.connected
             && shared.last != *snapshot
         {
             let candidate = shared.document.collaboration_fork();
@@ -386,7 +417,18 @@ impl DawApp {
             Event::Origin(origin) => {
                 shared.origin = origin;
             }
+            Event::Reconnecting => {
+                shared.connected = false;
+                shared.reconnecting = true;
+                shared.peer = None;
+                shared.sent_presence = None;
+                shared.clear_cut_after_updates = false;
+                self.timeline.peer_clip = None;
+                self.status_message =
+                    "Offline · Keep editing, Jap will reconnect automatically".into();
+            }
             Event::Connected => {
+                shared.reconnecting = false;
                 shared.connected = true;
                 if shared.initialized {
                     self.shared_project_connected();
@@ -414,8 +456,9 @@ impl DawApp {
                 force_sync: false,
             }),
             Event::Packet(Packet::ForceSync(bytes)) => {
-                shared.inbox.clear();
-                shared.prepared = None;
+                if shared.host {
+                    return;
+                }
                 self.enqueue_shared_update(Incoming {
                     base: None,
                     bytes,
@@ -454,242 +497,23 @@ impl DawApp {
 
     fn shared_project_connected(&mut self) {
         self.project.share_invite = None;
-        self.status_message = "Session connected · Project synced".into();
+        self.status_message = "Session connected".into();
     }
 
     fn enqueue_shared_update(&mut self, update: Incoming) {
         if let Some(shared) = &mut self.project.shared {
-            if shared.inbox.len() < MAX_PENDING {
-                shared.inbox.push_back(update);
-            } else {
-                self.leave_shared_project();
-                self.status_message = "Too many pending changes · Save your copy".into();
-            }
+            shared.inbox.push_back(update);
         }
-    }
-
-    fn flush_shared_project(&mut self, cx: &mut Context<Self>) {
-        self.publish_presence();
-        if self.project_busy()
-            || self.timeline.editing_project_clips()
-            || self.piano_roll.drag.is_some()
-            || self.piano_roll.pitch_drag.is_some()
-            || self.piano_roll.control_drag
-            || self.piano_roll.paint_stroke.is_some()
-            || self.pattern_editor.editing_project_drums()
-            || self.track_control_drag.is_some()
-            || self.track_reorder_drag.is_some()
-        {
-            return;
-        }
-        let Some(mut shared) = self.project.shared.take() else {
-            return;
-        };
-        let result = self.sync_shared_project(&mut shared, cx);
-        self.project.shared = Some(shared);
-        if let Err(error) = result {
-            self.leave_shared_project();
-            self.show_share_error(error);
-            cx.notify();
-        }
-    }
-
-    fn sync_shared_project(
-        &mut self,
-        shared: &mut SharedProject,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        if !shared.connected || shared.prepare.is_some() {
-            return Ok(());
-        }
-        let local = self.session_snapshot()?;
-        let force_incoming = shared
-            .prepared
-            .as_ref()
-            .is_some_and(|(inc, _)| inc.force_sync);
-        if !force_incoming && shared.initialized && local != shared.last {
-            self.publish_shared_snapshot(shared, local)?;
-            if let Some((update, _)) = shared.prepared.take() {
-                // There is a new edit since preparation started.
-                shared.inbox.push_front(update);
-            }
-            cx.notify();
-        } else if let Some((_, result)) = shared.prepared.take() {
-            let prepared = result?;
-            self.install_shared_snapshot(
-                &local,
-                prepared.snapshot,
-                prepared.audio,
-                prepared.effects,
-                prepared.components,
-                prepared.samplers,
-                prepared.vsts,
-            )?;
-            shared.preserved_vsts = prepared.missing_vsts;
-            shared.last = self.session_snapshot()?;
-            shared.document = prepared.document;
-            if shared.clear_cut_after_updates && shared.inbox.is_empty() {
-                if let Some(peer) = &mut shared.peer {
-                    peer.band_cut = None;
-                }
-                shared.clear_cut_after_updates = false;
-            }
-            if prepared.initial {
-                shared.initialized = true;
-                self.shared_project_connected();
-            } else if prepared.force_sync {
-                self.status_message = "Session synced by host".into();
-            }
-            if !prepared.warnings.is_empty() {
-                self.status_message = format!("Warning: {}", prepared.warnings.join(" · "));
-            }
-            cx.notify();
-        } else if let Some(update) = shared.inbox.pop_front() {
-            self.prepare_shared_update(shared, update, cx)?;
-        }
-        Ok(())
-    }
-
-    fn publish_shared_snapshot(
-        &mut self,
-        shared: &mut SharedProject,
-        local: Snapshot,
-    ) -> Result<(), String> {
-        let mut persisted = local.clone();
-        persisted.validate_support()?;
-        if persisted.pianos != shared.last.pianos {
-            persisted.resolve_piano_sources()?;
-        }
-        let new_assets = canonicalize_snapshot_assets(
-            &mut persisted,
-            &shared.root,
-            &mut shared.asset_paths,
-            &mut shared.path_to_asset,
-            &mut shared.sent_assets,
-            false,
-        )?;
-        let candidate = shared.document.collaboration_fork();
-        let version = candidate.collaboration_version();
-        persisted.write_document(&candidate)?;
-        self.credit_shared_edits(&candidate, &shared.last, &local)?;
-        if candidate.collaboration_version() != version {
-            for asset in new_assets {
-                shared.room.send(Packet::Asset(asset))?;
-            }
-            let bytes = candidate.collaboration_updates(&version)?;
-            let base = shared.document.collaboration_frontiers().encode();
-            shared.room.send(Packet::Changes { base, bytes })?;
-            shared.document = candidate;
-        }
-        shared.last = local;
-        self.project.checked = None;
-        Ok(())
-    }
-
-    fn prepare_shared_update(
-        &self,
-        shared: &mut SharedProject,
-        update: Incoming,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        let document = shared.document.collaboration_fork();
-        let expected_origin = shared.origin;
-        let root = shared.root.clone();
-        let asset_paths = shared.asset_paths.clone();
-        let pianos = shared.last.pianos.clone();
-        let previous_samplers = shared.last.samplers.clone();
-        let previous_vsts = shared.last.vsts.clone();
-        let previous_tracks = shared.last.tracks.clone();
-        let config = self.settings.audio.saved.clone();
-        let registry = self.lua_components.registry.clone();
-        let rate = config.sample_rate.unwrap_or(48_000);
-        let previous: Vec<_> = self.timeline.audio_clips().cloned().collect();
-        let files = self
-            .timeline
-            .audio_clips()
-            .filter_map(|clip| {
-                let source = clip
-                    .source_path_override
-                    .as_ref()
-                    .or(clip.file.source_path.as_ref())?;
-                Some((source.clone(), clip.original_file().clone()))
-            })
-            .collect();
-        let job = cx.background_spawn(async move {
-            let result = (|| {
-                let initial = update.base.is_none() && !update.force_sync;
-                let force_sync = update.force_sync;
-                let document = if let Some(base) = &update.base {
-                    merge_shared_update(document, base, &update.bytes)?
-                } else {
-                    ProjectDoc::import(&update.bytes)?
-                };
-                if expected_origin != 0 && document.collaboration_origin()? != expected_origin {
-                    return Err("Shared project origin changed".into());
-                }
-                let mut snapshot = Snapshot::from_document(&document)?;
-                let (audio, mut warnings) = snapshot.prepare_resources_with_assets(
-                    &root,
-                    files,
-                    &pianos,
-                    &previous,
-                    &asset_paths,
-                    true,
-                )?;
-                let (effects, fx_warnings) = super::effects::prepare_tolerant(
-                    &snapshot.tracks,
-                    &previous_tracks,
-                    &snapshot.master_chain,
-                    None,
-                    &config,
-                )?;
-                warnings.extend(fx_warnings);
-                let components = super::effects::prepare_components(
-                    &snapshot.tracks,
-                    &snapshot.master_chain,
-                    &registry,
-                    rate,
-                )?;
-                let samplers = snapshot.prepare_samplers(&previous_samplers)?;
-                let (vsts, missing_vsts, vst_warnings) =
-                    snapshot.prepare_vsts_tolerant(&previous_vsts, &config);
-                warnings.extend(vst_warnings);
-                Ok(Prepared {
-                    effects,
-                    components,
-                    samplers,
-                    vsts,
-                    missing_vsts,
-                    warnings,
-                    initial,
-                    force_sync,
-                    document,
-                    snapshot,
-                    audio,
-                })
-            })();
-            (update, result)
-        });
-        shared.prepare = Some(cx.spawn(async move |this, cx| {
-            let result = job.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(shared) = &mut this.project.shared {
-                    shared.prepare = None;
-                    shared.prepared = Some(result);
-                    this.flush_shared_project(cx);
-                }
-            });
-        }));
-        Ok(())
     }
 }
 
-fn merge_shared_update(
+pub(super) fn merge_shared_update(
     mut document: ProjectDoc,
     base: &[u8],
     bytes: &[u8],
-) -> Result<ProjectDoc, String> {
+) -> Result<(ProjectDoc, Option<PathBuf>), String> {
     let base = loro::Frontiers::decode(base).map_err(|e| e.to_string())?;
+    let mut recovery = None;
     if base != document.collaboration_frontiers() {
         let mut remote = document.collaboration_fork_at(&base)?;
         let ancestor = Snapshot::from_document(&remote)?;
@@ -698,178 +522,22 @@ fn merge_shared_update(
             &Snapshot::from_document(&document)?,
             &Snapshot::from_document(&remote)?,
         ) {
-            return Err(CONFLICT.into());
+            // A single control cannot display two competing values. Retain the
+            // pre-merge branch before Loro chooses its deterministic winner.
+            let data = document.snapshot()?;
+            let root = collab_work_root().join("conflicts");
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            let path = root.join(format!("before-merge-{:016x}.loro", fnv1a_64(&data)));
+            std::fs::write(&path, data).map_err(|e| e.to_string())?;
+            recovery = Some(path);
         }
-        document
-            .merge(bytes)
-            .map_err(|error| format!("{CONFLICT} · {error}"))?;
-    } else {
-        document.merge(bytes)?;
     }
-    Ok(document)
+    document.merge(bytes)?;
+    Ok((document, recovery))
 }
 
 fn collab_work_root() -> PathBuf {
     dirs::cache_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("jap-studio/collab-work")
-}
-
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in bytes {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    hash
-}
-
-fn sanitize_asset_filename(raw: &str) -> String {
-    let base = raw
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|n| !n.is_empty())
-        .unwrap_or("sample.wav");
-    let clean: String = base
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(96)
-        .collect();
-    let clean = clean.trim_matches('.');
-    if clean.is_empty() {
-        "sample.wav".into()
-    } else {
-        clean.into()
-    }
-}
-
-/// Rewrites all snapshot audio paths to portable content-addressed keys
-/// (`p2p-asset://<hash>/<name>`) to avoid path issues across machines.
-fn canonicalize_snapshot_assets(
-    snapshot: &mut Snapshot,
-    root: &Path,
-    asset_paths: &mut HashMap<String, PathBuf>,
-    path_to_asset: &mut HashMap<PathBuf, String>,
-    sent: &mut HashSet<String>,
-    force_send_all: bool,
-) -> Result<Vec<SharedAsset>, String> {
-    let mut assets = Vec::new();
-    let mut queued = HashSet::new();
-    let sources = snapshot
-        .audio
-        .iter_mut()
-        .map(|clip| &mut clip.source)
-        .chain(snapshot.samplers.iter_mut().map(|s| &mut s.source))
-        .chain(
-            snapshot
-                .drums
-                .kit
-                .pieces
-                .iter_mut()
-                .flat_map(|piece| piece.layers.iter_mut().map(|layer| &mut layer.source)),
-        );
-
-    for source in sources {
-        if source.is_empty() {
-            continue;
-        }
-        let (key, local_path, cached_bytes) = if source.starts_with("p2p-asset://") {
-            let key = source.clone();
-            let Some(path) = asset_paths.get(&key).cloned() else {
-                continue;
-            };
-            (key, path, None)
-        } else {
-            let path = root.join(source.as_str());
-            let canonical = std::fs::canonicalize(&path).unwrap_or(path);
-            if let Some(existing_key) = path_to_asset.get(&canonical).cloned() {
-                *source = existing_key.clone();
-                (existing_key, canonical, None)
-            } else {
-                let Ok(meta) = std::fs::metadata(&canonical) else {
-                    continue;
-                };
-                if !meta.is_file() {
-                    continue;
-                }
-                if meta.len() as usize > MAX_ASSET_BYTES {
-                    return Err(format!(
-                        "Audio {} exceeds 32 MiB for P2P transfer",
-                        canonical
-                            .file_name()
-                            .unwrap_or(canonical.as_os_str())
-                            .to_string_lossy()
-                    ));
-                }
-                let bytes = std::fs::read(&canonical)
-                    .map_err(|e| format!("Could not read audio {}: {e}", canonical.display()))?;
-                let hash = fnv1a_64(&bytes);
-                let clean = sanitize_asset_filename(source);
-                let key = format!("p2p-asset://{hash:016x}/{clean}");
-                asset_paths.insert(key.clone(), canonical.clone());
-                asset_paths.insert(format!("name:{clean}"), canonical.clone());
-                path_to_asset.insert(canonical.clone(), key.clone());
-                *source = key.clone();
-                (key, canonical, Some(bytes))
-            }
-        };
-
-        let should_send = (force_send_all || !sent.contains(&key)) && queued.insert(key.clone());
-        if should_send {
-            let bytes = match cached_bytes {
-                Some(b) => b,
-                None => {
-                    let meta = std::fs::metadata(&local_path).map_err(|e| {
-                        format!("Could not read audio {}: {e}", local_path.display())
-                    })?;
-                    if meta.len() as usize > MAX_ASSET_BYTES {
-                        return Err("An audio file exceeds 32 MiB for P2P transfer".into());
-                    }
-                    std::fs::read(&local_path).map_err(|e| {
-                        format!("Could not read audio {}: {e}", local_path.display())
-                    })?
-                }
-            };
-            sent.insert(key.clone());
-            assets.push(SharedAsset { key, bytes });
-        }
-    }
-    Ok(assets)
-}
-
-fn store_received_asset(
-    origin: u64,
-    asset: &SharedAsset,
-    asset_paths: &mut HashMap<String, PathBuf>,
-    path_to_asset: &mut HashMap<PathBuf, String>,
-) -> Result<(String, PathBuf), String> {
-    let clean_name = sanitize_asset_filename(&asset.key);
-    let hash = fnv1a_64(&asset.bytes);
-
-    let dir = dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join(format!("jap-studio/collab/{origin:016x}"));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let target = dir.join(format!("{hash:016x}_{clean_name}"));
-
-    let needs_write = std::fs::metadata(&target)
-        .map(|m| m.len() as usize != asset.bytes.len())
-        .unwrap_or(true);
-    if needs_write {
-        let tmp = target.with_extension(format!("tmp.{}", std::process::id()));
-        std::fs::write(&tmp, &asset.bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
-    }
-
-    let canonical = std::fs::canonicalize(&target).unwrap_or(target);
-    asset_paths.insert(asset.key.clone(), canonical.clone());
-    asset_paths.insert(format!("name:{clean_name}"), canonical.clone());
-    path_to_asset.insert(canonical.clone(), asset.key.clone());
-    Ok((clean_name, canonical))
 }

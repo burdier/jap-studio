@@ -295,6 +295,7 @@ impl DawApp {
                     .child(
                         flat_control(ds, self.tuner_enabled(), ds.cyan)
                             .id("track-tuner-toggle")
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .px_2()
                             .text_xs()
                             .text_color(rgb(if self.tuner_enabled() {

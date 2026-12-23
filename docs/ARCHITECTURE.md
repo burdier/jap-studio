@@ -1,5 +1,11 @@
 # Prototype Architecture
 
+## Live collaboration and monitoring
+
+Each room owns an Iroh endpoint and two independent sequence counters. Protocol 6 authenticates the invitation and pins the guest identity. A full snapshot is only needed for the initial join. The writer retains unacknowledged changes and audio across connections. The reader advances its counter after queue admission and acknowledges replays without applying them twice. Presence is transient. Retries back off to five seconds. Session state is in memory and assumes both apps stay open.
+
+The UI publishes local edits before materializing incoming revisions, rechecks the base after background preparation and merges via Loro. Editor ID lanes separate simultaneous allocations. A detected conflict saves the local branch under the user cache in jap-studio/collab-work/conflicts before merge. Track tuning consumes the existing bounded post-FX analyzer tap off the audio thread.
+
 ## Optional release discovery
 
 The main window starts one bounded HTTPS query to the public GitHub releases API via system curl. No project data is sent. The user profile stores `CHECK_UPDATES=0` to disable startup requests. Only numeric stable tags from the fixed repository can form a download link. The audio engine and plugin scanner never check for updates.

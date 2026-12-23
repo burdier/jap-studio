@@ -16,11 +16,14 @@ impl InstrumentId {
     }
 
     pub fn fresh() -> Self {
-        Self(
-            NEXT_INSTRUMENT_ID
+        loop {
+            let id = NEXT_INSTRUMENT_ID
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-                .expect("Instrument IDs exhausted"),
-        )
+                .expect("Instrument IDs exhausted");
+            if super::edit_ids::accepts(id.into()) {
+                return Self(id);
+            }
+        }
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -215,8 +218,8 @@ impl Pattern {
         {
             return Err(EditError::InvalidNote);
         }
-        let next = self.next_id.checked_add(1).ok_or(EditError::IdsExhausted)?;
-        let id = NoteId(self.next_id);
+        let id = NoteId(super::edit_ids::next(self.next_id).ok_or(EditError::IdsExhausted)?);
+        let next = id.0.checked_add(1).ok_or(EditError::IdsExhausted)?;
         let index = self.notes.partition_point(|note| note.start <= start);
         self.notes.insert(
             index,
@@ -245,10 +248,11 @@ impl Pattern {
         if at <= note.start || at.0 >= note.start.0 + note.duration.0 {
             return Err(EditError::InvalidNote);
         }
-        let next_id = self.next_id.checked_add(1).ok_or(EditError::IdsExhausted)?;
+        let new_id = super::edit_ids::next(self.next_id).ok_or(EditError::IdsExhausted)?;
+        let next_id = new_id.checked_add(1).ok_or(EditError::IdsExhausted)?;
         let first_duration = at.0 - note.start.0;
         let mut second = note.clone();
-        second.id = NoteId(self.next_id);
+        second.id = NoteId(new_id);
         second.start = at;
         second.duration = Tick(note.duration.0 - first_duration);
         second.pitch_curve =

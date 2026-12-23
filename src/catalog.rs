@@ -50,7 +50,7 @@ pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
         id: "action.track.tuner",
         kind: EntryKind::Action,
-        name: "Tune track · StompTuner",
+        name: "Tune track · Chromatic tuner",
         summary: "Open or close the built-in tuner for the cursor track",
         keywords: &["tune", "tuner", "pitch", "intonation", "stomp", "808"],
         action: CatalogAction::Invoke("track.tuner"),

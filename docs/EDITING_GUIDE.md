@@ -1,5 +1,7 @@
 # Localized Editing Guide
 
+**Shared editing.** See `src/collaboration/live/transport.rs` for authentication, reconnection and replay, `src/ui/project/live.rs` for local changes and conflict recovery, its `apply.rs` and `assets.rs` for publication and media, and `src/musical/edit_ids.rs` for peer ID allocation. Exercise the two Iroh endpoints with `reconnect_two_editors_during_transfers` in `src/ui/project/tests/reconnect.rs`.
+
 **Update notifications.** See `src/ui/updates.rs` for release discovery, numeric version checks and the profile preference. The startup banner and Settings → Updates live in `src/ui/views/settings_updates.rs`. Release builds embed the workflow tag via `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local and rolling builds.
 
 **Audio scheduling.** `src/audio/priority.rs` and `src/audio/priority/linux.rs` request per-thread nice levels through RealtimeKit outside callbacks. The first live buffer publishes the thread ID once. `src/audio/playback/mix/prepare.rs` keeps offline exports at normal priority. In `src/audio/playback/pool.rs`, the caller can withdraw unclaimed work but must await every claimed job before releasing the borrowed buffer. Check the parallel sample-equivalence test when changing this path. Compare `get_project_state.audio_timing` with PipeWire client and device counters separately under the same buffer size and workload.
@@ -387,7 +389,7 @@ The `elevate` library, DSP contracts, SoundFont, and run commands keep their nam
 
 PipeWire backend: install `pipewire-devel clang-devel` in gpui-dev; `cargo run --example audio_devices -- SSL PipeWire` lists names/channels without emitting audio. `cargo run --example audio_devices -- "Line Outputs 3 + 4" PipeWire --connect-silent` opens eight seconds of silence and checks callback activity; it does not change the system output.
 
-For the `track.tuner` action, see `src/ui/vst/effects.rs` (local monitor on the cursor track), `src/audio/vst3/buffers.rs` (mono input), `src/audio/vst3/editor/session.rs` (publishing the VST3 frequency), and `src/ui/views/chrome.rs` (integrated readout and toggle). Audio splitting in Arrangement enters via `src/ui/clip_actions.rs`; the crossover curves shared by both halves live in `src/audio/crossfade.rs`.
+For the `track.tuner` action, see `src/ui/vst/effects.rs` (local monitor on the cursor track), `src/audio/analyzer/tuner.rs` (background pitch estimation from a passive tap), and `src/ui/views/chrome.rs` (integrated readout and toggle). Audio splitting in Arrangement enters via `src/ui/clip_actions.rs`; the crossover curves shared by both halves live in `src/audio/crossfade.rs`.
 
 The bottom horizontal FX rack lives in `src/ui/views/fx_rack.rs`: each container is its own inline-editable tree and toggles directly between `Series` and `Parallel` via `FxEdit::SetParallel` (`src/musical/fx/edit.rs`).
 The post-FX level and solo of each item inside a parallel container are stored by ID. `musical/fx` defines the gain shared by `devices/fx_gain.rs` and `audio/effects/plan.rs`.

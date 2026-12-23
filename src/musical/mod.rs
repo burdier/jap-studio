@@ -8,6 +8,7 @@ pub mod chord_accent;
 pub mod clip;
 pub mod controller;
 pub mod drums;
+pub mod edit_ids;
 pub mod env_follower;
 pub mod fidelity;
 pub mod flujo;
