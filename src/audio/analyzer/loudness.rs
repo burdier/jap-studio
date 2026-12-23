@@ -58,7 +58,6 @@ impl Loudness {
         if frames.is_empty() {
             return;
         }
-        self.last_block = Some(Instant::now());
         let mut interleaved = [0.0_f32; 512];
         let mut offset = 0;
         while offset < frames.len() {
@@ -97,6 +96,9 @@ impl Loudness {
             }
             offset += chunk_frames;
         }
+        // Inactivity starts once the whole block is available to readers.
+        // A slow true-peak scan is not a gap in the incoming signal.
+        self.last_block = Some(Instant::now());
     }
 
     pub fn reset_peaks(&mut self) {
@@ -207,6 +209,19 @@ mod tests {
         assert_eq!(before.lra, after.lra);
         meter.push_block(&tone(0.1, 0.25));
         assert!((0.24..0.26).contains(&meter.transport_peaks().1));
+    }
+
+    #[test]
+    fn empty_delivery_does_not_refresh_an_idle_meter() {
+        let mut meter = Loudness::new(48_000);
+        meter.push_block(&tone(0.05, 0.5));
+        let previous = Instant::now().checked_sub(Duration::from_secs(4));
+        meter.last_block = previous;
+        meter.push_block(&[]);
+        assert_eq!(meter.last_block, previous);
+        assert_eq!(meter.transport_peaks().0, 0.);
+        meter.push_block(&tone(0.05, 0.5));
+        assert!(meter.transport_peaks().0 > 0.49);
     }
 
     #[test]
