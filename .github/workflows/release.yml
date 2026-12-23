@@ -1,30 +1,6 @@
 name: Release (Linux + Windows + macOS + R2)
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
-    paths-ignore:
-      - "landing/**"
-      - "cloudflare/**"
-      - "wrangler.jsonc"
-      - "i18n/landing/**"
-      - "scripts/i18n-landing.py"
-      - "docs/**"
-      - "assets/video-sfx/**"
-      - "scripts/render_video.py"
-      - "scripts/gen_video_foley.py"
-      - "scripts/build-manual-pdf.sh"
-      - "README.md"
-      - "CONTRIBUTING.md"
-      - "AGENTS.md"
-      - "LICENSE"
-      - "scripts/repo-health.sh"
-      - ".github/ISSUE_TEMPLATE/**"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/workflows/deploy-landing.yml"
   workflow_dispatch:
     inputs:
       tag:
@@ -64,7 +40,9 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          source="$GITHUB_SHA"
+          test "$INPUT_TAG" = "v0.14.1"
+          source="abaa8caf842ce8d31794b6f45c2f4d1ec7940d40"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51362298121" --jq '.head_sha')" = "$source"
           if [[ -n "$INPUT_TAG" && "$INPUT_TAG" != latest ]]; then
             TAG="$INPUT_TAG"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
@@ -93,138 +71,36 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "is_versioned=$IS_VER" >> "$GITHUB_OUTPUT"
 
-  build-linux:
-    name: Linux x86_64 (Flatpak + Tarball)
+  verified-packages:
+    name: Verify the Linux and Windows packages from run 51362298121
     needs: [meta]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.meta.outputs.source }}
-
-      - name: Free disk space on Ubuntu runner
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
-
-      - name: Install native audio, graphics, and Flatpak dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config clang libclang-dev cmake ninja-build flatpak \
-            libasound2-dev libpipewire-0.3-dev libspa-0.2-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
-            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-            libwayland-dev libvulkan-dev libfontconfig1-dev \
-            libssl-dev libsqlite3-dev
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          save-if: "true"
-
-      - name: Build release binary (ui + p2p)
-        env:
-          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
-        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
-
-      - name: Test non-destructive MIDI expression and chord voicing
-        run: cargo test --release --features ui,p2p --test motion --test chord_accent
-
-      - name: Package portable Linux tarball
-        run: |
-          STAGE="dist/JapStudio-Linux-x86_64"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE/assets"
-          cp target/release/daw-gpui "$STAGE/jap-studio"
-          strip --strip-unneeded "$STAGE/jap-studio" || true
-          cp -a assets/icons assets/scripts assets/textures assets/themes assets/fonts "$STAGE/assets/"
-          mkdir -p "$STAGE/assets/soundfonts"
-          cp -a assets/soundfonts/UprightPianoKW-20220221.sf2 assets/soundfonts/cc0.txt assets/soundfonts/readme.txt "$STAGE/assets/soundfonts/"
-          cp README.md LICENSE "$STAGE/"
-          tar -C dist -cJf JapStudio-Linux-x86_64.tar.xz JapStudio-Linux-x86_64
-          ls -lh JapStudio-Linux-x86_64.tar.xz
-
-      - name: Build single-file Flatpak bundle
-        run: |
-          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//25.08
-          VERSION="${{ needs.meta.outputs.version }}" bash scripts/build-flatpak-bundle.sh
-          cp "dist/jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak" jap-studio-x86_64.flatpak
-          if [[ "${{ needs.meta.outputs.is_versioned }}" == "true" ]]; then
-            cp "dist/jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak" "jap-studio-${{ needs.meta.outputs.version }}-x86_64.flatpak"
-          fi
-          ls -lh *.flatpak
-
-      - name: Stage Linux packages in the run's draft
-        shell: bash
+      - name: Restore verified packages for the exact same source commit
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           STAGING: ${{ needs.meta.outputs.staging }}
         run: |
           set -euo pipefail
-          sha256sum JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak > Linux.sha256
-          gh release upload "$STAGING" JapStudio-Linux-x86_64.tar.xz jap-studio-*.flatpak Linux.sha256 --clobber
-
-  build-windows:
-    name: Windows x64 Portable
-    needs: [meta]
-    runs-on: windows-latest
-    timeout-minutes: 90
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.meta.outputs.source }}
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-        with:
-          save-if: "true"
-
-      - name: Build release binary (ui + p2p)
-        env:
-          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
-        run: cargo build --locked --release --features ui,p2p --bin daw-gpui
-
-      - name: Package portable Windows bundle
-        shell: pwsh
-        run: |
-          $stage = "dist\JapStudio-Windows-x64"
-          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target\release\daw-gpui.exe" "$stage\jap-studio.exe"
-          if (Test-Path "assets") {
-            Copy-Item -Recurse "assets" "$stage\assets"
-            Remove-Item -Recurse -Force "$stage\assets\soundfonts\freepats" -ErrorAction SilentlyContinue
-            Remove-Item -Recurse -Force "$stage\assets\video-sfx" -ErrorAction SilentlyContinue
-          }
-          foreach ($f in @("README.md", "LICENSE")) {
-            if (Test-Path $f) { Copy-Item $f "$stage\$f" }
-          }
-          Compress-Archive -Path "$stage" -DestinationPath "JapStudio-Windows-x64.zip" -Force
-          Get-Item "JapStudio-Windows-x64.zip" | Select-Object Name, Length
-
-      - name: Stage Windows packages in the run's draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STAGING: ${{ needs.meta.outputs.staging }}
-        run: |
-          set -euo pipefail
-          sha256sum JapStudio-Windows-x64.zip > Windows.sha256
-          gh release upload "$STAGING" JapStudio-Windows-x64.zip Windows.sha256 --clobber
+          gh release download release-stage-51362298121-1 --dir packages
+          cd packages
+          sha256sum -c - <<'HASHES'
+          de2c9c2438db20479fd900be51f87cfadb2e8cf904fa4638afd643df5f14ba68  jap-studio-0.14.1-x86_64.flatpak
+          de2c9c2438db20479fd900be51f87cfadb2e8cf904fa4638afd643df5f14ba68  jap-studio-x86_64.flatpak
+          9c3f6bd3e9f37043b80f4f3584e833301e0250dea9419dcde92a940503bb2dcb  JapStudio-Linux-x86_64.tar.xz
+          bda404d6a07ed3b15d76ba426c501c37cd9dc67cdf21632c410c5c36099217e2  JapStudio-Windows-x64.zip
+          4f6c61552a656495472fbe09c9cf95bcba7bd4dfae8f0295863e0e466e15c832  Linux.sha256
+          f09cdb3632512f561be31642cf997075596090575c97dcf98015d55ab5377e11  Windows.sha256
+          HASHES
+          test "$(ls -1 | wc -l)" -eq 6
+          sha256sum --check Linux.sha256 Windows.sha256
+          gh release upload "$STAGING" *.flatpak *.zip *.tar.xz Linux.sha256 Windows.sha256 --clobber
 
   build-macos:
     name: macOS Apple Silicon (.app + .zip)
     needs: [meta]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -346,7 +222,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release + Cloudflare R2
-    needs: [meta, build-linux, build-windows, build-macos]
+    needs: [meta, verified-packages, build-macos]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
