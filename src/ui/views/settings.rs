@@ -111,6 +111,7 @@ impl DawApp {
                                                 this.settings.audio.probe = None;
                                                 this.settings.audio.focus_request = None;
                                                 this.settings.audio.show_outputs = false;
+                                                this.settings.audio.show_inventory = false;
                                                 this.settings.audio.selectors.clear();
                                                 this.settings.category = item;
                                                 if item == SettingsCategory::Audio {

@@ -107,6 +107,7 @@ impl SettingsUi {
         self.audio.probe = None;
         self.audio.focus_request = None;
         self.audio.show_outputs = false;
+        self.audio.show_inventory = false;
         self.audio.selectors.clear();
         self.settings_open = false;
         self.export.editing = None;

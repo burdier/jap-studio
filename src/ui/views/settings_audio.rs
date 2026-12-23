@@ -27,6 +27,15 @@ impl DawApp {
         div().flex_1().min_h_0().flex().flex_col()
             .child(div().id("audio-settings-scroll").flex_1().min_h_0().overflow_y_scroll().p_4().flex().flex_col().gap_3()
                 .child(div().text_sm().text_color(rgb(ds.muted)).child("Audio input / output"))
+                .when(audio.show_inventory, |panel| panel
+                .child(div().text_sm().text_color(rgb(ds.muted)).child("Available interfaces · :list device"))
+                .children(inventory.devices.iter().enumerate().map(|(index, d)| {
+                    div().py_1().border_b_1().border_color(rgb(ds.border)).flex().flex_col().gap_1()
+                        .child(div().text_sm().text_color(rgb(ds.text)).child(format!("{} · {}", index + 1, d.name)))
+                        .child(div().text_xs().text_color(rgb(ds.muted)).child(d.id.clone()))
+                        .child(div().text_xs().text_color(rgb(ds.muted)).child(format!("IN: {} · OUT: {}", d.status(true), d.status(false))))
+                        .children(d.output_pairs().filter(|_| !d.shared()).map(|n| div().text_xs().text_color(rgb(ds.text)).child(d.output_label(n))))
+                })))
                 .child(self.audio_selector(Field::Driver, window, cx))
                 .when(inventory.host.eq_ignore_ascii_case("ALSA") && inventory.hosts.iter().any(|h| h.eq_ignore_ascii_case("PipeWire")), |panel| panel.child(
                     chip_option(ds, "Share audio with Linux · use PipeWire", false, ds.accent)
@@ -66,14 +75,6 @@ impl DawApp {
                         .child(div().text_xs().text_color(rgb(ds.text)).child(format!("Input {} · {:.1} dBFS · {} Hz · block {} frames", draft.input_channel + 1, 20. * peak.max(0.000001).log10(), probe.rate, probe.frames())))
                 })
                 .child(div().text_xs().text_color(rgb(ds.muted)).child("The meter does not record or monitor through speakers. It stops when leaving Audio. Tests stop playback."))
-                .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Available interfaces · :list device"))
-                .children(inventory.devices.iter().enumerate().map(|(index, d)| {
-                    div().py_1().border_b_1().border_color(rgb(ds.border)).flex().flex_col().gap_1()
-                        .child(div().text_sm().text_color(rgb(ds.text)).child(format!("{} · {}", index + 1, d.name)))
-                        .child(div().text_xs().text_color(rgb(ds.muted)).child(d.id.clone()))
-                        .child(div().text_xs().text_color(rgb(ds.muted)).child(format!("IN: {} · OUT: {}", d.status(true), d.status(false))))
-                        .children(d.output_pairs().filter(|_| !d.shared()).map(|n| div().text_xs().text_color(rgb(ds.text)).child(d.output_label(n))))
-                }))
                 .when(inventory.devices.is_empty() && !audio.scanning, |panel| panel.child(div().text_sm().text_color(rgb(ds.warning)).child("No interfaces available. Connect your interface and click Refresh."))))
             .child(div().p_4().border_t_1().border_color(rgb(ds.border)).flex_shrink_0().flex().flex_col().gap_2()
                 .when_some(audio.message.as_ref(), |panel, (ok, text)| panel.child(div().text_sm().text_color(rgb(if *ok { ds.success } else { ds.danger })).child(text.clone())))

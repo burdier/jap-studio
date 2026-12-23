@@ -14,11 +14,19 @@ impl DawApp {
             return false;
         };
         let result: Result<(), String> = match (name.as_str(), &parts[1..]) {
-            ("list", [kind]) if kind == "device" => { self.open_audio_settings(cx); Ok(()) }
+            ("list", [kind]) if kind == "device" => {
+                self.open_audio_settings(cx);
+                self.settings.audio.show_inventory = true;
+                Ok(())
+            }
             ("use", [kind]) if kind == "device" => { self.open_audio_settings(cx); self.settings.audio.focus_request = Some(super::AudioField::Output); Ok(()) }
             ("use", [kind, value]) if kind == "device" => { self.use_audio_device(false, value, cx); Ok(()) }
             ("use", [kind, direction, value]) if kind == "device" && matches!(direction.as_str(), "input" | "output") => { self.use_audio_device(direction == "input", value, cx); Ok(()) }
-            ("audio.settings" | "audio.devices", []) => { self.open_audio_settings(cx); Ok(()) }
+            ("audio.settings" | "audio.devices", []) => {
+                self.open_audio_settings(cx);
+                self.settings.audio.show_inventory = name == "audio.devices";
+                Ok(())
+            }
             ("audio.apply", []) => { self.apply_audio_settings(cx); Ok(()) }
             ("audio.revert", []) => { self.restore_audio_settings(); self.refresh_audio_devices(cx); Ok(()) }
             ("audio.output" | "audio.input", [value]) => { self.use_audio_device(name == "audio.input", value, cx); Ok(()) }
