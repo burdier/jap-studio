@@ -7,9 +7,9 @@
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "5109cc39a6ca": {
-  "src": "v0.14.1",
-  "t": "v0.14.1"
+ "a43198f5570e": {
+  "src": "v0.14.2",
+  "t": "v0.14.2"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -127,9 +127,9 @@
   "src": "Everything in three tabs",
   "t": "Todo en tres pestañas"
  },
- "e90c70ee9594": {
-  "src": "What's new in v0.14.1",
-  "t": "Novedades de la v0.14.1"
+ "4ff374faa117": {
+  "src": "What's new in v0.14.2",
+  "t": "Novedades de la v0.14.2"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -207,9 +207,13 @@
   "src": "Live P2P collaboration (Loro + Iroh)",
   "t": "Colaboración P2P en vivo (Loro + Iroh)"
  },
- "b3f0c271c1cb": {
-  "src": "On by default, no accounts or central server: open <b0>File → Share session</b0> to copy your {{1}} token, and your bandmate joins via <b2>File → Join</b2>.",
-  "t": "Activada por defecto sin cuentas ni servidor central: abre <b0>Archivo → Compartir sesión</b0> para copiar tu token {{1}} y tu colega entra por <b2>Archivo → Unirse</b2>."
+ "4a28b11131f9": {
+  "src": "Open File → Share session and send the invitation privately. Your collaborator copies it, then chooses File → Join session. Tracks, MIDI notes, MPE curves and audio files travel between the two computers.",
+  "t": "Abre Archivo → Compartir sesión y envía la invitación en privado. La otra persona la copia y elige Archivo → Unirse a sesión. Las pistas, notas MIDI, curvas MPE y archivos de audio se transfieren entre los dos equipos."
+ },
+ "dc1bafb868dd": {
+  "src": "Keep both sessions open if the network drops. You can edit offline. Jap reconnects and merges the changes automatically. Both people need the new version and a fresh invitation.",
+  "t": "Si se cae la red, dejen las dos sesiones abiertas. Pueden seguir editando. Jap se reconecta y combina los cambios automáticamente. Ambos necesitan la nueva versión y una invitación nueva."
  },
  "0a4a15e9d9b2": {
   "src": "Syncs tracks, MIDI, MPE curves, Drums and FX, automatically transfers custom WAVs and wavetables (content-addressed) and gracefully bypasses any missing VST3.",
@@ -235,9 +239,9 @@
   "src": "Download Jap Studio",
   "t": "Descarga Jap Studio"
  },
- "8f616ee9622d": {
-  "src": "GitHub · v0.14.1",
-  "t": "GitHub · v0.14.1"
+ "a7a6e5947a72": {
+  "src": "GitHub · v0.14.2",
+  "t": "GitHub · v0.14.2"
  },
  "8ca64a918c3c": {
   "src": "Install this version once to get future update notices. You can turn them off in Settings → Updates.",
@@ -291,9 +295,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ Descargar macOS (.zip)"
  },
- "1c868336c3e8": {
-  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.14.1 (Hay / Elevate) — DAW open source en Rust + GPUI. Hecho con grafito, DSP sin bloqueos y zanahorias. ✎"
+ "7619138e23d1": {
+  "src": "Jap Studio v0.14.2 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.14.2 (Hay / Elevate) — DAW open source en Rust + GPUI. Hecho con grafito, DSP sin bloqueos y zanahorias. ✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -811,9 +815,9 @@
   "src": "keyboard or mouse: your call",
   "t": "teclado o ratón: da igual"
  },
- "9f23a4e04dae": {
-  "src": "↓ v0.14.1 · Lab 440",
-  "t": "↓ v0.14.1 · Lab 440"
+ "9ef8ca55a585": {
+  "src": "↓ v0.14.2 · Lab 440",
+  "t": "↓ v0.14.2 · Lab 440"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -959,17 +963,17 @@
   "src": "Jap Studio user guide",
   "t": "Guía de Jap Studio"
  },
- "6e0576a42fce": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.1</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "Instrumentos, edición de audio, efectos, modulación y colaboración de <b0>Jap Studio v0.14.1</b0> para <b1>Linux</b1>, <b2>Windows x64</b2> y <b3>macOS Apple Silicon</b3>."
+ "e443d0eb9860": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.2</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "Instrumentos, edición de audio, efectos, modulación y colaboración de <b0>Jap Studio v0.14.2</b0> para <b1>Linux</b1>, <b2>Windows x64</b2> y <b3>macOS Apple Silicon</b3>."
  },
  "6a90d84eca03": {
   "src": "Step-by-step tutorials (ES)",
   "t": "Tutoriales paso a paso"
  },
- "d96fa9a8ad77": {
-  "src": "↓ Download v0.14.1",
-  "t": "Descargar v0.14.1"
+ "208e9704fb24": {
+  "src": "↓ Download v0.14.2",
+  "t": "Descargar v0.14.2"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
@@ -1062,6 +1066,14 @@
  "93c0f2b7388f": {
   "src": "Linux · Windows · macOS",
   "t": null
+ },
+ "b4d863155b69": {
+  "src": "Tuner · Tune a track",
+  "t": "Tuner · Afinar una pista"
+ },
+ "d8b008b2f9b6": {
+  "src": "Select a track, click Tuner and play one note. For a live input, enable MON. The top bar displays the note, frequency and cents after effects. Click Tuner again to close it.",
+  "t": "Selecciona una pista, pulsa Tuner y toca una sola nota. Para una entrada en vivo, activa MON. Arriba verás la nota, la frecuencia y la desviación en cents después de los efectos. Pulsa Tuner otra vez para cerrarlo."
  },
  "1421463ca43c": {
   "src": "Settings → Updates",
@@ -1715,13 +1727,13 @@
   "src": "Runs an offline cached DSP analyzer over your sample folders (0 RT overhead): classifies transient punchiness (attack/decay ms), renders 4 energy bands (<b0>Sub</b0>, <b1>Low</b1>, <b2>Mid</b2>, <b3>High</b3>), and estimates fundamental musical pitch (e.g. {{4}}).",
   "t": null
  },
- "1a1b8c4a78dc": {
-  "src": "Live P2P (No Servers/Accounts)",
-  "t": null
+ "8d6f6a14bbf7": {
+  "src": "Live P2P · Two editors",
+  "t": "P2P en vivo · Dos personas"
  },
- "db3853df8d8d": {
-  "src": "Powered by <b0>Loro CRDT + Iroh QUIC</b0>. Click <b1>File → Share session</b1> to copy a {{2}} token; collaborators paste it in <b3>File → Join session</b3>. Tracks, MIDI, MPE, WAV assets, and custom wavetables sync live.",
-  "t": null
+ "54ace3883b8c": {
+  "src": "If both people change the same control, only one value can remain active. When Jap detects a conflict, the warning shows where it saved your previous copy.",
+  "t": "Si ambos cambian el mismo control, solo queda activo un valor. Cuando Jap detecta un conflicto, el aviso indica dónde guardó tu copia anterior."
  },
  "e21fbbdb77f6": {
   "src": "Native MCP AI Bridge ({{0}})",
@@ -2767,8 +2779,8 @@
   "src": "Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.",
   "t": "Pasa el cursor sobre CPU. XR cuenta bloques tardíos e IO los cortes reportados por el sistema de audio. Un clic reinicia ambos. En Linux, Jap solicita mayor prioridad para el audio en vivo si dispone de RealtimeKit."
  },
- "902dc9e72f1f": {
-  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+ "b5617a23334b": {
+  "src": "Jap Studio v0.14.2 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
   "t": null
  },
  "28a06c8edc64": {

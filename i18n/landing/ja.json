@@ -7,9 +7,9 @@
   "src": "Jap Studio",
   "t": "Jap Studio"
  },
- "5109cc39a6ca": {
-  "src": "v0.14.1",
-  "t": "v0.14.1"
+ "a43198f5570e": {
+  "src": "v0.14.2",
+  "t": "v0.14.2"
  },
  "32fd056d3d4b": {
   "src": "Sketch",
@@ -127,9 +127,9 @@
   "src": "Everything in three tabs",
   "t": "すべてを3つのタブに"
  },
- "e90c70ee9594": {
-  "src": "What's new in v0.14.1",
-  "t": "v0.14.1 の新機能"
+ "4ff374faa117": {
+  "src": "What's new in v0.14.2",
+  "t": "v0.14.2 の新機能"
  },
  "38be4d83e40e": {
   "src": "✎ The 12 modules",
@@ -207,9 +207,13 @@
   "src": "Live P2P collaboration (Loro + Iroh)",
   "t": "ライブP2Pコラボ（Loro + Iroh）"
  },
- "b3f0c271c1cb": {
-  "src": "On by default, no accounts or central server: open <b0>File → Share session</b0> to copy your {{1}} token, and your bandmate joins via <b2>File → Join</b2>.",
-  "t": "デフォルトで有効、アカウントも中央サーバーも不要：<b0>ファイル → セッションを共有</b0>で{{1}}トークンをコピーし、相手は<b2>ファイル → 参加</b2>から入室。"
+ "4a28b11131f9": {
+  "src": "Open File → Share session and send the invitation privately. Your collaborator copies it, then chooses File → Join session. Tracks, MIDI notes, MPE curves and audio files travel between the two computers.",
+  "t": "ファイル → セッションを共有 で招待を発行し、相手だけに送ります。相手は招待をコピーして ファイル → セッションに参加 を選びます。トラック、MIDI ノート、MPE カーブ、音声ファイルが両方の端末で同期されます。"
+ },
+ "dc1bafb868dd": {
+  "src": "Keep both sessions open if the network drops. You can edit offline. Jap reconnects and merges the changes automatically. Both people need the new version and a fresh invitation.",
+  "t": "接続が切れても、両方のセッションを開いたまま編集を続けられます。Jap が自動で再接続して変更を統合します。両者とも新しいバージョンと新しい招待をお使いください。"
  },
  "0a4a15e9d9b2": {
   "src": "Syncs tracks, MIDI, MPE curves, Drums and FX, automatically transfers custom WAVs and wavetables (content-addressed) and gracefully bypasses any missing VST3.",
@@ -235,9 +239,9 @@
   "src": "Download Jap Studio",
   "t": "Jap Studioをダウンロード"
  },
- "8f616ee9622d": {
-  "src": "GitHub · v0.14.1",
-  "t": "GitHub · v0.14.1"
+ "a7a6e5947a72": {
+  "src": "GitHub · v0.14.2",
+  "t": "GitHub · v0.14.2"
  },
  "8ca64a918c3c": {
   "src": "Install this version once to get future update notices. You can turn them off in Settings → Updates.",
@@ -291,9 +295,9 @@
   "src": "↓ Download macOS (.zip)",
   "t": "↓ macOS をダウンロード (.zip)"
  },
- "1c868336c3e8": {
-  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
-  "t": "Jap Studio v0.14.1（Hay / Elevate）— Rust + GPUI製のオープンソースDAW。黒鉛とロックフリーDSPとニンジンでできています。✎"
+ "7619138e23d1": {
+  "src": "Jap Studio v0.14.2 (Hay / Elevate) — open source DAW in Rust + GPUI. Made with graphite, lock-free DSP and carrots. ✎",
+  "t": "Jap Studio v0.14.2（Hay / Elevate）— Rust + GPUI製のオープンソースDAW。黒鉛とロックフリーDSPとニンジンでできています。✎"
  },
  "6f3a34c22fcb": {
   "src": "Source code (GPL-3.0)",
@@ -811,9 +815,9 @@
   "src": "keyboard or mouse: your call",
   "t": "キーボードでもマウスでもOK"
  },
- "9f23a4e04dae": {
-  "src": "↓ v0.14.1 · Lab 440",
-  "t": "↓ v0.14.1 · Lab 440"
+ "9ef8ca55a585": {
+  "src": "↓ v0.14.2 · Lab 440",
+  "t": "↓ v0.14.2 · Lab 440"
  },
  "9e8e508863e6": {
   "src": "track {n}",
@@ -959,17 +963,17 @@
   "src": "Jap Studio user guide",
   "t": "Jap Studio ユーザーガイド"
  },
- "6e0576a42fce": {
-  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.1</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
-  "t": "<b0>Jap Studio v0.14.1</b0> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b1>Linux</b1>、<b2>Windows x64</b2>、<b3>macOS Apple Silicon</b3> に対応。"
+ "e443d0eb9860": {
+  "src": "Reference documentation for every instrument, audio editing tool, DSP effect, modulation route, P2P session, and AI MCP tool included in <b0>Jap Studio v0.14.2</b0> across <b1>Linux</b1>, <b2>Windows x64</b2>, and <b3>macOS Apple Silicon</b3>.",
+  "t": "<b0>Jap Studio v0.14.2</b0> の楽器、オーディオ編集、エフェクト、モジュレーション、共同作業を紹介します。<b1>Linux</b1>、<b2>Windows x64</b2>、<b3>macOS Apple Silicon</b3> に対応。"
  },
  "6a90d84eca03": {
   "src": "Step-by-step tutorials (ES)",
   "t": "ステップ別チュートリアル（スペイン語）"
  },
- "d96fa9a8ad77": {
-  "src": "↓ Download v0.14.1",
-  "t": "v0.14.1 をダウンロード"
+ "208e9704fb24": {
+  "src": "↓ Download v0.14.2",
+  "t": "v0.14.2 をダウンロード"
  },
  "77952f7c35f0": {
   "src": "📖 Download PDF Manual",
@@ -1062,6 +1066,14 @@
  "93c0f2b7388f": {
   "src": "Linux · Windows · macOS",
   "t": null
+ },
+ "b4d863155b69": {
+  "src": "Tuner · Tune a track",
+  "t": "Tuner · トラックのチューニング"
+ },
+ "d8b008b2f9b6": {
+  "src": "Select a track, click Tuner and play one note. For a live input, enable MON. The top bar displays the note, frequency and cents after effects. Click Tuner again to close it.",
+  "t": "トラックを選び、Tuner をクリックして単音を鳴らします。外部入力には MON を有効にします。上部にエフェクト後の音名、周波数、セント単位のずれが表示されます。もう一度クリックすると閉じます。"
  },
  "1421463ca43c": {
   "src": "Settings → Updates",
@@ -1715,13 +1727,13 @@
   "src": "Runs an offline cached DSP analyzer over your sample folders (0 RT overhead): classifies transient punchiness (attack/decay ms), renders 4 energy bands (<b0>Sub</b0>, <b1>Low</b1>, <b2>Mid</b2>, <b3>High</b3>), and estimates fundamental musical pitch (e.g. {{4}}).",
   "t": null
  },
- "1a1b8c4a78dc": {
-  "src": "Live P2P (No Servers/Accounts)",
-  "t": null
+ "8d6f6a14bbf7": {
+  "src": "Live P2P · Two editors",
+  "t": "ライブ P2P · 2 人で編集"
  },
- "db3853df8d8d": {
-  "src": "Powered by <b0>Loro CRDT + Iroh QUIC</b0>. Click <b1>File → Share session</b1> to copy a {{2}} token; collaborators paste it in <b3>File → Join session</b3>. Tracks, MIDI, MPE, WAV assets, and custom wavetables sync live.",
-  "t": null
+ "54ace3883b8c": {
+  "src": "If both people change the same control, only one value can remain active. When Jap detects a conflict, the warning shows where it saved your previous copy.",
+  "t": "同じパラメーターを同時に変更した場合、有効になるのは一つの値です。競合を検出すると、統合前のコピーの保存先が表示されます。"
  },
  "e21fbbdb77f6": {
   "src": "Native MCP AI Bridge ({{0}})",
@@ -2767,8 +2779,8 @@
   "src": "Hover over CPU. XR counts late blocks and IO counts backend xruns. Click to reset both. On Linux, Jap requests higher priority for live audio when RealtimeKit is available.",
   "t": "CPU にカーソルを置くと XR は遅れたブロック、IO はバックエンドが報告した xrun を示します。クリックで両方をリセットします。Linux では RealtimeKit が使える場合にライブ音声の優先度を上げるよう要求します。"
  },
- "902dc9e72f1f": {
-  "src": "Jap Studio v0.14.1 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
+ "b5617a23334b": {
+  "src": "Jap Studio v0.14.2 (Hay / Elevate) — open source DAW in Rust + GPUI. ✎",
   "t": null
  },
  "28a06c8edc64": {
