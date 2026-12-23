@@ -2,11 +2,9 @@
 
 **Vision.** Native DAW in Rust + GPUI, keyboard-operable and user-extensible.
 Elevate lets you build musical tools by connecting reusable pieces.
-We will develop the engine in small steps, reviewing each function together and reusing DSP libraries.
-The guiding philosophy is **always at the top of [README.md](README.md)**: plugins from the ground up,
-components composed of primitives, real mappings, REAPER-style invocable actions, and observable events.
-The piano is the first concrete instrument; the formal plugin registry and the action/event bus
-remain pending.
+[Hay Double Volume](assets/scripts/components/audio/double_volume.lua) is a working example. A Lua component connects two native gain processors and one control drives both. See [how the graph works](docs/FEATURES.md#how-a-component-works-today).
+
+Built-in instruments and hosted plug-ins can use separate processing paths. Extending shared actions and events across the whole DAW and unifying plug-in registration remain design goals.
 
 ## Elevate Vocabulary
 
@@ -15,7 +13,7 @@ remain pending.
   implements stereo audio transformations; control sources such as LFOs are a future goal.
 - **Parameter:** value that governs an operation, with an identifier, unit, bounds, and initial value.
 - **Component:** composition of primitive instances with connections and exposed parameters.
-  It may be a chain or, later, a graph; composing does not always imply summing signals.
+  The graph can run stages in series or sum parallel branches.
 - **Control / view:** visual or keyboard representation bound to a parameter or action.
   Its appearance belongs to the design system; processing also works without a UI.
 - **Mapping:** effective connection from a source to an addressable parameter, with range, depth,
