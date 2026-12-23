@@ -2,6 +2,12 @@
 
 VST3 project history uses the same cached plugin snapshots as project saving. The plugin owner captures edits and the history worker prepares changed instances before publishing a revision. Save and autosave require successful live capture requests and replies. The offline meter flags outputs with no samples above 1e-7 after channel conversion and mastering, before encoding.
 
+## Lab 440 and the native synth workspace
+
+The default Cargo package is Jap. The library `lab440-engine` contains the native voice pool, shared synthesis model, patch bank, oscillator and filter kernels, SIMD grouping and bounded chord workers. Jap imports those modules directly and keeps its existing session format, scheduled playback, read-ahead, rack components, GUI and device management. Plugin builds require only the engine and their ABI bindings. The instrument runs without opening an audio device.
+
+The CLAP and VST3 adapters dispatch events at host sample offsets. Both use the engine's normalized parameter IDs and fixed-size little-endian state. ID 0 selects a program. Saved state also stores the full graph, so an edit survives recall. Append factory programs without reordering existing ones. A change to the serialized layout requires migration and a new version. Create and destroy external engines outside audio processing to prepare workers and join them before the host unloads the library.
+
 ## Per-track Hay Piano instances
 
 `Piano` retains its `InstrumentId`, parameters, SoundFont, notes, and player.

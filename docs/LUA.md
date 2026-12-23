@@ -19,6 +19,21 @@ to `:fx.parameter 0 0.5`. Install additional descriptors in
 `~/.config/hay-daw/components/audio/` and run `:fx.components.reload`.
 See [Format, testing, and limits](LUA_AUDIO_COMPONENTS.md).
 
+## From the Browser
+
+Open **+ MIDI FX** in the Piano Roll, or **Browser → Presets → MIDI actions**. Search by sound or task in English or Spanish. Select an entry to check its target. Press Enter, double-click or use **+ MIDI FX** to put it on the clip. Tools with parameters open a dialog first.
+
+Playback follows the chain from left to right. The Piano Roll keeps showing the original notes. The counts show the source and processed note totals. Click a tool name to bypass it, use the arrows to change the order, or use **Bypass** to hear the entire source. A chain holds up to 16 tools.
+
+**Print → New copy** puts the processed result in the first available gap after the clip and preserves the original chain. **Print → Replace original** writes the notes back to that clip and removes its chain. Undo restores the previous state. Groove, arpeggiation and performance controls stay separate.
+
+- Select a few melody notes in the Piano Roll and try **Note to chord · Seventh**. The harmony follows the active root and scale.
+- Hold a note across a bar and try **Dembow hits** or **Son clave**. Each pattern fits inside the duration of its source note.
+- Select chords and try **Climbing arp** or **Outside-in arp**. Click a tool name to audition the same notes with and without that operation.
+- With no selected notes, actions that support it process the whole clip. Chord generation from roots and subdivision require an explicit selection. Some edits need a chord, a held note or a gap to produce an audible change.
+
+The **Lua** filter shows registered tools, including custom packages. Press the refresh arrow in this bank to reload the registry. Configurable tools open their parameter form. A custom tool receives selection flags. Jap rejects changes to unselected source notes or controllers in a virtual chain. Direct script commands outside the bank still edit the clip. To give it several named variations, add a [presets table](LUA_PACKAGES.md#format-and-example) and refresh the MIDI bank. Use the **Sound → Creative** bank for the 16 audio chains. Loading a chain on a track with effects asks before replacing the rack.
+
 ## Registered tools
 
 Save a `.lua` file following the [package format](LUA_PACKAGES.md#format-and-example)

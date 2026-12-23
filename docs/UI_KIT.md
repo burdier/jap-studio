@@ -1,5 +1,43 @@
 # Jap Studio UI Kit & Device Layout System
 
+**Device browser.** Open `:add` as a floating launcher near the top of the workspace. Focus search immediately and keep it anchored while the virtual list shrinks to at most eight rows. Reserve each row for the device name, format and star. Show the destination and action below. Tab and Shift+Tab change categories. Arrow keys or a click select a result. Enter or a double-click loads it. Ctrl+D toggles a favorite and Ctrl+I opens Details. Categories, filters and details share one optional drawer. Escape dismisses the drawer first, then the launcher. Clicking outside returns directly to the workspace.
+
+**Preset browser.** Size the bank from its panel, including detached windows. Compact widths shorten the section tabs. Short panels prioritize the virtual list, selection scope and action button. Keep a tooltip for long names. Use the shared action form for both MIDI tool settings and rack replacement. Keep the close control and footer visible, scroll the fields, and stack labels above inputs on narrow windows.
+
+**Rack gestures.** In expanded and folded FX cards, start a device drag from the name with `fx_drag_title`. Keep the title in its original location during the gesture. The left and right halves show where the effect will land. The middle of a container accepts a child. Operators commit on release. Turning a knob or dragging a slider across a nearby card leaves the chain order unchanged.
+
+**Clip separation and Hay Chop.** Keep the same separation action in the clip menu and sample editor. Show progress in the status bar and change the action to Cancel during inference. In Hay Chop, place the search between previous and next, keep Listen and Swap pad distinct, and show the selected sound and count beside the controls. Searching and auditioning leave the project unchanged.
+
+**Master level.** Reserve the red badge for a recent overload. The small red dot remembers a past overload. Hover for the maximum or click to clear peak history while preserving integrated loudness.
+
+**Dock tabs.** Highlight the visible editor in the header and View menu. A hidden tab stays loaded. One click selects audio. Double-click the body to open Audio Editor in the lower dock. Keep the waveform flexible and the processing tools in a separately scrolling inspector. A MIDI clip click reveals Piano Roll while Arrangement keeps keyboard focus. An explicit editor command moves focus into the editor.
+
+**Arrangement selection.** The clip border, title and Arrangement header follow the same selection. Show the name and beat range for one clip or the count for a group. An open audio editor alone does not highlight a clip. Preserve a selected group during a drag and narrow it to one clip on a plain click.
+
+### Musical presets and detail controls
+
+Start with a musical choice. Show a short description of what changes and the target before applying a Browser action. Single-click browses. Apply, double-click and Enter run the selected edit. Keep the selection visible while navigating a filtered list.
+
+Flujo 14 uses a two-column set of six playing styles. Show the active combination from the clip's current values and label other settings as custom. Advanced reveals the same four controls. Folding it never writes to the clip. Each style applies as a single history entry.
+
+### Hey Toy
+
+Group Hay Chord, Hay Arp and Hey Toy in that order in the compact, expanded and detached MIDI toolbar. Clicking the active component returns to the grid. Keep clipboard, custom shortcuts, the MPE panel and note transformations in the collapsible Edit row. Reserve the header for clip navigation and view controls. The 356 px Hey Toy component shows mint melody and peach backing on a dark display. The cursor follows the piano preview. A gold line marks the pinned opening. Show **Pin 1–2** for drafts of at least two bars, using **Pin 1–2 & extend** for exactly two bars. The active button reads **Unpin 1–2**.
+
+Keep the three labeled pads separate from the preview controls. Use percentage sliders for Wildness (coral), Gravity (lavender) and Movement (mint). Shift-drag for fine adjustments and double-click to reset a slider. The die changes the take. Only **+ Track** writes to the arrangement.
+
+### Groove Pool and Browser
+
+The Piano Roll header opens a 356 px inspector. Clip arrows and extraction options stay above the current assignment. The Audio row accepts a Browser item or one file from disk. Keep Full kit, Hi-hats, Kick and Snare in that order on the Audio row. Show the drop hint on hover. Highlight the active source mode and the drop border while hovering. Prefix focused templates with the instrument label to distinguish versions of the same loop. Keep audio extraction separate from assigning a groove to the selected clip. Use the shared continuous slider for intensity and the warning tint for projected timing and velocity dots. The editable curve keeps its original color. Reserve space for browser preview progress and keep the selected filename visible below the list. Use an accent edge and text on the selected row, including during hover.
+
+### Hay Chop
+
+Place the three playback modes above the waveform. Keep Trigger and Gate together for 1-Shot and Slice. Only Classic shows Loop. Slice overlays alternating accent bands on the shared waveform. The pads below follow the same color order and display MIDI names. Reserve the final row for the instrument keyboard.
+
+### Gain staging
+
+Use the same signed change in rack cards and Cables. The rack mode button switches between LUFS-S (LU) and smoothed RMS (dB). Show Δ … while the three-second loudness window fills. Green covers ±0.5 in either mode. Amber extends to ±1.5. Larger losses use red and larger boosts use purple. Show a dash for an unavailable reference. Keep the peak indicator and OVER separate. A click on a device Δ matches the main stereo output once. Shift-click clears the adjustment. Underline Δ while a trim is active and show its signed value on hover. The rest of the meter still clears held peaks. The rack summary switches analysis mode without applying gain. The Lab 440 monitor row reads the last processed cutoff in Hz or the envelope in percent from the audio engine.
+
 ### Stereo patch editor
 
 The DSP view temporarily widens the existing Hay Comp device card to `PATCH_WIDTH`. Keep the rack header, metering, horizontal scroll and normal card size when closed. The graph uses a recessed well, native choice controls and the same rotary controls as other FX. The right dot sends stereo audio. The left dot accepts a cable. A selected block and its cables use the current accent color. The status badge distinguishes an applied patch from a draft, including when both use the same colors.
