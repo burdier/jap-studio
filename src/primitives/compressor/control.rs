@@ -11,6 +11,56 @@ pub enum Path {
 }
 
 impl Compressor {
+    // Probe the exact zero-input fixed point using the normal detector. On
+    // release or hold we decline the shortcut and run the unmodified block.
+    pub(super) fn advance_silent_detector(&mut self, frames: usize) -> bool {
+        if self.bypassed
+            || frames == 0
+            || self.pending != 0
+            || self.hp_prev_in != [0.; 2]
+            || self.hp_prev_out != [0.; 2]
+            || self.lp_prev_out != [0.; 2]
+            || self.rms_sq != [0.; 3]
+            || self.hold_left != [0; 3]
+        {
+            return false;
+        }
+        let env = self.env_db;
+        let auto = self.auto_rel_gr;
+        let meter = self.last_gr_db;
+        let pos = self.write_pos;
+        self.run_block(&mut [[0.; 2]], None);
+        // Only the release history can still be moving when the envelope is
+        // stable. In manual, non-Opto mode it cannot feed back into the detector.
+        let advance_auto = auto != self.auto_rel_gr;
+        if env != self.env_db
+            || self.hold_left != [0; 3]
+            || (advance_auto && (self.style == 2 || self.auto_release || self.last_gr_db != 0.))
+        {
+            self.env_db = env;
+            self.auto_rel_gr = auto;
+            self.last_gr_db = meter;
+            self.hold_left = [0; 3];
+            self.write_pos = pos;
+            return false;
+        }
+        if advance_auto {
+            let coeff = (-1. / (0.350 * self.sample_rate)).exp();
+            let first = if self.link_pct * 0.01 >= 0.999 { 2 } else { 0 };
+            for v in &mut self.auto_rel_gr[first..] {
+                for _ in 1..frames {
+                    let next = *v * coeff;
+                    if next == *v {
+                        break;
+                    }
+                    *v = next;
+                }
+            }
+        }
+        self.write_pos = (pos + frames) % super::MAX_LOOKAHEAD;
+        true
+    }
+
     pub fn configure_detector(&mut self, path: Path, window_ms: f32) {
         if self.path != path {
             self.env_db = if path == Path::Level {

@@ -171,9 +171,11 @@ pub(in crate::ui) fn entry_vendor_and_format(entry: &PaletteEntry) -> (&'static 
         return ("User / Bundled Lua", "MIDI Tool");
     }
     match entry.id.as_str() {
-        "instrument.synth" => ("Hay Audio · 7 Synth Engines", "Instrument"),
+        "instrument.synth" => ("Hay Audio · Vitalis", "Instrument"),
+        "instrument.lab440" => ("Sevenpitch · RC circuit", "Instrument"),
         "instrument.coopiano" => ("Sevenpitch · Physical model", "Instrument"),
         "instrument.piano" => ("FreePats · RustySynth SF2", "Instrument"),
+        "instrument.chop" => ("Hay Audio · Chop", "Instrument"),
         "instrument.sampler" => ("Hay Audio · sfizz Engine", "Instrument"),
         _ => match entry.kind {
             EntryKind::Instrument => ("Hay Audio", "Instrument"),

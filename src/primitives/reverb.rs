@@ -226,6 +226,7 @@ pub struct Reverb {
     fdn_pos: [usize; FDN_CHANNELS],
     fdn_damp: [f32; FDN_CHANNELS],
     lfo_phase: f32,
+    pending: usize,
 }
 
 impl Reverb {
@@ -273,6 +274,7 @@ impl Reverb {
             fdn_pos: [0; FDN_CHANNELS],
             fdn_damp: [0.0; FDN_CHANNELS],
             lfo_phase: 0.0,
+            pending: 0,
         }
     }
 
@@ -440,10 +442,14 @@ impl Primitive for Reverb {
         let lfo_inc = std::f32::consts::TAU * 0.42 / sr;
         let freeze = self.freeze;
 
+        // Across a whole ring revolution every write must be zero, not
+        // merely the sum at the output (cancellation, freeze, pre-delay).
+        let mut writes = 0u32;
         for frame in frames.iter_mut() {
             let in_l = frame[0];
             let in_r = frame[1];
 
+            writes |= in_l.to_bits() | in_r.to_bits();
             // 1. Pre-delay
             self.pre_l[self.pre_pos] = in_l;
             self.pre_r[self.pre_pos] = in_r;
@@ -475,6 +481,10 @@ impl Primitive for Reverb {
             );
             let d_l = Self::allpass(&mut self.diff2_l, self.diff2_pos, diff_d2, diff_g, d_l);
             let d_r = Self::allpass(&mut self.diff2_r, self.diff2_pos, diff_d2 + 23, diff_g, d_r);
+            writes |= self.diff1_l[self.diff1_pos].to_bits()
+                | self.diff1_r[self.diff1_pos].to_bits()
+                | self.diff2_l[self.diff2_pos].to_bits()
+                | self.diff2_r[self.diff2_pos].to_bits();
             self.diff1_pos = (self.diff1_pos + 1) % DIFF_LEN_1;
             self.diff2_pos = (self.diff2_pos + 1) % DIFF_LEN_2;
 
@@ -519,6 +529,7 @@ impl Primitive for Reverb {
                 } else {
                     0.0
                 };
+                writes |= self.fdn_bufs[ch][pos].to_bits();
                 self.fdn_pos[ch] = (pos + 1) % MAX_FDN_LEN;
             }
 
@@ -531,6 +542,41 @@ impl Primitive for Reverb {
             frame[0] = if mix_l.abs() < 1e-24 { 0.0 } else { mix_l };
             frame[1] = if mix_r.abs() < 1e-24 { 0.0 } else { mix_r };
         }
+        self.pending = if writes == 0 {
+            self.pending.saturating_sub(frames.len())
+        } else {
+            MAX_PREDELAY_SAMPLES
+                .max(MAX_FDN_LEN)
+                .max(DIFF_LEN_1)
+                .max(DIFF_LEN_2)
+        };
+    }
+
+    fn process_silence(&mut self, frames: usize) -> bool {
+        if self.bypassed
+            || frames == 0
+            || self.pending != 0
+            || self.in_hp_prev_in != [0.; 2]
+            || self.in_hp_prev_out != [0.; 2]
+            || self.in_lp_state != [0.; 2]
+            || self.fdn_damp != [0.; FDN_CHANNELS]
+        {
+            return false;
+        }
+        self.pre_pos = (self.pre_pos + frames) % MAX_PREDELAY_SAMPLES;
+        self.diff1_pos = (self.diff1_pos + frames) % DIFF_LEN_1;
+        self.diff2_pos = (self.diff2_pos + frames) % DIFF_LEN_2;
+        for pos in &mut self.fdn_pos {
+            *pos = (*pos + frames) % MAX_FDN_LEN;
+        }
+        let inc = std::f32::consts::TAU * 0.42 / self.sample_rate.max(8_000.);
+        for _ in 0..frames {
+            self.lfo_phase += inc;
+            if self.lfo_phase >= std::f32::consts::TAU {
+                self.lfo_phase -= std::f32::consts::TAU;
+            }
+        }
+        true
     }
 
     fn reset(&mut self) {
@@ -552,6 +598,7 @@ impl Primitive for Reverb {
         self.fdn_pos = [0; FDN_CHANNELS];
         self.fdn_damp = [0.0; FDN_CHANNELS];
         self.lfo_phase = 0.0;
+        self.pending = 0;
     }
 
     fn is_bypassed(&self) -> bool {

@@ -335,6 +335,7 @@ fn midi_offline_uses_soundfont_settings_and_preserves_pre_roll_for_cropped_expor
             settings: PianoSettings {
                 maximum_polyphony: 64,
                 reverb_and_chorus: false,
+                ..PianoSettings::default()
             },
             midi: vec![(0xB0, 7, 100), (0xC0, 0, 0)],
             master_volume: 0.7,
@@ -413,6 +414,7 @@ fn hilo_export_routes_two_pianos_to_master_and_branch_stems() {
             settings: PianoSettings {
                 maximum_polyphony: 64,
                 reverb_and_chorus: false,
+                ..PianoSettings::default()
             },
             midi: vec![(0xB0, 7, 100), (0xC0, 0, 0)],
             master_volume: 0.7,

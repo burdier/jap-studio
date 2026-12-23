@@ -29,6 +29,7 @@ mod levels;
 mod patch;
 mod ports;
 mod presets;
+mod reorder;
 mod strip;
 mod thread;
 mod toolbar;
@@ -123,7 +124,14 @@ impl DawApp {
             self.fx.ports.as_ref().filter(|e| e.track == track_id),
             chain,
         ) {
-            self.port_view(editor, chain, cx).into_any_element()
+            if editor.lab
+                && active_track.and_then(|t| t.instrument) == Some(self.active_synth_id)
+                && self.is_lab440(self.active_synth_id)
+            {
+                self.render_synth_host(true, cx).into_any_element()
+            } else {
+                self.port_view(editor, chain, cx).into_any_element()
+            }
         } else if self.fx.rack_tree_mode {
             let lua_component = self.selected_lua_component();
             let vst3_fx = self.selected_vst3_fx();

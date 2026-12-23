@@ -1,6 +1,14 @@
 //! Default built-in Hay DSP components exposed in the browser before package discovery.
 pub(in crate::ui) fn default_components() -> Vec<(String, String, String)> {
     vec![
+        ("hay.fx.lab440_auto_filter".into(), "Lab 440 Auto Filter".into(), "BJT low-pass with linked envelope follower. Connect SC to trigger it from another signal.".into()),
+        ("hay.fx.lab440_bjt".into(), "Lab 440 BJT Ladder".into(), "Four transistor stages. Connect Env CV to Cut CV to sweep the cutoff.".into()),
+        ("hay.fx.lab440_follower".into(), "Lab 440 Follower".into(), "Stereo peak envelope follower. Main passes through. Patch Env CV to Cut CV.".into()),
+        ("hay.fx.lab440_rc_env".into(), "Lab 440 RC Env".into(), "Attack and release envelope triggered by an audio threshold. Main passes through.".into()),
+        ("hay.fx.lab440_slew".into(), "Lab 440 Slew".into(), "Smooth an incoming CV with independent rise and fall times. Without CV, tracks the audio level.".into()),
+        ("hay.fx.lab440_drive".into(), "Lab 440 Drive".into(), "Lab 440 asymmetrical drive with dynamic supply sag and DC rejection.".into()),
+        ("hay.fx.lab440_ensemble".into(), "Lab 440 Ensemble".into(), "Two variable-clock bucket delays. Preserves the mono center.".into()),
+        ("hay.fx.lab440_cap_osc".into(), "Lab 440 Cap Osc".into(), "Audio-gated capacitor oscillator. Plug in a CV to control its level instead.".into()),
         ("hay.fx.grain_cloud".into(),"Hay Grain Cloud".into(),"Granular stereo texture with scattered grains and a live freeze buffer.".into()),
         ("hay.fx.grain_harmony".into(),"Hay Grain Harmony".into(),"Granular harmonizer with two pitched voices, interval and stereo separation.".into()),
         ("hay.fx.grain_reverse".into(),"Hay Grain Reverse".into(),"Tempo-synced reverse granular slices with adjustable length and pitch.".into()),

@@ -19,6 +19,15 @@ impl NoteGrid {
         }
     }
 
+    /// Only the timing tool accepts triplet divisions. A triplet eighth is
+    /// one twelfth of a whole note. Drawing and subdivision stay binary.
+    pub(crate) fn for_quantize(denominator: u16) -> Result<Self, String> {
+        match denominator {
+            3 | 6 | 12 | 24 | 48 | 96 => Ok(Self(denominator)),
+            _ => Self::new(denominator),
+        }
+    }
+
     pub fn denominator(self) -> u16 {
         self.0
     }

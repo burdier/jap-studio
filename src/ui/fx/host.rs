@@ -18,6 +18,7 @@ pub(in crate::ui) struct FxDock {
     pub levels: std::collections::HashMap<TrackId, crate::audio::effects::levels::Bank>,
     pub last_level_poll: std::time::Instant,
     pub show_levels: bool,
+    pub match_lufs: bool,
     pub rack_tree_mode: bool,
     pub backdrop: super::backdrop::Backdrop,
     pub ports: Option<super::wires::Editor>,
@@ -86,6 +87,7 @@ impl FxDock {
             levels: Default::default(),
             last_level_poll: std::time::Instant::now(),
             show_levels: true,
+            match_lufs: true,
             rack_tree_mode: false,
             backdrop: super::backdrop::Backdrop::load(cx),
             ports: None,
@@ -124,6 +126,16 @@ impl DawApp {
             self.sync_bottom_tab_after_close();
         }
     }
+    // Only the Tree page mounts FxTree. Focusing its hidden handle on the Rack
+    // or Cables page leaves GPUI without a dispatch path for global shortcuts.
+    pub(in crate::ui) fn fx_panel_focus(&self, cx: &gpui::App) -> gpui::FocusHandle {
+        if self.fx.rack_tree_mode && self.fx.ports.is_none() {
+            self.fx.view.read(cx).focus.clone()
+        } else {
+            self.focus_handle.clone()
+        }
+    }
+
     pub(in crate::ui) fn show_fx(&mut self) {
         if self.workspace_focus.expanded != Some(crate::ui::workspace_focus::Panel::Fx) {
             self.workspace_focus.expanded = None;
@@ -285,11 +297,16 @@ impl DawApp {
         if let Some((target, command)) = self.fx.pending.take() {
             self.open_fx_form(target, command, window, cx);
         }
-        if self.fx.width == 0.0 && self.fx.view.read(cx).focus.is_focused(window) {
+        if self.fx.view.read(cx).focus.is_focused(window)
+            && (self.fx.width == 0.0 || !self.fx.rack_tree_mode || self.fx.ports.is_some())
+        {
             window.focus(&self.focus_handle, cx);
         }
-        if std::mem::take(&mut self.fx.focus_request) && self.action_form.is_none() {
-            window.focus(&self.fx.view.read(cx).focus.clone(), cx);
+        if std::mem::take(&mut self.fx.focus_request)
+            && self.action_form.is_none()
+            && self.panel_showing(crate::ui::workspace_focus::Panel::Fx)
+        {
+            window.focus(&self.fx_panel_focus(cx), cx);
         }
         let style = TreeStyle::from(&self.ds);
         let suspended = self.palette.is_open()
@@ -337,7 +354,7 @@ impl DawApp {
                 let instrument_name = match track.instrument {
                     Some(id) if self.is_vst_id(id) => self.vst_name(id),
                     Some(id) if self.is_sampler_id(id) => "Hay Sampler",
-                    Some(id) if self.is_synth_id(id) => "Hay Synth",
+                    Some(id) if self.is_synth_id(id) => self.synth_family(id),
                     _ => "SoundFont Piano",
                 };
                 tree.sync(

@@ -57,6 +57,9 @@ impl DawApp {
     /// Dispatches clip catalog actions. Operations requiring text/color parameters
     /// remain available in the context menu.
     pub(in crate::ui) fn execute_clip_catalog_action(&mut self, command: &str) {
+        if command == "clip.delete" {
+            return self.delete_marked_clips();
+        }
         if command == "clip.materialize" {
             self.materialize_midi_selection();
             return;
@@ -82,14 +85,12 @@ impl DawApp {
             "clip.gain.up" => self.adjust_selected_clip_gain(kind, Some(3.0)),
             "clip.track.previous" => self.move_active_clip_track(kind, -1),
             "clip.track.next" => self.move_active_clip_track(kind, 1),
-            "clip.delete" => self.delete_active_clip(kind),
             _ => self.status_message = format!("Unknown clip action: {command}"),
         }
     }
 
     /// Splits at the active playhead (while playing) or edit cursor (while stopped).
-    /// Prefers selected clips spanning the cursor, falls back to clips on the active track,
-    /// and finally to any unlocked clip spanning the cursor when nothing is selected.
+    /// A selected clip owns the edit even when the cursor falls outside it.
     pub(in crate::ui) fn split_at_cursor(&mut self) {
         let playing = self
             .player
@@ -101,59 +102,7 @@ impl DawApp {
             .playhead
             .filter(|_| playing)
             .unwrap_or_else(|| self.timeline.edit_beat());
-        let sel_audio = if !self.timeline.selected_audio.is_empty() {
-            self.timeline.selected_audio.clone()
-        } else {
-            self.timeline
-                .active_audio()
-                .filter(|c| Some(c.id) == self.timeline.focused_audio)
-                .map(|c| vec![c.id])
-                .unwrap_or_default()
-        };
-        let sel_midi = self.timeline.selected_midi.clone();
-        let (audio_ids, midi_ids) = if self.timeline.can_split_clips(&sel_audio, &sel_midi, beat) {
-            (sel_audio, sel_midi)
-        } else {
-            let bpm = self.timeline.tempo.bpm();
-            let track_audio: Vec<_> = self
-                .timeline
-                .audio_clips()
-                .filter(|c| {
-                    c.track == self.cursor_row && beat > c.start_beat && beat < c.end_beat(bpm)
-                })
-                .map(|c| c.id)
-                .collect();
-            let track_midi: Vec<_> = self
-                .timeline
-                .midi_clips()
-                .filter(|c| {
-                    c.track == self.cursor_row && beat > c.start_beat && beat < c.end_beat()
-                })
-                .map(|c| c.id)
-                .collect();
-            if self
-                .timeline
-                .can_split_clips(&track_audio, &track_midi, beat)
-            {
-                (track_audio, track_midi)
-            } else if sel_audio.is_empty() && sel_midi.is_empty() {
-                let any_audio: Vec<_> = self
-                    .timeline
-                    .audio_clips()
-                    .filter(|c| beat > c.start_beat && beat < c.end_beat(bpm))
-                    .map(|c| c.id)
-                    .collect();
-                let any_midi: Vec<_> = self
-                    .timeline
-                    .midi_clips()
-                    .filter(|c| beat > c.start_beat && beat < c.end_beat())
-                    .map(|c| c.id)
-                    .collect();
-                (any_audio, any_midi)
-            } else {
-                (sel_audio, sel_midi)
-            }
-        };
+        let (audio_ids, midi_ids) = self.timeline.split_targets_at_cursor(self.cursor_row, beat);
         self.split_clip_ids(&audio_ids, &midi_ids, beat);
     }
 
@@ -170,10 +119,16 @@ impl DawApp {
     ) {
         let follow_sample = self.shown_sample().is_some();
         let follow_roll = self.piano_roll.open;
+        self.remember_clip_selection();
         let Some((new_audio, new_midi)) = self.timeline.split_clips(audio_ids, midi_ids, beat)
         else {
             self.status_message = if audio_ids.is_empty() && midi_ids.is_empty() {
                 "Place the cursor inside a clip to split".into()
+            } else if self
+                .timeline
+                .split_needs_audio_consolidation(audio_ids, beat)
+            {
+                self.tr("clip.split_loop_consolidate").into()
             } else if self.selection_is_locked(audio_ids, midi_ids) {
                 self.tr("clip.locked").into()
             } else {
@@ -731,12 +686,11 @@ impl DawApp {
             .filter(|c| midi_ids.contains(&c.id))
             .map(|c| (c.id, c.duplicate()))
             .collect();
-        let mut audio_pairs: Vec<_> = self
-            .timeline
-            .audio_clips()
-            .filter(|c| audio_ids.contains(&c.id))
-            .map(|c| (c.id, c.duplicate()))
-            .collect();
+        let mut audio_pairs = super::timeline::Timeline::duplicate_audio_group(
+            self.timeline
+                .audio_clips()
+                .filter(|c| audio_ids.contains(&c.id)),
+        );
         if clicked == DragKind::Midi {
             move_id_to_end(&mut midi_pairs, anchor_id);
         } else {
@@ -812,11 +766,6 @@ impl DawApp {
             (n, _) => format!("Alt+drag: {n} clips cloned"),
         };
         true
-    }
-
-    pub(in crate::ui) fn delete_active_clip(&mut self, kind: DragKind) {
-        let (audio_ids, midi_ids) = self.collect_active_clip_ids(kind);
-        self.delete_clip_ids(&audio_ids, &midi_ids);
     }
 
     pub(in crate::ui) fn move_active_clip_track(&mut self, kind: DragKind, delta: isize) {
@@ -1033,6 +982,7 @@ impl DawApp {
         use crate::ui::workspace_focus::Panel;
         if self.command_open
             || !self.arrangement_visible()
+            || self.drums_panel_active()
             || !matches!(
                 self.workspace_focus.active,
                 Panel::Arrangement | Panel::Center
@@ -1049,12 +999,12 @@ impl DawApp {
         if mods.control || mods.platform {
             match key.as_str() {
                 "a" if mods.shift => {
-                    self.timeline.selected_midi.clear();
-                    self.timeline.selected_audio.clear();
-                    self.timeline.time_selection = None;
+                    self.timeline.keyboard_track_target = None;
+                    self.timeline.clear_pointer_selection();
                     self.status_message = "Selection cleared".into();
                 }
                 "a" => {
+                    self.timeline.keyboard_track_target = None;
                     let row_visible = |track: usize| {
                         self.timeline
                             .layout
@@ -1127,6 +1077,20 @@ impl DawApp {
         }
         match key.as_str() {
             "delete" | "backspace" if self.delete_arrangement_selection() => {}
+            "q" if !mods.shift
+                && !self.controller.enabled()
+                && self.timeline.selected_audio.is_empty()
+                && self.timeline.selected_midi.len() == 1
+                && self.timeline.time_selection.is_none()
+                && self.timeline.keyboard_track_target.is_none() =>
+            {
+                let id = self.timeline.selected_midi[0];
+                self.timeline.focus_midi_clip(id);
+                if self.timeline.midi_clip.as_ref().is_none_or(|c| c.id != id) {
+                    return false;
+                }
+                self.open_clip_quantize(window, cx);
+            }
             "r" if !mods.shift && !self.controller.enabled() => {
                 if !self.reverse_focused_audio_clip(cx) {
                     return false;
@@ -1141,12 +1105,11 @@ impl DawApp {
             "escape"
                 if !self.timeline.selected_midi.is_empty()
                     || !self.timeline.selected_audio.is_empty()
-                    || self.timeline.focused_audio.is_some() =>
+                    || self.timeline.focused_audio.is_some()
+                    || self.timeline.keyboard_track_target.is_some() =>
             {
-                self.timeline.selected_midi.clear();
-                self.timeline.selected_audio.clear();
-                self.timeline.focused_audio = None;
-                self.timeline.overlap.clear_selection();
+                self.timeline.keyboard_track_target = None;
+                self.timeline.clear_pointer_selection();
             }
             _ => return false,
         }
@@ -1170,45 +1133,6 @@ impl DawApp {
             self.piano_roll.open = false;
         }
     }
-
-    pub(in crate::ui) fn remove_arrangement_midi(
-        &mut self,
-        ids: &[elevate::musical::clip::ClipId],
-    ) -> bool {
-        match self.timeline.delete_selected_midi(ids) {
-            Ok(count) if count > 0 => {
-                self.reconcile_arrangement_midi_focus();
-                self.publish_clip_edit();
-                self.status_message = format!("{count} MIDI clips deleted");
-                true
-            }
-            Ok(_) => false,
-            Err(error) => {
-                self.status_message = error.into();
-                false
-            }
-        }
-    }
-
-    pub(super) fn duplicate_arrangement_midi(&mut self, ids: &[elevate::musical::clip::ClipId]) {
-        if self
-            .timeline
-            .midi_clips()
-            .any(|clip| ids.contains(&clip.id) && clip.props.locked)
-        {
-            self.status_message = self.tr("clip.locked_selection").into();
-            return;
-        }
-        let count = self.timeline.duplicate_midi_selection(ids);
-        if count > 0 {
-            self.timeline.selected_audio.clear();
-            self.timeline.focused_audio = None;
-            self.reconcile_arrangement_midi_focus();
-            self.publish_clip_edit();
-            self.commit_history_now("Duplicate MIDI clips");
-            self.status_message = format!("{count} MIDI clips duplicated");
-        }
-    }
 }
 
 fn move_id_to_end<T>(
@@ -1221,10 +1145,27 @@ fn move_id_to_end<T>(
     }
 }
 
-fn write_wav_f32(
+pub(crate) fn write_wav_f32(
     path: &std::path::Path,
     sample_rate: u32,
     frames: &[[f32; 2]],
+) -> Result<(), String> {
+    write_pcm_file(path, sample_rate, frames, false)
+}
+
+pub(crate) fn write_new_wav_f32(
+    path: &std::path::Path,
+    sample_rate: u32,
+    frames: &[[f32; 2]],
+) -> Result<(), String> {
+    write_pcm_file(path, sample_rate, frames, true)
+}
+
+fn write_pcm_file(
+    path: &std::path::Path,
+    sample_rate: u32,
+    frames: &[[f32; 2]],
+    exclusive: bool,
 ) -> Result<(), String> {
     use std::io::Write;
     let channels: u16 = 2;
@@ -1237,7 +1178,12 @@ fn write_wav_f32(
         .checked_add(data_bytes)
         .ok_or_else(|| "Consolidated audio is too long for WAV".to_string())?;
 
-    let mut file = std::fs::File::create(path)
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .create_new(exclusive)
+        .truncate(!exclusive)
+        .open(path)
         .map_err(|error| format!("Could not create {}: {error}", path.display()))?;
     let mut header = Vec::with_capacity(44);
     header.extend_from_slice(b"RIFF");

@@ -125,7 +125,7 @@ impl DawApp {
         }
     }
 
-    pub(in crate::ui) fn focus_piano_roll(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn focus_piano_roll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(handle) = self.piano_roll_window {
             cx.defer(move |cx| {
                 if let Err(error) = handle.update(cx, |root, window, cx| {
@@ -139,6 +139,9 @@ impl DawApp {
                 }
             });
         } else {
+            self.reveal_piano_roll_tab();
+            self.workspace_focus.active = crate::ui::workspace_focus::Panel::PianoRoll;
+            self.sync_midi_focus();
             window.focus(&self.piano_roll_focus, cx);
         }
     }

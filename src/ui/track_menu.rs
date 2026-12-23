@@ -6,6 +6,7 @@ use gpui::{Context, KeyDownEvent, Pixels, Point, Size, Window, point, px};
 pub(super) const ITEMS: &[(&str, &str)] = &[
     ("Track FX…", "action.fx.show"),
     ("Insert track", "action.track.insert"),
+    ("Insert Hay Chop", "instrument.chop"),
     ("Insert sampler", "action.track.insert_sampler"),
     ("Insert Return bus (FX)", "action.track.insert_return"),
     ("Rename…", "action.track.rename"),
@@ -19,6 +20,7 @@ pub(super) const ITEMS: &[(&str, &str)] = &[
 
 pub(super) const BLANK_ITEMS: &[(&str, &str)] = &[
     ("+ Add audio track", "action.track.insert_end"),
+    ("+ Add Hay Chop track", "instrument.chop"),
     ("+ Add Hay Sampler track", "action.track.insert_sampler"),
     ("+ Add Return bus (FX)", "action.track.insert_return"),
     ("Open instruments / VST catalog [+]", "action.palette.open"),
@@ -153,6 +155,11 @@ impl DawApp {
         let items = self.track_menu_items();
         self.track_menu = None;
         if let Some((_, command)) = items.get(index) {
+            if *command == "instrument.chop" {
+                self.insert_chop();
+                cx.notify();
+                return;
+            }
             if *command == "action.track.insert_end" {
                 self.insert_audio_track_at_end();
                 cx.notify();

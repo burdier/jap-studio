@@ -8,6 +8,7 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let ds = &self.ds;
+        let accent = ds.cyan;
         div()
             .flex_1()
             .size_full()
@@ -43,51 +44,146 @@ impl DawApp {
             }))
             .child(
                 div()
-                    .max_w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap_3()
-                    .p_5()
-                    .cursor_pointer()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| {
-                            if this.paint_sample.active {
-                                this.paint_sample_at_empty_arrangement(cx);
-                            } else {
-                                this.open_palette();
-                            }
-                            window.focus(&this.focus_handle, cx);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
+                    .id("start-choices")
+                    .w_full()
+                    .max_h_full()
+                    .overflow_y_scroll()
                     .child(
                         div()
-                            .p_4()
-                            .border_1()
-                            .border_color(rgb(ds.accent))
-                            .rounded(px(ds.radius_lg))
-                            .child(render_svg_icon(
-                                include_bytes!("../../../assets/icons/toolbar/plus.svg"),
-                                40.0,
-                                ds.accent,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_center()
-                            .text_lg()
-                            .text_color(rgb(ds.text))
-                            .child(self.tr("arrangement.empty.title")),
-                    )
-                    .child(
-                        div()
-                            .text_center()
-                            .text_sm()
-                            .text_color(rgb(ds.muted))
-                            .child(self.tr("arrangement.empty.subtitle")),
+                            .w_full()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_3()
+                            .p_3()
+                            .child(
+                                div()
+                                    .text_color(rgb(ds.text))
+                                    .text_base()
+                                    .text_center()
+                                    .child(self.tr("start.drop")),
+                            )
+                            .when(!self.paint_sample.active, |el| {
+                                let icons: [&'static [u8]; 4] = [
+                                    include_bytes!("../../../assets/icons/toolbar/mic.svg"),
+                                    include_bytes!("../../../assets/icons/toolbar/music-note.svg"),
+                                    include_bytes!("../../../assets/icons/toolbar/piano.svg"),
+                                    include_bytes!("../../../assets/icons/toolbar/sound-wave.svg"),
+                                ];
+                                el.child(
+                                    div()
+                                        .w_full()
+                                        .max_w(px(460.))
+                                        .flex()
+                                        .flex_wrap()
+                                        .justify_center()
+                                        .gap_2()
+                                        .children(
+                                            crate::ui::fx::library::starters().enumerate().map(
+                                                |(i, p)| {
+                                                    let color =
+                                                        [ds.cyan, ds.pink, ds.orange, ds.accent][i];
+                                                    let name = p.name.clone();
+                                                    let detail = p.category.clone();
+                                                    div()
+                                                        .id(("starter", i))
+                                                        .w(px(218.))
+                                                        .max_w_full()
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_3()
+                                                        .p_3()
+                                                        .rounded(px(ds.radius_lg))
+                                                        .border_1()
+                                                        .bg(rgb(ds.panel))
+                                                        .border_color(rgb(ds.frame_border()))
+                                                        .hover(move |s| s.border_color(rgb(color)))
+                                                        .cursor_pointer()
+                                                        .on_mouse_down(
+                                                            MouseButton::Left,
+                                                            cx.listener(
+                                                                move |this, _, window, cx| {
+                                                                    this.start_with_preset(
+                                                                        p.clone(),
+                                                                        i == 2,
+                                                                        cx,
+                                                                    );
+                                                                    window.focus(
+                                                                        &this.focus_handle,
+                                                                        cx,
+                                                                    );
+                                                                    cx.stop_propagation();
+                                                                },
+                                                            ),
+                                                        )
+                                                        .child(render_svg_icon(
+                                                            icons[i], 20., color,
+                                                        ))
+                                                        .child(
+                                                            div()
+                                                                .min_w_0()
+                                                                .flex_1()
+                                                                .flex()
+                                                                .flex_col()
+                                                                .gap_1()
+                                                                .child(
+                                                                    div()
+                                                                        .truncate()
+                                                                        .text_sm()
+                                                                        .text_color(rgb(ds.text))
+                                                                        .child(name),
+                                                                )
+                                                                .child(
+                                                                    div()
+                                                                        .truncate()
+                                                                        .text_xs()
+                                                                        .text_color(rgb(ds.muted))
+                                                                        .child(detail),
+                                                                ),
+                                                        )
+                                                },
+                                            ),
+                                        ),
+                                )
+                                .child(div().flex().justify_center().flex_wrap().gap_2()
+                                .child(div().id("new-chop-drop").cursor_pointer().px_3().py_1().text_sm()
+                                  .text_color(rgb(accent)).rounded(px(ds.radius_lg)).bg(rgb(ds.panel))
+                                  .drag_over::<ExplorerSampleDrag>(move|s,_,_,_|s.border_1().border_color(rgb(accent)))
+                                  .drag_over::<gpui::ExternalPaths>(move|s,_,_,_|s.border_1().border_color(rgb(accent)))
+                                  .on_drop(cx.listener(|this,file:&ExplorerSampleDrag,w,cx|{
+                                    if elevate::explorer::EntryKind::for_file(&file.path)==elevate::explorer::EntryKind::Audio{
+                                        this.new_chop_from_file(file.path.clone(),cx);
+                                    }else{this.drop_arrangement_files(std::slice::from_ref(&file.path),None,w,cx);}
+                                    cx.stop_propagation();
+                                  }))
+                                  .on_drop(cx.listener(|this,paths:&gpui::ExternalPaths,w,cx|{
+                                    if let [f]=paths.paths() && elevate::explorer::EntryKind::for_file(f)==elevate::explorer::EntryKind::Audio{
+                                        this.new_chop_from_file(f.clone(),cx);
+                                    }else{this.drop_arrangement_files(paths.paths(),None,w,cx);}
+                                    cx.stop_propagation();
+                                  }))
+                                  .on_click(cx.listener(|this,_,w,cx|{
+                                    this.insert_chop();w.focus(&this.focus_handle,cx);cx.stop_propagation();cx.notify();
+                                  })).child("+ Hay Chop"))
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .text_color(rgb(ds.accent))
+                                        .text_sm()
+                                        .px_3()
+                                        .py_1()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, window, cx| {
+                                                this.open_palette();
+                                                window.focus(&this.focus_handle, cx);
+                                                cx.stop_propagation();
+                                                cx.notify();
+                                            }),
+                                        )
+                                        .child(self.tr("arrangement.empty.title"))),
+                                )
+                            }),
                     ),
             )
     }

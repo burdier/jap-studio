@@ -150,12 +150,7 @@ impl FxTree {
                 cx.stop_propagation();
             }));
         if let Some(id) = id {
-            let drag = FxDrag {
-                track,
-                node: id,
-                label: row.name.clone(),
-                style,
-            };
+            let drag = FxDrag { track, node: id };
             let is_mode_container = self.chain.find(id).is_some_and(|n| {
                 matches!(
                     n.kind,
@@ -164,7 +159,7 @@ impl FxTree {
             });
             let parallel = row.parallel;
             line = line
-                .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                .on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
                 .when(is_mode_container, |row_el| {
                     row_el.child(
                         div()

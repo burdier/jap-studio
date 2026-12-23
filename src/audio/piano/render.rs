@@ -44,10 +44,12 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
         .insert(preview_id, synthesizer, state.clone())
         .map_err(|_| "Duplicate instance")?;
     let error_state = state.clone();
+    let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_output_stream(
             config,
             move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                priority.entered();
                 for _ in 0..super::COMMAND_QUEUE_CAP {
                     let Ok(command) = commands.pop() else {
                         break;
@@ -90,7 +92,9 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                 }
             },
             move |error| {
-                eprintln!("Piano output error: {error}");
+                if crate::audio::priority::recovered(error.kind()) {
+                    return;
+                }
                 error_state.failed.store(true, Ordering::Relaxed);
             },
             None,

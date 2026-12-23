@@ -167,6 +167,7 @@ impl DawApp {
             "name": n.name,
             "catalog_id": catalog_id,
             "enabled": n.enabled,
+            "output_trim_db": f32::from(n.output_db10) / 10.,
             "sidechain": sidechain,
             "params": params,
         })
@@ -181,7 +182,9 @@ impl DawApp {
                 let level = self.track_levels.get(i).copied().unwrap_or(75);
                 let pan = self.track_pans.get(i).copied().unwrap_or(50);
                 let instrument = t.instrument.map(|id| {
-                    if self.is_sampler_id(id) {
+                    if self.is_chop_id(id) {
+                        "chop"
+                    } else if self.is_sampler_id(id) {
                         "sampler"
                     } else if self.is_synth_id(id) {
                         "synth"
@@ -300,6 +303,12 @@ impl DawApp {
             "tempo_bpm": bpm,
             "meter": format!("{}/{}", self.timeline.meter.numerator(), self.timeline.meter.denominator()),
             "playing": self.player.is_some(),
+            "audio_timing": self.player.as_ref().map(|player| json!({
+                "late_blocks": player.xrun_count(),
+                "device_xruns": player.device_xruns(),
+                "dsp_load_pct": player.dsp_load_pct(),
+                "sample_rate": player.sample_rate(),
+            })),
             "metronome": self.metronome.is_enabled(),
             "center_view": match self.center_view {
                 CenterView::Arrangement => "arrangement",
@@ -381,6 +390,7 @@ impl DawApp {
             match inst {
                 "choppin" | "coopiano" => self.add_coopiano(index),
                 "piano" => self.add_piano(index),
+                "chop" => self.add_chop(index),
                 "sampler" => self.add_sampler(index),
                 "synth" => self.add_synth(index),
                 "none" | "" => {}
@@ -476,6 +486,14 @@ impl DawApp {
             "mod" | "chorus" | "flanger" | "phaser" | "hay mod" | "modulation" => {
                 "hay.fx.modulation"
             }
+            "lab 440 auto filter" | "auto filter" => "hay.fx.lab440_auto_filter",
+            "lab 440 bjt ladder" | "bjt ladder" => "hay.fx.lab440_bjt",
+            "lab 440 follower" | "follower" => "hay.fx.lab440_follower",
+            "lab 440 rc env" | "rc env" => "hay.fx.lab440_rc_env",
+            "lab 440 slew" | "slew" => "hay.fx.lab440_slew",
+            "lab 440 drive" | "drive" => "hay.fx.lab440_drive",
+            "lab 440 ensemble" | "ensemble" => "hay.fx.lab440_ensemble",
+            "lab 440 cap osc" | "cap osc" => "hay.fx.lab440_cap_osc",
             "erosion" | "hay erosion" | "grit" => "hay.fx.erosion",
             "saturator" | "sat" | "clipper" | "hay saturator" | "hey saturator" => {
                 "hay.fx.saturator"
@@ -952,6 +970,7 @@ impl DawApp {
         };
         let clip_id = clip.id.value();
         self.timeline.insert_audio_clip(clip);
+        self.prepare_playback_sources();
         self.publish_clip_edit();
         self.refresh_project_dirty();
         self.status_message =

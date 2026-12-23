@@ -1,7 +1,7 @@
 //! The model's own Sevenpitch faceplate, independent of the workspace theme.
 use crate::ui::components::keyboard::{NotePress, midi_keyboard};
 use crate::{
-    instruments::piano_params::ParamId::*,
+    instruments::{piano::ChoppinPreset, piano_params::ParamId::*},
     ui::{
         DawApp,
         components::button::{choice_button, led_dot},
@@ -11,7 +11,19 @@ use crate::{
 use gpui::{Context, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb};
 
 use gpui::{Bounds, MouseDownEvent, Pixels, Point, canvas};
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{Arc, LazyLock},
+};
+
+// Keep one immutable image across window resizes and keyboard redraws.
+static BAY: LazyLock<Arc<gpui::Image>> = LazyLock::new(|| {
+    Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Jpeg,
+        include_bytes!("../../../assets/textures/choppin-bahia.jpg").to_vec(),
+    ))
+});
 
 const PAD_W: f32 = 186.;
 const PAD_H: f32 = 54.;
@@ -93,6 +105,51 @@ impl DawApp {
                     .child(pad)
                     .child(labels),
             )
+    }
+
+    fn choppin_presets(
+        &self,
+        ds: &crate::ui::design::DesignSystem,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let selected = self.instrument.choppin_preset();
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(4.))
+            .child(
+                div()
+                    .mr(px(3.))
+                    .text_color(rgb(ds.muted))
+                    .child(self.tr("choppin.preset")),
+            )
+            .children(ChoppinPreset::ALL.map(|preset| {
+                let hint = self.tr(match preset {
+                    ChoppinPreset::Grand => "choppin.grand",
+                    ChoppinPreset::Felt => "choppin.felt",
+                    ChoppinPreset::Vocal => "choppin.vocal",
+                    ChoppinPreset::Pop => "choppin.pop",
+                    ChoppinPreset::Cinema => "choppin.cinema",
+                    ChoppinPreset::Original => "choppin.original",
+                });
+                choice_button(ds, preset.name(), selected == preset, ds.accent)
+                    .when(selected == preset, |b| {
+                        b.bg(rgb(ds.text))
+                            .text_color(rgb(ds.panel))
+                            .hover(|s| s.bg(rgb(0x34342f)))
+                    })
+                    .id(("choppin-preset", preset as usize))
+                    .tooltip(move |w, cx| gpui::component::tooltip::Tooltip::new(hint).build(w, cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            this.choose_choppin_preset(preset);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            }))
     }
 
     pub(super) fn coopiano_panel(
@@ -218,10 +275,17 @@ impl DawApp {
                     .child(status.to_owned()),
             );
         let knobs = div().flex().flex_wrap().items_center().children(
-            [BendRange, Expression, ReverbSend, Pan, MasterVolume, Sustain]
-                .into_iter()
-                .map(|id| self.piano_knob(ds, id, cx))
-                .collect::<Vec<_>>(),
+            [
+                BendRange,
+                Expression,
+                ReverbSend,
+                Pan,
+                MasterVolume,
+                Sustain,
+            ]
+            .into_iter()
+            .map(|id| self.piano_knob(ds, id, cx))
+            .collect::<Vec<_>>(),
         );
         let controls = div()
             .flex()
@@ -272,22 +336,32 @@ impl DawApp {
                     .px(px(14.))
                     .py(px(5.))
                     .child(controls)
-                    .child(
-                        div()
-                            .text_color(rgb(ds.muted))
-                            .child("88 keys   ·   Stereo   ·   Sustain CC64"),
-                    ),
+                    .child(self.choppin_presets(ds, cx)),
             )
             .child(
                 div()
                     .flex()
-                    .flex_1()
+                    // Preserve the detached keyboard and give the docked
+                    // keyboard priority over the scenery up to its usual cap.
+                    .flex_basis(px(if self.instrument_detached() {
+                        89.
+                    } else {
+                        248.
+                    }))
                     .min_h(px(89.))
-                    .max_h(px(248.))
                     .px(px(14.))
                     .pb(px(6.))
-                    .child(self.piano_wheels(ds,cx))
+                    .child(self.piano_wheels(ds, cx))
                     .child(keyboard),
+            )
+            .child(
+                div().relative().flex_1().min_h_0().overflow_hidden().child(
+                    gpui::img(BAY.clone())
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover),
+                ),
             )
     }
 }

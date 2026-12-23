@@ -1,0 +1,13 @@
+[package]
+name = "lab440-vst3"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+lab440-engine = { path = "../../crates/lab440-engine" }
+vst3 = "=0.3.0"

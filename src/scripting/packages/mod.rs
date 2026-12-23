@@ -8,9 +8,11 @@ mod execute_tests;
 mod fields;
 mod invocation;
 mod parameters;
+mod presets;
 mod scan;
 pub use command::ToolRequest;
 pub use invocation::{PackageForm, ToolInvocation};
+pub use presets::ToolPreset;
 
 use crate::actions::ActionParameter;
 pub use error::{PackageError, PackagePhase};
@@ -31,6 +33,8 @@ pub struct PackageDescriptor {
     pub description: String,
     /// Same contract/validator as native actions, with owned strings.
     pub parameters: Vec<ActionParameter<String>>,
+    /// Optional shortcuts in display order. Resolve by local ID after reload.
+    pub presets: Vec<ToolPreset>,
 }
 
 /// Immutable snapshot: retains no VM or Lua function and never re-reads from disk.

@@ -17,7 +17,7 @@ static STAMP: LazyLock<Arc<Image>> = LazyLock::new(|| {
 });
 
 impl DawApp {
-    pub(super) fn backdrop_tools(&self, cx: &Context<Self>) -> Div {
+    pub(in crate::ui) fn backdrop_tools(&self, cx: &Context<Self>) -> Div {
         let b = &self.fx.backdrop;
         let ds = &self.ds;
         let mut tools = div().flex().items_center().gap(px(3.));
@@ -56,7 +56,7 @@ impl DawApp {
         }
         tools
     }
-    pub(super) fn rack_backdrop(&self, viewport: Div) -> Div {
+    pub(in crate::ui) fn rack_backdrop(&self, viewport: Div) -> Div {
         let b = &self.fx.backdrop;
         let mut layer = div()
             .relative()

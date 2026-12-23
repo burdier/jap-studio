@@ -2,6 +2,8 @@
 mod descriptor;
 #[path = "lua_packages/limits.rs"]
 mod limits;
+#[path = "lua_packages/presets.rs"]
+mod presets;
 #[path = "lua_packages/support.rs"]
 mod support;
 

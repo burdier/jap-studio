@@ -19,12 +19,16 @@ pub(super) enum MenuPage {
 
 #[derive(Clone, Copy)]
 pub(super) enum ClipAction {
+    EditAudio,
     EditMidi,
+    QuantizeMidi,
     OpenInDrums,
     SendMidiToDrums,
     Bounce,
     ExportMidi,
     AudioToMidi,
+    SeparateStems,
+    AudioGroove(crate::audio::groove::Focus),
     SendToSampler,
     ReverseChords,
     ToggleCrossfade,

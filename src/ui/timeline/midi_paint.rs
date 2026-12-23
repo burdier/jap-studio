@@ -249,6 +249,7 @@ fn paint_midi_title(
     cx: &mut App,
 ) {
     let mut title = format!("🎹 {} ({})", clip.name, clip.notes().len());
+    super::clip_frame::show_take(&mut title, &clip.props, clip.trim_start);
     if let Some(pitch) = active_pitch {
         title.push_str(&format!(" · ● ♪ {}", note_name(pitch)));
     } else if flags.playing_inside {

@@ -7,9 +7,11 @@ mod chord_sequence;
 pub(super) mod control_lane;
 pub(in crate::ui) mod grid;
 pub(super) mod grid_background;
+mod groove;
 mod inspector;
 mod mpe;
 pub(super) mod note_frame;
+mod operators;
 pub(in crate::ui::views) mod playhead;
 mod score;
 mod toolbar;
@@ -17,6 +19,7 @@ mod toolbar;
 use crate::ui::{
     DawApp,
     piano_roll::{RollAction, score::Mode},
+    shortcuts::ShortcutAction,
 };
 use gpui::{
     Context, FocusHandle, IntoElement, KeyDownEvent, MouseButton, div, prelude::*, px, rgb,
@@ -62,6 +65,10 @@ impl DawApp {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                    if this.piano_roll.groove.dragging.is_some() {
+                        this.finish_groove();
+                        cx.notify();
+                    }
                     if this.piano_roll.accent_drag.is_some() {
                         this.finish_dynamics();
                         cx.notify();
@@ -83,6 +90,10 @@ impl DawApp {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, event: &gpui::MouseUpEvent, _, cx| {
+                    if this.piano_roll.groove.dragging.is_some() {
+                        this.finish_groove();
+                        cx.notify();
+                    }
                     if this.piano_roll.accent_drag.is_some() {
                         this.finish_dynamics();
                         cx.notify();
@@ -129,6 +140,15 @@ impl DawApp {
                     return;
                 }
                 if this.toolbar_icons.picker_open || this.settings.is_visible() {
+                    this.handle_key(event, window, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+                if this.piano_roll.choices.is_none()
+                    && this.piano_roll.lane_menu.is_none()
+                    && this.event_shortcut(event) == Some(ShortcutAction::TogglePianoRoll)
+                {
                     this.handle_key(event, window, cx);
                     cx.stop_propagation();
                     cx.notify();
@@ -191,17 +211,9 @@ impl DawApp {
                             .items_center()
                             .gap_2()
                             .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(px(ds.font_size_xs + 1.0))
-                                    .text_color(rgb(ds.accent))
-                                    .truncate()
-                                    .child(if compact {
-                                        clip.name.clone()
-                                    } else {
-                                        "PIANO ROLL EDITOR".into()
-                                    }),
-                            )
+                            .flex_1()
+                            .overflow_hidden()
+                            .child(self.roll_clip_navigation(cx))
                             .children(pass_badge),
                     )
                     .child(
@@ -209,23 +221,19 @@ impl DawApp {
                             .flex()
                             .items_center()
                             .gap_1()
-                            .when(clip.drum_target.is_none() && mode != Mode::Pages, |v| {
-                                v.child(self.roll_button(
-                                    if clip.motion.flujo.enabled && !clip.motion.original {
-                                        "● Flujo 14"
-                                    } else {
-                                        "Flujo 14"
-                                    },
-                                    self.piano_roll.inspector_tab == 7,
-                                    RollAction::ToggleFlujoPanel,
-                                    cx,
-                                ))
+                            .when(matches!(mode, Mode::Staff | Mode::Both), |v| {
+                                v.child(self.roll_expression_buttons(cx))
+                            })
+                            .when(clip.operators.steps().is_empty(), |v| {
+                                v.child(self.open_midi_fx_button(cx))
                             })
                             .child(self.score_modes(cx))
-                            .child(self.workspace_zoom_button(cx))
+                            .when(self.workspace_focus.expanded.is_none(), |v| {
+                                v.child(self.workspace_zoom_button(cx))
+                            })
                             .when(!compact, |v| {
                                 v.child(self.roll_button(
-                                    "Fit view",
+                                    self.tr("piano_roll.fit"),
                                     false,
                                     RollAction::ResetView,
                                     cx,
@@ -233,9 +241,9 @@ impl DawApp {
                             })
                             .child(self.roll_button(
                                 if self.piano_roll_window.is_some() {
-                                    "Dock · Esc"
+                                    self.tr("piano_roll.dock")
                                 } else {
-                                    "Detach window"
+                                    self.tr("piano_roll.detach")
                                 },
                                 false,
                                 RollAction::ToggleWindow,
@@ -243,7 +251,7 @@ impl DawApp {
                             ))
                             .when(self.piano_roll_window.is_none(), |header| {
                                 header.child(self.roll_button(
-                                    "Close · Esc",
+                                    self.tr("settings.close_esc"),
                                     false,
                                     RollAction::Close,
                                     cx,
@@ -251,37 +259,12 @@ impl DawApp {
                             }),
                     ),
             )
-            .when(!compact && mode == Mode::Grid, |v| {
+            .when(
+                !clip.operators.steps().is_empty() && mode != Mode::Pages,
+                |v| v.child(self.midi_fx_strip(clip, cx)),
+            )
+            .when(mode == Mode::Grid, |v| {
                 v.child(self.render_roll_toolbar(cx))
-            })
-            .when(compact && mode == Mode::Grid, |v| {
-                v.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_1()
-                        .p_1()
-                        .child(self.roll_button(
-                            "Select",
-                            self.piano_roll.tool == crate::ui::piano_roll::RollTool::Select,
-                            RollAction::Tool(crate::ui::piano_roll::RollTool::Select),
-                            cx,
-                        ))
-                        .child(self.roll_button(
-                            "Draw",
-                            self.piano_roll.tool == crate::ui::piano_roll::RollTool::Draw,
-                            RollAction::Tool(crate::ui::piano_roll::RollTool::Draw),
-                            cx,
-                        ))
-                        .child(self.roll_button(
-                            "Pitch MPE",
-                            self.piano_roll.tool == crate::ui::piano_roll::RollTool::Pitch,
-                            RollAction::Tool(crate::ui::piano_roll::RollTool::Pitch),
-                            cx,
-                        ))
-                        .child(self.roll_button("Lane", false, RollAction::ChooseLane, cx))
-                        .child(self.roll_button("Length", false, RollAction::ChooseDrawLength, cx)),
-                )
             })
             .when(mode == Mode::Pages, |v| v.child(self.print_preview(cx)))
             .when(matches!(mode, Mode::Staff | Mode::Both), |v| {
@@ -300,13 +283,36 @@ impl DawApp {
                         .min_h_0()
                         .min_w_0()
                         .when(
-                            (!compact && mode == Mode::Grid)
-                                || (self.piano_roll.inspector_tab == 7
-                                    && clip.drum_target.is_none()),
+                            self.piano_roll.inspector_tab == 9 && clip.drum_target.is_none(),
                             |v| {
                                 v.child(
-                                    self.render_roll_inspector(!compact && mode == Mode::Grid, cx),
+                                    div()
+                                        .id("toy-device-scroll")
+                                        .w(px(356.))
+                                        .h_full()
+                                        .flex_shrink_0()
+                                        .overflow_y_scroll()
+                                        .p_2()
+                                        .bg(rgb(ds.panel_dark))
+                                        .child(self.toy_panel(cx)),
                                 )
+                            },
+                        )
+                        .when(
+                            self.piano_roll.inspector_tab != 9
+                                && ((!compact && mode == Mode::Grid)
+                                    || (mode == Mode::Grid
+                                        && (4..=6).contains(&self.piano_roll.inspector_tab))
+                                    || self.piano_roll.inspector_tab == 8
+                                    || (self.piano_roll.inspector_tab == 7
+                                        && clip.drum_target.is_none())),
+                            |v| {
+                                v.child(self.render_roll_inspector(
+                                    !compact
+                                        && mode == Mode::Grid
+                                        && self.piano_roll.inspector_tab < 4,
+                                    cx,
+                                ))
                             },
                         )
                         .child(self.render_roll_grid(cx)),

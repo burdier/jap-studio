@@ -1,8 +1,9 @@
-//! Runtime state for the SoundFont piano/synth: banks, presets, voices, and mouse input.
+//! Runtime state for Choppin and the SoundFont piano: banks, presets, voices, and mouse input.
 //! Does not import GPUI. The view queries this object; audio lives in `audio/piano`.
 mod loading;
 mod persistence;
 use super::piano_params::{self, Applies, Control, ParamId, PianoParams};
+pub(crate) use crate::audio::piano::ChoppinPreset;
 use crate::audio::piano::{
     PianoPlayer, PianoSettings, PresetEntry, SoundFontBank, discover_soundfonts,
     fluidsynth_available,
@@ -13,24 +14,23 @@ use elevate::{
     musical::{clip::MidiClip, keyboard::KeyboardLayout, model::InstrumentId},
 };
 use loading::{Loading, PendingPlayback};
-use std::collections::HashSet;
 
 const ENTRY_ID: &str = "instrument.piano";
 /// Visible range: C3–B5. Computer keys play starting from C4 (or according to Z/X octave).
 const FIRST_NOTE: u8 = 48;
 const LAST_NOTE: u8 = 83;
 
-/// Prototype SoundFont synthesizer. Loads any `.sf2` bank discovered under
-/// `assets/soundfonts/` and exposes its presets and author credits.
+/// Choppin physical model or a user-selected SoundFont bank.
 pub(crate) struct Piano {
     id: InstrumentId,
     player: Option<PianoPlayer>,
     fx_rack: Option<std::sync::Arc<crate::audio::effects::Rack>>,
-    held: HashSet<u8>,
+    held: super::HeldKeys,
     mouse: Option<u8>,
     layout: KeyboardLayout,
     params: PianoParams,
     mics: [u8; 2],
+    choppin: ChoppinPreset,
     banks: Vec<SoundFontBank>,
     bank_index: usize,
     presets: Vec<PresetEntry>,
@@ -66,16 +66,29 @@ impl Piano {
     }
 
     pub fn new_with_id(id: InstrumentId) -> Self {
+        Self::with_banks(id, vec![Self::choppin_bank()])
+    }
+
+    fn choppin_bank() -> SoundFontBank {
+        SoundFontBank {
+            name: catalog::CHOPPIN_NAME.into(),
+            path: crate::audio::piano::COOPIANO.into(),
+            credits: "Physical model by Peter Cooper · MIT".into(),
+        }
+    }
+
+    fn with_banks(id: InstrumentId, banks: Vec<SoundFontBank>) -> Self {
         Self {
             id,
             player: None,
             fx_rack: None,
-            held: HashSet::new(),
+            held: Default::default(),
             mouse: None,
             layout: KeyboardLayout::new(FIRST_NOTE, LAST_NOTE),
             params: PianoParams::new(),
             mics: [64; 2],
-            banks: Vec::new(),
+            choppin: ChoppinPreset::default(),
+            banks,
             bank_index: 0,
             presets: Vec::new(),
             preset_index: 0,
@@ -104,6 +117,28 @@ impl Piano {
         self.banks
             .get(self.bank_index)
             .is_some_and(|bank| bank.path == std::path::Path::new(crate::audio::piano::COOPIANO))
+    }
+
+    pub fn choppin_preset(&self) -> ChoppinPreset {
+        self.choppin
+    }
+
+    pub fn set_choppin_preset(&mut self, preset: ChoppinPreset) -> bool {
+        if !self.is_coopiano() || self.choppin == preset {
+            return false;
+        }
+        self.stop();
+        self.invalidate_resources();
+        self.choppin = preset;
+        true
+    }
+
+    fn settings(&self) -> PianoSettings {
+        PianoSettings {
+            maximum_polyphony: self.params.get(ParamId::Polyphony) as usize,
+            reverb_and_chorus: self.params.get(ParamId::Effects) >= 0.5,
+            choppin: self.choppin,
+        }
     }
 
     pub fn virtual_mics(&self) -> [u8; 2] {
@@ -135,16 +170,13 @@ impl Piano {
         self.invalidate_resources();
         self.loading.rescan = false;
         self.mics = [64; 2];
+        self.choppin = ChoppinPreset::default();
         self.banks.clear();
         self.bank_index = 0;
         self.presets.clear();
         self.preset_index = 0;
         if enabled {
-            self.banks.push(SoundFontBank {
-                name: catalog::CHOPPIN_NAME.into(),
-                path: crate::audio::piano::COOPIANO.into(),
-                credits: "Physical model by Peter Cooper · MIT".into(),
-            });
+            self.banks.push(Self::choppin_bank());
         }
     }
 
@@ -232,22 +264,22 @@ impl Piano {
     }
 
     /// Visual state of a note whose voice belongs to the shared transport.
-    pub fn note_on_shared(&mut self, note: u8) -> bool {
-        note <= 127 && self.held.insert(note)
+    pub fn note_on_shared(&mut self, note: u8, velocity: u8) -> bool {
+        note <= 127 && self.held.insert(note, velocity)
     }
     pub fn note_off_shared(&mut self, note: u8) -> bool {
         self.held.remove(&note)
     }
 
     /// Releases the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
-    pub fn handoff_held_notes(&mut self) -> Vec<u8> {
+    pub fn handoff_held_notes(&mut self) -> Vec<(u8, u8)> {
         if matches!(self.loading.pending, Some(PendingPlayback::Notes { .. })) {
             self.loading.pending = None;
         }
         if self.held.is_empty() {
             return Vec::new();
         }
-        let notes: Vec<u8> = self.held.iter().copied().collect();
+        let notes = self.held.0.clone();
         self.player = None;
         notes
     }
@@ -349,10 +381,7 @@ impl Piano {
             midi,
             master_volume,
             filter: self.params.filter(),
-            settings: PianoSettings {
-                maximum_polyphony: self.params.get(ParamId::Polyphony) as usize,
-                reverb_and_chorus: self.params.get(ParamId::Effects) >= 0.5,
-            },
+            settings: self.settings(),
         })
     }
 
@@ -416,7 +445,7 @@ impl Piano {
         if let Some(player) = &self.player {
             player.note_on(note, velocity);
         }
-        self.held.insert(note);
+        self.held.insert(note, velocity);
         Ok(true)
     }
 

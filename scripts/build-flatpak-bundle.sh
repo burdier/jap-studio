@@ -86,6 +86,7 @@ if [[ -d "$ROOT_DIR/assets/soundfonts/freepats" ]]; then
 fi
 
 install -m 755 "$ROOT_DIR/packaging/flatpak/jap-studio-launcher.sh" "$FILES/bin/jap-studio"
+install -Dm644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.xml" "$FILES/share/mime/packages/${APP_ID}.xml"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.desktop" "$FILES/share/applications/${APP_ID}.desktop"
 install -m 644 "$ROOT_DIR/packaging/flatpak/${APP_ID}.metainfo.xml" "$FILES/share/metainfo/${APP_ID}.metainfo.xml"
 # The PNG exports the icon on runners with the minimal Flatpak installation.

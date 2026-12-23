@@ -1,4 +1,21 @@
 //! Immutable FX plan published outside RT; independent instances per FxId.
+#[cfg(test)]
+mod sleep_bench;
+
+#[cfg(test)]
+thread_local! {
+    static SLEEP_DISABLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// Only the A/B tests can disable the fast path. No TLS access in the DAW.
+#[inline]
+fn sleep_enabled() -> bool {
+    #[cfg(test)]
+    return !SLEEP_DISABLED.get();
+    #[cfg(not(test))]
+    true
+}
+
 mod compiler;
 mod component;
 mod convolver;

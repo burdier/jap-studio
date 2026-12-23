@@ -7,6 +7,7 @@ pub(in crate::ui) mod instruments;
 #[cfg(feature = "p2p")]
 mod live;
 mod location;
+pub(super) use location::startup_project;
 pub(in crate::ui) mod recent;
 mod snapshot;
 #[cfg(test)]
@@ -29,11 +30,12 @@ pub(super) struct ProjectUi {
     pub(super) task: Option<gpui::Task<()>>,
     dialog: Option<gpui::Task<()>>,
     pub autosave_last: Option<Instant>,
-    pub autosave_hash: u64,
+    autosave_hash: Option<u64>,
+    autosave_generation: u64,
     pub autosave_label: Option<String>,
     pub autosave_task: Option<gpui::Task<()>>,
-    pub recovery_available: Option<(PathBuf, String)>,
-    pub recovery_dismissed: bool,
+    recovery_available: Option<(PathBuf, String)>,
+    recovered_unsaved: bool,
     pub recent: Vec<PathBuf>,
     #[cfg(feature = "p2p")]
     shared: Option<live::SharedProject>,
@@ -46,6 +48,20 @@ pub(super) struct ProjectUi {
 }
 
 impl ProjectUi {
+    fn set_saved_signature(&mut self, signature: String) {
+        self.saved = Some(signature);
+        self.recovered_unsaved = false;
+    }
+
+    fn check_signature(&mut self, signature: Result<String, String>) {
+        if self.saved.is_none() {
+            self.saved = signature.as_ref().ok().cloned();
+        }
+        self.dirty = self.recovered_unsaved
+            || signature.is_err()
+            || signature.ok().as_ref() != self.saved.as_ref();
+    }
+
     pub fn new() -> Self {
         Self {
             recovery_available: autosave::detect_recovery(),
@@ -256,14 +272,12 @@ impl DawApp {
         }
         self.project.checked = Some(Instant::now());
         let signature = self.session_signature();
-        if self.project.saved.is_none() {
-            self.project.saved = signature.as_ref().ok().cloned();
-        }
-        self.project.dirty = signature.is_err()
-            || signature.ok().as_ref() != self.project.saved.as_ref()
-            || self
+        self.project.check_signature(signature);
+        if !self.project.dirty {
+            self.project.dirty = self
                 .session_snapshot()
                 .is_ok_and(|s| s.validate_support().is_err());
+        }
     }
 
     pub(super) fn project_busy(&self) -> bool {
@@ -376,10 +390,13 @@ impl DawApp {
                         this.project.path = Some(path);
                         this.sync_loro_history_bytes(&document, "Project saved");
                         this.project.document = Some(document);
-                        this.project.saved = Some(signature);
+                        this.project.set_saved_signature(signature);
                         this.project.checked = None;
                         this.refresh_project_dirty();
-                        autosave::clear_autosave_file();
+                        if !this.project.dirty {
+                            this.project
+                                .clear_session_autosave(&autosave::autosave_path());
+                        }
                     }
                     Err(e) => this.status_message = format!("Could not save: {e}"),
                 }

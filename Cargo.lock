@@ -1694,6 +1694,7 @@ dependencies = [
  "fundsp",
  "gpui-kit",
  "iroh",
+ "lab440-engine",
  "libc",
  "loro",
  "midir",
@@ -1705,8 +1706,10 @@ dependencies = [
  "rustysynth",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "symphonia",
  "tokio",
+ "tract-onnx",
  "vst3",
  "wmidi",
 ]
@@ -3438,8 +3441,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-wgpu"
 version = "0.3.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "211cf352de1a0b0c9bea3f105df5572ce1d2c899389b924a888e5af36b50f93d"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4588,6 +4589,36 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "lab440-clap"
+version = "0.1.0"
+dependencies = [
+ "lab440-engine",
+]
+
+[[package]]
+name = "lab440-editor"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "lab440-engine",
+]
+
+[[package]]
+name = "lab440-engine"
+version = "0.1.0"
+dependencies = [
+ "rtrb",
+]
+
+[[package]]
+name = "lab440-vst3"
+version = "0.1.0"
+dependencies = [
+ "lab440-engine",
+ "vst3",
 ]
 
 [[package]]

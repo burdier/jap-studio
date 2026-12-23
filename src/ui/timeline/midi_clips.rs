@@ -1,7 +1,7 @@
 //! Clip insertion, selection, and header buttons (Audio and MIDI) in the Arrangement.
 use super::{ClipBarHit, DragKind, Timeline};
 use crate::audio::AudioClip;
-use elevate::musical::clip::MidiClip;
+use elevate::musical::clip::{ClipId, MidiClip};
 use gpui::{Pixels, Point};
 
 impl Timeline {
@@ -29,6 +29,160 @@ impl Timeline {
         self.focused_audio = Some(clip.id);
         if let Some(previous) = self.clip.replace(clip) {
             self.other_audio_clips.push(previous);
+        }
+    }
+
+    pub(in crate::ui) fn clear_pointer_selection(&mut self) {
+        self.selected_audio.clear();
+        self.selected_midi.clear();
+        self.focused_audio = None;
+        self.overlap.clear_selection();
+        self.cancel_pending_clip_click();
+        self.time_selection = None;
+    }
+
+    pub(super) fn cancel_pending_clip_click(&mut self) {
+        self.pending_narrow_selection = None;
+        self.pending_clip_bar = None;
+        self.sample_editor.pending = None;
+    }
+
+    /// Keep the press bound to its clip until release. Two fast clicks on
+    /// opposite sides of a split must not open either audio editor.
+    pub(in crate::ui) fn press_clip_at(
+        &mut self,
+        position: Point<Pixels>,
+        track_height: f32,
+        clicks: usize,
+    ) -> Option<DragKind> {
+        let previous = self.focused_audio;
+        self.sample_editor.pending = None;
+        let kind = if self.activate_midi_clip_at(position, track_height) {
+            DragKind::Midi
+        } else if self.activate_audio_clip_at(position, track_height) {
+            DragKind::Audio
+        } else {
+            return None;
+        };
+        self.press_active_clip(kind, clicks == 2);
+        let target = match kind {
+            DragKind::Audio if clicks == 2 && previous == self.focused_audio => self.focused_audio,
+            DragKind::Audio => None,
+            DragKind::Midi => self.midi_clip.as_ref().map(|c| c.id),
+        };
+        self.sample_editor.pending = target.map(|id| (kind, id));
+        Some(kind)
+    }
+
+    pub(in crate::ui) fn editor_target_matches(&self, kind: DragKind, id: ClipId) -> bool {
+        match kind {
+            DragKind::Audio => {
+                self.focused_audio == Some(id) && self.active_audio().is_some_and(|c| c.id == id)
+            }
+            DragKind::Midi => self.midi_clip.as_ref().is_some_and(|c| c.id == id),
+        }
+    }
+
+    /// Keep a selected group together until the press becomes either a click
+    /// or a drag. Never derive the target from the edit cursor at release.
+    pub(in crate::ui) fn press_active_clip(&mut self, kind: DragKind, exclusive: bool) {
+        let (id, selected) = match kind {
+            DragKind::Audio => {
+                let Some(clip) = self.clip.as_ref() else {
+                    return;
+                };
+                self.focused_audio = Some(clip.id);
+                (clip.id, self.selected_audio.contains(&clip.id))
+            }
+            DragKind::Midi => {
+                let Some(clip) = self.midi_clip.as_ref() else {
+                    return;
+                };
+                self.focused_audio = None;
+                (clip.id, self.selected_midi.contains(&clip.id))
+            }
+        };
+        self.overlap.clear_selection();
+        self.pending_narrow_selection = None;
+        if exclusive || !selected {
+            self.selected_midi.clear();
+            self.selected_audio.clear();
+            match kind {
+                DragKind::Audio => self.selected_audio.push(id),
+                DragKind::Midi => self.selected_midi.push(id),
+            }
+        } else if self.selected_audio.len() + self.selected_midi.len() > 1 {
+            self.pending_narrow_selection = Some((kind, id));
+        }
+    }
+
+    pub(in crate::ui) fn finish_clip_click(&mut self, kind: DragKind, id: ClipId) {
+        let still_selected = match kind {
+            DragKind::Audio => {
+                self.clip.as_ref().is_some_and(|c| c.id == id) && self.selected_audio.contains(&id)
+            }
+            DragKind::Midi => {
+                self.midi_clip.as_ref().is_some_and(|c| c.id == id)
+                    && self.selected_midi.contains(&id)
+            }
+        };
+        if still_selected {
+            self.press_active_clip(kind, true);
+        }
+    }
+
+    /// Modifier clicks may deselect the newly promoted clip. Promote a
+    /// remaining selection instead of keeping the removed clip as the target.
+    pub(in crate::ui) fn toggle_pointer_clip(
+        &mut self,
+        at: Point<Pixels>,
+        height: f32,
+    ) -> Option<usize> {
+        let (kind, id, track) = if self.activate_midi_clip_at(at, height) {
+            let clip = self.midi_clip.as_ref()?;
+            (DragKind::Midi, clip.id, clip.track)
+        } else if self.activate_audio_clip_at(at, height) {
+            let clip = self.clip.as_ref()?;
+            (DragKind::Audio, clip.id, clip.track)
+        } else {
+            return None;
+        };
+        let selection = match kind {
+            DragKind::Midi => &mut self.selected_midi,
+            DragKind::Audio => &mut self.selected_audio,
+        };
+        let removed = selection.contains(&id);
+        if removed {
+            selection.retain(|c| *c != id);
+        } else {
+            selection.push(id);
+        }
+        if self.selected_midi.is_empty() {
+            self.overlap.set_selection(self.selected_audio.clone());
+        } else {
+            self.overlap.clear_selection();
+        }
+        if removed {
+            self.focused_audio = None;
+            if let Some(next) = self.selected_midi.last().copied() {
+                self.focus_midi_clip(next);
+                return self.midi_clip.as_ref().map(|c| c.track);
+            }
+            if let Some(next) = self.selected_audio.last().copied()
+                && self.activate_audio_clip_by_id(next, true)
+            {
+                return self.clip.as_ref().map(|c| c.track);
+            }
+        }
+        Some(track)
+    }
+
+    /// Handles are edits on the waveform under the pointer. Preserve a
+    /// selected group for a fade, but gain targets just the grabbed waveform.
+    pub(super) fn target_audio_handle(&mut self, id: ClipId, exclusive: bool) {
+        if self.activate_audio_clip_by_id(id, true) {
+            self.press_active_clip(DragKind::Audio, exclusive);
+            self.pending_narrow_selection = None;
         }
     }
 

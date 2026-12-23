@@ -101,61 +101,25 @@ impl DawApp {
     }
 
     fn render_arrangement_editors(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let instrument_open = self.editor_instrument_track().is_some();
-        let mixer_open = self.center_view == crate::ui::CenterView::Mixer
-            && !self.is_module_detached(DetachedModuleKind::Mixer);
-        let fx_open = self.fx.width > 0.0 && !self.is_module_detached(DetachedModuleKind::Fx);
-        let piano_roll_open = self.piano_roll.open && self.timeline.midi_clip.is_some();
-        let active_tab = match self.workspace_focus.bottom_tab {
-            BottomTab::Mixer if mixer_open => BottomTab::Mixer,
-            BottomTab::Instrument if instrument_open => BottomTab::Instrument,
-            BottomTab::PianoRoll if piano_roll_open || self.piano_roll_window.is_some() => {
-                BottomTab::PianoRoll
-            }
-            BottomTab::Fx if fx_open => BottomTab::Fx,
-            _ => {
-                if fx_open {
-                    BottomTab::Fx
-                } else if mixer_open {
-                    BottomTab::Mixer
-                } else if instrument_open {
-                    BottomTab::Instrument
-                } else {
-                    BottomTab::PianoRoll
-                }
-            }
-        };
+        let docked_tab = self.docked_tab();
+        let active_tab = docked_tab.unwrap_or(BottomTab::PianoRoll);
         let tejer_open = self.fx.tejer.is_some_and(|target| {
             self.tracks
                 .get(self.cursor_row)
                 .is_some_and(|track| track.id == target.track)
         });
-        let instrument_showing =
-            instrument_open && active_tab == BottomTab::Instrument && !self.instrument_detached();
-        let clip_panel = if tejer_open {
-            Some((
-                "WEAVE EQ",
-                self.render_tejer_selector(self.cursor_row, cx)
-                    .into_any_element(),
-            ))
-        } else if instrument_showing {
-            None
-        } else {
-            self.shown_sample().map(|clip| {
-                (
-                    "AUDIO CLIP",
-                    self.render_sample_editor(clip, cx).into_any_element(),
-                )
-            })
-        };
-        let editor_open = mixer_open
-            || instrument_open
-            || fx_open
-            || (piano_roll_open || self.piano_roll_window.is_some());
+        let clip_panel = tejer_open.then(|| {
+            self.render_tejer_selector(self.cursor_row, cx)
+                .into_any_element()
+        });
+        let editor_open = docked_tab.is_some();
         let dragging_split = matches!(self.split_drag, Some(SplitDrag::WorkspaceVertical { .. }));
         let ratio = self.workspace_split_ratio;
         let arr_focused = self.workspace_focus.active == Panel::Arrangement;
-        let arr_subtitle = if let Some(track) = self.tracks.get(self.cursor_row) {
+        let arr_subtitle = if let Some(selection) = self.timeline.edit_target_label(self.cursor_row)
+        {
+            Some(selection.into())
+        } else if let Some(track) = self.tracks.get(self.cursor_row) {
             Some(
                 format!(
                     "{} tracks · Track {}: {}",
@@ -218,7 +182,7 @@ impl DawApp {
                             .flex_grow_0()
                             .flex_shrink_0()
                     })
-                    .when_some(clip_panel, |row, (label, panel)| {
+                    .when_some(clip_panel, |row, panel| {
                         row.child(
                             module_container(&self.ds, false)
                                 .w(relative(0.44))
@@ -232,8 +196,15 @@ impl DawApp {
                                 .flex()
                                 .flex_col()
                                 .child(
-                                    module_titlebar(&self.ds, label, None, false, self.ds.cyan)
-                                        .child(window_controls_group(
+                                    module_titlebar(
+                                        &self.ds,
+                                        "WEAVE EQ",
+                                        None,
+                                        false,
+                                        self.ds.cyan,
+                                    )
+                                    .child(
+                                        window_controls_group(
                                             None,
                                             None,
                                             Some(
@@ -248,20 +219,16 @@ impl DawApp {
                                                 .on_mouse_down(
                                                     MouseButton::Left,
                                                     cx.listener(move |this, _, _, cx| {
-                                                        if tejer_open {
-                                                            this.fx.tejer = None;
-                                                            this.fx.cut_draft = None;
-                                                        } else {
-                                                            this.timeline.focused_audio = None;
-                                                            this.timeline.sample_editor.silence();
-                                                        }
+                                                        this.fx.tejer = None;
+                                                        this.fx.cut_draft = None;
                                                         cx.stop_propagation();
                                                         cx.notify();
                                                     }),
                                                 )
                                                 .into_any_element(),
                                             ),
-                                        )),
+                                        ),
+                                    ),
                                 )
                                 .child(div().flex_1().min_h_0().overflow_hidden().child(panel)),
                         )
@@ -327,12 +294,7 @@ impl DawApp {
                         .tracks
                         .get(self.cursor_row)
                         .is_some_and(|t| t.instrument.is_some());
-                let active_dock_panel = match active_tab {
-                    BottomTab::Mixer => Panel::Center,
-                    BottomTab::Instrument => Panel::Instrument,
-                    BottomTab::Fx => Panel::Fx,
-                    BottomTab::PianoRoll => Panel::PianoRoll,
-                };
+                let active_dock_panel = active_tab.panel();
                 let dock_focused = self.workspace_focus.active == active_dock_panel;
                 let fx_count = if self.fx.master_focus {
                     self.master_chain.nodes().len()
@@ -369,6 +331,7 @@ impl DawApp {
                         .child(label)
                 };
                 let tab_detached = match active_tab {
+                    BottomTab::Audio => false,
                     BottomTab::PianoRoll => self.piano_roll_window.is_some(),
                     BottomTab::Instrument => self.instrument_detached(),
                     BottomTab::Fx => self.is_module_detached(DetachedModuleKind::Fx),
@@ -399,22 +362,37 @@ impl DawApp {
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, window, cx| {
-                                        this.set_center_view(CenterView::Arrangement);
-                                        this.workspace_focus.bottom_tab = BottomTab::PianoRoll;
-                                        this.workspace_focus.active = Panel::PianoRoll;
-                                        this.sync_midi_focus();
-                                        if !this.piano_roll.open {
-                                            this.execute_toolbar_action(
-                                                ToolbarAction::OpenPianoRoll,
-                                                window,
-                                                cx,
-                                            );
-                                        }
+                                        this.execute_toolbar_action(
+                                            ToolbarAction::OpenPianoRoll,
+                                            window,
+                                            cx,
+                                        );
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),
                                 ),
                             )
+                            .when(self.edited_sample().is_some(), |tabs| {
+                                tabs.child(
+                                    dock_tab(
+                                        "dock-tab-audio",
+                                        self.tr("audio.edit").into(),
+                                        active_tab == BottomTab::Audio,
+                                        ds.cyan,
+                                    )
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, window, cx| {
+                                            this.show_selected_editor(
+                                                crate::ui::timeline::DragKind::Audio,
+                                            );
+                                            window.focus(&this.focus_handle, cx);
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                                )
+                            })
                             .when(has_instrument, |tabs| {
                                 tabs.child(
                                     dock_tab(
@@ -492,7 +470,7 @@ impl DawApp {
                             ),
                     )
                     .child(window_controls_group(
-                        Some(
+                        (active_tab != BottomTab::Audio).then(|| {
                             window_caption_button(
                                 ds,
                                 "dock-detach",
@@ -509,6 +487,7 @@ impl DawApp {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     match active_tab {
+                                        BottomTab::Audio => return,
                                         BottomTab::PianoRoll => {
                                             this.toggle_piano_roll_window(cx);
                                         }
@@ -530,8 +509,8 @@ impl DawApp {
                                     cx.notify();
                                 }),
                             )
-                            .into_any_element(),
-                        ),
+                            .into_any_element()
+                        }),
                         Some(
                             window_caption_button(
                                 ds,
@@ -565,6 +544,7 @@ impl DawApp {
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
                                     match active_tab {
+                                        BottomTab::Audio => this.close_audio_editor(),
                                         BottomTab::Mixer => {
                                             this.set_center_view(CenterView::Arrangement);
                                         }
@@ -588,6 +568,10 @@ impl DawApp {
                         ),
                     ));
                 let bottom = match active_tab {
+                    BottomTab::Audio => self
+                        .edited_sample()
+                        .map(|c| self.render_sample_editor(c, cx).into_any_element())
+                        .unwrap_or_else(|| div().into_any_element()),
                     BottomTab::Mixer => self.render_mixer(cx).into_any_element(),
                     BottomTab::Instrument => {
                         if self.instrument_detached() {
@@ -642,7 +626,10 @@ impl DawApp {
                                 this.workspace_focus.active = active_dock_panel;
                                 if matches!(
                                     active_tab,
-                                    BottomTab::Mixer | BottomTab::Instrument | BottomTab::Fx
+                                    BottomTab::Mixer
+                                        | BottomTab::Instrument
+                                        | BottomTab::Fx
+                                        | BottomTab::Audio
                                 ) {
                                     window.focus(&this.focus_handle, cx);
                                     this.sync_midi_focus();

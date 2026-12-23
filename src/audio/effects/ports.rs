@@ -20,7 +20,20 @@ use std::{
 #[cfg(test)]
 mod tests;
 
-pub(crate) struct Layout(pub Vec<[Vec<Bus>; 2]>);
+#[derive(Default)]
+pub(crate) struct Layout {
+    pub buses: Vec<[Vec<Bus>; 2]>,
+    // Only native Lab modules use mono CV on bus 1. Never infer it from a VST port name.
+    cv_ports: Vec<[bool; 2]>,
+    cv_driven: Vec<bool>,
+}
+fn cv(name: &str) -> Bus {
+    Bus {
+        channels: 1,
+        sidechain: false,
+        ..stereo(1, name)
+    }
+}
 fn stereo(index: u8, name: &str) -> Bus {
     Bus {
         index,
@@ -32,47 +45,81 @@ fn stereo(index: u8, name: &str) -> Bus {
 }
 impl Layout {
     pub fn new(chain: &FxChain, effects: &BTreeMap<FxId, Arc<Effect>>) -> Self {
+        let mut cv_driven = vec![false; chain.nodes().len()];
+        let mut control = vec![[false; 2]; chain.nodes().len()];
         let nodes = chain
             .nodes()
             .iter()
-            .map(|n| {
+            .enumerate()
+            .map(|(i, n)| {
                 if let Some(fx) = effects.get(&n.id) {
                     return fx.buses.clone();
                 }
                 let mut ins = vec![stereo(0, "Main")];
+                let mut outs = vec![stereo(0, "Main")];
                 if let FxKind::Effect {
                     plugin_id: TrackDevice::Hay { catalog_id },
                     ..
                 } = &n.kind
-                    && catalog_id == "hay.fx.compressor"
                 {
-                    ins.push(stereo(1, "Sidechain"));
+                    match catalog_id.as_str() {
+                        "hay.fx.compressor" | "hay.fx.lab440_auto_filter" => {
+                            ins.push(stereo(1, "Sidechain"))
+                        }
+                        "hay.fx.lab440_bjt" => ins.push(cv("Cut CV")),
+                        "hay.fx.lab440_cap_osc" => ins.push(cv("Amp CV")),
+                        "hay.fx.lab440_follower" | "hay.fx.lab440_rc_env" => {
+                            outs.push(cv("Env CV"))
+                        }
+                        "hay.fx.lab440_slew" => {
+                            ins.push(cv("In CV"));
+                            outs.push(cv("Out CV"));
+                        }
+                        _ => {}
+                    }
+                    cv_driven[i] = matches!(
+                        catalog_id.as_str(),
+                        "hay.fx.lab440_cap_osc" | "hay.fx.lab440_slew"
+                    );
+                    control[i] = [ins.get(1).is_some_and(|b| !b.sidechain), outs.len() > 1];
                 }
-                [ins, vec![stereo(0, "Main")]]
+                [ins, outs]
             })
             .collect();
-        Self(nodes)
+        Self {
+            buses: nodes,
+            cv_ports: control,
+            cv_driven,
+        }
     }
     pub fn serial(&self) -> Wiring {
         Wiring::serial(
             &self
-                .0
+                .buses
                 .iter()
                 .map(|b| (b[0][0].channels, b[1][0].channels))
                 .collect::<Vec<_>>(),
         )
     }
     pub fn check(&self, w: &Wiring) -> Result<Vec<u8>, String> {
-        let order = w.signal_order(self.0.len())?;
+        let order = w.signal_order_with(self.buses.len(), |Pin(node, bus, _)| {
+            bus == 1 && node != OUTPUT && self.cv_driven[node as usize - 1]
+        })?;
+        let cv = |Pin(node, bus, _): Pin, dir: usize| {
+            bus == 1 && !matches!(node, INPUT | OUTPUT) && self.cv_ports[node as usize - 1][dir]
+        };
         for &Cable(a, b) in &w.0 {
             for (Pin(i, bus, ch), dir) in [(a, 1), (b, 0)] {
                 if !matches!(i, INPUT | OUTPUT)
-                    && !self.0[i as usize - 1][dir]
+                    && !self.buses[i as usize - 1][dir]
                         .iter()
                         .any(|p| p.index == bus && ch < p.channels)
                 {
                     return Err("ports.missing".into());
                 }
+            }
+            if cv(a, 1) != cv(b, 0) {
+                return Err("ports.cv".into());
             }
         }
         Ok(order)
@@ -175,9 +222,13 @@ pub(super) fn compile(
         if id != OUTPUT {
             let index = id as usize - 1;
             let plan = plans[index].take().ok_or("ports.invalid")?;
-            mono = layout.0[index][0][0].channels == 1;
+            mono = layout.buses[index][0][0].channels == 1;
             pass_ports = matches!(chain.nodes()[index].kind, FxKind::Effect { .. });
-            if !aux.inputs.is_empty() && !effects.contains_key(&chain.nodes()[index].id) {
+            // An attached but unpowered key is silence. Falling back to self-key
+            // here would unexpectedly reopen the filter when the source is unplugged.
+            if !effects.contains_key(&chain.nodes()[index].id)
+                && w.0.iter().any(|c| c.1.0 == id && c.1.1 != 0)
+            {
                 aux.key = Some(Box::new([[0.; 2]; 512]));
             }
             latency[id as usize] = arrival + plan.latency_samples();

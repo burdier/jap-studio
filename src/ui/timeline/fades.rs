@@ -331,6 +331,7 @@ impl DawApp {
         let Some(drag) = self.timeline.fade_handle_at(at, &self.ds) else {
             return false;
         };
+        self.timeline.target_audio_handle(drag.id, false);
         if reset {
             let group_reset = self.timeline.selected_audio.len() > 1
                 && self.timeline.selected_audio.contains(&drag.id);

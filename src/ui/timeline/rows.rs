@@ -36,6 +36,16 @@ impl Timeline {
         })
     }
 
+    pub(in crate::ui) fn preset_track_at(
+        &self,
+        position: gpui::Point<gpui::Pixels>,
+        height: f32,
+    ) -> Option<usize> {
+        let bounds = self.bounds(super::TimelineArea::Lanes).get();
+        self.row_at_y(f32::from(position.y - bounds.top()), height)
+            .map(|row| row.track)
+    }
+
     pub(super) fn row_at_y(&self, y: f32, default_height: f32) -> Option<TrackRow> {
         if let Some(layout) = &self.layout {
             return layout.at_y(y);

@@ -7,6 +7,7 @@ mod curves_space;
 mod curves_texture;
 mod grain;
 pub(super) mod knobs;
+mod lab;
 mod multiband;
 mod panel;
 pub(in crate::ui::views) mod presets_bar;
@@ -103,6 +104,7 @@ impl DawApp {
         let ds = &self.ds;
         let track = target.track;
         let desc = effect.descriptor();
+        let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
         let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));
         let is_limiter = desc.id == LIMITER_ID;
@@ -210,6 +212,15 @@ impl DawApp {
             .gap(px(3.0));
         let mut has_visual = false;
 
+        if let Some(display) = lab::monitor(
+            ds,
+            &desc.id,
+            effect.monitor_value(),
+            parameters.get(&0).copied().unwrap_or(320.),
+        ) {
+            visual_block = visual_block.child(display);
+            has_visual = true;
+        }
         let bpm = self.timeline.tempo.bpm();
         if panel.is_some_and(|p| p.pressure.enabled) {
             knob_items.insert(0, self.pressure_knob(target, parameters, cx));
@@ -438,24 +449,25 @@ impl DawApp {
         }
 
         let sc_open = self.fx.sidechain_open.contains(&id);
-        let sc_drawer = ((is_comp || is_transient) && track != MASTER_TRACK_ID).then(|| {
-            self.render_sidechain_drawer(
-                SidechainDrawerCtx {
-                    track,
-                    fx_id: id,
-                    current: node.sidechain,
-                    title: if is_comp {
-                        "SIDECHAIN"
-                    } else {
-                        "DETECTOR SIDECHAIN"
+        let sc_drawer =
+            ((is_comp || is_transient || is_auto) && track != MASTER_TRACK_ID).then(|| {
+                self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: if is_comp {
+                            "SIDECHAIN"
+                        } else {
+                            "DETECTOR SIDECHAIN"
+                        },
+                        is_comp,
+                        parameters: Some(parameters),
+                        sc_controls: &sc_controls,
                     },
-                    is_comp,
-                    parameters: Some(parameters),
-                    sc_controls: &sc_controls,
-                },
-                cx,
-            )
-        });
+                    cx,
+                )
+            });
 
         let mut controls_col = div()
             .flex_1()

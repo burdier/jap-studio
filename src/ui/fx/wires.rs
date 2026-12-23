@@ -14,6 +14,8 @@ pub(in crate::ui) struct MidiPanel {
     pub pick: Option<elevate::musical::midi_map::MidiSource>,
 }
 pub(in crate::ui) struct Editor {
+    pub lab: bool,
+    pub lab_menu: bool,
     pub midi: MidiPanel,
     pub track: TrackId,
     ids: Vec<FxId>,
@@ -110,7 +112,7 @@ impl DawApp {
                 return;
             };
             if !e.matches(c)
-                || c.nodes().iter().zip(&e.layout.0).any(|(node, buses)| {
+                || c.nodes().iter().zip(&e.layout.buses).any(|(node, buses)| {
                     self.vst_effects
                         .instances
                         .get(&node.id)
@@ -125,6 +127,7 @@ impl DawApp {
     pub(in crate::ui) fn port_action(&mut self, track: TrackId, op: Action) {
         if let Err(msg) = self.try_ports(track, op) {
             let msg = match msg.as_str() {
+                "ports.cv" => self.tr("ports.cv").to_owned(),
                 "ports.limit" => self.tr("ports.limit").to_owned(),
                 "ports.cycle" => self.tr("ports.cycle").to_owned(),
                 "ports.pick" => self.tr("ports.pick").to_owned(),
@@ -147,6 +150,8 @@ impl DawApp {
             let layout = Layout::new(chain, &self.vst_effects.instances);
             let initial = chain.wiring().cloned().unwrap_or_else(|| layout.serial());
             self.fx.ports = Some(Editor {
+                lab: false,
+                lab_menu: false,
                 midi: MidiPanel {
                     bank: 2,
                     ..Default::default()
@@ -177,6 +182,11 @@ impl DawApp {
         let before = editor.live.clone();
         let undo = editor.undo.clone();
         editor.change(op)?;
+        if let Err(err) = editor.layout.check(&editor.live) {
+            editor.live = before;
+            editor.undo = undo;
+            return Err(err);
+        }
         if editor.live == before {
             return Ok(());
         }
@@ -204,10 +214,12 @@ mod tests {
         let c = Cable(Pin(1, 0, 0), Pin(2, 0, 0));
         let w = Wiring(vec![a, b, c]);
         let mut editor = Editor {
+            lab: false,
+            lab_menu: false,
             midi: Default::default(),
             track: TrackId(1),
             ids: vec![FxId(1), FxId(2)],
-            layout: Layout(vec![]),
+            layout: Layout::default(),
             initial: w.clone(),
             live: w.clone(),
             pick: None,

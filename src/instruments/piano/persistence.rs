@@ -27,7 +27,11 @@ impl Piano {
                 .get(self.bank_index)
                 .map(|b| b.path.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            preset: self.preset_index as u32,
+            preset: if self.is_coopiano() {
+                self.choppin as u32
+            } else {
+                self.preset_index as u32
+            },
             parameters: piano_params::SPECS
                 .iter()
                 .map(|s| self.params.get(s.id))
@@ -43,7 +47,8 @@ impl Piano {
 
     pub fn restore_project(state: &ProjectPiano) -> Result<Self, String> {
         let mics = read_mics(state)?;
-        let mut piano = Self::new_with_id(state.id);
+        // Empty sources in older sessions select the default SoundFont.
+        let mut piano = Self::with_banks(state.id, Vec::new());
         for (spec, value) in piano_params::SPECS.iter().zip(&state.parameters) {
             if !value.is_finite() || *value < spec.min || *value > spec.max {
                 return Err(format!("Invalid piano parameter: {}", spec.label));
@@ -52,6 +57,7 @@ impl Piano {
         }
         if state.source == crate::audio::piano::COOPIANO {
             piano.set_coopiano(true);
+            piano.choppin = ChoppinPreset::from_project(state.preset)?;
             piano.set_virtual_mics(mics);
         } else if !state.source.is_empty() {
             let path = crate::audio::piano::resolve_soundfont_path(&state.source)
@@ -80,7 +86,9 @@ impl Piano {
                 piano.bank_index = 0;
             }
         }
-        piano.preset_index = state.preset as usize;
+        if !piano.is_coopiano() {
+            piano.preset_index = state.preset as usize;
+        }
         InstrumentId::reserve_restored(state.id)?;
         Ok(piano)
     }
@@ -103,6 +111,14 @@ impl Piano {
                     self.set_param(spec.id, value);
                 }
             }
+        }
+        if model {
+            if let Ok(preset) = ChoppinPreset::from_project(state.preset)
+                && self.set_choppin_preset(preset)
+            {
+                self.request_resources();
+            }
+            return;
         }
         if !state.source.is_empty() {
             let current = self

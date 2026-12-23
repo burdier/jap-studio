@@ -69,6 +69,8 @@ pub struct FxNode {
     pub name: String,
     pub enabled: bool,
     pub branch_mix: BranchMix,
+    /// Fixed main output correction in tenths of a dB, before the branch fader.
+    pub output_db10: i16,
     pub cabinet_ir: Option<cabinet::CabinetImpulse>,
     pub vst_preset: Option<VstPreset>,
     /// Versioned, inert graph data. Native compilation belongs to the component runtime.
@@ -77,12 +79,24 @@ pub struct FxNode {
     pub kind: FxKind,
 }
 impl FxNode {
+    pub const OUTPUT_MIN: i16 = -240;
+    pub const OUTPUT_MAX: i16 = 120;
+
+    pub fn output_gain(&self) -> f32 {
+        if self.output_db10 == 0 {
+            1.
+        } else {
+            10f32.powf(f32::from(self.output_db10) / 200.)
+        }
+    }
+
     pub fn new(name: impl Into<String>, kind: FxKind) -> Self {
         Self {
             id: FxId::fresh(),
             name: name.into(),
             enabled: true,
             branch_mix: BranchMix::default(),
+            output_db10: 0,
             cabinet_ir: None,
             vst_preset: None,
             dsp_patch: None,
@@ -174,6 +188,12 @@ impl FxChain {
     }
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+    /// A preset or alternate slot has its own edit counter. The live rack
+    /// caches by owner and revision, so advance the owner's counter on swap.
+    pub fn replace_with(&mut self, mut incoming: Self) {
+        incoming.revision = self.revision.wrapping_add(1);
+        *self = incoming;
     }
     pub fn find(&self, id: FxId) -> Option<&FxNode> {
         self.nodes.iter().find_map(|node| node.find(id))

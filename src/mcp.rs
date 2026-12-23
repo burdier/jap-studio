@@ -337,12 +337,12 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "add_track",
-            "description": "Creates a new track in the Arrangement and optionally assigns a native instrument (piano, choppin, sampler, or synth).",
+            "description": "Creates a new track in the Arrangement and optionally assigns a native instrument (piano, choppin, sampler, chop, or synth).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "name": { "type": "string" },
-                    "instrument": { "type": "string", "enum": ["none", "piano", "choppin", "coopiano", "sampler", "synth"] }
+                    "instrument": { "type": "string", "enum": ["none", "piano", "choppin", "coopiano", "sampler", "chop", "synth"] }
                 }
             }
         },

@@ -39,6 +39,12 @@ pub(crate) struct TrackLayout {
     pub height: f32,
 }
 
+/// Beat arithmetic can put two touching edges a few ulps apart. This tolerance
+/// is far below one audio sample, even at the slowest supported tempo.
+pub(super) fn ends_by(end: f64, start: f64) -> bool {
+    end <= start || end - start <= 1e-9
+}
+
 impl TrackLayout {
     pub(super) fn build(
         tracks: &[Track],
@@ -105,7 +111,7 @@ impl TrackLayout {
             }
             let slot = ends
                 .iter()
-                .position(|last| *last <= start)
+                .position(|last| ends_by(*last, start))
                 .unwrap_or(ends.len());
             if slot == ends.len() {
                 ends.push(end);
@@ -162,6 +168,18 @@ impl TrackLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adjacent_edges_ignore_roundoff_but_keep_a_one_sample_overlap() {
+        for (end, expected) in [(0.1 + 0.2, false), (0.3 + 2.0 / 48_000.0, true)] {
+            let mut layout = TrackLayout::uniform(1, 48.0);
+            layout.assign_layers(vec![
+                (0, 0.0, end, ClipId::fresh()),
+                (0, 0.3, 0.6, ClipId::fresh()),
+            ]);
+            assert_eq!(layout.has_z_layers(0), expected);
+        }
+    }
 
     #[test]
     fn has_z_layers_ignores_tejer_eq_band_rows() {

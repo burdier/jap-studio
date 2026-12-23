@@ -60,15 +60,43 @@ impl Render for Explorer {
         let lang = active_language();
         let style = self.style;
         let presets = self.filter == ExplorerFilter::Presets;
+        if presets && self.presets.language != Some(lang) {
+            self.refresh_presets(cx);
+        }
         let empty = self.tree.roots().is_empty() && !presets;
         let message = self.save_error.as_ref().or(self.status.as_ref()).cloned();
-        let selected_status = self
-            .visible_rows()
-            .iter()
-            .find(|row| Some(&row.entry.path) == self.selected.as_ref())
-            .and_then(|row| row.status.clone());
+        let selected = self.selected_index().map(|i| &self.visible_rows()[i]);
+        let status = message
+            .or_else(|| self.saving.then(|| tr(lang, "explorer.saving").to_string()))
+            .or_else(|| self.search_message().map(str::to_string))
+            .or_else(|| selected.and_then(|r| r.status.clone()));
         tree::panel("library-explorer", style)
             .track_focus(&self.focus)
+            .when(presets, |d| {
+                let view = cx.weak_entity();
+                let current = self.compact_bank;
+                d.child(
+                    gpui::canvas(
+                        move |bounds, window, _| {
+                            let next =
+                                (bounds.size.width < px(260.), bounds.size.height < px(430.));
+                            if next != current {
+                                window.on_next_frame(move |_, cx| {
+                                    let _ = view.update(cx, |this, cx| {
+                                        if this.compact_bank != next {
+                                            this.compact_bank = next;
+                                            cx.notify();
+                                        }
+                                    });
+                                });
+                            }
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            })
             .on_key_down(cx.listener(|this, event, window, cx| this.handle_key(event, window, cx)))
             .on_mouse_down(
                 MouseButton::Left,
@@ -176,57 +204,54 @@ impl Render for Explorer {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_2()
-                    .pb_2()
-                    .child(
-                        div()
-                            .id("add-library")
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .py_1()
-                            .cursor_pointer()
-                            .text_color(rgb(if self.ready && !self.picking {
-                                style.accent
-                            } else {
-                                style.muted
-                            }))
-                            .child(render_svg_icon(ADD_FOLDER, 16.0, style.accent))
-                            .child(div().truncate().child(tr(lang, "explorer.add_library")))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| this.add_library(cx)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("refresh-libraries")
-                            .py_1()
-                            .cursor_pointer()
-                            .text_color(rgb(style.muted))
-                            .hover(move |s| s.text_color(rgb(style.text)))
-                            .child(tr(lang, "explorer.refresh"))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    if this.filter == ExplorerFilter::Presets {
-                                        this.refresh_presets(cx)
-                                    } else {
-                                        this.refresh(cx)
-                                    }
-                                }),
-                            ),
-                    ),
-            )
             .child(self.render_filter_chips(cx))
+            .when(!presets, |panel| {
+                panel.child(
+                    div()
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_2()
+                        .pb_2()
+                        .child(
+                            div()
+                                .id("add-library")
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .py_1()
+                                .cursor_pointer()
+                                .text_color(rgb(if self.ready && !self.picking {
+                                    style.accent
+                                } else {
+                                    style.muted
+                                }))
+                                .child(render_svg_icon(ADD_FOLDER, 16.0, style.accent))
+                                .child(div().truncate().child(tr(lang, "explorer.add_library")))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| this.add_library(cx)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id("refresh-libraries")
+                                .py_1()
+                                .cursor_pointer()
+                                .text_color(rgb(style.muted))
+                                .hover(move |s| s.text_color(rgb(style.text)))
+                                .child(tr(lang, "explorer.refresh"))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| this.refresh(cx)),
+                                ),
+                        ),
+                )
+            })
+            .when(presets, |panel| panel.child(self.preset_switch(cx)))
             .when(empty, |panel| {
                 panel.child(
                     div()
@@ -263,16 +288,24 @@ impl Render for Explorer {
                     )
                 })
             })
-            .when(presets, |panel| panel.child(self.preset_list(cx)))
+            .when(presets, |panel| panel.child(self.collection_chips(cx)))
+            .when(presets && !self.midi_tab, |panel| {
+                panel.child(self.preset_list(cx))
+            })
+            .when(presets && self.midi_tab, |panel| {
+                panel.child(self.action_list(cx))
+            })
             .when(!empty && !presets, |panel| {
                 panel
                     .child(self.render_preview_controls(cx))
-                    .when_some(self.preview_progress(), |panel, frac| {
-                        panel.child(self.render_preview_scrub_bar(frac, cx))
-                    })
-                    .when_some(self.search_message(), |panel, text| {
-                        panel.child(div().px_2().pb_1().text_color(rgb(style.muted)).child(text))
-                    })
+                    .child(
+                        div()
+                            .h(px(23.))
+                            .flex_shrink_0()
+                            .when_some(self.preview_progress(), |bar, frac| {
+                                bar.child(self.render_preview_scrub_bar(frac, cx))
+                            }),
+                    )
                     .child(tree::list(
                         "library-tree",
                         self.visible_rows().len(),
@@ -281,24 +314,18 @@ impl Render for Explorer {
                             range.map(|index| this.render_row(index, cx)).collect()
                         }),
                     ))
-                    .when_some(self.selected_file(), |panel, selected| {
-                        panel.child(self.render_selected_inspector(selected, cx))
+                    .child(if let Some(path) = self.selected_file() {
+                        self.render_selected_inspector(path, cx)
+                    } else {
+                        div()
+                            .h(px(if self.inspector_open { 183. } else { 25. }))
+                            .flex_shrink_0()
                     })
             })
             .when(!presets, |panel| {
                 panel.child(
                     tree::footer(style)
-                        .when_some(message, |footer, text| {
-                            footer.child(div().text_color(rgb(style.accent)).child(text))
-                        })
-                        .when(self.saving, |footer| {
-                            footer.child(tr(lang, "explorer.saving"))
-                        })
-                        .when_some(selected_status, |footer, status| footer.child(status))
-                        .when_some(self.selected.as_ref(), |footer, path| {
-                            footer
-                                .child(div().truncate().child(path.to_string_lossy().into_owned()))
-                        })
+                        .child(self.render_selection_link(selected, status, cx))
                         .child(
                             div()
                                 .flex()
@@ -332,11 +359,7 @@ impl Explorer {
         let row = &self.visible_rows()[index];
         let style = self.style;
         let selected = self.selected.as_ref() == Some(&row.entry.path);
-        let color = if row.entry.kind == EntryKind::Other {
-            style.muted
-        } else {
-            style.text
-        };
+        let color = if selected { style.accent } else { style.text };
         let icon = match row.entry.kind {
             EntryKind::Directory => FOLDER,
             EntryKind::Midi | EntryKind::LilyPond => MIDI,
@@ -362,6 +385,9 @@ impl Explorer {
                 status: row.status.as_deref(),
             },
         )
+        .when(selected, |line| {
+            line.border_l_2().border_color(rgb(style.accent)).pl(px(6.))
+        })
         .when(row.entry.kind.importable(), |line| {
             let drag = ExplorerSampleDrag {
                 path: row.entry.path.clone(),
@@ -447,7 +473,7 @@ impl Explorer {
     fn render_filter_chips(&self, cx: &mut Context<Self>) -> Div {
         let style = self.style;
         let chips = [
-            ("All", ExplorerFilter::All),
+            (tr(active_language(), "explorer.all"), ExplorerFilter::All),
             ("Audio", ExplorerFilter::Audio),
             ("MIDI", ExplorerFilter::Midi),
             ("Presets", ExplorerFilter::Presets),
@@ -457,7 +483,7 @@ impl Explorer {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap_1()
+            .gap(px(3.0))
             .px_2()
             .pb_1()
             .flex_shrink_0()
@@ -467,12 +493,12 @@ impl Explorer {
                 div()
                     .id(("explorer-filter", id_index))
                     .h(px(20.0))
-                    .px(px(6.0))
+                    .px(px(4.0))
                     .flex()
                     .items_center()
                     .rounded(px(style.radius))
                     .cursor_pointer()
-                    .text_xs()
+                    .text_size(px(11.))
                     .bg(rgb(if active { style.selected } else { style.panel }))
                     .text_color(rgb(if active { style.accent } else { style.muted }))
                     .border_1()

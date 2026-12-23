@@ -452,7 +452,7 @@ impl DawApp {
         // Quick destinations for the assigned native instrument (Synth / Sampler / Piano).
         if let Some(inst_id) = track.instrument {
             if self.is_synth_id(inst_id) {
-                for spec in elevate::devices::synth::AUTOMATABLE_PARAMS.iter().take(6) {
+                for spec in self.synth_automation_params(inst_id).take(6) {
                     out.push((
                         track_id,
                         AutomationParam::InstrumentParam(u32::from(spec.id)),

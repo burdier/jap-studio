@@ -24,8 +24,20 @@ pub(in crate::ui::views) struct RollPlayheadState {
 
 impl RollPlayheadState {
     pub fn for_clip(clip: &MidiClip, arp_notes: &[NoteEvent], beat: f64) -> Self {
+        if clip.groove_active() {
+            Self::for_source(clip, clip.performance_source().notes(), arp_notes, beat)
+        } else {
+            Self::for_source(clip, clip.notes(), arp_notes, beat)
+        }
+    }
+    pub(super) fn for_source(
+        clip: &MidiClip,
+        notes: &[NoteEvent],
+        arp_notes: &[NoteEvent],
+        beat: f64,
+    ) -> Self {
         let mut state = Self::from_iter(
-            clip.notes()
+            notes
                 .iter()
                 .filter(|note| !clip.muted_notes.contains(&note.id)),
             beat,

@@ -1,5 +1,5 @@
 //! MIDI step curve, connected stem contour, and actual points over `CurveOverlay`.
-use super::grid_background::rectangle;
+use super::grid_background::{flat_rect, rectangle};
 use crate::ui::{
     DesignSystem,
     components::curve_overlay::{
@@ -141,7 +141,31 @@ pub(super) fn paint_note_contour(
             ),
         }),
         |window| {
-            if heads.len() >= 2 {
+            if heads.len() >= 2
+                && matches!(shape, ContourShape::Linear | ContourShape::Smooth)
+                && heads.iter().all(|p| p.1 == heads[0].1)
+            {
+                let left = draw_bounds.left() + px(heads[0].0 * usable_w);
+                let right = draw_bounds.left() + px(heads[heads.len() - 1].0 * usable_w);
+                let y = draw_bounds.top() + px((1. - heads[0].1) * usable_h);
+                let base = draw_bounds.top() + px((1. - baseline) * usable_h);
+                flat_rect(
+                    window,
+                    left,
+                    right,
+                    y.min(base),
+                    y.max(base),
+                    (color << 8) | 0x26,
+                );
+                flat_rect(
+                    window,
+                    left,
+                    right,
+                    y - px(1.),
+                    y + px(1.),
+                    (color << 8) | 0xff,
+                );
+            } else if heads.len() >= 2 {
                 let points = connect_anchors(&heads, shape, 12);
                 paint_curve(
                     draw_bounds,

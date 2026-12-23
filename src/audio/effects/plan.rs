@@ -11,6 +11,7 @@ pub(crate) enum Plan {
     UtilityGain(FxId, f32),
     Cabinet(FxId, Cabinet, u64),
     BranchGain(FxId, f32),
+    OutputTrim(FxId, Arc<AtomicU32>),
     Effect(FxId, Arc<Effect>, u32, Option<SidechainSource>),
     Delay(FxId, usize),
     Component(FxId, Arc<ComponentEffect>, Option<SidechainSource>),
@@ -203,6 +204,12 @@ impl Plan {
             Self::Cabinet(id, _, _) => delays.convolve(*id, frames),
             Self::Delay(id, _) => delays.delays.process(*id, frames),
             Self::BranchGain(id, gain) => history.apply_branch_gain(*id, *gain, frames, rate),
+            Self::OutputTrim(id, trim) => history.apply_output_trim(
+                *id,
+                f32::from_bits(trim.load(Ordering::Relaxed)),
+                frames,
+                rate,
+            ),
             Self::Gain(gain) => {
                 for f in frames {
                     f[0] *= gain;
@@ -256,11 +263,17 @@ impl Plan {
                 // None means self-keyed. An explicitly routed but idle bus is silence.
                 let sc_frames =
                     sc_src.map(|src| sidechain.and_then(|s| s.resolve(src)).unwrap_or(&[]));
-                let sc_frames = ports
-                    .as_ref()
-                    .and_then(|aux| aux.key.as_ref())
-                    .map(|key| &key[..frames.len()])
-                    .or(sc_frames);
+                let (sc_frames, cv) = if let Some(aux) = ports {
+                    let input = aux
+                        .key
+                        .as_ref()
+                        .map(|key| &key[..frames.len()])
+                        .or(sc_frames);
+                    let out = aux.outputs.first_mut().map(|p| &mut p.data[..frames.len()]);
+                    (input, out)
+                } else {
+                    (sc_frames, None)
+                };
                 effect.process_automated_sidechain(
                     frames,
                     rate,
@@ -268,6 +281,7 @@ impl Plan {
                     sc_frames,
                     time.map(|t| t.bpm),
                     time.filter(|t| t.playing).map(|t| t.beat()),
+                    cv,
                 );
             }
             Self::Analyzer(tap) => tap.capture(frames, rate),

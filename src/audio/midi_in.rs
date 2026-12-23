@@ -11,8 +11,27 @@ const HOTPLUG_SCAN_INTERVAL: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TimestampedMidiInput {
-    pub event: MidiInputEvent,
+    pub event: HardwareMessage,
     pub at: Instant,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum HardwareMessage {
+    Routed(MidiInputEvent),
+    Pressure([u8; 3]),
+}
+impl HardwareMessage {
+    fn parse(bytes: &[u8]) -> Option<Self> {
+        match bytes {
+            &[status @ 0xd0..=0xdf, value] if value <= 127 => {
+                Some(Self::Pressure([status, value, 0]))
+            }
+            &[status @ 0xa0..=0xaf, note, value] if note <= 127 && value <= 127 => {
+                Some(Self::Pressure([status, note, value]))
+            }
+            _ => MidiMessage::input_from_bytes(bytes).map(Self::Routed),
+        }
+    }
 }
 
 struct PortStream {
@@ -56,7 +75,7 @@ impl MidiHardwareIn {
                 "hay-midi-port",
                 move |_timestamp, bytes, ()| {
                     let at = Instant::now();
-                    if let Some(event) = MidiMessage::input_from_bytes(bytes) {
+                    if let Some(event) = HardwareMessage::parse(bytes) {
                         let _ = producer.push(TimestampedMidiInput { event, at });
                     }
                 },
@@ -163,4 +182,17 @@ impl MidiHardwareIn {
         }
         out
     }
+}
+
+#[test]
+fn pressure_keeps_channel_and_polyphonic_key() {
+    assert!(matches!(
+        HardwareMessage::parse(&[0xd3, 98]),
+        Some(HardwareMessage::Pressure([0xd3, 98, 0]))
+    ));
+    assert!(matches!(
+        HardwareMessage::parse(&[0xa5, 67, 124]),
+        Some(HardwareMessage::Pressure([0xa5, 67, 124]))
+    ));
+    assert!(HardwareMessage::parse(&[0xd3]).is_none());
 }

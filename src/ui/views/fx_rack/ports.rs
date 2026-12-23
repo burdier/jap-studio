@@ -1,6 +1,7 @@
 //! Root rack patch bay. Cables run behind the sockets, in the same scrolling coordinate space.
 mod backdrop;
 mod gesture;
+mod lab;
 mod midi;
 mod motion;
 mod paint;
@@ -189,6 +190,12 @@ impl DawApp {
     pub(super) fn port_view(&self, e: &Editor, chain: &FxChain, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let track = e.track;
+        let lab_id = self
+            .tracks
+            .iter()
+            .find(|t| t.id == track)
+            .and_then(|t| t.instrument)
+            .filter(|&id| self.is_lab440(id));
         if e.midi.open {
             return self.midi_ports(e, chain, cx);
         }
@@ -207,7 +214,11 @@ impl DawApp {
             let (id, title, kind, ins, outs) = if i == 0 {
                 (
                     INPUT,
-                    self.tr("ports.in"),
+                    if lab_id.is_some() {
+                        "Lab 440 · OUT"
+                    } else {
+                        self.tr("ports.in")
+                    },
                     "IN",
                     vec![],
                     sockets(INPUT, &outer),
@@ -234,7 +245,7 @@ impl DawApp {
                         _ => "Rack",
                     }
                 };
-                let [inputs, outputs] = &e.layout.0[i - 1];
+                let [inputs, outputs] = &e.layout.buses[i - 1];
                 (
                     i as u8,
                     node.name.as_str(),
@@ -261,6 +272,16 @@ impl DawApp {
                     .get(&chain.nodes()[i - 1].id)
                     .map(|m| m.read().1),
             });
+            let change = if !matches!(id, INPUT | OUTPUT) {
+                self.fx
+                    .levels
+                    .get(&track)
+                    .and_then(|b| b.devices.get(&chain.nodes()[i - 1].id))
+                    .map(|stage| stage.read())
+            } else {
+                None
+            };
+            let width = if change.is_some() { 60. } else { 112. };
             let peak = level.map_or(0., |l| l.peak[0].max(l.peak[1]));
             let lit = peak >= 0.001;
             let light = if peak >= 1. {
@@ -328,13 +349,13 @@ impl DawApp {
                         .child(
                             div()
                                 .h(px(4.))
-                                .w(px(112.))
+                                .w(px(width))
                                 .rounded_full()
                                 .bg(rgb(ds.panel_dark))
                                 .child(
                                     div()
                                         .h_full()
-                                        .w(px(112.
+                                        .w(px(width
                                             * ((peak.max(0.001).log10() + 3.) / 3.).clamp(0., 1.)))
                                         .rounded_full()
                                         .bg(rgb(bar)),
@@ -345,15 +366,18 @@ impl DawApp {
                                 .text_size(px(10.))
                                 .text_color(rgb(ds.muted))
                                 .child(format!("{} dB", format_peak_db(peak))),
-                        ),
+                        )
+                        .when_some(change, |row, (a, b)| {
+                            row.child(self.match_indicator(track, &chain.nodes()[i - 1], a, b, cx))
+                        }),
                 );
             }
 
             cards.push(card);
         }
         let connected = e
-            .live
-            .signal_order(count)
+            .layout
+            .check(&e.live)
             .is_ok_and(|order| order.contains(&OUTPUT));
         let msg = e.error.clone().unwrap_or_else(|| {
             self.tr(if e.pick.is_some() {
@@ -395,7 +419,39 @@ impl DawApp {
                 }),
                 if connected { ds.success } else { ds.orange },
             ))
+            .when_some(lab_id, |el, id| {
+                el.child(
+                    choice_button(ds, "← Lab 440", false, ds.cyan)
+                        .id("lab-rack-open")
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                this.activate_synth(id);
+                                this.synth_ui.lab_tab = crate::ui::synth::LabTab::Cables;
+                                if let Some(editor) = &mut this.fx.ports {
+                                    editor.lab = true;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .child(self.midi_switch(e, cx))
+            .child(
+                choice_button(ds, "+ Lab 440", e.lab_menu, ds.orange)
+                    .id("lab-add")
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            if let Some(ed) = &mut this.fx.ports {
+                                ed.lab_menu = !ed.lab_menu;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
             .child(action(Action::Mix, "ports.mix", e.mix))
             .child(action(Action::Serial, "ports.serial", false))
             .child(action(Action::Clear, "dsp.clear", false))
@@ -414,6 +470,7 @@ impl DawApp {
             )
             .child(self.backdrop_tools(cx))
             .child(action(Action::Revert, "dsp.revert", e.live != e.initial));
+        let tools = tools.when(e.lab_menu, |bar| bar.child(self.lab_modules(track, cx)));
         height += paint::extra_height(e);
         let board = paint::cables(ds, coords, e, height);
         let surface = div()

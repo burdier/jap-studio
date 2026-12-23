@@ -345,7 +345,11 @@ impl DawApp {
                 (self.vst_name(inst_id).to_string(), "VST3")
             } else if self.is_synth_id(inst_id) {
                 (
-                    format!("Hay Synth · {}", self.synth_name(inst_id)),
+                    format!(
+                        "{} · {}",
+                        self.synth_family(inst_id),
+                        self.synth_name(inst_id).trim_start_matches("Lab 440 · ")
+                    ),
                     "Native",
                 )
             } else if self.is_sampler_id(inst_id) {
@@ -516,7 +520,7 @@ impl DawApp {
                         }
                     }
                 } else if self.is_synth_id(inst_id) {
-                    for spec in elevate::devices::synth::AUTOMATABLE_PARAMS {
+                    for spec in self.synth_automation_params(inst_id) {
                         let p = AutomationParam::InstrumentParam(u32::from(spec.id));
                         out.push(AutomationParamEntry {
                             param: p,

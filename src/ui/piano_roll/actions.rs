@@ -127,6 +127,15 @@ impl DawApp {
         }
     }
 
+    pub(in crate::ui) fn ensure_piano_roll(&mut self) {
+        if !self.piano_roll.open
+            || self.piano_roll.opened_clip.as_ref().map(|c| c.id)
+                != self.timeline.midi_clip.as_ref().map(|c| c.id)
+        {
+            self.open_piano_roll();
+        }
+    }
+
     pub(in crate::ui) fn open_piano_roll(&mut self) {
         self.end_roll_drag();
         self.release_chord_audition();
@@ -232,6 +241,8 @@ impl DawApp {
                 self.end_roll_drag();
                 self.release_chord_audition();
                 self.piano_roll.open = false;
+                self.sync_bottom_tab_after_close();
+                self.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
                 window.focus(&self.focus_handle, cx);
             }
             RollAction::ToggleWindow => self.toggle_piano_roll_window(cx),
@@ -292,12 +303,20 @@ impl DawApp {
             RollAction::ChooseClip => self.choose_roll_value("clip"),
             RollAction::OpenSettings => self.open_settings(),
             RollAction::InspectorTab(tab) => self.roll_inspector(tab),
+            RollAction::ToggleEdits => self.piano_roll.edit_tools = !self.piano_roll.edit_tools,
+            RollAction::ToggleToy => self.toggle_toy(cx),
             RollAction::ToggleFlujoPanel => {
                 self.roll_inspector(if self.piano_roll.inspector_tab == 7 {
                     0
                 } else {
                     7
                 })
+            }
+            RollAction::GrooveAudio => self.pick_groove_audio(cx),
+            RollAction::Groove(edit) => {
+                if let Err(error) = self.edit_groove(edit) {
+                    self.piano_roll.hint = error;
+                }
             }
             RollAction::Flujo(edit) => {
                 if let Err(e) = self.edit_flujo(edit) {

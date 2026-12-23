@@ -1,6 +1,8 @@
 //! Validate chain changes before publishing the resulting rack.
-use super::{FxEdit, FxId, FxTarget, TrackId};
+use super::{FxChain, FxEdit, FxId, FxTarget, TrackId};
 use crate::ui::DawApp;
+use elevate::musical::fx::FxPlacement;
+use std::{collections::BTreeMap, sync::Arc};
 
 impl DawApp {
     pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
@@ -34,6 +36,7 @@ impl DawApp {
                 | FxEdit::Wiring(..)
                 | FxEdit::Patch(..)
                 | FxEdit::Remove(_)
+                | FxEdit::OutputTrim(..)
                 | FxEdit::BranchLevel(..)
                 | FxEdit::BranchSolo(..)
                 | FxEdit::SetParallel(..)
@@ -49,6 +52,10 @@ impl DawApp {
         }
         let parameter_change = match &edit {
             FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
+            _ => None,
+        };
+        let trim_change = match &edit {
+            FxEdit::OutputTrim(id, _) if linked.is_none() => Some((*id, chain.revision())),
             _ => None,
         };
         let changed_patch = matches!(edit, FxEdit::Patch(..));
@@ -90,24 +97,7 @@ impl DawApp {
         {
             self.prepare_subtree_components(new_node, &mut component_instances)?;
         }
-        if crate::audio::effects::needs_rack(&chain) {
-            let rate = self
-                .vst_effects
-                .instances
-                .iter()
-                .find(|(id, _)| chain.find(**id).is_some())
-                .map_or(0, |(_, e)| e.rate);
-            self.fx.analyzers.prepare(&chain, &component_instances);
-            crate::audio::effects::compile(
-                &chain,
-                &self.vst_effects.instances,
-                &component_instances,
-                &self.fx.analyzers.taps,
-                rate,
-            )?;
-        } else {
-            elevate::devices::fx_gain::compile(&chain)?;
-        }
+        self.validate_fx_rack(&chain, &component_instances)?;
         for (id, parameter, value) in parameter_change.into_iter().chain(linked) {
             if let Some(effect) = component_instances.get(&id) {
                 effect.set(parameter, value)?;
@@ -129,6 +119,9 @@ impl DawApp {
         if !preserve && !is_crossover {
             self.show_fx();
         }
+        if let Some((id, base)) = trim_change {
+            self.publish_fx_trim(track, id, base);
+        }
         self.sync_vst_effects();
         self.lua_components
             .patches
@@ -137,5 +130,124 @@ impl DawApp {
         let owner_name = self.fx_owner_name(track).unwrap_or("Master").to_owned();
         self.status_message = format!("FX · {owner_name}");
         Ok(())
+    }
+
+    fn validate_fx_rack(
+        &mut self,
+        chain: &FxChain,
+        component_instances: &BTreeMap<FxId, Arc<crate::audio::effects::ComponentEffect>>,
+    ) -> Result<(), String> {
+        if crate::audio::effects::needs_rack(chain) {
+            let rate = self
+                .vst_effects
+                .instances
+                .iter()
+                .find(|(id, _)| chain.find(**id).is_some())
+                .map_or(0, |(_, e)| e.rate);
+            self.fx.analyzers.prepare(chain, component_instances);
+            crate::audio::effects::compile(
+                chain,
+                &self.vst_effects.instances,
+                component_instances,
+                &self.fx.analyzers.taps,
+                rate,
+            )?;
+        } else {
+            elevate::devices::fx_gain::compile(chain)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn move_fx_between_tracks(
+        &mut self,
+        from: TrackId,
+        to: TrackId,
+        node: FxId,
+        source: FxChain,
+    ) -> Result<(), String> {
+        if from == to || self.fx_chain(from).is_none() {
+            return Err("Invalid FX source".into());
+        }
+        let target = self.fx_chain(to).ok_or("Track no longer exists")?;
+        let (source, target) = plan_transfer(source, target, node)?;
+        // Both live chains must stay intact even if the destination fails
+        // to compile. Never remove live plug-ins just to move their IDs.
+        let components = self.lua_components.instances.clone();
+        self.validate_fx_rack(&source, &components)?;
+        self.validate_fx_rack(&target, &components)?;
+        // Both owners were resolved above. No track edits or suspension
+        // points between validation and publishing the two changes together.
+        *self.fx_chain_mut(from).ok_or("Track no longer exists")? = source;
+        *self.fx_chain_mut(to).ok_or("Track no longer exists")? = target;
+        self.track_revision = self.track_revision.wrapping_add(1);
+        self.sync_vst_effects();
+        self.publish_track_fx();
+        Ok(())
+    }
+}
+
+fn plan_transfer(
+    mut source: FxChain,
+    destination: &FxChain,
+    id: FxId,
+) -> Result<(FxChain, FxChain), String> {
+    let node = source.find(id).ok_or("Nonexistent FX")?.clone();
+    let mut target = destination.clone();
+    target.apply(FxEdit::Insert(node, FxPlacement::Inside(None)))?;
+    source.apply(FxEdit::Remove(id))?;
+    Ok((source, target))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::fx::{
+        FxKind, FxNode,
+        wiring::{MAX_NODES, Wiring},
+    };
+
+    fn container() -> FxNode {
+        FxNode::new("Room", FxKind::SerialChain { children: vec![] })
+    }
+
+    #[test]
+    fn a_full_wired_destination_rejects_the_move_without_losing_the_source() {
+        let mut node = container();
+        node.output_db10 = -42;
+        let source = FxChain::restore(vec![node.clone()]).unwrap();
+        let mut full = FxChain::restore((0..MAX_NODES).map(|_| container()).collect()).unwrap();
+        full.apply(FxEdit::Wiring(Some(Wiring::serial(&vec![
+            (2, 2);
+            MAX_NODES
+        ]))))
+        .unwrap();
+        let original = full.clone();
+        assert_eq!(
+            plan_transfer(source.clone(), &full, node.id).unwrap_err(),
+            "ports.limit"
+        );
+        assert_eq!(full, original);
+        let (empty, moved) = plan_transfer(source, &FxChain::new(), node.id).unwrap();
+        assert!(empty.nodes().is_empty());
+        assert_eq!(moved.find(node.id), Some(&node));
+    }
+
+    #[test]
+    fn switching_equally_edited_slots_refreshes_the_live_rack() {
+        let mut live = FxChain::restore(vec![container()]).unwrap();
+        let mut alt = live.duplicate();
+        let a = live.nodes()[0].id;
+        let b = alt.nodes()[0].id;
+        live.apply(FxEdit::OutputTrim(a, -10)).unwrap();
+        alt.apply(FxEdit::OutputTrim(b, -150)).unwrap();
+        let prev = live.clone();
+        let mut published = live.revision();
+        assert_eq!(alt.revision(), published);
+        for (next, id, trim) in [(alt, b, -150), (prev, a, -10)] {
+            live.replace_with(next);
+            assert_ne!(live.revision(), published);
+            assert_eq!(live.find(id).unwrap().output_db10, trim);
+            published = live.revision();
+        }
     }
 }

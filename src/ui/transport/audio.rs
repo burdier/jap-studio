@@ -33,6 +33,9 @@ impl DawApp {
         if let Some(player) = self.player.as_mut() {
             player.set_loop(range)?;
         }
+        if self.audio_loop != range && self.midi_capture.is_recording() {
+            self.midi_capture.set_take_loop(None);
+        }
         self.audio_loop = range;
         if let Some((start, end)) = range {
             let tick = |beat: f64| (beat * PPQ as f64).round() as i64;

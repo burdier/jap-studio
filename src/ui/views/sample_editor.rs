@@ -1,13 +1,13 @@
 //! Docked audio editor: Peak+RMS waveform, time ruler, dB scale, Scissors, and audio processes.
 use crate::{
-    audio::{AudioClip, PEAK_FRAMES, sample_edit::Coefficients},
+    audio::{AudioClip, groove::Focus, sample_edit::Coefficients},
     ui::{
         DawApp,
         components::button::flat_control,
         components::curve_overlay::{
             CurveAnchor, CurveGesture, CurveModel, CurvePath, interactive_curve_box,
         },
-        sample_editor::SampleTool,
+        sample_editor::{AudioPage, SampleTool},
     },
 };
 use elevate::musical::sample_edit::{Bell, Process};
@@ -16,6 +16,14 @@ use gpui::{
     component::tooltip::Tooltip, div, fill, point, prelude::*, px, rgb, rgba, size,
 };
 use std::rc::Rc;
+
+mod processing;
+mod waveform;
+
+fn clock(frame: usize, rate: f64) -> String {
+    let ms = (frame as f64 * 1000. / rate).round() as u64;
+    format!("{}:{:02}.{:03}", ms / 60000, (ms / 1000) % 60, ms % 1000)
+}
 
 impl DawApp {
     fn sample_button(
@@ -46,23 +54,12 @@ impl DawApp {
         cx: &mut Context<Self>,
         action: impl Fn(&mut DawApp, &mut Context<DawApp>) + 'static,
     ) -> gpui::AnyElement {
-        div()
+        flat_control(&self.ds, active, accent_color)
             .id(id)
-            .px(px(7.))
-            .py(px(3.))
-            .rounded(px(4.))
-            .border_1()
-            .border_color(if active {
-                rgb(accent_color)
-            } else {
-                rgba((self.ds.text << 8) | 0x20)
-            })
-            .bg(if active {
-                rgba((accent_color << 8) | 0x2e)
-            } else {
-                rgba((self.ds.text << 8) | 0x0a)
-            })
-            .hover(move |b| b.bg(rgba((accent_color << 8) | 0x24)))
+            .px(px(8.))
+            .h(px(23.))
+            .whitespace_nowrap()
+            .flex_shrink_0()
             .text_size(px(11.))
             .text_color(rgb(if active { accent_color } else { self.ds.text }))
             .cursor_pointer()
@@ -88,11 +85,11 @@ impl DawApp {
         let ds = &self.ds;
         let rate = f64::from(c.file.sample_rate).max(1.0);
         let (a, b) = e.span(c, e.selection);
-        let (va, vb) = e.span(c, e.zoom);
         let has_selection = e.selection.is_some();
         let tool = e.tool;
-        let chord_cuts = e.chord_draft(c).map(|d| d.cuts.clone()).unwrap_or_default();
-        let chord_count = chord_cuts.len().saturating_sub(1);
+        let chord_count = e
+            .chord_draft(c)
+            .map_or(0, |d| d.cuts.len().saturating_sub(1));
         let hover_frame = e.hover_frame;
         let edit_count = c.processing.edit.ranges.len();
         let play = e.listening.is_some()
@@ -108,416 +105,62 @@ impl DawApp {
             .map(|(p, (start, end))| {
                 start + (p.position() * (end - start) as f64).round() as usize
             });
+        let cursor = cursor.or_else(|| {
+            let seconds = (self.timeline.visual_playhead()? - c.start_beat)
+                / self.timeline.tempo.beats_per_second();
+            if !(0.0..c.length_seconds()).contains(&seconds) || c.cycle_seconds() <= 0. {
+                return None;
+            }
+            let offset = if c.props.looped {
+                seconds % c.cycle_seconds()
+            } else {
+                seconds
+            };
+            Some(((c.trim_start + offset) * rate).round() as usize)
+        });
         let tab = e.tab;
-        let file = c.file.clone();
-        let bounds = e.bounds.clone();
-        let accent = ds.accent;
-        let signal = ds.cyan;
-        let warning = ds.warning;
-        let orange = ds.orange;
-        let mpc_slice_frames: Vec<usize> = if tab == 4 {
-            let mpc = &self.pattern_editor.mpc;
-            let total_f = c.file.frames.len() as f64;
-            crate::audio::sample_warp::slice_ranges(
-                &c.file.frames,
-                c.file.sample_rate,
-                a,
-                b,
-                mpc.chop_slices,
-                mpc.chop_transients,
-            )
-            .into_iter()
-            .map(|(s_pct, _)| ((f64::from(s_pct) / 100.0) * total_f).round() as usize)
-            .collect()
-        } else {
-            Vec::new()
-        };
-        let grid = ds.grid;
-        let cursor_color = ds.text;
-        let surface_bg = ds.arrangement_surface();
-        let header_bg = ds.arrangement_header();
+
         let border_col = ds.frame_border();
+        let (lo, hi) = e.visible(c);
+        let (va, vb) = e.span(c, e.zoom);
+        let duration = clock(hi - lo, rate);
+        let format = match e.waveform.for_file(&c.file) {
+            Some(data) if data.mono => "Mono",
+            Some(_) => "Stereo",
+            None => self.tr("audio.loading_wave"),
+        };
+        let peer = div();
+        #[cfg(feature = "p2p")]
+        let peer = peer.children(
+            self.timeline
+                .peer_clip
+                .as_ref()
+                .filter(|(id, _)| *id == c.id.value())
+                .map(|(_, name)| div().text_color(rgb(ds.cyan)).child(name.clone())),
+        );
 
-        // Top time ruler (6 equidistant marks across [va, vb])
-        let span_sec = vb.saturating_sub(va) as f64 / rate;
-        let start_sec = va as f64 / rate;
-        let tick_labels: Vec<String> = (0..=6)
-            .map(|i| {
-                let t = start_sec + span_sec * (i as f64 / 6.0);
-                if span_sec < 1.0 {
-                    format!("{:.0} ms", t * 1000.0)
-                } else {
-                    format!("{t:.2} s")
-                }
-            })
-            .collect();
-
-        let time_ruler = div()
-            .h(px(18.))
+        let toolbar = div()
             .flex()
+            .flex_shrink_0()
             .items_center()
-            .bg(rgb(header_bg))
+            .gap_1()
+            .flex_wrap()
+            .px_2()
+            .py_1()
             .border_b_1()
             .border_color(rgb(border_col))
             .child(
                 div()
-                    .w(px(30.))
-                    .h_full()
-                    .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .border_r_1()
-                    .border_color(rgb(border_col))
-                    .text_size(px(9.))
-                    .text_color(rgb(ds.muted))
-                    .child("dB"),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px_1()
-                    .font_family("monospace")
-                    .text_size(px(9.5))
-                    .text_color(rgb(ds.muted))
-                    .children(tick_labels.into_iter().map(|lbl| div().child(lbl))),
-            );
-
-        let db_scale = div()
-            .w(px(30.))
-            .h_full()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .items_end()
-            .pr(px(4.))
-            .py(px(3.))
-            .bg(rgb(header_bg))
-            .border_r_1()
-            .border_color(rgb(border_col))
-            .font_family("monospace")
-            .text_size(px(8.5))
-            .text_color(rgb(ds.muted))
-            .child("0")
-            .child("-6")
-            .child("−∞")
-            .child("-6")
-            .child("0");
-
-        let wave_canvas = div()
-            .id("sample-editor-wave")
-            .flex_1()
-            .h_full()
-            .bg(rgb(surface_bg))
-            .cursor(match tool {
-                SampleTool::Select => gpui::CursorStyle::IBeam,
-                SampleTool::Scissors => gpui::CursorStyle::Crosshair,
-            })
-            .child(
-                canvas(
-                    move |rect, _, _| bounds.set(rect),
-                    move |rect, _, win, _| {
-                        let width = f32::from(rect.size.width).max(1.) as usize;
-                        let height = f32::from(rect.size.height);
-                        let scale = width as f64 / vb.saturating_sub(va).max(1) as f64;
-                        let xpos = |frame: usize| {
-                            ((frame as f64 - va as f64) * scale).clamp(0., width as f64) as f32
-                        };
-                        let paint =
-                            |win: &mut gpui::Window, x: f32, y: f32, w: f32, h: f32, col: u32| {
-                                if w > 0.0 && h > 0.0 {
-                                    win.paint_quad(fill(
-                                        Bounds::new(
-                                            point(rect.left() + px(x), rect.top() + px(y)),
-                                            size(px(w), px(h)),
-                                        ),
-                                        rgba(col),
-                                    ))
-                                }
-                            };
-
-                        // Vertical grid (6 divisions synchronized with the top ruler)
-                        for i in 1..6 {
-                            let gx = width as f32 * i as f32 / 6.0;
-                            paint(win, gx, 0., 1., height, (grid << 8) | 0x60);
-                        }
-                        // Horizontal reference lines: ±6 dB (0.5) and zero crossing
-                        paint(
-                            win,
-                            0.,
-                            height * 0.265,
-                            width as f32,
-                            1.,
-                            (grid << 8) | 0x45,
-                        );
-                        paint(
-                            win,
-                            0.,
-                            height * 0.735,
-                            width as f32,
-                            1.,
-                            (grid << 8) | 0x45,
-                        );
-                        paint(
-                            win,
-                            0.,
-                            height * 0.5,
-                            width as f32,
-                            1.,
-                            (signal << 8) | 0x44,
-                        );
-
-                        // Active selection background
-                        if has_selection {
-                            let sx0 = xpos(a);
-                            let sx1 = xpos(b);
-                            paint(win, sx0, 0., sx1 - sx0, height, (accent << 8) | 0x1e);
-                        }
-
-                        // High-resolution waveform: translucent Peak + bright RMS core
-                        let sy = |v: f32| height * (0.5 - 0.47 * v.clamp(-1., 1.));
-                        for x in 0..width {
-                            let start = va + (x as f64 / scale) as usize;
-                            let end = (va + ((x + 1) as f64 / scale).ceil() as usize).min(vb);
-                            if start >= end {
-                                continue;
-                            }
-                            let (lo, hi, rms) = if end - start <= PEAK_FRAMES {
-                                let mut lo = 0f32;
-                                let mut hi = 0f32;
-                                let mut sum_sq = 0f32;
-                                let mut count = 0u32;
-                                for &v in file.frames[start..end].iter().flatten() {
-                                    lo = lo.min(v);
-                                    hi = hi.max(v);
-                                    sum_sq += v * v;
-                                    count += 1;
-                                }
-                                let rms = if count > 0 {
-                                    (sum_sq / count as f32).sqrt()
-                                } else {
-                                    0.0
-                                };
-                                (lo, hi, rms)
-                            } else {
-                                let slice =
-                                    &file.peaks[start / PEAK_FRAMES..end.div_ceil(PEAK_FRAMES)];
-                                let (lo, hi) = slice
-                                    .iter()
-                                    .step_by(slice.len().div_ceil(64).max(1))
-                                    .fold((0f32, 0f32), |(l, h), p| (l.min(p[0]), h.max(p[1])));
-                                let rms = (hi.abs().max(lo.abs())) * 0.58;
-                                (lo, hi, rms)
-                            };
-                            let y_top = sy(hi);
-                            let y_bot = sy(lo);
-                            // Outer Peak body
-                            paint(
-                                win,
-                                x as f32,
-                                y_top,
-                                1.0,
-                                (y_bot - y_top).max(1.0),
-                                (signal << 8) | 0x66,
-                            );
-                            // Bright RMS core
-                            let r_top = sy(rms);
-                            let r_bot = sy(-rms);
-                            paint(
-                                win,
-                                x as f32,
-                                r_top,
-                                1.0,
-                                (r_bot - r_top).max(1.0),
-                                (signal << 8) | 0xf2,
-                            );
-                        }
-
-                        // Dim everything outside the selection + edges with handles
-                        if has_selection {
-                            let sx0 = xpos(a);
-                            let sx1 = xpos(b);
-                            paint(win, 0., 0., sx0, height, 0x00000058);
-                            paint(
-                                win,
-                                sx1,
-                                0.,
-                                (width as f32 - sx1).max(0.),
-                                height,
-                                0x00000058,
-                            );
-                            for x in [sx0, sx1] {
-                                let ex = x.min(width.saturating_sub(2) as f32);
-                                paint(win, ex, 0., 1.5, height, (accent << 8) | 0xe5);
-                                paint(win, (ex - 3.).max(0.), 0., 7., 5., (accent << 8) | 0xff);
-                            }
-                        }
-
-                        // Hover guide (amber for Scissors / subtle for Select)
-                        if let Some(frame) = hover_frame.filter(|f| (va..=vb).contains(f)) {
-                            let hx = xpos(frame);
-                            match tool {
-                                SampleTool::Scissors => {
-                                    paint(win, hx, 0., 1.5, height, (warning << 8) | 0xee);
-                                    paint(
-                                        win,
-                                        (hx - 4.).max(0.),
-                                        0.,
-                                        9.,
-                                        6.,
-                                        (warning << 8) | 0xff,
-                                    );
-                                }
-                                SampleTool::Select => {
-                                    paint(win, hx, 0., 1.0, height, (cursor_color << 8) | 0x38);
-                                }
-                            }
-                        }
-
-                        for &frame in chord_cuts
-                            .iter()
-                            .skip(1)
-                            .take(chord_count.saturating_sub(1))
-                        {
-                            if (va..=vb).contains(&frame) {
-                                let x = xpos(frame);
-                                paint(win, x, 0., 1.5, height, (warning << 8) | 0xc0);
-                                paint(win, x - 3., 0., 7., 6., (warning << 8) | 0xff);
-                            }
-                        }
-                        // MPC Chop slice markers when the MPC tab is open
-                        for &frame in &mpc_slice_frames {
-                            if (va..=vb).contains(&frame) {
-                                let x = xpos(frame);
-                                paint(win, x, 0., 1.5, height, (orange << 8) | 0xdc);
-                                paint(win, (x - 3.).max(0.), 0., 7., 5., (orange << 8) | 0xff);
-                            }
-                        }
-                        // Audition playhead cursor
-                        if let Some(frame) = cursor.filter(|f| (va..=vb).contains(f)) {
-                            let cx_pos = xpos(frame);
-                            paint(win, cx_pos, 0., 1.5, height, (cursor_color << 8) | 0xff);
-                            paint(
-                                win,
-                                (cx_pos - 3.).max(0.),
-                                0.,
-                                7.,
-                                4.,
-                                (cursor_color << 8) | 0xff,
-                            );
-                        }
-                    },
-                )
-                .size_full(),
-            )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
-                    if let Some(p) = this.sample_position(ev.position.x) {
-                        if chord_count > 0 {
-                            let e = &mut this.timeline.sample_editor;
-                            let tolerance = (8. * (vb - va) as f32
-                                / f32::from(e.bounds.get().size.width).max(1.))
-                                as usize;
-                            if let Some(d) = &mut e.chords {
-                                d.dragging = (1..d.cuts.len() - 1)
-                                    .min_by_key(|i| d.cuts[*i].abs_diff(p))
-                                    .filter(|i| d.cuts[*i].abs_diff(p) <= tolerance);
-                            }
-                        } else if this.timeline.sample_editor.tool == SampleTool::Scissors {
-                            this.split_sample_at_frame(p);
-                        } else {
-                            let e = &mut this.timeline.sample_editor;
-                            if ev.click_count == 2 {
-                                e.selection = None;
-                                e.anchor = None;
-                            } else {
-                                e.anchor = Some(p);
-                            }
-                        }
-                        cx.stop_propagation();
-                        cx.notify();
-                    }
-                }),
-            )
-            .on_mouse_move(cx.listener(move |this, ev: &gpui::MouseMoveEvent, _, cx| {
-                let pos = this.sample_position(ev.position.x);
-                let prev = this.timeline.sample_editor.hover_frame;
-                this.timeline.sample_editor.hover_frame = pos;
-                let mut dirty = pos != prev;
-                if chord_count > 0 {
-                    let e = &mut this.timeline.sample_editor;
-                    if ev.dragging()
-                        && let Some(d) = &mut e.chords
-                        && let Some(i) = d.dragging
-                        && let Some(p) = pos
-                    {
-                        let value = p.clamp(d.cuts[i - 1] + 1, d.cuts[i + 1] - 1);
-                        if d.cuts[i] != value {
-                            d.cuts[i] = value;
-                            e.silence();
-                            dirty = true;
-                        }
-                    }
-                } else if ev.dragging()
-                    && this.timeline.sample_editor.tool == SampleTool::Select
-                    && let (Some(a), Some(b)) = (this.timeline.sample_editor.anchor, pos)
-                    && a != b
-                {
-                    this.timeline.sample_editor.selection = Some((a.min(b), a.max(b)));
-                    dirty = true;
-                }
-                if dirty {
-                    cx.notify();
-                }
-            }))
-            .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
-                let dy = match ev.delta {
-                    ScrollDelta::Lines(p) => p.y,
-                    ScrollDelta::Pixels(p) => f32::from(p.y) / 24.0,
-                };
-                if dy.abs() > 0.01 {
-                    let factor = if dy > 0.0 { 0.72 } else { 1.38 };
-                    let anchor = this.sample_position(ev.position.x);
-                    this.zoom_sample_by(factor, anchor);
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }));
-
-        let wave_box = div()
-            .flex_shrink_0()
-            .rounded(px(ds.radius_md))
-            .border_1()
-            .border_color(rgb(border_col))
-            .overflow_hidden()
-            .flex()
-            .flex_col()
-            .child(time_ruler)
-            .child(div().h(px(172.)).flex().child(db_scale).child(wave_canvas));
-
-        // Main toolbar
-        let toolbar = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .flex_wrap()
                     .gap_1()
-                    // Transport
                     .child(self.sample_tool_button(
                         "sample-play",
-                        if play && !paused { "⏸" } else { "▶" },
+                        if play && !paused {
+                            self.tr("audio.pause")
+                        } else {
+                            self.tr("audio.play")
+                        },
                         "Audition selection or clip",
                         play && !paused,
                         ds.success,
@@ -526,7 +169,7 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-stop",
-                        "⏹",
+                        self.tr("audio.stop"),
                         "Stop audition",
                         false,
                         ds.muted,
@@ -535,7 +178,7 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-rewind",
-                        "⏮",
+                        self.tr("audio.rewind"),
                         "Return to start",
                         false,
                         ds.muted,
@@ -554,7 +197,7 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-loop",
-                        "↻",
+                        self.tr("audio.loop"),
                         "Toggle audition loop",
                         e.looping,
                         ds.cyan,
@@ -572,7 +215,7 @@ impl DawApp {
                     // Tools: Select and Scissors
                     .child(self.sample_tool_button(
                         "sample-tool-select",
-                        "⌶ Sel",
+                        self.tr("audio.select"),
                         "Select tool: drag across the waveform to select a range",
                         tool == SampleTool::Select,
                         ds.accent,
@@ -581,98 +224,15 @@ impl DawApp {
                     ))
                     .child(self.sample_tool_button(
                         "sample-tool-scissors",
-                        "✂ Scissors",
+                        self.tr("audio.scissors"),
                         "Scissors tool: click on the waveform to split the clip at that point",
                         tool == SampleTool::Scissors,
                         ds.warning,
                         cx,
                         |s, _| s.timeline.sample_editor.tool = SampleTool::Scissors,
-                    ))
-                    // Separator
-                    .child(div().w(px(1.)).h(px(16.)).mx(px(2.)).bg(rgb(border_col)))
-                    // Quick processes
-                    .when(has_selection, |row| {
-                        row.child(self.sample_tool_button(
-                            "sample-crop",
-                            "Crop",
-                            "Crop the clip in the Arrangement to the current selection",
-                            false,
-                            ds.accent,
-                            cx,
-                            |s, _| s.crop_sample_to_selection(),
-                        ))
-                    })
-                    .child(self.sample_tool_button(
-                        "sample-fade-in",
-                        "Fade In",
-                        "Apply fade in to the selection or clip",
-                        false,
-                        ds.cyan,
-                        cx,
-                        |s, c| s.sample_operation(Some(Process::FadeIn), c),
-                    ))
-                    .child(self.sample_tool_button(
-                        "sample-fade-out",
-                        "Fade Out",
-                        "Apply fade out to the selection or clip",
-                        false,
-                        ds.cyan,
-                        cx,
-                        |s, c| s.sample_operation(Some(Process::FadeOut), c),
-                    ))
-                    .child(self.sample_tool_button(
-                        "sample-silence",
-                        "Silence",
-                        "Silence the selected range",
-                        false,
-                        ds.muted,
-                        cx,
-                        |s, c| s.sample_operation(Some(Process::Silence), c),
-                    ))
-                    .child(self.sample_tool_button(
-                        "sample-reverse",
-                        "Reverse",
-                        "Reverse audio in the range",
-                        false,
-                        ds.accent,
-                        cx,
-                        |s, c| s.sample_operation(Some(Process::Reverse), c),
-                    ))
-                    .child(self.sample_tool_button(
-                        "sample-normalize",
-                        "Norm",
-                        "Normalize peaks to -0.1 dBFS",
-                        false,
-                        ds.accent,
-                        cx,
-                        |s, c| s.sample_operation(Some(Process::Normalize), c),
-                    ))
-                    .child(self.sample_tool_button(
-                        "sample-audio-to-midi",
-                        if self.audio_to_midi_task.is_some() {
-                            "⏳ MIDI…"
-                        } else {
-                            "♪ Audio → MIDI"
-                        },
-                        "Transcribe the clip or selection to polyphonic MIDI (Basic Pitch)",
-                        self.audio_to_midi_task.is_some(),
-                        ds.success,
-                        cx,
-                        |s, c| s.convert_audio_clip_to_midi(c),
-                    ))
-                    .when(edit_count > 0, |row| {
-                        row.child(self.sample_tool_button(
-                            "sample-undo",
-                            "↶ Undo",
-                            "Undo the last applied process",
-                            false,
-                            ds.warning,
-                            cx,
-                            |s, c| s.sample_operation(None, c),
-                        ))
-                    }),
+                    )),
             )
-            // Zoom controls on the right
+            .child(div().w(px(1.)).h(px(16.)).mx_1().bg(rgb(border_col)))
             .child(
                 div()
                     .flex()
@@ -696,727 +256,417 @@ impl DawApp {
                         cx,
                         |s, _| s.zoom_sample_by(0.6, None),
                     ))
+                    .when(has_selection, |row| {
+                        row.child(self.sample_tool_button(
+                            "sample-zoom-range",
+                            self.tr("audio.zoom_range"),
+                            "Zoom to selection",
+                            false,
+                            ds.accent,
+                            cx,
+                            |s, _| {
+                                let e = &mut s.timeline.sample_editor;
+                                e.zoom = e.selection
+                            },
+                        ))
+                    })
                     .child(self.sample_tool_button(
                         "sample-zoom-fit",
-                        if e.zoom.is_some() { "100%" } else { "Fit" },
-                        "Zoom to selection or show full clip",
-                        e.zoom.is_some(),
+                        self.tr("audio.fit"),
+                        "Show entire clip",
+                        false,
                         ds.accent,
                         cx,
-                        |s, _| {
-                            let e = &mut s.timeline.sample_editor;
-                            e.zoom = if e.zoom.is_some() { None } else { e.selection }
-                        },
+                        |s, _| s.timeline.sample_editor.zoom = None,
                     )),
-            );
-
-        // Telemetry bar below the waveform
-        let cursor_frame = cursor.or(hover_frame).unwrap_or(a);
-        let status_bar = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .px_1()
-            .font_family("monospace")
-            .text_size(px(10.5))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_color(rgb(ds.cyan))
-                            .child(format!("Cursor {:.3} s", cursor_frame as f64 / rate)),
-                    )
-                    .child(div().text_color(rgb(ds.accent)).child(format!(
-                        "Range {:.3}–{:.3} s ({:.0} ms)",
-                        a as f64 / rate,
-                        b as f64 / rate,
-                        (b - a) as f64 * 1000. / rate
-                    ))),
             )
             .child(
                 div()
-                    .text_color(rgb(if tool == SampleTool::Scissors {
-                        ds.warning
-                    } else {
-                        ds.muted
-                    }))
-                    .child(if tool == SampleTool::Scissors {
-                        "✂ Click on the waveform to split the clip"
-                    } else if has_selection {
-                        "Double-click: clear selection · Wheel: zoom"
-                    } else {
-                        "Drag: select · Wheel: zoom"
-                    }),
-            );
-
-        let track_index = c.track;
-        let tabs = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
-            .child(self.sample_button("Clip EQ", tab == 2, cx, |s, _| {
-                s.timeline.sample_editor.tab = 2
-            }))
-            .child(self.sample_button("Warp / Pitch", tab == 3, cx, |s, _| {
-                s.timeline.sample_editor.tab = 3
-            }))
-            .child(self.sample_button("✂ MPC Chop", tab == 4, cx, |s, _| {
-                s.timeline.sample_editor.tab = 4
-            }))
-            .child(self.sample_button("Weave EQ", false, cx, move |s, _| {
-                s.select_tejer_band(track_index, None)
-            }))
-            .when(has_selection, |row| {
-                row.child(self.sample_button("Clear selection", false, cx, |s, _| {
-                    s.timeline.sample_editor.selection = None
-                }))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(ds.muted))
+                    .text_size(px(11.))
+                    .child(format!(
+                        "{:.1} kHz   ·   {format}   ·   {duration}",
+                        rate / 1000.
+                    )),
+            )
+            .child(peer)
+            .when(c.props.locked, |v| {
+                v.child(
+                    div()
+                        .text_color(rgb(ds.warning))
+                        .child(self.tr("clip.locked")),
+                )
+            })
+            .when(e.job.is_some(), |v| {
+                v.child(
+                    div()
+                        .text_color(rgb(ds.cyan))
+                        .child(self.tr("audio.processing")),
+                )
             });
 
-        let peer = div();
-        #[cfg(feature = "p2p")]
-        let peer = peer.children(
-            self.timeline
-                .peer_clip
-                .as_ref()
-                .filter(|(id, _)| *id == c.id.value())
-                .map(|(_, name)| div().text_color(rgb(ds.cyan)).child(name.clone())),
-        );
-
-        let dur_sec = c.length_seconds();
-        div()
-            .id("sample-edit-dock")
-            .size_full()
-            .overflow_y_scroll()
-            .bg(rgb(ds.panel))
-            .text_color(rgb(ds.text))
-            .text_sm()
-            .p_3()
+        let readout = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .h(px(24.))
+            .flex_shrink_0()
+            .text_size(px(10.5))
+            .text_color(rgb(ds.muted))
             .child(
                 div()
+                    .font_family("monospace")
+                    .text_color(rgb(ds.text))
+                    .child(clock(
+                        cursor.or(hover_frame).unwrap_or(a).saturating_sub(lo),
+                        rate,
+                    )),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(match tool {
+                SampleTool::Select => self.tr("audio.drag_hint"),
+                SampleTool::Scissors => self.tr("audio.split_hint"),
+            }))
+            .child(format!(
+                "{:.2}×",
+                (hi - lo) as f64 / (vb - va).max(1) as f64
+            ));
+
+        let track_index = c.track;
+        let label = |s: &'static str| div().text_size(px(10.5)).text_color(rgb(ds.muted)).child(s);
+        let row = || div().flex().items_center().flex_wrap().gap_1();
+        let tools = match tab {
+            AudioPage::Edit => div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(label(self.tr("audio.process")))
+                .child(
+                    row()
+                        .when(has_selection, |row| {
+                            row.child(self.sample_tool_button(
+                                "sample-crop",
+                                self.tr("audio.crop"),
+                                "Crop the clip in the Arrangement to the current selection",
+                                false,
+                                ds.accent,
+                                cx,
+                                |s, _| s.crop_sample_to_selection(),
+                            ))
+                        })
+                        .child(self.sample_tool_button(
+                            "sample-fade-in",
+                            "Fade In",
+                            "Apply fade in to the selection or clip",
+                            false,
+                            ds.cyan,
+                            cx,
+                            |s, c| s.sample_operation(Some(Process::FadeIn), c),
+                        ))
+                        .child(self.sample_tool_button(
+                            "sample-fade-out",
+                            "Fade Out",
+                            "Apply fade out to the selection or clip",
+                            false,
+                            ds.cyan,
+                            cx,
+                            |s, c| s.sample_operation(Some(Process::FadeOut), c),
+                        ))
+                        .child(self.sample_tool_button(
+                            "sample-silence",
+                            self.tr("audio.silence"),
+                            "Silence the selected range",
+                            false,
+                            ds.muted,
+                            cx,
+                            |s, c| s.sample_operation(Some(Process::Silence), c),
+                        ))
+                        .child(self.sample_tool_button(
+                            "sample-reverse",
+                            self.tr("audio.reverse"),
+                            "Reverse audio in the range",
+                            false,
+                            ds.accent,
+                            cx,
+                            |s, c| s.sample_operation(Some(Process::Reverse), c),
+                        ))
+                        .child(self.sample_tool_button(
+                            "sample-normalize",
+                            self.tr("audio.normalize"),
+                            "Normalize peaks to -0.1 dBFS",
+                            false,
+                            ds.accent,
+                            cx,
+                            |s, c| s.sample_operation(Some(Process::Normalize), c),
+                        ))
+                        .when(edit_count > 0, |row| {
+                            row.child(self.sample_tool_button(
+                                "sample-undo",
+                                self.tr("audio.undo"),
+                                "Undo the last applied process",
+                                false,
+                                ds.warning,
+                                cx,
+                                |s, c| s.sample_operation(None, c),
+                            ))
+                        }),
+                )
+                .child(label(self.tr("audio.extract")))
+                .child(
+                    row()
+                        .child(self.sample_tool_button(
+                            "sample-separate-stems",
+                            self.stems_button(),
+                            self.tr("stems.tip"),
+                            self.stem_job.is_some(),
+                            ds.accent,
+                            cx,
+                            |s, c| s.toggle_stems(c),
+                        ))
+                        .child(self.sample_tool_button(
+                            "sample-audio-to-midi",
+                            if self.audio_to_midi_task.is_some() {
+                                "MIDI…"
+                            } else {
+                                "Audio → MIDI"
+                            },
+                            "Transcribe the clip or selection to polyphonic MIDI (Basic Pitch)",
+                            self.audio_to_midi_task.is_some(),
+                            ds.success,
+                            cx,
+                            |s, c| s.convert_audio_clip_to_midi(c),
+                        )),
+                ),
+            AudioPage::Extract => div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(label(self.tr("groove.extract_audio")))
+                .child(
+                    row().children(
+                        [
+                            (
+                                "sample-groove",
+                                "Groove Pool",
+                                "groove.extract_audio",
+                                Focus::Kit,
+                            ),
+                            (
+                                "sample-hats-groove",
+                                "Hi-hats",
+                                "groove.hats_extract",
+                                Focus::Hats,
+                            ),
+                            (
+                                "sample-kick-groove",
+                                self.tr("groove.kick"),
+                                "groove.kick_extract",
+                                Focus::Kick,
+                            ),
+                            (
+                                "sample-snare-groove",
+                                self.tr("groove.snare"),
+                                "groove.snare_extract",
+                                Focus::Snare,
+                            ),
+                        ]
+                        .into_iter()
+                        .map(|(id, label, tip, focus)| {
+                            self.sample_tool_button(
+                                id,
+                                label,
+                                self.tr(tip),
+                                false,
+                                ds.cyan,
+                                cx,
+                                move |s, c| s.extract_clip_groove(true, focus, c),
+                            )
+                        }),
+                    ),
+                ),
+            AudioPage::Eq => div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(self.sample_bell(c, cx))
+                .child(self.sample_button("Weave EQ", false, cx, move |s, _| {
+                    s.select_tejer_band(track_index, None)
+                })),
+            AudioPage::Warp => self.sample_tuning(c, cx),
+            AudioPage::Chop => self.sample_mpc_chop(c, a, b, cx),
+        };
+
+        let inspector = div()
+            .w(px(320.))
+            .max_w(gpui::relative(0.36))
+            .flex_shrink_0()
+            .min_h_0()
+            .border_l_1()
+            .border_color(rgb(border_col))
+            .bg(rgb(ds.arrangement_header()))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
                     .flex()
-                    .flex_col()
-                    .gap_2()
-                    // Compact header
+                    .items_center()
+                    .gap_1()
+                    .flex_shrink_0()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(c.name.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .id("sample-tools")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px_2()
+                    .pb_2()
                     .child(
                         div()
                             .flex()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
                             .gap_2()
                             .child(
                                 div()
                                     .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .px(px(6.))
-                                            .py(px(1.))
-                                            .rounded(px(3.))
-                                            .bg(rgba((ds.cyan << 8) | 0x24))
-                                            .text_size(px(10.))
-                                            .text_color(rgb(ds.cyan))
-                                            .child("AUDIO"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_base()
-                                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                                            .child(c.name.clone()),
-                                    )
-                                    .child(div().text_xs().text_color(rgb(ds.muted)).child(
-                                        format!("{:.1} kHz · {:.2} s", rate / 1000.0, dur_sec),
-                                    )),
-                            )
-                            .child(div().flex().items_center().gap_2().child(peer).child(
-                                self.sample_tool_button(
-                                    "sample-close",
-                                    "✕",
-                                    "Close audio editor",
-                                    false,
-                                    ds.muted,
-                                    cx,
-                                    |s, _| {
-                                        let e = &mut s.timeline.sample_editor;
-                                        e.silence();
-                                        e.id = None;
-                                        e.draft = None;
-                                    },
-                                ),
-                            )),
-                    )
-                    .when_else(
-                        chord_count > 0,
-                        |panel| {
-                            panel.child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
+                                    .flex_col()
+                                    .rounded(px(ds.radius_sm))
+                                    .bg(rgb(ds.arrangement_surface()))
+                                    .p_2()
                                     .gap_1()
-                                    .child(format!("{chord_count} segments · Drag a cut"))
-                                    .child(self.sample_button("Audition", play, cx, |s, c| {
-                                        s.listen_sample(c)
-                                    }))
                                     .child(
-                                        self.sample_button("Apply", true, cx, |s, c| {
-                                            s.apply_chords(c)
-                                        }),
+                                        row()
+                                            .justify_between()
+                                            .child(label(if has_selection {
+                                                self.tr("audio.selection")
+                                            } else {
+                                                self.tr("audio.whole")
+                                            }))
+                                            .when(has_selection, |r| {
+                                                r.child(self.sample_button(
+                                                    self.tr("audio.clear"),
+                                                    false,
+                                                    cx,
+                                                    |s, _| {
+                                                        let e = &mut s.timeline.sample_editor;
+                                                        e.selection = None;
+                                                        e.anchor = None;
+                                                    },
+                                                ))
+                                            }),
                                     )
-                                    .child(self.sample_button("Cancel", false, cx, |s, _| {
-                                        s.timeline.sample_editor.silence();
-                                        s.timeline.sample_editor.chords = None;
-                                    })),
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .justify_between()
+                                            .gap_1()
+                                            .flex_wrap()
+                                            .children(
+                                                [
+                                                    (self.tr("audio.start"), a - lo),
+                                                    (self.tr("audio.end"), b - lo),
+                                                    (self.tr("audio.length"), b - a),
+                                                ]
+                                                .into_iter()
+                                                .map(|(name, frame)| {
+                                                    div()
+                                                        .flex()
+                                                        .flex_col()
+                                                        .gap_1()
+                                                        .child(label(name))
+                                                        .child(
+                                                            div()
+                                                                .font_family("monospace")
+                                                                .text_size(px(11.))
+                                                                .child(clock(frame, rate)),
+                                                        )
+                                                }),
+                                            ),
+                                    ),
                             )
-                        },
-                        |panel| panel.child(toolbar),
-                    )
-                    .child(wave_box)
-                    .child(status_bar)
-                    .child(tabs)
-                    .when(tab == 3, |v| v.child(self.sample_tuning(c, cx)))
-                    .when(tab == 4, |v| v.child(self.sample_mpc_chop(c, a, b, cx)))
-                    .when(tab != 3 && tab != 4, |v| v.child(self.sample_bell(c, cx)))
-                    .when(c.props.locked, |v| {
-                        v.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(ds.warning))
-                                .child("Clip locked"),
-                        )
-                    })
-                    .when(e.job.is_some(), |v| {
-                        v.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(ds.cyan))
-                                .child("Processing audio…"),
-                        )
-                    }),
-            )
-    }
-
-    fn sample_mpc_chop(
-        &self,
-        c: &AudioClip,
-        range_start: usize,
-        range_end: usize,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let ds = &self.ds;
-        let mpc = &self.pattern_editor.mpc;
-        let slices = mpc.chop_slices;
-        let by_transients = mpc.chop_transients;
-        let choke = mpc.chop_choke;
-        let source = c
-            .original_file()
-            .source_path
-            .as_ref()
-            .or(c.file.source_path.as_ref())
-            .and_then(|p| p.to_str())
-            .map(str::to_owned);
-        let clip_name = c.name.clone();
-        let file = c.file.clone();
-
-        let count_row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(ds.orange))
-                    .mr(px(4.))
-                    .child("MPC CHOP"),
-            )
-            .children([4usize, 8, 16].into_iter().map(|n| {
-                let active = slices == n;
-                flat_control(ds, active, ds.orange)
-                    .id(("sample-chop-count", n))
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded(px(4.))
-                    .font_family("monospace")
-                    .text_size(px(10.5))
-                    .text_color(rgb(if active { ds.text } else { ds.muted }))
-                    .child(format!("{n} pads"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.pattern_editor.mpc.chop_slices = n;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-            }))
-            .child(div().w(px(1.)).h(px(14.)).mx(px(3.)).bg(rgb(ds.border)))
-            .child(
-                flat_control(ds, by_transients, ds.cyan)
-                    .id("sample-chop-transients")
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded(px(4.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(if by_transients { ds.text } else { ds.muted }))
-                    .child("By transients")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.mpc.chop_transients = true;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, !by_transients, ds.cyan)
-                    .id("sample-chop-equal")
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded(px(4.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(if !by_transients { ds.text } else { ds.muted }))
-                    .child("Equal grid")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.mpc.chop_transients = false;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-            .child(
-                flat_control(ds, choke, ds.warning)
-                    .id("sample-chop-choke")
-                    .h(px(22.))
-                    .px(px(8.))
-                    .rounded(px(4.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(if choke { ds.text } else { ds.muted }))
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Mutual choke (Group 1): each slice cuts the previous one")
-                            .build(window, cx)
-                    })
-                    .child(if choke { "Choke G1: ON" } else { "Choke: OFF" })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.pattern_editor.mpc.chop_choke =
-                                !this.pattern_editor.mpc.chop_choke;
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
+                            .child(
+                                row().children(
+                                    [
+                                        (AudioPage::Edit, self.tr("audio.tools")),
+                                        (AudioPage::Eq, "EQ"),
+                                        (AudioPage::Warp, "Warp"),
+                                        (AudioPage::Chop, "Chop"),
+                                        (AudioPage::Extract, "Groove"),
+                                    ]
+                                    .into_iter()
+                                    .map(|(page, name)| {
+                                        self.sample_button(name, tab == page, cx, move |s, _| {
+                                            s.timeline.sample_editor.tab = page;
+                                        })
+                                    }),
+                                ),
+                            )
+                            .child(tools),
                     ),
             );
 
-        let send_row = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .child({
-                let src = source.clone();
-                let name = clip_name.clone();
-                let f = file.clone();
-                flat_control(ds, true, ds.orange)
-                    .id("sample-chop-send-add")
-                    .h(px(26.))
-                    .px(px(12.))
-                    .rounded(px(5.))
-                    .text_size(px(11.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(ds.text))
-                    .child(format!("✂ Send {slices} slices to MPC Pads"))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Some(path) = src.clone() {
-                                this.chop_audio_to_mpc_pads(
-                                    path,
-                                    &name,
-                                    &f.frames,
-                                    f.sample_rate,
-                                    range_start,
-                                    range_end,
-                                    slices,
-                                    by_transients,
-                                    choke,
-                                    false,
-                                );
-                            } else {
-                                this.status_message =
-                                    "This clip has no source file on disk to chop".into();
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-            })
-            .child({
-                let src = source;
-                let name = clip_name;
-                let f = file;
-                flat_control(ds, false, ds.danger)
-                    .id("sample-chop-send-replace")
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded(px(5.))
-                    .text_size(px(10.5))
-                    .text_color(rgb(ds.muted))
-                    .tooltip(|window, cx| {
-                        Tooltip::new("Replaces the current kit with these slices in Bank A")
-                            .build(window, cx)
-                    })
-                    .child("Replace kit in Bank A")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            if let Some(path) = src.clone() {
-                                this.chop_audio_to_mpc_pads(
-                                    path,
-                                    &name,
-                                    &f.frames,
-                                    f.sample_rate,
-                                    range_start,
-                                    range_end,
-                                    slices,
-                                    by_transients,
-                                    choke,
-                                    true,
-                                );
-                            } else {
-                                this.status_message =
-                                    "This clip has no source file on disk to chop".into();
-                            }
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-            });
-
         div()
+            .id("sample-edit-dock")
             .flex()
             .flex_col()
-            .gap_2()
-            .p_2()
-            .rounded(px(6.))
-            .bg(rgb(ds.panel_dark))
-            .border_1()
-            .border_color(rgb(ds.border))
-            .child(count_row)
-            .child(send_row)
-    }
-
-    fn sample_tuning(&self, c: &AudioClip, cx: &mut Context<Self>) -> Div {
-        use crate::ui::components::{button::flat_control, slider::param_slider};
-        use elevate::musical::sample_edit::WarpMode;
-
-        let ds = &self.ds;
-        let warp = c.processing.edit.warp;
-        let project_bpm = self.timeline.tempo.bpm();
-        let orig_frames = c.original_file().frames.len();
-        let orig_rate = c.original_file().sample_rate;
-        let stretch = warp.stretch_factor(project_bpm);
-        let speed = if stretch > 0.0 { 1.0 / stretch } else { 1.0 };
-
-        let mode_pills = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_hidden()
+            .bg(rgb(ds.panel))
+            .text_color(rgb(ds.text))
+            .text_size(px(12.))
+            .when_else(
+                chord_count > 0,
+                |panel| {
+                    panel.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .child(format!("{chord_count} segments · Drag a cut"))
+                            .child(
+                                self.sample_button("Audition", play, cx, |s, c| s.listen_sample(c)),
+                            )
+                            .child(self.sample_button("Apply", true, cx, |s, c| s.apply_chords(c)))
+                            .child(self.sample_button("Cancel", false, cx, |s, _| {
+                                s.timeline.sample_editor.silence();
+                                s.timeline.sample_editor.chords = None;
+                            })),
+                    )
+                },
+                |panel| panel.child(toolbar),
+            )
             .child(
                 div()
-                    .text_xs()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(rgb(if warp.mode != WarpMode::Off {
-                        ds.cyan
-                    } else {
-                        ds.muted
-                    }))
-                    .mr(px(4.))
-                    .child("WARP"),
-            )
-            .children(
-                [
-                    WarpMode::Off,
-                    WarpMode::RePitch,
-                    WarpMode::Beats,
-                    WarpMode::Complex,
-                ]
-                .into_iter()
-                .map(|mode| {
-                    let active = warp.mode == mode;
-                    let accent = if mode == WarpMode::Off {
-                        ds.muted
-                    } else {
-                        ds.cyan
-                    };
-                    let mut next = warp;
-                    next.mode = mode;
-                    if warp.mode == WarpMode::Off && mode != WarpMode::Off {
-                        // When enabling Warp for the first time, automatically estimate the loop BPM.
-                        next.original_bpm = crate::audio::sample_warp::estimate_loop_bpm(
-                            orig_frames,
-                            orig_rate,
-                            project_bpm,
-                        );
-                    }
-                    flat_control(ds, active, accent)
-                        .px(px(7.))
-                        .py(px(3.))
-                        .text_xs()
-                        .text_color(rgb(if active { accent } else { ds.text }))
-                        .child(mode.label())
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, _, cx| {
-                                this.apply_sample_warp(next, cx);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        )
-                }),
-            );
-
-        let warp_details = (warp.mode != WarpMode::Off).then(|| {
-            let step_btn = |label: &'static str,
-                            next: elevate::musical::sample_edit::WarpSettings,
-                            active: bool,
-                            cx: &mut Context<Self>| {
-                flat_control(ds, active, ds.accent)
-                    .px(px(6.))
-                    .py(px(2.))
-                    .text_xs()
-                    .text_color(rgb(if active { ds.accent } else { ds.text }))
-                    .child(label)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.apply_sample_warp(next, cx);
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .child(self.sample_wave(c, cursor, cx))
+                            .child(readout),
                     )
-            };
-            let with_bpm = |delta: f32| {
-                let mut w = warp;
-                w.original_bpm = (w.original_bpm + delta).clamp(20.0, 300.0);
-                w
-            };
-            let mut auto_w = warp;
-            auto_w.original_bpm =
-                crate::audio::sample_warp::estimate_loop_bpm(orig_frames, orig_rate, project_bpm);
-            let mut match_daw = warp;
-            match_daw.original_bpm = (project_bpm as f32).clamp(20.0, 300.0);
-            let mut half_w = warp;
-            half_w.rate = 0.5;
-            let mut norm_w = warp;
-            norm_w.rate = 1.0;
-            let mut dbl_w = warp;
-            dbl_w.rate = 2.0;
-
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .p_2()
-                .rounded(px(ds.radius_sm))
-                .bg(rgb(ds.panel_dark))
-                .border_1()
-                .border_color(rgb(ds.frame_border()))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .text_xs()
-                        .child(
-                            div()
-                                .text_color(rgb(ds.text))
-                                .child(format!("Source BPM: {:.1}", warp.original_bpm)),
-                        )
-                        .child(
-                            div()
-                                .text_color(rgb(ds.cyan))
-                                .child(format!("→ {:.1} BPM (×{speed:.2})", project_bpm)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_1()
-                        .child(step_btn("-10", with_bpm(-10.0), false, cx))
-                        .child(step_btn("-1", with_bpm(-1.0), false, cx))
-                        .child(step_btn("Auto", auto_w, false, cx))
-                        .child(step_btn("=DAW", match_daw, false, cx))
-                        .child(step_btn("+1", with_bpm(1.0), false, cx))
-                        .child(step_btn("+10", with_bpm(10.0), false, cx))
-                        .child(div().w(px(6.)))
-                        .child(step_btn(":2", half_w, (warp.rate - 0.5).abs() < 0.01, cx))
-                        .child(step_btn("1×", norm_w, (warp.rate - 1.0).abs() < 0.01, cx))
-                        .child(step_btn("×2", dbl_w, (warp.rate - 2.0).abs() < 0.01, cx)),
-                )
-        });
-
-        let tuning = self
-            .timeline
-            .sample_editor
-            .tuning
-            .unwrap_or((c.props.pitch_semitones, c.processing.edit.fine_cents));
-        let mut row = div().flex().flex_wrap().gap_3();
-        for (label, value, limit, fine) in [
-            ("Transpose", tuning.0, 24_i8, false),
-            ("Fine tune", tuning.1, 100_i8, true),
-        ] {
-            let unit = if fine { "ct" } else { "st" };
-            let change = move |s: &mut DawApp, v: i8| {
-                if let Some(c) = s.shown_sample().filter(|c| !c.props.locked) {
-                    let mut pair = s
-                        .timeline
-                        .sample_editor
-                        .tuning
-                        .unwrap_or((c.props.pitch_semitones, c.processing.edit.fine_cents));
-                    if fine {
-                        pair.1 = v
-                    } else {
-                        pair.0 = v
-                    }
-                    s.timeline.sample_editor.tuning = Some(pair);
-                }
-            };
-            row = row.child(param_slider(
-                &self.ds,
-                label.into(),
-                format!("{value:+} {unit}"),
-                (f32::from(value) / f32::from(limit) + 1.) / 2.,
-                Rc::new(cx.listener(move |s, &fraction: &f32, _, cx| {
-                    change(s, ((fraction * 2. - 1.) * f32::from(limit)).round() as i8);
-                    cx.notify()
-                })),
-                Rc::new(cx.listener(move |s, _: &(), _, cx| {
-                    change(s, 0);
-                    cx.notify()
-                })),
-            ));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(mode_pills)
-            .children(warp_details)
-            .child(row)
-            .child(div().flex().child(self.sample_button(
-                "Apply tuning",
-                self.timeline.sample_editor.tuning.is_some(),
-                cx,
-                |s, cx| s.apply_sample_tuning(cx),
-            )))
-    }
-
-    fn sample_bell(&self, c: &AudioClip, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let b = self
-            .timeline
-            .sample_editor
-            .draft
-            .unwrap_or(c.processing.edit.bell);
-        let rate = c.file.sample_rate;
-        let max_hz = (f64::from(rate) * 0.49).clamp(21., 20000.);
-        use crate::ui::components::frequency;
-        let hz = move |x| f64::from(frequency::hz(x)).min(max_hz);
-        let coeff = Coefficients::bell(b, rate);
-        let points = (0..=128)
-            .map(|i| {
-                let x = frequency::x(max_hz as f32) * i as f32 / 128.;
-                (x, frequency::gain_y(coeff.db(hz(x), rate) as f32))
-            })
-            .collect();
-        let model = CurveModel {
-            header: "Bell · wheel for Q".into(),
-            readout: format!("{:.0} Hz   {:+.1} dB   Q {:.2}", b.hz, b.db, b.q).into(),
-            curves: vec![CurvePath {
-                points,
-                color: self.ds.focus_ink(),
-                stroke_px: 2.,
-                fill_alpha: 32,
-            }],
-            anchors: vec![CurveAnchor {
-                x: frequency::x(b.hz.min(max_hz) as f32),
-                y: frequency::gain_y(b.db as f32),
-                stem: false,
-                crosshair: false,
-                color: self.ds.focus_ink(),
-            }],
-            ..frequency::response()
-        };
-        let id = c.id;
-        let weak = cx.weak_entity();
-        let curve = interactive_curve_box(
-            ("sample-bell", id.value() as usize).into(),
-            &self.ds,
-            model,
-            Rc::new(move |g, _, cx| {
-                let _ = weak.update(cx, |s, cx| {
-                    let Some(clip) = s.shown_sample().filter(|c| c.id == id && !c.props.locked)
-                    else {
-                        return;
-                    };
-                    let mut bell = clip.processing.edit.bell;
-                    match *g {
-                        CurveGesture::Move { x, y, .. } => {
-                            bell.hz = hz(x);
-                            bell.db = f64::from(frequency::gain_db(y).clamp(-18., 18.));
-                            s.timeline.sample_editor.draft = Some(bell);
-                        }
-                        CurveGesture::Commit => {
-                            if let Some(draft) = s.timeline.sample_editor.draft.take() {
-                                s.commit_bell(draft, cx)
-                            }
-                        }
-                        CurveGesture::Wheel { delta, fine, .. } => {
-                            bell.q = (bell.q + f64::from(delta) * if fine { 0.05 } else { 0.25 })
-                                .clamp(0.25, 8.);
-                            s.commit_bell(bell, cx)
-                        }
-                        CurveGesture::Reset => {
-                            s.timeline.sample_editor.draft = None;
-                            s.commit_bell(Bell::default(), cx)
-                        }
-                    }
-                    cx.notify();
-                });
-            }),
-        );
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(curve)
-            .child(self.sample_button(
-                if b.enabled {
-                    "EQ active"
-                } else {
-                    "EQ bypassed"
-                },
-                b.enabled,
-                cx,
-                |s, cx| {
-                    if let Some(clip) = s.shown_sample() {
-                        let mut bell = clip.processing.edit.bell;
-                        bell.enabled = !bell.enabled;
-                        s.commit_bell(bell, cx)
-                    }
-                },
-            ))
+                    .child(inspector),
+            )
     }
 }

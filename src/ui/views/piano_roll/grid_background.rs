@@ -19,7 +19,7 @@ pub(in crate::ui::views) fn paint_rows(
     window: &mut Window,
     cx: &mut App,
 ) {
-    window.paint_quad(fill(grid.all, rgb(ds.panel_dark)));
+    // Both the clip and pattern canvases already clear the grid to panel_dark.
     let (natural, accidental) = if ds.sevenpitch() {
         (ds.panel, ds.text)
     } else {
@@ -40,19 +40,17 @@ pub(in crate::ui::views) fn paint_rows(
         if y + px(grid.row_height) <= grid.notes.top() || y >= grid.notes.bottom() {
             continue;
         }
-        let color = if is_black(pitch) {
-            ds.panel_dark
-        } else {
-            ds.panel
-        };
-        rectangle(
-            window,
-            grid.notes.left(),
-            y,
-            f32::from(grid.notes.size.width),
-            grid.row_height,
-            (color << 8) | 0xff,
-        );
+        let black = is_black(pitch);
+        if !black {
+            rectangle(
+                window,
+                grid.notes.left(),
+                y,
+                f32::from(grid.notes.size.width),
+                grid.row_height,
+                (ds.panel << 8) | 0xff,
+            );
+        }
         if highlight && scale.contains(pitch) {
             rectangle(
                 window,
@@ -71,7 +69,7 @@ pub(in crate::ui::views) fn paint_rows(
             0.5,
             (ds.grid << 8) | 0x3c,
         );
-        if is_black(pitch) {
+        if black {
             window.paint_quad(
                 fill(
                     Bounds::new(
@@ -110,13 +108,13 @@ pub(in crate::ui::views) fn paint_rows(
                 window,
                 keys_left,
                 y,
-                keys_width * if is_black(pitch) { 0.57 } else { 1.0 },
+                keys_width * if black { 0.57 } else { 1.0 },
                 grid.row_height,
                 (ds.accent << 8) | 0x38,
             );
         }
         if playing_pitches.is_some_and(|pitches| pitches[usize::from(pitch)]) {
-            let key_w = keys_width * if is_black(pitch) { 0.57 } else { 1.0 };
+            let key_w = keys_width * if black { 0.57 } else { 1.0 };
             rectangle(
                 window,
                 keys_left,
@@ -147,7 +145,7 @@ pub(in crate::ui::views) fn paint_rows(
                 window,
                 keys_left,
                 y,
-                keys_width * if is_black(pitch) { 0.57 } else { 1.0 },
+                keys_width * if black { 0.57 } else { 1.0 },
                 grid.row_height,
                 (ds.cyan << 8) | 0xdd,
             );
@@ -255,6 +253,41 @@ pub(in crate::ui::views) fn rectangle(
         Bounds::new(point(x, y), size(px(width.max(0.0)), px(height.max(0.0)))),
         rgba(color),
     ));
+}
+
+/// A horizontal stroke or flat fill does not need a multisampled path pass.
+/// Split off the partially covered edge pixels in device space so fractional
+/// zoom, display scale and subpixel note positions retain antialiasing.
+pub(super) fn flat_rect(
+    window: &mut Window,
+    left: Pixels,
+    right: Pixels,
+    top: Pixels,
+    bottom: Pixels,
+    color: u32,
+) {
+    if right <= left || bottom <= top {
+        return;
+    }
+    let scale = window.scale_factor();
+    let edges = |start: Pixels, end: Pixels| {
+        let a = f32::from(start) * scale;
+        let b = f32::from(end) * scale;
+        let first = a.ceil().min(b);
+        [a, first, b.floor().max(first), b]
+    };
+    let xs = edges(left, right);
+    let ys = edges(top, bottom);
+    let base = rgba(color);
+    for x in xs.windows(2).filter(|x| x[1] > x[0]) {
+        for y in ys.windows(2).filter(|y| y[1] > y[0]) {
+            let origin = point(px(x[0].floor() / scale), px(y[0].floor() / scale));
+            let end = point(px(x[1].ceil() / scale), px(y[1].ceil() / scale));
+            let mut tint = base;
+            tint.a *= (x[1] - x[0]).min(1.) * (y[1] - y[0]).min(1.);
+            window.paint_quad(fill(Bounds::from_corners(origin, end), tint));
+        }
+    }
 }
 
 pub(in crate::ui::views) fn label(

@@ -1,0 +1,9 @@
+[package]
+name = "lab440-engine"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Sevenpitch Lab 440 synthesizer, voice scheduler and circuit kernels"
+
+[dependencies]
+rtrb = "0.3.6"

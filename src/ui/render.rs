@@ -5,6 +5,7 @@ use super::{
         button::etched_grain,
         splitter::{SplitDrag, horizontal_splitter},
     },
+    workspace_focus::Panel,
 };
 use gpui::{
     Context, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, Render, Window, div, prelude::*,
@@ -13,16 +14,25 @@ use gpui::{
 
 impl Render for DawApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let frame_start = std::time::Instant::now();
         if self.shown_sample().is_none() || self.center_view != super::CenterView::Arrangement {
             self.timeline.sample_editor.silence();
         }
+        self.sync_editor_waveform(cx);
         self.refresh_project_dirty();
         self.tick_history(cx);
         self.tick_autosave(cx);
         super::kit::sync_theme(&self.ds, cx);
         window.set_rem_size(px(self.ds.rem_size()));
         self.validate_workspace_focus();
+        if self.workspace_focus.active != Panel::Arrangement
+            || self.center_view != super::CenterView::Arrangement
+        {
+            self.timeline.keyboard_track_target = None;
+        }
+        self.sync_midi_fx(cx);
         self.sync_explorer(window, cx);
+        self.flush_explorer_tool(window, cx);
         self.sync_fx(window, cx);
         self.sync_vst_effects();
         self.poll_fx_analyzers();
@@ -36,8 +46,7 @@ impl Render for DawApp {
         if let Some(preview) = &mut self.timeline.paint_preview {
             preview.bypass_snap = window.modifiers().control || window.modifiers().platform;
         }
-        self.poll_live_midi();
-        self.sync_vst_editors();
+        self.poll_frame_input(cx);
         if self.vst_task.is_none()
             && let Some((track, bundle, class, preset)) = self.vst_reloads.pop_front()
         {
@@ -70,6 +79,7 @@ impl Render for DawApp {
         }
         self.poll_export(cx);
         self.poll_audio_probe();
+        self.poll_toy();
         self.poll_file_playback();
         self.poll_mpc_live();
         self.poll_audio_recording();
@@ -101,9 +111,12 @@ impl Render for DawApp {
                 }
             }
         }
-        let synth_editor = panel_inst.is_some_and(|id| self.is_synth_id(id))
-            && (self.instrument_detached()
-                || (self.arrangement_visible() && self.editor_instrument_track().is_some()));
+        let synth_editor =
+            (panel_inst.is_some_and(|id| self.is_synth_id(id))
+                && self.panel_showing(Panel::Instrument))
+                || (self.fx.ports.as_ref().is_some_and(|ports| {
+                    ports.lab && Some(ports.track) == self.active_fx_track_id()
+                }) && self.panel_showing(Panel::Fx));
         self.synth.set_spectrum_enabled(synth_editor);
         if synth_editor {
             let mut scratch = std::mem::take(&mut self.synth_ui.scope_scratch);
@@ -133,12 +146,16 @@ impl Render for DawApp {
             let current_beat = player.beat();
             if !counting_in {
                 audio_count_in_done = Some(current_beat);
+                if self.midi_capture.is_recording() {
+                    self.midi_capture.anchor_take(
+                        current_beat,
+                        self.session_epoch.elapsed().as_nanos() as u64,
+                        self.timeline.tempo.bpm(),
+                    );
+                }
             }
             if self.recording_waiting_count_in && !counting_in {
                 self.recording_waiting_count_in = false;
-                if self.midi_capture.is_recording() && !self.midi_capture.has_notes() {
-                    self.midi_capture.start_recording();
-                }
                 self.status_message = format!(
                     "● Recording MIDI on {} · press ● or Space to finish",
                     self.tracks
@@ -236,7 +253,8 @@ impl Render for DawApp {
             .timeline
             .advance_particles(&self.ds, arrangement_visible);
         let cursor_fx_alive = self.cursor_fx.advance();
-        if self.player.is_some()
+        let moving = self.player.is_some()
+            || self.toy.preview.is_some()
             || self.tail_player.is_some()
             || self.is_audio_recording()
             || self
@@ -250,14 +268,11 @@ impl Render for DawApp {
             || self.synth.active_note_count() > 0
             || (synth_editor && self.synth_ui.scope_active())
             || self.vst_any_clip_playing()
-            || self.vst_any_ready()
             || self.vst_task.is_some()
             || !self.vst_reloads.is_empty()
-            || !self.vst_effects.instances.is_empty()
             || self.fx.analyzers.visible()
-            || (self.lfo_ui.open && self.fx.width > 0.0)
+            || (self.lfo_ui.open && self.panel_showing(Panel::Fx))
             || self.file_playback.is_some()
-            || self.midi_hw.has_ports()
             || cursor_animating
             || particles_alive
             || self.timeline.snap_animating()
@@ -272,10 +287,20 @@ impl Render for DawApp {
                 .mpc
                 .pad_flash
                 .iter()
-                .any(|t| t.is_some_and(|at| at.elapsed().as_secs_f32() < 0.22))
-        {
-            cx.on_next_frame(window, |_, _, cx| cx.notify());
-            window.request_animation_frame();
+                .any(|t| t.is_some_and(|at| at.elapsed().as_secs_f32() < 0.22));
+        // A connected MIDI port alone needs a listener, not a graphics loop.
+        // Keep the editor heartbeat for external plugin state and metering.
+        let editors = self.vst_any_ready() || !self.vst_effects.instances.is_empty();
+        self.repaint.input_only = !moving && !editors && self.midi_hw.has_ports();
+        if moving || editors || self.repaint.input_only {
+            let due = frame_start + self.repaint_delay(window, moving);
+            self.repaint.request(
+                window,
+                cx,
+                due,
+                |app| &mut app.repaint,
+                Self::poll_frame_input,
+            );
         }
         self.sync_audio_selectors(window, cx);
         self.sync_palette_search(window, cx);
@@ -284,10 +309,10 @@ impl Render for DawApp {
         #[cfg(not(feature = "p2p"))]
         let share_invite: Option<gpui::Div> = None;
         let ds = &self.ds;
-        let palette = self
-            .palette
-            .is_open()
-            .then(|| self.render_palette(cx).into_any_element());
+        let palette = self.palette.is_open().then(|| {
+            self.render_palette(window.viewport_size(), cx)
+                .into_any_element()
+        });
         let settings_overlay = self
             .settings
             .is_visible()
@@ -669,7 +694,10 @@ impl Render for DawApp {
                     let offset_dragged = this.finish_drum_offset_drag();
                     this.finish_sample_drag(cx);
                     this.finish_synth_drag();
-                    this.timeline.sample_editor.anchor = None;
+                    if this.timeline.sample_editor.anchor.take().is_some() {
+                        cx.notify();
+                    }
+                    this.timeline.sample_editor.navigating = false;
                     this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();
@@ -727,7 +755,10 @@ impl Render for DawApp {
                     let offset_dragged = this.finish_drum_offset_drag();
                     this.finish_sample_drag(cx);
                     this.finish_synth_drag();
-                    this.timeline.sample_editor.anchor = None;
+                    if this.timeline.sample_editor.anchor.take().is_some() {
+                        cx.notify();
+                    }
+                    this.timeline.sample_editor.navigating = false;
                     this.release_piano_wheel();
                     this.piano_ui.drag = None;
                     this.release_mouse_note();

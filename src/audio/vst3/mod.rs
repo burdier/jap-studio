@@ -42,6 +42,8 @@ pub(crate) struct VstEngine {
     mpe_pitch: bool,
     mpe_voices: [Option<note_pitch::MpeVoice>; 15],
     held: [[bool; 128]; 16],
+    live_keys: [u128; 16],
+    live_pedals: u16,
     pub name: String,
     pub class_id: String,
     pub failed: bool,

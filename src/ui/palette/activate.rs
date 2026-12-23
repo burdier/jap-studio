@@ -1,5 +1,5 @@
 //! Opening, key dispatch, and activation controller for the Add browser.
-use super::{DawApp, PaletteCategory, entry::PaletteEntry};
+use super::{DawApp, PaletteCategory, PalettePanel, entry::PaletteEntry};
 use elevate::{
     catalog::{self, CatalogAction, CatalogEntry, EntryKind},
     musical::track::{TrackEdit, TrackKind},
@@ -52,9 +52,12 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if !self.palette.is_open() {
-            if self.palette.search_input.take().is_some() {
+            if let Some(input) = self.palette.search_input.take() {
                 self.palette.search_sub = None;
-                window.focus(&self.focus_handle, cx);
+                // A click outside can already have focused a different editor.
+                if input.read(cx).focus_handle(cx).is_focused(window) {
+                    window.focus(&self.focus_handle, cx);
+                }
             }
             return;
         }
@@ -119,20 +122,17 @@ impl DawApp {
 
         match raw {
             "escape" => {
-                if !self.palette.query().is_empty() || !self.palette.active_tags().is_empty() {
-                    self.palette.clear_filters();
-                    if let Some(input) = self.palette.search_input.clone() {
-                        input.update(cx, |s, cx| {
-                            s.set_value("", window, cx);
-                            s.focus(window, cx);
-                        });
-                    }
-                    self.status_message = "Browser · filters cleared".into();
-                } else {
-                    self.palette.close();
+                self.palette.dismiss_panel_or_close();
+                if !self.palette.is_open() {
                     window.focus(&self.focus_handle, cx);
                     self.status_message = "Browser closed".into();
                 }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "i" | "I" if ctrl => {
+                self.palette.toggle_panel(PalettePanel::Details);
                 cx.stop_propagation();
                 cx.notify();
                 return true;
@@ -176,6 +176,17 @@ impl DawApp {
                     self.palette.cycle_category_backward();
                 } else {
                     self.palette.cycle_category();
+                }
+                cx.stop_propagation();
+                cx.notify();
+                return true;
+            }
+            "a" | "A" if ctrl => {
+                if let Some(input) = self.palette.search_input.clone() {
+                    input.update(cx, |s, cx| {
+                        s.focus(window, cx);
+                        s.select_all(window, cx);
+                    });
                 }
                 cx.stop_propagation();
                 cx.notify();
@@ -237,11 +248,8 @@ impl DawApp {
         cx: &mut Context<Self>,
     ) {
         if key == "escape" {
-            if !self.palette.query().is_empty() || !self.palette.active_tags().is_empty() {
-                self.palette.clear_filters();
-                self.status_message = "Browser · filters cleared".into();
-            } else {
-                self.palette.close();
+            self.palette.dismiss_panel_or_close();
+            if !self.palette.is_open() {
                 self.status_message = "Browser closed".into();
             }
             return;
@@ -396,8 +404,10 @@ impl DawApp {
             return;
         }
         match entry.id {
+            "instrument.chop" => self.add_chop(track),
             "instrument.sampler" => self.add_sampler(track),
             "instrument.synth" => self.add_synth(track),
+            "instrument.lab440" => self.add_lab440(track),
             "instrument.coopiano" => self.add_coopiano(track),
             "instrument.piano" => self.add_piano(track),
             _ => {

@@ -192,6 +192,7 @@ pub struct Echo {
     hp_prev_out: [f32; 2],
     lp_state: [f32; 2],
     lfo_phase: f32,
+    pending: usize,
 }
 
 impl Echo {
@@ -231,7 +232,32 @@ impl Echo {
             hp_prev_out: [0.0; 2],
             lp_state: [0.0; 2],
             lfo_phase: 0.0,
+            pending: 0,
         }
+    }
+
+    fn delay_targets(&mut self, sr: f32) -> (f32, f32, f32) {
+        let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
+        let eff_l_ms = if self.sync {
+            division_ms(self.div_l, self.tempo_bpm)
+        } else {
+            self.time_l_ms
+        };
+        let eff_r_ms = if self.sync {
+            division_ms(self.div_r, self.tempo_bpm)
+        } else {
+            self.time_r_ms
+        };
+        let target_l = (eff_l_ms * 0.001 * sr).clamp(1.0, max_d);
+        let target_r = (eff_r_ms * 0.001 * sr).clamp(1.0, max_d);
+        if !self.delay_initialized {
+            self.smooth_delay_l = target_l;
+            self.smooth_delay_r = target_r;
+            self.delay_initialized = true;
+        }
+        let delay_smooth = (-1.0 / (0.025 * sr)).exp();
+
+        (target_l, target_r, delay_smooth)
     }
 
     #[inline]
@@ -325,25 +351,7 @@ impl Primitive for Echo {
         }
         let sr = self.sample_rate.max(8_000.0);
         let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
-        let eff_l_ms = if self.sync {
-            division_ms(self.div_l, self.tempo_bpm)
-        } else {
-            self.time_l_ms
-        };
-        let eff_r_ms = if self.sync {
-            division_ms(self.div_r, self.tempo_bpm)
-        } else {
-            self.time_r_ms
-        };
-        let target_l = (eff_l_ms * 0.001 * sr).clamp(1.0, max_d);
-        let target_r = (eff_r_ms * 0.001 * sr).clamp(1.0, max_d);
-        if !self.delay_initialized {
-            self.smooth_delay_l = target_l;
-            self.smooth_delay_r = target_r;
-            self.delay_initialized = true;
-        }
-        let delay_smooth = (-1.0 / (0.025 * sr)).exp();
-
+        let (target_l, target_r, delay_smooth) = self.delay_targets(sr);
         let fb = (self.feedback_pct / 100.0).clamp(0.0, 0.95);
         let drive = (self.drive_pct / 100.0).clamp(0.0, 1.0);
         let wobble_depth_samples = (self.wobble_pct / 100.0).clamp(0.0, 1.0) * 0.0045 * sr;
@@ -359,6 +367,7 @@ impl Primitive for Echo {
 
         let len = self.buf_l.len();
 
+        let mut writes = 0u32;
         for frame in frames.iter_mut() {
             self.smooth_delay_l = target_l + (self.smooth_delay_l - target_l) * delay_smooth;
             self.smooth_delay_r = target_r + (self.smooth_delay_r - target_r) * delay_smooth;
@@ -428,6 +437,7 @@ impl Primitive for Echo {
             } else {
                 0.0
             };
+            writes |= self.buf_l[self.write_pos].to_bits() | self.buf_r[self.write_pos].to_bits();
             self.write_pos = (self.write_pos + 1) % len;
 
             let mix_l = in_l * dry + out_l * wet;
@@ -435,6 +445,39 @@ impl Primitive for Echo {
             frame[0] = if mix_l.abs() < 1e-24 { 0.0 } else { mix_l };
             frame[1] = if mix_r.abs() < 1e-24 { 0.0 } else { mix_r };
         }
+        // Count writes, not audible repeats. Changing tempo can expose any
+        // previously written sample, even after a long silent gap.
+        self.pending = if writes == 0 {
+            self.pending.saturating_sub(frames.len())
+        } else {
+            len
+        };
+    }
+
+    fn process_silence(&mut self, frames: usize) -> bool {
+        if self.bypassed
+            || frames == 0
+            || self.pending != 0
+            || self.hp_prev_in != [0.; 2]
+            || self.hp_prev_out != [0.; 2]
+            || self.lp_state != [0.; 2]
+        {
+            return false;
+        }
+        let sr = self.sample_rate.max(8_000.);
+        let (left, right, smooth) = self.delay_targets(sr);
+        let inc = std::f32::consts::TAU * 0.65 / sr;
+        // Repeated f32 additions preserve the exact modulation phase.
+        for _ in 0..frames {
+            self.smooth_delay_l = left + (self.smooth_delay_l - left) * smooth;
+            self.smooth_delay_r = right + (self.smooth_delay_r - right) * smooth;
+            self.lfo_phase += inc;
+            if self.lfo_phase >= std::f32::consts::TAU {
+                self.lfo_phase -= std::f32::consts::TAU;
+            }
+        }
+        self.write_pos = (self.write_pos + frames) % self.buf_l.len();
+        true
     }
 
     fn reset(&mut self) {
@@ -449,6 +492,7 @@ impl Primitive for Echo {
         self.hp_prev_out = [0.0; 2];
         self.lp_state = [0.0; 2];
         self.lfo_phase = 0.0;
+        self.pending = 0;
     }
 
     fn is_bypassed(&self) -> bool {

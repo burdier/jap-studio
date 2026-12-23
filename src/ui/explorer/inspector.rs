@@ -5,6 +5,50 @@ use gpui::{Context, Div, MouseButton, div, prelude::*, px, rgb};
 use std::path::PathBuf;
 
 impl Explorer {
+    pub(super) fn render_selection_link(
+        &self,
+        selected: Option<&elevate::explorer::Row>,
+        status: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> impl gpui::IntoElement + use<> {
+        let style = self.style;
+        div()
+            .id("reveal-browser-selection")
+            .h(px(21.))
+            .flex()
+            .items_center()
+            .gap_1()
+            .min_w_0()
+            .when_some(selected, |line, row| {
+                let path = row.entry.path.to_string_lossy().into_owned();
+                line.cursor_pointer()
+                    .text_color(rgb(style.accent))
+                    .child("◎")
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .child(row.entry.name.clone()),
+                    )
+                    .tooltip(move |window, cx| {
+                        gpui::component::tooltip::Tooltip::new(path.clone()).build(window, cx)
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| {
+                            window.focus(&this.focus, cx);
+                            this.reveal_selected();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            })
+            .when_some(status, |line, text| {
+                line.child(div().min_w_0().truncate().child(text))
+            })
+    }
+
     pub(super) fn render_selected_inspector(
         &self,
         selected: PathBuf,
@@ -39,6 +83,7 @@ impl Explorer {
             .child(
                 div()
                     .id("toggle-explorer-inspector")
+                    .h(px(24.))
                     .px_2()
                     .py(px(4.0))
                     .flex()
@@ -51,6 +96,7 @@ impl Explorer {
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
                             this.inspector_open = !this.inspector_open;
+                            this.reveal_selected();
                             cx.notify();
                             cx.stop_propagation();
                         }),
@@ -64,6 +110,36 @@ impl Explorer {
                             .text_color(rgb(style.text))
                             .child(title),
                     )
+                    .when(kind == EntryKind::Audio, |row| {
+                        let path = selected.clone();
+                        row.child(
+                            div()
+                                .id("explorer-new-chop")
+                                .drag_over::<super::ExplorerSampleDrag>(move |d, _, _, _| {
+                                    d.bg(rgb(style.selected))
+                                })
+                                .on_drop(cx.listener(|_, d: &super::ExplorerSampleDrag, _, cx| {
+                                    cx.emit(ExplorerEvent::NewChop(d.path.clone()));
+                                    cx.stop_propagation();
+                                }))
+                                .flex_shrink_0()
+                                .rounded(px(3.))
+                                .px_1()
+                                .text_size(px(11.))
+                                .text_color(rgb(style.accent))
+                                .hover(move |s| s.bg(rgb(style.border)))
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |_, e: &gpui::MouseDownEvent, _, cx| {
+                                        if e.click_count == 1 {
+                                            cx.emit(ExplorerEvent::NewChop(path.clone()))
+                                        }
+                                        cx.stop_propagation();
+                                    }),
+                                )
+                                .child("+ Hay Chop"),
+                        )
+                    })
                     .child(
                         div()
                             .flex_shrink_0()
@@ -78,7 +154,7 @@ impl Explorer {
         drawer.child(
             div()
                 .id("explorer-inspector-scroll")
-                .max_h(px(210.0))
+                .h(px(158.0))
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()

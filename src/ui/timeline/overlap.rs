@@ -138,13 +138,9 @@ pub(super) struct PeakMarker {
 }
 
 impl Timeline {
-    fn wave_clips(&self) -> impl Iterator<Item = &AudioClip> + Clone {
-        self.clip.iter().chain(&self.other_audio_clips)
-    }
-
     fn gain_at(&self, at: Point<Pixels>, ds: &DesignSystem) -> Option<GainDrag> {
         let hit = self.clip_hover_at(at, ds.track_header_height)?;
-        let clip = self.wave_clips().find(|c| c.id == hit.id)?;
+        let clip = self.audio_clips().find(|c| c.id == hit.id)?;
         if hit.edge.is_some() || clip.props.locked {
             return None;
         }
@@ -164,8 +160,12 @@ impl Timeline {
     }
 
     pub(in crate::ui) fn begin_wave_gain(&mut self, at: Point<Pixels>, ds: &DesignSystem) -> bool {
-        self.overlap.drag = self.gain_at(at, ds);
-        self.overlap.drag.is_some()
+        let Some(drag) = self.gain_at(at, ds) else {
+            return false;
+        };
+        self.target_audio_handle(drag.id, true);
+        self.overlap.drag = Some(drag);
+        true
     }
 
     /// On exact ties, selection order decides which clip enters.
@@ -173,8 +173,8 @@ impl Timeline {
         let &[a, b] = self.overlap.selected.as_slice() else {
             return None;
         };
-        let a = self.wave_clips().find(|c| c.id == a)?;
-        let b = self.wave_clips().find(|c| c.id == b)?;
+        let a = self.audio_clips().find(|c| c.id == a)?;
+        let b = self.audio_clips().find(|c| c.id == b)?;
         let bpm = self.tempo.bpm();
         if a.track != b.track
             || a.crossfade_root() == b.crossfade_root()
@@ -210,14 +210,14 @@ impl Timeline {
     /// Finds another overlapping audio clip on the same track that `id` can crossfade with.
     /// Returns `(other_id, already_crossfaded)`.
     pub(in crate::ui) fn overlapping_audio_partner(&self, id: ClipId) -> Option<(ClipId, bool)> {
-        let a = self.wave_clips().find(|c| c.id == id)?;
+        let a = self.audio_clips().find(|c| c.id == id)?;
         if a.props.locked || a.props.muted {
             return None;
         }
         let bpm = self.tempo.bpm();
         let a_end = a.end_beat(bpm);
         let mut best: Option<(f64, ClipId, bool)> = None;
-        for b in self.wave_clips() {
+        for b in self.audio_clips() {
             if b.id == a.id
                 || b.track != a.track
                 || b.crossfade_root() == a.crossfade_root()
@@ -258,7 +258,7 @@ impl Timeline {
         let mut first = 0;
         let mut last = usize::MAX;
         let mut sources = Vec::new();
-        for clip in self.wave_clips() {
+        for clip in self.audio_clips() {
             if clip.props.muted
                 || if selected.is_empty() {
                     clip.track != track
@@ -299,7 +299,8 @@ impl Timeline {
         if sources.len() < 2 || first >= last {
             return None;
         }
-        let mut fades = crate::audio::crossfade::prepare(self.wave_clips(), rate, self.tempo.bpm());
+        let mut fades =
+            crate::audio::crossfade::prepare(self.audio_clips(), rate, self.tempo.bpm());
         for source in &mut sources {
             source.fades = fades.remove(&source.id).unwrap_or_default();
         }
@@ -480,7 +481,7 @@ impl DawApp {
             .overlap
             .drag
             .and_then(|d| {
-                tl.wave_clips()
+                tl.audio_clips()
                     .find(|c| c.id == d.id)
                     .map(|c| (c.track, d.beat))
             })
@@ -490,7 +491,7 @@ impl DawApp {
                     .pointer
                     .filter(|p| window.is_window_hovered() && *p == window.mouse_position())?;
                 let hit = tl.clip_hover_at(at, self.ds.track_header_height)?;
-                let clip = tl.wave_clips().find(|c| c.id == hit.id)?;
+                let clip = tl.audio_clips().find(|c| c.id == hit.id)?;
                 Some((
                     clip.track,
                     tl.viewport

@@ -16,6 +16,7 @@ pub enum FxEdit {
     Rename(FxId, String),
     Patch(FxId, Option<String>),
     Toggle(FxId),
+    OutputTrim(FxId, i16),
     Cabinet(FxId, u8, Option<super::cabinet::CabinetImpulse>),
     BranchLevel(FxId, FxId, i16),
     BranchSolo(FxId, FxId),
@@ -92,6 +93,10 @@ impl FxChain {
                 }
                 node.cabinet_ir = ir;
                 parameters.insert(0, model as f32);
+                Some(id)
+            }
+            FxEdit::OutputTrim(id, db10) => {
+                next.node_mut(id)?.output_db10 = db10;
                 Some(id)
             }
             FxEdit::Toggle(id) => {
@@ -208,6 +213,9 @@ pub(super) fn validate(
                 || !matches!(&node.kind,super::FxKind::Effect { plugin_id:super::TrackDevice::Hay{catalog_id},..} if catalog_id=="hay.fx.compressor"))
         {
             return Err("Incompatible FX patch".into());
+        }
+        if !(FxNode::OUTPUT_MIN..=FxNode::OUTPUT_MAX).contains(&node.output_db10) {
+            return Err("FX output trim out of range".into());
         }
         if !(BranchMix::MIN..=BranchMix::MAX).contains(&node.branch_mix.db10) {
             return Err("Branch level out of range".into());

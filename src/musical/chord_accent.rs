@@ -124,7 +124,12 @@ impl MidiClip {
                 velocity = v;
             }
         });
-        velocity
+        self.groove.as_ref().map_or(velocity, |g| {
+            g.velocity_at(
+                note.start.0 - (self.trim_start * super::time::PPQ as f64).round() as i64,
+                velocity,
+            )
+        })
     }
 }
 

@@ -1,4 +1,6 @@
 //! Clip mixer: single stream and shared frame position.
+mod conversions;
+pub(crate) use conversions::PlaybackCache;
 mod graph;
 mod mix;
 mod pool;
@@ -62,6 +64,7 @@ struct PlaybackState {
     failed: AtomicBool,
     dsp_load_pct: AtomicU32,
     xrun_count: AtomicU32,
+    device_xruns: AtomicU32,
 }
 
 pub(crate) struct Player {
@@ -73,7 +76,7 @@ pub(crate) struct Player {
     master: MasterMeter,
     stream: Option<cpal::Stream>,
     vsts: Vec<Arc<super::vst3::SharedInstrument>>,
-    live_midi: Mutex<Producer<(InstrumentId, MidiMessage)>>,
+    live_midi: Mutex<Producer<Option<(InstrumentId, MidiMessage)>>>,
     live_controls: Mutex<Producer<(InstrumentId, LiveControl)>>,
     retired_controls: Mutex<rtrb::Consumer<Arc<elevate::devices::synth::CustomWavetable>>>,
     all_off: Arc<AtomicBool>,
@@ -106,10 +109,20 @@ impl PreparedPlayback {
         meter: Meter,
         audio: super::device::AudioConfig,
         vsts: Vec<Arc<super::vst3::SharedInstrument>>,
+        cache: &PlaybackCache,
     ) -> Result<Self, String> {
         let device = audio.device(false)?;
         let setup = choose_output_config(&device, &audio)?;
-        let mut mix = Mix::prepare(inputs, drums, setup.config.sample_rate, bpm, meter)?;
+        let mut mix = Mix::prepare_sources(
+            inputs,
+            drums,
+            setup.config.sample_rate,
+            bpm,
+            meter,
+            None,
+            Some(cache),
+            true,
+        )?;
         for vst in vsts {
             if vst.rate != setup.config.sample_rate {
                 return Err("Output sample rate changed; reload the VST3 instrument".into());
@@ -138,6 +151,7 @@ impl PreparedPlayback {
         loop_range: Option<(f64, f64)>,
         metronome: Arc<MetronomeControl>,
         count_in_bars: u32,
+        before_play: impl FnOnce(&Player),
     ) -> Result<Player, String> {
         let Self {
             device,
@@ -164,6 +178,15 @@ impl PreparedPlayback {
             ..Default::default()
         };
         let start = beat_frame(start_beat, rate, beats_per_second)?;
+        // Start the first chord while the device opens. A missing or late
+        // prediction leaves transport timing and the live path untouched.
+        if start == 0 {
+            let frames = match setup.config.buffer_size {
+                cpal::BufferSize::Fixed(n) => n as usize,
+                cpal::BufferSize::Default => 1024,
+            };
+            mix.prepare_next_synths(0, frames);
+        }
         let drums = mix.take_drum_io();
         let (master_tap, master_samples) = Tap::new();
         master_tap.activate(true);
@@ -197,6 +220,7 @@ impl PreparedPlayback {
             failed: AtomicBool::new(false),
             dsp_load_pct: AtomicU32::new(0.0_f32.to_bits()),
             xrun_count: AtomicU32::new(0),
+            device_xruns: AtomicU32::new(0),
         });
         let (edits, audio_edits) = score::Edits::new(mix.score.clone());
         let delays = mix.delays.clone();
@@ -267,14 +291,7 @@ impl PreparedPlayback {
                 return Err(error);
             }
         }
-        if let Err(error) = stream.play() {
-            drop(stream);
-            for vst in &vsts {
-                vst.leave_arrangement();
-            }
-            return Err(error.to_string());
-        }
-        Ok(Player {
+        let player = Player {
             graph,
             tracks,
             delays,
@@ -298,7 +315,17 @@ impl PreparedPlayback {
             beats_per_second,
             request,
             drums,
-        })
+        };
+        // Prime the input queues before the callback can play the first clip
+        // attack. Player::drop returns the VST routes even if play fails.
+        before_play(&player);
+        player
+            .stream
+            .as_ref()
+            .unwrap()
+            .play()
+            .map_err(|error| error.to_string())?;
+        Ok(player)
     }
 }
 
@@ -345,8 +372,12 @@ impl Player {
         self.master.loudness.telemetry()
     }
 
+    pub fn transport_peaks(&self) -> (f32, f32) {
+        self.master.loudness.transport_peaks()
+    }
+
     pub fn reset_master_meter(&mut self) {
-        self.master.loudness.reset();
+        self.master.loudness.reset_peaks();
     }
 
     pub fn master_spectrum(&self) -> &SpectrumAnalyzer {
@@ -366,6 +397,14 @@ impl Drop for Player {
 }
 
 impl Player {
+    pub fn lfo_wave(&self, id: InstrumentId, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
+        self.tracks
+            .iter()
+            .find(|t| t.instrument == Some(id))?
+            .lfo_trace
+            .as_ref()?
+            .read(seconds)
+    }
     pub fn has_instrument(&self, id: InstrumentId) -> bool {
         self.retire.read(|retired| {
             self.tracks
@@ -393,7 +432,7 @@ impl Player {
         let sent = self
             .live_midi
             .try_lock()
-            .is_ok_and(|mut queue| queue.push((id, message)).is_ok());
+            .is_ok_and(|mut queue| queue.push(Some((id, message))).is_ok());
         if !sent
             && matches!(
                 message,
@@ -411,6 +450,13 @@ impl Player {
         self.live_controls
             .try_lock()
             .is_ok_and(|mut queue| queue.push((id, control)).is_ok())
+    }
+    pub fn send_synth_midi(&self, id: InstrumentId, bytes: [u8; 3]) -> bool {
+        let sent = self.send_live_control(id, LiveControl::SynthMidi(bytes));
+        if !sent && matches!(bytes[0] & 0xf0, 0x80 | 0xb0) {
+            self.all_off.store(true, Ordering::Release);
+        }
+        sent
     }
     pub fn send_synth_control(&self, id: InstrumentId, param_id: u16, value: f32) -> bool {
         self.send_live_control(id, LiveControl::SynthParam(param_id, value))
@@ -443,7 +489,14 @@ impl Player {
         self.send_live_control(id, LiveControl::PianoEffects(enabled))
     }
     pub fn all_live_notes_off(&self) {
-        self.all_off.store(true, Ordering::Release);
+        // Preserve ordering with a new attack in the same callback.
+        if !self
+            .live_midi
+            .try_lock()
+            .is_ok_and(|mut q| q.push(None).is_ok())
+        {
+            self.all_off.store(true, Ordering::Release);
+        }
     }
     pub fn stop_with_tail(&self) {
         self.state.stopping.store(true, Ordering::Release);
@@ -498,7 +551,7 @@ impl Player {
         config: cpal::StreamConfig,
         first_channel: u16,
         mut receiver: graph::Receiver,
-        mut live_midi: rtrb::Consumer<(InstrumentId, MidiMessage)>,
+        mut live_midi: rtrb::Consumer<Option<(InstrumentId, MidiMessage)>>,
         mut live_ctrl: rtrb::Consumer<(InstrumentId, LiveControl)>,
         mut retired_ctrl: Producer<Arc<elevate::devices::synth::CustomWavetable>>,
         all_off: Arc<AtomicBool>,
@@ -520,10 +573,12 @@ impl Player {
         let mut cursor = Cursor::new(state.position.load(Ordering::Relaxed), clip_end);
         let mut stop_tail = None;
         let error_state = state.clone();
+        let mut priority = crate::audio::priority::Priority::stream();
         device
             .build_output_stream(
                 config,
                 move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                    priority.entered();
                     let cb_start = std::time::Instant::now();
                     let cb_frames = output.len() / channels.max(1);
                     let live_bpm = f64::from_bits(state.bpm.load(Ordering::Relaxed));
@@ -604,10 +659,11 @@ impl Player {
                             }
                         }
                         for _ in 0..512 {
-                            let Ok((id, message)) = live_midi.pop() else {
-                                break;
-                            };
-                            mix.live_midi(id, message);
+                            match live_midi.pop() {
+                                Ok(Some((id, message))) => mix.live_midi(id, message),
+                                Ok(None) => mix.all_live_notes_off(),
+                                Err(_) => break,
+                            }
                         }
                         if all_off.swap(false, Ordering::AcqRel) {
                             mix.all_live_notes_off();
@@ -735,6 +791,15 @@ impl Player {
                     state
                         .applied_request
                         .store(request.revision, Ordering::Release);
+                    if stop_tail.is_none()
+                        && !cursor.finished()
+                        && !state.stopping.load(Ordering::Acquire)
+                    {
+                        receiver
+                            .active
+                            .mix
+                            .prepare_next_synths(cursor.frame(), cb_frames);
+                    }
                     let budget_secs = cb_frames as f32 / (rate.max(1) as f32);
                     if budget_secs > 0.0 {
                         let instant_pct = (cb_start.elapsed().as_secs_f32() / budget_secs) * 100.0;
@@ -753,8 +818,11 @@ impl Player {
                     }
                 },
                 move |error| {
-                    eprintln!("Audio output error: {error}");
-                    error_state.failed.store(true, Ordering::Relaxed);
+                    if error.kind() == cpal::ErrorKind::Xrun {
+                        error_state.device_xruns.fetch_add(1, Ordering::Relaxed);
+                    } else if !super::priority::recovered(error.kind()) {
+                        error_state.failed.store(true, Ordering::Relaxed);
+                    }
                 },
                 None,
             )
@@ -959,8 +1027,12 @@ impl Player {
     pub fn xrun_count(&self) -> u32 {
         self.state.xrun_count.load(Ordering::Relaxed)
     }
+    pub fn device_xruns(&self) -> u32 {
+        self.state.device_xruns.load(Ordering::Relaxed)
+    }
     pub fn reset_xruns(&self) {
         self.state.xrun_count.store(0, Ordering::Relaxed);
+        self.state.device_xruns.store(0, Ordering::Relaxed);
     }
     pub fn track_latency_samples(&self, track: TrackId) -> u64 {
         self.track_control(track)

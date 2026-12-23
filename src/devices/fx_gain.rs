@@ -17,7 +17,7 @@ fn coefficient(node: &FxNode) -> Result<f32, String> {
     if !node.enabled {
         return Ok(1.0);
     }
-    match &node.kind {
+    let gain = match &node.kind {
         FxKind::Effect {
             plugin_id: TrackDevice::Hay { catalog_id },
             parameters,
@@ -53,7 +53,8 @@ fn coefficient(node: &FxNode) -> Result<f32, String> {
                 checked(sum + coefficient(b)? * b.branch_mix.gain(solo))
             })
         }
-    }
+    }?;
+    checked(gain * node.output_gain())
 }
 fn checked(gain: f32) -> Result<f32, String> {
     if gain.is_finite() && gain <= 1024.0 {

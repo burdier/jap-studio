@@ -8,7 +8,7 @@ use gpui::{AppContext, Context};
 
 impl DawApp {
     /// Transcribes the active audio clip (or the active selection in the Sample Editor)
-    /// into a new polyphonic MIDI clip on a Synth track equipped with Hay Piano.
+    /// into a new polyphonic MIDI clip on a Synth track equipped with the default piano.
     pub(in crate::ui) fn convert_audio_clip_to_midi(&mut self, cx: &mut Context<Self>) {
         if self.audio_to_midi_task.is_some() {
             self.status_message = "An Audio → MIDI transcription is already in progress…".into();
@@ -127,10 +127,11 @@ impl DawApp {
                         this.publish_clip_edit();
                         this.refresh_project_dirty();
                         this.status_message = format!(
-                            "♪ Audio → MIDI ready: {} notes ({}–{}) in \"{clip_name}\" · Hay Piano",
+                            "♪ Audio → MIDI ready: {} notes ({}–{}) in \"{clip_name}\" · {}",
                             note_count,
                             midi_note_name(min_pitch),
                             midi_note_name(max_pitch),
+                            this.instrument.active_name(),
                         );
                     }
                     Err(error) => {

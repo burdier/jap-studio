@@ -26,6 +26,10 @@ impl DawApp {
         }));
         div()
             .id("hay-piano")
+            .when(
+                self.instrument.is_coopiano() && self.instrument_detached(),
+                |el| el.h_full(),
+            )
             .flex_1()
             .min_h_0()
             .min_w_0()

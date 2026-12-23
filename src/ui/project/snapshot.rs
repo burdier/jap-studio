@@ -62,11 +62,8 @@ impl Snapshot {
 
     fn resolve_piano_source(piano: &mut ProjectPiano) -> Result<(), String> {
         if piano.source == crate::audio::piano::COOPIANO {
-            return if piano.preset == 0 {
-                Ok(())
-            } else {
-                Err("Unknown Choppin preset".into())
-            };
+            return crate::instruments::piano::ChoppinPreset::from_project(piano.preset)
+                .map(|_| ());
         }
         let resolved =
             crate::audio::piano::resolve_soundfont_path(&piano.source).ok_or_else(|| {

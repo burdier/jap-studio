@@ -64,12 +64,44 @@ pub(super) fn region(
         } else {
             String::new()
         };
+        // One-shot notes ignore note-off. Let their envelope die away before
+        // the region boundary even if the original loop ends away from zero.
+        let envelope = if p.chop.is_some() && p.mode == PlayMode::OneShot {
+            let seconds =
+                (region_end + 1 - offset) as f64 / rate / 2_f64.powf(p.get(TUNE) as f64 / 12.);
+            let attack = (p.get(ATTACK) as f64 / 1000.).min(seconds * 0.5);
+            let fade = (p.get(RELEASE) as f64 / 1000.).min(seconds - attack);
+            let hold = (seconds - attack - fade).max(0.);
+            format!(
+                "ampeg_attack={attack:.7} ampeg_hold={hold:.7} ampeg_decay={fade:.7} ampeg_sustain=0 ampeg_release=0.005"
+            )
+        } else {
+            "ampeg_attack=0 ampeg_attack_oncc88=10 ampeg_hold=0 ampeg_hold_oncc94=5 ampeg_decay=0 ampeg_decay_oncc89=10 ampeg_sustain=0 ampeg_sustain_oncc90=100 ampeg_release=0.001 ampeg_release_oncc91=9.999".to_string()
+        };
         format!(
-            "<region> sample={name}{direction}{choke}{extra} lovel={lo} hivel={hi}\n offset={offset} end={region_end} loop_start={loop_start} loop_end={loop_end}{loop_xfade} loop_mode={mode}\n pitch_keycenter={} pitch_keytrack={keytrack} tune=-2400 pitch_oncc83=4800 bend_up=4800 bend_down=-4800 volume=-60 volume_oncc92=66 amp_veltrack={:.1} pan=-100 pan_oncc93=200\n ampeg_attack=0 ampeg_attack_oncc88=10 ampeg_hold=0 ampeg_hold_oncc94=5 ampeg_decay=0 ampeg_decay_oncc89=10 ampeg_sustain=0 ampeg_sustain_oncc90=100 ampeg_release=0.001 ampeg_release_oncc91=9.999\n pitcheg_depth=-2400 pitcheg_depth_oncc95=4800 pitcheg_decay=0.001 pitcheg_decay_oncc96=1.999 pitcheg_sustain=0\n{filter_line}\n{eq_line}",
+            "<region> sample={name}{direction}{choke}{extra} lovel={lo} hivel={hi}\n offset={offset} end={region_end} loop_start={loop_start} loop_end={loop_end}{loop_xfade} loop_mode={mode}\n pitch_keycenter={} pitch_keytrack={keytrack} tune=-2400 pitch_oncc83=4800 bend_up=4800 bend_down=-4800 volume=-60 volume_oncc92=66 amp_veltrack={:.1} pan=-100 pan_oncc93=200\n {envelope}\n pitcheg_depth=-2400 pitcheg_depth_oncc95=4800 pitcheg_decay=0.001 pitcheg_decay_oncc96=1.999 pitcheg_sustain=0\n{filter_line}\n{eq_line}",
             p.get(ROOT) as u8,
             p.get(VEL_VOLUME),
         )
     };
+    if p.chop.is_some() {
+        let edges = super::chop::bounds(asset, p);
+        let sliced = p.slices().is_some();
+        return edges
+            .windows(2)
+            .enumerate()
+            .filter_map(|(i, w)| {
+                let key = chop::FIRST_KEY + i as u8;
+                let extra = if sliced {
+                    format!(" lokey={key} hikey={key}")
+                } else {
+                    String::new()
+                };
+                (w[1] > w[0]).then(|| format_region(w[0], w[1] - 1, &extra))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
     let (offset, region_end) = if p.reverse {
         (start, end - skip)
     } else {

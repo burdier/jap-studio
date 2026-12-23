@@ -62,6 +62,7 @@ pub(crate) struct TrackInput {
     pub automation: elevate::musical::track_automation::TrackAutomation,
 }
 pub(super) struct TrackControl {
+    pub(super) lfo_trace: Option<Arc<crate::audio::synth::LfoTrace>>,
     pub(super) source: Option<graph::Source>,
     pub(super) parallel_safe: bool,
     pub id: TrackId,
@@ -640,6 +641,20 @@ impl Mix {
             .is_some_and(PreparedDrums::has_one_shot_tail)
     }
 
+    pub(super) fn prepare_next_synths(&mut self, at: u64, len: usize) {
+        for track in &mut self.tracks {
+            if let Some(voice) = &mut track.midi
+                && let Some(plan) = self
+                    .score
+                    .lanes
+                    .get(&track.control.id)
+                    .and_then(|lane| lane.midi.as_ref())
+            {
+                voice.prepare_next(plan, at, len);
+            }
+        }
+    }
+
     pub fn finish_input(&mut self) {
         for track in &mut self.tracks {
             if let Some(voice) = &mut track.midi {
@@ -658,6 +673,12 @@ impl Mix {
             .vsts
             .iter()
             .map(|vst| vst.tail_frames)
+            .chain(
+                self.tracks
+                    .iter()
+                    .filter_map(|t| t.midi.as_ref())
+                    .map(|v| v.lab_tail_frames()),
+            )
             .max()
             .unwrap_or(0);
         let fx_tail = self

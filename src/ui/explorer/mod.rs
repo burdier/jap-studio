@@ -1,4 +1,9 @@
 //! Standalone view: headless model, async reads, and virtualized list.
+mod action_view;
+mod actions;
+use crate::ui::scripting::MidiScope;
+pub(super) use actions::Action as MidiAction;
+use elevate::musical::clip::ClipId;
 mod input;
 mod inspector;
 mod io;
@@ -8,6 +13,7 @@ mod preview_controls;
 mod search;
 mod view;
 
+pub(super) use presets::PresetDrag;
 pub(super) use view::ExplorerSampleDrag;
 
 use super::components::tree::TreeStyle as ExplorerStyle;
@@ -29,6 +35,9 @@ pub(super) enum ExplorerFilter {
 }
 
 pub(super) enum ExplorerEvent {
+    MidiAction(MidiAction, ClipId, MidiScope, u64),
+    NewChop(std::path::PathBuf),
+    ReloadTools,
     Insert(PathBuf),
     Preset(super::fx::library::Preset, bool),
     SendToDrums(PathBuf),
@@ -48,6 +57,13 @@ pub(super) struct Explorer {
     selected: Option<PathBuf>,
     search: search::Search,
     presets: presets::Bank,
+    compact_bank: (bool, bool),
+    midi_tab: bool,
+    sound_group: &'static str,
+    actions: actions::Actions,
+    action_target: Option<ClipId>,
+    action_scope: MidiScope,
+    pub(super) target_name: String,
     pub(super) filter: ExplorerFilter,
     pub(super) favorites: HashSet<PathBuf>,
     favorites_config: Option<PathBuf>,
@@ -76,6 +92,10 @@ pub(super) struct Explorer {
 impl EventEmitter<ExplorerEvent> for Explorer {}
 
 impl Explorer {
+    pub(super) fn library_roots(&self) -> &[PathBuf] {
+        self.tree.roots()
+    }
+
     pub(super) fn new(style: ExplorerStyle, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             style,
@@ -84,6 +104,13 @@ impl Explorer {
             selected: None,
             search: search::Search::default(),
             presets: presets::Bank::default(),
+            compact_bank: (false, false),
+            midi_tab: false,
+            sound_group: "",
+            actions: Default::default(),
+            action_target: None,
+            action_scope: MidiScope::Empty,
+            target_name: String::new(),
             filter: ExplorerFilter::All,
             favorites: HashSet::new(),
             favorites_config: dirs::config_dir().map(|path| path.join("hay-daw/favorites")),
@@ -91,7 +118,7 @@ impl Explorer {
             favorites_revision: 0,
             favorites_saving: false,
             preview: preview::Preview::default(),
-            inspector_open: true,
+            inspector_open: false,
             has_phrase: false,
             project_bpm: 120.0,
             scroll: UniformListScrollHandle::new(),

@@ -12,7 +12,7 @@ pub const MAX_NOTES: usize = 16_384;
 pub struct MidiEdit {
     pub pattern: Pattern,
     /// (new ID, source note), for cuts and generated notes.
-    descendants: Vec<(NoteId, NoteId)>,
+    pub(super) descendants: Vec<(NoteId, NoteId)>,
     unselected_descendants: HashSet<NoteId>,
 }
 

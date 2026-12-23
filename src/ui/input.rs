@@ -12,6 +12,34 @@ use super::{
 use gpui::{Context, KeyDownEvent, KeyUpEvent, Window};
 
 impl DawApp {
+    pub(super) fn event_shortcut(&self, event: &KeyDownEvent) -> Option<ShortcutAction> {
+        let key = event
+            .keystroke
+            .key_char
+            .as_deref()
+            .unwrap_or(&event.keystroke.key);
+        let mods = event.keystroke.modifiers;
+        let arrangement_focused = self.arrangement_visible()
+            && !self.drums_panel_active()
+            && matches!(
+                self.workspace_focus.active,
+                Panel::Arrangement | Panel::Center
+            );
+        let input = KeyInput {
+            key: if mods.control || mods.platform || mods.alt {
+                &event.keystroke.key
+            } else {
+                key
+            },
+            ctrl: mods.control || mods.platform,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        self.settings
+            .shortcut_preset
+            .resolve(input, self.controller.enabled(), arrangement_focused)
+    }
+
     pub(super) fn handle_key(
         &mut self,
         event: &KeyDownEvent,
@@ -56,6 +84,7 @@ impl DawApp {
                 self.synth_ui.armed_mod_source = None;
                 if !self.synth_ui.preset_query.is_empty() {
                     self.synth_ui.preset_query.clear();
+                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else {
                     self.synth_ui.preset_menu_open = false;
@@ -80,6 +109,7 @@ impl DawApp {
             if self.synth_ui.preset_search_focused {
                 if key_name == "backspace" {
                     self.synth_ui.preset_query.pop();
+                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else if key_name == "enter" {
                     self.synth_ui.preset_search_focused = false;
@@ -90,6 +120,7 @@ impl DawApp {
                     && !key.chars().any(char::is_control)
                 {
                     self.synth_ui.preset_query.push_str(key);
+                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 }
                 cx.stop_propagation();
@@ -106,28 +137,7 @@ impl DawApp {
             && self.clip_menu.is_none()
             && !self.toolbar_icons.picker_open
         {
-            let mods = event.keystroke.modifiers;
-            let arrangement_focused = self.arrangement_visible()
-                && !self.drums_panel_active()
-                && matches!(
-                    self.workspace_focus.active,
-                    Panel::Arrangement | Panel::Center
-                );
-            let input = KeyInput {
-                key: if mods.control || mods.platform || mods.alt {
-                    &event.keystroke.key
-                } else {
-                    key
-                },
-                ctrl: mods.control || mods.platform,
-                shift: mods.shift,
-                alt: mods.alt,
-            };
-            if let Some(action) = self.settings.shortcut_preset.resolve(
-                input,
-                self.controller.enabled(),
-                arrangement_focused,
-            ) {
+            if let Some(action) = self.event_shortcut(event) {
                 self.execute_shortcut_action(action, window, cx);
                 cx.stop_propagation();
                 return;
@@ -240,7 +250,7 @@ impl DawApp {
             self.apply_midi([message]);
         }
     }
-    fn execute_shortcut_action(
+    pub(super) fn execute_shortcut_action(
         &mut self,
         action: ShortcutAction,
         window: &mut Window,
@@ -276,18 +286,17 @@ impl DawApp {
                 self.set_center_view(next);
             }
             ShortcutAction::TogglePianoRoll => {
-                if self.piano_roll_window.is_some() || self.piano_roll.open {
-                    self.execute_toolbar_action(ToolbarAction::RollClose, window, cx);
+                let action = if self.panel_showing(Panel::PianoRoll) {
+                    ToolbarAction::RollClose
                 } else {
-                    self.set_center_view(CenterView::Arrangement);
-                    self.workspace_focus.expanded = None;
-                    self.execute_toolbar_action(ToolbarAction::OpenPianoRoll, window, cx);
-                }
+                    ToolbarAction::OpenPianoRoll
+                };
+                self.execute_toolbar_action(action, window, cx);
                 self.sync_windows(cx);
             }
             ShortcutAction::ToggleExplorer => self.toggle_explorer(),
             ShortcutAction::ToggleTrackFx => {
-                if self.fx.width > 0.0 && self.center_view == CenterView::Arrangement {
+                if self.panel_showing(Panel::Fx) {
                     self.resize_fx(0.0);
                 } else {
                     self.show_fx();
@@ -524,6 +533,13 @@ impl DawApp {
         }
         if matches!(
             cmd.trim().to_ascii_lowercase().as_str(),
+            "stems" | "audio.stems"
+        ) {
+            self.toggle_stems(cx);
+            return;
+        }
+        if matches!(
+            cmd.trim().to_ascii_lowercase().as_str(),
             "audio.to_midi" | "audio2midi"
         ) {
             self.convert_audio_clip_to_midi(cx);
@@ -601,6 +617,22 @@ impl DawApp {
     pub(super) fn execute_command(&mut self, cmd: &str) {
         // The export parser preserves uppercase letters and quoted spaces in names/paths.
         let cmd = cmd.trim();
+        if cmd.eq_ignore_ascii_case("groove") {
+            if self.timeline.midi_clip.is_none() {
+                self.status_message = "Select a MIDI clip".into();
+                return;
+            }
+            if !self.piano_roll.open {
+                self.open_piano_roll();
+            }
+            self.set_center_view(super::CenterView::Arrangement);
+            self.workspace_focus.bottom_tab = super::workspace_focus::BottomTab::PianoRoll;
+            self.workspace_focus.active = super::workspace_focus::Panel::PianoRoll;
+            self.sync_midi_focus();
+            self.open_groove_pool();
+            self.status_message = "Groove Pool".into();
+            return;
+        }
         if matches!(cmd, "vim.toggle" | "vim toggle") {
             self.status_message =
                 "Vim mode disabled · use Ctrl+P or : for commands and F1–F3 for views".into();
@@ -714,12 +746,17 @@ impl DawApp {
                     Err(_) => self.status_message = "Usage: utility.gain 0.5 (0–2x)".into(),
                 }
             }
+            "chop" | "hay.chop" => self.insert_chop(),
             "sa" | "track.insert_sampler" => self.insert_sampler_track(),
             "sampler" => {
                 if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
                 if self.track_accepts_clips(self.cursor_row) { self.add_sampler(self.cursor_row); }
             }
             "sy" | "track.insert_synth" => self.insert_synth_track(),
+            "lab440" => {
+                if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
+                if self.track_accepts_clips(self.cursor_row) { self.add_lab440(self.cursor_row); }
+            }
             "synth" => {
                 if self.tracks.is_empty() { self.edit_track_structure(elevate::musical::track::TrackEdit::Insert); }
                 if self.track_accepts_clips(self.cursor_row) { self.add_synth(self.cursor_row); }

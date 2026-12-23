@@ -14,7 +14,7 @@ use gpui::{AppContext, Context};
 use std::path::PathBuf;
 
 impl DawApp {
-    pub(super) fn sync_vst_editors(&mut self) {
+    pub(super) fn sync_vst_editors(&mut self) -> bool {
         use crate::audio::vst3::EditorMidiKey;
         let midi = self.controller.enabled();
         let mut keys = Vec::new();
@@ -31,6 +31,7 @@ impl DawApp {
             effect.editor.drain_midi_keys(&mut keys);
             toggles = toggles.wrapping_add(effect.editor.take_transport_toggles());
         }
+        let changed = !keys.is_empty() || toggles % 2 == 1;
         for event in keys {
             match event {
                 EditorMidiKey::Key { key, down, repeat } => {
@@ -53,6 +54,7 @@ impl DawApp {
         if toggles % 2 == 1 {
             self.toggle_playback();
         }
+        changed
     }
     pub(in crate::ui) fn is_vst_id(&self, id: InstrumentId) -> bool {
         id == self.vst.id || self.vst_instances.contains_key(&id)

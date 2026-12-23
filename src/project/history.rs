@@ -24,7 +24,9 @@ impl ProjectDoc {
     pub fn commit_change(&self, message: &str, timestamp_secs: i64) {
         let pending = self.doc.get_pending_txn_len();
         let labeled;
-        let message = if pending > 1
+        // Loro can coalesce adjacent changes with the same label. A reorder is
+        // often just one move operation. Give it its own undo boundary too.
+        let message = if pending > 0
             && !message.trim().is_empty()
             && let Some(end) = self.doc.oplog_vv().get_last(self.doc.peer_id())
         {

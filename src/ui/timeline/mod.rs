@@ -28,7 +28,10 @@ mod particles;
 mod pitch_probe;
 pub(in crate::ui) mod repeat;
 mod rows;
+mod selection;
+pub(in crate::ui) use selection::ClipSelection;
 mod slip;
+mod takes;
 #[cfg(test)]
 mod tests;
 mod time_ruler;
@@ -171,6 +174,8 @@ pub(crate) struct Timeline {
     other_audio_clips: Vec<AudioClip>,
     pub midi_clip: Option<MidiClip>,
     pub other_midi_clips: Vec<MidiClip>,
+    // Only an explicit track-header gesture arms the Delete shortcut.
+    pub(in crate::ui) keyboard_track_target: Option<elevate::musical::track::TrackId>,
     pub(super) focused_audio: Option<elevate::musical::clip::ClipId>,
     pub selected_audio: Vec<elevate::musical::clip::ClipId>,
     pub selected_midi: Vec<elevate::musical::clip::ClipId>,
@@ -192,7 +197,7 @@ pub(crate) struct Timeline {
     ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
     time_ruler_bounds: Rc<Cell<Bounds<Pixels>>>,
     lanes_bounds: Rc<Cell<Bounds<Pixels>>>,
-    particles: ParticleTrail,
+    particles: Option<ParticleTrail>,
     snap_guide: crate::ui::components::snap_guide::SnapGuide,
     pub(crate) import_preview: Option<import_preview::ImportPreview>,
     pub(crate) paint_preview: Option<super::paint_sample::PaintPreview>,
@@ -219,10 +224,7 @@ impl Timeline {
             wave_zoom: 1.0,
             #[cfg(feature = "p2p")]
             peer_clip: None,
-            sample_editor: crate::ui::sample_editor::SampleEditor {
-                tab: 2,
-                ..Default::default()
-            },
+            sample_editor: Default::default(),
             tempo: Tempo::default(),
             meter: Meter::default(),
             tempo_drag: None,
@@ -245,6 +247,7 @@ impl Timeline {
             other_audio_clips: Vec::new(),
             midi_clip: None,
             other_midi_clips: Vec::new(),
+            keyboard_track_target: None,
             focused_audio: None,
             selected_audio: Vec::new(),
             selected_midi: Vec::new(),
@@ -269,7 +272,7 @@ impl Timeline {
             ruler_bounds: Rc::default(),
             time_ruler_bounds: Rc::default(),
             lanes_bounds: Rc::default(),
-            particles: ParticleTrail::default(),
+            particles: None,
             snap_guide: Default::default(),
             import_preview: None,
             paint_preview: None,
@@ -302,16 +305,21 @@ impl Timeline {
     }
     pub(crate) fn move_cursor(&mut self, beats: f64) {
         self.edit_beat = (self.edit_beat + beats).max(0.0);
+        self.reveal_arrangement_beat(self.edit_beat);
+    }
+
+    /// Pan just enough to show an edit, without seeking playback or moving the cursor.
+    pub(in crate::ui) fn reveal_arrangement_beat(&mut self, beat: f64) {
         let width = f64::from(f32::from(self.ruler_bounds.get().size.width));
         if width <= 0.0 {
             return;
         }
         let margin = (width / 4.0).min(self.viewport.pixels_per_beat);
-        if self.viewport.x_at(self.edit_beat) < 0.0 {
-            self.viewport.first_beat = self.edit_beat;
-        } else if self.viewport.x_at(self.edit_beat) > width - margin {
+        if self.viewport.x_at(beat) < 0.0 {
+            self.viewport.first_beat = beat;
+        } else if self.viewport.x_at(beat) > width - margin {
             self.viewport.first_beat =
-                (self.edit_beat - (width - margin) / self.viewport.pixels_per_beat).max(0.0);
+                (beat - (width - margin) / self.viewport.pixels_per_beat).max(0.0);
         }
     }
     pub(crate) fn zoom_at_cursor(&mut self, factor: f64) {
@@ -339,16 +347,19 @@ impl Timeline {
         self.snap_guide.animating()
     }
     pub(crate) fn advance_particles(&mut self, design: &DesignSystem, visible: bool) -> bool {
+        if design.playhead_particle_rate == 0.0 || !visible {
+            self.particles = None;
+            return false;
+        }
         let bounds = self.lanes_bounds.get();
         let width = f64::from(f32::from(bounds.size.width));
         let playhead = self
             .playhead
-            .filter(|beat| visible && (0.0..width).contains(&self.viewport.x_at(*beat)));
-        self.particles.advance(
+            .filter(|beat| (0.0..width).contains(&self.viewport.x_at(*beat)));
+        self.particles.get_or_insert_default().advance(
             playhead,
             f64::from(f32::from(bounds.size.height)),
             design,
-            visible,
         )
     }
 

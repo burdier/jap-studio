@@ -418,10 +418,12 @@ where
     f32: cpal::FromSample<T>,
 {
     let err_shared = shared.clone();
+    let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_input_stream(
             config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
+                priority.entered();
                 let stereo = shared.stereo.load(Ordering::Acquire) && first + 1 < channels;
                 let mut block_peak = 0.0_f32;
                 for frame in data.chunks_exact(channels) {
@@ -441,7 +443,9 @@ where
                 shared.in_peak.store(smoothed.to_bits(), Ordering::Relaxed);
             },
             move |err| {
-                eprintln!("Monitoring input error: {err}");
+                if crate::audio::priority::recovered(err.kind()) {
+                    return;
+                }
                 err_shared.failed.store(true, Ordering::Relaxed);
             },
             None,
@@ -458,10 +462,12 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
     shared: Arc<MonitorShared>,
 ) -> Result<cpal::Stream, String> {
     let err_shared = shared.clone();
+    let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_output_stream(
             config,
             move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
+                priority.entered();
                 let mut scratch = [[0.0_f32; 2]; RT_BLOCK_MAX];
                 let total_frames = output.len() / channels;
                 let mut offset = 0;
@@ -476,7 +482,9 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
                 }
             },
             move |err| {
-                eprintln!("Monitoring output error: {err}");
+                if crate::audio::priority::recovered(err.kind()) {
+                    return;
+                }
                 err_shared.failed.store(true, Ordering::Relaxed);
             },
             None,

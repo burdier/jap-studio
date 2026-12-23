@@ -53,6 +53,14 @@ impl Explorer {
             }
             return;
         }
+        // Let the main workspace handle project history when focus is in the
+        // preset list. The search input has its own text history above.
+        if (modifiers.control || modifiers.platform)
+            && !modifiers.alt
+            && matches!(event.keystroke.key.as_str(), "z" | "y")
+        {
+            return;
+        }
         if unmodified && key == "escape" {
             cx.stop_propagation();
             if !event.is_held {

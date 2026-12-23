@@ -90,7 +90,7 @@ static INFO: PrimitiveInfo = PrimitiveInfo {
     parameters: &PARAMETERS,
 };
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct HpBiquad {
     b0: f32,
     b1: f32,
@@ -134,6 +134,7 @@ impl HpBiquad {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct UtilityPro {
     sample_rate: f32,
     gain_db: f32,
@@ -317,6 +318,10 @@ impl Primitive for UtilityPro {
         self.coeff_freq_hz = 0.0;
         self.sync_bass_mono_coeffs();
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

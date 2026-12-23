@@ -344,6 +344,7 @@ pub(super) fn paint(
                 );
             }
             let mut name = clip.name.replace(['\n', '\r'], " ");
+            clip_frame::show_take(&mut name, &clip.props, clip.trim_start);
             if clip.props.gain_db.abs() >= 0.1 {
                 name.push_str(&format!(" [{:+.1}dB]", clip.props.gain_db));
             }

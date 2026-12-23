@@ -65,6 +65,7 @@ modules:
       - cargo --offline build --release --features ui,p2p --bin daw-gpui
       - install -Dm755 target/release/daw-gpui /app/share/jap-studio/hay-daw
       - install -Dm755 packaging/flatpak/jap-studio-launcher.sh /app/bin/jap-studio
+      - install -Dm644 packaging/flatpak/dev.sevenpitch.jap.xml /app/share/mime/packages/dev.sevenpitch.jap.xml
       - install -Dm644 packaging/flatpak/dev.sevenpitch.jap.desktop /app/share/applications/dev.sevenpitch.jap.desktop
       - install -Dm644 packaging/flatpak/dev.sevenpitch.jap.metainfo.xml /app/share/metainfo/dev.sevenpitch.jap.metainfo.xml
       - install -Dm644 assets/icons/hay-app-icon-release.svg /app/share/icons/hicolor/scalable/apps/dev.sevenpitch.jap.svg

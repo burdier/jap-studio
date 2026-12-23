@@ -123,6 +123,8 @@ pub struct Compressor {
     // DSP state (zero RT allocations)
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
     write_pos: usize,
+    // Flush the entire ring, including slots that a longer lookahead could expose.
+    pending: usize,
     env_db: [f32; 3], // 0: L, 1: R, 2: Linked stereo
     rms_sq: [f32; 3],
     hold_left: [usize; 3],
@@ -163,6 +165,7 @@ impl Compressor {
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             write_pos: 0,
+            pending: 0,
             env_db: [-96.0; 3],
             rms_sq: [0.0; 3],
             hold_left: [0; 3],
@@ -232,6 +235,11 @@ impl Compressor {
             self.last_gr_db = 0.0;
             return;
         }
+        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+            MAX_LOOKAHEAD
+        } else {
+            self.pending.saturating_sub(frames.len())
+        };
         let sr = self.sample_rate.max(8_000.0);
         let eff_attack = match self.style {
             2 => (self.attack_ms * 1.35).max(0.01),
@@ -434,6 +442,10 @@ impl Primitive for Compressor {
         self.run_block(frames, sidechain);
     }
 
+    fn process_silence(&mut self, frames: usize) -> bool {
+        self.advance_silent_detector(frames)
+    }
+
     fn gain_reduction_db(&self) -> f32 {
         self.last_gr_db
     }
@@ -441,6 +453,7 @@ impl Primitive for Compressor {
     fn reset(&mut self) {
         self.delay.fill([0.0; 2]);
         self.write_pos = 0;
+        self.pending = 0;
         self.env_db = if self.path == Path::Level {
             [-96.; 3]
         } else {

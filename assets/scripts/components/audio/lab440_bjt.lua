@@ -1,0 +1,27 @@
+return {
+    api_version = 2, kind = "audio_component", id = "hay.fx.lab440_bjt",
+    name = "Lab 440 BJT Ladder", description = "Four transistor stages. Connect Env CV to Cut CV to sweep the cutoff.",
+    ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
+    graph = {
+        nodes = { { id = "lab", primitive = "elevate.lab440.bjt",
+                    parameters = { cutoff = 320, resonance = 27, sweep = 4.5, drive = 14, mix = 100 } } },
+        edges = { { from = "input", to = "lab" }, { from = "lab", to = "output" } },
+    },
+    controls = {
+        { id = 0, key = "cutoff", label = "Cutoff", kind = "number", scale = "log",
+          min = 30, max = 18000, default = 320, step = 1, unit = "Hz",
+          targets = { { node = "lab", parameter = "cutoff" } } },
+        { id = 1, key = "resonance", label = "Resonance", kind = "number",
+          min = 0, max = 100, default = 27, step = 0.1, unit = "%",
+          targets = { { node = "lab", parameter = "resonance" } } },
+        { id = 2, key = "sweep", label = "Sweep", kind = "number",
+          min = -7, max = 7, default = 4.5, step = 0.05, unit = "oct",
+          targets = { { node = "lab", parameter = "sweep" } } },
+        { id = 3, key = "drive", label = "Drive", kind = "number",
+          min = 0, max = 100, default = 14, step = 0.1, unit = "%",
+          targets = { { node = "lab", parameter = "drive" } } },
+        { id = 4, key = "mix", label = "Dry/Wet", kind = "number",
+          min = 0, max = 100, default = 100, step = 0.1, unit = "%",
+          targets = { { node = "lab", parameter = "mix" } } },
+    },
+}

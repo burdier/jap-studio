@@ -1,6 +1,15 @@
 use super::*;
 use crate::ui::{cursor_fx::CursorFxMode, design::ThemePreset};
 
+#[test]
+fn playhead_particles_require_an_explicit_rate() {
+    assert_eq!(DesignSystem::from_profile("").playhead_particle_rate, 0.0);
+    assert_eq!(
+        DesignSystem::from_profile("PLAYHEAD_PARTICLE_RATE=120").playhead_particle_rate,
+        120.0
+    );
+}
+
 struct TestProfile(PathBuf);
 
 impl TestProfile {

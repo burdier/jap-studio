@@ -127,10 +127,12 @@ fn build_stream<T: SizedSample + FromSample<f32>>(
     let first = setup.first_channel as usize;
     let mut repeat_clock = NoteRepeatClock::default();
     let mut mix_buf = [[0.0_f32; 2]; BLOCK];
+    let mut priority = crate::audio::priority::Priority::stream();
     let stream = device
         .build_output_stream(
             setup.config,
             move |data: &mut [T], _| {
+                priority.entered();
                 render_audition_buffer(
                     data,
                     channels,

@@ -1,4 +1,5 @@
 //! MIDI clips and notes persisted by ID; track references use TrackId.
+mod operators;
 mod score;
 use super::{
     ProjectTrack,
@@ -58,7 +59,13 @@ pub(super) fn write_clips(
         )
         .map_err(err)?;
         write_drum_target(&map, clip.drum_target)?;
+        operators::write(&map, &clip.operators)?;
         score::write(&map, clip.score_setup)?;
+        if let Some(groove) = &clip.groove {
+            map.insert("groove", groove.encode()).map_err(err)?;
+        } else if map.get("groove").is_some() {
+            map.delete("groove").map_err(err)?;
+        }
         for ((key, value), (_, default)) in clip
             .motion
             .flujo
@@ -94,6 +101,7 @@ pub(super) fn write_clips(
         map.insert("muted", clip.props.muted).map_err(err)?;
         map.insert("locked", clip.props.locked).map_err(err)?;
         map.insert("looped", clip.props.looped).map_err(err)?;
+        write_takes(&map, clip.props.takes)?;
         map.insert("gain_db", f64::from(clip.props.gain_db))
             .map_err(err)?;
         map.insert("pitch", i64::from(clip.props.pitch_semitones))
@@ -166,7 +174,16 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 Some(target)
             },
             drum_target: read_drum_target(&map)?,
+            operators: operators::read(&map)?,
             score_setup: score::read(&map)?,
+            groove: if map.get("groove").is_some() {
+                Some(
+                    crate::musical::groove::Groove::decode(&read_string(&map, "groove")?)
+                        .ok_or("Invalid clip groove")?,
+                )
+            } else {
+                None
+            },
             chord_accent: read_amount(&map, "chord_accent")?,
             motion: Motion {
                 flujo: {
@@ -197,6 +214,7 @@ pub(super) fn read_clips(doc: &LoroDoc, tracks: &[ProjectTrack]) -> Result<Vec<M
                 muted: read_bool(&map, "muted")?,
                 locked: read_bool(&map, "locked")?,
                 looped: read_bool(&map, "looped")?,
+                takes: read_takes(&map)?,
                 gain_db: read_f64(&map, "gain_db")? as f32,
                 pitch_semitones: i8::try_from(read_i64(&map, "pitch")?)
                     .map_err(|_| "Invalid MIDI pitch")?,
@@ -335,6 +353,39 @@ pub(super) fn reconcile_order(order: &LoroMovableList, desired: &[u64]) -> Resul
     Ok(())
 }
 
+pub(super) fn write_takes(
+    map: &LoroMap,
+    takes: Option<crate::musical::takes::Takes>,
+) -> Result<(), String> {
+    if let Some(t) = takes {
+        for (key, value) in [
+            ("take_period", t.period),
+            ("take_length", t.length),
+            ("take_phase", t.phase),
+        ] {
+            map.insert(key, value).map_err(err)?;
+        }
+    } else if map.get("take_period").is_some() {
+        for key in ["take_period", "take_length", "take_phase"] {
+            map.delete(key).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn read_takes(map: &LoroMap) -> Result<Option<crate::musical::takes::Takes>, String> {
+    if map.get("take_period").is_none() {
+        return Ok(None);
+    }
+    crate::musical::takes::Takes::new(
+        read_f64(map, "take_period")?,
+        read_f64(map, "take_length")?,
+        read_f64(map, "take_phase")?,
+    )
+    .map(Some)
+    .ok_or_else(|| "Invalid loop take range".into())
+}
+
 pub(super) fn read_f64(map: &LoroMap, key: &str) -> Result<f64, String> {
     map.get(key)
         .and_then(|value| value.get_deep_value().to_json_value().as_f64())
@@ -351,4 +402,45 @@ fn clip_key(id: u64) -> String {
 }
 fn err(error: loro::LoroError) -> String {
     error.to_string()
+}
+
+#[test]
+fn groove_survives_project_round_trip_and_removal() {
+    use crate::musical::{
+        groove::{Grid, Groove, Template},
+        time::{Meter, PPQ, Tick},
+        track::TrackId,
+    };
+    let doc = LoroDoc::new();
+    let tracks = [ProjectTrack {
+        id: TrackId(1),
+        name: "Test".into(),
+        kind: TrackKind::Synth,
+        parent: None,
+        instrument: Some(1),
+        hilo: None,
+        weave_rule: None,
+        muted: false,
+        solo: false,
+        sends: Vec::new(),
+    }];
+    let mut pat = Pattern::new(Tick(PPQ)).unwrap();
+    pat.add_note(InstrumentId(1), Tick(0), Tick(120), 60, 97)
+        .unwrap();
+    pat.add_note(InstrumentId(1), Tick(600), Tick(120), 62, 64)
+        .unwrap();
+    let mut c = MidiClip::new("Tambora", 0, 0., pat);
+    let mut g = Groove::new(
+        Template::capture(&c, Meter::default(), Grid::Eighth, 1)
+            .unwrap()
+            .into(),
+    );
+    g.amount = 36;
+    for setting in [None, Some(g), None] {
+        c.groove = setting;
+        write_clips(&doc, &tracks, std::slice::from_ref(&c)).unwrap();
+        let loaded = read_clips(&doc, &tracks).unwrap();
+        assert_eq!(loaded[0].groove, c.groove);
+        assert_eq!(loaded[0].pattern, c.pattern);
+    }
 }

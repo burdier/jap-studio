@@ -3,8 +3,50 @@ use std::{ffi::c_void, ptr::NonNull};
 
 pub(crate) const SOURCE: &str = "builtin:coopiano";
 
+/// IDs shared with coopiano.cpp and ProjectPiano.preset. Never reorder old IDs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum ChoppinPreset {
+    Original = 0,
+    #[default]
+    Grand = 1,
+    Felt = 2,
+    Vocal = 3,
+    Pop = 4,
+    Cinema = 5,
+}
+
+impl ChoppinPreset {
+    pub const ALL: [Self; 6] = [
+        Self::Grand,
+        Self::Felt,
+        Self::Vocal,
+        Self::Pop,
+        Self::Cinema,
+        Self::Original,
+    ];
+
+    pub fn from_project(id: u32) -> Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|p| *p as u32 == id)
+            .ok_or_else(|| format!("Unknown Choppin preset {id}"))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Grand => "Grand",
+            Self::Felt => "Felt",
+            Self::Vocal => "Vocal",
+            Self::Pop => "Pop",
+            Self::Cinema => "Cinema",
+            Self::Original => "Original",
+        }
+    }
+}
+
 unsafe extern "C" {
-    fn jap_grand_new(rate: u32, voices: usize) -> *mut c_void;
+    fn jap_grand_new(rate: u32, voices: usize, preset: u8) -> *mut c_void;
     fn jap_grand_delete(ptr: *mut c_void);
     fn jap_grand_midi(ptr: *mut c_void, status: u8, key: u8, value: u8);
     fn jap_grand_reset(ptr: *mut c_void);
@@ -33,13 +75,17 @@ impl Drop for Coopiano {
 }
 
 impl Coopiano {
+    #[cfg(test)]
     pub fn new(rate: u32, voices: usize) -> Result<Self, String> {
+        Self::with_preset(rate, voices, ChoppinPreset::default())
+    }
+    pub fn with_preset(rate: u32, voices: usize, preset: ChoppinPreset) -> Result<Self, String> {
         if !matches!(rate, 44100 | 48000 | 88200 | 96000) {
             return Err(format!(
                 "Choppin requires 44.1, 48, 88.2 or 96 kHz (device is {rate} Hz)"
             ));
         }
-        let ptr = NonNull::new(unsafe { jap_grand_new(rate, voices) })
+        let ptr = NonNull::new(unsafe { jap_grand_new(rate, voices, preset as u8) })
             .ok_or("Could not prepare Choppin's hammer and string model")?;
         Ok(Self {
             ptr,
@@ -211,3 +257,6 @@ mod tests {
         assert!(Coopiano::new(32000, 64).is_err());
     }
 }
+
+#[cfg(test)]
+mod loudness_tests;

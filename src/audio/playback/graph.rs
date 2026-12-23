@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, TryRecvError};
 
 #[derive(PartialEq)]
 pub(super) enum Source {
-    Piano(std::path::PathBuf, usize, bool),
+    Piano(std::path::PathBuf, crate::audio::piano::PianoSettings),
     Sampler(usize),
     Synth,
     Vst(usize),
@@ -15,11 +15,7 @@ pub(super) enum Source {
 impl Source {
     pub fn of(source: &VoiceSource) -> Self {
         match source {
-            VoiceSource::Piano(p) => Self::Piano(
-                p.path.clone(),
-                p.settings.maximum_polyphony,
-                p.settings.reverb_and_chorus,
-            ),
+            VoiceSource::Piano(p) => Self::Piano(p.path.clone(), p.settings),
             VoiceSource::Sampler(s) => Self::Sampler(Arc::as_ptr(&s.asset) as usize),
             VoiceSource::Synth(_) => Self::Synth,
             VoiceSource::Vst(v) => Self::Vst(Arc::as_ptr(v) as usize),
@@ -267,5 +263,22 @@ impl Player {
             self.drums = drums;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod piano_tests {
+    use super::{Source, VoiceSource};
+    use crate::instruments::{Piano, piano::ChoppinPreset, piano_params::ParamId};
+
+    #[test]
+    fn choppin_preset_replaces_the_voice_but_room_changes_do_not() {
+        let mut piano = Piano::new();
+        let source = |p: &Piano| Source::of(&VoiceSource::Piano(p.export_snapshot().unwrap()));
+        let grand = source(&piano);
+        piano.set_param(ParamId::ReverbSend, 77.);
+        assert!(source(&piano) == grand);
+        piano.set_choppin_preset(ChoppinPreset::Original);
+        assert!(source(&piano) != grand);
     }
 }

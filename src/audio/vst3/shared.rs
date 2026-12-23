@@ -20,6 +20,7 @@ pub(crate) struct SharedInstrument {
     busy: AtomicBool,
     route: AtomicU8,
     reset: AtomicBool,
+    overflow: AtomicBool,
     failed: AtomicBool,
     live_tx: std::sync::Mutex<rtrb::Producer<(u8, u8, u8)>>,
     live_rx: UnsafeCell<rtrb::Consumer<(u8, u8, u8)>>,
@@ -45,6 +46,7 @@ impl SharedInstrument {
             busy: AtomicBool::new(false),
             route: AtomicU8::new(Route::Preview as u8),
             reset: AtomicBool::new(false),
+            overflow: AtomicBool::new(false),
             failed: AtomicBool::new(false),
             live_tx: std::sync::Mutex::new(live_tx),
             live_rx: UnsafeCell::new(live_rx),
@@ -65,7 +67,7 @@ impl SharedInstrument {
                 Ordering::Acquire,
             )
             .map_err(|_| "VST3 instance is busy in another playback".to_string())?;
-        self.reset.store(true, Ordering::Release);
+        // Same engine, same keys. A panic here erases notes played just before Space.
         Ok(())
     }
     pub fn leave_arrangement(&self) {
@@ -73,9 +75,19 @@ impl SharedInstrument {
         self.route.store(Route::Preview as u8, Ordering::Release);
     }
     pub fn queue_live_midi(&self, status: u8, a: u8, b: u8) -> bool {
-        self.live_tx
+        let sent = self
+            .live_tx
             .try_lock()
-            .is_ok_and(|mut queue| queue.push((status, a, b)).is_ok())
+            .is_ok_and(|mut queue| queue.push((status, a, b)).is_ok());
+        if !sent
+            && matches!(
+                (status & 0xf0, a, b),
+                (0x80, _, _) | (0x90, _, 0) | (0xb0, 64 | 120 | 123, _)
+            )
+        {
+            self.overflow.store(true, Ordering::Release);
+        }
+        sent
     }
     fn with_engine(&self, route: Route, operation: impl FnOnce(&mut VstEngine)) {
         if self.route.load(Ordering::Acquire) != route as u8 {
@@ -98,9 +110,10 @@ impl SharedInstrument {
                 let Ok((status, a, b)) = live.pop() else {
                     break;
                 };
-                if route == Route::Arrangement {
-                    engine.midi(status, a, b);
-                }
+                engine.live_midi(status, a, b);
+            }
+            if self.overflow.swap(false, Ordering::AcqRel) {
+                engine.panic();
             }
             operation(engine);
             if engine.failed {
@@ -193,4 +206,50 @@ impl InstrumentVoice {
     pub fn failed(&self) -> bool {
         self.shared.failed()
     }
+}
+
+#[test]
+#[ignore = "requires HAY_VST3_TEST_BUNDLE pointing at a pitched VST3 instrument"]
+fn vst_keys_survive_space_on_both_sides_of_the_route_swap() {
+    super::environment::configure().unwrap();
+    let path = std::env::var_os("HAY_VST3_TEST_BUNDLE").unwrap();
+    let vst = SharedInstrument::new(
+        VstEngine::load_instrument_class(std::path::Path::new(&path), 48_000, None).unwrap(),
+        48_000,
+    );
+    let mut left = [0.; 256];
+    let mut right = [0.; 256];
+    assert!(vst.queue_live_midi(0x90, 60, 90));
+    vst.render(Route::Preview, &mut left, &mut right, None);
+    // Another attack arrives before Play, but the preview callback hasn't read it.
+    assert!(vst.queue_live_midi(0x90, 64, 80));
+    vst.enter_arrangement().unwrap();
+    vst.render(Route::Preview, &mut left, &mut right, None);
+    assert!(left.iter().all(|&v| v == 0.));
+    assert!(vst.queue_live_midi(0x90, 67, 110));
+    vst.midi(Route::Arrangement, 0x80, 60, 0);
+    let mut peak = 0.0_f32;
+    for _ in 0..24 {
+        vst.render(Route::Arrangement, &mut left, &mut right, None);
+        for x in left.iter().chain(&right) {
+            peak = peak.max(x.abs());
+        }
+    }
+    assert!(peak > 0.0001 && !vst.failed(), "peak {peak}");
+    let mut held = [false; 3];
+    vst.with_engine(Route::Arrangement, |engine| {
+        held = [60, 64, 67].map(|n| engine.held[0][n])
+    });
+    assert_eq!(held, [true; 3]);
+    for key in [60, 64, 67] {
+        assert!(vst.queue_live_midi(0x80, key, 0));
+    }
+    vst.with_engine(Route::Arrangement, |engine| {
+        held = [60, 64, 67].map(|n| engine.held[0][n])
+    });
+    assert_eq!(held, [false; 3]);
+    vst.leave_arrangement();
+    let editor = vst.editor.clone();
+    drop(vst);
+    editor.wait_for_shutdown();
 }

@@ -2,7 +2,6 @@
 use super::Timeline;
 
 impl Timeline {
-    #[cfg(feature = "p2p")]
     pub(in crate::ui) fn replace_project_clips(
         &mut self,
         mut midi: Vec<elevate::musical::clip::MidiClip>,
@@ -73,14 +72,18 @@ impl Timeline {
         for (index, source) in sources.iter().enumerate() {
             let Some(source) = source else { continue };
             let duplicated = original[*source] != Some(index);
-            for clip in audio.iter().filter(|c| c.track == *source) {
-                let mut copy = if duplicated {
-                    clip.duplicate()
-                } else {
-                    clip.clone()
-                };
+            let lane = audio.iter().filter(|c| c.track == *source);
+            let append = |mut copy: crate::audio::AudioClip| {
                 copy.track = index;
                 self.other_audio_clips.push(copy);
+            };
+            if duplicated {
+                Self::duplicate_audio_group(lane)
+                    .into_iter()
+                    .map(|(_, copy)| copy)
+                    .for_each(append);
+            } else {
+                lane.cloned().for_each(append);
             }
             for clip in midi.iter().filter(|c| c.track == *source) {
                 let mut copy = if duplicated {

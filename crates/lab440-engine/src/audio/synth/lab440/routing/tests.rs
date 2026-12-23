@@ -1,0 +1,358 @@
+use super::*;
+use crate::devices::lab440 as lab;
+
+fn start(p: &LabPatch) -> LabVoice {
+    let mut v = LabVoice::default();
+    v.start(48, 48000., p);
+    v
+}
+#[test]
+fn paired_vcos_match_serial_execution_and_respect_pitch_cables() {
+    let mut p = LabPatch::from_params(&lab::preset(lab::MEDIANOCHE));
+    let mut g = Graph::empty();
+    for node in [Node::Vco1, Node::Vco2] {
+        g.connect(node, Input::Mix, 0.6).unwrap();
+    }
+    g.connect(Node::Lfo, Input::Pitch1, 0.2).unwrap();
+    g.connect(Node::Lfo, Input::Pitch2, -0.3).unwrap();
+    g.connect(Node::Mix, Input::Out, 1.).unwrap();
+    p.graph = g;
+    let mut a = start(&p);
+    assert!(a.routing.paired_vcos);
+    let mut b = a;
+    b.routing.paired_vcos = false;
+    for i in 0..16000 {
+        if i == 1000 {
+            p.second_level = 0.;
+        }
+        if i == 8000 {
+            p.second_level = -0.3;
+        }
+        if i == 12000 {
+            p.graph.connect(Node::Vco1, Input::Pitch2, 0.35).unwrap();
+        }
+        let bend = (i as f32 * 0.001).sin();
+        let x = a.tick(&p, bend, false);
+        let y = b.tick(&p, bend, false);
+        assert_eq!(x.to_bits(), y.to_bits(), "frame {i}");
+    }
+    assert!(!a.routing.paired_vcos);
+}
+
+#[test]
+fn lab440_first_patch_edit_with_the_same_wires_keeps_playing() {
+    let mut p = LabPatch::from_params(&lab::preset(3));
+    let mut voice = start(&p);
+    for _ in 0..4000 {
+        voice.tick(&p, 0., false);
+    }
+    let signature = p.graph.signature();
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    assert!(!p.graph.is_legacy());
+    assert_eq!(p.graph.signature(), signature);
+    let peak = (0..2048)
+        .map(|_| voice.tick(&p, 0., false).abs())
+        .fold(0., f32::max);
+    assert!(peak > 0.01);
+}
+
+#[test]
+fn lab440_performance_colors_change_real_notes_and_release() {
+    // Measure a full circuit on a bass and a lead. Leave the main voice
+    // undetuned here so width alone cannot pass the color test.
+    const SR: usize = 24000;
+    const GATE: usize = SR / 3;
+    for (program, note) in [(40, 36), (22, 65)] {
+        let base = lab::preset(program);
+        let original = LabPatch::from_params(&base);
+        let mut dry = LabVoice::default();
+        dry.start(note, SR as f32, &original);
+        let expression = |i: usize| Expression {
+            pressure: (i as f32 / GATE as f32).min(0.7),
+            slide: 0.24,
+            velocity: 0.83,
+            wheel: 0.2,
+        };
+        let reference = (0..GATE)
+            .map(|i| dry.tick_mod(&original, 0., false, expression(i)))
+            .collect::<Vec<_>>();
+        let energy = reference.iter().map(|x| x * x).sum::<f32>();
+        assert!(energy > 0.01);
+        for color in &lab::matrix::COLORS {
+            let mut params = base.clone();
+            params.lab = color.apply(&base, 1.).unwrap();
+            let patch = LabPatch::from_params(&params);
+            let mut voice = LabVoice::default();
+            voice.start(note, SR as f32, &patch);
+            let mut sum = 0.;
+            let mut diff = 0.;
+            for (i, &x) in reference.iter().enumerate() {
+                let y = voice.tick_mod(&patch, 0., false, expression(i));
+                assert!(
+                    y.is_finite() && y.abs() <= 0.95,
+                    "{} on {}",
+                    color.name,
+                    program
+                );
+                sum += y * y;
+                diff += (x - y) * (x - y);
+            }
+            assert!(
+                sum > 0.01 && diff > energy * 1e-5,
+                "{} on {}, rms change {}",
+                color.name,
+                program,
+                (diff / energy).sqrt()
+            );
+            for _ in 0..2 * SR {
+                let y = voice.tick_mod(&patch, 0., true, expression(GATE));
+                assert!(y.is_finite() && y.abs() <= 0.95);
+                if voice.finished() {
+                    break;
+                }
+            }
+            assert!(
+                voice.finished(),
+                "{} on {} stuck at note-off",
+                color.name,
+                program
+            );
+        }
+    }
+}
+
+#[test]
+fn lab440_adding_an_unused_cable_preserves_the_original_sound() {
+    for index in 0..lab::NAMES.len() {
+        let p = LabPatch::from_params(&lab::preset(index));
+        let mut custom = p;
+        custom
+            .graph
+            .connect(Node::Lfo, Input::DriveCv, 0.3)
+            .unwrap();
+        let mut a = start(&p);
+        let mut b = start(&custom);
+        for i in 0..6500 {
+            let x = a.tick(&p, 0., i > 5300);
+            let y = b.tick(&custom, 0., i > 5300);
+            assert!(
+                (x - y).abs() < 0.000005,
+                "preset {index} frame {i} {x} vs {y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lab440_direct_out_bypasses_filter_and_silences_incomplete_routes() {
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        cutoff: 30.,
+        release: 0.01,
+        ..LabPatch::default()
+    };
+    p.graph.connect(Node::Vco1, Input::Out, 1.).unwrap();
+    let mut v = start(&p);
+    let peak = (0..2048)
+        .map(|_| v.tick(&p, 0., false).abs())
+        .fold(0., f32::max);
+    assert!(peak > 0.1);
+    assert_eq!(v.vcf_a.cutoff, 0.);
+    p.graph.disconnect(Node::Vco1, Input::Out);
+    assert_eq!(v.tick(&p, 0., false), 0.);
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    assert_eq!(v.tick(&p, 0., false), 0.);
+    p.graph.connect(Node::Vco1, Input::Vca, 1.).unwrap();
+    let recovered = (0..2048)
+        .map(|_| v.tick(&p, 0., false).abs())
+        .fold(0., f32::max);
+    assert!(recovered > 0.1);
+    for _ in 0..6000 {
+        v.tick(&p, 0., true);
+    }
+    assert!(v.finished());
+}
+
+#[test]
+fn lab440_patch_order_and_strong_audio_fm_are_audible() {
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        fm_depth: 18.,
+        second_level: 0.86,
+        second_interval: 7.,
+        ..LabPatch::default()
+    };
+    // Connect backwards. VCO 2 must be computed before VCO 1 despite its ID.
+    p.graph.connect(Node::Vco1, Input::Out, 1.).unwrap();
+    let clean = p;
+    p.graph.connect(Node::Vco2, Input::Pitch1, 1.).unwrap();
+    let mut a = start(&clean);
+    let mut b = start(&p);
+    let mut err = 0.;
+    for _ in 0..4800 {
+        err += (a.tick(&clean, 0., false) - b.tick(&p, 0., false)).abs();
+    }
+    assert!(err / 4800. > 0.025);
+    assert_eq!(a.layers[0].rate, 0.);
+    assert_eq!(b.layers[0].rate, 48000.);
+}
+
+#[test]
+fn lab440_no_gain_input_opens_vca_but_zero_pressure_cable_closes_it() {
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        pressure_depth: 0.,
+        release: 0.015,
+        ..LabPatch::default()
+    };
+    p.graph.connect(Node::Vco1, Input::Vca, 1.).unwrap();
+    p.graph.connect(Node::Vca, Input::Out, 1.).unwrap();
+    p.graph.connect(Node::Pressure, Input::Gain, 1.).unwrap();
+    let mut v = start(&p);
+    for _ in 0..1000 {
+        assert_eq!(v.tick(&p, 0., false), 0.);
+    }
+    let touch = Expression {
+        pressure: 0.9,
+        ..Expression::default()
+    };
+    let peak = (0..4096)
+        .map(|_| v.tick_mod(&p, 0., false, touch).abs())
+        .fold(0., f32::max);
+    assert!(peak > 0.1);
+    for _ in 0..12000 {
+        v.tick_mod(&p, 0., true, touch);
+    }
+    assert!(v.finished());
+}
+
+#[test]
+fn lab440_patch_noise_ring_drive_and_cv_at_audio_rate() {
+    let mut p = LabPatch {
+        graph: Graph::empty(),
+        lfo_rate: 8.,
+        mod_release: 0.01,
+        release: 0.01,
+        noise_level: 0.7,
+        ..LabPatch::default()
+    };
+    for (from, to, amount) in [
+        (Node::Noise, Input::RingA, 1.),
+        (Node::Vco1, Input::RingB, 1.),
+        (Node::Ring, Input::Drive, 1.),
+        (Node::Lfo, Input::DriveCv, 0.35),
+        (Node::Wheel, Input::Rate, 0.55),
+        (Node::Drive, Input::Filter, 1.),
+        (Node::Slide, Input::Cutoff, -0.5),
+        (Node::Velocity, Input::Resonance, 0.5),
+        (Node::Filter, Input::Vca, 1.),
+        (Node::ModEnv, Input::Gain, 1.),
+        (Node::Vca, Input::Out, 1.),
+    ] {
+        p.graph.connect(from, to, amount).unwrap();
+    }
+    let mut v = start(&p);
+    let mut energy = 0.;
+    for i in 0..18000 {
+        let e = Expression {
+            pressure: 0.4,
+            slide: 0.2,
+            velocity: 0.9,
+            wheel: 0.7,
+        };
+        let x = v.tick_mod(&p, 0., i > 9600, e);
+        assert!(x.is_finite() && x.abs() < 0.95);
+        energy += x * x;
+    }
+    assert!(energy > 0.5);
+    assert!(v.finished());
+}
+
+#[test]
+fn brisa_series_feeds_the_second_circuit_from_the_first() {
+    let mut p = LabPatch::from_params(&lab::preset(49));
+    p.graph = p.graph.series().unwrap();
+    p.strike = 0.;
+    let mut v = start(&p);
+    let mut expected = super::super::filter::Vcf::new(48., 48000., &p, true);
+    let mut delta = 0.;
+    for i in 0..6000 {
+        let t = v.env_time;
+        let y = v.tick(&p, 0., false);
+        assert!(y.is_finite());
+        let a = bounded(v.vcf_a.prev_output as f32);
+        let b = expected.vcf(&p, f64::from(a), t, v.color.filter, 0., 0.);
+        assert_eq!(v.vcf_b.prev_output.to_bits(), b.to_bits(), "sample {i}");
+        delta += (f64::from(a) - b).abs();
+    }
+    assert!(delta > 1.);
+}
+
+#[test]
+fn brisa_parallel_branches_are_independent_and_sum_at_the_vca() {
+    let mut p = LabPatch::from_params(&lab::preset(49));
+    p.graph = p.graph.parallel().unwrap();
+    assert!(p.filter_b.hq && p.hq);
+    let mut left = p;
+    left.graph.disconnect(Node::FilterB, Input::Vca);
+    let mut right = p;
+    right.graph.disconnect(Node::Filter, Input::Vca);
+    let (mut mix, mut a, mut b) = (start(&p), start(&left), start(&right));
+    let mut peak = 0f32;
+    for i in 0..5500 {
+        if i == 1000 {
+            p.filter_b.cutoff = 1500.;
+            right.filter_b = p.filter_b;
+        }
+        if i == 2000 {
+            p.resonance = 0.93;
+            left.resonance = p.resonance;
+        }
+        let actual = mix.tick(&p, 0., false);
+        let sum = a.tick(&left, 0., false) + b.tick(&right, 0., false);
+        assert_eq!(
+            mix.vcf_a.prev_output.to_bits(),
+            a.vcf_a.prev_output.to_bits()
+        );
+        assert_eq!(
+            mix.vcf_b.prev_output.to_bits(),
+            b.vcf_b.prev_output.to_bits()
+        );
+        assert!((actual - sum).abs() < 1e-6, "sample {i}: {actual} vs {sum}");
+        peak = peak.max(actual.abs());
+    }
+    assert!(peak > 0.01);
+}
+
+#[test]
+fn live_filter_rewiring_drops_stale_state_and_respects_silence() {
+    let mut p = LabPatch::from_params(&lab::preset(49));
+    let mut v = start(&p);
+    for i in 0..6000 {
+        match i {
+            500 => p.graph = p.graph.series().unwrap(),
+            1300 => {
+                p.filter_b.hq = false;
+                p.graph = p.graph.parallel().unwrap();
+            }
+            2600 => {
+                p.filter_b.bandpass = true;
+                p.filter_b.temperature = 42.;
+            }
+            4000 => p.graph = p.graph.single().unwrap(),
+            4700 => p.graph = Graph::empty(),
+            _ => {}
+        }
+        let y = v.tick(&p, 0., false);
+        assert!(y.is_finite());
+        if i == 3999 {
+            assert!(v.vcf_b.cutoff > 0.);
+        }
+        if i >= 4000 {
+            assert_eq!(v.vcf_b.cutoff, 0.);
+        }
+        if i >= 4700 {
+            assert_eq!(y, 0.);
+        }
+    }
+}

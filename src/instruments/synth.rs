@@ -4,7 +4,7 @@ use elevate::{
     devices::{synth::SynthParams, utility_slot::UtilitySlot},
     musical::model::InstrumentId,
 };
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 pub(crate) const SYNTH_ID: InstrumentId = InstrumentId(4);
 
@@ -13,7 +13,10 @@ pub(crate) struct Synth {
     player: Option<PianoPlayer>,
     fx_rack: Option<std::sync::Arc<crate::audio::effects::Rack>>,
     output_config: crate::audio::device::AudioConfig,
-    held: HashSet<u8>,
+    held: super::HeldKeys,
+    members: HashMap<(u8, u8), u8>,
+    // Replay touch and bend when the transport takes over a held key.
+    member_controls: HashMap<(u8, u8), [u8; 3]>,
     pub mouse: Option<u8>,
     pub last_velocity: f32,
     pub last_note: u8,
@@ -26,7 +29,9 @@ impl Default for Synth {
             player: None,
             fx_rack: None,
             output_config: Default::default(),
-            held: HashSet::new(),
+            held: Default::default(),
+            members: HashMap::new(),
+            member_controls: HashMap::new(),
             mouse: None,
             last_velocity: 0.0,
             last_note: 60,
@@ -100,11 +105,60 @@ impl Synth {
     }
 
     pub fn active_note_count(&self) -> usize {
-        self.held.len()
+        self.held.len() + self.members.len()
     }
 
     pub fn held(&self, note: u8) -> bool {
-        self.held.contains(&note)
+        self.held.contains(&note) || self.members.keys().any(|&(_, n)| n == note)
+    }
+
+    pub fn member_messages(&self) -> impl Iterator<Item = [u8; 3]> + '_ {
+        let controls = self.member_controls.values().copied().filter(|m| {
+            !self.members.is_empty()
+                && (m[0] & 15 == 0 || self.members.keys().any(|&(ch, _)| ch == m[0] & 15))
+        });
+        controls
+            .clone()
+            .filter(|m| m[0] & 0xf0 != 0xa0)
+            .chain(self.members.iter().map(|(&(ch, n), &v)| [0x90 | ch, n, v]))
+            .chain(controls.filter(|m| m[0] & 0xf0 == 0xa0))
+    }
+    pub fn has_member_key(&self, channel: u8, note: u8) -> bool {
+        self.members.contains_key(&(channel, note))
+    }
+    pub fn observe_member(&mut self, [command, note, value]: [u8; 3]) {
+        let key = (command & 15, note);
+        match command & 0xf0 {
+            0x90 if value > 0 => {
+                self.last_note = note;
+                self.last_velocity = f32::from(value) / 127.;
+                self.members.insert(key, value);
+            }
+            0x90 | 0x80 => {
+                self.members.remove(&key);
+                self.member_controls.remove(&(0xa0 | key.0, note));
+            }
+            0xb0 if matches!(note, 120 | 123) => {
+                self.members.clear();
+                self.member_controls.clear();
+            }
+            0xb0 if note == 121 => self
+                .member_controls
+                .retain(|&(cmd, _), _| cmd & 15 != key.0),
+            0xa0 if self.members.contains_key(&key) => {
+                self.member_controls
+                    .insert((command, note), [command, note, value]);
+            }
+            0xb0 if matches!(note, 1 | 64 | 74) => {
+                self.member_controls
+                    .insert((command, note), [command, note, value]);
+            }
+            0xd0 | 0xe0 => {
+                self.member_controls
+                    .insert((command, 0), [command, note, value]);
+            }
+            _ => {}
+        }
     }
 
     pub fn failed(&self) -> bool {
@@ -121,6 +175,9 @@ impl Synth {
         }
     }
 
+    pub fn lfo_wave(&self, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
+        self.player.as_ref()?.lfo_trace.as_ref()?.read(seconds)
+    }
     pub fn drain_scope_samples(&self, out: &mut Vec<[f32; 2]>) {
         if let Some(player) = &self.player {
             player.drain_scope_samples(out);
@@ -146,7 +203,7 @@ impl Synth {
     }
 
     pub fn note_on_shared(&mut self, note: u8, velocity: u8) -> bool {
-        if note <= 127 && self.held.insert(note) {
+        if note <= 127 && self.held.insert(note, velocity) {
             self.last_note = note;
             self.last_velocity = (velocity as f32 / 127.0).clamp(0.05, 1.0);
             true
@@ -160,11 +217,11 @@ impl Synth {
     }
 
     /// Releases the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
-    pub fn handoff_held_notes(&mut self) -> Vec<u8> {
-        if self.held.is_empty() {
+    pub fn handoff_held_notes(&mut self) -> Vec<(u8, u8)> {
+        if self.held.is_empty() && self.members.is_empty() {
             return Vec::new();
         }
-        let notes: Vec<u8> = self.held.iter().copied().collect();
+        let notes = self.held.0.clone();
         self.player = None;
         notes
     }
@@ -202,7 +259,7 @@ impl Synth {
         pan: f32,
         fx: f32,
     ) -> Result<bool, String> {
-        if note > 127 || !self.held.insert(note) {
+        if note > 127 || !self.held.insert(note, velocity) {
             return Ok(false);
         }
         self.last_note = note;
@@ -250,6 +307,8 @@ impl Synth {
 
     pub fn all_notes_off(&mut self) {
         self.held.clear();
+        self.members.clear();
+        self.member_controls.clear();
         if let Some(player) = &self.player {
             player.all_notes_off();
         }
@@ -257,6 +316,8 @@ impl Synth {
 
     pub fn stop(&mut self) {
         self.held.clear();
+        self.members.clear();
+        self.member_controls.clear();
         self.player = None;
     }
 

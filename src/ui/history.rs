@@ -2,6 +2,7 @@
 //! Each settled edit (in any view or window) is recorded as a real CRDT commit
 //! stored inside the `.loro` file, enabling Ctrl+Z / Ctrl+Y and instant time-travel.
 mod plugins;
+mod samplers;
 use super::DawApp;
 use crate::audio::{AudioClip, AudioFile};
 use elevate::{
@@ -9,7 +10,7 @@ use elevate::{
     musical::{
         clip::{ClipId, MidiClip},
         drums::DrumSession,
-        fx::FxNode,
+        fx::{FxChain, FxNode},
         midi_map::{MidiBinding, MidiMapper},
         modulation::ModulationMatrix,
         time::{Meter, Tempo},
@@ -80,6 +81,8 @@ pub(in crate::ui) struct ProjectHistory {
     audio_files: HashMap<PathBuf, Arc<AudioFile>>,
     /// Latest known version of each audio clip (to reuse `Processing` when PCM is unchanged).
     audio_clips: HashMap<ClipId, AudioClip>,
+    // UI-only state. A Loro frontier survives history truncation and branching.
+    clip_focus: HashMap<Vec<u8>, super::timeline::ClipSelection>,
 }
 
 impl ProjectHistory {
@@ -202,6 +205,12 @@ fn copy_project_doc_state(from: &ProjectDoc, dest: &ProjectDoc) -> Result<(), St
     dest.set_synths(&synths)?;
     dest.set_vst_instruments(&from.vst_instruments()?)?;
     Ok(())
+}
+
+// Two saved routings can have identical nodes and revision counters.
+// Include the cables in both the undo key and the autosave change check.
+fn hash_master_fx(chain: &FxChain, h: &mut impl Hasher) {
+    format!("{:?} {:?}", chain.nodes(), chain.wiring()).hash(h);
 }
 
 impl DawApp {
@@ -355,7 +364,7 @@ impl DawApp {
         format!("{:?}", self.timeline.automation).hash(&mut h);
         format!("{:?}", self.timeline.modulation).hash(&mut h);
         format!("{midi_bindings:?}").hash(&mut h);
-        format!("{:?}", master_chain.nodes()).hash(&mut h);
+        hash_master_fx(&master_chain, &mut h);
         format!("{pianos:?}").hash(&mut h);
         format!("{samplers:?}").hash(&mut h);
         format!("{synths:?}").hash(&mut h);
@@ -474,6 +483,7 @@ impl DawApp {
         self.history.settle_task = None;
         self.history.audio_files.clear();
         self.history.audio_clips.clear();
+        self.history.clip_focus.clear();
         self.cache_current_audio();
         let (summary, signature) = self.capture_summary();
         let name = self
@@ -506,6 +516,7 @@ impl DawApp {
     pub(in crate::ui) fn load_loro_history(&mut self, bytes: &[u8], fallback_label: &str) {
         self.history.audio_files.clear();
         self.history.audio_clips.clear();
+        self.history.clip_focus.clear();
         self.sync_loro_history_bytes(bytes, fallback_label);
     }
 
@@ -579,6 +590,22 @@ impl DawApp {
         }
         self.history.pending = None;
         self.history.settle_task = None;
+    }
+
+    pub(in crate::ui) fn remember_clip_selection(&mut self) {
+        let Some(anchor) = self.history.commits.get(self.history.cursor) else {
+            return;
+        };
+        self.history.clip_focus.insert(
+            anchor.frontiers.clone(),
+            self.timeline.clip_selection(self.cursor_row),
+        );
+        if self.history.clip_focus.len() > MAX_COMMITS_SHOWN {
+            let commits = &self.history.commits;
+            self.history
+                .clip_focus
+                .retain(|key, _| commits.iter().any(|c| &c.frontiers == key));
+        }
     }
 
     /// Synchronously records a discrete history step (e.g. adding or deleting a note)
@@ -902,13 +929,17 @@ impl DawApp {
         let routing_changed = timing_changed
             || structure_changed
             || !restored.instruments.is_empty()
+            || !restored.samplers.is_empty()
             || !restored.effects.is_empty();
 
         self.timeline.end_clip_drag();
         self.piano_roll.clear_drag();
         self.pattern_editor.roll.clear_drag();
         self.invalidate_changed_fx(&tracks);
-        if !restored.effects.is_empty() || self.master_chain.nodes() != master_chain.nodes() {
+        if !restored.effects.is_empty()
+            || self.master_chain.nodes() != master_chain.nodes()
+            || self.master_chain.wiring() != master_chain.wiring()
+        {
             self.vst_effects.invalidate_racks();
         }
         for (id, effect) in restored.effects {
@@ -964,30 +995,17 @@ impl DawApp {
             }
         }
 
-        self.timeline.clear_audio_clips();
-        for clip in restored_audio {
-            self.timeline.insert_audio_clip(clip);
-        }
-        self.timeline.midi_clip = None;
-        self.timeline.other_midi_clips.clear();
-        for clip in midi_clips {
-            self.timeline.insert_midi_clip(clip);
-        }
-        self.timeline.retain_existing_selected_audio();
-        self.timeline.selected_midi.retain(|id| {
-            self.timeline
-                .midi_clip
-                .iter()
-                .chain(&self.timeline.other_midi_clips)
-                .any(|c| c.id == *id)
-        });
-        if self
-            .timeline
-            .focused_audio
-            .is_some_and(|id| !self.timeline.audio_clips().any(|c| c.id == id))
-        {
-            self.timeline.focused_audio = None;
-        }
+        // Bulk restore must not select whichever clip happens to deserialize last.
+        self.remember_clip_selection();
+        let selection = self
+            .history
+            .clip_focus
+            .get(&commit.frontiers)
+            .cloned()
+            .unwrap_or_else(|| self.timeline.clip_selection(self.cursor_row));
+        self.timeline
+            .replace_project_clips(midi_clips, restored_audio);
+        self.timeline.restore_clip_selection(selection);
 
         self.pattern_editor.session = drums;
 
@@ -1004,17 +1022,7 @@ impl DawApp {
             }
         }
 
-        if let Ok(samplers) = historical.samplers() {
-            for state in samplers {
-                if state.id == self.active_sampler_id {
-                    self.sampler.params = state.params;
-                    self.sampler.update_live();
-                } else if let Some(sampler) = self.sampler_instances.get_mut(&state.id) {
-                    sampler.params = state.params;
-                    sampler.update_live();
-                }
-            }
-        }
+        self.apply_history_samplers(restored.controls, restored.samplers);
 
         if let Ok(synths) = historical.synths() {
             for state in synths {
@@ -1069,10 +1077,13 @@ impl DawApp {
             }
         }
 
+        if structure_changed {
+            self.refresh_track_layout();
+        }
         self.sync_lua_component_instances();
         self.sync_vst_effects();
         self.mix_vst();
-        self.publish_track_fx();
+        self.apply_track_gains();
         self.publish_all_automation();
         self.publish_all_modulation();
         if routing_changed {
@@ -1399,7 +1410,9 @@ fn describe_change(prev: &HistorySummary, next: &HistorySummary) -> String {
     if prev.midi_bindings != next.midi_bindings {
         return "Edit MIDI Learn".into();
     }
-    if prev.master_chain.nodes() != next.master_chain.nodes() {
+    if prev.master_chain.nodes() != next.master_chain.nodes()
+        || prev.master_chain.wiring() != next.master_chain.wiring()
+    {
         return "Edit Master FX".into();
     }
     if next.audio_count > prev.audio_count {
@@ -1473,6 +1486,70 @@ mod tests {
         modulation::{LfoRate, LfoShape},
         track::{Track, TrackKind},
     };
+
+    #[test]
+    fn consecutive_rack_moves_keep_individual_undo_steps() {
+        let doc = ProjectDoc::new("Rack order").unwrap();
+        let mut track = Track::new("Piano", TrackKind::Audio);
+        let first = FxNode::new("A", FxKind::SerialChain { children: vec![] });
+        let second = FxNode::new("B", FxKind::SerialChain { children: vec![] });
+        let (a, b) = (first.id, second.id);
+        track.chain = FxChain::restore(vec![first, second]).unwrap();
+        doc.reconcile_tracks(std::slice::from_ref(&track)).unwrap();
+        doc.commit_change("Insert", 100);
+        for place in [FxPlacement::Before(a), FxPlacement::After(a)] {
+            track.chain.apply(FxEdit::Move(b, place)).unwrap();
+            doc.reconcile_tracks(std::slice::from_ref(&track)).unwrap();
+            doc.commit_change("FX · Move", 101);
+        }
+        let commits = doc.history_commits(3);
+        assert_eq!(commits.len(), 3);
+        for (commit, expected) in commits.iter().zip([[a, b], [b, a], [a, b]]) {
+            let state = doc.checkout_commit(&commit.frontiers).unwrap();
+            let fx = state.fx_chain(track.id).unwrap();
+            assert_eq!(
+                fx.nodes().iter().map(|node| node.id).collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn master_cable_changes_survive_history_with_the_same_devices_and_revision() {
+        use elevate::musical::fx::wiring::Wiring;
+        let doc = ProjectDoc::new("Master cables").unwrap();
+        let node = FxNode::new("FX", FxKind::SerialChain { children: vec![] });
+        let mut master = FxChain::restore(vec![node]).unwrap();
+        for (i, links) in [Wiring::serial(&[(2, 2)]), Wiring::default()]
+            .into_iter()
+            .enumerate()
+        {
+            master.apply(FxEdit::Wiring(Some(links))).unwrap();
+            doc.set_master_chain(&master).unwrap();
+            doc.commit_change(
+                if i == 0 { "Connect" } else { "Disconnect" },
+                100 + i as i64,
+            );
+        }
+        let commits = doc.history_commits(2);
+        let load = |index: usize| {
+            doc.checkout_commit(&commits[index].frontiers)
+                .unwrap()
+                .master_chain()
+                .unwrap()
+        };
+        let connected = load(0);
+        let silent = load(1);
+        assert_eq!(connected.nodes(), silent.nodes());
+        assert_eq!(connected.revision(), silent.revision());
+        assert_ne!(connected.wiring(), silent.wiring());
+        let fingerprint = |chain: &FxChain| {
+            let mut h = DefaultHasher::new();
+            hash_master_fx(chain, &mut h);
+            h.finish()
+        };
+        assert_ne!(fingerprint(&connected), fingerprint(&silent));
+    }
 
     #[test]
     fn copy_project_doc_state_preserves_lfo_midi_learn_utility_and_fx_mode_across_time_travel() {

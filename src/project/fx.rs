@@ -89,14 +89,17 @@ fn write_children(
         } else if stored.is_some() {
             map.delete("vst_state").map_err(|e| e.to_string())?;
         }
-        let db10 = i64::from(node.branch_mix.db10);
-        if map
-            .get("branch_db10")
-            .and_then(|v| v.get_deep_value().to_json_value().as_i64())
-            .unwrap_or(0)
-            != db10
-        {
-            map.insert("branch_db10", db10).map_err(|e| e.to_string())?;
+        for (key, value) in [
+            ("output_db10", node.output_db10),
+            ("branch_db10", node.branch_mix.db10),
+        ] {
+            let old = map
+                .get(key)
+                .and_then(|v| v.get_deep_value().to_json_value().as_i64());
+            if old.unwrap_or(0) != i64::from(value) {
+                map.insert(key, i64::from(value))
+                    .map_err(|e| e.to_string())?;
+            }
         }
         if map
             .get("branch_solo")
@@ -306,6 +309,17 @@ fn read_children(
             .get("enabled")
             .and_then(|value| value.get_deep_value().to_json_value().as_bool())
             .ok_or("Missing enabled in FX")?;
+        let read_db10 = |key: &str| -> Result<i16, String> {
+            let Some(value) = map.get(key) else {
+                return Ok(0);
+            };
+            value
+                .get_deep_value()
+                .to_json_value()
+                .as_i64()
+                .and_then(|v| i16::try_from(v).ok())
+                .ok_or_else(|| format!("Invalid FX level in {key}"))
+        };
         nodes.push(FxNode {
             id: FxId(id),
             name: read_text("name")?,
@@ -341,18 +355,9 @@ fn read_children(
                     crate::musical::fx::VstPreset::new(bytes.to_vec())
                 })
                 .transpose()?,
+            output_db10: read_db10("output_db10")?,
             branch_mix: BranchMix {
-                db10: map
-                    .get("branch_db10")
-                    .map(|v| {
-                        v.get_deep_value()
-                            .to_json_value()
-                            .as_i64()
-                            .and_then(|n| i16::try_from(n).ok())
-                            .ok_or("Invalid branch level")
-                    })
-                    .transpose()?
-                    .unwrap_or(0),
+                db10: read_db10("branch_db10")?,
                 solo: map
                     .get("branch_solo")
                     .map(|v| {
@@ -469,6 +474,25 @@ mod tests {
         write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
         assert_eq!(read_chain(&doc, CHAIN_PRESET_TRACK).unwrap().wiring(), None);
     }
+    #[test]
+    fn output_trim_roundtrips_presets_and_resets_in_existing_projects() {
+        use crate::musical::fx::FxEdit;
+        let node = FxNode::new("Group", FxKind::SerialChain { children: vec![] });
+        let id = node.id;
+        let mut chain = FxChain::restore(vec![node]).unwrap();
+        let doc = LoroDoc::new();
+        for trim in [0, 37, -22, 0] {
+            chain.apply(FxEdit::OutputTrim(id, trim)).unwrap();
+            write_chain(&doc, CHAIN_PRESET_TRACK, &chain).unwrap();
+            let read = read_chain(&doc, CHAIN_PRESET_TRACK).unwrap();
+            assert_eq!(read.nodes()[0].output_db10, trim);
+            let preset = decode_chain_preset(&encode_chain_preset(&read).unwrap()).unwrap();
+            assert_eq!(preset.nodes()[0].output_db10, trim);
+        }
+        assert!(chain.apply(FxEdit::OutputTrim(id, 121)).is_err());
+        assert_eq!(chain.nodes()[0].output_db10, 0);
+    }
+
     #[test]
     fn unplugged_output_survives_saving_and_reopening() {
         use crate::musical::fx::{

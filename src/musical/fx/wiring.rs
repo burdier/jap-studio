@@ -114,15 +114,24 @@ impl Wiring {
     /// Validate every edge, including unplugged islands. Only a main input
     /// fed from the rack can drive a processor. Keep taps on live dead ends.
     pub fn signal_order(&self, count: usize) -> Result<Vec<u8>, String> {
+        self.signal_order_with(count, |_| false)
+    }
+
+    /// A control-only path may drive a modulation processor or a gated oscillator.
+    /// Ordinary processors still require a main input, even with a live sidechain.
+    pub fn signal_order_with(
+        &self,
+        count: usize,
+        can_drive: impl Fn(Pin) -> bool,
+    ) -> Result<Vec<u8>, String> {
         let mut order = self.order(count, false)?;
         let mut fed = [false; 256];
         fed[INPUT as usize] = true;
         order.retain(|&id| {
             if id != INPUT {
-                fed[id as usize] = self
-                    .0
-                    .iter()
-                    .any(|Cable(a, b)| b.0 == id && b.1 == 0 && fed[a.0 as usize]);
+                fed[id as usize] = self.0.iter().any(|Cable(a, b)| {
+                    b.0 == id && (b.1 == 0 || can_drive(*b)) && fed[a.0 as usize]
+                });
             }
             fed[id as usize]
         });

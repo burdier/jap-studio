@@ -229,7 +229,10 @@ fn compile_plan(
         };
         let analyzer = matches!(processor, Plan::Analyzer(_));
         let processor = match bank.and_then(|b| b.devices.get(&n.id)) {
-            Some(stage) => stage.wrap(processor),
+            Some(stage) => stage.wrap_device(n.id, processor),
+            None if n.enabled && n.output_db10 != 0 => {
+                Plan::Serial(vec![processor, Plan::Gain(n.output_gain())])
+            }
             None => processor,
         };
         if analyzer {

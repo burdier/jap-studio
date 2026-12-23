@@ -48,7 +48,11 @@ impl DawApp {
                             format!(
                                 "{} · {} · {}",
                                 index + 1,
-                                d.name,
+                                if input && d.id == crate::audio::device::SYSTEM_AUDIO {
+                                    self.tr("audio.loopback")
+                                } else {
+                                    d.name.as_str()
+                                },
                                 if d.error(input).is_some() {
                                     "Check status".into()
                                 } else {
@@ -124,15 +128,19 @@ impl DawApp {
                 })
                 .collect()
         };
-        let inputs = (0..input.map_or(0, |d| d.channels(true).min(256)))
-            .map(|n| {
-                (
-                    format!("{} · mono", n + 1),
-                    Change::InputChannel(n),
-                    draft.input_channel == n,
-                )
-            })
-            .collect();
+        let inputs = if draft.system_audio() {
+            vec![("1/2 · ST".into(), Change::InputChannel(0), true)]
+        } else {
+            (0..input.map_or(0, |d| d.channels(true).min(256)))
+                .map(|n| {
+                    (
+                        format!("{} · mono", n + 1),
+                        Change::InputChannel(n),
+                        draft.input_channel == n,
+                    )
+                })
+                .collect()
+        };
         vec![
             (
                 Field::Driver,

@@ -206,7 +206,7 @@ impl DesignSystem {
             radius_lg: get("RADIUS_LG", layout.radius_lg),
             clip_tint: get("CLIP_TINT", 31.).clamp(12., 55.).round() as u32,
             clip_border: get("CLIP_BORDER", 1.0).clamp(0.0, 4.0),
-            playhead_particle_rate: get("PLAYHEAD_PARTICLE_RATE", 120.0).min(2000.0),
+            playhead_particle_rate: get("PLAYHEAD_PARTICLE_RATE", 0.0).min(2000.0),
             playhead_particle_life: get("PLAYHEAD_PARTICLE_LIFE", 0.6).clamp(0.05, 3.0),
             playhead_particle_size: get("PLAYHEAD_PARTICLE_SIZE", 2.0).clamp(0.5, 12.0),
             playhead_particle_speed: get("PLAYHEAD_PARTICLE_SPEED", 70.0).min(1000.0),

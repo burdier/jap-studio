@@ -1,37 +1,20 @@
 //! Dragging between nodes: center inserts inside, edges reorder without changing identity.
 use super::{FxEvent, FxTree};
-use crate::ui::components::tree::{self, TreeRow, TreeStyle};
 use elevate::musical::{
     fx::{FxEdit, FxId, FxPlacement},
     track::TrackId,
 };
 use gpui::{Context, Div, IntoElement, Render, Stateful, Window, div, prelude::*, px, rgb};
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(in crate::ui) struct FxDrag {
     pub track: TrackId,
     pub node: FxId,
-    pub label: String,
-    pub style: TreeStyle,
 }
+// A drag carries identity only. The rack paints the exact insertion point in
+// place, so no floating header can obscure the target or jump under the mouse.
 impl Render for FxDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        tree::panel("fx-drag", self.style)
-            .w(px(230.0))
-            .h(px(tree::ROW_HEIGHT))
-            .child(tree::row(
-                "preview",
-                self.style,
-                TreeRow {
-                    depth: 0,
-                    name: &self.label,
-                    expanded: None,
-                    selected: true,
-                    icon: tree::AUDIO,
-                    color: self.style.text,
-                    icon_color: self.style.text,
-                    status: None,
-                },
-            ))
+        div().size(px(0.))
     }
 }
 impl FxTree {

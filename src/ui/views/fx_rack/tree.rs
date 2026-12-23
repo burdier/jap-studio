@@ -134,7 +134,6 @@ impl DawApp {
         let parent_id = parent.id;
         let parent_parallel = matches!(parent.kind, FxKind::ParallelChain { .. });
         let parent_crossover = matches!(parent.kind, FxKind::Crossover { .. });
-        let style = TreeStyle::from(ds);
 
         for (idx, child) in children.iter().enumerate() {
             let child_id = child.id;
@@ -168,8 +167,6 @@ impl DawApp {
             let drag = FxDrag {
                 track: track_id,
                 node: child_id,
-                label: child.name.clone(),
-                style,
             };
             let drop_color = if is_sub_container { ds.cyan } else { ds.accent };
 
@@ -194,7 +191,7 @@ impl DawApp {
                     ds.frame_border()
                 }))
                 .cursor_pointer()
-                .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
+                .on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
                 .drag_over::<FxDrag>(move |s, _, _, _| s.border_color(rgb(drop_color)))
                 .on_drop(cx.listener(move |this, drag: &FxDrag, _, cx| {
                     let valid = this

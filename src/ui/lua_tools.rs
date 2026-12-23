@@ -6,13 +6,14 @@ use gpui::{AppContext, Context, Task, Window};
 #[derive(Default)]
 pub(super) struct LuaTools {
     pub registry: PackageRegistry,
+    pub fx: super::scripting::operators::MidiFxState,
     reload_task: Option<Task<()>>,
 }
 
 impl LuaTools {
     pub fn new() -> Self {
         let directories = PackageDirectories {
-            bundled: elevate::paths::bundled_asset_dir("assets/scripts/tools/midi"),
+            bundled: tool_directory(),
             user: dirs::config_dir().map(|root| root.join("hay-daw/tools/midi")),
         };
         let mut registry = PackageRegistry::default();
@@ -25,6 +26,7 @@ impl LuaTools {
         }
         Self {
             registry,
+            fx: Default::default(),
             reload_task: None,
         }
     }
@@ -50,13 +52,13 @@ impl DawApp {
         true
     }
 
-    fn reload_lua_tools(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn reload_lua_tools(&mut self, cx: &mut Context<Self>) {
         if self.lua_tools.reload_task.is_some() {
             self.status_message = "Lua: reload already in progress".into();
             return;
         }
         let directories = PackageDirectories {
-            bundled: elevate::paths::bundled_asset_dir("assets/scripts/tools/midi"),
+            bundled: tool_directory(),
             user: dirs::config_dir().map(|root| root.join("hay-daw/tools/midi")),
         };
         let no_user_directory = directories.user.is_none();
@@ -74,6 +76,7 @@ impl DawApp {
                         this.palette
                             .replace_tools(elevate::catalog::tools::entries(&registry));
                         this.lua_tools.registry = registry;
+                        this.lua_tools.fx.dirty = true;
                         this.cmd_selected = None;
                         this.status_message = format!("Lua · {count} tools registered");
                     }
@@ -88,4 +91,19 @@ impl DawApp {
             });
         }));
     }
+}
+
+// Keep the action catalog paired with its versioned scripts when an older
+// installation also has a tools directory in the launcher's working directory.
+fn tool_directory() -> std::path::PathBuf {
+    const RELATIVE: &str = "assets/scripts/tools/midi";
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        let alongside = parent.join(RELATIVE);
+        if alongside.is_dir() {
+            return alongside;
+        }
+    }
+    elevate::paths::bundled_asset_dir(RELATIVE)
 }

@@ -172,7 +172,10 @@ impl AudioRecorder {
     }
 
     pub fn failed(&self) -> bool {
+        // The writer can exit before Stop on a file or disk error. Poll from the
+        // UI so recording stops promptly and finish() can report the actual error.
         self.shared.failed.load(Ordering::Relaxed)
+            || self.writer.as_ref().is_some_and(JoinHandle::is_finished)
     }
 
     /// Stops the input stream, flushes the ring buffer to disk, and finalizes the WAV header.
@@ -224,10 +227,12 @@ where
     f32: cpal::FromSample<T>,
 {
     let err_shared = shared.clone();
+    let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_input_stream(
             config,
             move |data: &[T], _: &cpal::InputCallbackInfo| {
+                priority.entered();
                 let active = shared.capturing.load(Ordering::Acquire);
                 let mut block_peak = 0.0_f32;
                 let mut pushed = 0u64;
@@ -325,8 +330,13 @@ fn run_wav_writer(
             total_frames += drained as u64;
             continue;
         }
+        // The last callback can have published frames between the empty pop
+        // and Stop. Recheck after acquiring Stop, once the input has shut down.
         if shared.stop_writer.load(Ordering::Acquire) {
-            break;
+            if consumer.is_empty() {
+                break;
+            }
+            continue;
         }
         thread::sleep(Duration::from_millis(8));
     }
@@ -352,6 +362,40 @@ fn run_wav_writer(
 mod tests {
     use super::*;
     use crate::audio::AudioFile;
+
+    #[test]
+    fn failed_recording_writer_is_reported_before_stop_and_returns_the_file_error() {
+        let path = std::env::temp_dir(); // Opening a directory as a WAV must fail.
+        let shared = Arc::new(RecorderShared {
+            capturing: AtomicBool::new(true),
+            stop_writer: AtomicBool::new(false),
+            peak: AtomicU32::new(0),
+            frames_pushed: AtomicU64::new(0),
+            dropped_frames: AtomicU64::new(0),
+            failed: AtomicBool::new(false),
+        });
+        let (_tx, rx) = RingBuffer::<[f32; 2]>::new(8);
+        let target = path.clone();
+        let writer_shared = shared.clone();
+        let writer = thread::spawn(move || run_wav_writer(&target, 48_000, rx, &writer_shared));
+        let recorder = AudioRecorder {
+            stream: None,
+            writer: Some(writer),
+            shared,
+            path,
+            sample_rate: 48_000,
+            stereo: true,
+            device_name: String::new(),
+        };
+        let timeout = std::time::Instant::now() + Duration::from_secs(3);
+        while !recorder.failed() && std::time::Instant::now() < timeout {
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(recorder.failed());
+        assert!(
+            matches!(recorder.finish(), Err(e) if e.contains("Could not create recording file"))
+        );
+    }
 
     #[test]
     fn streaming_wav_writer_creates_decodable_32f_file() {

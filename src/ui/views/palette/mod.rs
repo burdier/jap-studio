@@ -1,24 +1,21 @@
-//! Ableton Live 12-style 3-pane device, plugin, tag, and action browser.
+//! Floating device and action launcher. No scrim or focus trap.
 mod header;
+mod layout;
+use layout::BrowserLayout;
 mod inspector;
 mod rows;
 
 use crate::ui::{
     DawApp, DesignSystem,
-    components::{
-        button::{extruded_shadow, flat_control, led_dot},
-        modal::{ModalClose, modal_backdrop},
-    },
+    components::button::{extruded_shadow, flat_control, led_dot},
     design::blend_color,
     icons::render_svg_icon,
-    palette::{BrowserTag, Palette, PaletteCategory, PaletteEntry},
+    palette::{BrowserTag, PaletteCategory, PaletteEntry},
 };
 use elevate::catalog::{CatalogAction, EntryKind};
 use gpui::{
-    BoxShadow, Context, Div, FontWeight, IntoElement, MouseButton, Stateful, div, prelude::*, px,
-    rgb, rgba,
+    BoxShadow, Context, Div, FontWeight, IntoElement, MouseButton, div, prelude::*, px, rgb, rgba,
 };
-use std::rc::Rc;
 
 const ICON_INSTRUMENT: &[u8] = include_bytes!("../../../../assets/icons/toolbar/piano.svg");
 const ICON_EFFECT: &[u8] = include_bytes!("../../../../assets/icons/toolbar/sliders.svg");
@@ -77,75 +74,56 @@ pub(in crate::ui::views) fn palette_icon(
 }
 
 impl DawApp {
-    pub(in crate::ui) fn render_palette(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(in crate::ui) fn render_palette(
+        &self,
+        viewport: gpui::Size<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let ds = &self.ds;
-        let selected = self.palette.selected();
-        let active_category = self.palette.category();
+
         let results = self.palette.results();
-        let target_label = self.palette_target_label();
-        let target_track = self.palette.target_track().unwrap_or(self.cursor_row);
-        let track_color = ds.track_color(target_track);
-        let selected_entry = results.get(selected).cloned();
+        let layout = BrowserLayout::new(viewport, results.len(), self.palette.panel.is_some());
         let has_filters =
             !self.palette.query().is_empty() || !self.palette.active_tags().is_empty();
-
-        let on_close: ModalClose = Rc::new(cx.listener(|this, _, _, cx| {
-            this.palette.close();
-            this.status_message = "Browser closed".into();
-            cx.stop_propagation();
-            cx.notify();
-        }));
-
-        let list =
-            self.render_palette_results_list(results, selected, active_category, has_filters, cx);
-        let inspector_pane =
-            self.render_palette_inspector(selected_entry.as_ref(), &target_label, track_color, cx);
-
-        modal_backdrop(
-            if ds.is_dark() { 0x05040ab0 } else { 0x0f172a55 },
-            on_close,
-            div()
-                .w(px(860.0))
-                .max_w(gpui::relative(0.95))
-                .max_h(gpui::relative(0.90))
-                .flex()
-                .flex_col()
-                .overflow_hidden()
-                .rounded(px(14.0))
-                .bg(rgb(ds.panel))
-                .shadow(browser_shadow(ds))
-                .child(self.render_palette_header(
-                    &target_label,
-                    track_color,
-                    results.len(),
-                    has_filters,
-                    cx,
-                ))
-                .child(
-                    div()
-                        .h(px(368.0))
-                        .flex_shrink_0()
-                        .overflow_hidden()
-                        .flex()
-                        .border_t_1()
-                        .border_b_1()
-                        .border_color(rgba(if ds.is_dark() { 0xffffff0d } else { 0x0f172a12 }))
-                        .child(self.render_palette_sidebar(active_category, cx))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .min_h_0()
-                                .overflow_hidden()
-                                .flex()
-                                .flex_col()
-                                .child(list),
-                        )
-                        .child(inspector_pane),
-                )
-                .child(self.render_palette_footer(selected_entry, cx)),
-        )
+        div()
+            .absolute()
+            .left(px(layout.left))
+            .top(px(layout.top))
+            .w(px(layout.width))
+            .h(px(layout.height))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(px(10.))
+            .bg(rgb(ds.panel))
+            .border_1()
+            .border_color(rgb(ds.border))
+            .shadow(browser_shadow(ds))
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.palette.close();
+                cx.notify();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(self.render_palette_header(layout, has_filters, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .py(px(layout::LIST_PAD))
+                    .px(px(6.))
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .child(self.render_palette_results_list(
+                        layout,
+                        self.palette.category(),
+                        has_filters,
+                        cx,
+                    )),
+            )
+            .child(self.render_palette_footer(self.palette.selected_entry(), cx))
     }
 
     fn palette_target_label(&self) -> String {
@@ -167,64 +145,13 @@ impl DawApp {
         label
     }
 
-    fn render_palette_sidebar(
-        &self,
-        active_category: PaletteCategory,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let ds = &self.ds;
-        div()
-            .w(px(164.0))
-            .h_full()
-            .flex_shrink_0()
-            .p(px(10.0))
-            .bg(rgb(ds.bg))
-            .flex()
-            .flex_col()
-            .justify_between()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.0))
-                    .child(sidebar_section_label(
-                        ds,
-                        self.tr("palette.section_library"),
-                        false,
-                    ))
-                    .children(
-                        Palette::LIBRARY_CATEGORIES
-                            .into_iter()
-                            .map(|cat| self.render_palette_category_item(cat, active_category, cx)),
-                    )
-                    .child(sidebar_section_label(
-                        ds,
-                        self.tr("palette.section_more"),
-                        true,
-                    ))
-                    .children(
-                        Palette::MORE_CATEGORIES
-                            .into_iter()
-                            .map(|cat| self.render_palette_category_item(cat, active_category, cx)),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(8.0))
-                    .pt(px(6.0))
-                    .text_size(px(9.5))
-                    .text_color(rgb(ds.muted))
-                    .child(self.tr("palette.tab_hint")),
-            )
-    }
-
     fn render_palette_footer(
         &self,
         selected_entry: Option<PaletteEntry>,
         cx: &mut Context<Self>,
     ) -> Div {
         let ds = &self.ds;
-        let footer_action = selected_entry.clone().map(|entry| {
+        let footer_action = selected_entry.map(|entry| {
             let unavailable = matches!(entry.action, CatalogAction::Unavailable(_));
             let is_fx_action = entry.is_fx_action();
             let (_, kind_color, _) = entry_visuals(ds, &entry, is_fx_action);
@@ -242,35 +169,53 @@ impl DawApp {
             (entry, unavailable, kind_color, label)
         });
 
+        let color = ds.track_color(self.palette.target_track().unwrap_or(self.cursor_row));
         div()
-            .h(px(44.0))
-            .px(px(16.0))
-            .bg(rgb(ds.bg))
+            .h(px(layout::FOOTER))
+            .flex_shrink_0()
+            .px(px(10.))
+            .border_t_1()
+            .border_color(rgb(ds.border))
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(12.0))
+            .gap(px(8.))
+            .child(led_dot(color, 5., false))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .font_family("monospace")
-                    .text_size(px(10.0))
-                    .text_color(rgb(ds.muted))
                     .truncate()
-                    .child(
-                        selected_entry
-                            .as_ref()
-                            .map(|e| format!("{} · {}", e.id, self.tr("palette.preview_hint")))
-                            .unwrap_or_else(|| self.tr("palette.nav_hint").into()),
-                    ),
+                    .text_size(px(11.))
+                    .text_color(rgb(ds.muted))
+                    .child(self.palette_target_label()),
             )
+            .when(cfg!(target_os = "linux"), |bar| {
+                bar.child(
+                    flat_control(ds, false, ds.accent)
+                        .id("palette-wine-install-btn")
+                        .flex_shrink_0()
+                        .h(px(23.))
+                        .px(px(7.))
+                        .text_size(px(10.))
+                        .child(self.tr("wine.open_btn"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| {
+                                this.palette.close();
+                                this.open_wine_installer(None, window, cx);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .when_some(footer_action, |bar, (entry, unavailable, color, label)| {
                 bar.child(
                     flat_control(ds, !unavailable, color)
                         .id("palette-primary-cta")
-                        .h(px(28.0))
-                        .px(px(12.0))
+                        .flex_shrink_0()
+                        .h(px(24.0))
+                        .px(px(9.0))
                         .rounded(px(ds.radius_md))
                         .text_size(px(11.0))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -289,132 +234,27 @@ impl DawApp {
                 )
             })
     }
-
-    fn render_palette_category_item(
-        &self,
-        cat: PaletteCategory,
-        active_category: PaletteCategory,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let ds = &self.ds;
-        let is_active = cat == active_category;
-        let cat_color = category_color(ds, cat);
-        let (label, icon, star_prefix) = category_visuals(self, cat);
-        let count = self.palette.category_count(cat);
-        let hover = ds.panel_hover;
-
-        div()
-            .id(("palette-cat", cat as usize))
-            .h(px(27.0))
-            .px(px(8.0))
-            .rounded(px(ds.radius_md))
-            .flex()
-            .items_center()
-            .justify_between()
-            .bg(rgb(if is_active { ds.panel } else { ds.bg }))
-            .when(is_active, |el| el.shadow(extruded_shadow(ds)))
-            .hover(move |el| el.bg(rgb(hover)))
-            .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    this.palette.set_category(cat);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .min_w_0()
-                    .when(star_prefix, |row| {
-                        row.child(
-                            div()
-                                .text_size(px(11.0))
-                                .text_color(rgb(if is_active { ds.warning } else { ds.muted }))
-                                .child("★"),
-                        )
-                    })
-                    .when_some(icon.filter(|_| !star_prefix), |row, bytes| {
-                        row.child(render_svg_icon(
-                            bytes,
-                            12.0,
-                            if is_active { cat_color } else { ds.muted },
-                        ))
-                    })
-                    .when(icon.is_none() && !star_prefix, |row| {
-                        row.child(led_dot(
-                            if is_active { cat_color } else { ds.muted },
-                            4.5,
-                            is_active,
-                        ))
-                    })
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(11.0))
-                            .font_weight(if is_active {
-                                FontWeight::SEMIBOLD
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(rgb(if is_active { ds.text } else { ds.muted }))
-                            .child(label),
-                    ),
-            )
-            .child(
-                div()
-                    .font_family("monospace")
-                    .text_size(px(9.5))
-                    .text_color(rgb(if is_active { cat_color } else { ds.muted }))
-                    .child(count.to_string()),
-            )
-    }
 }
 
-fn sidebar_section_label(ds: &DesignSystem, text: &str, top_pad: bool) -> Div {
-    div()
-        .px(px(8.0))
-        .when(top_pad, |el| el.pt(px(8.0)))
-        .pb(px(2.0))
-        .text_size(px(9.0))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(ds.muted))
-        .child(text.to_string())
-}
-
-fn category_visuals(
-    app: &DawApp,
-    cat: PaletteCategory,
-) -> (&'static str, Option<&'static [u8]>, bool) {
-    match cat {
-        PaletteCategory::Favorites => (app.tr("palette.cat_favorites"), None, true),
-        PaletteCategory::Recent => (app.tr("palette.cat_recent"), None, false),
-        PaletteCategory::Devices => (app.tr("palette.cat_devices"), Some(ICON_INSTRUMENT), false),
-        PaletteCategory::Hey => (app.tr("palette.cat_hey"), Some(ICON_EFFECT), false),
-        PaletteCategory::Instrument => (
-            app.tr("palette.cat_instruments"),
-            Some(ICON_INSTRUMENT),
-            false,
-        ),
-        PaletteCategory::Component => (app.tr("palette.cat_effects"), Some(ICON_EFFECT), false),
-        PaletteCategory::Primitive => (
-            app.tr("palette.cat_primitives"),
-            Some(ICON_PRIMITIVE),
-            false,
-        ),
-        PaletteCategory::Action => (app.tr("palette.cat_actions"), Some(ICON_ACTION), false),
-        PaletteCategory::All => (app.tr("palette.cat_all"), None, false),
-    }
+fn category_label(app: &DawApp, cat: PaletteCategory) -> &'static str {
+    app.tr(match cat {
+        PaletteCategory::Favorites => "palette.cat_favorites",
+        PaletteCategory::Recent => "palette.cat_recent",
+        PaletteCategory::Devices => "palette.cat_devices",
+        PaletteCategory::Hey => "palette.cat_hey",
+        PaletteCategory::Instrument => "palette.cat_instruments",
+        PaletteCategory::Component => "palette.cat_effects",
+        PaletteCategory::Primitive => "palette.cat_primitives",
+        PaletteCategory::Action => "palette.cat_actions",
+        PaletteCategory::All => "palette.cat_all",
+    })
 }
 
 fn browser_shadow(ds: &DesignSystem) -> Vec<BoxShadow> {
     if ds.is_dark() {
         vec![
-            BoxShadow::new(px(0.0), px(20.0), rgba(0x000000cc).into()).blur_radius(px(44.0)),
-            BoxShadow::new(px(0.0), px(4.0), rgba(0x00000088).into()).blur_radius(px(12.0)),
+            BoxShadow::new(px(0.0), px(20.0), rgba(0x00000070).into()).blur_radius(px(44.0)),
+            BoxShadow::new(px(0.0), px(4.0), rgba(0x00000050).into()).blur_radius(px(12.0)),
             BoxShadow::new(px(-1.0), px(-1.0), rgba(ds.shadow_light()).into()).blur_radius(px(4.0)),
         ]
     } else {

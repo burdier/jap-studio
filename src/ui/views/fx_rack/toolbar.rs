@@ -15,6 +15,9 @@ impl DawApp {
         let track_id = insert_target.track;
         let container_id = insert_target.node;
         let ds = &self.ds;
+        let lab_id = active_track
+            .and_then(|t| t.instrument)
+            .filter(|&id| self.is_lab440(id));
         let ports = self.fx.ports.as_ref().is_some_and(|e| e.track == track_id);
         let master = self.fx.master_focus;
         let has_tracks = !self.tracks.is_empty();
@@ -447,6 +450,14 @@ impl DawApp {
                                             track_id,
                                             crate::ui::fx::wires::Action::Open,
                                         );
+                                        if let Some(id) = lab_id {
+                                            this.activate_synth(id);
+                                            this.synth_ui.lab_tab =
+                                                crate::ui::synth::LabTab::Cables;
+                                            if let Some(editor) = &mut this.fx.ports {
+                                                editor.lab = true;
+                                            }
+                                        }
                                     }
                                     cx.stop_propagation();
                                     cx.notify();

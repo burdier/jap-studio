@@ -7,7 +7,6 @@ use crate::ui::{
     },
     i18n::{Language, tr},
     shortcuts::{ShortcutAction, ShortcutPreset},
-    toolbar::ToolbarAction,
     workspace_focus::Panel,
 };
 use gpui::{
@@ -371,9 +370,9 @@ impl DawApp {
                             })
                             .on_mouse_down(
                                 MouseButton::Left,
-                                cx.listener(move |this, _, _, cx| {
+                                cx.listener(move |this, _, window, cx| {
                                     this.bar_menu = None;
-                                    this.open_project_path(open_path.clone(), cx);
+                                    this.confirm_project_open(Some(open_path.clone()), window, cx);
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -394,14 +393,6 @@ impl DawApp {
             ))
     }
 
-    fn arrangement_panel_visible(&self, panel: Panel) -> bool {
-        self.center_view == CenterView::Arrangement
-            && self
-                .workspace_focus
-                .expanded
-                .is_none_or(|expanded| expanded == panel)
-    }
-
     fn bar_action_checked(&self, action: MenuAction) -> bool {
         match action {
             Command("arrangement") => self.center_view == CenterView::Arrangement,
@@ -409,35 +400,19 @@ impl DawApp {
             Command("mixer") => self.center_view == CenterView::Mixer,
             Command("explorer.toggle") => self.explorer_visible(),
             Command("view.maximize") => self.workspace_focus.expanded.is_some(),
-            Fx => self.fx.width > 0.0 && self.arrangement_panel_visible(Panel::Fx),
-            PianoRoll => {
-                self.piano_roll_window.is_some()
-                    || (self.piano_roll.open
-                        && self.timeline.midi_clip.is_some()
-                        && self.arrangement_panel_visible(Panel::PianoRoll))
-            }
+            Fx => self.panel_showing(Panel::Fx),
+            PianoRoll => self.panel_showing(Panel::PianoRoll),
             _ => false,
         }
     }
 
     fn run_bar_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         self.bar_menu = None;
-        let checked = self.bar_action_checked(action);
         match action {
             Command(command) => self.execute_command_with_context(command, window, cx),
             MenuAction::Export => self.submit_command_line("export", window, cx),
-            Fx if checked => self.resize_fx(0.0),
-            Fx => self.show_fx(),
-            PianoRoll if checked => {
-                self.execute_toolbar_action(ToolbarAction::RollClose, window, cx)
-            }
-            PianoRoll => {
-                self.set_center_view(CenterView::Arrangement);
-                self.workspace_focus.expanded = None;
-                if !self.piano_roll.open {
-                    self.execute_toolbar_action(ToolbarAction::OpenPianoRoll, window, cx);
-                }
-            }
+            Fx => self.execute_shortcut_action(ShortcutAction::ToggleTrackFx, window, cx),
+            PianoRoll => self.execute_shortcut_action(ShortcutAction::TogglePianoRoll, window, cx),
         }
         self.sync_windows(cx);
     }

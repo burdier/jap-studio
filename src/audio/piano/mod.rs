@@ -1,7 +1,7 @@
 //! SoundFont adapter (C `libfluidsynth` via `dlopen` with `RustySynth` fallback) → Volume → CPAL.
 mod backend;
 mod coopiano;
-pub(crate) use coopiano::SOURCE as COOPIANO;
+pub(crate) use coopiano::{ChoppinPreset, SOURCE as COOPIANO};
 mod filter;
 mod fluidsynth;
 mod plan;
@@ -71,11 +71,12 @@ enum NoteCommand {
     StopPlan,
 }
 
-/// Settings that RustySynth only reads when creating the synthesizer.
-#[derive(Clone, Copy, Debug)]
+/// Settings that require a new voice when rebuilding the playback graph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PianoSettings {
     pub maximum_polyphony: usize,
     pub reverb_and_chorus: bool,
+    pub choppin: ChoppinPreset,
 }
 
 impl Default for PianoSettings {
@@ -83,6 +84,7 @@ impl Default for PianoSettings {
         Self {
             maximum_polyphony: 64,
             reverb_and_chorus: true,
+            choppin: ChoppinPreset::default(),
         }
     }
 }
@@ -124,6 +126,7 @@ pub(crate) struct PianoPlayer {
     _stream: cpal::Stream,
     commands: Mutex<Producer<NoteCommand>>,
     spectrum: Mutex<Consumer<[f32; 2]>>,
+    pub(crate) lfo_trace: Option<Arc<super::synth::LfoTrace>>,
     state: Arc<InstrumentState>,
     pub sample_rate: u32,
 }
@@ -184,6 +187,10 @@ impl PianoPlayer {
         let sample_rate = setup.config.sample_rate;
         let state = Arc::new(InstrumentState::new(gain, utility, pan, fx_gain));
         let (producer, consumer) = RingBuffer::new(COMMAND_QUEUE_CAP);
+        let lfo_trace = match &backend {
+            SynthBackend::NativeSynth(engine) => Some(engine.lfo_trace()),
+            _ => None,
+        };
         let (spectrum_tx, spectrum_rx) = RingBuffer::new(8192);
         let stream = match setup.format {
             SampleFormat::F32 => render::build_stream::<f32>(
@@ -229,6 +236,7 @@ impl PianoPlayer {
             _stream: stream,
             commands: Mutex::new(producer),
             spectrum: Mutex::new(spectrum_rx),
+            lfo_trace,
             state,
             sample_rate,
         })

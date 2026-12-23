@@ -6,8 +6,9 @@ use crate::ui::{
         button::pill_button,
         keyboard::{NotePress, midi_keyboard},
     },
-    synth::{PresetCategory, PresetSource, SynthTab},
+    synth::{LabTab, PresetCategory, PresetSource, SynthTab},
 };
+use elevate::devices::lab440;
 use elevate::devices::synth::{
     EnvelopeMode, FACTORY_PRESETS, ModSource, ModTarget, RoomKind, cc, param, vital_factory_presets,
 };
@@ -19,11 +20,21 @@ use std::rc::Rc;
 
 impl DawApp {
     pub(in crate::ui) fn render_synth(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        self.render_synth_host(false, cx)
+    }
+
+    pub(super) fn render_synth_host(
+        &self,
+        rack: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let ds = &self.ds;
         let params = &self.synth.params;
         let active_notes = self.synth.active_note_count();
         let last_vel = self.synth.last_velocity;
         let tab = self.synth_ui.tab;
+        let lab = params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
+        let page = self.synth_ui.lab_tab;
 
         let active_routes = params
             .voice
@@ -34,21 +45,38 @@ impl DawApp {
             })
             .count();
 
-        let preset_category = FACTORY_PRESETS
-            .iter()
-            .find(|p| p.name.eq_ignore_ascii_case(&params.preset_name))
-            .map(|p| p.category)
-            .or_else(|| {
-                vital_factory_presets()
-                    .into_iter()
-                    .find(|(n, _, _)| n.eq_ignore_ascii_case(&params.preset_name))
-                    .map(|(_, c, _)| c)
-            })
-            .unwrap_or("User");
+        let preset_category = if lab {
+            lab440::NAMES
+                .iter()
+                .position(|name| *name == params.preset_name)
+                .map(|i| lab440::category(i).split(" ·").next().unwrap_or("Lab 440"))
+                .or_else(|| {
+                    super::lab_pages::BANK
+                        .get(self.synth_ui.lab_page)
+                        .filter(|p| p.name == params.preset_name)
+                        .map(|p| p.group.as_str())
+                })
+        } else {
+            FACTORY_PRESETS
+                .iter()
+                .find(|p| p.name.eq_ignore_ascii_case(&params.preset_name))
+                .map(|p| p.category)
+                .or_else(|| {
+                    vital_factory_presets()
+                        .into_iter()
+                        .find(|(n, _, _)| n.eq_ignore_ascii_case(&params.preset_name))
+                        .map(|(_, c, _)| c)
+                })
+        }
+        .unwrap_or("User");
         let preset_label = if params.preset_name.is_empty() {
             "Init".to_owned()
         } else {
-            params.preset_name.clone()
+            params
+                .preset_name
+                .strip_prefix("Lab 440 · ")
+                .unwrap_or(&params.preset_name)
+                .to_owned()
         };
 
         // ── Top bar: identity, presets (click opens menu), tabs, Reset and Save ──
@@ -85,7 +113,7 @@ impl DawApp {
                                 div()
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(ds.cyan))
-                                    .child("VITALIS"),
+                                    .child(if lab { "LAB 440" } else { "VITALIS" }),
                             )
                             .child(
                                 div()
@@ -107,7 +135,11 @@ impl DawApp {
                             .text_size(px(9.5))
                             .text_color(rgb(ds.accent))
                             .truncate()
-                            .child(params.engine.label()),
+                            .child(if lab {
+                                lab440::filter_name(params.get_param(lab440::FILTER_MODEL))
+                            } else {
+                                params.engine.label()
+                            }),
                     )
                     .child(
                         div()
@@ -144,8 +176,11 @@ impl DawApp {
                                     .gap_2()
                                     .on_mouse_down(
                                         MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
+                                        cx.listener(move |this, _, _, cx| {
                                             this.synth_ui.ensure_user_presets_loaded();
+                                            if !lab {
+                                                this.synth_ui.ensure_external_bank();
+                                            }
                                             this.synth_ui.preset_menu_open =
                                                 !this.synth_ui.preset_menu_open;
                                             cx.stop_propagation();
@@ -186,60 +221,149 @@ impl DawApp {
                                     ),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .ml_2()
-                            .child(
-                                pill_button(ds, "Voice", tab == SynthTab::Voice, ds.cyan)
-                                    .id("synth-tab-voice")
-                                    .w(px(58.))
-                                    .justify_center()
-                                    .on_mouse_down(
-                                        MouseButton::Left,
-                                        cx.listener(|this, _, _, cx| {
-                                            this.synth_ui.tab = SynthTab::Voice;
-                                            cx.stop_propagation();
-                                            cx.notify();
-                                        }),
-                                    ),
-                            )
-                            .child(
-                                pill_button(
-                                    ds,
-                                    &matrix_tab_label,
-                                    tab == SynthTab::Matrix,
-                                    ds.accent,
-                                )
-                                .id("synth-tab-matrix")
-                                .w(px(86.))
-                                .justify_center()
+                    .when(lab, |el| {
+                        el.child(
+                            div().flex().items_center().gap(px(3.)).children(
+                                [
+                                    (LabTab::Panel, "Panel"),
+                                    (LabTab::Circuit, "Circuit"),
+                                    (LabTab::Cables, "Cables"),
+                                    (LabTab::Matrix, "Matrix"),
+                                    (LabTab::Lfo, "LFO"),
+                                    (LabTab::Variation, "Variation"),
+                                    (LabTab::Fx, "FX"),
+                                    (LabTab::Bank, "Bank"),
+                                ]
+                                .map(|(target, title)| {
+                                    pill_button(ds, title, page == target, ds.cyan)
+                                        .id(("lab-page", target as usize))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(move |this, _, _, cx| {
+                                                this.synth_ui.lab_tab = target;
+                                                this.synth_ui.preset_menu_open = false;
+                                                cx.stop_propagation();
+                                                cx.notify();
+                                            }),
+                                        )
+                                }),
+                            ),
+                        )
+                        .child({
+                            let hq = params.get_param(lab440::HQ) >= 0.5;
+                            pill_button(ds, "VCF A 2×", hq, ds.orange)
+                                .id("lab-filter-quality")
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(|this, _, _, cx| {
-                                        this.synth_ui.tab = SynthTab::Matrix;
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.set_synth_voice_param(lab440::HQ, f32::from(!hq));
+                                        this.status_message = if hq {
+                                            "Lab 440 · VCF A at host rate · reduced CPU"
+                                        } else {
+                                            "Lab 440 · VCF A and drive at twice the sample rate"
+                                        }
+                                        .into();
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),
-                                ),
+                                )
+                        })
+                        .child({
+                            let bypassed = self.synth_ui.lab_compare.is_some();
+                            pill_button(
+                                ds,
+                                if bypassed {
+                                    "Restore character"
+                                } else {
+                                    "Bypass character"
+                                },
+                                bypassed,
+                                ds.orange,
                             )
-                            .child(
-                                pill_button(ds, "Stage", tab == SynthTab::Stage, ds.accent)
-                                    .id("synth-tab-stage")
-                                    .w(px(58.))
-                                    .justify_center()
+                            .id("lab-character-bypass")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.compare_lab_character();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                        })
+                        .when(rack, |bar| {
+                            bar.child(
+                                pill_button(ds, "Track FX →", false, ds.orange)
+                                    .id("lab-rack-return")
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(|this, _, _, cx| {
-                                            this.synth_ui.tab = SynthTab::Stage;
+                                            if let Some(editor) = &mut this.fx.ports {
+                                                editor.lab = false;
+                                            }
+                                            this.synth_ui.preset_menu_open = false;
                                             cx.stop_propagation();
                                             cx.notify();
                                         }),
                                     ),
-                            ),
-                    ),
+                            )
+                        })
+                    })
+                    .when(!lab, |el| {
+                        el.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .ml_2()
+                                .child(
+                                    pill_button(ds, "Voice", tab == SynthTab::Voice, ds.cyan)
+                                        .id("synth-tab-voice")
+                                        .w(px(58.))
+                                        .justify_center()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.synth_ui.tab = SynthTab::Voice;
+                                                cx.stop_propagation();
+                                                cx.notify();
+                                            }),
+                                        ),
+                                )
+                                .child(
+                                    pill_button(
+                                        ds,
+                                        &matrix_tab_label,
+                                        tab == SynthTab::Matrix,
+                                        ds.accent,
+                                    )
+                                    .id("synth-tab-matrix")
+                                    .w(px(86.))
+                                    .justify_center()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(|this, _, _, cx| {
+                                            this.synth_ui.tab = SynthTab::Matrix;
+                                            cx.stop_propagation();
+                                            cx.notify();
+                                        }),
+                                    ),
+                                )
+                                .child(
+                                    pill_button(ds, "Stage", tab == SynthTab::Stage, ds.accent)
+                                        .id("synth-tab-stage")
+                                        .w(px(58.))
+                                        .justify_center()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.synth_ui.tab = SynthTab::Stage;
+                                                cx.stop_propagation();
+                                                cx.notify();
+                                            }),
+                                        ),
+                                ),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -259,18 +383,20 @@ impl DawApp {
                                 }),
                             ),
                     )
-                    .child(
-                        pill_button(ds, "Import…", false, ds.accent)
-                            .id("synth-import-vital")
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|this, _, _, cx| {
-                                    this.choose_vital_file(cx);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            ),
-                    )
+                    .when(!lab, |e| {
+                        e.child(
+                            pill_button(ds, "Import…", false, ds.accent)
+                                .id("synth-import-vital")
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.choose_vital_file(cx);
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
+                        )
+                    })
                     .child(
                         pill_button(ds, "Save", false, ds.cyan)
                             .id("synth-save-preset")
@@ -283,15 +409,28 @@ impl DawApp {
                                 }),
                             ),
                     )
-                    .child(self.render_window_button(cx)),
+                    .when(!rack, |el| el.child(self.render_window_button(cx))),
             );
 
-        let tab_content = match tab {
-            SynthTab::Voice => self.render_synth_voice_tab(cx).into_any_element(),
-            SynthTab::Matrix => self.render_synth_matrix_tab(cx).into_any_element(),
-            SynthTab::Stage => self
-                .render_synth_stage_tab(active_notes, last_vel, cx)
-                .into_any_element(),
+        let tab_content = if lab {
+            match page {
+                LabTab::Panel => self.render_lab440(cx).into_any_element(),
+                LabTab::Fx => self.render_lab_fx(cx).into_any_element(),
+                LabTab::Bank => self.render_lab_bank(cx).into_any_element(),
+                LabTab::Variation => self.render_lab_variation(cx).into_any_element(),
+                LabTab::Circuit => self.render_lab440_circuit(cx).into_any_element(),
+                LabTab::Cables => self.render_lab440_cables(cx).into_any_element(),
+                LabTab::Matrix => self.render_lab_matrix(cx).into_any_element(),
+                LabTab::Lfo => self.render_lab_lfo(cx).into_any_element(),
+            }
+        } else {
+            match tab {
+                SynthTab::Voice => self.render_synth_voice_tab(cx).into_any_element(),
+                SynthTab::Matrix => self.render_synth_matrix_tab(cx).into_any_element(),
+                SynthTab::Stage => self
+                    .render_synth_stage_tab(active_notes, last_vel, cx)
+                    .into_any_element(),
+            }
         };
 
         // ── Bottom clickable keyboard ──
@@ -381,7 +520,13 @@ impl DawApp {
                             .pb_1()
                             .text_size(px(9.5))
                             .text_color(rgb(ds.muted))
-                            .child("Drag controls or curves · Shift for fine adjustments or wheel edits · Double-click to reset · Right-click to modulate"),
+                            .child(if lab {match page {
+                LabTab::Variation=>"Stable sub zeros pitch spread, pitch drift and start phase · Drop, bend, unison and cables stay as patched · Double-click to reset",
+                LabTab::Lfo=>"Hold a key to measure the latest voice · Shift for fine adjustments · Double-click a dial to reset · Save stores the active settings",
+                LabTab::Cables=>"Select a module to edit it · Drag a cable between jacks · Right-click to unplug · OUT feeds the track rack",
+                LabTab::Matrix=>"Preview from the same dry patch · Keep to layer another color · Save stores the current sound in User",
+                _=>"Open Cables for routing, MPE and unison · Shift for fine adjustments · Double-click to reset"
+            }}else{"Drag controls or curves · Shift for fine adjustments or wheel edits · Double-click to reset · Right-click to modulate"}),
                     )
                     .child(
                         div()
@@ -412,14 +557,114 @@ impl DawApp {
     // Add-style floating menu: tabs separated by source (Hay Synth | Banks | Serum | User | FX)
     // and clean categories within each source.
     // ──────────────────────────────────────────────────────────────────────────
+    fn append_bank_rows(
+        &self,
+        rows: &mut Vec<gpui::AnyElement>,
+        query: &str,
+        cx: &mut Context<Self>,
+    ) {
+        const PAGE: usize = 32;
+        let ds = &self.ds;
+        let bank = &*super::lab_pages::BANK;
+        let hits: Vec<_> = bank
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                query.is_empty()
+                    || p.name.to_ascii_lowercase().contains(query)
+                    || p.group.to_ascii_lowercase().contains(query)
+            })
+            .collect();
+        if hits.is_empty() {
+            return;
+        }
+        let pages = hits.len().div_ceil(PAGE);
+        let page = self.synth_ui.bank_results_page.min(pages - 1);
+        let mut controls = div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .text_color(rgb(ds.cyan))
+            .child(format!("Bank · {}    {}/{}", hits.len(), page + 1, pages));
+        if pages > 1 {
+            for (dir, (label, next)) in
+                [("◀", (page + pages - 1) % pages), ("▶", (page + 1) % pages)]
+                    .into_iter()
+                    .enumerate()
+            {
+                controls = controls.child(
+                    pill_button(ds, label, false, ds.cyan)
+                        .id(("lab-results", dir))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |s, _, _, cx| {
+                                s.synth_ui.bank_results_page = next;
+                                s.synth_ui.preset_scroll.scroll_to_item(0);
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                );
+            }
+        }
+        rows.push(controls.into_any_element());
+        for (index, item) in hits.into_iter().skip(page * PAGE).take(PAGE) {
+            rows.push(
+                div()
+                    .id(("lab-result", index))
+                    .flex_shrink_0()
+                    .px_2()
+                    .py(px(4.))
+                    .flex()
+                    .justify_between()
+                    .cursor_pointer()
+                    .bg(rgb(if item.name == self.synth.params.preset_name {
+                        ds.accent
+                    } else {
+                        ds.panel_dark
+                    }))
+                    .hover(|e| e.bg(rgb(ds.panel_hover)))
+                    .child(div().truncate().child(item.name.clone()))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(rgb(ds.muted))
+                            .child(item.group.clone()),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |s, _, _, cx| {
+                            s.synth_ui.lab_page = index;
+                            s.install_synth_patch(super::lab_pages::BANK[index].params());
+                            s.synth_ui.preset_menu_open = false;
+                            s.synth_ui.preset_search_focused = false;
+                            s.synth_ui.lab_tab = LabTab::Panel;
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .into_any_element(),
+            );
+        }
+    }
+
     fn render_synth_preset_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
-        let active_src = self.synth_ui.preset_source;
+        let lab = self.synth.params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
+        let active_src = match self.synth_ui.preset_source {
+            PresetSource::ExternalVital | PresetSource::SerumFxp if lab => PresetSource::HayNative,
+            src => src,
+        };
         let active_cat = self.synth_ui.preset_category;
         let active_name = self.synth.params.preset_name.clone();
-        let all_native = self.synth_ui.all_presets();
-        let factory_count = FACTORY_PRESETS.len() + vital_factory_presets().len();
-        let user_count = self.synth_ui.user_presets.len();
+        let all_native = self.synth_ui.presets_for(lab);
+        let factory_count = if lab {
+            elevate::devices::lab440::NAMES.len()
+        } else {
+            FACTORY_PRESETS.len() + vital_factory_presets().len()
+        };
+        let user_count = all_native.len() - factory_count;
         let vital_count = self
             .synth_ui
             .vital_library
@@ -446,6 +691,7 @@ impl DawApp {
         let query_raw = self.synth_ui.preset_query.clone();
         let query_low = query_raw.trim().to_ascii_lowercase();
         let search_focused = self.synth_ui.preset_search_focused;
+        let bank_open = lab && self.synth_ui.lab_bank_menu;
         let source_tabs = div()
             .flex_shrink_0()
             .px_2()
@@ -457,34 +703,67 @@ impl DawApp {
             .flex_wrap()
             .items_center()
             .gap_1()
-            .children(PresetSource::ALL.into_iter().map(|src| {
-                let selected = active_src == src;
-                let count_tag = match src {
-                    PresetSource::HayNative => format!("{} ({factory_count})", src.label()),
-                    PresetSource::ExternalVital => format!("{} ({vital_count})", src.label()),
-                    PresetSource::SerumFxp => format!("{} ({serum_count})", src.label()),
-                    PresetSource::User => format!("{} ({user_count})", src.label()),
-                    PresetSource::Components => src.label().to_owned(),
-                };
-                let color = match src {
-                    PresetSource::HayNative => ds.accent,
-                    PresetSource::ExternalVital | PresetSource::SerumFxp => ds.cyan,
-                    PresetSource::User => ds.text,
-                    PresetSource::Components => ds.cyan,
-                };
-                pill_button(ds, &count_tag, selected, color)
-                    .id(("synth-menu-src", src as usize))
+            .children(
+                PresetSource::ALL
+                    .into_iter()
+                    .filter(|s| {
+                        !lab || !matches!(s, PresetSource::ExternalVital | PresetSource::SerumFxp)
+                    })
+                    .map(|src| {
+                        let selected = !bank_open && active_src == src;
+                        let count_tag = match src {
+                            PresetSource::HayNative if lab => format!("Lab 440 ({factory_count})"),
+                            PresetSource::HayNative => format!("{} ({factory_count})", src.label()),
+                            PresetSource::ExternalVital => {
+                                format!("{} ({vital_count})", src.label())
+                            }
+                            PresetSource::SerumFxp => format!("{} ({serum_count})", src.label()),
+                            PresetSource::User => format!("{} ({user_count})", src.label()),
+                            PresetSource::Components => src.label().to_owned(),
+                        };
+                        let color = match src {
+                            PresetSource::HayNative => ds.accent,
+                            PresetSource::ExternalVital | PresetSource::SerumFxp => ds.cyan,
+                            PresetSource::User => ds.text,
+                            PresetSource::Components => ds.cyan,
+                        };
+                        pill_button(ds, &count_tag, selected, color)
+                            .id(("synth-menu-src", src as usize))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.synth_ui.lab_bank_menu = false;
+                                    this.synth_ui.preset_source = src;
+                                    this.synth_ui.preset_category = PresetCategory::All;
+                                    this.synth_ui.preset_scroll.scroll_to_item(0);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                    }),
+            )
+            .when(lab, |tabs| {
+                tabs.child(
+                    pill_button(
+                        ds,
+                        &format!("Bank ({})", super::lab_pages::BANK.len()),
+                        bank_open,
+                        ds.cyan,
+                    )
+                    .id("lab-bank-browser")
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.synth_ui.preset_source = src;
-                            this.synth_ui.preset_category = PresetCategory::All;
-                            this.synth_ui.preset_scroll.scroll_to_item(0);
+                        cx.listener(|s, _, _, cx| {
+                            s.synth_ui.preset_source = PresetSource::HayNative;
+                            s.synth_ui.lab_bank_menu = true;
+                            s.synth_ui.bank_results_page = 0;
+                            s.synth_ui.preset_scroll.scroll_to_item(0);
                             cx.stop_propagation();
                             cx.notify();
                         }),
-                    )
-            }));
+                    ),
+                )
+            });
 
         let search_bar = div()
             .flex_shrink_0()
@@ -555,6 +834,7 @@ impl DawApp {
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
                                         this.synth_ui.preset_query.clear();
+                                        this.synth_ui.bank_results_page = 0;
                                         this.synth_ui.preset_scroll.scroll_to_item(0);
                                         cx.stop_propagation();
                                         cx.notify();
@@ -565,7 +845,7 @@ impl DawApp {
                     }),
             );
 
-        let show_categories = active_src != PresetSource::Components;
+        let show_categories = !lab && active_src != PresetSource::Components;
         let categories_col = div()
             .id("synth-menu-categories")
             .w(px(136.))
@@ -742,14 +1022,20 @@ impl DawApp {
             }
             PresetSource::HayNative | PresetSource::User => {
                 let mut rows: Vec<gpui::AnyElement> = Vec::new();
-                for (idx, p) in all_native.iter().enumerate() {
+                for row in 0..if bank_open { 0 } else { all_native.len() } {
+                    let idx = if lab && row < factory_count {
+                        factory_count - 1 - row
+                    } else {
+                        row
+                    };
+                    let p = &all_native[idx];
                     let is_user = idx >= factory_count;
                     if (active_src == PresetSource::User && !is_user)
                         || (active_src == PresetSource::HayNative && is_user)
                     {
                         continue;
                     }
-                    if !active_cat.matches(&p.name, &p.category) {
+                    if !lab && !active_cat.matches(&p.name, &p.category) {
                         continue;
                     }
                     if !query_low.is_empty()
@@ -759,7 +1045,7 @@ impl DawApp {
                         continue;
                     }
                     let is_cur = p.name.eq_ignore_ascii_case(&active_name);
-                    let name = p.name.clone();
+                    let name = p.name.trim_start_matches("Lab 440 · ").to_owned();
                     let cat_lbl = p.category.clone();
                     let eng_lbl = p.params.engine.label();
                     rows.push(
@@ -767,7 +1053,7 @@ impl DawApp {
                             .id(("synth-menu-native", idx))
                             .w_full()
                             .px_2()
-                            .py(px(5.))
+                            .py(px(if lab { 2. } else { 5. }))
                             .rounded(px(ds.radius_sm))
                             .bg(rgb(if is_cur { ds.panel } else { ds.panel_dark }))
                             .border_1()
@@ -782,6 +1068,10 @@ impl DawApp {
                                 cx.listener(move |this, _, _, cx| {
                                     this.synth_ui.vital_index = None;
                                     this.apply_synth_preset_index(idx);
+                                    if lab {
+                                        this.synth_ui.preset_menu_open = false;
+                                        this.synth_ui.preset_search_focused = false;
+                                    }
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),
@@ -804,10 +1094,27 @@ impl DawApp {
                                     .flex_shrink_0()
                                     .text_size(px(9.))
                                     .text_color(rgb(ds.muted))
-                                    .child(format!("{cat_lbl} · {eng_lbl}")),
+                                    .child(if lab {
+                                        format!(
+                                            "{cat_lbl}  ·  {} VCO",
+                                            1 + lab440::LabPatch::from_params(&p.params)
+                                                .layers()
+                                                .iter()
+                                                .filter(|osc| osc.level != 0.)
+                                                .count()
+                                        )
+                                    } else {
+                                        format!("{cat_lbl} · {eng_lbl}")
+                                    }),
                             )
                             .into_any_element(),
                     );
+                }
+                if lab
+                    && active_src == PresetSource::HayNative
+                    && (bank_open || !query_low.is_empty())
+                {
+                    self.append_bank_rows(&mut rows, &query_low, cx);
                 }
                 if rows.is_empty() {
                     rows.push(
@@ -831,7 +1138,7 @@ impl DawApp {
                     .p_2()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(if lab { 2. } else { 4. }))
                     .children(rows)
                     .into_any_element()
             }
@@ -996,7 +1303,10 @@ impl DawApp {
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(10.5))
                             .text_color(rgb(ds.cyan))
-                            .child(format!("BROWSER · {}", active_src.label())),
+                            .child(format!(
+                                "BROWSER · {}",
+                                if lab { "Lab 440" } else { active_src.label() }
+                            )),
                     )
                     .child(
                         pill_button(ds, "Close ✕", false, ds.muted)

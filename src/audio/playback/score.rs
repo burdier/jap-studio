@@ -57,6 +57,7 @@ impl Score {
         rate: u32,
         bpm: f64,
         previous: Option<&Score>,
+        cache: Option<&super::PlaybackCache>,
     ) -> Result<Self, String> {
         if inputs.len() > super::MAX_TRACKS
             || inputs.iter().map(|t| t.clips.len()).sum::<usize>() > 4096
@@ -85,9 +86,11 @@ impl Score {
                     let samples = match result.converted.entry(key) {
                         std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
                         std::collections::hash_map::Entry::Vacant(entry) => {
-                            let frames = match previous.and_then(|p| p.converted.get(&key)) {
-                                Some(frames) => frames.clone(),
-                                None => Arc::new(resample(
+                            let frames = match (previous.and_then(|p| p.converted.get(&key)), cache)
+                            {
+                                (Some(frames), _) => frames.clone(),
+                                (None, Some(cache)) => cache.get(&clip.file, rate)?,
+                                (None, None) => Arc::new(resample(
                                     &clip.file.frames,
                                     clip.file.sample_rate,
                                     rate,
@@ -113,6 +116,9 @@ impl Score {
             {
                 let tail = match &input.midi.as_ref().unwrap().source {
                     crate::audio::piano::VoiceSource::Vst(vst) => vst.tail_frames,
+                    crate::audio::piano::VoiceSource::Synth(p) => {
+                        elevate::devices::lab440::fx::tail_frames(p, rate, bpm as f32)
+                    }
                     _ => 0,
                 };
                 lane_end = lane_end.max(plan.end_frame().saturating_add(tail));
@@ -224,7 +230,7 @@ impl Edits {
             std::thread::spawn(move || {
                 let result = (|| {
                     crate::audio::playback::apply_preplay(&mut inputs)?;
-                    Score::prepare(&inputs, rate, bpm, Some(&previous)).map(Arc::new)
+                    Score::prepare(&inputs, rate, bpm, Some(&previous), None).map(Arc::new)
                 })();
                 let _ = tx.send(result);
             });

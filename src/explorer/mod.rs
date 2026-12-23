@@ -55,8 +55,6 @@ pub struct Entry {
     pub path: PathBuf,
     pub name: String,
     pub kind: EntryKind,
-    /// Duration in seconds for audio files when the explorer was able to read it.
-    pub duration_seconds: Option<f64>,
 }
 
 impl Entry {
@@ -70,7 +68,6 @@ impl Entry {
             path,
             name,
             kind: EntryKind::Directory,
-            duration_seconds: None,
         }
     }
 }
@@ -95,5 +92,6 @@ pub struct LibraryTree {
     roots: Vec<PathBuf>,
     expanded: HashSet<PathBuf>,
     directories: HashMap<PathBuf, Directory>,
+    stale: HashSet<PathBuf>,
     rows: Vec<Row>,
 }

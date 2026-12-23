@@ -87,14 +87,11 @@ impl DawApp {
             .justify_start()
             .gap(px(5.0))
             .child(
-                div()
+                self.fx_drag_title(track_id, node)
                     .w_full()
                     .text_center()
-                    .truncate()
                     .text_size(px(9.5))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(if node.enabled { ds.text } else { ds.muted }))
-                    .child(node.name.clone()),
+                    .font_weight(FontWeight::SEMIBOLD),
             );
 
         if let Some(preset_name) = active_preset {

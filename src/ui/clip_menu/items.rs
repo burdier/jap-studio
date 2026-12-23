@@ -1,5 +1,6 @@
 //! The same list drives mouse, keyboard, and disabled states.
 use super::{ClipAction as A, MenuItem, MenuPage};
+use crate::audio::groove::Focus;
 use crate::ui::{DawApp, timeline::DragKind};
 
 impl MenuItem {
@@ -100,6 +101,7 @@ impl DawApp {
                     })
                     .flatten();
                 if kind == DragKind::Audio {
+                    items.push(MenuItem::new(self.tr("audio.edit"), A::EditAudio));
                     if let Some(active_audio) = self.timeline.active_audio() {
                         if let Some((_, linked)) =
                             self.timeline.overlapping_audio_partner(active_audio.id)
@@ -130,10 +132,22 @@ impl DawApp {
                             );
                         }
                     }
+                    items.push(MenuItem::new(self.stems_button(), A::SeparateStems));
                     items.push(
                         MenuItem::new("Audio → MIDI (Polyphonic)", A::AudioToMidi)
                             .enabled(self.audio_to_midi_task.is_none()),
                     );
+                    for (key, focus) in [
+                        ("groove.extract_audio", Focus::Kit),
+                        ("groove.hats_extract", Focus::Hats),
+                        ("groove.kick_extract", Focus::Kick),
+                        ("groove.snare_extract", Focus::Snare),
+                    ] {
+                        items.push(
+                            MenuItem::new(self.tr(key), A::AudioGroove(focus))
+                                .enabled(self.piano_roll.groove.job.is_none()),
+                        );
+                    }
                     items.push(MenuItem::new("Send to Hay Sampler", A::SendToSampler));
                     items.push(
                         MenuItem::new("Reverse by chords…", A::ReverseChords)
@@ -142,6 +156,17 @@ impl DawApp {
                 }
                 if kind == DragKind::Midi {
                     items.push(MenuItem::new("Edit in Piano Roll", A::EditMidi));
+                    items.push(
+                        MenuItem::new(self.tr("quantize.clip"), A::QuantizeMidi).enabled(
+                            !props.locked
+                                && selection_count <= 1
+                                && self
+                                    .timeline
+                                    .midi_clip
+                                    .as_ref()
+                                    .is_some_and(|c| !c.notes().is_empty()),
+                        ),
+                    );
                     items.push(
                         MenuItem::new("Bounce to Audio (WAV) · Ctrl+B", A::Bounce)
                             .enabled(self.export_job.is_none()),

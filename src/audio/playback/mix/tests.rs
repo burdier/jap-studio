@@ -774,6 +774,7 @@ fn round_robin_group_clip_alternates_audible_branches_on_play() {
                     settings: PianoSettings {
                         maximum_polyphony: 64,
                         reverb_and_chorus: false,
+                        ..PianoSettings::default()
                     },
                     midi: vec![],
                     master_volume: 0.7,
@@ -1433,4 +1434,86 @@ fn routing_edits_keep_the_waveform_at_the_live_frame_and_reject_bad_plans() {
     plain.inherit(&mut next, 265);
     plain.render(265, &mut still_live);
     assert!((still_live[0][0] - 265. / 2048.).abs() < 1e-5);
+}
+
+#[test]
+fn live_keys_sound_the_same_through_play_and_loop_wraps() {
+    use crate::audio::piano::{PianoSettings, PianoSnapshot, VoiceSource};
+    use elevate::musical::{
+        clip::MidiClip,
+        midi::MidiMessage,
+        model::{InstrumentId, Pattern},
+        time::{Meter, PPQ, Tick},
+        track::{Track, TrackKind},
+    };
+    let id = InstrumentId(41);
+    let mut piano = Track::new("Keys", TrackKind::Synth);
+    piano.instrument = Some(id);
+    let mut input = track(piano.id.0, vec![clip([0.; 2], 0., 48_000)]);
+    input.midi = Some(MidiTrackInput {
+        index: 0,
+        track: piano,
+        instrument: id,
+        clips: vec![],
+        source: VoiceSource::Piano(PianoSnapshot {
+            path: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("assets/soundfonts/UprightPianoKW-20220221.sf2"),
+            settings: PianoSettings::default(),
+            midi: vec![],
+            master_volume: 0.7,
+            filter: Default::default(),
+        }),
+        hilo: None,
+    });
+    let render = |looped: bool, collision: bool| {
+        let mut input = input.clone();
+        if collision {
+            let mut pattern = Pattern::new(Tick(PPQ)).unwrap();
+            pattern
+                .add_note(id, Tick(0), Tick(PPQ / 8), 60, 35)
+                .unwrap();
+            input.midi.as_mut().unwrap().clips.push(MidiClip::new(
+                "same key",
+                0,
+                if looped { 0. } else { 0.75 },
+                pattern,
+            ));
+        }
+        let mut mix = Mix::prepare(vec![input], None, 48_000, 120., Meter::default()).unwrap();
+        let mut audio = vec![[0.; 2]; 24000];
+        for (pass, frames) in audio.chunks_mut(6000).enumerate() {
+            if pass == 0 || pass == 1 {
+                mix.live_midi(
+                    id,
+                    MidiMessage::NoteOn {
+                        note: if pass == 0 { 60 } else { 67 },
+                        velocity: 101,
+                    },
+                );
+            }
+            if pass == 3 {
+                mix.live_midi(id, MidiMessage::NoteOff { note: 60 });
+                mix.live_midi(id, MidiMessage::NoteOff { note: 67 });
+            }
+            mix.render_with_drums(
+                if looped { 0 } else { pass as u64 * 6000 },
+                frames,
+                looped.then_some((0, 6000)),
+                None,
+            );
+        }
+        audio
+    };
+    for collision in [false, true] {
+        // At frame 18000 the player releases both keys. From that point the
+        // reference must also include the clip's next attack on middle C.
+        let reference = render(false, collision);
+        assert!(reference[12000..18000].iter().any(|f| f[0].abs() > 0.001));
+        let looped = render(true, collision);
+        let diff = reference.iter().zip(looped).position(|(a, b)| *a != b);
+        assert_eq!(
+            diff, None,
+            "first changed frame, same-key clip = {collision}"
+        );
+    }
 }

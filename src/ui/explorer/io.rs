@@ -48,18 +48,8 @@ impl Explorer {
     pub(super) fn scan_pending(&mut self, cx: &mut Context<Self>) {
         for path in self.tree.pending() {
             let work_path = path.clone();
-            let scan = cx.background_spawn(async move {
-                read_directory(&work_path).map(|mut entries| {
-                    for entry in &mut entries {
-                        if entry.kind == elevate::explorer::EntryKind::Audio {
-                            entry.duration_seconds = crate::audio::AudioFile::decode(&entry.path)
-                                .ok()
-                                .map(|audio| audio.duration());
-                        }
-                    }
-                    entries
-                })
-            });
+            // Keep folder browsing independent of audio size. Preview decodes the selected file.
+            let scan = cx.background_spawn(async move { read_directory(&work_path) });
             let generation = self.generation;
             let key = path.clone();
             let task = cx.spawn(async move |this, cx| {
@@ -70,6 +60,14 @@ impl Explorer {
                     }
                     this.scans.remove(&path);
                     this.tree.complete(path, result);
+                    if !this.is_filtered_view()
+                        && this.scans.is_empty()
+                        && this.selected.is_some()
+                        && this.selected_index().is_none()
+                    {
+                        this.selected = None;
+                        this.stop_preview();
+                    }
                     cx.notify();
                 });
             });
@@ -166,9 +164,12 @@ impl Explorer {
         self.generation = self.generation.wrapping_add(1);
         self.scans.clear();
         self.tree.refresh();
-        self.invalidate_search(cx);
+        if self.is_filtered_view() {
+            self.invalidate_search(cx);
+        } else {
+            self.clear_search_cache();
+        }
         self.stop_preview();
-        self.selected = None;
         self.status = None;
         self.scan_pending(cx);
         if self.save_error.is_some() {

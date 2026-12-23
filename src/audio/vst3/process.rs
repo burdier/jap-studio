@@ -22,7 +22,41 @@ impl VstEngine {
             u64::from(reported).min(maximum)
         }
     }
+    /// Preview and Arrangement share this keyboard state across the route swap.
+    pub(super) fn live_midi(&mut self, status: u8, a: u8, b: u8) {
+        let ch = usize::from(status & 15);
+        match status & 0xf0 {
+            0x80 | 0x90 if a < 128 => {
+                let bit = 1u128 << a;
+                if status & 0xf0 == 0x90 && b > 0 {
+                    if self.held[ch][a as usize] {
+                        self.emit(0x80 | ch as u8, a, 0);
+                    }
+                    self.live_keys[ch] |= bit;
+                } else {
+                    self.live_keys[ch] &= !bit;
+                }
+            }
+            0xb0 if a == 64 => {
+                if b >= 64 {
+                    self.live_pedals |= 1 << ch;
+                } else {
+                    self.live_pedals &= !(1 << ch);
+                }
+            }
+            _ => {}
+        }
+        self.emit(status, a, b);
+    }
     pub fn midi(&mut self, status: u8, a: u8, b: u8) {
+        let ch = usize::from(status & 15);
+        match status & 0xf0 {
+            0x80 | 0x90 if a < 128 && self.live_keys[ch] & (1u128 << a) != 0 => return,
+            0xb0 if a == 64 && self.live_pedals & (1 << ch) != 0 => return,
+            _ => self.emit(status, a, b),
+        }
+    }
+    fn emit(&mut self, status: u8, a: u8, b: u8) {
         let channel = (status & 15) as usize;
         let on = status & 0xf0 == 0x90 && b != 0;
         match status & 0xf0 {
@@ -46,6 +80,8 @@ impl VstEngine {
         }
     }
     pub fn panic(&mut self) {
+        self.live_keys = [0; 16];
+        self.live_pedals = 0;
         self.events.retain_note_offs();
         self.mpe_voices.fill(None);
         for channel in 0..16 {

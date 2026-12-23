@@ -8,8 +8,11 @@ impl DawApp {
         let active_notes = self.synth.active_note_count();
         let live_audio = self.synth_ui.scope_active();
         let params = &self.synth.params;
-        let wave: Vec<f32> = if live_audio && !self.synth_ui.scope_wave.is_empty() {
+        let lab = params.engine == elevate::devices::synth::SynthEngineKind::Lab440;
+        let mut wave: Vec<f32> = if live_audio && !self.synth_ui.scope_wave.is_empty() {
             self.synth_ui.scope_wave.clone()
+        } else if lab {
+            vec![0.; 96]
         } else {
             let mut preview = [0.0_f32; 96];
             sample_wavetable_preview(
@@ -22,6 +25,13 @@ impl DawApp {
             );
             preview.into_iter().map(|v| v * 0.72).collect()
         };
+        // Auto-scale only the trace. The meters retain the actual peak levels.
+        if lab {
+            let peak = wave.iter().fold(0.01_f32, |a, v| a.max(v.abs()));
+            for x in &mut wave {
+                *x *= 0.90 / peak;
+            }
+        }
         let meter_l = self.synth_ui.meter_l;
         let meter_r = self.synth_ui.meter_r;
         let cyan = ds.cyan;
@@ -39,51 +49,54 @@ impl DawApp {
             .border_1()
             .border_color(rgb(if live_audio { ds.cyan } else { ds.border }))
             .child(
-                div().w(px(74.)).h(px(20.)).child(
-                    canvas(
-                        |_, _, _| (),
-                        move |bounds, (), window, _| {
-                            let w = f32::from(bounds.size.width).max(1.0);
-                            let h = f32::from(bounds.size.height).max(1.0);
-                            let mid = h * 0.5;
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(bounds.left(), bounds.top() + px(mid)),
-                                    size(px(w), px(1.0)),
-                                ),
-                                rgba((border << 8) | 0x60),
-                            ));
-                            let n = wave.len().max(2);
-                            let dx = w / n as f32;
-                            let col = if live_audio {
-                                rgb(cyan)
-                            } else {
-                                rgba((cyan << 8) | 0x77)
-                            };
-                            for i in 0..n {
-                                let y = mid - wave[i].clamp(-1.0, 1.0) * (mid - 2.0);
-                                let prev = if i > 0 {
-                                    mid - wave[i - 1].clamp(-1.0, 1.0) * (mid - 2.0)
-                                } else {
-                                    y
-                                };
-                                let top = y.min(prev);
-                                let seg_h = (y - prev).abs().max(1.5);
+                div()
+                    .w(px(if lab { 168. } else { 74. }))
+                    .h(px(if lab { 42. } else { 20. }))
+                    .child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, (), window, _| {
+                                let w = f32::from(bounds.size.width).max(1.0);
+                                let h = f32::from(bounds.size.height).max(1.0);
+                                let mid = h * 0.5;
                                 window.paint_quad(fill(
                                     Bounds::new(
-                                        point(
-                                            bounds.left() + px(i as f32 * dx),
-                                            bounds.top() + px(top),
-                                        ),
-                                        size(px((dx + 0.6).max(1.3)), px(seg_h)),
+                                        point(bounds.left(), bounds.top() + px(mid)),
+                                        size(px(w), px(1.0)),
                                     ),
-                                    col,
+                                    rgba((border << 8) | 0x60),
                                 ));
-                            }
-                        },
-                    )
-                    .size_full(),
-                ),
+                                let n = wave.len().max(2);
+                                let dx = w / n as f32;
+                                let col = if live_audio {
+                                    rgb(cyan)
+                                } else {
+                                    rgba((cyan << 8) | 0x77)
+                                };
+                                for i in 0..n {
+                                    let y = mid - wave[i].clamp(-1.0, 1.0) * (mid - 2.0);
+                                    let prev = if i > 0 {
+                                        mid - wave[i - 1].clamp(-1.0, 1.0) * (mid - 2.0)
+                                    } else {
+                                        y
+                                    };
+                                    let top = y.min(prev);
+                                    let seg_h = (y - prev).abs().max(1.5);
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(
+                                                bounds.left() + px(i as f32 * dx),
+                                                bounds.top() + px(top),
+                                            ),
+                                            size(px((dx + 0.6).max(1.3)), px(seg_h)),
+                                        ),
+                                        col,
+                                    ));
+                                }
+                            },
+                        )
+                        .size_full(),
+                    ),
             )
             .child(
                 div().w(px(10.)).h(px(20.)).child(

@@ -101,6 +101,7 @@ impl SettingsUi {
     fn close(&mut self) {
         self.audio.probe = None;
         self.audio.focus_request = None;
+        self.audio.show_outputs = false;
         self.audio.selectors.clear();
         self.settings_open = false;
         self.export.editing = None;

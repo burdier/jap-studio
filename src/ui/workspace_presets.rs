@@ -98,6 +98,7 @@ impl WorkspaceSlot {
             None => "none",
             Some(Panel::Arrangement) => "arr",
             Some(Panel::Center) => "center",
+            Some(Panel::Audio) => "audio",
             Some(Panel::PianoRoll) => "roll",
             Some(Panel::Instrument) => "inst",
             Some(Panel::Fx) => "fx",
@@ -184,6 +185,7 @@ impl WorkspaceSlot {
                     out.expanded = match v {
                         "arr" => Some(Panel::Arrangement),
                         "center" => Some(Panel::Center),
+                        "audio" => Some(Panel::Audio),
                         "roll" => Some(Panel::PianoRoll),
                         "inst" => Some(Panel::Instrument),
                         "fx" => Some(Panel::Fx),

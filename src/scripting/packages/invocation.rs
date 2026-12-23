@@ -135,3 +135,23 @@ impl Package {
         })
     }
 }
+
+impl ToolInvocation {
+    /// Bind settings by parameter name so reordering a form cannot swap values.
+    pub fn operator_arguments(&self) -> Vec<(String, String)> {
+        self.values
+            .iter()
+            .map(|(key, value)| {
+                (
+                    key.clone(),
+                    match value {
+                        ParameterValue::Number(n) => n.to_string(),
+                        ParameterValue::Bool(b) => b.to_string(),
+                        ParameterValue::Text(s) => s.clone(),
+                        ParameterValue::Empty => String::new(),
+                    },
+                )
+            })
+            .collect()
+    }
+}

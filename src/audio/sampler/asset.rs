@@ -14,6 +14,7 @@ pub(crate) struct SampleAsset {
     pub file: AudioFile,
     pub source: PathBuf,
     pub display_peaks: Vec<[f32; 2]>,
+    pub(super) snapped_edges: Vec<(usize, usize)>,
     pub(super) wave: PathBuf,
 }
 impl Drop for SampleAsset {
@@ -39,6 +40,7 @@ impl SampleAsset {
             },
             source: PathBuf::from("test_sample.wav"),
             display_peaks: Vec::new(),
+            snapped_edges: Vec::new(),
             wave: PathBuf::new(),
         })
     }
@@ -75,6 +77,7 @@ impl SampleAsset {
             })
             .collect();
         let asset = Self {
+            snapped_edges: super::chop::read_snap_map(path, &file).unwrap_or_default(),
             file,
             source: path.to_owned(),
             wave,

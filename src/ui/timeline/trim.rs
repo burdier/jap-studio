@@ -5,16 +5,50 @@ use crate::{
     audio::AudioClip,
     ui::time_grid::{TimeGrid, TimeSpan},
 };
-use elevate::musical::clip::ClipId;
+use elevate::musical::{clip::ClipId, sample_edit::ClipFade};
 use gpui::{Pixels, Point};
+use std::sync::Arc;
 
 /// Sensitive hit zone along each edge, in pixels.
 pub(super) const EDGE_PX: f64 = 7.0;
 /// Minimum visible length of a clip (1/128 note = PPQ / 32 ticks).
 const MIN_BEATS: f64 = 1.0 / 32.0;
 
+// Keep seconds and optional lengths verbatim. Reconstructing them from beats
+// would lose the distinction between a full source and an explicit trim.
 #[derive(Clone, Copy)]
-pub(super) struct TrimPeer {
+pub(super) struct AudioWindow {
+    id: ClipId,
+    start: f64,
+    offset: f64,
+    len: Option<f64>,
+    fades: [ClipFade; 2],
+}
+
+impl AudioWindow {
+    pub(super) fn capture(clip: &AudioClip) -> Self {
+        Self {
+            id: clip.id,
+            start: clip.start_beat,
+            offset: clip.trim_start,
+            len: clip.trim_len,
+            fades: clip.processing.edit.fades,
+        }
+    }
+
+    pub(super) fn restore(self, timeline: &mut Timeline) {
+        if let Some(c) = timeline.audio_clips_mut().find(|c| c.id == self.id) {
+            c.start_beat = self.start;
+            c.trim_start = self.offset;
+            c.trim_len = self.len;
+            c.processing.edit.fades = self.fades;
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct TrimPeer {
+    audio: Option<AudioWindow>,
     kind: DragKind,
     id: ClipId,
     start0: f64,
@@ -26,20 +60,26 @@ pub(super) struct TrimPeer {
 
 #[derive(Clone)]
 pub(super) struct TrimDrag {
-    pub(super) kind: DragKind,
-    anchor_id: ClipId,
+    anchor: TrimPeer,
     left: bool,
-    /// Timeline position of the left edge at drag start.
-    start0: f64,
-    /// Initial start trim and visible length, in beats.
-    trim0: f64,
-    len0: f64,
-    /// Total length of the source (file or pattern) in beats.
-    source: f64,
-    /// If internally looped, the right edge can be stretched past 1 cycle.
-    looped: bool,
     grab_beat: f64,
-    peers: Vec<TrimPeer>,
+    grab_x: Pixels,
+    pub(super) moved: bool,
+    peers: Arc<[TrimPeer]>,
+}
+
+impl TrimDrag {
+    pub(super) fn kind(&self) -> DragKind {
+        self.anchor.kind
+    }
+
+    pub(super) fn restore_audio(&self, timeline: &mut Timeline) {
+        for peer in std::iter::once(&self.anchor).chain(self.peers.iter()) {
+            if let Some(window) = peer.audio {
+                window.restore(timeline);
+            }
+        }
+    }
 }
 
 fn compute_edge_trim(
@@ -71,6 +111,7 @@ fn compute_edge_trim(
 
 fn apply_audio_trim(
     clip: &mut AudioClip,
+    original: &AudioWindow,
     start: f64,
     trim_beats: f64,
     len_beats: f64,
@@ -83,7 +124,9 @@ fn apply_audio_trim(
     clip.trim_len = Some(new_len_secs);
     let origin_us = (new_trim_start * 1e6).round() as i64;
     let end_us = ((new_trim_start + new_len_secs) * 1e6).round() as i64;
-    let [mut fade_in, mut fade_out] = clip.processing.edit.fades;
+    // A temporarily short preview may clamp either fade. Always start from
+    // the original lengths so moving the edge back restores the curve.
+    let [mut fade_in, mut fade_out] = original.fades;
     if fade_in.active() {
         let dur = fade_in.end_us - fade_in.start_us;
         fade_in.start_us = origin_us;
@@ -136,6 +179,7 @@ impl Timeline {
             && beat < c.end_beat()
         {
             (!c.props.locked).then_some(TrimPeer {
+                audio: None,
                 kind: DragKind::Midi,
                 id: c.id,
                 start0: c.start_beat,
@@ -151,6 +195,7 @@ impl Timeline {
             && beat < c.end_beat(bpm)
         {
             (!c.props.locked).then_some(TrimPeer {
+                audio: Some(AudioWindow::capture(c)),
                 kind: DragKind::Audio,
                 id: c.id,
                 start0: c.start_beat,
@@ -187,6 +232,7 @@ impl Timeline {
             }) {
                 midi_gesture_ids.push(c.id);
                 peers.push(TrimPeer {
+                    audio: None,
                     kind: DragKind::Midi,
                     id: c.id,
                     start0: c.start_beat,
@@ -200,6 +246,7 @@ impl Timeline {
                 c.id != anchor.id && !c.props.locked && self.selected_audio.contains(&c.id)
             }) {
                 peers.push(TrimPeer {
+                    audio: Some(AudioWindow::capture(c)),
                     kind: DragKind::Audio,
                     id: c.id,
                     start0: c.start_beat,
@@ -214,16 +261,12 @@ impl Timeline {
             self.begin_midi_gesture(&midi_gesture_ids);
         }
         self.trim_drag = Some(TrimDrag {
-            kind: anchor.kind,
-            anchor_id: anchor.id,
+            anchor,
             left,
-            start0: anchor.start0,
-            trim0: anchor.trim0,
-            len0: anchor.len0,
-            source: anchor.source,
-            looped: anchor.looped,
             grab_beat: beat,
-            peers,
+            grab_x: position.x,
+            moved: false,
+            peers: peers.into(),
         });
         true
     }
@@ -231,39 +274,43 @@ impl Timeline {
     /// Applies the trim based on pointer position. Returns the anchor clip's track index.
     pub(super) fn apply_trim(&mut self, position: Point<Pixels>) -> Option<usize> {
         let beats_per_second = self.tempo.beats_per_second();
-        let drag = self.trim_drag.as_ref()?.clone();
+        let drag = self.trim_drag.as_mut()?;
+        if !drag.moved && (position.x - drag.grab_x).abs() < gpui::px(3.0) {
+            return None;
+        }
+        drag.moved = true;
+        let drag = drag.clone();
         let step = self.active_grid_step();
         let delta = self.pointer_beat(position) - drag.grab_beat;
         let grid = self.viewport.grid();
-        let anchor_peer = TrimPeer {
-            kind: drag.kind,
-            id: drag.anchor_id,
-            start0: drag.start0,
-            trim0: drag.trim0,
-            len0: drag.len0,
-            source: drag.source,
-            looped: drag.looped,
-        };
-        let (start, trim, len) = compute_edge_trim(grid, step, delta, drag.left, &anchor_peer);
+        let anchor = &drag.anchor;
+        let (start, trim, len) = compute_edge_trim(grid, step, delta, drag.left, anchor);
         let edge_delta = if drag.left {
-            start - drag.start0
+            start - anchor.start0
         } else {
-            len - drag.len0
+            len - anchor.len0
         };
-        let anchor_track = match drag.kind {
+        let anchor_track = match anchor.kind {
             DragKind::Midi => {
-                let clip = self.midi_clip.as_mut()?;
+                let clip = self.midi_clip.as_mut().filter(|c| c.id == anchor.id)?;
                 clip.start_beat = start;
                 clip.trim_start = trim;
                 clip.trim_len = Some(len);
                 clip.track
             }
             DragKind::Audio => {
-                let clip = self.clip.as_mut()?;
-                apply_audio_trim(clip, start, trim, len, beats_per_second)
+                let clip = self.clip.as_mut().filter(|c| c.id == anchor.id)?;
+                apply_audio_trim(
+                    clip,
+                    anchor.audio.as_ref()?,
+                    start,
+                    trim,
+                    len,
+                    beats_per_second,
+                )
             }
         };
-        for peer in &drag.peers {
+        for peer in drag.peers.iter() {
             let (p_start, p_trim, p_len) =
                 compute_edge_trim(grid, 0.0, edge_delta, drag.left, peer);
             match peer.kind {
@@ -276,12 +323,19 @@ impl Timeline {
                 }
                 DragKind::Audio => {
                     if let Some(clip) = self.audio_clips_mut().find(|c| c.id == peer.id) {
-                        apply_audio_trim(clip, p_start, p_trim, p_len, beats_per_second);
+                        apply_audio_trim(
+                            clip,
+                            peer.audio.as_ref()?,
+                            p_start,
+                            p_trim,
+                            p_len,
+                            beats_per_second,
+                        );
                     }
                 }
             }
         }
-        if !drag.peers.is_empty() || drag.kind == DragKind::Audio {
+        if !drag.peers.is_empty() || anchor.kind == DragKind::Audio {
             self.mark_history_dirty();
         }
         Some(anchor_track)

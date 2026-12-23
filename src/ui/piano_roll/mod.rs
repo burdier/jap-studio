@@ -12,6 +12,7 @@ mod drag;
 mod edit;
 pub(in crate::ui) mod geometry;
 mod grid_actions;
+pub(in crate::ui) mod groove;
 mod keyboard;
 pub(in crate::ui) mod lane;
 pub(in crate::ui) mod motion;
@@ -165,8 +166,12 @@ pub(super) enum RollAction {
     ChooseClip,
     OpenSettings,
     InspectorTab(u8),
+    ToggleEdits,
+    ToggleToy,
     ToggleFlujoPanel,
     Flujo(accent::Edit),
+    GrooveAudio,
+    Groove(groove::Edit),
     Subdivide,
     GridFiner,
     GridCoarser,
@@ -242,7 +247,10 @@ pub(super) struct PianoRoll {
     pub show_scale_keyboard: bool,
     pub show_note_names: bool,
     pub inspector_tab: u8,
+    pub edit_tools: bool,
+    pub groove: groove::Pool,
     pub show_band: bool,
+    pub flow_advanced: bool,
     pub chord_pad: chord::ChordPadState,
     pub chord_sequence: chord_sequence::ChordSequenceState,
     pub arp: elevate::musical::arp::ArpSpec,
@@ -310,7 +318,10 @@ impl Default for PianoRoll {
             show_scale_keyboard: true,
             show_note_names: false,
             inspector_tab: 0,
+            edit_tools: false,
+            groove: Default::default(),
             show_band: true,
+            flow_advanced: false,
             chord_pad: Default::default(),
             chord_sequence: Default::default(),
             arp: Default::default(),

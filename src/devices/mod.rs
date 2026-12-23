@@ -6,6 +6,7 @@ pub mod sampler;
 #[cfg(feature = "ui")]
 pub mod serum_import;
 pub mod spectrum;
+pub use lab440_engine::devices::lab440;
 pub mod synth;
 pub mod utility;
 pub mod utility_slot;

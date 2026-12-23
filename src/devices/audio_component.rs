@@ -15,6 +15,11 @@ use std::sync::Arc;
 
 const BLOCK: usize = 512;
 
+fn silent(frames: &[StereoFrame]) -> bool {
+    // Comparisons with floating-point zero can miss subnormals under DAZ.
+    frames.as_flattened().iter().all(|s| s.to_bits() == 0)
+}
+
 pub struct AudioComponentDevice {
     descriptor: Arc<AudioComponent>,
     processors: Vec<Box<dyn Primitive>>,
@@ -30,6 +35,9 @@ impl AudioComponentDevice {
         let mut processors = Vec::with_capacity(count);
         for node in &descriptor.nodes {
             let mut primitive: Box<dyn Primitive> = match node.kind {
+                NativeKind::Lab440(m) => {
+                    Box::new(crate::primitives::lab440::RackModule::new(m, spec))
+                }
                 NativeKind::Volume => Box::new(Volume::new(spec)),
                 NativeKind::Filter => Box::new(Filter::new(spec)),
                 NativeKind::Compressor => {
@@ -76,7 +84,13 @@ impl AudioComponentDevice {
         &self.descriptor
     }
 
-    fn process_chunk(&mut self, frames: &mut [StereoFrame], sidechain: Option<&[StereoFrame]>) {
+    fn process_chunk(
+        &mut self,
+        frames: &mut [StereoFrame],
+        sidechain: Option<&[StereoFrame]>,
+        allow_sleep: bool,
+    ) {
+        let can_sleep = allow_sleep && sidechain.is_none_or(silent);
         let count = self.processors.len();
         self.buffers[count][..frames.len()].copy_from_slice(frames);
         for &node in &self.descriptor.order {
@@ -91,7 +105,12 @@ impl AudioComponentDevice {
                     out[1] += input[1];
                 }
             }
-            self.processors[node].process_sidechain(scratch, sidechain);
+            // Check the actual sum at every node. An upstream tail or generator
+            // can wake a downstream effect in the very same block.
+            let processor = &mut self.processors[node];
+            if !(can_sleep && silent(scratch) && processor.process_silence(scratch.len())) {
+                processor.process_sidechain(scratch, sidechain);
+            }
             self.buffers[node][..frames.len()].copy_from_slice(scratch);
         }
         frames.fill([0.0; 2]);
@@ -108,6 +127,15 @@ impl AudioComponentDevice {
         frames: &mut [StereoFrame],
         sidechain: Option<&[StereoFrame]>,
     ) {
+        self.process_sidechain_with_sleep(frames, sidechain, true);
+    }
+
+    pub fn process_sidechain_with_sleep(
+        &mut self,
+        frames: &mut [StereoFrame],
+        sidechain: Option<&[StereoFrame]>,
+        allow_sleep: bool,
+    ) {
         if self.bypassed {
             return;
         }
@@ -117,9 +145,17 @@ impl AudioComponentDevice {
             static SILENCE: [StereoFrame; BLOCK] = [[0.; 2]; BLOCK];
             let sc_slice =
                 sidechain.map(|sc| sc.get(offset..offset + len).unwrap_or(&SILENCE[..len]));
-            self.process_chunk(&mut frames[offset..offset + len], sc_slice);
+            self.process_chunk(&mut frames[offset..offset + len], sc_slice, allow_sleep);
             offset += len;
         }
+    }
+
+    pub fn monitor_value(&self) -> Option<f32> {
+        self.processors.first()?.monitor_value()
+    }
+
+    pub fn control_output(&self) -> Option<&[f32]> {
+        self.processors.first()?.control_output()
     }
 
     pub fn gain_reduction_db(&self) -> f32 {
@@ -187,6 +223,113 @@ impl Device for AudioComponentDevice {
 mod tests {
     use super::*;
     use crate::scripting::audio_components::parse;
+
+    fn matched_pair(source: &str) -> [AudioComponentDevice; 2] {
+        let descriptor = Arc::new(parse(source).unwrap());
+        let spec = ProcessSpec::new(48_000.0).unwrap();
+        std::array::from_fn(|_| AudioComponentDevice::new(descriptor.clone(), spec).unwrap())
+    }
+
+    fn compare_block(
+        [reference, suspended]: &mut [AudioComponentDevice; 2],
+        frames: &[StereoFrame],
+        sidechain: Option<&[StereoFrame]>,
+    ) {
+        let mut expected = frames.to_vec();
+        let mut actual = expected.clone();
+        reference.process_sidechain_with_sleep(&mut expected, sidechain, false);
+        suspended.process_sidechain(&mut actual, sidechain);
+        let id = &reference.descriptor().id;
+        for (i, (a, b)) in actual.iter().zip(&expected).enumerate() {
+            assert_eq!(a.map(f32::to_bits), b.map(f32::to_bits), "{id} frame {i}");
+        }
+        assert_eq!(
+            reference.control_output(),
+            suspended.control_output(),
+            "{id}"
+        );
+        assert_eq!(reference.monitor_value(), suspended.monitor_value(), "{id}");
+        assert_eq!(
+            reference.gain_reduction_db().to_bits(),
+            suspended.gain_reduction_db().to_bits(),
+            "{id}"
+        );
+    }
+
+    #[test]
+    fn sleeping_nodes_match_active_graph_through_tails_and_parameter_changes() {
+        macro_rules! asset {
+            ($name:literal) => {
+                include_str!(concat!(
+                    "../../assets/scripts/components/audio/",
+                    $name,
+                    ".lua"
+                ))
+            };
+        }
+        for source in [
+            asset!("double_volume"),
+            asset!("disperser"),
+            asset!("ott"),
+            asset!("multiband_filter"),
+            asset!("saturator"),
+            asset!("transient_shaper"),
+            asset!("utility_pro"),
+            asset!("lab440_follower"),
+            asset!("lab440_rc_env"),
+        ] {
+            let mut pair = matched_pair(source);
+            let zero = [[0.; 2]; 513];
+            compare_block(&mut pair, &zero, None);
+            // The default controls settle at a fixed point before the first hit.
+            assert!(
+                pair[1].processors[0].process_silence(128),
+                "{}",
+                pair[1].descriptor().id
+            );
+            let mut hit = zero;
+            hit[0] = [0.75, -0.8];
+            hit[512] = [0., 1e-20];
+            compare_block(&mut pair, &hit, None);
+            for block in 0..240 {
+                if block == 5 || block == 215 {
+                    for device in &mut pair {
+                        let control = &device.descriptor().controls[0];
+                        let value = if block == 5 {
+                            control.max
+                        } else {
+                            control.default
+                        };
+                        device
+                            .set_parameter(ParameterId(control.id), value)
+                            .unwrap();
+                    }
+                }
+                compare_block(&mut pair, &zero[..[511, 64, 513, 128][block % 4]], None);
+            }
+            compare_block(&mut pair, &hit, None);
+        }
+    }
+
+    #[test]
+    fn sidechain_wakes_a_silent_control_node_and_its_release_never_replays_old_cv() {
+        let mut pair = matched_pair(include_str!(
+            "../../assets/scripts/components/audio/lab440_slew.lua"
+        ));
+        for device in &mut pair {
+            device.set_parameter(ParameterId(1), 2.).unwrap();
+        }
+        let zero = [[0.; 2]; 512];
+        compare_block(&mut pair, &zero, Some(&zero));
+        let mut gate = zero;
+        gate[504] = [1., 0.];
+        compare_block(&mut pair, &zero, Some(&gate));
+        assert!(pair[1].control_output().unwrap()[504] > 0.);
+        for _ in 0..9 {
+            compare_block(&mut pair, &zero, Some(&zero));
+        }
+        assert_eq!(pair[1].control_output().unwrap(), &[0.; 512]);
+    }
 
     #[test]
     fn two_independent_instances_process_and_bypass_real_audio() {

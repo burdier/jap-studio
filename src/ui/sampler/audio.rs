@@ -11,6 +11,7 @@ impl DawApp {
         let Some(next) = self.sampler_instances.remove(&id) else {
             return;
         };
+        self.sampler_ui.drums.clear();
         let previous = std::mem::replace(&mut self.sampler, next);
         self.sampler_instances
             .insert(self.active_sampler_id, previous);
@@ -92,7 +93,7 @@ impl DawApp {
             .as_ref()
             .is_some_and(|player| player.has_instrument(id))
         {
-            if self.sampler.note_on_shared(note) {
+            if self.sampler.note_on_shared(note, velocity) {
                 let sent = self.player.as_ref().is_some_and(|player| {
                     player.send_live_midi(id, MidiMessage::NoteOn { note, velocity })
                 });

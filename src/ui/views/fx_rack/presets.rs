@@ -12,7 +12,9 @@ impl DawApp {
         let ab_color = if is_b { ds.warning } else { ds.cyan };
         let ab_label = if is_b { "A/[B]" } else { "[A]/B" };
         let ab_tip: gpui::SharedString = if has_b {
-            "A/B Compare FX chain (click: switch · right-click: overwrite slot B)".into()
+            let other = if is_b { "A" } else { "B" };
+            format!("A/B Compare FX chain (click: switch · right-click: overwrite slot {other})")
+                .into()
         } else {
             "Snapshot & A/B Compare FX chain (click: clone A→B & switch)".into()
         };

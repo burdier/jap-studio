@@ -23,14 +23,21 @@ impl SynthBackend {
         use elevate::musical::scheduler::EventKind;
         if let EventKind::Control { lane, value } = event.kind {
             let (command, a, b) = lane.midi(value);
-            self.midi(command | channel, a, b);
+            // Track automation always drives the global channel of a native
+            // instrument, even when the track itself uses a nonzero channel.
+            let status = if matches!(self, Self::NativeSynth(_)) {
+                command
+            } else {
+                command | channel
+            };
+            self.midi(status, a, b);
             return;
         }
         if !event.expression.plays(event.note, cycle) {
             return;
         }
         if let Self::NativeSynth(synth) = self {
-            synth.scheduled_mpe(event);
+            crate::audio::synth::scheduled(synth, event);
             return;
         }
         if let Self::Sampler(sampler) = self {
@@ -63,8 +70,12 @@ impl SynthBackend {
         presets: Option<&mut Vec<super::PresetEntry>>,
     ) -> Result<Self, String> {
         if path == Path::new(super::COOPIANO) {
-            return super::coopiano::Coopiano::new(rate, settings.maximum_polyphony)
-                .map(Self::Coopiano);
+            return super::coopiano::Coopiano::with_preset(
+                rate,
+                settings.maximum_polyphony,
+                settings.choppin,
+            )
+            .map(Self::Coopiano);
         }
         let font = super::load_soundfont(path)?;
         if let Some(entries) = presets {
@@ -169,6 +180,10 @@ impl SynthBackend {
         }
     }
     pub fn midi(&mut self, command: u8, data1: u8, data2: u8) {
+        if let Self::NativeSynth(synth) = self {
+            synth.midi(command, data1, data2);
+            return;
+        }
         let channel = i32::from(command & 0x0f);
         let command = command & 0xf0;
         if command == 0x90 && data2 > 0 {

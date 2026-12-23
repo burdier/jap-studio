@@ -20,7 +20,7 @@ impl Timeline {
     #[cfg(feature = "p2p")]
     pub(in crate::ui) fn active_clip_presence(&self) -> Option<(u64, &str, &'static str)> {
         let (kind, verb) = if let Some(ref drag) = self.trim_drag {
-            (drag.kind, "Trimming")
+            (drag.kind(), "Trimming")
         } else if let Some(ref drag) = self.slip_drag {
             (drag.kind, "Slipping content")
         } else if let Some(drag) = self.clip_drag {
@@ -604,8 +604,8 @@ impl Timeline {
     }
     pub(in crate::ui) fn clip_moved(&self) -> bool {
         self.clip_drag.is_some_and(|drag| drag.moved)
-            || self.trim_drag.is_some()
-            || self.slip_drag.is_some()
+            || self.trim_drag.as_ref().is_some_and(|drag| drag.moved)
+            || self.slip_drag.as_ref().is_some_and(|drag| drag.moved)
     }
     pub(in crate::ui) fn is_dragging_clip(&self) -> bool {
         self.clip_drag.is_some_and(|drag| drag.moved) || self.slip_drag.is_some()
@@ -674,7 +674,7 @@ impl Timeline {
                     }
                 }
                 DragKind::Midi => {
-                    if !self.cancel_midi_gesture()
+                    if !self.rollback_midi_gesture()
                         && let Some(c) = &mut self.midi_clip
                     {
                         c.start_beat = start;
@@ -697,8 +697,7 @@ impl Timeline {
         self.clip_drag_origin = None;
         self.group_drag = None;
         self.pending_extract = None;
-        self.pending_clip_bar = None;
-        self.pending_narrow_selection = None;
+        self.cancel_pending_clip_click();
         self.trim_drag = None;
         self.snap_bypass = false;
         self.slip_drag = None;

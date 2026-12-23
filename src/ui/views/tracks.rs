@@ -423,6 +423,16 @@ impl DawApp {
             .shadow(machined_bevel(ds, selected))
             .border_b_1()
             .border_color(separator)
+            .drag_over::<crate::ui::explorer::PresetDrag>(move |s, _, _, _| {
+                s.border_1().border_color(rgb(fx_drop_accent))
+            })
+            .on_drop(
+                cx.listener(move |this, d: &crate::ui::explorer::PresetDrag, w, cx| {
+                    this.drop_library_preset(track_id, d.0.clone(), w, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
             .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
                 s.border_color(rgb(fx_drop_accent))
             })
@@ -454,24 +464,7 @@ impl DawApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.timeline.focused_audio = None;
-                    let toggle = event.modifiers.control || event.modifiers.platform;
-                    if event.click_count >= 2 && !toggle && !event.modifiers.shift {
-                        this.track_reorder_drag = None;
-                        if let Some(track) = this.tracks.get(i).filter(|t| t.instrument.is_some()) {
-                            let id = track.id;
-                            this.open_track_instrument(id);
-                        } else {
-                            this.select_track(i, false, false);
-                        }
-                    } else {
-                        this.workspace_focus.active =
-                            crate::ui::workspace_focus::Panel::Arrangement;
-                        this.select_track(i, toggle, event.modifiers.shift);
-                        if !toggle && !event.modifiers.shift {
-                            this.begin_track_reorder_drag(i, event.position);
-                        }
-                    }
+                    this.press_track_header(track_id, event);
                     window.focus(&this.focus_handle, cx);
                     cx.notify();
                 }),
@@ -1041,10 +1034,18 @@ impl DawApp {
                             .get(&id)
                             .map_or("Hay Sampler", |s| s.name())
                     };
-                    format!("Sampler · {name}")
+                    if self.is_chop_id(id) {
+                        format!("Hay Chop · {name}")
+                    } else {
+                        format!("Sampler · {name}")
+                    }
                 } else if track.instrument.is_some_and(|id| self.is_synth_id(id)) {
                     let id = track.instrument.unwrap();
-                    format!("Synth · {}", self.synth_name(id))
+                    format!(
+                        "{} · {}",
+                        self.synth_family(id),
+                        self.synth_name(id).trim_start_matches("Lab 440 · ")
+                    )
                 } else if track.instrument.is_some_and(|id| self.is_piano_id(id)) {
                     let id = track.instrument.unwrap();
                     if id == self.instrument.id() {
@@ -1296,7 +1297,7 @@ impl DawApp {
                             cx.listener(move |this, _, window, cx| {
                                 this.select_track(i, false, false);
                                 this.show_fx();
-                                window.focus(&this.fx.view.read(cx).focus.clone(), cx);
+                                window.focus(&this.fx_panel_focus(cx), cx);
                                 cx.stop_propagation();
                                 cx.notify();
                             }),

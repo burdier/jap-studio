@@ -36,6 +36,23 @@ fn tool(ds: &DesignSystem, glyph: &'static [u8], label: &str, active: bool) -> D
 }
 
 impl DawApp {
+    pub(super) fn toggle_region_tool(&mut self) {
+        if !self.timeline.region_tool && self.timeline.automation_mode {
+            self.toggle_automation_mode();
+        }
+        self.timeline.region_tool = !self.timeline.region_tool;
+        if self.timeline.region_tool {
+            self.paint_sample.active = false;
+            self.paint_sample.stroke = None;
+            self.timeline.paint_preview = None;
+        }
+        self.status_message = if self.timeline.region_tool {
+            "Region · Drag to select time · Ctrl+L loop · Ctrl+Shift+D duplicate".into()
+        } else {
+            "Normal Selection tool".into()
+        };
+    }
+
     pub(super) fn arrangement_tools(&self, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let w = ds.track_header_width;
@@ -61,21 +78,7 @@ impl DawApp {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
-                        if !this.timeline.region_tool && this.timeline.automation_mode {
-                            this.toggle_automation_mode();
-                        }
-                        this.timeline.region_tool = !this.timeline.region_tool;
-                        if this.timeline.region_tool {
-                            this.paint_sample.active = false;
-                            this.paint_sample.stroke = None;
-                            this.timeline.paint_preview = None;
-                        }
-                        this.status_message = if this.timeline.region_tool {
-                            "Region · Drag to select time · Ctrl+L loop · Ctrl+Shift+D duplicate"
-                                .into()
-                        } else {
-                            "Normal Selection tool".into()
-                        };
+                        this.toggle_region_tool();
                         cx.stop_propagation();
                         cx.notify();
                     }),
@@ -385,7 +388,7 @@ impl DawApp {
         let ds = &self.ds;
         let w = ds.track_header_width;
         let add = |glyph, label| {
-            tool(ds, glyph, if w >= 202. { label } else { "" }, false)
+            tool(ds, glyph, if w >= 264. { label } else { "" }, false)
                 .flex_1()
                 .h_full()
         };
@@ -412,15 +415,35 @@ impl DawApp {
                     ),
             )
             .child(
-                add(icon!("piano"), "Synth")
+                add(icon!("piano"), "Vitalis")
                     .id("arrangement-add-synth-footer")
-                    .tooltip(|w, cx| Tooltip::new("Add synth track").build(w, cx))
+                    .tooltip(|w, cx| Tooltip::new("Add Vitalis track").build(w, cx))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
                             this.insert_audio_track_at_end();
                             if this.track_accepts_clips(this.cursor_row) {
                                 this.add_synth(this.cursor_row);
+                            }
+                            window.focus(&this.focus_handle, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                add(icon!("circuit"), "Lab 440")
+                    .id("arrangement-add-lab440")
+                    .tooltip(|w, cx| Tooltip::new("Add Lab 440 circuit synth").build(w, cx))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, cx| {
+                            let count = this.tracks.len();
+                            this.insert_audio_track_at_end();
+                            if this.tracks.len() > count
+                                && this.track_accepts_clips(this.cursor_row)
+                            {
+                                this.add_lab440(this.cursor_row);
                             }
                             window.focus(&this.focus_handle, cx);
                             cx.stop_propagation();

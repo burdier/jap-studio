@@ -1,4 +1,5 @@
 //! Performance module. Opening the inspector never edits the clip.
+mod feel;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{slider::slider_bar, tree::TreeStyle},
@@ -11,8 +12,8 @@ use elevate::musical::{
     time::PPQ,
 };
 use gpui::{
-    ContentMask, Context, Div, ElementId, FontWeight, IntoElement, MouseButton, MouseUpEvent,
-    PathBuilder, Window, component::tooltip::Tooltip, div, point, prelude::*, px, rgb, rgba,
+    ContentMask, Context, Div, ElementId, IntoElement, MouseButton, MouseUpEvent, PathBuilder,
+    Window, component::tooltip::Tooltip, div, point, prelude::*, px, rgb, rgba,
 };
 use std::rc::Rc;
 
@@ -147,21 +148,7 @@ impl DawApp {
             panel = panel.child(card().child(help("flow.start")));
         }
         panel
-            .child(
-                card()
-                    .child(
-                        div()
-                            .text_size(px(ds.caption()))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.text))
-                            .child(self.tr("flow.details")),
-                    )
-                    .children(
-                        Field::ALL
-                            .into_iter()
-                            .map(|field| self.flow_slider(clip, Control::Part(field), cx)),
-                    ),
-            )
+            .child(card().child(self.flow_feel(clip, cx)))
             .when(f.enabled, |v| {
                 v.child(help(if self.piano_roll.show_band {
                     "flow.band_hint"

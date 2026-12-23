@@ -46,13 +46,7 @@ impl ParticleTrail {
         self.system.iter_particles().copied().collect()
     }
 
-    pub fn advance(
-        &mut self,
-        beat: Option<f64>,
-        height: f64,
-        style: &DesignSystem,
-        visible: bool,
-    ) -> bool {
+    pub fn advance(&mut self, beat: Option<f64>, height: f64, style: &DesignSystem) -> bool {
         let now = Instant::now();
         let dt = self
             .previous_frame
@@ -60,7 +54,7 @@ impl ParticleTrail {
             .map(|last| now.duration_since(last).as_secs_f64())
             .unwrap_or(0.0);
         let previous = std::mem::replace(&mut self.previous_beat, beat);
-        if !visible || dt > 0.25 {
+        if dt > 0.25 {
             self.system = VecParticleSystem::default();
             self.emission = 0.0;
             return false;

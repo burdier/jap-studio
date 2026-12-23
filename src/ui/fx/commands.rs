@@ -43,6 +43,9 @@ impl DawApp {
                 .ok_or_else(|| "Select an effect or container".to_string())
         };
         let edit = match command {
+            "fx.match" | "fx.match.reset" => {
+                return self.match_fx_level(target.track, selected()?, command == "fx.match.reset");
+            }
             "fx.dsp" => return self.edit_patch(target, &parts[1..]),
             "fx.panel" => {
                 return self.edit_component_panel(

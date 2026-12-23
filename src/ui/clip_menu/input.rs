@@ -158,12 +158,14 @@ impl DawApp {
             }
             A::ToggleCrossfade => self.toggle_active_clip_crossfade(),
             A::ClearFades => self.clear_active_clip_fades(),
+            A::EditAudio => self.show_selected_editor(crate::ui::timeline::DragKind::Audio),
             A::EditMidi => {
                 if kind == crate::ui::timeline::DragKind::Midi {
-                    self.open_piano_roll();
+                    self.ensure_piano_roll();
                     self.focus_piano_roll(window, cx);
                 }
             }
+            A::QuantizeMidi => self.open_clip_quantize(window, cx),
             A::OpenInDrums => {
                 if let Some(target) = self
                     .timeline
@@ -188,6 +190,12 @@ impl DawApp {
                     self.export_midi_clip_dialog(cx);
                 }
             }
+            A::AudioGroove(focus) => {
+                if kind == crate::ui::timeline::DragKind::Audio {
+                    self.extract_clip_groove(false, focus, cx);
+                }
+            }
+            A::SeparateStems => self.toggle_stems(cx),
             A::AudioToMidi => {
                 if kind == crate::ui::timeline::DragKind::Audio {
                     self.convert_audio_clip_to_midi(cx);
@@ -220,7 +228,7 @@ impl DawApp {
             A::ExtractFromGroup => self.extract_active_clips_from_group(kind),
             A::SeparateToNewTrack => self.separate_active_clips_to_new_track(kind),
             A::RouteMidi(target) => self.route_active_midi_clip(target),
-            A::Delete => self.delete_active_clip(kind),
+            A::Delete => self.delete_marked_clips(),
             A::Copy => self.copy_arrangement_selection(false),
             A::Cut => self.copy_arrangement_selection(true),
             A::Page(_) | A::InsertMidi | A::InsertCapture => unreachable!(),

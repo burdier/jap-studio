@@ -4,6 +4,19 @@ use crate::instruments::Piano;
 use elevate::musical::model::InstrumentId;
 
 impl DawApp {
+    pub(in crate::ui) fn choose_choppin_preset(
+        &mut self,
+        preset: crate::instruments::piano::ChoppinPreset,
+    ) {
+        if self.instrument.set_choppin_preset(preset) {
+            // The existing loader replaces the arrangement voice only when ready.
+            self.instrument.request_resources();
+            self.track_revision = self.track_revision.wrapping_add(1);
+            self.refresh_project_dirty();
+            self.status_message = format!("Choppin · {}", preset.name());
+        }
+    }
+
     pub(in crate::ui) fn is_piano_id(&self, id: InstrumentId) -> bool {
         id == self.instrument.id() || self.piano_instances.contains_key(&id)
     }

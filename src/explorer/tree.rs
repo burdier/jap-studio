@@ -40,9 +40,15 @@ impl LibraryTree {
     }
 
     pub fn refresh(&mut self) {
-        self.directories.clear();
-        self.expanded = self.roots.iter().cloned().collect();
-        self.rebuild();
+        // Keep visible rows until their replacement is ready. Collapsed folders stay lazy.
+        let visible: std::collections::HashSet<_> = self
+            .rows
+            .iter()
+            .filter(|r| r.expanded)
+            .map(|r| r.entry.path.clone())
+            .collect();
+        self.directories.retain(|path, _| visible.contains(path));
+        self.stale = visible;
     }
 
     /// Reserves missing visible directory reads. The adapter decides how to execute them.
@@ -50,11 +56,18 @@ impl LibraryTree {
         let paths: std::collections::HashSet<_> = self
             .rows
             .iter()
-            .filter(|row| row.expanded && !self.directories.contains_key(&row.entry.path))
+            .filter(|row| {
+                row.expanded
+                    && (!self.directories.contains_key(&row.entry.path)
+                        || self.stale.contains(&row.entry.path))
+            })
             .map(|row| row.entry.path.clone())
             .collect();
         for path in &paths {
-            self.directories.insert(path.clone(), Directory::Loading);
+            self.stale.remove(path);
+            self.directories
+                .entry(path.clone())
+                .or_insert(Directory::Loading);
         }
         if !paths.is_empty() {
             self.rebuild();

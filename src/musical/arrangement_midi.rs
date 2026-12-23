@@ -155,7 +155,10 @@ impl PreparedMidiArrangement {
             let start = beat_frame(clip.start_beat, rate, bpm)?;
             let mut performance = clip.playback_pattern();
             performance.source_layout.timing = clip.pattern.import_timing();
-            performance.swing_playback((clip.trim_start * super::time::PPQ as f64).round() as i64);
+            if !clip.groove.as_ref().is_some_and(|g| g.active() && g.timing) {
+                performance
+                    .swing_playback((clip.trim_start * super::time::PPQ as f64).round() as i64);
+            }
             let pattern =
                 PreparedPattern::compile(&performance, base).map_err(|e| e.to_string())?;
             let end = start
@@ -209,6 +212,18 @@ impl PreparedMidiArrangement {
                 routed.event.sample_offset = (item.frame - window.start()) as u32;
                 routed
             })
+    }
+
+    /// Release only notes sounding on the last rendered sample. An off exactly
+    /// at the exclusive loop end has not been delivered yet.
+    pub fn releases_before(&self, end: u64) -> impl Iterator<Item = ArrangementEvent> + '_ {
+        let mut notes = self.chased_notes_at(end);
+        notes.frame = end.saturating_sub(1);
+        notes.map(|mut routed| {
+            routed.event.kind = super::scheduler::EventKind::NoteOff;
+            routed.event.sample_offset = 0;
+            routed
+        })
     }
 
     /// Returns `NoteOn` events for notes already sustaining before `frame` that end after `frame`.
@@ -391,6 +406,14 @@ mod tests {
         assert_eq!(chased[0].event.pitch, 60);
         assert_eq!(chased[0].event.kind, EventKind::NoteOn { velocity: 110 });
         assert_eq!(plan.chased_notes_at(72_000).count(), 0);
+        assert_eq!(plan.releases_before(24_000).count(), 0);
+        for end in [24_001, 36_000, 72_000] {
+            let off: Vec<_> = plan.releases_before(end).collect();
+            assert_eq!(off.len(), 1);
+            assert_eq!(off[0].event.kind, EventKind::NoteOff);
+            assert_eq!(off[0].event.note, chased[0].event.note);
+        }
+        assert_eq!(plan.releases_before(72_001).count(), 0);
     }
 
     #[test]

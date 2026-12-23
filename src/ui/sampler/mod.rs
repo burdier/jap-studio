@@ -1,11 +1,16 @@
 //! Device controller/view; the instrument and its voices stay outside GPUI.
 mod audio;
+mod candidate_view;
+mod candidates;
+mod chop;
+mod chop_view;
 mod controls;
 mod hilo;
 mod input;
 mod view;
 mod waveform;
 
+pub(in crate::ui) use crate::audio::drum_candidates::match_distance;
 use crate::ui::timeline::DragKind;
 use gpui::{Bounds, Pixels, Task};
 use std::{cell::Cell, rc::Rc};
@@ -17,6 +22,7 @@ pub(in crate::ui) enum WaveHandle {
     LoopStart,
     LoopEnd,
     SlideRange,
+    Cut(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -30,6 +36,7 @@ pub(in crate::ui) struct WaveDrag {
 
 #[derive(Default)]
 pub(super) struct SamplerUi {
+    pub drums: candidates::DrumSearch,
     pub busy: bool,
     pub pending: bool,
     pub task: Option<Task<()>>,

@@ -91,7 +91,10 @@ impl DawApp {
                 this.import_task = None;
                 this.status_message = match score.and_then(|score| this.install_score(score, beat))
                 {
-                    Ok((parts, notes)) => format!("LilyPond · {parts} × Hay Piano · {notes} notes"),
+                    Ok((parts, notes)) => format!(
+                        "LilyPond · {parts} × {} · {notes} notes",
+                        elevate::catalog::CHOPPIN_NAME
+                    ),
                     Err(message) => format!("LilyPond · {message}"),
                 };
                 cx.notify();

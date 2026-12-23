@@ -11,6 +11,7 @@ pub(super) struct DetachedPanel {
     app: Entity<DawApp>,
     focus_handle: FocusHandle,
     _observe_app: Subscription,
+    repaint: super::repaint::Repaint,
 }
 
 impl DetachedPanel {
@@ -29,6 +30,7 @@ impl DetachedPanel {
         })
         .detach();
         Self {
+            repaint: Default::default(),
             _observe_app: cx.observe(&app, |_, _, cx| cx.notify()),
             app,
             focus_handle,
@@ -38,8 +40,9 @@ impl DetachedPanel {
 
 impl Render for DetachedPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let start = std::time::Instant::now();
         let client = crate::ui::window_frame::draws_controls(window);
-        let (content, ds, rem_size, title, loading) = self.app.update(cx, |app, cx| {
+        let (content, ds, rem_size, title, refresh) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             let panel_inst = app.active_panel_instrument();
             if !panel_inst
@@ -53,17 +56,34 @@ impl Render for DetachedPanel {
                 app.ds.clone(),
                 app.ds.rem_size(),
                 format!("Jap Studio · {}", app.active_instrument_name()),
-                app.instrument.loading()
-                    || app.midi_hw.has_ports()
-                    || app.instrument.is_running()
-                    || app.sampler.clip_playing()
-                    || app.vst.clip_playing(),
+                {
+                    let moving = app.instrument.loading()
+                        || app.instrument.is_running()
+                        || app.sampler.clip_playing()
+                        || app.vst.clip_playing()
+                        || app.synth.active_note_count() > 0
+                        || app.synth_ui.scope_active();
+                    moving.then(|| app.repaint_delay(window, true))
+                },
             )
         });
         window.set_rem_size(px(rem_size));
-        if loading {
-            cx.on_next_frame(window, |_, _, cx| cx.notify());
-            window.request_animation_frame();
+        if let Some(delay) = refresh {
+            self.repaint.request(
+                window,
+                cx,
+                start + delay,
+                |view| &mut view.repaint,
+                |view, cx| {
+                    view.app.update(cx, |app, cx| {
+                        let changed = app.poll_live_midi();
+                        if changed {
+                            cx.notify();
+                        }
+                        changed
+                    })
+                },
+            );
         }
         div()
             .id("hay-detached-instrument")
@@ -290,6 +310,7 @@ pub(super) struct DetachedModule {
     kind: DetachedModuleKind,
     focus_handle: FocusHandle,
     _observe_app: Subscription,
+    repaint: super::repaint::Repaint,
 }
 
 impl DetachedModule {
@@ -312,6 +333,7 @@ impl DetachedModule {
         })
         .detach();
         Self {
+            repaint: Default::default(),
             _observe_app: cx.observe(&app, |_, _, cx| cx.notify()),
             app,
             kind,
@@ -323,8 +345,9 @@ impl DetachedModule {
 impl Render for DetachedModule {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let kind = self.kind;
+        let start = std::time::Instant::now();
         let client = crate::ui::window_frame::draws_controls(window);
-        let (content, ds, rem_size, animate) = self.app.update(cx, |app, cx| {
+        let (content, ds, rem_size, refresh) = self.app.update(cx, |app, cx| {
             app.poll_live_midi();
             if kind == DetachedModuleKind::Fx {
                 app.sync_fx(window, cx);
@@ -352,13 +375,28 @@ impl Render for DetachedModule {
                 content,
                 app.ds.clone(),
                 app.ds.rem_size(),
-                app.player.is_some() || app.midi_hw.has_ports(),
+                app.player
+                    .is_some()
+                    .then(|| app.repaint_delay(window, true)),
             )
         });
         window.set_rem_size(px(rem_size));
-        if animate {
-            cx.on_next_frame(window, |_, _, cx| cx.notify());
-            window.request_animation_frame();
+        if let Some(delay) = refresh {
+            self.repaint.request(
+                window,
+                cx,
+                start + delay,
+                |view| &mut view.repaint,
+                |view, cx| {
+                    view.app.update(cx, |app, cx| {
+                        let changed = app.poll_live_midi();
+                        if changed {
+                            cx.notify();
+                        }
+                        changed
+                    })
+                },
+            );
         }
         let title = format!("Jap Studio · {}", kind.label());
         div()
@@ -383,6 +421,11 @@ impl Render for DetachedModule {
             )
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let handled = this.app.update(cx, |app, cx| {
+                    if app.explorer_visible()
+                        && app.explorer.view.read(cx).search_has_focus(window, cx)
+                    {
+                        return false;
+                    }
                     if app.handle_global_undo_key(event) {
                         return true;
                     }

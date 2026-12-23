@@ -11,7 +11,7 @@ fn long_routes(e: &Editor) -> Vec<Cable> {
         .copied()
         .filter(|Cable(a, b)| {
             let end = if b.0 == OUTPUT {
-                e.layout.0.len() + 1
+                e.layout.buses.len() + 1
             } else {
                 b.0 as usize
             };
