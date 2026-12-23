@@ -72,6 +72,7 @@ mod track_menu;
 mod track_presentation;
 mod track_scripts;
 mod transport;
+mod updates;
 mod utility;
 mod views;
 mod vst;
