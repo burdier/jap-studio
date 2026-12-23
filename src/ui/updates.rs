@@ -1,6 +1,6 @@
 //! One optional startup query per process. Only a validated version crosses into the UI.
 use super::{DawApp, profile};
-use gpui::Context;
+use gpui::{AppContext, Context};
 use std::process::Command;
 
 const KEY: &str = "CHECK_UPDATES";
