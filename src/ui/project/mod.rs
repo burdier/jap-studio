@@ -280,6 +280,27 @@ impl DawApp {
         }
     }
 
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(super) fn update_restart_blocker(&mut self) -> Option<&'static str> {
+        #[cfg(feature = "p2p")]
+        if self.project.shared.is_some() {
+            return Some("updates.shared");
+        }
+        if self.project_busy()
+            || self.transport_active()
+            || self.is_gesture_active()
+            || self.project.dialog.is_some()
+            || self.project.autosave_task.is_some()
+            || self.project.recovery_available.is_some()
+        {
+            return Some("updates.busy");
+        }
+        // A final edit can be newer than the cached title-bar dirty flag.
+        self.project.checked = None;
+        self.refresh_project_dirty();
+        self.project.dirty.then_some("updates.unsaved")
+    }
+
     pub(super) fn project_busy(&self) -> bool {
         self.project.task.is_some()
             || self.timeline.sample_editor.job.is_some()
