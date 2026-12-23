@@ -63,9 +63,9 @@
   "src": "An open-source DAW for recording, notation and mixing",
   "t": "Uma DAW de código aberto para gravar, escrever partituras e mixar"
  },
- "c67617a457ce": {
-  "src": "↓ Linux Flatpak",
-  "t": "↓ Linux Flatpak"
+ "4987b859bf5b": {
+  "src": "↓ Linux Flatpak · v0.14.3",
+  "t": "↓ Linux Flatpak · v0.14.3"
  },
  "e20fed08eea7": {
   "src": "↓ Windows x64",
@@ -247,9 +247,9 @@
   "src": "Install this version once to get future update notices. You can turn them off in Settings → Updates.",
   "t": "Instale esta versão para receber avisos de novas versões. Desative-os em Configurações → Atualizações."
  },
- "9a0917c65e2d": {
-  "src": "Linux · Single Flatpak",
-  "t": "Linux · Flatpak único"
+ "35a7fe615f9c": {
+  "src": "Linux · Single Flatpak · v0.14.3",
+  "t": "Linux · Flatpak único · v0.14.3"
  },
  "0bec7682bc8d": {
   "src": "Includes Upright Piano KW, P2P and MCP. Supports PipeWire and ALSA.",
