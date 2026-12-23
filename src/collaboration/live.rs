@@ -1,4 +1,5 @@
 //! Two-peer Iroh session with Loro operations grouped by revision.
+mod transport;
 use super::{Invitation, MAX_UPDATES, Result, Route, bind_endpoint, receive_updates, send_updates};
 use iroh::{
     Endpoint, SecretKey,
@@ -10,8 +11,8 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-const PROTOCOL: &[u8] = b"hay/collab/live/5";
-const INVITE_PREFIX: &str = "hay-live:";
+const PROTOCOL: &[u8] = b"hay/collab/live/6";
+pub(crate) const INVITE_PREFIX: &str = "hay-live6:";
 const QUEUE: usize = 256;
 const MAX_FRONTIERS: usize = 4096;
 const FORCE_SYNC_FRAME: u16 = u16::MAX - 1;
@@ -87,6 +88,7 @@ pub(crate) enum Event {
     Asset(SharedAsset),
     Initial(Vec<u8>),
     Connected,
+    Reconnecting,
     Packet(Packet),
     Ended(String),
 }
@@ -102,12 +104,22 @@ pub(crate) enum Start {
 pub(crate) struct Room {
     outgoing: mpsc::Sender<Packet>,
     _stop: oneshot::Sender<()>,
+    #[cfg(test)]
+    pub(crate) interrupt_ack: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(test)]
+    pub(crate) offline: tokio::sync::watch::Sender<bool>,
 }
 
 impl Room {
     pub fn start(origin: Option<u64>, start: Start) -> Result<(Self, mpsc::Receiver<Event>)> {
         let (outgoing, inbox) = mpsc::channel(QUEUE);
         let (events, receiver) = mpsc::channel(QUEUE);
+        #[cfg(test)]
+        let (offline, network) = tokio::sync::watch::channel(false);
+        #[cfg(test)]
+        let interrupt_ack = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(test)]
+        let interrupt = interrupt_ack.clone();
         let (stop, canceled) = oneshot::channel();
         std::thread::Builder::new()
             .name("hay-collaboration".into())
@@ -117,10 +129,18 @@ impl Room {
                     .build()
                     .map(|runtime| {
                         runtime.block_on(async {
-                            tokio::select! {
-                                result = session(origin, start, inbox, &events) => result,
-                                _ = canceled => Ok(()),
-                            }
+                            transport::session(
+                                origin,
+                                start,
+                                inbox,
+                                &events,
+                                canceled,
+                                #[cfg(test)]
+                                network,
+                                #[cfg(test)]
+                                interrupt,
+                            )
+                            .await
                         })
                     });
                 let message = match result {
@@ -134,14 +154,22 @@ impl Room {
             Self {
                 outgoing,
                 _stop: stop,
+                #[cfg(test)]
+                offline,
+                #[cfg(test)]
+                interrupt_ack,
             },
             receiver,
         ))
     }
 
+    pub fn available(&self) -> usize {
+        self.outgoing.capacity()
+    }
+
     pub fn send(&self, packet: Packet) -> std::result::Result<(), String> {
         if matches!(&packet, Packet::Changes { base, bytes }
-            if base.len() > MAX_FRONTIERS || bytes.len() > MAX_UPDATES)
+            if base.is_empty() || bytes.is_empty() || base.len() > MAX_FRONTIERS || bytes.len() > MAX_UPDATES)
         {
             return Err("Change exceeds the size allowed by the session".into());
         }
@@ -161,195 +189,64 @@ impl Room {
     }
 }
 
-async fn session(
-    origin: Option<u64>,
-    start: Start,
-    incoming: mpsc::Receiver<Packet>,
-    events: &mpsc::Sender<Event>,
-) -> Result<()> {
-    let (endpoint, connection, mut send, mut recv) =
-        tokio::time::timeout(Duration::from_secs(120), connect(origin, start, events))
-            .await
-            .map_err(|_| "Invitation timed out")??;
-    let result = exchange(&mut send, &mut recv, incoming, events).await;
-    let disconnected = connection.close_reason().is_some();
-    endpoint.close().await;
-    if disconnected {
-        return Ok(());
-    }
-    result
-}
-
-async fn connect(
-    origin: Option<u64>,
-    start: Start,
-    events: &mpsc::Sender<Event>,
-) -> Result<(Endpoint, Connection, SendStream, RecvStream)> {
-    let (endpoint, connection, send, recv) = match start {
-        Start::Share { updates, assets } => {
-            let origin = origin.ok_or("Missing session origin")?;
-            if updates.len() > MAX_UPDATES {
-                return Err("Project exceeds 16 MiB of Loro operations".into());
+// One complete frame at a time. Never cancel a partial read to service a write.
+async fn read_packet(recv: &mut RecvStream, kind: u16) -> Result<Packet> {
+    match kind {
+        0 => {
+            let mut n = [0; 2];
+            recv.read_exact(&mut n).await?;
+            let n = usize::from(u16::from_be_bytes(n));
+            if n == 0 || n > 2048 {
+                return Err("Invalid presence".into());
             }
-            if assets.len() > MAX_INITIAL_ASSETS {
-                return Err("Project exceeds the maximum number of initial audio files".into());
+            let mut data = vec![0; n];
+            recv.read_exact(&mut data).await?;
+            let mut presence: Presence = serde_json::from_slice(&data)?;
+            presence.alias = display_text(&presence.alias, 36);
+            presence.activity = display_text(&presence.activity, 96);
+            if presence.alias.is_empty() {
+                return Err("Empty collaborator name".into());
             }
-            let endpoint = bind_endpoint(Route::Auto, None, false, PROTOCOL).await?;
-            // Publish the relay route when available and preserve local access without Internet.
-            let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.online()).await;
-            let mut addr = endpoint.addr();
-            for bound in endpoint
-                .bound_sockets()
-                .into_iter()
-                .filter(SocketAddr::is_ipv4)
-            {
-                addr = addr.with_ip_addr((Ipv4Addr::LOCALHOST, bound.port()).into());
-            }
-            let token = SecretKey::generate().to_bytes();
-            let invite = Invitation {
-                addr,
-                route: Route::Auto,
-                origin,
-                token,
-            };
-            events
-                .send(Event::Invitation(format!(
-                    "{INVITE_PREFIX}{}",
-                    invite.encode()?
-                )))
-                .await?;
-            let connection = endpoint.accept().await.ok_or("Session closed")?.await?;
-            let (mut send, mut recv) = connection.accept_bi().await?;
-            let mut supplied = [0; 32];
-            recv.read_exact(&mut supplied).await?;
-            if supplied != token {
-                return Err("Invitation does not authorize this connection".into());
-            }
-            send.write_all(&(assets.len() as u32).to_be_bytes()).await?;
-            for asset in &assets {
-                send_asset(&mut send, asset).await?;
-            }
-            send_updates(&mut send, &updates).await?;
-            (endpoint, connection, send, recv)
+            Ok(Packet::Presence(presence))
         }
-        Start::Join(code) => {
-            let code = code
-                .trim()
-                .strip_prefix(INVITE_PREFIX)
-                .ok_or("Copy a Jap Studio session invitation")?;
-            let invite = Invitation::decode(code)?;
-            // The origin travels in the token, allowing peers to join without a prior .loro copy.
-            events.send(Event::Origin(invite.origin)).await?;
-            let endpoint = bind_endpoint(
-                Route::Auto,
-                invite.addr.relay_urls().next().cloned(),
-                false,
-                PROTOCOL,
-            )
-            .await?;
-            let connection = endpoint.connect(invite.addr, PROTOCOL).await?;
-            let (mut send, mut recv) = connection.open_bi().await?;
-            send.write_all(&invite.token).await?;
-            let mut count_buf = [0; 4];
-            recv.read_exact(&mut count_buf).await?;
-            let count = u32::from_be_bytes(count_buf) as usize;
-            if count > MAX_INITIAL_ASSETS {
-                return Err("Too many initial audio files".into());
-            }
-            for _ in 0..count {
-                let asset = receive_asset(&mut recv).await?;
-                events.send(Event::Asset(asset)).await?;
-            }
-            let bytes = receive_updates(&mut recv).await?;
-            events.send(Event::Initial(bytes)).await?;
-            (endpoint, connection, send, recv)
-        }
-    };
-    // The same stream stays open for subsequent changes in both directions.
-    events.send(Event::Connected).await?;
-    Ok((endpoint, connection, send, recv))
-}
-
-async fn exchange(
-    send: &mut SendStream,
-    recv: &mut RecvStream,
-    mut incoming: mpsc::Receiver<Packet>,
-    events: &mpsc::Sender<Event>,
-) -> Result<()> {
-    // read_exact can be left partway through a message. Keep a single read running until finished.
-    let reader = async {
-        loop {
-            let mut length = [0; 2];
-            recv.read_exact(&mut length).await?;
-            let length = usize::from(u16::from_be_bytes(length));
-            if length == 0 {
-                let mut n = [0; 2];
-                recv.read_exact(&mut n).await?;
-                let n = usize::from(u16::from_be_bytes(n));
-                if n == 0 || n > 2048 {
-                    return Err("Invalid presence".into());
-                }
-                let mut data = vec![0; n];
-                recv.read_exact(&mut data).await?;
-                let mut presence: Presence = serde_json::from_slice(&data)?;
-                presence.alias = display_text(&presence.alias, 36);
-                presence.activity = display_text(&presence.activity, 96);
-                if presence.alias.is_empty() {
-                    return Err("Empty collaborator name".into());
-                }
-                events
-                    .send(Event::Packet(Packet::Presence(presence)))
-                    .await?;
-                continue;
-            }
-            if length == usize::from(FORCE_SYNC_FRAME) {
-                let bytes = receive_updates(recv).await?;
-                events.send(Event::Packet(Packet::ForceSync(bytes))).await?;
-                continue;
-            }
-            if length == usize::from(ASSET_FRAME) {
-                let asset = receive_asset(recv).await?;
-                events.send(Event::Packet(Packet::Asset(asset))).await?;
-                continue;
-            }
-            if length > MAX_FRONTIERS {
-                return Err("Invalid collaboration version".into());
-            }
-            let mut base = vec![0; length];
+        FORCE_SYNC_FRAME => Ok(Packet::ForceSync(receive_updates(recv).await?)),
+        ASSET_FRAME => Ok(Packet::Asset(receive_asset(recv).await?)),
+        n if usize::from(n) <= MAX_FRONTIERS => {
+            let mut base = vec![0; usize::from(n)];
             recv.read_exact(&mut base).await?;
-            let bytes = receive_updates(recv).await?;
-            events
-                .send(Event::Packet(Packet::Changes { base, bytes }))
-                .await?;
+            Ok(Packet::Changes {
+                base,
+                bytes: receive_updates(recv).await?,
+            })
         }
-    };
-    let writer = async {
-        while let Some(packet) = incoming.recv().await {
-            match packet {
-                Packet::Presence(presence) => {
-                    let data = serde_json::to_vec(&presence)?;
-                    send.write_all(&[0, 0]).await?;
-                    send.write_all(&(data.len() as u16).to_be_bytes()).await?;
-                    send.write_all(&data).await?;
-                }
-                Packet::Asset(asset) => {
-                    send.write_all(&ASSET_FRAME.to_be_bytes()).await?;
-                    send_asset(send, &asset).await?;
-                }
-                Packet::ForceSync(bytes) => {
-                    send.write_all(&FORCE_SYNC_FRAME.to_be_bytes()).await?;
-                    send_updates(send, &bytes).await?;
-                }
-                Packet::Changes { base, bytes } => {
-                    send.write_all(&(base.len() as u16).to_be_bytes()).await?;
-                    send.write_all(&base).await?;
-                    send_updates(send, &bytes).await?;
-                }
-            }
+        _ => Err("Invalid collaboration version".into()),
+    }
+}
+
+async fn write_packet(send: &mut SendStream, seq: u64, packet: &Packet) -> Result<()> {
+    send.write_all(&seq.to_be_bytes()).await?;
+    match packet {
+        Packet::Presence(presence) => {
+            let data = serde_json::to_vec(presence)?;
+            send.write_all(&[0, 0]).await?;
+            send.write_all(&(data.len() as u16).to_be_bytes()).await?;
+            send.write_all(&data).await?;
         }
-        Ok(())
-    };
-    tokio::select! { result = reader => result, result = writer => result }
+        Packet::Asset(asset) => {
+            send.write_all(&ASSET_FRAME.to_be_bytes()).await?;
+            send_asset(send, asset).await?;
+        }
+        Packet::ForceSync(bytes) => {
+            send.write_all(&FORCE_SYNC_FRAME.to_be_bytes()).await?;
+            send_updates(send, bytes).await?;
+        }
+        Packet::Changes { base, bytes } => {
+            send.write_all(&(base.len() as u16).to_be_bytes()).await?;
+            send.write_all(base).await?;
+            send_updates(send, bytes).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn send_asset(send: &mut SendStream, asset: &SharedAsset) -> Result<()> {

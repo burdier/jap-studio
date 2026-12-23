@@ -9,6 +9,7 @@ impl DawApp {
         next: Snapshot,
         audio: Vec<AudioClip>,
         effects: super::super::effects::PreparedEffects,
+        frozen: Option<super::super::snapshot::PreparedFrozen>,
         components: std::collections::BTreeMap<
             elevate::musical::fx::FxId,
             std::sync::Arc<crate::audio::effects::ComponentEffect>,
@@ -25,6 +26,27 @@ impl DawApp {
 
         let roll_clip = self.timeline.midi_clip.as_ref().map(|clip| clip.id);
         let tracks_changed = before.tracks != next.tracks;
+        let master_changed = before.master_chain != next.master_chain;
+        let routing_changed = master_changed
+            || frozen.is_some()
+            || before.automation != next.automation
+            || before.modulation != next.modulation
+            || before.vsts != next.vsts;
+        if before.utility != next.utility {
+            self.utility
+                .restore(next.utility)
+                .map_err(|e| format!("Master utility: {e:?}"))?;
+        }
+        if master_changed {
+            self.master_chain = next.master_chain;
+            self.vst_effects.invalidate_racks();
+        }
+        self.timeline.automation = next.automation;
+        self.timeline.modulation = next.modulation;
+        if before.midi_bindings != next.midi_bindings {
+            self.midi_mapper =
+                elevate::musical::midi_map::MidiMapper::from_bindings(next.midi_bindings);
+        }
         let timing_changed = before.tempo != next.tempo || before.meter != next.meter;
         let drums_changed = before.drums != next.drums;
         let arrangement_changed = before.midi != next.midi || before.audio != next.audio;
@@ -71,6 +93,16 @@ impl DawApp {
             if tracks_changed || mix_changed {
                 self.track_revision = self.track_revision.wrapping_add(1);
             }
+        }
+        if let Some(frozen) = frozen {
+            self.frozen_tracks = frozen.tracks;
+        }
+        if layout_changed || before.track_colors != next.track_colors {
+            self.ds.track_color_override = self
+                .tracks
+                .iter()
+                .map(|t| next.track_colors.get(&t.id).copied())
+                .collect();
         }
         self.install_prepared_samplers(samplers);
         for state in &next.synths {
@@ -119,6 +151,7 @@ impl DawApp {
             }
         }
         if tracks_changed
+            || routing_changed
             || before.pianos != next.pianos
             || before.samplers != next.samplers
             || before.synths != next.synths
@@ -168,6 +201,7 @@ impl DawApp {
             }
         }
         if timing_changed
+            || routing_changed
             || layout_changed
             || before.pianos != next.pianos
             || before.samplers != next.samplers

@@ -14,24 +14,21 @@ use elevate::{
 use gpui::{AppContext, Context};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
 };
 
 pub(in crate::ui) struct TrackTuner {
     pub track: TrackId,
-    effect: Arc<Effect>,
-    hz: Arc<AtomicU64>,
+    tap: Arc<crate::audio::analyzer::tap::Tap>,
+    hz: f64,
 }
 impl TrackTuner {
     pub(in crate::ui) fn reading(&self) -> String {
-        let hz = f64::from_bits(self.hz.load(Ordering::Relaxed));
+        let hz = self.hz;
         let pitch = 69. + 12. * (hz / 440.).log2();
         let key = pitch.round();
         if !key.is_finite() || !(0.0..=127.0).contains(&key) {
-            return "No pitch".into();
+            return "— Hz · Play / MON".into();
         }
         let cents = ((pitch - key) * 100.).round() as i32;
         format!(
@@ -203,9 +200,10 @@ impl DawApp {
         self.vst_effects.tuner.is_some() || self.vst_effects.tuner_task.is_some()
     }
     pub(in crate::ui) fn toggle_track_tuner(&mut self, cx: &mut Context<Self>) {
-        const CLASS: &str = "2046504473616C636E75545300000000";
         if self.tuner_enabled() {
             self.set_track_tuner(None);
+            self.sync_vst_effects();
+            self.sync_input_monitor();
             self.status_message = "Tuner closed".into();
             cx.notify();
             return;
@@ -219,56 +217,46 @@ impl DawApp {
             return;
         };
         let target = track.id;
-        let config = self.settings.audio.saved.clone();
-        let expected = config.clone();
-        self.status_message = format!("Opening StompTuner · {}", track.name);
-        let work = cx.background_spawn(async move {
-            let plugin = elevate::catalog::plugins::discover_instruments()
-                .into_iter()
-                .find(|p| !p.bridged && p.name.eq_ignore_ascii_case("StompTuner"))
-                .ok_or("Install StompTuner.vst3 in a Linux VST3 folder")?;
-            let effect = Effect::prepare(&plugin.bundle, CLASS, &config)?;
-            let hz = effect.editor.watch_parameter("Frequency")?;
-            Ok::<_, String>(TrackTuner {
-                track: target,
-                effect,
-                hz,
-            })
-        });
+        let (tap, mut input) = crate::audio::analyzer::tap::Tap::new();
+        tap.activate(true);
+        self.status_message = format!("Tuner · {} · Play one note or enable MON", track.name);
+        self.set_track_tuner(Some(TrackTuner {
+            track: target,
+            tap,
+            hz: 0.,
+        }));
+        self.sync_vst_effects();
+        self.sync_input_monitor();
+        cx.notify();
         self.vst_effects.tuner_task = Some(cx.spawn(async move |this, cx| {
-            let result = work.await;
-            let observed = this.update(cx, |this, cx| {
-                match result {
-                    Ok(tuner)
-                        if this.settings.audio.saved == expected
-                            && this.tracks.iter().any(|t| t.id == target) =>
-                    {
-                        this.set_track_tuner(Some(tuner));
-                        this.status_message = "Tuner active".into();
-                    }
-                    Ok(_) => this.status_message = "Tuner target changed".into(),
-                    Err(e) => this.status_message = format!("StompTuner · {e}"),
-                }
-                cx.notify();
-                let observed = this.vst_effects.tuner.as_ref().map(|t| t.hz.clone());
-                if observed.is_none() {
-                    this.vst_effects.tuner_task = None;
-                }
-                observed
-            });
-            let Ok(Some(hz)) = observed else {
-                return;
-            };
-            let mut last = 0;
+            let mut detector = crate::audio::analyzer::tuner::Tuner::default();
             loop {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_millis(75))
+                    .timer(std::time::Duration::from_millis(50))
                     .await;
-                let next = hz.load(Ordering::Relaxed);
-                if next != last && this.update(cx, |_, cx| cx.notify()).is_err() {
+                let next;
+                (detector, input, next) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let next = detector.poll(&mut input);
+                        (detector, input, next)
+                    })
+                    .await;
+                if let Some(hz) = next
+                    && this
+                        .update(cx, |this, cx| {
+                            if let Some(tuner) = &mut this.vst_effects.tuner
+                                && tuner.track == target
+                                && (tuner.hz - hz).abs() >= 0.005
+                            {
+                                tuner.hz = hz;
+                                cx.notify();
+                            }
+                        })
+                        .is_err()
+                {
                     break;
                 }
-                last = next;
             }
         }));
     }

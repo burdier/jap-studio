@@ -236,6 +236,13 @@ pub(super) fn read(
     }
     let next_note_id =
         u64::try_from(read_i64(map, "next_note_id")?).map_err(|_| "Invalid next note ID")?;
+    // A concurrent merge can select the smaller of two valid allocator counters.
+    if next_note_id == 0 {
+        return Err("Invalid next note ID".into());
+    }
+    let next_note_id = notes
+        .iter()
+        .fold(next_note_id, |next, n| next.max(n.id.0.saturating_add(1)));
     let mut pattern =
         Pattern::restore_with_next_id(Tick(read_i64(map, "pattern_len")?), notes, next_note_id)
             .map_err(|error| error.to_string())?;

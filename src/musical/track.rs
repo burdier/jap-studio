@@ -106,7 +106,12 @@ pub enum TrackDevice {
 impl Track {
     pub fn new(name: impl Into<String>, kind: TrackKind) -> Self {
         Self {
-            id: TrackId(NEXT_TRACK_ID.fetch_add(1, Ordering::Relaxed)),
+            id: loop {
+                let id = NEXT_TRACK_ID.fetch_add(1, Ordering::Relaxed);
+                if super::edit_ids::accepts(id.into()) {
+                    break TrackId(id);
+                }
+            },
             name: Cow::Owned(name.into()),
             kind,
             instrument: None,

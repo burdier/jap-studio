@@ -682,3 +682,6 @@ fn late_autosave_cannot_reappear_after_save_and_undo_can_back_up_the_same_state(
         .unwrap();
     assert_eq!(std::fs::read(&recovery).unwrap(), b"state A");
 }
+
+#[cfg(feature = "p2p")]
+mod reconnect;
