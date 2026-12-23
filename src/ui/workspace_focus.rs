@@ -4,6 +4,7 @@ use gpui::{Context, KeyDownEvent, Window};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(in crate::ui) enum BottomTab {
+    Audio,
     PianoRoll,
     Instrument,
     #[default]
@@ -13,6 +14,7 @@ pub(in crate::ui) enum BottomTab {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Panel {
+    Audio,
     #[default]
     Arrangement,
     PianoRoll,
@@ -22,10 +24,23 @@ pub(super) enum Panel {
     Center,
 }
 
+impl BottomTab {
+    pub(super) fn panel(self) -> Panel {
+        match self {
+            Self::Audio => Panel::Audio,
+            Self::PianoRoll => Panel::PianoRoll,
+            Self::Instrument => Panel::Instrument,
+            Self::Fx => Panel::Fx,
+            Self::Mixer => Panel::Center,
+        }
+    }
+}
+
 impl Panel {
     pub(super) fn label(self, center: CenterView) -> &'static str {
         match self {
             Self::Arrangement => "Arrangement",
+            Self::Audio => "Audio Editor",
             Self::PianoRoll => "Piano Roll",
             Self::Instrument => "Instrument",
             Self::Fx => "FX Rack",
@@ -45,6 +60,64 @@ pub(super) struct WorkspaceFocus {
     pub bottom_tab: BottomTab,
 }
 impl DawApp {
+    pub(in crate::ui) fn docked_tab(&self) -> Option<BottomTab> {
+        use super::detached::DetachedModuleKind;
+        let instrument_open = self.editor_instrument_track().is_some();
+        let mixer_open = self.center_view == crate::ui::CenterView::Mixer
+            && !self.is_module_detached(DetachedModuleKind::Mixer);
+        let fx_open = self.fx.width > 0.0 && !self.is_module_detached(DetachedModuleKind::Fx);
+        let piano_roll_open = self.piano_roll.open && self.timeline.midi_clip.is_some();
+        let audio_open = self.edited_sample().is_some();
+        Some(match self.workspace_focus.bottom_tab {
+            BottomTab::Audio if audio_open => BottomTab::Audio,
+            BottomTab::Mixer if mixer_open => BottomTab::Mixer,
+            BottomTab::Instrument if instrument_open => BottomTab::Instrument,
+            BottomTab::PianoRoll if piano_roll_open || self.piano_roll_window.is_some() => {
+                BottomTab::PianoRoll
+            }
+            BottomTab::Fx if fx_open => BottomTab::Fx,
+            _ => {
+                if fx_open {
+                    BottomTab::Fx
+                } else if audio_open {
+                    BottomTab::Audio
+                } else if mixer_open {
+                    BottomTab::Mixer
+                } else if instrument_open {
+                    BottomTab::Instrument
+                } else if piano_roll_open || self.piano_roll_window.is_some() {
+                    BottomTab::PianoRoll
+                } else {
+                    return None;
+                }
+            }
+        })
+    }
+
+    pub(super) fn panel_showing(&self, panel: Panel) -> bool {
+        use super::detached::DetachedModuleKind;
+        if (panel == Panel::PianoRoll && self.piano_roll_window.is_some())
+            || (panel == Panel::Instrument && self.instrument_detached())
+            || (panel == Panel::Fx && self.is_module_detached(DetachedModuleKind::Fx))
+        {
+            return true;
+        }
+        if let Some(expanded) = self.workspace_focus.expanded {
+            return expanded == panel;
+        }
+        self.docked_tab().map(BottomTab::panel) == Some(panel)
+    }
+
+    /// Selecting a clip reveals its editor but leaves Delete and Split in Arrangement.
+    pub(super) fn reveal_piano_roll_tab(&mut self) {
+        if self.piano_roll_window.is_none()
+            && self.piano_roll.open
+            && self.timeline.midi_clip.is_some()
+        {
+            self.workspace_focus.bottom_tab = BottomTab::PianoRoll;
+        }
+    }
+
     pub(super) fn arrangement_visible(&self) -> bool {
         match self.workspace_focus.expanded {
             Some(Panel::Arrangement | Panel::PianoRoll | Panel::Instrument) => true,
@@ -88,6 +161,9 @@ impl DawApp {
             return false;
         }
         let key = event.keystroke.key.as_str();
+        if key == "escape" && self.fx.ports.as_mut().and_then(|e| e.drag.take()).is_some() {
+            return true;
+        }
         if key == "escape" && self.piano_roll.drag.is_some() {
             self.apply_roll_action(super::piano_roll::RollAction::ClearSelection, window, cx);
             return true;
@@ -135,7 +211,7 @@ impl DawApp {
         if self.workspace_focus.expanded.is_some() {
             let focus = match panel {
                 Panel::PianoRoll => self.piano_roll_focus.clone(),
-                Panel::Fx => self.fx.view.read(cx).focus.clone(),
+                Panel::Fx => self.fx_panel_focus(cx),
                 Panel::Explorer => self.explorer.view.read(cx).focus.clone(),
                 _ => self.focus_handle.clone(),
             };
@@ -149,6 +225,7 @@ impl DawApp {
     }
     pub(super) fn validate_workspace_focus(&mut self) {
         let valid = match self.workspace_focus.expanded {
+            Some(Panel::Audio) => self.edited_sample().is_some(),
             Some(Panel::PianoRoll) => {
                 self.piano_roll.open
                     && self.timeline.midi_clip.is_some()

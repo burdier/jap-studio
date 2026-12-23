@@ -61,6 +61,10 @@ impl Snapshot {
     }
 
     fn resolve_piano_source(piano: &mut ProjectPiano) -> Result<(), String> {
+        if piano.source == crate::audio::piano::COOPIANO {
+            return crate::instruments::piano::ChoppinPreset::from_project(piano.preset)
+                .map(|_| ());
+        }
         let resolved =
             crate::audio::piano::resolve_soundfont_path(&piano.source).ok_or_else(|| {
                 if piano.source.is_empty() {
@@ -238,7 +242,10 @@ impl Snapshot {
     ) -> Result<(Vec<AudioClip>, Vec<String>), String> {
         let mut warnings = Vec::new();
         for piano in &mut self.pianos {
-            if !piano.source.is_empty() && !piano.source.starts_with("p2p-asset://") {
+            if !piano.source.is_empty()
+                && piano.source != crate::audio::piano::COOPIANO
+                && !piano.source.starts_with("p2p-asset://")
+            {
                 piano.source = root
                     .join(&piano.source)
                     .to_str()

@@ -1,0 +1,407 @@
+"""Offline voicing for the normalized Lab 440 parameter and cable protocol."""
+import itertools
+import math
+from collections import Counter
+from dataclasses import dataclass
+
+from spectrum import table, unit, sample_body
+
+
+def norm(value, low, high):
+    return unit(math.log(max(value, low) / low) / math.log(high / low))
+
+
+def period(s, key):
+    # Vital's sync menu: 6 whole, 7 half, 8 quarter, 9 eighth.
+    # https://github.com/mtytel/vital/blob/main/src/interface/look_and_feel/synth_strings.h
+    sync = int(s.get(key+"_sync", 0))
+    if not sync:
+        return 2 ** -s.get(key+"_frequency", 1), None
+    beats = 2 ** (8-s.get(key+"_tempo", 8)) * {2: 1.5, 3: 2/3}.get(sync, 1)
+    return beats / 2, beats  # unsynced LFO reference = 120 BPM
+
+
+def routes(s, limits):
+    active = []
+    # A number of banks route velocity or macros to the *depth* of an
+    # envelope that opens a muted oscillator. Resolve depth controls first.
+    for i, m in enumerate(s.get("modulations", []), 1):
+        src, dst = m.get("source", ""), m.get("destination", "")
+        k = f"modulation_{i}_"
+        if not (dst.startswith("modulation_") and dst.endswith("_amount")) or s.get(k+"bypass"):
+            continue
+        v = s.get(src, 0.) if src.startswith("macro_control_") else {
+            "velocity": .75, "mod_wheel": 0., "pressure": 0.
+        }.get(src, .5)
+        if s.get(k+"bipolar"):
+            v -= .5
+        s[dst] = max(-1., min(1., s.get(dst, 0.) + 2 * v * s.get(k+"amount", 0.)))
+        limits.add("nested modulation depth frozen")
+    for i, m in enumerate(s.get("modulations", []), 1):
+        src, dst = m.get("source", ""), m.get("destination", "")
+        k = f"modulation_{i}_"
+        amount = s.get(k+"amount", 0)
+        if not (amount and src and dst) or s.get(k+"bypass", 0):
+            continue
+        bipolar = s.get(k+"bipolar", 0) > .5
+        if s.get(k+"power") or s.get(k+"stereo"):
+            limits.add("linear mono modulation")
+        if dst.startswith("modulation_") and dst.endswith("_amount"):
+            continue
+        if src.startswith("macro_control_"):
+            limits.add("macro positions frozen")
+            v = s.get(src, 0) - (.5 if bipolar else 0)
+            ranges = {"cutoff": 128, "wave_frame": 256, "transpose": 96, "tune": 2,
+                      "drive": 24, "attack": 2.38, "decay": 2.38, "release": 2.38}
+            if dst in s and isinstance(s[dst], (float, int)):
+                width = next((width for suffix, width in ranges.items()
+                              if dst.endswith("_"+suffix)), 1)
+                s[dst] += v * amount * width
+        else:
+            active.append((src, dst, amount, bipolar))
+    return active
+
+
+@dataclass
+class Layer:
+    name: str
+    level: float
+    pitch: float
+    shape: tuple
+    destination: int
+
+
+def sources(s, mods, limits):
+    layers = []
+    noise = 0
+    get = s.get
+    for i in range(1, 4):
+        k = f"osc_{i}_"
+        if not get(k+"on", 0):
+            continue
+        level = unit(get(k+"level", .7))
+        if level < .02:
+            level = unit(max([0.] + [abs(a)*.5 for _, d, a, _ in mods if d == k+"level"]))
+        if level < .005:
+            continue
+        try:
+            wave = table(s["wavetables"][i-1], get(k+"wave_frame", 0), limits)
+        except (ValueError, KeyError, IndexError, TypeError):
+            limits.add("unreadable table replaced with saw")
+            wave = (0., 1., 0.)
+        if get(k+"distortion_type", 0) or get(k+"spectral_morph_type", 0):
+            limits.add("spectral warping omitted")
+        if not get(k+"midi_track", 1):
+            limits.add("fixed oscillator now tracks MIDI")
+        pitch = get(k+"transpose", 0) + get(k+"tune", 0)
+        layers.append(Layer(k, level, pitch, wave, int(get(k+"destination", 0))))
+    if get("sample_on", 0):
+        gain = unit(get("sample_level", .25))
+        if not layers:
+            # Some one-shots and blown instruments use the modulation
+            # envelope as the entire sample level.
+            if gain < .05:
+                depth = max([0.] + [abs(a) for _, d, a, _ in mods if d == "sample_level"])
+                gain = max(.32, unit(depth * .75))
+                limits.add("sample gain estimated from modulation")
+            limits.add("sample resynthesis")
+            try:
+                pitch, shape, hiss = sample_body(s["sample"])
+                layers.append(Layer("sample_", max(.03, gain*(1-hiss)),
+                                    pitch + get("sample_transpose", 0) + get("sample_tune", 0),
+                                    shape, int(get("sample_destination", 0))))
+                noise = hiss * gain
+            except (ValueError, KeyError, TypeError, IndexError):
+                limits.add("missing sample replaced with noise")
+                noise = max(.2, gain)
+        else:
+            limits.add("sample layer approximated with noise")
+            noise = gain * .35
+    if not layers and not noise:
+        # The saved macro position may mute every oscillator. Use their
+        # programmed level modulation ranges as an audition position.
+        for i in range(1, 4):
+            k = f"osc_{i}_"
+            if not get(k+"on", 0):
+                continue
+            amounts = [abs(get(f"modulation_{j}_amount", 0))
+                       for j, m in enumerate(get("modulations", []), 1)
+                       if m.get("destination") == k+"level" and not get(f"modulation_{j}_bypass")]
+            if amounts:
+                limits.add("muted macro moved for audition")
+                wave = table(s["wavetables"][i-1], get(k+"wave_frame", 0), limits)
+                layers.append(Layer(k, max(.15, max(amounts)), get(k+"transpose", 0)
+                                    + get(k+"tune", 0), wave, int(get(k+"destination", 0))))
+        if not layers:
+            raise ValueError("no active source")
+    shift = get("voice_transpose", 0) + get("voice_tune", 0)
+    for layer in layers:
+        layer.pitch += shift
+    return layers, noise
+
+
+def voice(layers, limits):
+    # VCO2's interval is unsigned. Assign VCOs to minimize weighted tuning
+    # error first, then prefer slots 1+2 so the native SIMD pair can run.
+    ranges = [(0, 0), (0, 24), (-24, 24), (-24, 24)]
+    candidates = {0., -12., 12.}
+    for layer in layers:
+        for bound in (-24, 0, 24):
+            candidates.add(max(-12., min(12., layer.pitch - bound)))
+    def cost(assignment):
+        base, slots = assignment
+        loss = sum(o.level * max(0., ranges[j][0] - o.pitch + base,
+                                 o.pitch - base - ranges[j][1])**2
+                   for o, j in zip(layers, slots))
+        return round(loss, 8), sum(slots), abs(base), slots, base
+    base, slots = min(itertools.product(sorted(candidates),
+                                        itertools.permutations(range(4), len(layers))), key=cost)
+    if cost((base, slots))[0] > .001:
+        limits.add("pitch interval limited")
+    return base, slots
+
+
+def oscillators(s, layers, slots, base, noise, p, limits):
+    p.update({160: .5 + base/24, 256: 0., 187: .5, 191: .5, 195: .5, 263: noise})
+    mass = sum(o.level for o in layers) or 1
+    headroom = max(1., mass + noise)
+    if len(layers) > 1:
+        limits.add("global saw, sine and unison")
+    p[351] = sum(o.level * o.shape[0] for o in layers) / mass
+    weight = sum(o.level * (1-o.shape[0]) for o in layers)
+    p[306] = sum(o.level * (1-o.shape[0]) * o.shape[1] for o in layers) / max(1e-9, weight)
+    for o, j in zip(layers, slots):
+        level = o.level / headroom
+        mix = o.shape[2]
+        if not j:
+            p.update({256: level, 161: .5, 162: mix})
+        else:
+            start = 187 + (j-1)*4
+            interval = (o.pitch-base)/24 if j == 1 else .5 + (o.pitch-base)/48
+            p.update({start: .5 + level/2, start+1: unit(interval), start+2: .5, start+3: mix})
+    if layers:
+        leader = max(layers, key=lambda o: o.level * math.sqrt(max(1, s.get(o.name+"unison_voices", 1))))
+        prefix = leader.name
+        n = max(1, round(s.get(prefix+"unison_voices", 1)))
+        if n > 4:
+            limits.add("unison capped at 4")
+        p[268] = (min(4, n)-1)/3
+        p[269] = unit(s.get(prefix+"unison_detune", 0)**2 * s.get(prefix+"detune_range", 2)/100)
+        p[270] = unit(s.get(prefix+"stereo_spread", 1))
+        p[323] = unit(s.get(prefix+"random_phase", 0))
+        p[328] = 1.
+
+
+def envelope(s, key, start, p, limits):
+    for i, (part, default) in enumerate(zip(("attack", "decay", "sustain", "release"),
+                                            (.1495, 1., 1., .5476))):
+        value = s.get(key+"_"+part, default)
+        if i == 2:
+            p[start+i] = unit(value)
+            continue
+        # Vital stores the fourth root of seconds. The Lab discharge pots
+        # specify RC time constants, so match the time to 95% of the move.
+        seconds = max(0., value)**4
+        if part != "attack":
+            power = s.get(key+"_"+part+"_power", -2)
+            seconds /= max(1., 2. + abs(power)*.5)
+        if part == "decay":
+            seconds += max(0., s.get(key+"_hold", 0))**4
+        low, high = (.001, 2.) if i == 0 else (.01, 4.)
+        if seconds > high:
+            limits.add("envelope range limited")
+        p[start+i] = norm(seconds, low, high)
+    if s.get(key+"_delay") or s.get(key+"_hold"):
+        limits.add("delay/hold folded into ADSR")
+
+
+def effects(s, p, limits):
+    get = s.get
+    for name in ("eq", "flanger", "phaser", "filter_fx"):
+        if get(name+"_on"):
+            limits.add(name + " omitted")
+    if get("chorus_on"):
+        limits.add("chorus via ensemble")
+        p[310] = unit(get("chorus_dry_wet", .5))
+        p[311] = unit((1 / period(s, "chorus")[0] - .08) / 1.5)
+    if get("delay_on"):
+        seconds, beats = period(s, "delay")
+        options = (.25, 1/3, .5, .75, 1., 1.5, 2., 4.)
+        index = options.index(beats)+1 if beats in options else 0
+        if beats and not index:
+            limits.add("unsupported delay division at 120 BPM")
+        if get("delay_style") == 1:
+            limits.add("one delay time for both channels")
+        p.update({339: unit(get("delay_dry_wet", .5)), 340: norm(seconds, .01, 2),
+                  341: unit(get("delay_feedback", .5)/.94), 342: index/8,
+                  343: float(get("delay_style", 0) >= 2)})
+    if get("reverb_on"):
+        limits.add("native reverb")
+        p.update({344: unit(get("reverb_dry_wet", .5)),
+                  345: norm(get("reverb_decay_time", 2), .25, 10),
+                  346: unit(1. - get("reverb_pre_high_cutoff", 110)/144 -
+                            get("reverb_high_shelf_gain", -1)/48),
+                  347: unit(get("reverb_size", .5))})
+    if get("compressor_on"):
+        limits.add("single-band downward compressor")
+        bands = ("low", "band", "high")
+        threshold = sum(get(f"compressor_{b}_upper_threshold", -24) for b in bands)/3
+        slope = sum(get(f"compressor_{b}_upper_ratio", .5) for b in bands)/3
+        p.update({348: unit(get("compressor_mix", 1)), 349: unit((threshold + 48) / 48),
+                  350: norm(1/max(.0625, 1-slope), 1, 16)})
+
+
+def audio_path(s, sources, p, wires, limits):
+    """Preserve destinations per oscillator, including bypass, series and parallel."""
+    active = [i for i in (1, 2) if s.get(f"filter_{i}_on")]
+    serial = next((i for i in active if s.get(f"filter_{i}_filter_input")), None)
+    targets = {}
+    for i in active:
+        k = f"filter_{i}_"
+        blend = s.get(k+"blend", 0.)
+        model = .5 if blend > .5 else float(s.get(k+"style", 0) > 0)
+        if blend > 1.5:
+            limits.add("high-pass approximated as band-pass")
+        hz = 440 * 2**((s.get(k+"cutoff", 96)-69)/12)
+        # The four-pole ladder can otherwise suppress the whole voice if
+        # the original opened via a second LFO or a filter-mix modulation.
+        if hz < 155:
+            limits.add("audition cutoff floor with key tracking")
+            hz = 155.
+            s[k+"keytrack"] = max(.75, s.get(k+"keytrack", 0))
+        ids = (180, 163, 164, 172, 167) if i == 1 else (329, 330, 331, 332, 335)
+        values = (model, norm(hz, 30, 20000), unit(s.get(k+"resonance", .3)),
+                  unit(s.get(k+"drive", 0)/24), unit(s.get(k+"keytrack", 0)))
+        p.update(zip(ids, values))
+        targets.update({k+"cutoff": (6 if i == 1 else 17, 128/48),
+                        k+"resonance": (7 if i == 1 else 18, 1.)})
+        if s.get(k+"mix", 1.) < .99:
+            limits.add("filter mix fully wet")
+    for node, destination in sources:
+        selected = [i for i in active if destination in (i-1, 2)]
+        if selected:
+            for i in selected:
+                wires[node, 5 if i == 1 else 16] = 1 / len(selected)
+        else:
+            wires[node, 4] = 1.
+    if serial and len(active) == 2:
+        first = 13 if serial == 2 else 19
+        wires[first, 16 if serial == 2 else 5] = 1.
+        # Two band-limited stages separated by several octaves have almost
+        # no common passband. Retain the first stage on a parallel return.
+        if abs(p[163] - p[330]) > .35 and .5 in (p[180], p[329]):
+            wires[first, 4] = .24
+            limits.add("parallel first-filter return")
+        elif p[163] < .26 and p[330] < .26 and .5 in (p[180], p[329]):
+            wires[first, 4] = .34
+            limits.add("parallel first-filter return")
+    for i in active:
+        if not serial or len(active) == 1 or serial == i:
+            wires[13 if i == 1 else 19, 4] = 1.
+    if s.get("distortion_on") and s.get("distortion_mix", 1) > 0:
+        limits.add("drive via native saturator")
+        mix = unit(s.get("distortion_mix", 1))
+        p[264] = unit((s.get("distortion_drive", 0)+12)/48)
+        wires[12, 8] = 1.
+        wires[14, 12] = mix
+        wires[12, 12] = 1-mix
+        targets["distortion_drive"] = (9, 1.)
+    else:
+        wires[12, 12] = 1.
+    wires[6, 13] = 1.
+    wires[16, 14] = 1.
+    return targets
+
+
+def modulate(s, mods, targets, p, wires, limits):
+    weights = Counter()
+    for src, dst, amt, _ in mods:
+        if dst in targets:
+            weights[src] += abs(amt)
+    cv = {"env_1": 6, "pressure": 8, "aftertouch": 8, "slide": 9, "velocity": 10, "mod_wheel": 11}
+    for name, _ in weights.most_common():
+        if name.startswith("env_") and name != "env_1" and 7 not in cv.values():
+            cv[name] = 7
+            envelope(s, name, 259, p, limits)
+        if name.startswith("lfo_") and 5 not in cv.values():
+            cv[name] = 5
+            seconds, beats = period(s, name)
+            p[257] = norm(1 / seconds, .05, 40)
+            shape = s.get("lfos", [])[int(name[4:])-1]
+            pts = shape.get("points", [])
+            p[258] = unit(sum(abs(pts[j]-pts[j-2]) > .6 and pts[j-1]-pts[j-3] < .02
+                              for j in range(3, len(pts), 2)) / 2)
+            if beats:
+                limits.add("LFO rate at 120 BPM")
+            limits.add("analog LFO shape")
+    p[265] = 1.
+    ignored = []
+    for src, dst, amount, bipolar in mods:
+        if src not in cv or dst not in targets:
+            ignored.append(f"{src}>{dst}")
+            continue
+        jack, width = targets[dst]
+        depth = amount * width
+        if cv[src] == 5:
+            if not bipolar:
+                limits.add("unipolar LFO recentered")
+                if jack in (6, 17):
+                    cutoff = 163 if jack == 6 else 330
+                    p[cutoff] = unit(p[cutoff] + depth*2/math.log2(20000/30))
+            depth /= 2
+        if abs(depth) > 1:
+            limits.add("CV depth limited")
+        wires[cv[src], jack] = max(-1., min(1., wires.get((cv[src], jack), 0.) + depth))
+    return ignored
+
+
+def pack(wires):
+    # Wire::packed (graph.rs). A binary power-of-two denominator preserves
+    # every bit in f32. Input bit 4 lives above the signed amount.
+    slots = []
+    for (src, jack), amount in sorted(wires.items(), key=lambda p: p[0][::-1]):
+        value = round(amount * 1000)
+        if value:
+            bits = (jack & 16) << 16 | (1001 + value) << 9 | (jack & 15) << 5 | src
+            slots.append(bits / 2097152)
+    if len(slots) > 32:
+        raise ValueError("too many cables")
+    return slots
+
+
+def adapt(raw):
+    s = raw["settings"].copy()
+    limits = {"static spectral fit"}
+    mods = routes(s, limits)
+    layers, noise = sources(s, mods, limits)
+    base, slots = voice(layers, limits)
+    # Fully specify the state so a future factory-program change is harmless.
+    p = dict.fromkeys([9, 10, 11, *range(159, 200), *range(256, 352)], 0.)
+    p.update({9: unit(s.get("velocity_track", 0)), 11: .76, 173: .684818, 174: .5,
+              175: .5, 176: 1., 177: 1., 178: 1., 179: 1., 181: .5, 182: .4, 185: .5,
+              192: .5, 193: .5, 196: .5, 197: .5, 272: unit((s.get("pitch_bend_range", 2)-1)/95),
+              305: 1., 336: .5, 337: .4})
+    p.update(enumerate((.5, .5, .5, .5, .5, 0., .4, .5), 313))
+    if s.get("portamento_time", -10) > -9:
+        p[10] = unit(math.sqrt(max(0., (2**s["portamento_time"] - .015)/.38)))
+        limits.add("portamento approximate")
+    if s.get("polyphony") == 1:
+        limits.add("polyphonic engine")
+    envelope(s, "env_1", 168, p, limits)
+    oscillators(s, layers, slots, base, noise, p, limits)
+    effects(s, p, limits)
+    wires = {}
+    inputs = [(j, o.destination) for o, j in zip(layers, slots)]
+    if noise:
+        inputs.append((4, int(s.get("sample_destination", 0))))
+    targets = audio_path(s, inputs, p, wires, limits)
+    for o, j in zip(layers, slots):
+        targets[o.name+"transpose"] = (j, 96/24)
+        targets[o.name+"tune"] = (j, 2/24)
+    skipped = modulate(s, mods, targets, p, wires, limits)
+    cables = pack(wires)
+    p.update(enumerate(cables, 273))
+    if not all(0 <= x <= 1 for x in p.values()):
+        raise ValueError("out-of-range parameter")
+    return p, {"limits": sorted(limits), "omitted_routes": skipped, "cables": len(cables),
+               "vcos": len(layers), "mapped_routes": len(mods)-len(skipped)}

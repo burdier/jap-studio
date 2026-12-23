@@ -84,12 +84,18 @@ impl MidiTool {
     pub fn options(self, args: &[String], mut current: MidiOptions) -> Result<MidiOptions, String> {
         match (self, args) {
             (_, []) => Ok(current),
-            (Self::Quantize | Self::Subdivide, [value]) => {
+            (Self::Quantize, [grid]) => {
+                current.grid =
+                    NoteGrid::for_quantize(grid.parse().map_err(|_| "Invalid denominator")?)?;
+                Ok(current)
+            }
+            (Self::Subdivide, [value]) => {
                 current.grid = NoteGrid::new(value.parse().map_err(|_| "Invalid denominator")?)?;
                 Ok(current)
             }
             (Self::Quantize, [grid, strength]) => {
-                current.grid = NoteGrid::new(grid.parse().map_err(|_| "Invalid denominator")?)?;
+                current.grid =
+                    NoteGrid::for_quantize(grid.parse().map_err(|_| "Invalid denominator")?)?;
                 current.strength = strength.parse().map_err(|_| "Strength: 0–100")?;
                 if current.strength > 100 {
                     return Err("Strength: 0–100".into());
@@ -164,7 +170,10 @@ pub static QUANTIZE: ActionSpec = ActionSpec {
     command: "midi.quantize",
     description: "Quantize the selection or all notes via Lua",
     parameters: &[
-        GRID,
+        ActionParameter {
+            hint: "Straight 1–128 or triplet divisions 3, 6, 12, 24, 48, 96",
+            ..GRID
+        },
         ActionParameter {
             key: "strength",
             label: "Strength",

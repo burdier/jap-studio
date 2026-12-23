@@ -1,0 +1,43 @@
+@prefix lv2: <http://lv2plug.in/ns/lv2core#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix units: <http://lv2plug.in/ns/extensions/units#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://sevenpitch.dev/ns/hay-comp>
+    a lv2:Plugin, lv2:CompressorPlugin ;
+    doap:name "Hay Comp" ;
+    doap:license <https://www.gnu.org/licenses/gpl-3.0.html> ;
+    lv2:minorVersion 0 ; lv2:microVersion 1 ;
+    lv2:binary <hay_comp.so> ;
+    lv2:port
+        [ a lv2:InputPort, lv2:AudioPort ; lv2:index 0 ; lv2:symbol "in_l" ; lv2:name "Input L" ],
+        [ a lv2:InputPort, lv2:AudioPort ; lv2:index 1 ; lv2:symbol "in_r" ; lv2:name "Input R" ],
+        [ a lv2:OutputPort, lv2:AudioPort ; lv2:index 2 ; lv2:symbol "out_l" ; lv2:name "Output L" ],
+        [ a lv2:OutputPort, lv2:AudioPort ; lv2:index 3 ; lv2:symbol "out_r" ; lv2:name "Output R" ],
+        [ a lv2:InputPort, lv2:AudioPort ; lv2:index 4 ; lv2:symbol "key_l" ; lv2:name "Sidechain L" ; lv2:portProperty lv2:connectionOptional, lv2:isSideChain ],
+        [ a lv2:InputPort, lv2:AudioPort ; lv2:index 5 ; lv2:symbol "key_r" ; lv2:name "Sidechain R" ; lv2:portProperty lv2:connectionOptional, lv2:isSideChain ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 6 ; lv2:symbol "threshold" ; lv2:name "Threshold" ; lv2:minimum -60.0 ; lv2:maximum 0.0 ; lv2:default -18.0 ; units:unit units:db ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 7 ; lv2:symbol "ratio" ; lv2:name "Ratio" ; lv2:minimum 1.0 ; lv2:maximum 20.0 ; lv2:default 2.0 ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 8 ; lv2:symbol "attack" ; lv2:name "Attack" ; lv2:minimum 0.01 ; lv2:maximum 1000.0 ; lv2:default 2.0 ; units:unit units:ms ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 9 ; lv2:symbol "release" ; lv2:name "Release" ; lv2:minimum 1.0 ; lv2:maximum 3000.0 ; lv2:default 50.0 ; units:unit units:ms ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 10 ; lv2:symbol "knee" ; lv2:name "Knee" ; lv2:minimum 0.0 ; lv2:maximum 18.0 ; lv2:default 6.0 ; units:unit units:db ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 11 ; lv2:symbol "makeup" ; lv2:name "Output" ; lv2:minimum -18.0 ; lv2:maximum 24.0 ; lv2:default 0.0 ; units:unit units:db ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 12 ; lv2:symbol "mix" ; lv2:name "Dry/Wet" ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; lv2:default 100.0 ; units:unit units:pc ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 13 ; lv2:symbol "mode" ; lv2:name "Style" ; lv2:minimum 0.0 ; lv2:maximum 3.0 ; lv2:default 0.0 ; lv2:portProperty lv2:integer, lv2:enumeration ; lv2:scalePoint [ rdfs:label "Peak" ; rdf:value 0 ], [ rdfs:label "RMS" ; rdf:value 1 ], [ rdfs:label "Opto" ; rdf:value 2 ], [ rdfs:label "Punch" ; rdf:value 3 ] ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 14 ; lv2:symbol "sc_gain" ; lv2:name "SC Gain" ; lv2:minimum -24.0 ; lv2:maximum 24.0 ; lv2:default 0.0 ; units:unit units:db ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 15 ; lv2:symbol "sc_hp" ; lv2:name "SC EQ HP" ; lv2:minimum 20.0 ; lv2:maximum 12000.0 ; lv2:default 20.0 ; units:unit units:hz ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 16 ; lv2:symbol "lookahead" ; lv2:name "Lookahead" ; lv2:minimum 0.0 ; lv2:maximum 20.0 ; lv2:default 0.0 ; units:unit units:ms ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 17 ; lv2:symbol "hold" ; lv2:name "Hold" ; lv2:minimum 0.0 ; lv2:maximum 500.0 ; lv2:default 0.0 ; units:unit units:ms ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 18 ; lv2:symbol "range" ; lv2:name "Range" ; lv2:minimum 0.0 ; lv2:maximum 60.0 ; lv2:default 60.0 ; units:unit units:db ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 19 ; lv2:symbol "auto_release" ; lv2:name "Auto Rel" ; lv2:minimum 0.0 ; lv2:maximum 1.0 ; lv2:default 0.0 ; lv2:portProperty lv2:toggled, lv2:integer ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 20 ; lv2:symbol "sc_lp" ; lv2:name "SC EQ LP" ; lv2:minimum 80.0 ; lv2:maximum 20000.0 ; lv2:default 20000.0 ; units:unit units:hz ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 21 ; lv2:symbol "sc_listen" ; lv2:name "SC Listen" ; lv2:minimum 0.0 ; lv2:maximum 1.0 ; lv2:default 0.0 ; lv2:portProperty lv2:toggled, lv2:integer ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 22 ; lv2:symbol "link" ; lv2:name "Stereo Link" ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; lv2:default 100.0 ; units:unit units:pc ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 23 ; lv2:symbol "auto_makeup" ; lv2:name "Auto Gain" ; lv2:minimum 0.0 ; lv2:maximum 1.0 ; lv2:default 0.0 ; lv2:portProperty lv2:toggled, lv2:integer ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 24 ; lv2:symbol "drive" ; lv2:name "Drive" ; lv2:minimum 0.0 ; lv2:maximum 100.0 ; lv2:default 0.0 ; units:unit units:pc ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 25 ; lv2:symbol "path" ; lv2:name "Control path" ; lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ; lv2:portProperty lv2:integer, lv2:enumeration ; lv2:scalePoint [ rdfs:label "Envelope then curve" ; rdf:value 0 ], [ rdfs:label "Curve then envelope" ; rdf:value 1 ], [ rdfs:label "Curve only" ; rdf:value 2 ] ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 26 ; lv2:symbol "window_ms" ; lv2:name "RMS window (0 = automatic)" ; lv2:minimum 0 ; lv2:maximum 200 ; lv2:default 0 ; units:unit units:ms ],
+        [ a lv2:OutputPort, lv2:ControlPort ; lv2:index 27 ; lv2:symbol "reduction" ; lv2:name "Gain reduction" ; lv2:minimum 0 ; lv2:maximum 60 ; units:unit units:db ],
+        [ a lv2:OutputPort, lv2:ControlPort ; lv2:index 28 ; lv2:symbol "latency" ; lv2:name "Latency" ; lv2:designation lv2:latency ; lv2:portProperty lv2:reportsLatency, lv2:integer ; units:unit units:frame ],
+        [ a lv2:InputPort, lv2:ControlPort ; lv2:index 29 ; lv2:symbol "external" ; lv2:name "External sidechain" ; lv2:minimum 0 ; lv2:maximum 1 ; lv2:default 0 ; lv2:portProperty lv2:toggled, lv2:integer ] .

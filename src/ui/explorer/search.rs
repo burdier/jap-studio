@@ -18,11 +18,25 @@ pub(super) struct Search {
     index: Option<Vec<(String, Entry)>>,
     task: Option<Task<()>>,
     truncated: bool,
+    tree_selection: Option<PathBuf>,
 }
 
 impl Explorer {
-    fn is_filtered_view(&self) -> bool {
+    pub(super) fn is_filtered_view(&self) -> bool {
         !self.search.query.is_empty() || self.filter != super::ExplorerFilter::All
+    }
+
+    pub(super) fn selected_index(&self) -> Option<usize> {
+        let path = self.selected.as_ref()?;
+        self.visible_rows()
+            .iter()
+            .position(|r| &r.entry.path == path)
+    }
+
+    pub(super) fn reveal_selected(&self) {
+        if let Some(index) = self.selected_index() {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
     }
 
     pub(super) fn visible_rows(&self) -> &[Row] {
@@ -51,7 +65,12 @@ impl Explorer {
         if self.search.input.is_some() {
             return;
         }
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search files…"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(crate::ui::i18n::tr(
+                crate::ui::i18n::active_language(),
+                "explorer.search",
+            ))
+        });
         self.search.subscription = Some(cx.subscribe_in(
             &input,
             window,
@@ -87,12 +106,22 @@ impl Explorer {
     }
 
     pub(super) fn invalidate_search(&mut self, cx: &mut Context<Self>) {
-        self.search.task = None;
-        self.search.index = None;
+        self.clear_search_cache();
         self.update_search(cx);
     }
 
+    pub(super) fn clear_search_cache(&mut self) {
+        self.search.task = None;
+        self.search.index = None;
+    }
+
     pub(super) fn update_search(&mut self, cx: &mut Context<Self>) {
+        if self.filter == super::ExplorerFilter::Presets {
+            return self.filter_presets(cx);
+        }
+        if self.is_filtered_view() && self.search.tree_selection.is_none() {
+            self.search.tree_selection = self.selected.clone();
+        }
         self.search.rows.clear();
         self.search.truncated = false;
         let filtering = self.is_filtered_view();
@@ -133,11 +162,17 @@ impl Explorer {
                 }));
             }
         }
-        let current = self
-            .visible_rows()
-            .iter()
-            .position(|row| Some(&row.entry.path) == self.selected.as_ref());
-        if let Some(index) = current {
+        if filtering && self.search.task.is_some() {
+            cx.notify();
+            return;
+        }
+        if !filtering {
+            let previous = self.search.tree_selection.take();
+            if self.selected_index().is_none() {
+                self.selected = previous;
+            }
+        }
+        if let Some(index) = self.selected_index() {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         } else {
             self.selected = filtering

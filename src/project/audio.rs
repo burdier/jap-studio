@@ -96,6 +96,7 @@ pub(super) fn write_clips(
         map.insert("muted", clip.props.muted).map_err(err)?;
         map.insert("locked", clip.props.locked).map_err(err)?;
         map.insert("looped", clip.props.looped).map_err(err)?;
+        midi::write_takes(&map, clip.props.takes)?;
         map.insert("gain_db", f64::from(clip.props.gain_db))
             .map_err(err)?;
         map.insert("pitch", i64::from(clip.props.pitch_semitones))
@@ -149,6 +150,7 @@ fn read_props(map: &LoroMap, color: i64) -> Result<ClipProps, String> {
         muted: read_bool(map, "muted")?,
         locked: read_bool(map, "locked")?,
         looped: read_bool(map, "looped")?,
+        takes: midi::read_takes(map)?,
         gain_db: midi::read_f64(map, "gain_db")? as f32,
         pitch_semitones: i8::try_from(read_i64(map, "pitch")?)
             .map_err(|_| "Invalid audio pitch")?,

@@ -28,7 +28,41 @@ impl DawApp {
             self.close_action_form(window, cx);
             return;
         }
+        if let Some(change) = &form.rack_change {
+            let (id, preset) = (change.id, change.preset.clone());
+            if self.track_revision != change.revision
+                || self.fx_chain(id).is_none()
+                || self.is_track_frozen(id)
+            {
+                self.close_action_form(window, cx);
+                self.status_message = self.tr("start.changed").into();
+                return;
+            }
+            self.close_action_form(window, cx);
+            self.activate_preset(id, preset, cx);
+            return;
+        }
+        if form.quantize.is_some() {
+            self.submit_quantize_form(window, cx);
+            return;
+        }
         if let Some(tool) = &form.tool {
+            if let Some((target, selection)) = &form.tool_target
+                && (target
+                    .validate(
+                        self.timeline.midi_clip.as_ref(),
+                        self.piano_roll.drag.is_some(),
+                    )
+                    .is_err()
+                    || selection != &self.piano_roll.selected_notes)
+            {
+                let error = self.tr("explorer.stale").to_owned();
+                if let Some(form) = self.action_form.as_mut() {
+                    form.error = Some(error);
+                }
+                cx.notify();
+                return;
+            }
             let result = tool
                 .validate_generation(&self.lua_tools.registry)
                 .and_then(|()| {
@@ -40,8 +74,13 @@ impl DawApp {
                 .and_then(|values| tool.submit(&self.lua_tools.registry, &values));
             match result {
                 Ok(invocation) => {
+                    let chain = form.chain_tool;
                     self.close_action_form(window, cx);
-                    self.start_tool_invocation(invocation, cx);
+                    if chain {
+                        self.chain_invocation(invocation, cx);
+                    } else {
+                        self.start_tool_invocation(invocation, cx);
+                    }
                     self.sync_windows(cx);
                 }
                 Err(error) => {

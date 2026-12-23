@@ -10,7 +10,8 @@ Open a pitched MIDI clip, choose **Flujo 14** in the header or inspector and pre
 2. If Flujo stresses a note you played softly, move **Direction** toward the center to soften the model's accents. Move past the center toward **Reverse** to flip them. **Follow 100** gives the model its full contrast, even when its accents run counter to yours. Pitch and timing stay in place.
 3. Raise **Freedom** and audition another take. Notes starting together share a smooth movement within the shaded range. Playback repeats the same take until you request a new one. The project remembers it.
 4. Use **Mix** to blend the two performances. At 0% you hear your original velocities. At 100% you hear only the proposal with your current settings.
-5. Shape long phrases, the balance of voices, short accents or chord voicing separately. Click a part name to bypass it. Double-click a slider to restore its default. Reset returns Flujo to the first take and leaves Classic intact.
+5. Choose a **Playing style**. Try **Lyrical phrase** to bring out a melody or **Strong pulse** for a rhythmic part. Each choice sets phrasing, voice balance, accents and chord voicing in a single undo step. Mix, direction, freedom and take stay where you left them. Choosing a style exits Original and uses the current engine.
+6. Open **Advanced** to inspect or adjust those four settings. Click a part name to bypass it. Double-click a slider to restore its default. A custom combination stays editable when you close the details. Reset returns Flujo to the first take and leaves Classic intact.
 
 The velocity lane keeps the original notes editable. The second curve follows the played velocity, with a point per note and a mean for each simultaneous attack. The shaded area follows the proposal before Freedom. Hide it to declutter the view. This is a display switch and leaves the sound alone.
 

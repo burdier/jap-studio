@@ -1,4 +1,5 @@
 //! Built-in studio factory presets per native Hay FX device and collapsed-strip primary knob lookup.
+mod grain;
 mod texture;
 
 use crate::ui::DawApp;
@@ -280,6 +281,9 @@ pub(in crate::ui) fn presets_for_device(desc_id: &str) -> &'static [FxDevicePres
         "hay.fx.modulation" => texture::MOD_PRESETS,
         "hay.fx.shaper" => texture::SHAPER_PRESETS,
         "hay.fx.disperser" => texture::DISPERSER_PRESETS,
+        "hay.fx.grain_cloud" => grain::CLOUD,
+        "hay.fx.grain_harmony" => grain::HARMONY,
+        "hay.fx.grain_reverse" => grain::REVERSE,
         "hay.fx.erosion" => texture::EROSION_PRESETS,
         "hay.fx.multiband_filter" => texture::MULTIBAND_PRESETS,
         "hay.fx.utility_pro" => texture::UTILITY_PRESETS,
@@ -294,7 +298,10 @@ pub(in crate::ui) fn primary_strip_control_id(desc_id: &str) -> Option<u32> {
         "hay.fx.reverb" | "hay.fx.echo" | "hay.fx.modulation" => Some(8),
         "hay.fx.compressor" => Some(6),
         "hay.fx.saturator" | "hay.fx.disperser" | "hay.fx.erosion" => Some(4),
-        "hay.fx.transient" => Some(5),
+        "hay.fx.grain_cloud"
+        | "hay.fx.grain_harmony"
+        | "hay.fx.grain_reverse"
+        | "hay.fx.transient" => Some(5),
         "hay.fx.shaper" => Some(7),
         "hay.fx.multiband_filter" => Some(15),
         "hay.fx.ott"

@@ -11,6 +11,7 @@ pub(crate) enum Plan {
     UtilityGain(FxId, f32),
     Cabinet(FxId, Cabinet, u64),
     BranchGain(FxId, f32),
+    OutputTrim(FxId, Arc<AtomicU32>),
     Effect(FxId, Arc<Effect>, u32, Option<SidechainSource>),
     Delay(FxId, usize),
     Component(FxId, Arc<ComponentEffect>, Option<SidechainSource>),
@@ -18,6 +19,7 @@ pub(crate) enum Plan {
     Level(Arc<super::levels::Probe>),
     Observe(Box<Plan>),
     Serial(Vec<Plan>),
+    Patched(Box<super::ports::Bay>, Vec<Plan>),
     Parallel(Vec<Plan>),
     // Low bits: cutoff in Hz. High bits: both bands (0), low band (1), high band (2).
     Crossover(FxId, AtomicU32, Vec<Plan>),
@@ -40,9 +42,10 @@ impl Plan {
             Self::Effect(_, _, _, Some(SidechainSource::Track(_)))
             | Self::Component(_, _, Some(SidechainSource::Track(_))) => true,
             Self::Observe(plan) => plan.has_track_sidechain(),
-            Self::Serial(nodes) | Self::Parallel(nodes) | Self::Crossover(_, _, nodes) => {
-                nodes.iter().any(Self::has_track_sidechain)
-            }
+            Self::Patched(_, nodes)
+            | Self::Serial(nodes)
+            | Self::Parallel(nodes)
+            | Self::Crossover(_, _, nodes) => nodes.iter().any(Self::has_track_sidechain),
             _ => false,
         }
     }
@@ -52,6 +55,7 @@ impl Plan {
             Self::Effect(_, _, latency, _) => u64::from(*latency),
             Self::Component(_, effect, _) => effect.latency_samples(),
             Self::Delay(_, samples) => *samples as u64,
+            Self::Patched(bay, _) => bay.latency,
             Self::Serial(nodes) => nodes.iter().map(Self::latency_samples).sum(),
             Self::Parallel(nodes) | Self::Crossover(_, _, nodes) => {
                 nodes.iter().map(Self::latency_samples).max().unwrap_or(0)
@@ -63,7 +67,10 @@ impl Plan {
     pub(super) fn visit_delays(&self, visit: &mut impl FnMut(FxId, usize)) {
         match self {
             Self::Delay(id, length) => visit(*id, *length),
-            Self::Serial(nodes) | Self::Parallel(nodes) | Self::Crossover(_, _, nodes) => {
+            Self::Patched(_, nodes)
+            | Self::Serial(nodes)
+            | Self::Parallel(nodes)
+            | Self::Crossover(_, _, nodes) => {
                 for node in nodes {
                     node.visit_delays(visit);
                 }
@@ -100,7 +107,9 @@ impl Plan {
                 }
                 branches
             }
-            Self::Parallel(children) | Self::Serial(children) => children,
+            Self::Patched(_, children) | Self::Parallel(children) | Self::Serial(children) => {
+                children
+            }
             Self::Observe(plan) => return plan.set_band_monitor(chain, solo, draft),
             _ => return,
         };
@@ -114,9 +123,10 @@ impl Plan {
             Self::Effect(_, effect, _, _) => {
                 effect.failed.load(std::sync::atomic::Ordering::Relaxed)
             }
-            Self::Crossover(_, _, nodes) | Self::Parallel(nodes) | Self::Serial(nodes) => {
-                nodes.iter().any(Self::failed)
-            }
+            Self::Patched(_, nodes)
+            | Self::Crossover(_, _, nodes)
+            | Self::Parallel(nodes)
+            | Self::Serial(nodes) => nodes.iter().any(Self::failed),
             _ => false,
         }
     }
@@ -124,7 +134,7 @@ impl Plan {
         match self {
             Self::Cabinet(_, _, tail) => *tail,
             Self::Effect(_, effect, _, _) => effect.tail_frames,
-            Self::Serial(nodes) => nodes
+            Self::Patched(_, nodes) | Self::Serial(nodes) => nodes
                 .iter()
                 .map(Self::tail_frames)
                 .fold(0, u64::saturating_add),
@@ -139,7 +149,10 @@ impl Plan {
         match self {
             Self::Component(_, effect, _) => effect.prepare_rate(rate),
             Self::Observe(plan) => plan.prepare_rate(rate),
-            Self::Crossover(_, _, nodes) | Self::Serial(nodes) | Self::Parallel(nodes) => {
+            Self::Patched(_, nodes)
+            | Self::Crossover(_, _, nodes)
+            | Self::Serial(nodes)
+            | Self::Parallel(nodes) => {
                 for node in nodes {
                     node.prepare_rate(rate);
                 }
@@ -169,10 +182,34 @@ impl Plan {
         automation: Option<super::FxAutomation<'_>>,
         sidechain: Option<super::SidechainInputs<'_>>,
     ) {
+        self.run_io(
+            frames, rate, time, history, delays, automation, sidechain, None,
+        )
+    }
+    pub(super) fn run_io(
+        &self,
+        frames: &mut [[f32; 2]],
+        rate: u32,
+        time: Option<TransportContext>,
+        history: &mut super::CrossoverHistory,
+        delays: &StreamDsp,
+        automation: Option<super::FxAutomation<'_>>,
+        sidechain: Option<super::SidechainInputs<'_>>,
+        mut ports: Option<&mut crate::audio::vst3::Aux>,
+    ) {
         match self {
+            Self::Patched(bay, nodes) => bay.process(
+                nodes, frames, rate, time, history, delays, automation, sidechain,
+            ),
             Self::Cabinet(id, _, _) => delays.convolve(*id, frames),
             Self::Delay(id, _) => delays.delays.process(*id, frames),
             Self::BranchGain(id, gain) => history.apply_branch_gain(*id, *gain, frames, rate),
+            Self::OutputTrim(id, trim) => history.apply_output_trim(
+                *id,
+                f32::from_bits(trim.load(Ordering::Relaxed)),
+                frames,
+                rate,
+            ),
             Self::Gain(gain) => {
                 for f in frames {
                     f[0] *= gain;
@@ -209,7 +246,9 @@ impl Plan {
                     auto.collect_fx_params_modulated_with_envs(*fx_id, beat, bpm, envs, &mut params)
                 });
                 let sc_frames = sc_src.and_then(|src| sidechain.and_then(|s| s.resolve(src)));
-                if time.is_some() || count > 0 || sc_frames.is_some() {
+                if ports.is_some() {
+                    effect.process_pins(frames, time, &params[..count], sc_frames, ports);
+                } else if time.is_some() || count > 0 || sc_frames.is_some() {
                     effect.process_timed_params_sidechain(
                         frames,
                         time,
@@ -221,7 +260,20 @@ impl Plan {
                 }
             }
             Self::Component(fx_id, effect, sc_src) => {
-                let sc_frames = sc_src.and_then(|src| sidechain.and_then(|s| s.resolve(src)));
+                // None means self-keyed. An explicitly routed but idle bus is silence.
+                let sc_frames =
+                    sc_src.map(|src| sidechain.and_then(|s| s.resolve(src)).unwrap_or(&[]));
+                let (sc_frames, cv) = if let Some(aux) = ports {
+                    let input = aux
+                        .key
+                        .as_ref()
+                        .map(|key| &key[..frames.len()])
+                        .or(sc_frames);
+                    let out = aux.outputs.first_mut().map(|p| &mut p.data[..frames.len()]);
+                    (input, out)
+                } else {
+                    (sc_frames, None)
+                };
                 effect.process_automated_sidechain(
                     frames,
                     rate,
@@ -229,6 +281,7 @@ impl Plan {
                     sc_frames,
                     time.map(|t| t.bpm),
                     time.filter(|t| t.playing).map(|t| t.beat()),
+                    cv,
                 );
             }
             Self::Analyzer(tap) => tap.capture(frames, rate),
@@ -272,8 +325,15 @@ impl Plan {
             }
             Self::Serial(nodes) => {
                 for node in nodes {
-                    node.process_timed_automated(
-                        frames, rate, time, history, delays, automation, sidechain,
+                    node.run_io(
+                        frames,
+                        rate,
+                        time,
+                        history,
+                        delays,
+                        automation,
+                        sidechain,
+                        ports.as_deref_mut(),
                     );
                 }
             }

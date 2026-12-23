@@ -149,7 +149,7 @@ pub fn transfer_curve(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
     (shape_sample(x * drive_lin, mode, bias) - dc_ref).clamp(-1.0, 1.0)
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct BiquadState {
     z1: f32,
     z2: f32,
@@ -186,6 +186,7 @@ fn butterworth_lpf_2x() -> (f32, f32, f32, f32, f32) {
     (b0, b1, b2, a1, a2)
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct Saturator {
     sample_rate: f32,
     drive_db: f32,
@@ -394,6 +395,10 @@ impl Primitive for Saturator {
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

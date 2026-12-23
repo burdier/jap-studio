@@ -22,7 +22,41 @@ impl VstEngine {
             u64::from(reported).min(maximum)
         }
     }
+    /// Preview and Arrangement share this keyboard state across the route swap.
+    pub(super) fn live_midi(&mut self, status: u8, a: u8, b: u8) {
+        let ch = usize::from(status & 15);
+        match status & 0xf0 {
+            0x80 | 0x90 if a < 128 => {
+                let bit = 1u128 << a;
+                if status & 0xf0 == 0x90 && b > 0 {
+                    if self.held[ch][a as usize] {
+                        self.emit(0x80 | ch as u8, a, 0);
+                    }
+                    self.live_keys[ch] |= bit;
+                } else {
+                    self.live_keys[ch] &= !bit;
+                }
+            }
+            0xb0 if a == 64 => {
+                if b >= 64 {
+                    self.live_pedals |= 1 << ch;
+                } else {
+                    self.live_pedals &= !(1 << ch);
+                }
+            }
+            _ => {}
+        }
+        self.emit(status, a, b);
+    }
     pub fn midi(&mut self, status: u8, a: u8, b: u8) {
+        let ch = usize::from(status & 15);
+        match status & 0xf0 {
+            0x80 | 0x90 if a < 128 && self.live_keys[ch] & (1u128 << a) != 0 => return,
+            0xb0 if a == 64 && self.live_pedals & (1 << ch) != 0 => return,
+            _ => self.emit(status, a, b),
+        }
+    }
+    fn emit(&mut self, status: u8, a: u8, b: u8) {
         let channel = (status & 15) as usize;
         let on = status & 0xf0 == 0x90 && b != 0;
         match status & 0xf0 {
@@ -46,6 +80,8 @@ impl VstEngine {
         }
     }
     pub fn panic(&mut self) {
+        self.live_keys = [0; 16];
+        self.live_pedals = 0;
         self.events.retain_note_offs();
         self.mpe_voices.fill(None);
         for channel in 0..16 {
@@ -107,18 +143,37 @@ impl VstEngine {
             });
             self.buffers.input(block);
             self.buffers.sidechain_input(sc_slice, block.len());
-            self.render_effect_slice(block, time.map(|time| time.offset(offset)), params);
+            self.buffers.patch_inputs(None, block.len());
+            self.render_effect_slice(block, time.map(|time| time.offset(offset)), params, None);
             if self.failed {
                 block.fill([0.0; 2]);
             }
         }
     }
 
+    pub(crate) fn process_pins(
+        &mut self,
+        block: &mut [[f32; 2]],
+        time: Option<TransportContext>,
+        params: &[(u32, f64)],
+        sidechain: Option<&[[f32; 2]]>,
+        aux: &mut super::Aux,
+    ) {
+        if self.failed || block.len() > 512 {
+            block.fill([0.; 2]);
+            return;
+        }
+        self.buffers.input(block);
+        self.buffers.sidechain_input(sidechain, block.len());
+        self.buffers.patch_inputs(Some(aux), block.len());
+        self.render_effect_slice(block, time, params, Some(aux));
+    }
     fn render_effect_slice(
         &mut self,
         block: &mut [[f32; 2]],
         time: Option<TransportContext>,
         params: &[(u32, f64)],
+        aux: Option<&mut super::Aux>,
     ) {
         let _access = match self.editor.latency.enter(self.export_latency) {
             Ok(Some(guard)) => guard,
@@ -173,6 +228,9 @@ impl VstEngine {
                     .store(seq, std::sync::atomic::Ordering::Release);
             }
             self.feedback.send_latest(&mut self.to_controller);
+            if let Some(aux) = aux {
+                self.buffers.patch_outputs(aux, len);
+            }
             if !self.buffers.copy_output_interleaved(block) {
                 self.failed = true;
                 block.fill([0.0; 2]);

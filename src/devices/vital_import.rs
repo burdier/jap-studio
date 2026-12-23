@@ -504,6 +504,7 @@ pub fn parse_vital_json(
         preset_name: name.clone(),
         voice,
         custom_wt_a,
+        lab: crate::devices::lab440::LabPatch::default().normalized(),
         custom_wt_b,
     };
     params.clamp_all();
@@ -920,6 +921,9 @@ pub fn discover_vital_presets() -> Vec<VitalPresetEntry> {
 }
 
 fn collect_vital_files(dir: &Path, depth: usize, out: &mut Vec<VitalPresetEntry>) {
+    if crate::paths::excluded_from_library(dir) {
+        return;
+    }
     if depth == 0 || out.len() >= 1200 {
         return;
     }

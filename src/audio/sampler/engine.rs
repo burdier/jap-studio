@@ -486,4 +486,42 @@ mod tests {
             "expected settled +12st octave near 400 Hz, got {late_hz}"
         );
     }
+    #[test]
+    fn chop_keys_respect_region_end_gate_and_trigger() {
+        let asset = sine_asset(320., 0.16);
+        let play = |note, gate| {
+            let mut params = SamplerParams::new_chop();
+            let c = params.chop.as_mut().unwrap();
+            c.gate = gate;
+            c.snap = false;
+            c.replace([50.]);
+            params.sync_chop();
+            let mut engine = SfizzEngine::prepare(
+                SamplerSnapshot {
+                    asset: asset.clone(),
+                    params,
+                },
+                48000,
+            )
+            .unwrap();
+            let mut left = [0.; 5700];
+            let mut right = [0.; 5700];
+            engine.note_on(note, 127);
+            engine.render(&mut left[..480], &mut right[..480]);
+            engine.note_off(note);
+            engine.render(&mut left[480..], &mut right[480..]);
+            left
+        };
+        let peak = |data: &[f32]| data.iter().fold(0f32, |v, x| v.max(x.abs()));
+        assert_eq!(peak(&play(47, false)), 0.);
+        assert_eq!(peak(&play(50, false)), 0.);
+        for key in [48, 49] {
+            let hit = play(key, false);
+            assert!(peak(&hit[1900..2700]) > 0.02, "missing hit on {key}");
+            assert!(peak(&hit[4200..]) < 0.001, "slice bleeding");
+            let gate = play(key, true);
+            assert!(peak(&gate[..480]) > 0.02);
+            assert!(peak(&gate[2400..]) < 0.001, "gate did not release");
+        }
+    }
 }

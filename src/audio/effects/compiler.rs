@@ -24,7 +24,7 @@ pub(crate) fn needs_rack(chain: &FxChain) -> bool {
                 .children()
                 .is_some_and(|children| children.iter().any(visit))
     }
-    chain.nodes().iter().any(visit)
+    chain.wiring().is_some() || chain.nodes().iter().any(visit)
 }
 /// Export does not yet have an offline VST3 host; a transparent tap can still be omitted.
 pub(crate) fn contains_vst(chain: &FxChain) -> bool {
@@ -131,7 +131,11 @@ fn compile_plan(
                     if effect.rate != rate {
                         return Err("Audio sample rate changed; reload VST3 effects".into());
                     }
-                    Plan::effect_with_sidechain(n.id, effect.clone(), n.sidechain)
+                    Plan::effect_with_sidechain(
+                        n.id,
+                        effect.clone(),
+                        n.sidechain.filter(|_| effect.has_sidechain()),
+                    )
                 }
                 FxKind::Effect {
                     plugin_id: TrackDevice::Hay { catalog_id },
@@ -225,7 +229,10 @@ fn compile_plan(
         };
         let analyzer = matches!(processor, Plan::Analyzer(_));
         let processor = match bank.and_then(|b| b.devices.get(&n.id)) {
-            Some(stage) => stage.wrap(processor),
+            Some(stage) => stage.wrap_device(n.id, processor),
+            None if n.enabled && n.output_db10 != 0 => {
+                Plan::Serial(vec![processor, Plan::Gain(n.output_gain())])
+            }
             None => processor,
         };
         if analyzer {
@@ -246,13 +253,16 @@ fn compile_plan(
         }
         Ok(Plan::Serial(monitored))
     }
-    let plan = Plan::Serial(
-        chain
-            .nodes()
-            .iter()
-            .map(|n| node(n, effects, components, taps, rate, bank, 0))
-            .collect::<Result<_, _>>()?,
-    );
+    let stages = chain
+        .nodes()
+        .iter()
+        .map(|n| node(n, effects, components, taps, rate, bank, 0))
+        .collect::<Result<_, _>>()?;
+    let plan = if let Some(w) = chain.wiring() {
+        super::ports::compile(chain, effects, stages, w)?
+    } else {
+        Plan::Serial(stages)
+    };
     // Keep scalar-only Utility chains on their original ramp. Observe the
     // individual stages on the existing scratch copy, never apply gain twice.
     let plan = match bank {
@@ -265,7 +275,8 @@ fn compile_plan(
         return Err("Latency compensation exceeds rack capacity".into());
     }
     Ok(
-        if !chain.bands().is_empty()
+        if chain.wiring().is_some()
+            || !chain.bands().is_empty()
             || contains_vst(chain)
             || contains_component(chain, components)
             || elevate::devices::fx_gain::compile(chain).is_err()

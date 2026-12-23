@@ -565,3 +565,23 @@ mod tests {
         assert!(resolved.exists(), "expected bundled icons at {resolved:?}");
     }
 }
+
+/// Library roots reserved for external tools. This is separate from the DAW's
+/// recursive discovery settings so a subfolder can be excluded independently.
+pub fn excluded_from_library(path: &Path) -> bool {
+    static EXCLUDED: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    let roots = EXCLUDED.get_or_init(|| {
+        AppPaths::config_file()
+            .and_then(|p| fs::read_to_string(p.with_file_name("library-exclude.txt")).ok())
+            .unwrap_or_default()
+            .lines()
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .collect()
+    });
+    !roots.is_empty()
+        && (roots.iter().any(|p| path.starts_with(p))
+            || path
+                .canonicalize()
+                .is_ok_and(|path| roots.iter().any(|p| path.starts_with(p))))
+}

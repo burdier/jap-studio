@@ -60,7 +60,16 @@ impl Fields<'_> {
     }
 
     pub fn text(&self, key: &str, max: usize, optional: bool) -> Result<String, PackageError> {
-        let value = self.get(key)?;
+        self.text_value(key, self.get(key)?, max, optional)
+    }
+
+    pub fn text_value(
+        &self,
+        key: &str,
+        value: Value,
+        max: usize,
+        optional: bool,
+    ) -> Result<String, PackageError> {
         if optional && value == Value::Nil {
             return Ok(String::new());
         }

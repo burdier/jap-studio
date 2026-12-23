@@ -123,6 +123,11 @@ impl ProjectDoc {
             map.insert("source", sampler.source.as_str())
                 .map_err(|e| e.to_string())?;
             let params = &sampler.params;
+            map.insert(
+                "hay_chop",
+                params.chop.map(|c| c.encode()).unwrap_or_default().as_str(),
+            )
+            .map_err(|e| e.to_string())?;
             for (key, value) in [
                 ("one_shot", params.mode == PlayMode::OneShot),
                 ("loop", params.looped),
@@ -198,6 +203,16 @@ impl ProjectDoc {
                     return Err(format!("Hay Sampler parameter out of range: {}", spec.key));
                 }
                 params.set(i, value);
+            }
+            if map.get("hay_chop").is_some() {
+                let value = read_string(&map, "hay_chop")?;
+                if !value.is_empty() {
+                    params.chop = Some(
+                        crate::devices::sampler::chop::Chop::decode(&value)
+                            .ok_or("Invalid Hay Chop markers")?,
+                    );
+                    params.sync_chop();
+                }
             }
             samplers.push(ProjectSampler {
                 id,
@@ -399,7 +414,7 @@ impl ProjectDoc {
                     _ => Err(format!("Invalid Hay Synth parameter: {key}")),
                 }
             };
-            let engine = SynthEngineKind::from_u8(read_i64(&map, "engine")?.clamp(0, 7) as u8);
+            let engine = SynthEngineKind::from_u8(read_i64(&map, "engine")?.clamp(0, 8) as u8);
             let room = RoomKind::from_u8(read_i64(&map, "room")?.clamp(0, 3) as u8);
             let mode = EnvelopeMode::from_u8(read_i64(&map, "mode")?.clamp(0, 2) as u8);
             let preset_name = match map.get("preset_name") {
@@ -422,6 +437,7 @@ impl ProjectDoc {
                 preset_name,
                 voice: VoiceParams::default(),
                 custom_wt_a: None,
+                lab: crate::devices::lab440::LabPatch::default().normalized(),
                 custom_wt_b: None,
             };
             if ver >= 2 {
@@ -463,4 +479,79 @@ impl ProjectDoc {
         synths.sort_by_key(|s| s.id.0);
         Ok(synths)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn lab440_keeps_circuit_across_project_save() {
+    use crate::devices::lab440;
+    let doc = ProjectDoc::new("Circuit").unwrap();
+    let mut params = lab440::preset(2);
+    params.set_param(lab440::CAPACITANCE, 0.17);
+    lab440::variation::stable_sub(&mut params.lab);
+    params.set_param(lab440::variation::FILTER_DRIFT, 0.73);
+    for id in lab440::lfo::R..=lab440::lfo::EDGE {
+        params.set_param(id, (id - lab440::HQ) as f32 * 0.11);
+    }
+    params.set_param(lab440::OUTPUT_CONNECTED, 0.);
+    params.lab = lab440::matrix::COLORS[0].apply(&params, 0.73).unwrap();
+    params.set_param(lab440::UNISON, 1.);
+    params.set_param(lab440::MPE, 1.);
+    let mut graph = lab440::LabPatch::from_params(&params).graph;
+    use lab440::graph::{Input, Node};
+    graph.connect(Node::Slide, Input::Cutoff, -0.357).unwrap();
+    params.set_param(lab440::B_FILTER_MODEL, 0.5);
+    params.set_param(lab440::B_CUTOFF, 0.73);
+    params.set_param(lab440::B_RESONANCE, 0.45);
+    params.set_param(lab440::B_HQ, 0.);
+    graph.connect(Node::Mix, Input::FilterB, 0.71).unwrap();
+    graph.connect(Node::FilterB, Input::Vca, 0.4).unwrap();
+    graph.connect(Node::Lfo, Input::CutoffB, -0.291).unwrap();
+    graph.connect(Node::Wheel, Input::ResonanceB, 0.65).unwrap();
+    lab440::matrix::store_graph(&mut params.lab, graph);
+    let synth = ProjectSynth {
+        id: InstrumentId(3),
+        params,
+    };
+    use crate::musical::track::{Track, TrackKind};
+    let mut track = Track::new("Circuit", TrackKind::Synth);
+    track.instrument = Some(synth.id);
+    doc.reconcile_tracks(&[track]).unwrap();
+    doc.set_synths(std::slice::from_ref(&synth)).unwrap();
+    let reopened = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    assert_eq!(reopened.synths().unwrap(), vec![synth]);
+}
+
+#[test]
+#[cfg(test)]
+fn chop_restores_markers_with_an_independent_sampler() {
+    use crate::musical::track::{Track, TrackKind};
+    let doc = ProjectDoc::new("Chop").unwrap();
+    let mut tracks = [
+        Track::new("Chop", TrackKind::Synth),
+        Track::new("Sampler", TrackKind::Synth),
+    ];
+    let mut params = SamplerParams::new_chop();
+    params.chop.as_mut().unwrap().replace([8.1, 33.25, 87.5]);
+    params.chop.as_mut().unwrap().gate = true;
+    params.sync_chop();
+    let states = [
+        ProjectSampler {
+            id: InstrumentId(2),
+            source: "loop.wav".into(),
+            params,
+        },
+        ProjectSampler {
+            id: InstrumentId(19),
+            source: "pad.wav".into(),
+            params: SamplerParams::default(),
+        },
+    ];
+    for (track, state) in tracks.iter_mut().zip(&states) {
+        track.instrument = Some(state.id);
+    }
+    doc.reconcile_tracks(&tracks).unwrap();
+    doc.set_samplers(&states).unwrap();
+    let restored = ProjectDoc::import(&doc.snapshot().unwrap()).unwrap();
+    assert_eq!(restored.samplers().unwrap(), states);
 }

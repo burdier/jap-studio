@@ -3,7 +3,7 @@ use super::super::{
     DawApp,
     components::splitter::{SplitDrag, vertical_splitter},
     explorer::ExplorerSampleDrag,
-    timeline::TimelineArea,
+    timeline::{DragKind, TimelineArea},
     track_drag::TrackReorderVisual,
 };
 use gpui::{
@@ -58,7 +58,9 @@ impl DawApp {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .when(self.timeline.automation_mode, |col| col.child(self.arrangement_automation_strip(cx)))
             .child(self.render_arrangement_navigation(cx))
+            .children(self.render_take_strip(cx))
             .child(
                 div()
                     .h(px(ds.timeline_bar_height))
@@ -71,12 +73,11 @@ impl DawApp {
                             .flex_shrink_0()
                             .flex()
                             .items_center()
-                            .justify_between()
-                            .px_3()
                             .bg(rgb(ds.arrangement_header()))
                             .border_1()
                             .border_color(rgb(ds.frame_border()))
-                            .child(self.render_wave_zoom(cx)),
+                            .overflow_hidden()
+                            .child(self.arrangement_view_tools(cx)),
                     )
                     .child(div().w(px(7.0)).h_full().flex_shrink_0().bg(rgb(ds.gutter_color())))
                     .child(
@@ -103,6 +104,7 @@ impl DawApp {
                     .min_h_0()
                     .min_w_0()
                     .flex()
+                    .relative()
                     .overflow_hidden()
                     .child(
                         div()
@@ -160,114 +162,7 @@ impl DawApp {
                                             self.render_tejer_header(*row, cx).into_any_element()
                                         }
                                     }))
-                                    .child(
-                                        div()
-                                            .mx(px(6.0))
-                                            .my(px(6.0))
-                                            .h(px(26.0))
-                                            .flex_shrink_0()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(4.0))
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-track-footer")
-                                                    .flex_1()
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba(if ds.is_dark() {
-                                                        0xffffff10
-                                                    } else {
-                                                        0x0f172a16
-                                                    }))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.text))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.muted))
-                                                    .cursor_pointer()
-                                                    .child("+ Track")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.insert_audio_track_at_end();
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-synth-footer")
-                                                    .flex_1()
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba((ds.accent << 8) | 0x44))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.accent))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.accent))
-                                                    .cursor_pointer()
-                                                    .child("+ Synth")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.insert_audio_track_at_end();
-                                                            if this.track_accepts_clips(this.cursor_row)
-                                                            {
-                                                                this.add_synth(this.cursor_row);
-                                                            }
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id("arrangement-add-vst-footer")
-                                                    .px(px(7.0))
-                                                    .h_full()
-                                                    .rounded(px(ds.radius_md))
-                                                    .bg(rgb(ds.panel_dark))
-                                                    .border_1()
-                                                    .border_color(gpui::rgba((ds.cyan << 8) | 0x44))
-                                                    .hover(|b| {
-                                                        b.bg(rgb(ds.panel_hover))
-                                                            .text_color(rgb(ds.cyan))
-                                                    })
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .text_size(px(ds.font_size_xs))
-                                                    .text_color(rgb(ds.cyan))
-                                                    .cursor_pointer()
-                                                    .child("[+]")
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        cx.listener(|this, _, window, cx| {
-                                                            this.open_palette();
-                                                            window.focus(&this.focus_handle, cx);
-                                                            cx.stop_propagation();
-                                                            cx.notify();
-                                                        }),
-                                                    ),
-                                            ),
-                                    )
+                                    .child(self.arrangement_add_buttons(cx))
                                     .when_some(
                                         track_preview,
                                         |column, (top, line, color, rows)| {
@@ -356,7 +251,8 @@ impl DawApp {
                             ),
                     ),
                     )
-                    .child(self.render_arrangement_vertical_scrollbar(cx)),
+                    .child(self.render_arrangement_vertical_scrollbar(cx))
+                    .when_some(self.selection_overlay(cx), |view, overlay| view.child(overlay)),
             )
             .when_some(self.timeline.crossfade_pair(), |panel, (from, to)| {
                 panel.child(self.render_crossfade_controls(from, to, cx))
@@ -480,14 +376,23 @@ impl DawApp {
                     && self.timeline.region_tool,
                 |el| el.cursor(gpui::CursorStyle::IBeam),
             )
+            .when(
+                area == TimelineArea::Lanes && self.timeline.slipping(),
+                |el| el.cursor(gpui::CursorStyle::ResizeLeftRight),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    this.timeline.keyboard_track_target = None;
                     if area != TimelineArea::Lanes {
                         this.workspace_focus.active =
                             crate::ui::workspace_focus::Panel::Arrangement;
                         window.focus(&this.focus_handle, cx);
-                        if let Some(beat) = this.timeline.beat_at_position(event.position, area)
+                        if area == TimelineArea::Ruler {
+                            this.timeline
+                                .begin_ruler_selection(event.position, event.modifiers.shift);
+                        } else if let Some(beat) =
+                            this.timeline.beat_at_position(event.position, area)
                             && let Err(error) = this.seek_audio(beat)
                         {
                             this.status_message = error;
@@ -498,6 +403,42 @@ impl DawApp {
                     this.timeline.end_clip_drag();
                     this.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
                     window.focus(&this.focus_handle, cx);
+                    // Shift on a clip takes priority over the Region and Paint tools.
+                    // Empty lanes still extend a range. Leave automation gestures alone.
+                    if event.modifiers.shift
+                        && !event.modifiers.alt
+                        && !event.modifiers.control
+                        && !event.modifiers.platform
+                        && !this.timeline.automation_mode
+                        && let Some(track) = this
+                            .timeline
+                            .begin_slip(event.position, this.ds.track_header_height)
+                    {
+                        this.timeline.time_selection = None;
+                        this.timeline.overlap.clear_selection();
+                        this.select_track(track, false, false);
+                        this.status_message = this.timeline.slip_status_label();
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
+                    let over_clip_title = this.timeline.is_over_clip_title(
+                        event.position,
+                        this.ds.track_header_height,
+                        &this.ds,
+                    );
+                    if this.timeline.region_tool
+                        && !over_clip_title
+                        && !event.modifiers.control
+                        && !event.modifiers.platform
+                    {
+                        this.timeline.clear_pointer_selection();
+                        this.timeline
+                            .begin_region_drag(event.position, event.modifiers.shift);
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                     if this.timeline.automation_mode
                         && !event.modifiers.control
                         && !event.modifiers.platform
@@ -529,11 +470,6 @@ impl DawApp {
                             return;
                         }
                     }
-                    let over_clip_title = this.timeline.is_over_clip_title(
-                        event.position,
-                        this.ds.track_header_height,
-                        &this.ds,
-                    );
                     if event.modifiers.alt && !event.modifiers.control && !event.modifiers.platform
                     {
                         if this.clone_clip_at_for_drag(event.position) {
@@ -545,19 +481,14 @@ impl DawApp {
                             cx.notify();
                             return;
                         }
+                        this.timeline.clear_pointer_selection();
                         this.timeline
                             .begin_region_drag(event.position, event.modifiers.shift);
                         cx.stop_propagation();
                         cx.notify();
                         return;
                     }
-                    if this.timeline.region_tool && !over_clip_title {
-                        this.timeline
-                            .begin_region_drag(event.position, event.modifiers.shift);
-                        cx.stop_propagation();
-                        cx.notify();
-                        return;
-                    }
+                    this.timeline.time_selection = None;
                     if !over_clip_title
                         && !event.modifiers.control
                         && !event.modifiers.shift
@@ -579,37 +510,11 @@ impl DawApp {
                         return;
                     }
                     if event.modifiers.control || event.modifiers.platform {
-                        if this
+                        if let Some(track) = this
                             .timeline
-                            .activate_midi_clip_at(event.position, this.ds.track_header_height)
+                            .toggle_pointer_clip(event.position, this.ds.track_header_height)
                         {
-                            this.timeline.overlap.clear_selection();
-                            this.timeline.select_active_midi(true);
-                            this.cursor_row = this.timeline.midi_clip.as_ref().unwrap().track;
-                            let total = this.timeline.selected_midi.len()
-                                + this.timeline.selected_audio.len();
-                            this.status_message = format!("{total} clips selected");
-                        } else if this
-                            .timeline
-                            .activate_audio_clip_at(event.position, this.ds.track_header_height)
-                        {
-                            if let Some((id, track)) =
-                                this.timeline.active_audio().map(|c| (c.id, c.track))
-                            {
-                                if this.timeline.selected_audio.contains(&id) {
-                                    this.timeline.selected_audio.retain(|c| *c != id);
-                                } else {
-                                    this.timeline.selected_audio.push(id);
-                                }
-                                this.cursor_row = track;
-                            }
-                            if this.timeline.selected_midi.is_empty() {
-                                this.timeline
-                                    .overlap
-                                    .set_selection(this.timeline.selected_audio.clone());
-                            } else {
-                                this.timeline.overlap.clear_selection();
-                            }
+                            this.cursor_row = track;
                             let total = this.timeline.selected_midi.len()
                                 + this.timeline.selected_audio.len();
                             this.status_message = if this.timeline.crossfade_pair().is_some() {
@@ -626,25 +531,11 @@ impl DawApp {
                         return;
                     }
                     this.timeline.overlap.clear_selection();
-                    if event.modifiers.shift && !event.modifiers.alt && !event.modifiers.platform {
-                        if let Some(track) = this
-                            .timeline
-                            .begin_slip(event.position, this.ds.track_header_height)
-                        {
-                            this.select_track(track, false, false);
-                            this.status_message = this.timeline.slip_status_label();
-                            window.focus(&this.focus_handle, cx);
-                            cx.stop_propagation();
-                            cx.notify();
-                            return;
-                        }
-                    }
-                    // Keep the Arrangement width steady from the first click until the clip is released.
-                    let sample_open = this.shown_sample().is_some();
-                    if !sample_open {
+                    // An old selection must never reopen a previously dismissed editor.
+                    if this.edited_sample().is_none() {
                         this.timeline.sample_editor.id = None;
                     }
-                    // Defer the `[i|M|L|⟳]` capsule to mouse-up without drag so
+                    // Defer the `[i|M|L]` capsule to mouse-up without drag so
                     // grabbing a clip by its header (including Z-tracks) never blocks dragging.
                     let pending_bar = this
                         .timeline
@@ -654,59 +545,13 @@ impl DawApp {
                             position: event.position,
                             viewport: window.viewport_size(),
                         });
-                    let midi_hit = this
-                        .timeline
-                        .activate_midi_clip_at(event.position, this.ds.track_header_height);
-                    let mut narrow_sel = None;
-                    if midi_hit {
-                        let already_selected = this
-                            .timeline
-                            .midi_clip
-                            .as_ref()
-                            .is_some_and(|clip| this.timeline.selected_midi.contains(&clip.id));
-                        if event.click_count == 2 || !already_selected {
-                            this.timeline.selected_audio.clear();
-                            this.timeline.select_active_midi(false);
-                        } else if this.timeline.selected_midi.len()
-                            + this.timeline.selected_audio.len()
-                            > 1
-                            && let Some(id) = this.timeline.midi_clip.as_ref().map(|c| c.id)
-                        {
-                            narrow_sel = Some((crate::ui::timeline::DragKind::Midi, id));
-                        }
-                    }
-                    if !midi_hit {
-                        let audio_hit = this
-                            .timeline
-                            .activate_audio_clip_at(event.position, this.ds.track_header_height);
-                        if audio_hit {
-                            if sample_open
-                                && this.timeline.sample_editor.id != this.timeline.focused_audio
-                            {
-                                this.show_selected_editor(crate::ui::timeline::DragKind::Audio);
-                            }
-                            let already_selected =
-                                this.timeline.active_audio().is_some_and(|clip| {
-                                    this.timeline.selected_audio.contains(&clip.id)
-                                });
-                            if !already_selected {
-                                this.timeline.selected_midi.clear();
-                                this.timeline.selected_audio = this
-                                    .timeline
-                                    .active_audio()
-                                    .into_iter()
-                                    .map(|c| c.id)
-                                    .collect();
-                            } else if this.timeline.selected_midi.len()
-                                + this.timeline.selected_audio.len()
-                                > 1
-                                && let Some(id) = this.timeline.active_audio().map(|c| c.id)
-                            {
-                                narrow_sel = Some((crate::ui::timeline::DragKind::Audio, id));
-                            }
-                            this.timeline.sample_editor.pending =
-                                Some(crate::ui::timeline::DragKind::Audio);
-                        } else if event.click_count == 2 {
+                    let hit = this.timeline.press_clip_at(
+                        event.position,
+                        this.ds.track_header_height,
+                        event.click_count,
+                    );
+                    if hit.is_none() {
+                        if event.click_count == 2 {
                             if let Some(track) = this.timeline.place_cursor(
                                 event.position,
                                 area,
@@ -734,11 +579,11 @@ impl DawApp {
                             this.timeline.begin_midi_box(event.position, false);
                         }
                     }
-                    if midi_hit {
-                        this.timeline.sample_editor.pending =
-                            Some(crate::ui::timeline::DragKind::Midi);
-                    }
-                    if midi_hit && event.click_count == 2 && pending_bar.is_none() {
+                    if hit == Some(DragKind::Midi)
+                        && event.click_count == 2
+                        && pending_bar.is_none()
+                    {
+                        this.timeline.sample_editor.pending = None;
                         this.show_selected_editor(crate::ui::timeline::DragKind::Midi);
                         this.focus_piano_roll(window, cx);
                         cx.stop_propagation();
@@ -749,7 +594,6 @@ impl DawApp {
                         .timeline
                         .begin_clip_drag(event.position, this.ds.track_header_height);
                     this.timeline.pending_clip_bar = pending_bar;
-                    this.timeline.pending_narrow_selection = narrow_sel;
                     if drag_start == crate::ui::timeline::DragStart::BlockedByLock
                         && pending_bar.is_none()
                     {
@@ -774,6 +618,7 @@ impl DawApp {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            this.timeline.keyboard_track_target = None;
                             if this.timeline.automation_mode
                                 && let Some((track_id, msg)) =
                                     this.timeline.remove_automation_point_at(
@@ -818,6 +663,19 @@ impl DawApp {
                         },
                     ))
                     .on_drop(
+                        cx.listener(|this, d: &crate::ui::explorer::PresetDrag, w, cx| {
+                            if let Some(i) = this
+                                .timeline
+                                .preset_track_at(w.mouse_position(), this.ds.track_header_height)
+                                && let Some(track) = this.tracks.get(i)
+                            {
+                                this.drop_library_preset(track.id, d.0.clone(), w, cx);
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+                    .on_drop(
                         cx.listener(|this, paths: &gpui::ExternalPaths, window, cx| {
                             this.drop_arrangement_files(paths.paths(), None, window, cx);
                         }),
@@ -850,6 +708,7 @@ impl DawApp {
             .child(
                 self.timeline.render(
                     area,
+                    self.cursor_row,
                     track_count,
                     (0..track_count).map(|i| self.track_selected(i)).collect(),
                     track_visual,

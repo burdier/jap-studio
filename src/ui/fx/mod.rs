@@ -1,18 +1,22 @@
 //! FX adapter for the shared TreeView; independent visual state per track.
 pub(in crate::ui) mod analyzers;
 mod audio;
+pub(in crate::ui) mod backdrop;
 pub(in crate::ui) mod clone;
 mod commands;
 pub(in crate::ui) mod device_presets;
 mod drag;
+mod edit;
 mod host;
 mod input;
 mod levels;
+pub(in crate::ui) mod library;
 mod menu;
 mod presentation;
 mod presets;
 mod thread;
 mod view;
+pub(in crate::ui) mod wires;
 use super::components::tree::TreeStyle;
 pub(in crate::ui) use drag::FxDrag;
 use elevate::musical::{

@@ -1,5 +1,18 @@
 //! FX parameters reused by forms and text invocations.
 use super::{ActionParameter, ActionSpec, Argument, ParameterKind};
+pub(super) static PANEL_LABEL: ActionSpec = ActionSpec {
+    command: "fx.panel.label",
+    description: "Name shown on the selected Hay Comp knob.",
+    parameters: &[ActionParameter {
+        key: "name",
+        label: "Label",
+        hint: "1–12 characters · keeps automation and MIDI mappings",
+        kind: ParameterKind::Text,
+        default: "Control",
+        empty_value: None,
+        argument: Argument::Positional,
+    }],
+};
 pub(super) static RENAME: ActionSpec = ActionSpec {
     command: "fx.rename",
     description: "Name of the selected effect or container.",
@@ -33,3 +46,9 @@ pub(super) static PARAMETERS: ActionSpec = ActionSpec {
         argument: Argument::Positional,
     }],
 };
+
+pub(super) fn find(command: &str) -> Option<&'static ActionSpec> {
+    [&PANEL_LABEL, &RENAME, &PARAMETERS]
+        .into_iter()
+        .find(|s| s.command == command)
+}

@@ -86,21 +86,36 @@ impl PreparedSamplePreview {
 
     pub fn phrase(
         path: &Path,
-        mut clip: elevate::musical::clip::MidiClip,
-        mut track: elevate::musical::track::Track,
+        clip: elevate::musical::clip::MidiClip,
+        track: elevate::musical::track::Track,
         bpm: f64,
         root: u8,
         cents: i32,
         audio: &AudioConfig,
     ) -> Result<Self, String> {
-        use super::{
-            piano::{PreparedArrangementVoice, VoiceSource},
-            sampler::{SampleAsset, SamplerSnapshot},
-        };
-        use elevate::{
-            devices::sampler::{ROOT, SamplerParams, TUNE},
-            musical::{arrangement_midi::PreparedMidiArrangement, model::InstrumentId},
-        };
+        use super::sampler::{SampleAsset, SamplerSnapshot};
+        use elevate::devices::sampler::{ROOT, SamplerParams, TUNE};
+        let mut params = SamplerParams::default();
+        params.set(ROOT, f32::from(root));
+        params.set(TUNE, -(cents as f32) / 100.0);
+        let asset = SampleAsset::load(path)?;
+        Self::instrument_phrase(
+            clip,
+            track,
+            bpm,
+            super::piano::VoiceSource::Sampler(SamplerSnapshot { asset, params }),
+            audio,
+        )
+    }
+
+    pub fn instrument_phrase(
+        mut clip: elevate::musical::clip::MidiClip,
+        mut track: elevate::musical::track::Track,
+        bpm: f64,
+        source: super::piano::VoiceSource,
+        audio: &AudioConfig,
+    ) -> Result<Self, String> {
+        use elevate::musical::{arrangement_midi::PreparedMidiArrangement, model::InstrumentId};
         let device = audio.device(false)?;
         let setup = choose_output_config(&device, audio)?;
         let rate = setup.config.sample_rate;
@@ -115,15 +130,7 @@ impl PreparedSamplePreview {
         }
         let plan =
             PreparedMidiArrangement::compile_track(&[clip.clone()], &track, clip.track, rate, bpm)?;
-        let mut params = SamplerParams::default();
-        params.set(ROOT, f32::from(root));
-        params.set(TUNE, -(cents as f32) / 100.0);
-        let asset = SampleAsset::load(path)?;
-        let mut voice = PreparedArrangementVoice::prepare(
-            id,
-            VoiceSource::Sampler(SamplerSnapshot { asset, params }),
-            rate,
-        )?;
+        let mut voice = super::piano::PreparedArrangementVoice::prepare(id, source, rate)?;
         let total = (plan.end_frame() + u64::from(rate) / 4).min(u64::from(rate) * 30);
         let mut frames = vec![[0.0; 2]; total as usize];
         for (i, block) in frames.chunks_mut(256).enumerate() {
@@ -255,6 +262,10 @@ impl SamplePreview {
         self.state.playback.store(PLAYING, Relaxed);
         let seq = self.state.bump_seq();
         self.state.seek_seq.store(seq, Release);
+    }
+
+    pub fn elapsed_seconds(&self) -> f64 {
+        self.state.position.load(Relaxed) as f64 / f64::from(self.setup.config.sample_rate)
     }
 
     pub fn position(&self) -> f64 {

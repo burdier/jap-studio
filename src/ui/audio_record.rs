@@ -25,6 +25,8 @@ pub(super) struct ActiveAudioRecording {
     pub track_id: TrackId,
     pub track_name: String,
     pub start_beat: f64,
+    take_loop: Option<(f64, f64)>,
+    bpm: f64,
     pub waiting_count_in: bool,
     pub punch_waiting: bool,
 }
@@ -65,6 +67,10 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_audio_record_stereo(&mut self) {
+        if self.settings.audio.saved.system_audio() {
+            self.status_message = self.tr("audio.loopback_hint").into();
+            return;
+        }
         self.audio_record_stereo = !self.audio_record_stereo;
         if let Some(mon) = &self.input_monitor {
             mon.monitor.set_stereo(self.audio_record_stereo);
@@ -150,6 +156,11 @@ impl DawApp {
             if self.input_monitor.take().is_some() {
                 self.status_message = "🎧 Input monitoring disabled".into();
             }
+            return;
+        }
+        if self.settings.audio.saved.system_audio() {
+            self.input_monitor = None;
+            self.status_message = self.tr("audio.loopback_hint").into();
             return;
         }
         let Some(target) = self.resolve_audio_record_track(track_index) else {
@@ -307,7 +318,7 @@ impl DawApp {
             .collect();
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
+            .map(|d| d.as_nanos())
             .unwrap_or(0);
         let out_path = self
             .recordings_dir()
@@ -318,21 +329,25 @@ impl DawApp {
         } else {
             0
         };
-        let start_beat = self
-            .player
-            .as_ref()
-            .map_or_else(|| self.timeline.edit_beat(), |player| player.beat());
+        let take_loop = self.audio_loop.filter(|_| !self.punch_in_out);
+        let start_beat = self.player.as_ref().map_or_else(
+            || take_loop.map_or_else(|| self.timeline.edit_beat(), |r| r.0),
+            |player| player.beat(),
+        );
         let punch_range = self
             .punch_in_out
             .then(|| self.active_punch_range())
             .flatten();
         let punch_waiting =
             punch_range.is_some_and(|(p_start, p_end)| start_beat < p_start || start_beat >= p_end);
-        let capture_now = bars == 0 && !punch_waiting;
+        // Preparing the mix can take longer than a block. Keep the input gated until
+        // playback has started so preparation time does not become part of pass 1.
+        let wait_for_player = take_loop.is_some() && self.player.is_none();
+        let capture_now = bars == 0 && !punch_waiting && !wait_for_player;
         let recorder = match AudioRecorder::start(
             &self.settings.audio.saved,
             out_path,
-            self.audio_record_stereo,
+            self.settings.audio.saved.system_audio() || self.audio_record_stereo,
             capture_now,
         ) {
             Ok(rec) => rec,
@@ -349,7 +364,9 @@ impl DawApp {
             track_id,
             track_name: track_name.clone(),
             start_beat,
-            waiting_count_in: bars > 0,
+            take_loop,
+            bpm: self.timeline.tempo.bpm(),
+            waiting_count_in: bars > 0 || wait_for_player,
             punch_waiting,
         });
         self.metronome.set_keep_running(true);
@@ -358,6 +375,9 @@ impl DawApp {
             self.pattern_loop_beats = None;
             self.stop_instrument();
             self.request_file_playback_with_count_in(start_beat, bars);
+            if self.audio_recorder.is_none() {
+                return; // Keep the preparation error visible.
+            }
         }
         self.status_message = if bars > 0 {
             format!("🎙 Count-in ({bars} bars) on \"{track_name}\" · {device_name} ({mode_label})…")
@@ -366,6 +386,20 @@ impl DawApp {
                 "🎙 Recording audio on \"{track_name}\" · {device_name} ({mode_label}) · press 🎙 or ■ to save"
             )
         };
+    }
+
+    pub(super) fn cancel_waiting_audio_recording(&mut self) {
+        // A gated recorder cannot start if its backing player never starts.
+        // Do not interrupt live input already being written to disk.
+        if self.player.is_none()
+            && self.file_playback.is_none()
+            && self
+                .audio_recorder
+                .as_ref()
+                .is_some_and(|r| r.waiting_count_in)
+        {
+            self.finish_audio_recording();
+        }
     }
 
     pub(in crate::ui) fn on_count_in_finished_for_audio(&mut self, beat: f64) {
@@ -380,7 +414,7 @@ impl DawApp {
             let waiting_punch =
                 punch_range.is_some_and(|(p_start, p_end)| beat < p_start || beat >= p_end);
             active.punch_waiting = waiting_punch;
-            active.start_beat = beat;
+            active.start_beat = active.take_loop.map_or(beat, |r| r.0);
             active.recorder.set_capturing(!waiting_punch);
             let mode_label = if active.recorder.stereo {
                 "Stereo"
@@ -412,8 +446,7 @@ impl DawApp {
         if let Some(active) = &mut self.audio_recorder {
             if active.recorder.failed() {
                 self.finish_audio_recording();
-                self.status_message =
-                    "Audio input disconnected; take saved up to the dropout".into();
+                self.status_message = format!("Recording interrupted · {}", self.status_message);
                 return;
             }
             if let (Some((p_start, p_end)), Some((beat, counting_in))) = (punch_range, play_beat)
@@ -432,7 +465,7 @@ impl DawApp {
         }
         if finish_punch {
             self.finish_audio_recording();
-            self.status_message = "🎙 Punch-Out complete · take saved".into();
+            self.status_message = format!("Punch-Out · {}", self.status_message);
         }
     }
 
@@ -473,7 +506,7 @@ impl DawApp {
             .unwrap_or("Recording")
             .to_string();
         let id = elevate::musical::clip::ClipId::fresh();
-        let clip = AudioClip {
+        let mut clip = AudioClip {
             processing: Default::default(),
             id,
             name: name.clone(),
@@ -485,12 +518,30 @@ impl DawApp {
             trim_start: 0.0,
             trim_len: None,
         };
+        if let Some((a, b)) = active
+            .take_loop
+            .filter(|r| Some(*r) == self.audio_loop && self.timeline.tempo.bpm() == active.bpm)
+            && take.dropped_frames == 0
+            && let Some(takes) = elevate::musical::takes::Takes::new(
+                (b - a) * 60. / active.bpm,
+                take.frames as f64 / f64::from(take.sample_rate),
+                (active.start_beat - a) * 60. / active.bpm,
+            )
+            && let Some(index) = takes.last_complete()
+        {
+            clip.start_beat = a;
+            self.timeline.clear_pointer_selection();
+            clip.props.takes = Some(takes);
+            clip.trim_start = takes.start(index);
+            clip.trim_len = Some(takes.period);
+        }
         self.timeline.insert_audio_clip(clip);
         self.timeline.selected_midi.clear();
         self.timeline.selected_audio = vec![id];
         self.timeline.focused_audio = Some(id);
         self.publish_clip_edit();
         self.refresh_project_dirty();
+        self.commit_history_now("Record audio");
         let secs = take.frames as f64 / f64::from(take.sample_rate);
         let mode = if take.stereo { "Stereo" } else { "Mono" };
         let drop_note = if take.dropped_frames > 0 {
@@ -520,9 +571,16 @@ impl DawApp {
             .playhead
             .unwrap_or(active.start_beat + captured_beats)
             .max(active.start_beat + captured_beats);
+        let (start_beat, current_beat) = match active.take_loop {
+            Some((a, b)) if b > a && active.start_beat + captured_beats >= b => (
+                a,
+                a + (active.start_beat + captured_beats - a).rem_euclid(b - a),
+            ),
+            _ => (active.start_beat, current_beat),
+        };
         Some(crate::ui::timeline::LiveRecordPreview {
             track,
-            start_beat: active.start_beat,
+            start_beat,
             end_beat: current_beat,
             peak: active.recorder.peak(),
             counting_in: active.waiting_count_in,

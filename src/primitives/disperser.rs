@@ -69,7 +69,7 @@ static INFO: PrimitiveInfo = PrimitiveInfo {
     parameters: &PARAMETERS,
 };
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct AllPass2State {
     z1: f64,
     z2: f64,
@@ -117,6 +117,7 @@ pub fn group_delay_profile(hz: f32, center_hz: f32, amount: f32, pinch_pct: f32)
     (resonance * (0.25 + 0.75 * scale)).clamp(0.0, 1.0)
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct Disperser {
     sample_rate: f32,
     freq_hz: f32,
@@ -192,6 +193,10 @@ impl Primitive for Disperser {
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

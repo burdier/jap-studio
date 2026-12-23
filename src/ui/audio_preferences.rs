@@ -37,6 +37,7 @@ pub(super) struct AudioPreferences {
     pub focus_request: Option<AudioField>,
     pub selectors: std::collections::HashMap<gpui::WindowId, selectors::AudioSelectors>,
     pub message: Option<(bool, String)>,
+    pub show_outputs: bool,
     pub busy: bool,
     pub scanning: bool,
     pub task: Option<Task<()>>,
@@ -54,6 +55,7 @@ impl DawApp {
         if self.settings.audio.scanning || self.settings.audio.busy {
             return;
         }
+        self.settings.audio.show_outputs = false;
         self.settings.audio.scanning = true;
         let config = self.settings.audio.draft.clone();
         let host = config.host.clone();
@@ -83,6 +85,7 @@ impl DawApp {
                         }
                     }
                     Err(error) => {
+                        this.settings.audio.inventory = Default::default();
                         this.settings.audio.pending_use = None;
                         this.audio_message(false, error);
                     }
@@ -101,6 +104,7 @@ impl DawApp {
             return;
         }
         let audio = &mut self.settings.audio;
+        audio.show_outputs = false;
         audio.focus_request = None;
         audio.message = None;
         audio.probe = None;
@@ -131,7 +135,9 @@ impl DawApp {
                 audio.draft.output = Some(id);
                 audio.draft.output_pair = first;
             }
-            AudioChange::InputChannel(value) => audio.draft.input_channel = value,
+            AudioChange::InputChannel(value) => {
+                audio.draft.input_channel = if audio.draft.system_audio() { 0 } else { value }
+            }
         }
         if driver {
             self.refresh_audio_devices(cx);
@@ -144,6 +150,7 @@ impl DawApp {
             return;
         }
         self.settings.audio.probe = None;
+        self.settings.audio.show_outputs = false;
         self.settings.audio.busy = true;
         let config = self.settings.audio.draft.clone();
         let candidate = config.clone();
@@ -162,6 +169,10 @@ impl DawApp {
                             );
                             cx.notify();
                             return;
+                        }
+                        if config.system_audio() || config.input != this.settings.audio.saved.input
+                        {
+                            this.input_monitor = None;
                         }
                         this.instrument.configure_audio(config.clone());
                         for piano in this.piano_instances.values_mut() {
@@ -196,6 +207,7 @@ impl DawApp {
                             vst.unload();
                         }
                         this.settings.audio.saved = config.clone();
+                        this.prepare_playback_sources();
                         this.clear_audio_output_error();
                         this.prepare_sampler(cx);
                         match profile::save(&config) {
@@ -228,6 +240,7 @@ impl DawApp {
             return;
         }
         self.settings.audio.probe = None;
+        self.settings.audio.show_outputs = false;
         self.settings.audio.draft = self.settings.audio.saved.clone();
         self.settings.audio.focus_request = None;
         self.settings.audio.message = None;

@@ -1,5 +1,5 @@
 //! Note and velocity canvas sharing the same geometry used by the controller.
-use super::grid_background::{label, paint_rows, paint_time, rectangle};
+use super::grid_background::{flat_rect, label, paint_rows, paint_time, rectangle};
 use crate::ui::{
     DawApp, DesignSystem,
     piano_roll::{RollDrag, RollTool, geometry::Grid, motion::NotePreview, pitch::pitch_position},
@@ -35,8 +35,19 @@ impl DawApp {
         let playhead = self.timeline.clip_visual_playhead(&clip);
         let sounding = self.piano_roll.playback_clip(&clip);
         let arp_preview = super::playhead::arp_preview(sounding);
-        let playhead_state = playhead
-            .map(|beat| super::playhead::RollPlayheadState::for_clip(sounding, &arp_preview, beat));
+        let grooved = sounding
+            .groove_active()
+            .then(|| sounding.performance_source().into_owned());
+        let playhead_state = playhead.map(|beat| {
+            super::playhead::RollPlayheadState::for_source(
+                sounding,
+                grooved
+                    .as_ref()
+                    .map_or_else(|| sounding.notes(), |p| p.notes()),
+                &arp_preview,
+                beat,
+            )
+        });
         let selected = self.piano_roll.selected;
         let selected_notes: HashSet<_> = self.piano_roll.selected_notes.iter().copied().collect();
         let hovered_note = self.piano_roll.hovered_note;
@@ -417,6 +428,11 @@ impl DawApp {
                                 );
                                 if active_lane == crate::ui::piano_roll::RollLane::Velocity {
                                     super::accent::paint_preview(&grid, &ds, &clip, band, window);
+                                    if let Some(pattern) = &grooved {
+                                        super::groove::paint_preview(
+                                            &grid, &ds, &clip, pattern, window,
+                                        );
+                                    }
                                 }
                                 super::control_lane::paint_controls(
                                     &grid,
@@ -809,14 +825,20 @@ fn paint_pitch_curve(
     if end.x < grid.notes.left() || first.x > grid.notes.right() {
         return;
     }
-    let mut path = PathBuilder::stroke(px(if selected { 2.0 } else { 1.3 }));
-    path.move_to(first);
-    for &anchor in &points[1..] {
-        path.line_to(pitch_position(grid, note, anchor));
-    }
-    let alpha = if selected { 0xff } else { 0xb0 };
-    if let Ok(path) = path.build() {
-        window.paint_path(path, rgba((color << 8) | alpha));
+    let width = px(if selected { 2.0 } else { 1.3 });
+    let tint = (color << 8) | if selected { 0xff } else { 0xb0 };
+    if points.len() == 2 && first.y == end.y {
+        let half = width * 0.5;
+        flat_rect(window, first.x, end.x, first.y - half, first.y + half, tint);
+    } else {
+        let mut path = PathBuilder::stroke(width);
+        path.move_to(first);
+        for &anchor in &points[1..] {
+            path.line_to(pitch_position(grid, note, anchor));
+        }
+        if let Ok(path) = path.build() {
+            window.paint_path(path, rgba(tint));
+        }
     }
     for &anchor in points.iter().take(if selected { points.len() } else { 1 }) {
         let center = pitch_position(grid, note, anchor);

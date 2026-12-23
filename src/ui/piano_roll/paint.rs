@@ -182,29 +182,24 @@ impl DawApp {
         };
         let shape = self.piano_roll.lane_contour;
         let dx = (x1 - x0).max(1.0);
-        let updates: Vec<_> = clip
-            .notes()
-            .iter()
-            .filter_map(|note| {
-                let b = grid.note_bounds(note.start, note.duration, note.pitch);
-                let stem_x = f32::from(b.left() + gpui::px(5.0));
-                if stem_x >= x0 - 4.0 && stem_x <= x1 + 4.0 {
-                    let t = ((stem_x - x0) / dx).clamp(0.0, 1.0);
-                    let frac = shape.eval_span(y0, y1, t, span.tension);
-                    Some((note.id, property.value_at_fraction(frac)))
-                } else {
-                    None
-                }
-            })
-            .collect();
+        let updates = super::edit::lane_targets(
+            &grid,
+            clip.notes(),
+            &self.piano_roll.selected_notes,
+            x0,
+            Some(x1),
+        );
         if updates.is_empty() {
             return;
         }
         let count = updates.len();
         if let Some(clip) = self.timeline.midi_clip.as_mut() {
             clip.edit_pattern(|pattern| {
-                for (id, value) in updates {
-                    let _ = pattern.set_note_property(id, property, value);
+                for (id, stem_x) in updates {
+                    let t = ((stem_x - x0) / dx).clamp(0.0, 1.0);
+                    let frac = shape.eval_span(y0, y1, t, span.tension);
+                    let _ =
+                        pattern.set_note_property(id, property, property.value_at_fraction(frac));
                 }
             });
         }

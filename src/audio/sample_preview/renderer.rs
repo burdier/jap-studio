@@ -394,10 +394,12 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
     let failed = state.clone();
     let mut playback_end: Option<cpal::StreamInstant> = None;
     let mut block = [[0.0; 2]; 256];
+    let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_output_stream(
             setup.config.clone(),
             move |output: &mut [T], info: &cpal::OutputCallbackInfo| {
+                priority.entered();
                 let timing = info.timestamp();
                 let looping = state.looping.load(Relaxed);
                 if renderer.process_commands(&state, looping) {
@@ -438,7 +440,9 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                 }
             },
             move |error| {
-                eprintln!("Preview output error: {error}");
+                if crate::audio::priority::recovered(error.kind()) {
+                    return;
+                }
                 failed.failed.store(true, Relaxed);
             },
             None,

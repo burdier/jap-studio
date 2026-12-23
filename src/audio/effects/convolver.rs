@@ -2,7 +2,7 @@
 //! All kernel preparation, resampling, and buffer allocation occur outside the RT callback.
 use super::{Plan, pdc::DelayBank};
 use elevate::musical::fx::{FxId, cabinet::CabinetImpulse};
-use fft_convolver::FFTConvolver;
+mod runtime;
 use std::{
     cell::UnsafeCell,
     collections::BTreeMap,
@@ -278,10 +278,10 @@ struct Instance {
     mix: AtomicU32,
     gain: AtomicU32,
     busy: AtomicBool,
-    channels: UnsafeCell<[FFTConvolver<f32>; 2]>,
+    runtime: UnsafeCell<runtime::Stereo>,
 }
 
-// Only the RT callback that acquires `busy` via CAS accesses `channels`.
+// Only the RT callback that acquires `busy` via CAS accesses `runtime`.
 unsafe impl Sync for Instance {}
 unsafe impl Send for Instance {}
 
@@ -315,29 +315,20 @@ impl StreamDsp {
                         })
                         .unwrap_or_else(|| {
                             let stereo = spec.build_stereo_ir(rate);
-                            // 512-sample partition for long IRs (>1.5 s) to keep CPU usage low.
-                            let block_size = if stereo[0].len() > (rate as usize * 3 / 2) {
-                                512
-                            } else {
-                                128
-                            };
                             Arc::new(Instance {
                                 key,
                                 mix: AtomicU32::new(mix_bits),
                                 gain: AtomicU32::new(gain_lin.to_bits()),
                                 busy: AtomicBool::new(false),
-                                channels: UnsafeCell::new(std::array::from_fn(|ch| {
-                                    let mut engine = FFTConvolver::default();
-                                    engine
-                                        .init(block_size, &stereo[ch])
-                                        .expect("nonzero convolution block");
-                                    engine
-                                })),
+                                runtime: UnsafeCell::new(runtime::Stereo::new(&stereo, rate)),
                             })
                         });
                     out.insert(*id, instance);
                 }
-                Plan::Serial(v) | Plan::Parallel(v) | Plan::Crossover(_, _, v) => {
+                Plan::Patched(_, v)
+                | Plan::Serial(v)
+                | Plan::Parallel(v)
+                | Plan::Crossover(_, _, v) => {
                     for n in v {
                         visit(n, rate, old, out)
                     }
@@ -365,24 +356,9 @@ impl StreamDsp {
             return;
         }
         let mix = f32::from_bits(inst.mix.load(Ordering::Relaxed)).clamp(0.0, 1.0);
-        let dry_gain = 1.0 - mix;
         let out_gain = f32::from_bits(inst.gain.load(Ordering::Relaxed));
-        let channels = unsafe { &mut *inst.channels.get() };
-        let (mut input, mut output) = ([0.0_f32; 512], [0.0_f32; 512]);
-        for block in frames.chunks_mut(512) {
-            let n = block.len();
-            for ch in 0..2 {
-                for (x, f) in input[..n].iter_mut().zip(block.iter()) {
-                    *x = f[ch];
-                }
-                if channels[ch].process(&input[..n], &mut output[..n]).is_ok() {
-                    for (i, f) in block.iter_mut().enumerate() {
-                        let mixed = input[i] * dry_gain + output[i] * mix;
-                        f[ch] = mixed * out_gain;
-                    }
-                }
-            }
-        }
+        let runtime = unsafe { &mut *inst.runtime.get() };
+        runtime.process(frames, mix, out_gain, super::sleep_enabled());
         inst.busy.store(false, Ordering::Release);
     }
 }

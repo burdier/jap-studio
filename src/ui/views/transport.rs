@@ -200,6 +200,8 @@ impl DawApp {
             } else {
                 format!("{:.1}s", active.recorder.captured_seconds())
             }
+        } else if self.settings.audio.saved.system_audio() {
+            "PC ST".to_string()
         } else if self.audio_record_stereo {
             "Mic ST".to_string()
         } else {
@@ -259,6 +261,7 @@ impl DawApp {
         let midi_label = format!("↶ MIDI ({})", self.midi_capture.note_count());
         let metro_on = self.metronome.is_enabled();
         let metro_vol = (self.metronome.gain() * 100.0).round() as u32;
+        let takes_help = self.tr("takes.help");
         let count_in_bars = self.metronome.count_in_bars();
         let count_in_rem = self.metronome.count_in_remaining();
         let (pulse_seq, pulse_accent) = self.metronome.pulse_state();
@@ -427,6 +430,8 @@ impl DawApp {
             )
             .child(
                 capsule_toggle(ds, "↻ Loop", self.audio_loop.is_some(), ds.accent, btn_h)
+                    .id("transport-loop")
+                    .tooltip(move |w, cx| Tooltip::new(takes_help).build(w, cx))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
@@ -596,7 +601,7 @@ impl DawApp {
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
                         this.show_master_fx();
-                        window.focus(&this.fx.view.read(cx).focus.clone(), cx);
+                        window.focus(&this.fx_panel_focus(cx), cx);
                         cx.stop_propagation();
                         cx.notify();
                     }),
@@ -745,11 +750,11 @@ fn capsule_toggle(
 impl DawApp {
     fn render_cpu_telemetry(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
-        let (dsp_pct, xruns) = self
-            .player
-            .as_ref()
-            .map_or((0.0, 0), |p| (p.dsp_load_pct(), p.xrun_count()));
-        let cpu_color = if xruns > 0 || dsp_pct >= 85.0 {
+        let (dsp_pct, xruns, device_xruns) = self.player.as_ref().map_or((0.0, 0, 0), |p| {
+            (p.dsp_load_pct(), p.xrun_count(), p.device_xruns())
+        });
+        let late = xruns > 0 || device_xruns > 0;
+        let cpu_color = if late || dsp_pct >= 85.0 {
             ds.danger
         } else if dsp_pct >= 60.0 {
             ds.warning
@@ -771,11 +776,13 @@ impl DawApp {
             .max(1);
         let pdc_ms = pdc_samples as f64 / f64::from(rate) * 1000.0;
         let cpu_tip: SharedString = format!(
-            "RT Audio DSP load: {dsp_pct:.1}% · XRuns: {xruns} · PDC: {pdc_ms:.1} ms ({pdc_samples} samples @ {rate} Hz) · click to reset XRun LED"
+            "RT Audio DSP load: {dsp_pct:.1}% · Late blocks: {xruns} · Device XRuns: {device_xruns} · PDC: {pdc_ms:.1} ms ({pdc_samples} samples @ {rate} Hz) · click to reset XRun LED"
         )
         .into();
         let label = if xruns > 0 {
             format!("CPU {:2.0}% · XR {xruns}", dsp_pct)
+        } else if device_xruns > 0 {
+            format!("CPU {:2.0}% · IO {device_xruns}", dsp_pct)
         } else if self.player.is_some() {
             format!("CPU {:2.0}%", dsp_pct)
         } else {
@@ -788,23 +795,23 @@ impl DawApp {
             .rounded(px(ds.radius_sm))
             .bg(rgb(ds.panel_dark))
             .border_1()
-            .border_color(rgba((cpu_color << 8) | if xruns > 0 { 0xaa } else { 0x44 }))
+            .border_color(rgba((cpu_color << 8) | if late { 0xaa } else { 0x44 }))
             .flex()
             .items_center()
             .gap(px(4.0))
             .cursor_pointer()
             .tooltip(move |window, cx| Tooltip::new(cpu_tip.clone()).build(window, cx))
-            .child(led_dot(cpu_color, 4.5, self.player.is_some() || xruns > 0))
+            .child(led_dot(cpu_color, 4.5, self.player.is_some() || late))
             .child(
                 div()
                     .font_family("monospace")
                     .text_size(px(9.5))
-                    .font_weight(if xruns > 0 {
+                    .font_weight(if late {
                         FontWeight::BOLD
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .text_color(rgb(if xruns > 0 { ds.danger } else { ds.text }))
+                    .text_color(rgb(if late { ds.danger } else { ds.text }))
                     .child(label),
             )
             .on_mouse_down(
@@ -864,24 +871,30 @@ impl DawApp {
 
     fn render_master_peak_badge(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let ds = &self.ds;
-        let hold = self.master_true_peak_hold();
-        let clipped = hold >= 1.0;
+        let (live, hold) = self.master_transport_peaks();
+        let clipped = live >= 1.;
+        let historical = hold >= 1.;
         let (label, color) = if clipped {
-            let db = 20.0 * hold.log10();
-            (format!("CLIP {db:+.1}"), ds.danger)
-        } else if hold > 1e-4 {
-            let db = 20.0 * hold.log10();
-            (format!("{db:+.1} dB"), ds.muted)
+            (format!("CLIP {:+.1}", 20. * live.log10()), ds.danger)
+        } else if live > 1e-4 {
+            (format!("{:+.1} dBTP", 20. * live.log10()), ds.muted)
         } else {
-            ("-∞ dB".into(), ds.muted)
+            ("−∞ dBTP".into(), ds.muted)
         };
-        let tip: SharedString = if clipped {
-            "Master True Peak > 0 dBFS · Click to reset CLIP latch".into()
+        let tip: SharedString = if hold > 1e-4 {
+            format!(
+                "Live true peak · Max {:+.1} dBTP · Click to clear peak history and keep LUFS",
+                20. * hold.log10()
+            )
+            .into()
         } else {
-            "Master True Peak Hold · Click to reset".into()
+            "Live true peak · Red dot remembers clipping".into()
         };
         div()
             .id("transport-master-clip")
+            .min_w(px(82.0))
+            .justify_between()
+            .gap(px(4.0))
             .h(px(20.0))
             .px(px(5.0))
             .rounded(px(ds.radius_sm))
@@ -900,6 +913,17 @@ impl DawApp {
             })
             .text_color(rgb(if clipped { 0xffffff } else { ds.text }))
             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(led_dot(
+                if clipped {
+                    0xffffff
+                } else if historical {
+                    ds.danger
+                } else {
+                    ds.border
+                },
+                5.,
+                historical && !clipped,
+            ))
             .child(label)
             .on_mouse_down(
                 MouseButton::Left,

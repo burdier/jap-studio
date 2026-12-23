@@ -1,14 +1,18 @@
 //! Controls declared by the selected component (Hay Filter / EQ and Lua scripts),
 //! laid out via the canonical UI-Kit `device_layout` system (Ableton-compact stacked modules
 //! for single-screen FX, and compact dual-zone modules for high-parameter dynamics).
-mod compressor;
+pub(super) mod compressor;
 mod curves_dynamics;
 mod curves_space;
 mod curves_texture;
+mod grain;
 pub(super) mod knobs;
+mod lab;
 mod multiband;
+mod panel;
 pub(in crate::ui::views) mod presets_bar;
 mod response;
+mod selection;
 mod sidechain;
 mod vst_card;
 
@@ -43,7 +47,7 @@ use crate::ui::{
 use elevate::{
     musical::{
         fx::{FxEdit, FxId, FxKind},
-        track::{MASTER_TRACK_ID, TrackDevice, TrackId},
+        track::{MASTER_TRACK_ID, TrackId},
     },
     scripting::audio_components::AudioControl,
 };
@@ -68,32 +72,6 @@ const MULTIBAND_FILTER_ID: &str = "hay.fx.multiband_filter";
 const EROSION_ID: &str = "hay.fx.erosion";
 
 impl DawApp {
-    pub(in crate::ui) fn selected_lua_component(&self) -> Option<FxTarget> {
-        let target = self.fx.current?;
-        let selected_track = self.active_fx_track_id()?;
-        (target.track == selected_track
-            && self.lua_components.instances.contains_key(&target.node?)
-            && self.fx_node(target).is_some())
-        .then_some(target)
-    }
-
-    pub(in crate::ui) fn selected_vst3_fx(&self) -> Option<FxTarget> {
-        let target = self.fx.current?;
-        let selected_track = self.active_fx_track_id()?;
-        if target.track != selected_track {
-            return None;
-        }
-        let node = self.fx_node(target)?;
-        matches!(
-            node.kind,
-            FxKind::Effect {
-                plugin_id: TrackDevice::Vst3 { .. },
-                ..
-            }
-        )
-        .then_some(target)
-    }
-
     pub(super) fn render_lua_component_controls(
         &self,
         target: FxTarget,
@@ -126,7 +104,9 @@ impl DawApp {
         let ds = &self.ds;
         let track = target.track;
         let desc = effect.descriptor();
+        let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
+        let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));
         let is_limiter = desc.id == LIMITER_ID;
         let is_echo = desc.id == ECHO_ID;
         let is_reverb = desc.id == REVERB_ID;
@@ -138,6 +118,10 @@ impl DawApp {
         let is_disperser = desc.id == DISPERSER_ID;
         let is_modulation = desc.id == MODULATION_ID;
         let is_multiband_filter = desc.id == MULTIBAND_FILTER_ID;
+        let is_grain = matches!(
+            desc.id.as_str(),
+            "hay.fx.grain_cloud" | "hay.fx.grain_reverse" | "hay.fx.grain_harmony"
+        );
         let is_erosion = desc.id == EROSION_ID;
         let is_two_col = is_comp || is_ott || is_multiband_filter;
         let left_visual_w = if is_ott {
@@ -154,7 +138,13 @@ impl DawApp {
         let mut knob_items: Vec<AnyElement> = Vec::new();
         let mut sc_controls: Vec<&AudioControl> = Vec::new();
 
-        for control in &desc.controls {
+        let controls = panel.map(|p| p.controls(desc));
+        for control in controls
+            .iter()
+            .flatten()
+            .copied()
+            .chain(desc.controls.iter().filter(|_| controls.is_none()))
+        {
             let parameter = control.id;
             if (is_comp && matches!(parameter, 8 | 9 | 14 | 15)) || (is_transient && parameter == 3)
             {
@@ -168,6 +158,9 @@ impl DawApp {
                 continue;
             }
             if (is_echo || is_reverb) && tempo_sync && (parameter == 1 || parameter == 2) {
+                continue;
+            }
+            if is_grain && parameter == 1 && parameters.get(&8).copied().unwrap_or(0.) > 0. {
                 continue;
             }
             if is_modulation && !mod_sync && parameter == 3 {
@@ -219,13 +212,26 @@ impl DawApp {
             .gap(px(3.0));
         let mut has_visual = false;
 
+        if let Some(display) = lab::monitor(
+            ds,
+            &desc.id,
+            effect.monitor_value(),
+            parameters.get(&0).copied().unwrap_or(320.),
+        ) {
+            visual_block = visual_block.child(display);
+            has_visual = true;
+        }
         let bpm = self.timeline.tempo.bpm();
-        if is_comp || is_limiter {
+        if panel.is_some_and(|p| p.pressure.enabled) {
+            knob_items.insert(0, self.pressure_knob(target, parameters, cx));
+        }
+        if panel.is_some_and(|p| p.meter) || is_limiter {
             visual_block =
                 visual_block.child(compressor::render_gr_meter(ds, effect.gain_reduction_db()));
             has_visual = true;
         }
-        if is_comp {
+        if panel.is_some_and(|p| p.curve) {
+            has_visual = true;
             visual_block = visual_block.child(compressor::render_compressor_section(
                 ds, track, id, parameters, cx,
             ));
@@ -321,6 +327,12 @@ impl DawApp {
             let stereo = parameters.get(&6).copied().unwrap_or(90.0);
             visual_block = visual_block.child(render_modulation_curve(
                 ds, track, id, mode, sync, rate_hz, rate_div, depth, feedback, stereo, cx,
+            ));
+            has_visual = true;
+        }
+        if is_grain {
+            visual_block = visual_block.child(grain::display(
+                ds, target, id, desc, parameters, bpm as f32, cx,
             ));
             has_visual = true;
         }
@@ -437,24 +449,25 @@ impl DawApp {
         }
 
         let sc_open = self.fx.sidechain_open.contains(&id);
-        let sc_drawer = ((is_comp || is_transient) && track != MASTER_TRACK_ID).then(|| {
-            self.render_sidechain_drawer(
-                SidechainDrawerCtx {
-                    track,
-                    fx_id: id,
-                    current: node.sidechain,
-                    title: if is_comp {
-                        "SIDECHAIN"
-                    } else {
-                        "DETECTOR SIDECHAIN"
+        let sc_drawer =
+            ((is_comp || is_transient || is_auto) && track != MASTER_TRACK_ID).then(|| {
+                self.render_sidechain_drawer(
+                    SidechainDrawerCtx {
+                        track,
+                        fx_id: id,
+                        current: node.sidechain,
+                        title: if is_comp {
+                            "SIDECHAIN"
+                        } else {
+                            "DETECTOR SIDECHAIN"
+                        },
+                        is_comp,
+                        parameters: Some(parameters),
+                        sc_controls: &sc_controls,
                     },
-                    is_comp,
-                    parameters: Some(parameters),
-                    sc_controls: &sc_controls,
-                },
-                cx,
-            )
-        });
+                    cx,
+                )
+            });
 
         let mut controls_col = div()
             .flex_1()
@@ -497,16 +510,15 @@ impl DawApp {
         }
 
         if is_two_col {
+            let editor = self.render_panel_editor(target, cx);
             if is_comp
                 && !sc_open
                 && let Some(drawer) = sc_drawer
             {
-                visual_block = visual_block.child(drawer);
-                let mut split = device_split_body(ds);
-                if has_visual {
-                    split = split.child(visual_block);
-                }
-                return split.child(controls_col);
+                return device_split_body(ds)
+                    .child(visual_block.child(drawer))
+                    .child(controls_col)
+                    .children(editor);
             }
             let mut split = device_split_body(ds);
             if has_visual {
@@ -516,7 +528,7 @@ impl DawApp {
             if let Some(drawer) = sc_drawer {
                 split = split.child(drawer);
             }
-            return split;
+            return split.children(editor);
         }
 
         // Standard Ableton-compact stacked module (top visualizer -> 1-line mode row -> dense knob grid)

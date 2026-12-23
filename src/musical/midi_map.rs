@@ -220,6 +220,34 @@ impl MidiMapper {
         });
     }
 
+    /// Move a single cable, preserving its controller range and any sibling mappings.
+    pub fn move_binding(
+        &mut self,
+        old: MidiSource,
+        prev: MidiBindTarget,
+        source: MidiSource,
+        target: MidiBindTarget,
+    ) -> bool {
+        let Some(&binding) = self
+            .bindings
+            .iter()
+            .find(|b| b.target == prev && b.source == old)
+        else {
+            return false;
+        };
+        if prev != target && self.source_for(target) == Some(source) {
+            return false;
+        }
+        self.bindings
+            .retain(|b| b.target != prev && b.target != target);
+        self.bindings.push(MidiBinding {
+            source,
+            target,
+            ..binding
+        });
+        true
+    }
+
     pub fn unbind(&mut self, target: MidiBindTarget) -> bool {
         let before = self.bindings.len();
         self.bindings.retain(|b| b.target != target);
@@ -313,6 +341,35 @@ impl MidiMapper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_one_controller_branch_preserves_inversion_and_siblings() {
+        let mut mapper = MidiMapper::from_bindings(vec![]);
+        let a = MidiBindTarget::TrackVolume(TrackId(1));
+        let b = MidiBindTarget::TrackVolume(TrackId(2));
+        let c = MidiBindTarget::TrackVolume(TrackId(3));
+        let src = MidiSource::Cc(21);
+        let other = MidiSource::Cc(22);
+        mapper.bind(src, a);
+        mapper.bind(src, b);
+        mapper.set_range(0, 0.9, 0.3);
+        assert!(mapper.move_binding(src, a, src, c));
+        assert_eq!(mapper.source_for(a), None);
+        assert_eq!(mapper.source_for(b), Some(src));
+        assert_eq!(mapper.source_for(c), Some(src));
+        assert!(mapper.move_binding(src, c, other, c));
+        assert_eq!(
+            mapper.bindings()[1],
+            MidiBinding {
+                source: other,
+                target: c,
+                min: 0.9,
+                max: 0.3
+            }
+        );
+        assert!(!mapper.move_binding(src, c, src, a));
+        assert_eq!(mapper.source_for(c), Some(other));
+    }
 
     #[test]
     fn midi_learn_binds_cc_to_track_volume_and_scales_value() {

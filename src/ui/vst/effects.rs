@@ -66,7 +66,10 @@ impl DawApp {
                 .tracks
                 .iter()
                 .find(|t| t.id == track.id)
-                .is_some_and(|t| t.chain.nodes() != track.chain.nodes())
+                .is_some_and(|t| {
+                    t.chain.nodes() != track.chain.nodes()
+                        || t.chain.wiring() != track.chain.wiring()
+                })
             {
                 if let Some((rev, _)) = self.vst_effects.racks.get_mut(&track.id) {
                     *rev = u64::MAX;

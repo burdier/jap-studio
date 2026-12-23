@@ -25,7 +25,12 @@ impl DawApp {
         }
         self.fx.chain_ab.insert(track_id, snapshot);
         let name = self.fx_owner_name(track_id).unwrap_or("Master");
-        self.status_message = format!("FX {name} · slot B updated from active chain");
+        let other = if self.fx_ab_state(track_id).0 {
+            "A"
+        } else {
+            "B"
+        };
+        self.status_message = format!("FX {name} · slot {other} updated from active chain");
     }
 
     pub(in crate::ui) fn toggle_fx_ab(&mut self, track_id: TrackId, cx: &mut Context<Self>) {
@@ -53,19 +58,24 @@ impl DawApp {
                     &registry,
                     rate,
                 )?;
-                Ok::<_, String>((vsts, components))
+                Ok::<_, String>((vsts, components, target_chain))
             });
             cx.spawn(async move |this, cx| {
                 let result = job.await;
                 let _ = this.update(cx, |this, cx| {
                     match result {
-                        Ok((vsts, components)) => {
-                            this.vst_effects.instances.extend(vsts);
-                            this.lua_components.instances.extend(components);
-                            let Some(ready_alt) = this.fx.chain_ab.remove(&track_id) else {
+                        Ok((vsts, components, prepared)) => {
+                            // A second click, a new project or overwriting a slot
+                            // can supersede this request while a plug-in loads.
+                            if this.fx.chain_ab.get(&track_id) != Some(&prepared) {
+                                return;
+                            }
+                            let Some(current) = this.capture_live_fx_chain(track_id) else {
                                 return;
                             };
-                            this.swap_fx_chain_with_alt(track_id, current_captured, ready_alt);
+                            this.vst_effects.instances.extend(vsts);
+                            this.lua_components.instances.extend(components);
+                            this.swap_fx_chain_with_alt(track_id, current, prepared);
                         }
                         Err(err) => {
                             this.status_message = format!("FX A/B: {err}");
@@ -99,38 +109,15 @@ impl DawApp {
         let Some(src_snapshot) = self.capture_live_fx_chain(src_track) else {
             return;
         };
-        let Some(src_node) = src_snapshot.find(node_id).cloned() else {
+        let Some(src_node) = src_snapshot.find(node_id) else {
             return;
         };
         let dst_name = self.fx_owner_name(dst_track).unwrap_or("Master").to_owned();
         if !copy {
-            // Preserve live FX node IDs and VST3/Lua runtime instances across the entire subtree.
-            let mut moved_ids = Vec::new();
-            super::clone::collect_fx_ids(&src_node, &mut moved_ids);
-            let mut preserved_vsts = Vec::new();
-            let mut preserved_luas = Vec::new();
-            for id in &moved_ids {
-                if let Some(v) = self.vst_effects.instances.remove(id) {
-                    preserved_vsts.push((*id, v));
-                }
-                if let Some(c) = self.lua_components.instances.remove(id) {
-                    preserved_luas.push((*id, c));
-                }
-            }
-            if let Err(err) = self.edit_fx(src_track, FxEdit::Remove(node_id)) {
-                self.vst_effects.instances.extend(preserved_vsts);
-                self.lua_components.instances.extend(preserved_luas);
-                self.status_message = err;
-                return;
-            }
-            self.vst_effects.instances.extend(preserved_vsts);
-            self.lua_components.instances.extend(preserved_luas);
             let node_label = src_node.name.clone();
-            if let Err(err) = self.edit_fx(
-                dst_track,
-                FxEdit::Insert(src_node, FxPlacement::Inside(None)),
-            ) {
-                self.sync_vst_effects();
+            if let Err(err) =
+                self.move_fx_between_tracks(src_track, dst_track, node_id, src_snapshot)
+            {
                 self.status_message = err;
                 return;
             }
@@ -251,6 +238,9 @@ impl DawApp {
                         }
                         match std::fs::write(&path, &bytes) {
                             Ok(()) => {
+                                this.explorer
+                                    .view
+                                    .update(cx, |view, cx| view.refresh_presets(cx));
                                 let name = path
                                     .file_stem()
                                     .map(|s| s.to_string_lossy().into_owned())
@@ -300,7 +290,7 @@ impl DawApp {
         .detach();
     }
 
-    fn load_fx_chain_preset_from_path(
+    pub(super) fn load_fx_chain_preset_from_path(
         &mut self,
         track_id: TrackId,
         path: &std::path::Path,
@@ -359,11 +349,17 @@ impl DawApp {
         self.install_loaded_fx_chain(track_id, chain, &preset_name);
     }
 
-    fn install_loaded_fx_chain(&mut self, track_id: TrackId, chain: FxChain, preset_name: &str) {
+    pub(super) fn install_loaded_fx_chain(
+        &mut self,
+        track_id: TrackId,
+        chain: FxChain,
+        preset_name: &str,
+    ) {
         let Some(slot) = self.fx_chain_mut(track_id) else {
             return;
         };
-        *slot = chain;
+        let wired = chain.wiring().is_some();
+        slot.replace_with(chain);
         self.track_revision = self.track_revision.wrapping_add(1);
         self.fx.rack_container = None;
         self.fx.current = Some(FxTarget {
@@ -375,13 +371,19 @@ impl DawApp {
         self.refresh_project_dirty();
         let owner = self.fx_owner_name(track_id).unwrap_or("Master");
         self.status_message = format!("Loaded \"{preset_name}\" → {owner}");
+        // A preset replaces the entire rack, including any pending cable edits.
+        if wired {
+            self.port_action(track_id, super::wires::Action::Open);
+        } else if self.fx.ports.as_ref().is_some_and(|e| e.track == track_id) {
+            self.fx.ports = None;
+        }
     }
 
     fn swap_fx_chain_with_alt(&mut self, track_id: TrackId, current: FxChain, alt: FxChain) {
         let Some(slot) = self.fx_chain_mut(track_id) else {
             return;
         };
-        *slot = alt;
+        slot.replace_with(alt);
         self.fx.chain_ab.insert(track_id, current);
         let next_b = !self.fx.active_ab.get(&track_id).copied().unwrap_or(false);
         self.fx.active_ab.insert(track_id, next_b);
@@ -463,7 +465,7 @@ impl DawApp {
     }
 }
 
-fn fx_presets_dir() -> PathBuf {
+pub(super) fn fx_presets_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("hay-daw")

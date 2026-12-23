@@ -1,4 +1,7 @@
 //! Lua component registry and instances; the audio callback only sees prepared plans.
+pub(super) mod panels;
+pub(super) mod patch;
+mod restore;
 use super::{DawApp, fx::FxTarget};
 use crate::audio::effects::ComponentEffect;
 use elevate::{
@@ -14,14 +17,16 @@ use gpui::{AppContext, Context, Task};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct LuaComponents {
+    pub panels: panels::Panels,
+    pub patches: BTreeMap<FxId, patch::Editor>,
     pub registry: BTreeMap<String, Arc<AudioComponent>>,
     pub instances: BTreeMap<FxId, Arc<ComponentEffect>>,
     pub task: Option<Task<()>>,
 }
 
 impl LuaComponents {
-    pub fn new() -> Self {
-        let registry = [
+    fn bundled() -> BTreeMap<String, Arc<AudioComponent>> {
+        [
             include_str!("../../assets/scripts/components/audio/double_volume.lua"),
             include_str!("../../assets/scripts/components/audio/filter.lua"),
             include_str!("../../assets/scripts/components/audio/compressor.lua"),
@@ -36,6 +41,17 @@ impl LuaComponents {
             include_str!("../../assets/scripts/components/audio/disperser.lua"),
             include_str!("../../assets/scripts/components/audio/modulation.lua"),
             include_str!("../../assets/scripts/components/audio/multiband_filter.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_cloud.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_harmony.lua"),
+            include_str!("../../assets/scripts/components/audio/grain_reverse.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_auto_filter.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_bjt.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_follower.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_rc_env.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_slew.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_drive.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_ensemble.lua"),
+            include_str!("../../assets/scripts/components/audio/lab440_cap_osc.lua"),
             include_str!("../../assets/scripts/components/audio/erosion.lua"),
         ]
         .into_iter()
@@ -43,8 +59,16 @@ impl LuaComponents {
             let descriptor = parse(source).expect("Invalid bundled Lua component");
             (descriptor.id.clone(), Arc::new(descriptor))
         })
-        .collect();
+        .collect()
+    }
+
+    pub fn new() -> Self {
+        let registry = Self::bundled();
         Self {
+            patches: BTreeMap::new(),
+            panels: panels::Panels::new(
+                &registry[elevate::scripting::audio_components::panel::COMP],
+            ),
             registry,
             instances: BTreeMap::new(),
             task: None,
@@ -60,7 +84,13 @@ fn scan() -> Result<BTreeMap<String, Arc<AudioComponent>>, String> {
     if let Some(root) = dirs::config_dir() {
         roots.push((root.join("hay-daw/components/audio"), false));
     }
-    scan_roots(roots)
+    let mut registry = scan_roots(roots)?;
+    // Portable builds and desktop launchers may use an older assets directory.
+    // Prefer actual edited files, retaining embedded devices absent on disk.
+    for (id, descriptor) in LuaComponents::bundled() {
+        registry.entry(id).or_insert(descriptor);
+    }
+    Ok(registry)
 }
 
 fn scan_roots(

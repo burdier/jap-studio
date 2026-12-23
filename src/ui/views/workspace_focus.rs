@@ -43,6 +43,9 @@ impl DawApp {
         let panel = self.workspace_focus.expanded?;
         let panel_name = panel.label(self.center_view);
         let content = match panel {
+            Panel::Audio => self
+                .render_sample_editor(self.edited_sample()?, cx)
+                .into_any_element(),
             Panel::PianoRoll => self
                 .render_piano_roll(&self.piano_roll_focus, cx)
                 .into_any_element(),

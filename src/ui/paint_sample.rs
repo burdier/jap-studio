@@ -300,7 +300,7 @@ impl DawApp {
         let clip_id = clip.id;
         self.timeline.selected_midi.clear();
         self.timeline.selected_audio = vec![clip_id];
-        self.delete_active_clip(super::timeline::DragKind::Audio);
+        self.delete_marked_clips();
         true
     }
 

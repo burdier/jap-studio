@@ -2,12 +2,15 @@
 mod action_form;
 mod arrangement;
 mod arrangement_navigation;
+mod arrangement_repeat;
 mod arrangement_scroll;
+mod arrangement_tools;
 mod automation_picker;
 pub(super) mod chrome;
 mod clip_menu;
 mod command_bar;
 mod convolver;
+mod coopiano;
 mod empty_arrangement;
 mod env_follower;
 mod export_dialog;
@@ -20,6 +23,13 @@ mod instrument;
 mod instrument_actions;
 mod instrument_banks;
 pub(super) mod instrument_params;
+mod lab440;
+pub(in crate::ui) mod lab440_cables;
+mod lab440_circuit;
+mod lab440_inspector;
+mod lab440_lfo;
+mod lab440_matrix;
+pub(in crate::ui) mod lab_pages;
 mod lfo;
 mod lua_component;
 pub(super) mod menu_bar;
@@ -28,6 +38,7 @@ mod mod_footer;
 mod palette;
 mod pattern;
 pub(super) mod piano_roll;
+mod piano_wheels;
 mod sample_editor;
 mod settings;
 mod settings_appearance;
@@ -47,8 +58,10 @@ mod synth_matrix;
 mod synth_modulators;
 mod synth_scope;
 mod synth_voice;
+mod takes;
 mod tejer;
 mod toolbar;
+mod toy;
 mod track_color_menu;
 mod track_menu;
 pub(super) mod tracks;
@@ -66,7 +79,7 @@ use super::{
         splitter::{SplitDrag, vertical_splitter},
     },
     shortcuts::ShortcutAction,
-    toolbar::ToolbarAction,
+    workspace_focus::Panel,
 };
 use gpui::{
     Context, FontWeight, IntoElement, MouseButton, MouseDownEvent, component::tooltip::Tooltip,
@@ -87,10 +100,8 @@ impl DawApp {
         };
         let explorer_open = self.explorer.width > 0.0
             || self.is_module_detached(super::detached::DetachedModuleKind::Explorer);
-        let fx_open =
-            self.fx.width > 0.0 || self.is_module_detached(super::detached::DetachedModuleKind::Fx);
-        let roll_open = self.piano_roll_window.is_some()
-            || (self.piano_roll.open && self.timeline.midi_clip.is_some());
+        let fx_open = self.panel_showing(Panel::Fx);
+        let roll_open = self.panel_showing(Panel::PianoRoll);
         let active_panel = self.workspace_focus.active.label(self.center_view);
         let context_target = if self.fx.master_focus && fx_open {
             self.tr("workspace.master_bus").to_string()
@@ -202,7 +213,8 @@ impl DawApp {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .bg(rgb(ds.gutter_color()))
+            // Studio already has the same opaque gutter on the root window.
+            .when(!ds.studio(), |el| el.bg(rgb(ds.gutter_color())))
             .child(
                 // Continuous bar over the chassis: tabs and buttons emerge as physical objects
                 // and wrap via `flex_wrap` in narrow windows so they never clip.
@@ -307,12 +319,12 @@ impl DawApp {
                                 )
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(move |this, _, _, cx| {
-                                        if fx_open {
-                                            this.resize_fx(0.0);
-                                        } else {
-                                            this.show_fx();
-                                        }
+                                    cx.listener(|this, _, window, cx| {
+                                        this.execute_shortcut_action(
+                                            ShortcutAction::ToggleTrackFx,
+                                            window,
+                                            cx,
+                                        );
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),
@@ -328,22 +340,12 @@ impl DawApp {
                                 )
                                 .on_mouse_down(
                                     MouseButton::Left,
-                                    cx.listener(move |this, _, window, cx| {
-                                        if roll_open {
-                                            this.execute_toolbar_action(
-                                                ToolbarAction::RollClose,
-                                                window,
-                                                cx,
-                                            );
-                                        } else {
-                                            this.set_center_view(CenterView::Arrangement);
-                                            this.fx.editor_track = None;
-                                            this.execute_toolbar_action(
-                                                ToolbarAction::OpenPianoRoll,
-                                                window,
-                                                cx,
-                                            );
-                                        }
+                                    cx.listener(|this, _, window, cx| {
+                                        this.execute_shortcut_action(
+                                            ShortcutAction::TogglePianoRoll,
+                                            window,
+                                            cx,
+                                        );
                                         cx.stop_propagation();
                                         cx.notify();
                                     }),

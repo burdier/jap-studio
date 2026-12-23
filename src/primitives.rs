@@ -6,6 +6,8 @@ pub mod disperser;
 pub mod echo;
 pub mod erosion;
 pub mod filter;
+pub mod granular;
+pub mod lab440;
 pub mod limiter;
 pub mod modulation;
 pub mod multiband_filter;
@@ -119,6 +121,19 @@ impl fmt::Display for PrimitiveError {
 
 impl std::error::Error for PrimitiveError {}
 
+/// Exact fixed-point check for small, self-contained sample recurrences only.
+/// A single zero must produce +0 and leave *all* state (including meters,
+/// smoothers and filters) unchanged. These processors use constant controls
+/// within a block and their block meters don't feed the audio calculation.
+/// Copy makes this a bounded stack probe, never a clone of a heap buffer.
+/// Not for time-dependent processors or ones with block-dependent behaviour.
+fn silent_fixed_point<P: Primitive + Copy + PartialEq>(processor: &P) -> bool {
+    let mut probe = *processor;
+    let mut zero = [[0.0; 2]];
+    probe.process(&mut zero);
+    zero[0].map(f32::to_bits) == [0; 2] && probe == *processor
+}
+
 pub trait Primitive: Send {
     fn info(&self) -> &'static PrimitiveInfo;
     fn parameter(&self, parameter: ParameterId) -> Result<f32, PrimitiveError>;
@@ -132,6 +147,22 @@ pub trait Primitive: Send {
         _sidechain: Option<&[StereoFrame]>,
     ) {
         self.process(frames);
+    }
+    /// Try to advance a block of exact zeroes on both main and auxiliary inputs.
+    /// Return true only when leaving audio untouched is equivalent to processing
+    /// every frame, including control outputs, meters, tails and future state.
+    /// Return false without side effects for normal processing. Opt in only for
+    /// nodes whose zero-input behaviour is known, never from a level threshold.
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        false
+    }
+    /// Mono control voltage emitted by the most recent processing block, if available.
+    fn control_output(&self) -> Option<&[f32]> {
+        None
+    }
+    /// Latest detector level (0..1) or modulated filter frequency (Hz), for the rack display.
+    fn monitor_value(&self) -> Option<f32> {
+        None
     }
     /// Current gain reduction in positive dB (for Compressor/Limiter GR meters).
     fn gain_reduction_db(&self) -> f32 {

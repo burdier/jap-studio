@@ -102,6 +102,7 @@ fn soft_clip_sample(x: f32) -> f32 {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct TransientShaper {
     sample_rate: f32,
     attack_pct: f32,
@@ -304,6 +305,10 @@ impl Primitive for TransientShaper {
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

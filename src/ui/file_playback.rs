@@ -293,6 +293,7 @@ impl DawApp {
     }
 
     fn publish_mix_edit(&mut self, structural: bool) {
+        self.lua_tools.fx.dirty = true;
         self.detach_non_drum_clip_targets();
         self.sync_drum_arrangement_after_roll_edit();
         let Some(player) = self.player.as_ref() else {
@@ -354,6 +355,7 @@ impl DawApp {
     pub(super) fn finish_arrangement_drag(&mut self) -> bool {
         let moved = self.timeline.clip_moved();
         let pending_bar = self.timeline.pending_clip_bar.take();
+        let pending_editor = self.timeline.sample_editor.pending.take();
         let pending_narrow = self.timeline.pending_narrow_selection.take();
         let extract = if moved {
             self.timeline
@@ -381,21 +383,11 @@ impl DawApp {
             return true;
         }
         if !moved && let Some(bar) = pending_bar {
-            self.timeline.sample_editor.pending = None;
             self.handle_clip_bar_hit(bar.hit, bar.position, bar.viewport);
             return true;
         }
         if !moved && let Some((kind, id)) = pending_narrow {
-            match kind {
-                super::timeline::DragKind::Midi => {
-                    self.timeline.selected_audio.clear();
-                    self.timeline.selected_midi = vec![id];
-                }
-                super::timeline::DragKind::Audio => {
-                    self.timeline.selected_midi.clear();
-                    self.timeline.selected_audio = vec![id];
-                }
-            }
+            self.timeline.finish_clip_click(kind, id);
         }
         if moved {
             if !auto_moves.is_empty() {
@@ -408,19 +400,32 @@ impl DawApp {
             }
             self.publish_clip_edit();
         }
-        if let Some(kind) = self.timeline.sample_editor.pending.take()
+        if let Some((kind, id)) = pending_editor
             && !moved
+            && self.timeline.editor_target_matches(kind, id)
         {
             self.show_selected_editor(kind);
             return true;
         }
         moved || finished
     }
+    pub(in crate::ui) fn prepare_playback_sources(&self) {
+        let files = self
+            .timeline
+            .audio_clips()
+            .filter(|clip| !clip.props.muted)
+            .map(|clip| std::sync::Arc::downgrade(&clip.file))
+            .collect();
+        self.playback_cache
+            .warm(files, self.settings.audio.saved.clone());
+    }
+
     pub(super) fn request_file_playback(&mut self, beat: f64) {
         self.request_file_playback_with_count_in(beat, 0);
     }
 
     pub(super) fn request_file_playback_with_count_in(&mut self, beat: f64, count_in_bars: u32) {
+        self.toy.stop();
         self.sync_vst_effects();
         let clips = self.audio_snapshot();
         self.piano_roll
@@ -433,6 +438,7 @@ impl DawApp {
             match self.drum_input() {
                 Ok(input) => Some(input),
                 Err(error) => {
+                    self.cancel_waiting_audio_recording();
                     self.status_message = error;
                     self.pattern_loop_beats = None;
                     return;
@@ -446,6 +452,7 @@ impl DawApp {
         let inputs = match self.arrangement_inputs(&clips, &midi_clips, None) {
             Ok(inputs) => inputs,
             Err(error) => {
+                self.cancel_waiting_audio_recording();
                 self.status_message = error;
                 return;
             }
@@ -491,11 +498,12 @@ impl DawApp {
         } else {
             "Preparing clip mix…".into()
         };
+        let cache = self.playback_cache.clone();
         std::thread::spawn(move || {
             let result = (|| {
                 let mut inputs = inputs;
                 crate::audio::apply_preplay(&mut inputs)?;
-                PreparedPlayback::load(inputs, drums, bpm, meter, audio, vsts)
+                PreparedPlayback::load(inputs, drums, bpm, meter, audio, vsts, &cache)
             })();
             let _ = tx.send(result);
         });
@@ -508,7 +516,10 @@ impl DawApp {
                     self.publish_track_fx();
                     self.publish_all_automation();
                     self.publish_drum_edit();
-                    self.handoff_held_to_player();
+                    if let Some(player) = self.player.take() {
+                        self.handoff_held_to_player(&player);
+                        self.player = Some(player);
+                    }
                 }
                 Ok(false) => {}
                 Err(error) => self.status_message = error,
@@ -550,6 +561,7 @@ impl DawApp {
                 self.audio_loop,
                 self.metronome.clone(),
                 pending.count_in_bars,
+                |player| self.handoff_held_to_player(player),
             )
         }) {
             Ok(player) => {
@@ -557,7 +569,9 @@ impl DawApp {
                 let counting = player.is_counting_in();
                 self.drum_audition = None;
                 self.player = Some(player);
-                self.handoff_held_to_player();
+                if !counting {
+                    self.on_count_in_finished_for_audio(pending.beat);
+                }
                 self.status_message = if counting {
                     format!(
                         "● Count-in ({} bars) · get ready to come in…",
@@ -593,6 +607,7 @@ impl DawApp {
                 };
             }
             Err(error) => {
+                self.cancel_waiting_audio_recording();
                 self.pattern_loop_beats = None;
                 if error.starts_with("Lua pre-Play") {
                     self.status_message = error;
@@ -671,8 +686,10 @@ fn same_midi_sources(a: &[MidiClip], b: &[MidiClip]) -> bool {
                 && a.hilo_target == b.hilo_target
                 && a.start_beat == b.start_beat
                 && a.pattern == b.pattern
+                && a.operators.same_render(&b.operators)
                 && a.chord_accent == b.chord_accent
                 && a.motion == b.motion
+                && a.groove == b.groove
                 && a.props == b.props
                 && a.channel == b.channel
                 && a.trim_start == b.trim_start

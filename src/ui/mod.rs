@@ -30,6 +30,7 @@ mod i18n;
 mod icons;
 mod input;
 mod kit;
+mod lab_controls;
 mod lua_components;
 mod lua_tools;
 mod mcp;
@@ -44,12 +45,14 @@ mod piano_roll;
 mod profile;
 mod project;
 mod render;
+mod repaint;
 mod sample_editor;
 mod sampler;
 mod scripting;
 mod settings;
 mod shortcuts;
 mod spectrum;
+mod stems;
 mod synth;
 mod synth_curves;
 mod synth_matrix_presets;
@@ -59,6 +62,7 @@ mod time_grid;
 mod timeline;
 mod timing;
 mod toolbar;
+mod toy;
 mod track_actions;
 mod track_batch;
 mod track_commit;
@@ -110,9 +114,11 @@ enum CenterView {
 
 // Private to the UI tree: views do not expose this state to audio or the musical core.
 struct DawApp {
+    repaint: repaint::Repaint,
     player: Option<Player>,
     tail_player: Option<Player>,
     file_playback: Option<file_playback::PendingPlayback>,
+    playback_cache: crate::audio::PlaybackCache,
     drum_audition: Option<crate::audio::drums::DrumAudition>,
     drum_note_repeat: std::sync::Arc<crate::audio::drums::NoteRepeatControl>,
     audio_loop: Option<(f64, f64)>,
@@ -183,6 +189,7 @@ struct DawApp {
     import_task: Option<gpui::Task<()>>,
     collect_task: Option<gpui::Task<()>>,
     audio_to_midi_task: Option<gpui::Task<()>>,
+    stem_job: Option<stems::Job>,
     history: history::ProjectHistory,
     project: project::ProjectUi,
     script_task: Option<gpui::Task<()>>,
@@ -210,6 +217,7 @@ struct DawApp {
     pattern_editor: PatternEditor,
     paint_sample: paint_sample::PaintSampleTool,
     piano_roll: PianoRoll,
+    toy: toy::Toy,
     clip_menu: Option<clip_menu::ClipMenu>,
     /// Color menu opened by right-clicking on a track header.
     track_color_menu: Option<(gpui::Point<gpui::Pixels>, usize)>,

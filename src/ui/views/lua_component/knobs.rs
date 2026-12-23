@@ -24,8 +24,23 @@ use std::{collections::BTreeMap, rc::Rc};
 
 const AMBER: u32 = 0xf59e0b;
 
+pub(super) fn knob_accent(
+    ds: &DesignSystem,
+    parameter: u32,
+    accent: elevate::scripting::audio_components::panel::Accent,
+) -> u32 {
+    use elevate::scripting::audio_components::panel::Accent;
+    match accent {
+        Accent::Auto => fx_control_color(ds, super::COMP_ID, parameter),
+        Accent::Amber => AMBER,
+        Accent::Cyan => ds.cyan,
+        Accent::Accent => ds.accent,
+    }
+}
+
 pub(super) fn format_fx_value(unit: &str, value: f32) -> String {
     match unit {
+        "Hz" if value < 10.0 => format!("{value:.2}Hz"),
         "Hz" if value >= 10_000.0 => format!("{:.1}kHz", value / 1000.0),
         "Hz" if value >= 1000.0 => format!("{:.2}k", value / 1000.0),
         "Hz" => format!("{value:.0}Hz"),
@@ -44,6 +59,12 @@ pub(super) fn format_fx_value(unit: &str, value: f32) -> String {
 
 pub(super) fn fx_control_color(ds: &DesignSystem, desc_id: &str, param_id: u32) -> u32 {
     match desc_id {
+        "hay.fx.lab440_auto_filter" | "hay.fx.lab440_bjt" => match param_id {
+            0 | 3 => ds.orange,
+            2 | 5..=7 => ds.cyan,
+            _ => ds.accent,
+        },
+        "hay.fx.lab440_drive" | "hay.fx.lab440_cap_osc" => ds.orange,
         "hay.fx.compressor" | "hay.fx.limiter" | "hay.fx.transient" => match param_id {
             5 | 6 => ds.cyan,
             _ => AMBER,
@@ -57,6 +78,11 @@ pub(super) fn fx_control_color(ds: &DesignSystem, desc_id: &str, param_id: u32) 
             8..=10 => ds.cyan,
             12..=14 => ds.pink,
             _ => ds.accent,
+        },
+        "hay.fx.grain_cloud" | "hay.fx.grain_harmony" | "hay.fx.grain_reverse" => match param_id {
+            2 | 7 => ds.orange,
+            0 | 1 => ds.accent,
+            _ => ds.cyan,
         },
         "hay.fx.ott" => match param_id {
             4 => ds.orange,
@@ -108,7 +134,7 @@ pub(super) fn collect_mod_arcs(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn render_lua_control_knob(
+pub(in crate::ui::views) fn render_lua_control_knob(
     app: &DawApp,
     ds: &DesignSystem,
     track: TrackId,
@@ -124,7 +150,20 @@ pub(super) fn render_lua_control_knob(
     let spec = control.clone();
     let frac = control.fraction(value);
     let mods = collect_mod_arcs(app, ds, track, fx_id, parameter, frac);
-    let color = fx_control_color(ds, desc_id, parameter);
+    let skin = (desc_id == super::COMP_ID)
+        .then(|| {
+            app.lua_components
+                .panels
+                .for_fx(fx_id)
+                .knobs
+                .iter()
+                .find(|k| k.key == control.key)
+        })
+        .flatten();
+    let color = skin.map_or_else(
+        || fx_control_color(ds, desc_id, parameter),
+        |k| knob_accent(ds, parameter, k.accent),
+    );
     let armed = app.lfo_map_armed();
 
     let set: FractionSet = Rc::new(cx.listener(move |this, fraction: &f32, _, cx| {
@@ -164,36 +203,57 @@ pub(super) fn render_lua_control_knob(
         cx.notify();
     }));
 
-    let (label, value_text) =
-        if desc_id == "hay.fx.multiband_filter" && (4..=14).contains(&parameter) && width <= 44. {
-            // Band identity is already in the column header.
-            match parameter % 4 {
-                0 => (
-                    "Freq",
-                    if value >= 1000. {
-                        format!("{:.1}k", value / 1000.)
-                    } else {
-                        format!("{value:.0}")
-                    },
-                ),
-                1 => ("Q", format!("{value:.2}")),
-                2 => ("dB", format!("{value:+.1}")),
-                _ => (
-                    control.label.as_str(),
-                    format_fx_value(&control.unit, value),
-                ),
-            }
-        } else {
-            (
+    let (label, value_text) = if desc_id.starts_with("hay.fx.lab440_") {
+        let name = match control.key.as_str() {
+            "attack" => "Atk",
+            "release" => "Rel",
+            "mix" => "Mix",
+            "sense" => "Sense",
+            "threshold" => "Thresh",
+            "resonance" => "Res",
+            "freq" => "Freq",
+            _ => control.label.as_str(),
+        };
+        let value_text = match control.unit.as_str() {
+            "dB" if value.fract() == 0. => format!("{value:+.0}dB"),
+            "oct" => format!("{value:+.2}"),
+            _ => format_fx_value(&control.unit, value),
+        };
+        (name, value_text)
+    } else if desc_id == "hay.fx.multiband_filter" && (4..=14).contains(&parameter) && width <= 44.
+    {
+        // Band identity is already in the column header.
+        match parameter % 4 {
+            0 => (
+                "Freq",
+                if value >= 1000. {
+                    format!("{:.1}k", value / 1000.)
+                } else {
+                    format!("{value:.0}")
+                },
+            ),
+            1 => ("Q", format!("{value:.2}")),
+            2 => ("dB", format!("{value:+.1}")),
+            _ => (
                 control.label.as_str(),
                 format_fx_value(&control.unit, value),
-            )
-        };
+            ),
+        }
+    } else {
+        (
+            control.label.as_str(),
+            format_fx_value(&control.unit, value),
+        )
+    };
     fx_knob(
         ds,
         FxKnobConfig {
             id: ElementId::from(("lua-fx-knob", (fx_id.0 as usize) * 64 + parameter as usize)),
-            label: label.to_owned().into(),
+            label: skin
+                .and_then(|k| k.label.as_deref())
+                .unwrap_or(label)
+                .to_owned()
+                .into(),
             value_text,
             fraction: frac,
             bipolar: is_bipolar_control(control),

@@ -19,7 +19,7 @@ impl DawApp {
                     self.status_message = "Save the project to reveal its location".into();
                 }
             }
-            "project.open" => self.confirm_project_open(window, cx),
+            "project.open" => self.confirm_project_open(None, window, cx),
             #[cfg(feature = "p2p")]
             "project.share" => self.share_project(window, cx),
             #[cfg(feature = "p2p")]
@@ -72,14 +72,19 @@ impl DawApp {
         }));
     }
 
-    fn confirm_project_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn confirm_project_open(
+        &mut self,
+        target: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.project.dialog.is_some() || self.project_busy() {
             return;
         }
         self.project.checked = None;
         self.refresh_project_dirty();
         if !self.project.dirty {
-            self.choose_project_open(cx);
+            self.choose_project_open(target, cx);
             return;
         }
         let prompt = window.prompt(
@@ -97,7 +102,7 @@ impl DawApp {
                 this.project.dialog = None;
                 match answer {
                     Ok(1) => this.choose_project_save(false, cx),
-                    Ok(2) => this.choose_project_open(cx),
+                    Ok(2) => this.choose_project_open(target, cx),
                     _ => {}
                 }
                 cx.notify();
@@ -105,7 +110,11 @@ impl DawApp {
         }));
     }
 
-    fn choose_project_open(&mut self, cx: &mut Context<Self>) {
+    fn choose_project_open(&mut self, target: Option<PathBuf>, cx: &mut Context<Self>) {
+        if let Some(path) = target {
+            self.open_project_path(path, cx);
+            return;
+        }
         let prompt = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -141,7 +150,8 @@ impl DawApp {
         self.project.checked = None;
         self.refresh_project_dirty();
         if !self.project.dirty {
-            autosave::clear_autosave_file();
+            self.project
+                .clear_session_autosave(&autosave::autosave_path());
             return true;
         }
         let prompt = window.prompt(
@@ -158,10 +168,12 @@ impl DawApp {
                 this.project.dialog = None;
                 if answer == Ok(1) {
                     this.choose_project_save(false, cx);
+                } else if answer == Ok(2) {
+                    this.project
+                        .clear_session_autosave(&autosave::autosave_path());
                 }
             });
             if answer == Ok(2) {
-                autosave::clear_autosave_file();
                 let _ = handle.update(cx, |_, window, _| window.remove_window());
             }
         }));

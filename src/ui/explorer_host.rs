@@ -2,7 +2,7 @@
 use super::{
     CenterView, DawApp, DesignSystem,
     components::tree::TreeStyle as ExplorerStyle,
-    explorer::{Explorer, ExplorerEvent},
+    explorer::{Explorer, ExplorerEvent, MidiAction},
     workspace_focus::Panel,
 };
 use elevate::{explorer::EntryKind, musical::track::TrackId};
@@ -27,6 +27,13 @@ pub(super) struct ExplorerDock {
     focus_request: Option<bool>,
     maximize_request: bool,
     pending_import: Option<ImportRequest>,
+    preset: Option<(super::fx::library::Preset, bool)>,
+    pending_tool: Option<(
+        String,
+        u64,
+        elevate::musical::clip::ClipId,
+        Vec<elevate::musical::model::NoteId>,
+    )>,
     _subscription: Subscription,
 }
 
@@ -35,6 +42,35 @@ impl ExplorerDock {
         let view = cx.new(|cx| Explorer::new(ExplorerStyle::from(ds), cx));
         let subscription = cx.subscribe(&view, |this, _, event, cx| {
             match event {
+                ExplorerEvent::NewChop(path) => this.new_chop_from_file(path.clone(), cx),
+                ExplorerEvent::ReloadTools => this.reload_lua_tools(cx),
+                ExplorerEvent::MidiAction(action, target, scope, generation) => {
+                    if this.timeline.midi_clip.as_ref().map(|c| c.id) != Some(*target)
+                        || this.midi_preset_scope() != *scope
+                        || *generation != this.lua_tools.registry.generation()
+                    {
+                        this.status_message = this.tr("explorer.stale").to_owned();
+                    } else {
+                        match action {
+                            MidiAction::Preset(p) => this.apply_midi_preset(*p, cx),
+                            MidiAction::Recipe(package, recipe) => {
+                                this.apply_lua_preset(package, recipe, cx)
+                            }
+                            MidiAction::Tool(id, _) => {
+                                this.explorer.focus_request = None;
+                                this.explorer.pending_tool = Some((
+                                    id.clone(),
+                                    *generation,
+                                    *target,
+                                    this.piano_roll.selected_notes.clone(),
+                                ));
+                            }
+                        }
+                    }
+                }
+                ExplorerEvent::Preset(p, synth) => {
+                    this.explorer.preset = Some((p.clone(), *synth));
+                }
                 ExplorerEvent::Insert(path) => {
                     this.request_file_import(ImportSource::Path(path.clone()));
                     this.flush_file_import(cx);
@@ -104,6 +140,8 @@ impl ExplorerDock {
             focus_request: None,
             maximize_request: false,
             pending_import: None,
+            preset: None,
+            pending_tool: None,
             _subscription: subscription,
         }
     }
@@ -164,9 +202,41 @@ impl DawApp {
         }
     }
 
+    // Action forms belong to the main window, including requests from a floating browser.
+    pub(super) fn flush_explorer_tool(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, generation, target, notes)) = self.explorer.pending_tool.take() else {
+            return;
+        };
+        if self.timeline.midi_clip.as_ref().map(|c| c.id) != Some(target)
+            || notes != self.piano_roll.selected_notes
+            || generation != self.lua_tools.registry.generation()
+            || matches!(
+                self.midi_preset_scope(),
+                super::scripting::MidiScope::Empty | super::scripting::MidiScope::Locked
+            )
+        {
+            self.status_message = self.tr("explorer.stale").to_owned();
+            return;
+        }
+        use elevate::scripting::packages::ToolRequest;
+        match self.lua_tools.registry.request(&format!("midi.tool {id}")) {
+            Some(Ok(ToolRequest::Form(form))) => {
+                self.open_tool_action_form(form, window, cx);
+                if let Some(form) = &mut self.action_form {
+                    form.chain_tool = true;
+                }
+            }
+            Some(Ok(ToolRequest::Invoke(tool))) => self.chain_invocation(tool, cx),
+            _ => self.status_message = self.tr("explorer.missing").into(),
+        }
+    }
+
     pub(super) fn sync_explorer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.explorer.maximize_request) {
             self.toggle_workspace_focus(window, cx);
+        }
+        if let Some((preset, synth)) = self.explorer.preset.take() {
+            self.open_library_preset(preset, synth, window, cx);
         }
         self.flush_file_import(cx);
         let style = ExplorerStyle::from(&self.ds);
@@ -179,12 +249,29 @@ impl DawApp {
             .is_some_and(|clip| !clip.notes().is_empty());
         let bpm = self.timeline.tempo.bpm();
         let explorer = self.explorer.view.read(cx);
-        if explorer.has_phrase != has_phrase
+        let action_info = (visible && explorer.actions_visible()).then(|| {
+            let clip = self.timeline.midi_clip.as_ref();
+            (
+                clip.map(|c| c.id),
+                self.midi_preset_display_scope(),
+                clip.map_or("", |c| c.name.as_str()),
+            )
+        });
+        let update_actions = action_info.is_some_and(|(id, scope, name)| {
+            explorer.actions_stale(self.lua_tools.registry.generation(), id, scope)
+                || explorer.target_name != name
+        });
+        if update_actions
+            || explorer.has_phrase != has_phrase
             || explorer.style != style
             || (explorer.project_bpm - bpm).abs() > 0.01
             || explorer.preview_needs_sync(audio, visible)
         {
             self.explorer.view.update(cx, |explorer, cx| {
+                if update_actions && let Some((id, scope, name)) = action_info {
+                    name.clone_into(&mut explorer.target_name);
+                    explorer.sync_actions(&self.lua_tools.registry, id, scope);
+                }
                 explorer.has_phrase = has_phrase;
                 explorer.style = style;
                 explorer.project_bpm = bpm;
@@ -264,7 +351,9 @@ impl DawApp {
             );
             return;
         }
-        if let Some(track) = target_track {
+        if kind == EntryKind::Midi && request.track.is_none() && self.tracks.is_empty() {
+            self.import_first_midi(path, request.beat, cx);
+        } else if let Some(track) = target_track {
             self.import_audio(path, track, request.beat, cx);
         } else {
             self.status_message = "Select an audio/MIDI track or switch to Drums to insert".into();

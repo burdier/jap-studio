@@ -95,6 +95,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
     std::fs::create_dir(&original).unwrap();
     wav(&original.join("take.wav"));
     let mut before = snapshot();
+    before.midi[0].props.takes = elevate::musical::takes::Takes::new(1., 2., 0.);
     for beat in [2., 8.] {
         before.audio.push(ProjectAudioClip {
             edit: Default::default(),
@@ -106,6 +107,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
             trim_start: 0.00001,
             trim_len: Some(0.00002),
             props: ClipProps {
+                takes: elevate::musical::takes::Takes::new(0.00003, 0.00006, 0.),
                 gain_db: -6.,
                 ..Default::default()
             },
@@ -124,6 +126,7 @@ fn saved_arrangement_reopens_after_folder_move_with_shared_audio_and_stable_ids(
         before.tracks.iter().map(|t| t.id).collect::<Vec<_>>()
     );
     assert_eq!(after.midi[0].id, before.midi[0].id);
+    assert_eq!(after.midi[0].props.takes, before.midi[0].props.takes);
     assert_eq!(after.midi[0].pattern, before.midi[0].pattern);
     assert_eq!(
         (after.tempo, after.meter, after.levels, after.pans),
@@ -159,6 +162,10 @@ fn piano_parameters_survive_disk_reload_and_missing_soundfont_is_rejected() {
     let mut before = snapshot();
     let id = InstrumentId::fresh();
     let mut piano = Piano::new_with_id(id);
+    piano.set_coopiano(false);
+    let legacy = piano.project_state();
+    assert!(legacy.source.is_empty());
+    assert!(!Piano::restore_project(&legacy).unwrap().is_coopiano());
     piano.set_param(crate::instruments::piano_params::ParamId::Cutoff, 2345.);
     before.tracks[1].instrument = Some(id);
     before.pianos.push(piano.project_state());
@@ -491,4 +498,187 @@ fn track_colors_and_frozen_tracks_round_trip_through_loro() {
     let prepared_missing = loaded_missing.prepare_frozen();
     assert!(prepared_missing.tracks.is_empty());
     assert_eq!(prepared_missing.warnings.len(), 1);
+}
+
+#[test]
+fn coopiano_round_trip_needs_no_external_soundfont() {
+    use crate::instruments::piano_params::ParamId;
+    let fixture = Fixture::new();
+    let mut before = snapshot();
+    let id = InstrumentId::fresh();
+    let mut model = Piano::new_with_id(id);
+    assert!(Piano::new().is_coopiano());
+    assert!(model.is_coopiano());
+    model.set_virtual_mics([22, 97]);
+    model.set_param(ParamId::ReverbSend, 76.);
+    model.set_param(ParamId::FilterEnabled, 1.);
+    model.set_param(ParamId::Cutoff, 8800.);
+    before.tracks[1].instrument = Some(id);
+    before.pianos.push(model.project_state());
+    before.resolve_piano_sources().unwrap();
+    before.relativize_sources(&fixture.0).unwrap();
+    let path = fixture.0.join("grand.loro");
+    before.document("Coopiano").unwrap().save(&path).unwrap();
+    let (after, _, _) = Snapshot::load(&path).unwrap();
+    assert_eq!(after.pianos, before.pianos);
+    let restored = Piano::restore_project(&after.pianos[0]).unwrap();
+    assert!(restored.is_coopiano());
+    assert_eq!(after.pianos[0].source, "builtin:coopiano");
+    assert_eq!(restored.active_name(), "Choppin");
+    assert_eq!(restored.descriptor().name, "Choppin");
+    assert_eq!(restored.virtual_mics(), [22, 97]);
+    let live = restored.export_snapshot().unwrap();
+    assert!(live.midi.ends_with(&[(0xb0, 16, 22), (0xb0, 17, 97)]));
+    let mut legacy = after.pianos[0].clone();
+    legacy
+        .parameters
+        .truncate(crate::instruments::piano_params::SPECS.len());
+    assert_eq!(
+        Piano::restore_project(&legacy).unwrap().virtual_mics(),
+        [64; 2]
+    );
+    model.apply_project_state(&legacy);
+    assert_eq!(model.virtual_mics(), [64; 2]);
+    legacy.parameters.extend([128., 64.]);
+    assert!(Piano::restore_project(&legacy).is_err());
+    assert_eq!(restored.param(ParamId::ReverbSend), 76.);
+    assert_eq!(
+        restored.export_snapshot().unwrap().path,
+        std::path::Path::new(crate::audio::piano::COOPIANO)
+    );
+}
+
+#[test]
+fn choppin_bank_keeps_original_sessions_and_round_trips_each_voice() {
+    use crate::instruments::{piano::ChoppinPreset, piano_params::ParamId};
+    let fixture = Fixture::new();
+    let mut session = snapshot();
+    let mut piano = Piano::new_with_id(InstrumentId::fresh());
+    session.tracks[1].instrument = Some(piano.id());
+    assert_eq!(
+        piano.export_snapshot().unwrap().settings.choppin,
+        ChoppinPreset::Grand
+    );
+    let mut old = piano.project_state();
+    old.preset = 0;
+    old.parameters
+        .truncate(crate::instruments::piano_params::SPECS.len());
+    let old = Piano::restore_project(&old).unwrap();
+    assert_eq!(
+        old.export_snapshot().unwrap().settings.choppin,
+        ChoppinPreset::Original
+    );
+    piano.set_virtual_mics([18, 87]);
+    piano.set_param(ParamId::ReverbSend, 23.);
+    for preset in ChoppinPreset::ALL {
+        piano.set_choppin_preset(preset);
+        session.pianos = vec![piano.project_state()];
+        session.resolve_piano_sources().unwrap();
+        let path = fixture.0.join(format!("{}.loro", preset.name()));
+        session.document("Choppin").unwrap().save(&path).unwrap();
+        let (loaded, _, _) = Snapshot::load(&path).unwrap();
+        let restored = Piano::restore_project(&loaded.pianos[0]).unwrap();
+        assert_eq!(restored.export_snapshot().unwrap().settings.choppin, preset);
+        assert_eq!(restored.virtual_mics(), [18, 87]);
+        assert_eq!(restored.param(ParamId::ReverbSend), 23.);
+        assert_eq!(restored.project_state(), loaded.pianos[0]);
+    }
+    session.pianos[0].preset = 256;
+    assert!(session.resolve_piano_sources().is_err());
+    assert!(Piano::restore_project(&session.pianos[0]).is_err());
+}
+
+#[test]
+fn pending_recovery_survives_failed_load_and_unrelated_save_or_close() {
+    let fixture = Fixture::new();
+    let recovery = fixture.0.join("recovery.loro");
+    let mut pending = snapshot();
+    pending.audio.push(ProjectAudioClip {
+        edit: Default::default(),
+        id: ClipId::fresh(),
+        track: pending.tracks[0].id,
+        source: "offline.wav".into(),
+        name: "Take".into(),
+        start_beat: 1.,
+        trim_start: 0.,
+        trim_len: None,
+        props: ClipProps::default(),
+    });
+    pending
+        .document("Autosave")
+        .unwrap()
+        .save(&recovery)
+        .unwrap();
+    let original = std::fs::read(&recovery).unwrap();
+    let mut project = super::ProjectUi {
+        recovery_available: Some((recovery.clone(), "pending".into())),
+        ..Default::default()
+    };
+    assert!(Snapshot::load(&recovery).is_err());
+    project.set_saved_signature(snapshot().signature());
+    project.clear_session_autosave(&recovery);
+    assert_eq!(std::fs::read(&recovery).unwrap(), original);
+    wav(&fixture.0.join("offline.wav"));
+    let (restored, audio, _) = Snapshot::load(&recovery).unwrap();
+    assert_eq!(audio.len(), 1);
+
+    // Installing the document computes a baseline, but recovery has no saved destination.
+    project.path = Some(recovery.clone());
+    project.set_saved_signature(restored.signature());
+    project.mark_recovered();
+    assert!(project.path.is_none());
+    assert!(project.recovery_available.is_none());
+    project.check_signature(Ok(restored.signature()));
+    assert!(project.dirty);
+    project.set_saved_signature(restored.signature());
+    project.check_signature(Ok(restored.signature()));
+    assert!(!project.dirty);
+    project.clear_session_autosave(&recovery);
+    assert!(!recovery.exists());
+}
+
+#[test]
+fn explicit_discard_only_dismisses_recovery_after_removal() {
+    let fixture = Fixture::new();
+    let recovery = fixture.0.join("recovery.loro");
+    std::fs::create_dir(&recovery).unwrap();
+    let mut project = super::ProjectUi {
+        recovery_available: Some((recovery.clone(), "pending".into())),
+        ..Default::default()
+    };
+    assert!(project.discard_pending_recovery().is_err());
+    assert!(project.recovery_available.is_some());
+    std::fs::remove_dir(&recovery).unwrap();
+    std::fs::write(&recovery, b"recovery").unwrap();
+    project.discard_pending_recovery().unwrap();
+    assert!(project.recovery_available.is_none());
+    assert!(!recovery.exists());
+}
+
+#[test]
+fn late_autosave_cannot_reappear_after_save_and_undo_can_back_up_the_same_state() {
+    let fixture = Fixture::new();
+    let recovery = fixture.0.join("recovery.loro");
+    let temp = fixture.0.join("recovery.tmp");
+    let mut project = super::ProjectUi::default();
+    let generation = project.autosave_generation;
+    std::fs::write(&temp, b"state A").unwrap();
+    project
+        .publish_autosave(generation, 123, &temp, &recovery)
+        .unwrap();
+    assert_eq!(project.autosave_hash, Some(123));
+
+    project.clear_session_autosave(&recovery);
+    std::fs::write(&temp, b"stale write").unwrap();
+    project
+        .publish_autosave(generation, 456, &temp, &recovery)
+        .unwrap();
+    assert!(!recovery.exists() && !temp.exists());
+    assert!(project.autosave_hash.is_none() && project.autosave_label.is_none());
+
+    std::fs::write(&temp, b"state A").unwrap();
+    project
+        .publish_autosave(project.autosave_generation, 123, &temp, &recovery)
+        .unwrap();
+    assert_eq!(std::fs::read(&recovery).unwrap(), b"state A");
 }

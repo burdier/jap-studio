@@ -213,7 +213,11 @@ impl DawApp {
             && !out.contains_key(&node.id)
             && let Some(descriptor) = self.lua_components.registry.get(catalog_id)
         {
-            let effect = ComponentEffect::prepare(descriptor.clone(), rate)?;
+            let effect = ComponentEffect::prepare_patch(
+                descriptor.clone(),
+                rate,
+                node.dsp_patch.as_deref(),
+            )?;
             for (&parameter, &value) in parameters {
                 let _ = effect.set(parameter, value);
             }

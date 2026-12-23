@@ -1,242 +1,250 @@
-//! Ableton Live 12-style header, search box, and interactive filter tag strip.
-use super::{ICON_SEARCH, tag_color};
+//! Search stays in place while categories, filters and details open below it.
+use super::{BrowserLayout, ICON_SEARCH, category_color, category_label, layout, tag_color};
 use crate::ui::{
-    DawApp, DesignSystem,
-    components::button::{flat_control, led_dot, recessed_well},
-    design::blend_color,
+    DawApp,
+    components::button::{flat_control, led_dot},
     icons::render_svg_icon,
-    palette::BrowserTag,
+    palette::{BrowserTag, Palette, PalettePanel},
 };
 use gpui::{
-    Context, Div, FontWeight, MouseButton, component::input::Input, div, prelude::*, px, rgb, rgba,
+    Context, Div, FontWeight, MouseButton,
+    component::{Sizable, input::Input, tooltip::Tooltip},
+    div,
+    prelude::*,
+    px, rgb,
 };
 
 impl DawApp {
     pub(super) fn render_palette_header(
         &self,
-        target_label: &str,
-        track_color: u32,
-        count: usize,
+        layout: BrowserLayout,
         has_filters: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        let ds = &self.ds;
+        let category = self.palette.category();
+        let filters = self.palette.active_tags().len();
+        let filter_label = if filters > 0 {
+            format!("{} · {filters}", self.tr("palette.filters"))
+        } else {
+            self.tr("palette.filters").to_owned()
+        };
+        let buttons = [
+            (
+                "palette-category",
+                PalettePanel::Categories,
+                format!("{}  ▾", category_label(self, category)),
+                self.tr("palette.tab_hint"),
+            ),
+            (
+                "palette-filters",
+                PalettePanel::Filters,
+                filter_label,
+                self.tr("palette.filters"),
+            ),
+            (
+                "palette-details",
+                PalettePanel::Details,
+                self.tr("palette.details").to_owned(),
+                "Ctrl+I",
+            ),
+        ];
+        let hint = self.tr("palette.keys_hint");
+        let scanning = self.tr("palette.scanning_vst3");
+        let count = self.palette.results().len();
+        let current = (self.palette.selected() + 1).min(count);
         div()
-            .px(px(16.0))
-            .pt(px(12.0))
-            .pb(px(10.0))
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .child(self.render_palette_title_bar(target_label, track_color, has_filters, cx))
-            .child(self.render_palette_search_bar(count, cx))
-            .child(self.render_palette_tag_strip(cx))
-    }
-
-    fn render_palette_title_bar(
-        &self,
-        target_label: &str,
-        track_color: u32,
-        has_filters: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let ds = &self.ds;
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
+            .flex_shrink_0()
             .child(
                 div()
+                    .h(px(layout::SEARCH))
+                    .flex_shrink_0()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .text_size(px(10.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(ds.muted))
-                            .child(self.tr("palette.title")),
-                    )
-                    .child(div().text_color(rgb(ds.muted)).child("·"))
-                    .child(render_target_pill(
-                        ds,
-                        self.tr("palette.target_label"),
-                        target_label,
-                        track_color,
+                    .gap(px(9.))
+                    .px(px(12.))
+                    .bg(rgb(ds.panel_dark))
+                    .child(render_svg_icon(ICON_SEARCH, 18., ds.accent))
+                    .child(div().flex_1().min_w_0().overflow_hidden().when_some(
+                        self.palette.search_input.as_ref(),
+                        |el, input| {
+                            el.child(
+                                Input::new(input)
+                                    .large()
+                                    .appearance(false)
+                                    .w_full()
+                                    .aria_label("Search browser"),
+                            )
+                        },
                     ))
-                    .when(self.palette.is_scanning(), |row| {
-                        row.child(
+                    .when(self.palette.is_scanning(), |el| {
+                        el.child(
                             div()
-                                .px(px(8.0))
-                                .py(px(2.0))
-                                .rounded(px(999.0))
-                                .bg(rgb(blend_color(ds.panel_dark, ds.cyan, 16)))
-                                .text_size(px(9.5))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(ds.cyan))
-                                .child(self.tr("palette.scanning_vst3")),
-                        )
-                    }),
-            )
-            .child(self.render_palette_header_actions(has_filters, cx))
-    }
-
-    fn render_palette_header_actions(&self, has_filters: bool, cx: &mut Context<Self>) -> Div {
-        let ds = &self.ds;
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .when(has_filters, |bar| {
-                bar.child(
-                    flat_control(ds, true, ds.warning)
-                        .id("palette-header-reset")
-                        .h(px(22.0))
-                        .px(px(8.0))
-                        .rounded(px(999.0))
-                        .text_size(px(10.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(ds.warning))
-                        .child(self.tr("palette.clear_filters"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.palette.clear_filters();
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-            })
-            .when(cfg!(target_os = "linux"), |bar| {
-                bar.child(
-                    flat_control(ds, true, ds.cyan)
-                        .id("palette-wine-install-btn")
-                        .h(px(22.0))
-                        .px(px(9.0))
-                        .rounded(px(999.0))
-                        .text_size(px(10.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(ds.cyan))
-                        .child(self.tr("wine.open_btn"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| {
-                                this.palette.close();
-                                this.open_wine_installer(None, window, cx);
-                                cx.stop_propagation();
-                            }),
-                        ),
-                )
-            })
-            .child(
-                flat_control(ds, false, ds.muted)
-                    .id("palette-close-btn")
-                    .w(px(24.0))
-                    .h(px(24.0))
-                    .rounded_full()
-                    .text_size(px(12.0))
-                    .text_color(rgb(ds.muted))
-                    .child("×")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            this.palette.close();
-                            this.status_message = "Browser closed".into();
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    ),
-            )
-    }
-
-    fn render_palette_search_bar(&self, count: usize, cx: &mut Context<Self>) -> Div {
-        let ds = &self.ds;
-        let query = self.palette.query();
-        let divider_bg = if ds.is_dark() { 0xffffff08 } else { 0x0f172a08 };
-        recessed_well(ds)
-            .h(px(38.0))
-            .px(px(12.0))
-            .rounded(px(10.0))
-            .border_1()
-            .border_color(rgb(if query.is_empty() {
-                ds.border
-            } else {
-                ds.accent
-            }))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(10.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(9.0))
-                    .child(render_svg_icon(ICON_SEARCH, 15.0, ds.accent))
-                    .child(if let Some(input) = &self.palette.search_input {
-                        div().flex_1().min_w_0().child(
-                            Input::new(input)
-                                .appearance(false)
-                                .w_full()
-                                .aria_label("Search browser"),
-                        )
-                    } else {
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(13.0))
-                            .text_color(rgb(if query.is_empty() { ds.muted } else { ds.text }))
-                            .truncate()
-                            .child(if query.is_empty() {
-                                self.tr("palette.search_placeholder").to_string()
-                            } else {
-                                format!("{query}▌")
-                            })
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .when(!query.is_empty(), |box_el| {
-                        box_el.child(
-                            div()
-                                .id("palette-search-clear")
-                                .px(px(5.0))
-                                .py(px(1.5))
-                                .rounded(px(ds.radius_sm))
-                                .bg(rgba(divider_bg))
-                                .text_size(px(10.5))
-                                .text_color(rgb(ds.muted))
-                                .cursor_pointer()
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _, window, cx| {
-                                        this.palette.handle_key_input("u", false, true, false);
-                                        if let Some(input) = this.palette.search_input.clone() {
-                                            input.update(cx, |s, cx| {
-                                                s.set_value("", window, cx);
-                                                s.focus(window, cx);
-                                            });
-                                        }
-                                        cx.stop_propagation();
-                                        cx.notify();
-                                    }),
-                                )
-                                .child("✕"),
+                                .id("palette-scanning")
+                                .child(led_dot(ds.accent, 5., true))
+                                .tooltip(move |w, cx| Tooltip::new(scanning).build(w, cx)),
                         )
                     })
                     .child(
                         div()
-                            .font_family("monospace")
-                            .text_size(px(10.5))
+                            .id("palette-count")
+                            .text_size(px(11.))
                             .text_color(rgb(ds.muted))
-                            .child(count.to_string()),
+                            .child(format!("{current} / {count}"))
+                            .tooltip(move |w, cx| Tooltip::new(hint).build(w, cx)),
+                    )
+                    .child(
+                        flat_control(ds, false, ds.muted)
+                            .id("palette-close")
+                            .h(px(22.))
+                            .px(px(6.))
+                            .text_size(px(10.))
+                            .child("Esc")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, cx| {
+                                    this.palette.close();
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
                     ),
             )
+            .child(
+                div()
+                    .h(px(layout::ACTIONS))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .px(px(9.))
+                    .border_b_1()
+                    .border_color(rgb(ds.border))
+                    .children(buttons.into_iter().map(|(id, panel, label, tip)| {
+                        let active = self.palette.panel == Some(panel)
+                            || (panel == PalettePanel::Filters && filters > 0);
+                        flat_control(ds, active, ds.accent)
+                            .id(id)
+                            .h(px(22.))
+                            .px(px(7.))
+                            .min_w_0()
+                            .text_size(px(11.))
+                            .text_color(rgb(if active { ds.accent } else { ds.text }))
+                            .child(div().min_w_0().truncate().child(label))
+                            .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.palette.toggle_panel(panel);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                    }))
+                    .when(has_filters, |el| {
+                        el.child(
+                            flat_control(ds, false, ds.muted)
+                                .id("palette-reset")
+                                .min_w_0()
+                                .h(px(22.))
+                                .px(px(6.))
+                                .text_size(px(11.))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(self.tr("palette.clear_filters")),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.palette.clear_filters();
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    }),
+                                ),
+                        )
+                    })
+                    .when(layout.width >= 545., |el| {
+                        el.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_right()
+                                .text_size(px(10.))
+                                .text_color(rgb(ds.muted))
+                                .child(self.tr("palette.tab_hint")),
+                        )
+                    }),
+            )
+            .when_some(self.palette.panel, |el, panel| {
+                el.child(
+                    div()
+                        .id(("palette-drawer", panel as usize))
+                        .h(px(layout.drawer))
+                        .flex_shrink_0()
+                        .px(px(10.))
+                        .py(px(6.))
+                        .border_b_1()
+                        .border_color(rgb(ds.border))
+                        .overflow_y_scroll()
+                        .child(match panel {
+                            PalettePanel::Categories => self.render_palette_categories(cx),
+                            PalettePanel::Filters => self.render_palette_tag_strip(cx),
+                            PalettePanel::Details => self.render_palette_details(cx),
+                        }),
+                )
+            })
+    }
+
+    fn render_palette_categories(&self, cx: &mut Context<Self>) -> Div {
+        let ds = &self.ds;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .children(Palette::CATEGORIES.chunks(3).map(|chunk| {
+                div()
+                    .flex()
+                    .gap(px(5.))
+                    .children(chunk.iter().copied().map(|cat| {
+                        let active = cat == self.palette.category();
+                        let color = category_color(ds, cat);
+                        flat_control(ds, active, color)
+                            .id(("palette-cat", cat as usize))
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(24.))
+                            .px(px(7.))
+                            .gap(px(5.))
+                            .text_size(px(11.))
+                            .text_color(rgb(if active { color } else { ds.text }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(category_label(self, cat)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.))
+                                    .text_color(rgb(ds.muted))
+                                    .child(self.palette.category_count(cat).to_string()),
+                            )
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.palette.set_category(cat);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                    }))
+            }))
     }
 
     fn render_palette_tag_strip(&self, cx: &mut Context<Self>) -> Div {
@@ -288,37 +296,4 @@ impl DawApp {
                 )
             }))
     }
-}
-
-fn render_target_pill(
-    ds: &DesignSystem,
-    prefix: &str,
-    target_label: &str,
-    track_color: u32,
-) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(5.0))
-        .px(px(8.0))
-        .py(px(2.5))
-        .rounded(px(999.0))
-        .bg(rgb(ds.panel_dark))
-        .child(
-            div()
-                .text_size(px(9.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(ds.muted))
-                .child(prefix.to_string()),
-        )
-        .child(led_dot(track_color, 5.5, false))
-        .child(
-            div()
-                .max_w(px(260.0))
-                .truncate()
-                .text_size(px(11.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(ds.text))
-                .child(target_label.to_string()),
-        )
 }

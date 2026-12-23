@@ -301,7 +301,7 @@ impl DawApp {
                             let (first, vis, total, ppb) = this.timeline.overview_viewport_window();
                             let local_x = f32::from(event.position.x - lanes.left());
                             let thumb_left = ((first / total) * f64::from(rail_w)) as f32;
-                            let thumb_w = ((vis / total) * f64::from(rail_w)).clamp(20.0, f64::from(rail_w)) as f32;
+                            let thumb_w = ((vis / total) * f64::from(rail_w)).max(20.0).min(f64::from(rail_w)) as f32;
                             let start_first = if local_x >= thumb_left && local_x <= thumb_left + thumb_w {
                                 first
                             } else {
@@ -370,7 +370,7 @@ impl DawApp {
                                         rgba((canvas_ds.success << 8) | 0xf0),
                                     ));
                                 }
-                                let thumb_w = ((visible_beats / total) * f64::from(w)).clamp(20.0, f64::from(w)) as f32;
+                                let thumb_w = ((visible_beats / total) * f64::from(w)).max(20.0).min(f64::from(w)) as f32;
                                 let max_left = (w - thumb_w).max(0.0);
                                 let thumb_x = (((first_beat / total) * f64::from(w)) as f32).clamp(0.0, max_left);
                                 let frame_color = if active { canvas_ds.accent } else { canvas_ds.text };

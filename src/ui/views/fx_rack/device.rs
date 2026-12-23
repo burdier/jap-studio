@@ -1,7 +1,32 @@
 //! One effect or container card and its editing actions.
 use super::*;
+use crate::ui::components::device_layout::DEVICE_HEADER_H;
 
 impl DawApp {
+    // A rack card accepts drops everywhere, but only its name starts a move.
+    // Knobs track the pointer outside their bounds, even across other devices.
+    pub(in crate::ui::views) fn fx_drag_title(
+        &self,
+        track: TrackId,
+        node: &FxNode,
+    ) -> gpui::Stateful<Div> {
+        let drag = FxDrag {
+            track,
+            node: node.id,
+        };
+        div()
+            .id(("fx-drag-title", node.id.0 as usize))
+            .cursor(gpui::CursorStyle::OpenHand)
+            .on_drag(drag, |drag, _, _, cx| cx.new(|_| *drag))
+            .truncate()
+            .text_color(rgb(if node.enabled {
+                self.ds.text
+            } else {
+                self.ds.muted
+            }))
+            .child(node.name.clone())
+    }
+
     pub(super) fn fx_device_card_width(&self, node: &FxNode) -> f32 {
         let id = node.id;
         if self.fx.collapsed_cards.contains(&id) {
@@ -14,10 +39,23 @@ impl DawApp {
             let sc_open = self.fx.sidechain_open.contains(&id);
             return match comp.descriptor().id.as_str() {
                 "hay.fx.double_volume" => DeviceWidth::Mini.px(),
+                "hay.fx.lab440_auto_filter" => {
+                    DeviceWidth::Dual.with_wing(sc_open, SIDECHAIN_WING_W)
+                }
                 "hay.fx.limiter" => DeviceWidth::CompactNarrow.px(),
                 "hay.fx.multiband_filter" => DeviceWidth::Console.px(),
-                "hay.fx.compressor" => DeviceWidth::Wide.with_wing(sc_open, SIDECHAIN_WING_W),
-                "hay.fx.ott" => DeviceWidth::Dual.px(),
+                "hay.fx.compressor" if self.lua_components.patches.contains_key(&id) => {
+                    crate::ui::components::device_layout::PATCH_WIDTH
+                }
+                "hay.fx.compressor" => {
+                    let editor = self.lua_components.panels.editing(id).is_some();
+                    let macro_on = self.lua_components.panels.for_fx(id).pressure.enabled;
+                    DeviceWidth::Wide.compressor_width(sc_open, editor, macro_on)
+                }
+                "hay.fx.grain_cloud"
+                | "hay.fx.grain_harmony"
+                | "hay.fx.grain_reverse"
+                | "hay.fx.ott" => DeviceWidth::Dual.px(),
                 "hay.fx.transient" => DeviceWidth::Compact.with_wing(sc_open, SIDECHAIN_WING_W),
                 _ => DeviceWidth::Compact.px(),
             };
@@ -26,8 +64,15 @@ impl DawApp {
             FxKind::Effect {
                 plugin_id: TrackDevice::Vst3 { .. },
                 ..
-            } => DeviceWidth::CompactNarrow
-                .with_wing(self.fx.sidechain_open.contains(&id), SIDECHAIN_WING_W),
+            } => DeviceWidth::CompactNarrow.with_wing(
+                self.fx.sidechain_open.contains(&id)
+                    && self
+                        .vst_effects
+                        .instances
+                        .get(&id)
+                        .is_some_and(|fx| fx.has_sidechain()),
+                SIDECHAIN_WING_W,
+            ),
             FxKind::Effect {
                 plugin_id: TrackDevice::Hay { catalog_id },
                 ..
@@ -131,17 +176,76 @@ impl DawApp {
             )
             .when(!collapsed, |bar| {
                 bar.child(
-                    div()
+                    self.fx_drag_title(track_id, node)
                         .flex_1()
                         .min_w_0()
-                        .truncate()
                         .text_xs()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(if node.enabled { ds.text } else { ds.muted }))
-                        .child(node.name.clone()),
+                        .line_height(px(DEVICE_HEADER_H - 1.))
+                        .font_weight(FontWeight::BOLD),
                 )
             })
             .when_some(header_preset, |bar, stepper| bar.child(stepper))
+            .when(
+                !collapsed
+                    && self.lua_components.instances.get(&id).is_some_and(|c| {
+                        c.descriptor().id == elevate::scripting::audio_components::panel::COMP
+                    }),
+                |bar| {
+                    let editing = self.lua_components.patches.contains_key(&id);
+                    let dsp = card_icon_btn(
+                        ds,
+                        ("fx-dsp", id.0 as usize),
+                        if editing {
+                            self.tr("dsp.close")
+                        } else if node.dsp_patch.is_some() {
+                            "DSP •"
+                        } else {
+                            "DSP"
+                        },
+                        self.tr("dsp.tip"),
+                        ds.cyan,
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            if let Err(e) = this.execute_fx_at(
+                                target,
+                                if editing {
+                                    "fx.dsp close"
+                                } else {
+                                    "fx.dsp open"
+                                },
+                            ) {
+                                this.status_message = e;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    );
+                    if editing {
+                        return bar.child(dsp);
+                    }
+                    bar.child(dsp).child(
+                        card_icon_btn(
+                            ds,
+                            ("fx-edit-panel", id.0 as usize),
+                            self.tr("panel.edit"),
+                            self.tr("panel.tip"),
+                            ds.accent,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                if let Err(e) = this.execute_fx_at(target, "fx.panel edit") {
+                                    this.status_message = e;
+                                }
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                },
+            )
             .when(!collapsed && is_mode_container, |bar| {
                 bar.child(self.render_container_mode_switch(
                     track_id,
@@ -234,6 +338,9 @@ impl DawApp {
         let inner_body: AnyElement = if collapsed {
             self.render_collapsed_fx_strip_body(track_id, node, cx)
                 .into_any_element()
+        } else if let Some(editor) = self.lua_components.patches.get(&id) {
+            self.render_comp_patch(target, node, editor, cx)
+                .into_any_element()
         } else if self.lua_components.instances.contains_key(&id) {
             self.render_lua_component_controls(target, cx)
                 .into_any_element()
@@ -289,85 +396,52 @@ impl DawApp {
             div().into_any_element()
         };
 
-        let style = TreeStyle::from(ds);
-        let drag = FxDrag {
-            track: track_id,
-            node: id,
-            label: node.name.clone(),
-            style,
-        };
-        let drop_accent = if is_container { ds.cyan } else { ds.accent };
         let card = device_card(ds, self.fx_device_card_width(node), selected, node.enabled);
-        card.id(("fx-device-card", id.0 as usize))
-            .on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-            .drag_over::<FxDrag>(move |s, _, _, _| s.border_color(rgb(drop_accent)))
-            .on_drop(cx.listener(move |this, drag: &FxDrag, _, cx| {
-                if drag.track != track_id {
-                    this.transfer_fx_node(drag.track, drag.node, track_id, this.alt_modifier, cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
+        let (card, marker) = self.fx_drop_card(card, track_id, id, is_container, cx);
+        card.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                this.fx.current = Some(target);
+                this.fx.select_request = Some(target);
+                if is_vst {
+                    this.ensure_vst_params_loaded(
+                        crate::ui::automation_picker::VstParamCacheKey::Fx(id),
+                        cx,
+                    );
                 }
-                let valid = this
-                    .fx_chain(track_id)
-                    .is_some_and(|c| accepts_card_drop(c, drag, track_id, Some(id)));
-                if valid && drag.node != id {
-                    let place = if is_container {
-                        FxPlacement::Inside(Some(id))
-                    } else {
-                        FxPlacement::Before(id)
-                    };
-                    if let Err(e) = this.edit_fx(track_id, FxEdit::Move(drag.node, place)) {
-                        this.status_message = e;
-                    }
-                    cx.stop_propagation();
-                    cx.notify();
-                }
-            }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _, _, cx| {
-                    this.fx.current = Some(target);
-                    this.fx.select_request = Some(target);
-                    if is_vst {
-                        this.ensure_vst_params_loaded(
-                            crate::ui::automation_picker::VstParamCacheKey::Fx(id),
-                            cx,
-                        );
-                    }
-                    cx.notify();
-                }),
+                cx.notify();
+            }),
+        )
+        .child(header)
+        .when(self.fx.show_levels, |card| {
+            card.child(self.device_levels(track_id, node, collapsed, cx))
+        })
+        .when_some(band_label.filter(|_| !collapsed), |card, label| {
+            card.child(
+                div()
+                    .px(px(8.0))
+                    .py(px(3.0))
+                    .bg(rgb(ds.panel))
+                    .border_b_1()
+                    .border_color(rgb(ds.frame_border()))
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ds.cyan))
+                    .child(label),
             )
-            .child(header)
-            .when(self.fx.show_levels, |card| {
-                card.child(self.device_levels(track_id, node, collapsed, cx))
-            })
-            .when_some(band_label.filter(|_| !collapsed), |card, label| {
-                card.child(
-                    div()
-                        .px(px(8.0))
-                        .py(px(3.0))
-                        .bg(rgb(ds.panel))
-                        .border_b_1()
-                        .border_color(rgb(ds.frame_border()))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(ds.cyan))
-                        .child(label),
-                )
-            })
-            .when_some(parallel_parent.filter(|_| !collapsed), |card, parent_id| {
-                card.child(self.render_parallel_mix_controls(
-                    track_id,
-                    parent_id,
-                    node,
-                    "fx-card-mix",
-                    cx,
-                ))
-            })
-            .child(
-                device_scroll_body(ElementId::from(("fx-card-body", id.0 as usize)))
-                    .child(inner_body),
-            )
+        })
+        .when_some(parallel_parent.filter(|_| !collapsed), |card, parent_id| {
+            card.child(self.render_parallel_mix_controls(
+                track_id,
+                parent_id,
+                node,
+                "fx-card-mix",
+                cx,
+            ))
+        })
+        .child(
+            device_scroll_body(ElementId::from(("fx-card-body", id.0 as usize))).child(inner_body),
+        )
+        .child(marker)
     }
 }

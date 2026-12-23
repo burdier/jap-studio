@@ -1,0 +1,71 @@
+//! Guard the audio thread, including the first block, automation and release.
+use lab440_engine::{Engine, State, devices::lab440 as lab};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+};
+
+thread_local! {
+    // Other host and helper threads are allowed to prepare resources.
+    static TRACKING: Cell<Option<usize>> = const { Cell::new(None) };
+}
+fn touch() {
+    let _ = TRACKING.try_with(|n| {
+        if let Some(i) = n.get() {
+            n.set(Some(i + 1));
+        }
+    });
+}
+struct Checked;
+#[global_allocator]
+static ALLOC: Checked = Checked;
+
+// SAFETY: all pointers and layouts are forwarded unchanged to System.
+// The thread-local counter has const initialization and no destructor.
+unsafe impl GlobalAlloc for Checked {
+    unsafe fn alloc(&self, size: Layout) -> *mut u8 {
+        touch();
+        unsafe { System.alloc(size) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, size: Layout) {
+        touch();
+        unsafe { System.dealloc(p, size) }
+    }
+}
+
+#[test]
+fn midi_render_and_patch_changes_reuse_prepared_buffers() {
+    let mut e = Engine::new(48_000);
+    let mut left = [0.; 256];
+    let mut right = left;
+    TRACKING.set(Some(0));
+    let mut audible = false;
+    for n in 0..4 {
+        e.set_tempo(148.);
+        if n > 0 {
+            e.set_param(0, n as f64 / 4.);
+        }
+        if n % 2 == 1 {
+            for id in lab::DELAY_MIX..=lab::SINE_BLEND {
+                e.set_param(id.into(), 0.53);
+            }
+        }
+        e.set_param(lab::CUTOFF.into(), 0.72);
+        e.set_param(lab::UNISON.into(), 1. / 3.);
+        for key in [36, 43, 48, 59, 62, 66] {
+            e.midi(0x90, key, 97);
+        }
+        for i in 0..8 {
+            e.midi(0xe0, 0, 64 + i);
+            e.render(&mut left, &mut right);
+            audible |= left.iter().any(|v| *v != 0.);
+        }
+        let saved = e.state().encode();
+        e.set_state(State::decode(&saved).expect("encoded factory patch"));
+        e.midi(0xb0, 123, 0);
+        e.render(&mut left[..113], &mut right[..113]);
+        e.reset();
+    }
+    assert_eq!(TRACKING.replace(None), Some(0));
+    assert!(audible);
+}

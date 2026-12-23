@@ -6,6 +6,10 @@ same controllers. `catalog.rs` registers the actions; `actions/piano_roll.rs` an
 input open the existing form; with arguments, they execute directly.
 Visual preferences persist when switching clips during the session.
 
+## Musical actions
+
+In **Browser → Presets → MIDI actions**, select an action to inspect its scope and choose **Apply**. See [harmony, rhythm and expression examples](LUA.md#from-the-browser).
+
 ## Toolbar Controls
 
 | Control | Action / behavior |
@@ -22,7 +26,8 @@ Visual preferences persist when switching clips during the session.
 | Original | Compare the source velocities with the four current settings. |
 | Grid / finer / coarser | `midi.grid <denominator>`, `midi.grid.finer`, `midi.grid.coarser`. Note values 1/1–1/128; Alt+1/2 |
 | Swing | `midi.swing <0–100>`; form and Lua transformation |
-| Q | `midi.quantize [denominator] [strength]`; form with grid and strength |
+| Quantize · Q | Pick Selection or Whole clip, choose a straight division or a triplet (T) and set strength from 0 to 100%. Right-click a MIDI clip in Arrangement or select it and press Q with the computer piano keyboard off to start with the entire clip. Apply moves note starts and keeps duration and velocity. Undo with Ctrl+Z. |
+| Quantize command | `midi.quantize [denominator] [strength]` uses divisions of a whole note. For example, `midi.quantize 16 50` moves notes halfway to straight sixteenths. `midi.quantize 12 100` aligns them to eighth-note triplets (1/8T). |
 | H | `midi.humanize [amount]`; timing and velocity jitter. Uses the current amount if omitted |
 | Subdivide | `midi.subdivide [denominator]`; uses the reloadable `hay.midi.subdivide` package if registered; requires an explicit selection; creates segments with inherited IDs and mute state |
 | Lua… | `midi.script <path>`; form for a custom script. `midi.script.accent` keeps the Accent alias, migrated to `hay.midi.accent` |
@@ -66,7 +71,7 @@ alter picking geometry.
 
 ## Piano Roll dynamics
 
-Open **Flujo 14** in the Piano Roll header or inspector. Choose **Use Flujo 14** to preview a new interpretation. Adjust Mix, Direction and Freedom while watching the second velocity curve and its shaded range. See the [module guide](FLUJO14.md) for take selection and limits.
+Open **Flujo 14** in the Piano Roll header or inspector. **Playing style** sets four controls together. Open **Advanced** for individual adjustments. Choose **Use Flujo 14** to preview a new interpretation. Adjust Mix, Direction and Freedom while watching the second velocity curve and its shaded range. See the [module guide](FLUJO14.md) for take selection and limits.
 
 In **Classic**, the four controls start at 0% on new clips. Raise **G** to hear the phrase, then try **L** for the shorter accents. Add **B** where melody and accompaniment strike together. Set **C** to bring out individual chord tones. Short cyan marks in the Velocity lane show the sounding levels alongside the original editable values.
 

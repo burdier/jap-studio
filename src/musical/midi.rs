@@ -250,6 +250,16 @@ impl MidiServer {
         &mut self,
         inputs: impl IntoIterator<Item = MidiInputEvent>,
     ) -> Vec<RoutedMidi> {
+        self.publish_with_members(inputs, &[])
+    }
+
+    /// Ordinary clients merge simultaneous equal keys. MPE clients need each
+    /// channel's release, even while another channel still owns the same key.
+    pub fn publish_with_members(
+        &mut self,
+        inputs: impl IntoIterator<Item = MidiInputEvent>,
+        members: &[MidiTarget],
+    ) -> Vec<RoutedMidi> {
         let mut routed = Vec::new();
         for MidiInputEvent { channel, message } in inputs {
             match message {
@@ -306,9 +316,16 @@ impl MidiServer {
                                         && slots.iter().any(|slot| slot.contains(&target))
                                 });
                             if still_owned {
-                                continue;
+                                if !members.contains(&target)
+                                    || self.note_owners.get(&key).is_some_and(|owners| {
+                                        owners.iter().any(|slot| slot.contains(&target))
+                                    })
+                                {
+                                    continue;
+                                }
+                            } else {
+                                self.held.remove(&(target, note));
                             }
-                            self.held.remove(&(target, note));
                             routed.push(RoutedMidi {
                                 target,
                                 message: MidiMessage::NoteOff { note },
@@ -444,6 +461,36 @@ impl MidiServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn independent_members_and_merged_receivers_can_be_layered() {
+        let a = MidiTarget::Instrument(InstrumentId(1));
+        let b = MidiTarget::Instrument(InstrumentId(2));
+        let mut server = MidiServer::new(None);
+        server.focus_targets([a, b]);
+        let input = |channel, message| MidiInputEvent { channel, message };
+        let on = MidiMessage::NoteOn {
+            note: 60,
+            velocity: 100,
+        };
+        let off = MidiMessage::NoteOff { note: 60 };
+        assert_eq!(
+            server
+                .publish_with_members([input(1, on), input(2, on)], &[a])
+                .len(),
+            4
+        );
+        let first = server.publish_with_members([input(2, off)], &[a]);
+        assert_eq!(
+            first,
+            vec![RoutedMidi {
+                target: a,
+                message: off
+            }]
+        );
+        assert_eq!(server.publish_with_members([input(1, off)], &[a]).len(), 2);
+        assert!(server.release_all().is_empty());
+    }
 
     #[test]
     fn layer_keeps_channel_owners_when_one_target_leaves() {

@@ -14,6 +14,7 @@ impl Timeline {
     pub(crate) fn render(
         &self,
         area: TimelineArea,
+        cursor_row: usize,
         track_count: usize,
         selected_tracks: Vec<bool>,
         track_visual: Option<&TrackReorderVisual>,
@@ -55,7 +56,7 @@ impl Timeline {
         let floating_area =
             track_visual.map(|visual| (visual.floating_top, visual.floating_height));
         let peak_marker = self.overlap.marker(bpm);
-        let peak_selection = self.overlap.selected.clone();
+        let focused = self.single_focused_audio(cursor_row);
         let import_preview = self.import_preview.clone();
         let paint_preview = self.paint_preview.clone();
         let paint_grid_step = self.active_grid_step();
@@ -154,7 +155,10 @@ impl Timeline {
             })
             .collect();
         let particles = if area == TimelineArea::Lanes {
-            self.particles.snapshot()
+            self.particles
+                .as_ref()
+                .map(|trail| trail.snapshot())
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -182,14 +186,8 @@ impl Timeline {
                 let surface = design.arrangement_surface();
                 let lanes = area == TimelineArea::Lanes;
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    window.paint_quad(fill(
-                        bounds,
-                        rgb(if lanes {
-                            surface
-                        } else {
-                            design.arrangement_header()
-                        }),
-                    ));
+                    // The arrangement scroll view and ruler already paint their
+                    // opaque surface and header. Only the texture belongs here.
                     window.paint_quad(fill(
                         bounds,
                         checkerboard(
@@ -364,32 +362,13 @@ impl Timeline {
                             };
                             for item in other_audio_clips
                                 .iter()
+                                .chain(clip.iter())
                                 .filter(|item| dragged_rows.contains(&item.track) == floating)
                             {
                                 waveform::paint(
                                     item,
                                     bpm,
-                                    peak_selection.contains(&item.id)
-                                        || selected_audio.contains(&item.id),
-                                    show_fades(item),
-                                    hover_clip.and_then(|hover| hover.edge_for(item.id)),
-                                    viewport,
-                                    wave_zoom,
-                                    bounds,
-                                    clip_layout,
-                                    &design,
-                                    window,
-                                    cx,
-                                );
-                            }
-                            if let Some(item) = clip
-                                .as_ref()
-                                .filter(|item| dragged_rows.contains(&item.track) == floating)
-                            {
-                                waveform::paint(
-                                    item,
-                                    bpm,
-                                    true,
+                                    focused == Some(item.id) || selected_audio.contains(&item.id),
                                     show_fades(item),
                                     hover_clip.and_then(|hover| hover.edge_for(item.id)),
                                     viewport,
@@ -538,31 +517,33 @@ impl Timeline {
                                 }
                             }
                         }
-                        if let Some((start, end)) = time_selection {
-                            let left = viewport.x_at(start).max(0.0);
-                            let right = viewport.x_at(end).min(width);
-                            if right > left {
-                                window.paint_quad(fill(
-                                    Bounds::new(
-                                        point(bounds.left() + px(left as f32), bounds.top()),
-                                        size(px((right - left) as f32), bounds.size.height),
-                                    ),
-                                    rgba((design.accent << 8) | 0x20),
-                                ));
-                                for edge_beat in [start, end] {
-                                    let ex = viewport.x_at(edge_beat);
-                                    if (0.0..=width).contains(&ex) {
-                                        window.paint_quad(fill(
-                                            Bounds::new(
-                                                point(bounds.left() + px(ex as f32), bounds.top()),
-                                                size(px(1.5), bounds.size.height),
-                                            ),
-                                            rgba((design.accent << 8) | 0xcc),
-                                        ));
-                                    }
+                    }
+                    if let Some((start, end)) = time_selection {
+                        let left = viewport.x_at(start).max(0.0);
+                        let right = viewport.x_at(end).min(width);
+                        if right > left {
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.left() + px(left as f32), bounds.top()),
+                                    size(px((right - left) as f32), bounds.size.height),
+                                ),
+                                rgba((design.accent << 8) | if lanes { 0x39 } else { 0x2b }),
+                            ));
+                            for edge_beat in [start, end] {
+                                let ex = viewport.x_at(edge_beat);
+                                if (0.0..=width).contains(&ex) {
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(bounds.left() + px(ex as f32), bounds.top()),
+                                            size(px(2.0), bounds.size.height),
+                                        ),
+                                        rgba((design.accent << 8) | 0xcc),
+                                    ));
                                 }
                             }
                         }
+                    }
+                    if lanes {
                         snap_guide.paint(viewport.grid(), bounds, meter, &design, window, cx);
                         if let Some(rect) = midi_box {
                             window.paint_quad(fill(rect, rgba((design.accent << 8) | 0x28)));

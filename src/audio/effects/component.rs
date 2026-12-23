@@ -21,12 +21,14 @@ unsafe impl Sync for PreparedComponent {}
 
 pub(crate) struct ComponentEffect {
     descriptor: Arc<AudioComponent>,
+    pub patch: Option<String>,
     processor: crate::audio::publication::Publication<
         std::collections::BTreeMap<u32, Arc<PreparedComponent>>,
     >,
     preparation: std::sync::Mutex<()>,
     active_rate: AtomicU32,
     last_gr_db: AtomicU32,
+    monitor: AtomicU32,
     bpm: AtomicU32,
     controls: Vec<(ParameterId, AtomicU32)>,
     busy: AtomicBool,
@@ -108,6 +110,9 @@ impl ComponentEffect {
             .max()
             .unwrap_or(0)
     }
+    pub fn monitor_value(&self) -> f32 {
+        f32::from_bits(self.monitor.load(Ordering::Relaxed))
+    }
     pub fn gain_reduction_db(&self) -> f32 {
         f32::from_bits(self.last_gr_db.load(Ordering::Relaxed))
     }
@@ -120,6 +125,18 @@ impl ComponentEffect {
         &self.descriptor
     }
     pub fn prepare(descriptor: Arc<AudioComponent>, rate: u32) -> Result<Arc<Self>, String> {
+        Self::prepare_patch(descriptor, rate, None)
+    }
+    pub fn prepare_patch(
+        base: Arc<AudioComponent>,
+        rate: u32,
+        patch: Option<&str>,
+    ) -> Result<Arc<Self>, String> {
+        use elevate::scripting::audio_components::patch::Patch;
+        let descriptor = match patch {
+            Some(data) => Arc::new(Patch::decode(Some(data))?.compile(&base)?),
+            None => base,
+        };
         let spec = ProcessSpec::new(rate as f64).map_err(|e| e.to_string())?;
         let processor =
             AudioComponentDevice::new(descriptor.clone(), spec).map_err(|e| e.to_string())?;
@@ -129,6 +146,7 @@ impl ComponentEffect {
             .map(|c| (ParameterId(c.id), AtomicU32::new(c.default.to_bits())))
             .collect();
         Ok(Arc::new(Self {
+            patch: patch.map(str::to_owned),
             descriptor,
             processor: crate::audio::publication::Publication::new(
                 std::collections::BTreeMap::from([(
@@ -139,6 +157,7 @@ impl ComponentEffect {
                 )]),
             ),
             active_rate: AtomicU32::new(rate),
+            monitor: AtomicU32::new(0),
             last_gr_db: AtomicU32::new(0.0_f32.to_bits()),
             bpm: AtomicU32::new(120.0_f32.to_bits()),
             preparation: std::sync::Mutex::new(()),
@@ -207,6 +226,7 @@ impl ComponentEffect {
         sidechain: Option<&[[f32; 2]]>,
         bpm: Option<f64>,
         transport_beat: Option<f64>,
+        control_out: Option<&mut [f32]>,
     ) {
         if self
             .busy
@@ -251,7 +271,18 @@ impl ComponentEffect {
                 };
                 let _ = processor.set_parameter(*id, effective);
             }
-            processor.process_sidechain(frames, sidechain);
+            processor.process_sidechain_with_sleep(frames, sidechain, super::sleep_enabled());
+            // Patched plans cap each block at 512 frames. Copy before releasing the
+            // processor so a concurrent render can never replace this block's CV.
+            if let Some(dst) = control_out
+                && let Some(src) = processor.control_output()
+            {
+                let n = dst.len().min(src.len()).min(frames.len());
+                dst[..n].copy_from_slice(&src[..n]);
+            }
+            if let Some(v) = processor.monitor_value() {
+                self.monitor.store(v.to_bits(), Ordering::Relaxed);
+            }
             self.last_gr_db
                 .store(processor.gain_reduction_db().to_bits(), Ordering::Relaxed);
         });

@@ -15,7 +15,7 @@ impl DawApp {
             4 => 344.0,
             5 => 260.0,
             6 => 376.0,
-            7 => 356.0,
+            7..=8 => 356.0,
             _ => 224.0,
         };
         div()
@@ -45,23 +45,19 @@ impl DawApp {
                         .border_b_1()
                         .border_color(rgb(ds.border))
                         .children(
-                            [
-                                "Clip", "Notes", "Scale", "View", "Chords", "MPE", "Arp",
-                                "Flujo 14",
-                            ]
-                            .into_iter()
-                            .enumerate()
-                            .filter(|(i, _)| *i != 7 || clip.drum_target.is_none())
-                            .map(|(index, label)| {
-                                self.roll_button(
-                                    label,
-                                    self.piano_roll.inspector_tab == index as u8,
-                                    RollAction::InspectorTab(index as u8),
-                                    cx,
-                                )
-                                .px(px(6.0))
-                                .h(px(21.0))
-                            }),
+                            ["Clip", "Notes", "Scale", "View"]
+                                .into_iter()
+                                .enumerate()
+                                .map(|(index, label)| {
+                                    self.roll_button(
+                                        label,
+                                        self.piano_roll.inspector_tab == index as u8,
+                                        RollAction::InspectorTab(index as u8),
+                                        cx,
+                                    )
+                                    .px(px(6.0))
+                                    .h(px(21.0))
+                                }),
                         ),
                 )
             })
@@ -191,12 +187,9 @@ impl DawApp {
                     ))
                     .child(div().when(self.piano_roll.inspector_tab == 1, |container| {
                         container.child(
-                            section(ds, "Quantize")
+                            section(ds, self.tr("quantize.title"))
                                 .child(self.roll_button(
-                                    format!(
-                                        "Q: 1/{} · Strength…",
-                                        self.piano_roll.resolution.denominator()
-                                    ),
+                                    self.tr("quantize.button"),
                                     false,
                                     RollAction::Quantize,
                                     cx,
@@ -301,6 +294,9 @@ impl DawApp {
                     .child(div().when(self.piano_roll.inspector_tab == 6, |container| {
                         container.child(self.render_roll_arp_panel(cx))
                     }))
+                    .when(self.piano_roll.inspector_tab == 8, |v| {
+                        v.child(self.groove_panel(clip, cx))
+                    })
                     .when(self.piano_roll.inspector_tab == 7, |v| {
                         v.child(self.flujo_panel(clip, cx))
                     }),

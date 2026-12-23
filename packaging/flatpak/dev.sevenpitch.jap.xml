@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-jap-studio-project">
+    <comment>Jap Studio project</comment>
+    <comment xml:lang="es">Proyecto de Jap Studio</comment>
+    <glob pattern="*.loro"/>
+    <icon name="dev.sevenpitch.jap"/>
+  </mime-type>
+</mime-info>

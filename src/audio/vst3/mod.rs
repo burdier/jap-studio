@@ -2,6 +2,7 @@
 //! Exclusive ownership: non-RT preparation, process in the callback, teardown
 //! after stopping the stream. COM objects are released before unloading the module.
 mod buffers;
+pub(crate) use buffers::{Aux, Bus, Channel};
 mod context;
 pub(crate) use context::TransportContext;
 mod editor;
@@ -41,6 +42,8 @@ pub(crate) struct VstEngine {
     mpe_pitch: bool,
     mpe_voices: [Option<note_pitch::MpeVoice>; 15],
     held: [[bool; 128]; 16],
+    live_keys: [u128; 16],
+    live_pedals: u16,
     pub name: String,
     pub class_id: String,
     pub failed: bool,

@@ -11,6 +11,8 @@ use gpui::{Context, IntoElement, MouseButton, Pixels, div, prelude::*, px, rgb};
 
 #[derive(Default)]
 pub(in crate::ui) struct PianoUi {
+    pub wheel_drag: Option<(ParamId, gpui::Bounds<Pixels>)>,
+    pub mic_drag: Option<gpui::Bounds<Pixels>>,
     pub drag: Option<(ParamId, Pixels, f32)>,
     pub banks_open: bool,
     pub credits_open: bool,
@@ -25,6 +27,23 @@ impl DawApp {
         event: &gpui::MouseMoveEvent,
         cx: &mut Context<Self>,
     ) {
+        if let Some((id, bounds)) = self.piano_ui.wheel_drag {
+            if event.dragging() {
+                self.position_wheel(id, bounds, event.position.y);
+            } else {
+                self.release_piano_wheel();
+            }
+            cx.notify();
+        }
+        if let Some(bounds) = self.piano_ui.mic_drag {
+            if event.dragging() && self.instrument.is_coopiano() {
+                self.move_coopiano_mics(bounds, event.position);
+            } else {
+                self.piano_ui.mic_drag = None;
+                self.refresh_project_dirty();
+            }
+            cx.notify();
+        }
         if let Some((id, origin, fraction)) = self.piano_ui.drag {
             if event.dragging() {
                 let delta = crate::ui::components::knob::drag_delta(
@@ -80,7 +99,7 @@ impl DawApp {
                     .child(
                         div().flex().flex_wrap().items_center().gap_2().children(
                             ids.iter()
-                                .map(|&id| self.piano_knob(id, cx).into_any_element())
+                                .map(|&id| self.piano_knob(&self.ds, id, cx).into_any_element())
                                 .collect::<Vec<_>>(),
                         ),
                     )
@@ -113,7 +132,7 @@ impl DawApp {
             }))
     }
 
-    fn learn_piano_param(&mut self, id: ParamId) -> bool {
+    pub(super) fn learn_piano_param(&mut self, id: ParamId) -> bool {
         if !self.midi_mapper.learn_mode() {
             return false;
         }
@@ -127,8 +146,12 @@ impl DawApp {
         true
     }
 
-    fn piano_knob(&self, id: ParamId, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let ds = &self.ds;
+    pub(super) fn piano_knob(
+        &self,
+        ds: &crate::ui::DesignSystem,
+        id: ParamId,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let spec = spec_of(id);
         let value = self.instrument.param(id);
         if spec.is_toggle() || id == ParamId::FilterMode {
@@ -168,16 +191,35 @@ impl DawApp {
                 )
                 .into_any_element();
         }
+        let model = self.instrument.is_coopiano();
+        let label = match (model, id) {
+            (true, ParamId::BendRange) => "Bend range",
+            (true, ParamId::ReverbSend) => "Room",
+            (true, ParamId::MasterVolume) => "Output",
+            _ => spec.label,
+        };
+        let readout = match (model, id) {
+            (true, ParamId::Pan) if value == 64. => "Center".into(),
+            (true, ParamId::Pan) => format!(
+                "{} {}",
+                if value < 64. { "L" } else { "R" },
+                (value - 64.).abs() as i32
+            ),
+            (true, ParamId::ReverbSend | ParamId::Expression) => format!("{:.0}%", value / 1.27),
+            (true, ParamId::MasterVolume) if value == 0. => "−∞ dB".into(),
+            (true, ParamId::MasterVolume) => format!("{:+.1} dB", 20. * value.log10()),
+            _ => spec.display(value),
+        };
         labeled_knob(
             ds,
-            87.,
-            spec.label,
-            spec.display(value),
+            if model { 76. } else { 87. },
+            label,
+            readout,
             KnobSpec {
                 fraction: spec.fraction(value),
                 bipolar: spec.min < 0. || id == ParamId::Pan,
                 color: ds.accent,
-                diameter: 26.,
+                diameter: if model { 34. } else { 26. },
             },
             &[],
         )

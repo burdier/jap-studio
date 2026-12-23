@@ -66,12 +66,14 @@ impl CrossoverState {
 pub(crate) struct CrossoverHistory {
     filters: Vec<(FxId, CrossoverState)>,
     branch_levels: Vec<(FxId, f32)>,
+    output_levels: Vec<(FxId, f32)>,
 }
 impl CrossoverHistory {
     pub fn new() -> Self {
         Self {
             filters: Vec::with_capacity(256),
             branch_levels: Vec::with_capacity(256),
+            output_levels: Vec::with_capacity(256),
         }
     }
     pub(super) fn apply_branch_gain(
@@ -81,18 +83,45 @@ impl CrossoverHistory {
         frames: &mut [[f32; 2]],
         rate: u32,
     ) {
-        let index = self
-            .branch_levels
+        Self::ramp(&mut self.branch_levels, id, target, frames, rate)
+    }
+    // Independent state: a parallel branch can have both a fader and a matched effect.
+    pub(super) fn apply_output_trim(
+        &mut self,
+        id: FxId,
+        target: f32,
+        frames: &mut [[f32; 2]],
+        rate: u32,
+    ) {
+        Self::ramp(&mut self.output_levels, id, target, frames, rate)
+    }
+    fn ramp(
+        levels: &mut Vec<(FxId, f32)>,
+        id: FxId,
+        target: f32,
+        frames: &mut [[f32; 2]],
+        rate: u32,
+    ) {
+        let index = levels
             .iter()
             .position(|(key, _)| *key == id)
             .unwrap_or_else(|| {
-                if self.branch_levels.len() == 256 {
-                    self.branch_levels.remove(0);
+                if levels.len() == 256 {
+                    levels.remove(0);
                 }
-                self.branch_levels.push((id, target));
-                self.branch_levels.len() - 1
+                levels.push((id, target));
+                levels.len() - 1
             });
-        let gain = &mut self.branch_levels[index].1;
+        let gain = &mut levels[index].1;
+        if *gain == target {
+            if target != 1. {
+                for f in frames {
+                    f[0] *= target;
+                    f[1] *= target;
+                }
+            }
+            return;
+        }
         let step = 1. / (rate.max(1) as f32 * 0.005).max(1.);
         for sample in frames {
             *gain += (target - *gain).clamp(-step, step);

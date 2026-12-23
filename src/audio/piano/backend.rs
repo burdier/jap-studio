@@ -7,6 +7,7 @@ pub(crate) enum SynthBackend {
     Vst(crate::audio::vst3::InstrumentVoice),
     Sampler(crate::audio::sampler::SfizzEngine),
     NativeSynth(Box<crate::audio::synth::NativeSynthEngine>),
+    Coopiano(super::coopiano::Coopiano),
     Fluid(FluidEngine),
     Rusty(Synthesizer),
 }
@@ -22,14 +23,21 @@ impl SynthBackend {
         use elevate::musical::scheduler::EventKind;
         if let EventKind::Control { lane, value } = event.kind {
             let (command, a, b) = lane.midi(value);
-            self.midi(command | channel, a, b);
+            // Track automation always drives the global channel of a native
+            // instrument, even when the track itself uses a nonzero channel.
+            let status = if matches!(self, Self::NativeSynth(_)) {
+                command
+            } else {
+                command | channel
+            };
+            self.midi(status, a, b);
             return;
         }
         if !event.expression.plays(event.note, cycle) {
             return;
         }
         if let Self::NativeSynth(synth) = self {
-            synth.scheduled_mpe(event);
+            crate::audio::synth::scheduled(synth, event);
             return;
         }
         if let Self::Sampler(sampler) = self {
@@ -55,7 +63,27 @@ impl SynthBackend {
         }
     }
 
-    pub fn new(
+    pub(super) fn piano(
+        path: &Path,
+        rate: u32,
+        settings: PianoSettings,
+        presets: Option<&mut Vec<super::PresetEntry>>,
+    ) -> Result<Self, String> {
+        if path == Path::new(super::COOPIANO) {
+            return super::coopiano::Coopiano::with_preset(
+                rate,
+                settings.maximum_polyphony,
+                settings.choppin,
+            )
+            .map(Self::Coopiano);
+        }
+        let font = super::load_soundfont(path)?;
+        if let Some(entries) = presets {
+            *entries = super::soundfont::presets_of(&font);
+        }
+        Self::new(path, &font, rate, settings)
+    }
+    fn new(
         sf_path: &Path,
         sound_font: &Arc<SoundFont>,
         sample_rate: u32,
@@ -83,6 +111,7 @@ impl SynthBackend {
             Self::Vst(v) => v.midi(0x90 | channel as u8, note, velocity),
             Self::Sampler(s) => s.note_on(note, velocity),
             Self::NativeSynth(s) => s.note_on(note, velocity, 0.0),
+            Self::Coopiano(p) => p.midi(0x90 | channel as u8, note, velocity),
             Self::Fluid(f) => f.note_on(channel, i32::from(note), i32::from(velocity)),
             Self::Rusty(r) => r.note_on(channel, i32::from(note), i32::from(velocity)),
         }
@@ -114,6 +143,7 @@ impl SynthBackend {
             Self::Vst(v) => v.midi(0x80 | channel as u8, note, release_velocity),
             Self::Sampler(s) => s.note_off_velocity(note, release_velocity),
             Self::NativeSynth(s) => s.note_off(note),
+            Self::Coopiano(p) => p.midi(0x80 | channel as u8, note, release_velocity),
             Self::Fluid(f) => f.note_off(channel, i32::from(note)),
             Self::Rusty(r) => r.note_off(channel, i32::from(note)),
         }
@@ -121,6 +151,11 @@ impl SynthBackend {
     pub fn note_off_all(&mut self) {
         match self {
             Self::Vst(v) => v.panic(),
+            Self::Coopiano(p) => {
+                for channel in 0..16 {
+                    p.midi(0xb0 | channel, 123, 0);
+                }
+            }
             Self::Sampler(s) => s.all_off(),
             Self::NativeSynth(s) => s.all_off(),
             Self::Fluid(f) => {
@@ -133,6 +168,7 @@ impl SynthBackend {
     }
     pub fn panic(&mut self) {
         match self {
+            Self::Coopiano(p) => p.reset(),
             Self::Sampler(s) => s.panic(),
             Self::NativeSynth(s) => s.panic(),
             _ => {
@@ -144,6 +180,10 @@ impl SynthBackend {
         }
     }
     pub fn midi(&mut self, command: u8, data1: u8, data2: u8) {
+        if let Self::NativeSynth(synth) = self {
+            synth.midi(command, data1, data2);
+            return;
+        }
         let channel = i32::from(command & 0x0f);
         let command = command & 0xf0;
         if command == 0x90 && data2 > 0 {
@@ -158,6 +198,7 @@ impl SynthBackend {
             Self::Vst(v) => v.midi(command | channel as u8, data1, data2),
             Self::Sampler(s) => s.midi(command, data1, data2),
             Self::NativeSynth(s) => s.midi(command, data1, data2),
+            Self::Coopiano(p) => p.midi(command | channel as u8, data1, data2),
             Self::Fluid(f) => f.process_midi(channel, command, data1, data2),
             Self::Rusty(r) => r.process_midi_message(
                 channel,
@@ -171,6 +212,7 @@ impl SynthBackend {
         match self {
             Self::Sampler(_) | Self::Vst(_) => {}
             Self::NativeSynth(s) => s.set_master_volume(volume),
+            Self::Coopiano(p) => p.master = volume.clamp(0., 2.),
             Self::Fluid(f) => f.set_master_volume(volume),
             Self::Rusty(r) => r.set_master_volume(volume),
         }
@@ -226,7 +268,7 @@ impl SynthBackend {
                 }
                 s.render(left, right);
             }
-            Self::Fluid(_) | Self::Rusty(_) => {
+            Self::Coopiano(_) | Self::Fluid(_) | Self::Rusty(_) => {
                 for &(id, norm) in params {
                     let n = (norm as f32).clamp(0.0, 1.0);
                     let cc7 = (n * 127.0).round().clamp(0.0, 127.0) as u8;
@@ -247,6 +289,7 @@ impl SynthBackend {
                     }
                 }
                 match self {
+                    Self::Coopiano(p) => p.render(left, right),
                     Self::Fluid(f) => f.render(left, right),
                     Self::Rusty(r) => r.render(left, right),
                     _ => {}
@@ -256,6 +299,6 @@ impl SynthBackend {
     }
 
     pub fn failed(&self) -> bool {
-        matches!(self, Self::Vst(v) if v.failed())
+        matches!(self, Self::Vst(v) if v.failed()) || matches!(self,Self::Coopiano(p) if p.failed)
     }
 }

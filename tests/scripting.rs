@@ -134,6 +134,35 @@ fn quantize_uses_captured_resolution_and_preserves_unselected_notes() {
 }
 
 #[test]
+fn quantize_triplets_and_partial_strength_respect_note_scope() {
+    let (pattern, first, second) = fixture();
+    let tool = MidiTool::Quantize;
+    for (division, strength, expected) in [
+        (12, 100, 1280),
+        (12, 50, 1240),
+        (24, 0, 1200),
+        (8, 50, 1320),
+    ] {
+        let options = tool
+            .options(&[division.to_string(), strength.to_string()], options(16))
+            .unwrap();
+        let edit = elevate::scripting::edit_builtin(tool, &pattern, &[second], options).unwrap();
+        let notes = edit.pattern.notes();
+        assert_eq!(
+            notes.iter().find(|n| n.id == first).unwrap(),
+            &pattern.notes()[0]
+        );
+        let moved = notes.iter().find(|n| n.id == second).unwrap();
+        assert_eq!(
+            (moved.start, moved.duration, moved.velocity),
+            (Tick(expected), Tick(480), 110)
+        );
+    }
+    assert!(tool.options(&["7".into()], options(16)).is_err());
+    assert!(NoteGrid::new(12).is_err());
+}
+
+#[test]
 fn humanize_is_repeatable_bounded_and_zero_amount_is_identity() {
     let (pattern, first, _) = fixture();
     let tool = MidiTool::Humanize;

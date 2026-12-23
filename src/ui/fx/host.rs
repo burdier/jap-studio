@@ -18,7 +18,10 @@ pub(in crate::ui) struct FxDock {
     pub levels: std::collections::HashMap<TrackId, crate::audio::effects::levels::Bank>,
     pub last_level_poll: std::time::Instant,
     pub show_levels: bool,
+    pub match_lufs: bool,
     pub rack_tree_mode: bool,
+    pub backdrop: super::backdrop::Backdrop,
+    pub ports: Option<super::wires::Editor>,
     pub rack_container: Option<(TrackId, elevate::musical::fx::FxId)>,
     pub tejer: Option<FxTarget>,
     pub tejer_width: Option<f32>,
@@ -84,7 +87,10 @@ impl FxDock {
             levels: Default::default(),
             last_level_poll: std::time::Instant::now(),
             show_levels: true,
+            match_lufs: true,
             rack_tree_mode: false,
+            backdrop: super::backdrop::Backdrop::load(cx),
+            ports: None,
             rack_container: None,
             tejer: None,
             tejer_width: None,
@@ -120,6 +126,16 @@ impl DawApp {
             self.sync_bottom_tab_after_close();
         }
     }
+    // Only the Tree page mounts FxTree. Focusing its hidden handle on the Rack
+    // or Cables page leaves GPUI without a dispatch path for global shortcuts.
+    pub(in crate::ui) fn fx_panel_focus(&self, cx: &gpui::App) -> gpui::FocusHandle {
+        if self.fx.rack_tree_mode && self.fx.ports.is_none() {
+            self.fx.view.read(cx).focus.clone()
+        } else {
+            self.focus_handle.clone()
+        }
+    }
+
     pub(in crate::ui) fn show_fx(&mut self) {
         if self.workspace_focus.expanded != Some(crate::ui::workspace_focus::Panel::Fx) {
             self.workspace_focus.expanded = None;
@@ -276,15 +292,21 @@ impl DawApp {
         self.show_fx();
     }
     pub(in crate::ui) fn sync_fx(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_ports();
         self.drain_pending_fx_clones(cx);
         if let Some((target, command)) = self.fx.pending.take() {
             self.open_fx_form(target, command, window, cx);
         }
-        if self.fx.width == 0.0 && self.fx.view.read(cx).focus.is_focused(window) {
+        if self.fx.view.read(cx).focus.is_focused(window)
+            && (self.fx.width == 0.0 || !self.fx.rack_tree_mode || self.fx.ports.is_some())
+        {
             window.focus(&self.focus_handle, cx);
         }
-        if std::mem::take(&mut self.fx.focus_request) && self.action_form.is_none() {
-            window.focus(&self.fx.view.read(cx).focus.clone(), cx);
+        if std::mem::take(&mut self.fx.focus_request)
+            && self.action_form.is_none()
+            && self.panel_showing(crate::ui::workspace_focus::Panel::Fx)
+        {
+            window.focus(&self.fx_panel_focus(cx), cx);
         }
         let style = TreeStyle::from(&self.ds);
         let suspended = self.palette.is_open()
@@ -332,7 +354,7 @@ impl DawApp {
                 let instrument_name = match track.instrument {
                     Some(id) if self.is_vst_id(id) => self.vst_name(id),
                     Some(id) if self.is_sampler_id(id) => "Hay Sampler",
-                    Some(id) if self.is_synth_id(id) => "Hay Synth",
+                    Some(id) if self.is_synth_id(id) => self.synth_family(id),
                     _ => "SoundFont Piano",
                 };
                 tree.sync(
@@ -394,88 +416,6 @@ impl DawApp {
             }
         });
         self.fx.current = self.fx.view.read(cx).target();
-    }
-    pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
-        let mut chain = self
-            .fx_chain(track)
-            .ok_or("Track no longer exists")?
-            .clone();
-        let preserve = matches!(
-            edit,
-            FxEdit::Toggle(_)
-                | FxEdit::Parameter(..)
-                | FxEdit::Rename(..)
-                | FxEdit::Remove(_)
-                | FxEdit::BranchLevel(..)
-                | FxEdit::BranchSolo(..)
-                | FxEdit::SetParallel(..)
-                | FxEdit::Cabinet(..)
-                | FxEdit::Sidechain(..)
-        );
-        if let FxEdit::Duplicate(id) = &edit
-            && chain.find(*id).is_some_and(super::clone::node_contains_vst)
-        {
-            self.fx.clones.duplicate = Some((track, *id));
-            self.status_message = "Duplicating VST3 FX…".into();
-            return Ok(());
-        }
-        let parameter_change = match &edit {
-            FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
-            _ => None,
-        };
-        let was_duplicate = matches!(edit, FxEdit::Duplicate(_));
-        let selected = chain.apply(edit)?;
-        let mut component_instances = self.lua_components.instances.clone();
-        if was_duplicate
-            && let Some(new_id) = selected
-            && let Some(new_node) = chain.find(new_id)
-        {
-            self.prepare_subtree_components(new_node, &mut component_instances)?;
-        }
-        if crate::audio::effects::needs_rack(&chain) {
-            let rate = self
-                .vst_effects
-                .instances
-                .iter()
-                .find(|(id, _)| chain.find(**id).is_some())
-                .map_or(0, |(_, e)| e.rate);
-            self.fx.analyzers.prepare(&chain, &component_instances);
-            crate::audio::effects::compile(
-                &chain,
-                &self.vst_effects.instances,
-                &component_instances,
-                &self.fx.analyzers.taps,
-                rate,
-            )?;
-        } else {
-            elevate::devices::fx_gain::compile(&chain)?;
-        }
-        if let Some((id, parameter, value)) = parameter_change {
-            if let Some(effect) = component_instances.get(&id) {
-                effect.set(parameter, value)?;
-            }
-        }
-        self.lua_components.instances = component_instances;
-        let is_crossover = matches!(
-            selected.and_then(|id| chain.find(id)).map(|n| &n.kind),
-            Some(elevate::musical::fx::FxKind::Crossover { .. })
-        );
-        *self.fx_chain_mut(track).ok_or("Track no longer exists")? = chain;
-        self.track_revision = self.track_revision.wrapping_add(1);
-        if !preserve {
-            self.fx.select_request = Some(FxTarget {
-                track,
-                node: selected,
-            });
-        }
-        if !preserve && !is_crossover {
-            self.show_fx();
-        }
-        self.sync_vst_effects();
-        self.publish_track_fx();
-        let owner_name = self.fx_owner_name(track).unwrap_or("Master").to_owned();
-        self.status_message = format!("FX · {owner_name}");
-        Ok(())
     }
     pub(in crate::ui) fn fx_node(&self, target: FxTarget) -> Option<&elevate::musical::fx::FxNode> {
         self.fx_chain(target.track)?.find(target.node?)

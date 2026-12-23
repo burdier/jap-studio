@@ -1,5 +1,119 @@
 # Prototype Status and Next Increment
 
+**Audio under CPU load.** On Linux, Jap asks RealtimeKit to give the live audio stream and its mix workers a higher scheduling priority. Without a grant, playback continues at its existing priority. Hover the CPU meter to see blocks that ran over their time budget (XR) and xruns reported by the audio backend (IO). The two counts can overlap and the backend may not report every dropout. Click the CPU meter to reset both counters for the current playback session.
+
+**Quick insert.** Run `:add` and start typing. Use the arrows to select and Enter to load on the indicated track. Tab and Shift+Tab switch categories, Ctrl+I toggles details, Ctrl+D toggles favorites and Ctrl+U clears the query. Escape closes an open drawer first, then the launcher.
+
+**Starting a track.** Drop a MIDI file onto an empty Arrangement to open the notes with Choppin, or start with a voice, guitar, piano or drums template. Each template loads an editable chain. The piano template also adds Choppin.
+
+**Samples and presets.** Drag a sample onto **+ Hay Chop** to play it on a new track. Drop on an existing Hay Chop header, lane or instrument panel to load that instance. The default Slice map starts on MIDI note 48 and splits the sample into eight regions. A drop elsewhere in the Arrangement keeps the audio clip workflow. Drag a sound preset to a track or mixer channel to load its rack. Jap asks before replacing an existing rack.
+
+**MIDI FX.** Add [virtual operators](LUA.md#from-the-browser) to the selected clip and audition them before printing a copy or replacing the original.
+
+**Separate stems + MIDI.** Select an audio clip or a range in the sample editor. Choose **Separate stems + MIDI** from the editor or clip menu. Jap processes the clip before track inserts in the background. Click again to cancel. A full, audible and unlocked clip is muted when the four aligned audio tracks arrive. For a partial selection, locked clip, muted or frozen source the new tracks start muted instead. Undo removes the new tracks together. Keep the exported WAV files for Redo and reopening.
+
+The local [SCNet INT8 model](https://huggingface.co/square-zero-labs/scnet) separates drums, bass, other and vocals. Install the verified weights and license once with `python3 scripts/stems/install_scnet.py` or set `JAP_SCNET_MODEL` to a verified file. Audio stays local. Inference uses 44.1 kHz internally and returns stereo float WAV at the clip rate. Allow about 92 MB per minute of four stems at 48 kHz, plus the pad bank. Exports go under `Stems` inside the export folder. Relative export folders follow the saved project. Select at most ten minutes or 28.8 million frames, whichever is shorter. Sources may bleed into one another.
+
+**Playing the drum part.** Hay Chop places a muted MIDI clip at the same start when drum attacks and the sampler are available. Mute the drums audio track and unmute Hay Chop to compare. Each attack gets a note with estimated velocity. Pads start at MIDI 48 and hold up to one second each. More than 32 attacks can share pads according to their timbre. Simultaneous hits may share one slice. The other three stems remain audio. In Slice mode, **Slices → MIDI** writes the current pad sequence at the edit cursor.
+
+**Replacing a hit.** Select a pad, press **Drum candidate**, and use the arrows or **Listen** to audition matches from the sample library. Each search analyzes up to 192 shortlisted sounds and returns up to 12 matches. **Swap pad** makes a separate WAV, preserving the keys, MIDI and original file. **Restore source** returns to the original during the session.
+
+**Transport meters.** A short clip flash lasts about a quarter second. The red dot remembers past overs. Click the true peak readout to clear the peak history. Momentary and short-term loudness expire after about 400 ms and three seconds of silence respectively.
+
+**Switching editors.** With FX Rack in front, select a MIDI clip or choose Piano Roll to bring the editor forward. F4 returns to an open clip with its zoom and selection intact. Press F4 again to close the visible roll.
+
+**Arrangement cuts.** Select a clip and split inside it. The right half is selected. Click the half you want to remove and press Delete. Pressing Delete again with nothing selected leaves the neighboring clips and track intact. Undo restores the selection. If a cut would change the restart point of an audio loop, consolidate the loop first.
+
+**Arrangement playback.** Space starts from the edit marker and Shift+Space resumes at the last stop. Pre counts in for recording only. Jap prepares audio at the output sample rate in the background after import, project load and output changes. It keeps up to 192 MiB of converted PCM per editor. Play can still wait for unfinished or uncached conversions and output initialization. The cache leaves original samples, timing, MIDI, effects and exports alone.
+
+**Arrangement takes.** Mark a range and enable Loop. Leave Punch off and disable Ovr for MIDI. Record at least two passes with Record for MIDI or Mic for audio. A count-in can stay on. Stop and select the clip marked ↻ with the current pass and total. Use the numbered Takes strip above the ruler to switch passes by ear. Click **Choose range**, drag across the clip body and press a pass number to replace just that phrase. **Whole clip** clears the time selection before choosing a pass. Ctrl+Z undoes a switch. An asterisk indicates a partial pass. Only the available part is used. Each new fragment can be selected again. The source WAV or MIDI pattern stays intact. Save the project and retain its recordings folder. The initial implementation handles one unlocked, non-loop-extended clip at a time at a fixed tempo. Keep the loop unchanged during capture. Punch recording, drum patterns and MIDI overdub retain their previous workflows. If a complete audio cycle cannot be extracted safely, the recording remains linear.
+
+**Lab 440 preset selector.** Click the program name and choose **Bank** to browse local adaptations, or search by name or category from the factory list. The arrows step through the local bank after a bank patch is loaded. Bank contents depend on the local installation and are not bundled with public binaries.
+
+
+**Lab 440 in other hosts.** Jap, VST3 and CLAP share one Cargo workspace and synthesis engine. Linux X11 hosts can embed the shared GPUI panel, Circuit, Cables, Matrix, LFO, Variation, FX and Bank through the separate `lab440-editor` executable. The plugin editor uses the dark studio palette and a calculated LFO preview. Jap retains live trace capture, keyboard and project controls. Hosts without the helper can use their own parameter view. The 50 factory programs keep their IDs. Version 2 state restores v1 projects with all added effects dry.
+
+**Local Lab bank.** Use Bank to browse normalized Lab patches by category. The optional offline converter in `scripts/lab440-bank` approximates source tables, samples, modulation and routing. Only the generated local bank belongs in the instrument. The original assets and per-patch audit stay private. FX includes the global sine blend and the fixed stereo compressor, tempo delay and reverb chain. These controls are automatable, and a dry patch skips the rack.
+
+**Automatic FX sleep.** Compatible built-in effects can skip work on digital silence. Each node checks its summed input and sidechain, then checks its own state. Delayed echoes, reverb feedback, lookahead and convolution tails keep running until the effect can safely skip samples. The next input resumes processing in the same block. This is automatic and does not change project files. External plugins and generators keep running.
+
+**Default piano.** Choppin starts on **Grand** for new piano parts, including LilyPond imports and Hey Toy previews. In the instrument panel, choose **Felt** for a soft attack, **Vocal** to accompany a singer, **Pop** for rhythmic chords, or **Cinema** for longer resonance. **Original** recalls the previous piano and remains selected in older projects. Changing presets preserves the microphone position, room and filter controls. The first use of Original prepares its own hammer table in the background. Choose Hay Piano in the instrument picker to use a SoundFont. Existing projects keep their saved piano and preset.
+
+**Audio outputs.** In Settings → Audio, refresh devices after connecting an interface. **Switch available** lists other stereo outputs on the selected driver. Select an output, stop playback and recording, then use **Apply & save** or **Revert**. The operating system’s default output stays unchanged.
+
+**Computer audio · Loopback (PipeWire).** Select it under Settings → Audio, then apply. The **PC ST** record button captures the system default playback sink in stereo. Monitoring is disabled for this input. The recording includes anything sent to that sink, including notifications and Jap playback. Route Jap to a different output to keep it out of the recording. Select the usual microphone or interface and apply to return to normal input.
+
+**Hey Toy.** Open a melodic MIDI clip in the Piano Roll and choose Hey Toy next to Hay Chord and Hay Arp on the MIDI toolbar. Click Hey Toy again to close it. Use Edit to reveal extra tools and note transformations. Space leaves room, Answer looks for gaps, and Tension builds toward a return. With the transport stopped, Play auditions both parts on piano. Roll tries another pattern. The back arrow revisits the previous take with the current settings.
+
+- **Wildness** varies attack placement, note lengths and chord voicings.
+- **Gravity** favors familiar rhythms, smoother voice leading and a return to the opening voicing.
+- **Movement** increases the number of attacks and lets the bass change notes halfway through the bar.
+
+Each new bar draws on the rhythm and density of the previous two backing bars. Use **Pin 1–2** to keep the opening while you change pads, adjust sliders or roll another ending. If the clip lasts exactly two bars, **Pin 1–2 & extend** creates four bars of backing over the same chord progression twice. The melody plays only in bars 1–2. **Unpin 1–2** restores the original span and lets the whole backing change.
+
+**+ Track** adds just the backing as editable MIDI on a new piano track, leaving the source untouched. Undo removes the addition. Uncommitted takes live in the inspector.
+
+The sketch uses up to the first four visible bars in the project meter and one inferred diatonic chord per bar. Preview uses the project tempo and a 30-second cap. It cannot infer an intended progression or isolate a lead from an existing full arrangement. A short melody works best.
+
+**Open at launch.** Pass one project path, for example `jap-studio "/path/My song.loro"`. The Linux desktop entry accepts one local file per launch. Opening uses the same checks and relative audio paths as File → Open. Starting without a path keeps the empty Arrangement.
+
+**Groove Pool.** Open a MIDI clip in Piano Roll, click Groove Pool next to Flujo 14 or type `:groove`. Choose Auto, eighths or sixteenths and a repeating length of one, two or four bars. Extract reads the source notes, including written swing, and ignores muted notes. It averages simultaneous chord velocities into a single attack and uses median timing and velocity per step across repetitions. Select a destination with the arrows, then click a saved rhythm. Intensity blends timing and relative accents independently of the written notes. Original bypasses this groove only. Remove detaches it. Click × twice to forget a library entry. Assigned clips retain their own copy in the project. Empty steps add no notes. Auto is a binary grid estimate, so check unusual rhythms manually.
+
+**Drum loops in Groove Pool.** Drop one audio loop from the Browser or disk on the Audio row, or click Audio to select it. Right-click an audio clip in Arrangement and choose Extract groove from audio to use its trimmed range. In the sample editor, Groove Pool uses the selected span when present. Extraction adds a template to the local pool without assigning it. Click its name on the destination MIDI clip. Bars Auto estimates the audio loop length from the project meter and the closest tempo among 1, 2, 4, 8 or 16 bars. For MIDI, Auto keeps the one-bar default. To override an audio guess, choose 1, 2 or 4 bars before extraction. Use clean loops up to 60 seconds with bar-aligned boundaries. Stereo attack levels provide relative accents, not recorded MIDI velocities. Dense mixes, reverb, tempo changes or extra silence can obscure the pattern. Disable Velocity for timing alone.
+
+**Kick and Snare.** In Groove Pool, choose Kick or Snare before dropping a drum loop on Audio. Use the matching command in an audio clip’s context menu or the corresponding sample editor button for a selection. Click the named template to apply it to the MIDI clip. Only notes in the detected time slots receive the groove, across all pitches. Use Timing and Velocity independently or compare with Original. Each mode needs at least two clear hits in separate grid positions. The offline analysis measures relative accents from similar drum attacks, so a repeating sample works best. Snare compares the first 14 ms with the longer body, looks for a repeating hi-hat waveform and reduces its contribution in a temporary analysis buffer. Existing templates keep their saved values. Extract again to use the revised detector. Layered kicks, changing articulations, toms and dark hats can still cause missed or extra hits. Try the isolated track if in doubt.
+
+**Hi-hats.** In Groove Pool, select Hi-hats before dropping a loop or opening Audio. In Arrangement use Extract hi-hat groove, or click Hi-hats in the sample editor to analyze a selection. Click the new Hi-hats entry on the target MIDI clip and adjust intensity. Keep Velocity on to transfer the estimated hat accents. Turn it off to keep your own velocities. For a steady hat pattern, choose 1/8 or 1/16 if Auto picks the wrong grid. The detector listens for a clear bright attack and looks for its waveform under other drums. A repeating closed hat with some exposed hits works best. Bright snares and cymbals can leak through, and dark or constantly changing hats may be missed. If extraction fails, try a cleaner bar or an isolated hat stem. Full kit remains available separately.
+
+**Browser.** Folders list supported music files and skip hidden entries and system metadata. Audition decodes on demand. Click the selected name in the footer to return to its row. Click the inspector header to expand analysis and sample actions. Refresh keeps open branches in place.
+
+
+**Playing over a loop.** Hold a chord and press Space in Arrangement. Held keys keep their individual velocities when Play starts. The end of a loop releases notes from the clip while you can keep playing over it. For instruments that identify notes by channel and pitch, a held key takes priority over a coincident clip attack until you release it. Stop still releases the performance.
+
+**Hay Chop** is a separate instrument. Search for Hay Chop under [+] or use `:chop` to add a track. Drop audio from the Explorer, disk or Arrangement. Slice opens with eight regions starting at C3 (MIDI 48). Click a region or pad to play, double-click the waveform to split, drag a marker to move it, and right-click a marker to remove it. Transients uses the MPC onset detector. Beats uses the current project tempo when you press the button. Regions divides the visible sample range evenly. Each map holds up to 32 slices. Snap looks for nearby zero crossings. Trigger plays through a key release, Gate follows it. 1-Shot uses fixed pitch for hits. Classic maps pitch across the keyboard and offers sustain looping. Saving a project with a loaded sample retains its cut map.
+
+**Lab 440** and **Vitalis** have separate buttons below the Arrangement tracks and separate preset banks. Lab 440 opens on **Medianoche** and has 50 factory programs. **Init** returns to Calibrate. Type **Trap**, **Hip-Hop**, **Reggaeton**, **808** or **Pluck** in its preset menu. The urban bank includes **Studio 22 Knock** and **Taurus Bite**, approximations based on recordings of a Studio Electronics SE-1 and a Moog Minitaur. The original 11 programs retain their settings and numbers. **Calle 9 m7** and **Brisa maj7** play a chord from one note.
+
+**FX Rack → Cables → + Lab 440** adds a native module to the current rack. On a Lab 440 track, use **Track FX →** to leave the voice patch. **+ Follower → BJT** appends an envelope follower, a stereo BJT Ladder and one Env CV → Cut CV cable. The same pair is in the preset browser as **Lab 440 Auto Filter**. **+ Auto Filter** inserts a single device with a stereo detector sidechain. The rack uses the Lab 440 ladder at the host rate. Positive Sweep opens the filter on a hit, negative Sweep closes it. Both forms accept automation and save with the rack.
+
+**Lab 440 control signals** use dedicated mono CV jacks. Follower tracks the louder stereo channel, RC Env opens above a threshold, and Slew smooths rising and falling CV. These modules pass the main stereo audio through. Cap Osc follows audio level unless an Amp CV cable drives it. Drive and Ensemble share the synth's coloration and stereo delay circuits. CV cannot feed a speaker or an audio input.
+
+**FX Rack → Levels** compares the main stereo input and output of each effect in the rack and Cables. Play a representative passage for three seconds until **Δ …** becomes a number. **LUFS-S** shows the change in short-term loudness in LU. Click **LUFS-S** to switch to a faster RMS comparison in dB. Green means within ±0.5, amber through ±1.5, red for greater losses and purple for greater boosts. The reading goes blank without a usable input reference. Peak hold, headroom and OVER remain independent. Click an effect’s **Δ** in the rack or Cables to match its input once. Recent sample peaks limit boosts. The loudness window restarts after adjustment. Later passages can still clip. Shift-click clears the trim. The value stays fixed until edited. Hover over the underline to read the amount. The commands are `fx.match` and `fx.match.reset`.
+
+The main stereo output trim follows the processor and precedes the branch fader. It leaves CV, auxiliary outputs and sidechain paths alone. The allowed range is −24 to +12 dB. Boosts leave 0.1 dB of margin against recent sample peaks. Louder passages can still clip. Bypass also bypasses the trim. Projects, chain presets, undo and offline exports retain it.
+
+**Lab 440 DSP** batches independent filter calculations and reuses the bias across the two HQ steps. VCO 1 and 2 can share a decimation loop when they are adjacent and independent in the patch. Pitch modulation between them keeps sequential processing. These optimizations require no preset changes.
+
+**Lab 440 polyphony** groups four independent voices, or two notes with two unison copies each, for eligible Classic and BJT Ladder filters in Single, Series and Parallel. Each filter keeps its own oversampling, saturation and capacitor state. In Series, B receives A’s output at the same precision as a cable. Parallel returns keep their individual gains and compensate for different 2× settings. Each BJT voice stops at its own convergence threshold. A remaining pair of voices or the two unison copies of a single note can share the two-lane path. A lone circuit keeps its own filter. Single-rate stock Classic, OTA Band, other cable layouts and unison transitions can use the individual path. The patch and its live state stay with the voice when groups change. On x86-64, patches with two oscillator inputs such as **FE!N · Rage Keys** decimate four independent voices together. AVX can process both banks of four together. Matching pitch modulation voltages share one exponential within a sample, and steady drive shares the bias correction. Each oscillator still runs at 8× and retains its own pitch modulation and release. A steady nominal LFO rate reuses its RC coefficient while the capacitor continues moving every sample.
+
+**Dense chords** can distribute pairs of notes across up to four helpers for instruments prepared with two unison copies. Eligible groups contain 6, 8, 10 or 12 notes in 64–256 frame slices. A helper publishes an intermediate result so the main thread can finish just the missing tail. Stereo summation stays in note order. The envelope check preserves release timing when a pair breaks up. AVX also processes the charge of four independent oscillators together between comparator crossings.
+
+**Lab 440 arrangement playback** can prepare one upcoming device buffer on another thread, up to 4096 frames in 256-frame slices. Jap checks the position and MIDI events again before using each slice. A late result, live input, a seek, instrument automation or an inconsistent event list sends the affected audio through the ordinary render path. This adds no queued audio to the device. The transport CPU reading measures the callback deadline. Total CPU includes the background work. On multicore systems, up to four Lab 440 instruments can reserve a playback worker each, regardless of unison settings. This includes Medianoche with a single oscillator copy. The helpers for processing pairs of notes have a separate limit. Other engines continue rendering locally.
+
+**Lab 440 mono** reuses the decoded patch and routing across audio blocks until the controls change. A single note with unison off skips voice grouping. Muted oscillator layers complete their fades before the mixer skips them. This works with existing patches such as **808 Brisa** in Series and Parallel without changing oversampling or the filter tolerance. On x86-64 Linux with glibc 2.44 and round-to-nearest, the ladder processes independent circuits in pairs using SSE2. With AVX2 and FMA, it can also process four together. It uses the original tanh calculation whenever the rounding is uncertain or the voltage is outside the fast path. Other systems retain the native tanh calculation. The x86-64 oscillator uses SSE2 pairs or AVX groups of four away from comparator crossings.
+
+**Lab 440 → Variation** opens on Vintage for older sounds. Choose **Split** to set pitch spread, pitch drift, start phase, filter spread, filter drift, envelope timing and level separately. Switching back to Vintage keeps your split settings for recall. Only the active controls appear in the automation picker. **Stable sub** sets pitch variation and start phase to zero. Drop, intentional detune, MPE and pitch cables still work. Try **808 Brisa** on a sustained low A. Turn **VCF drift** down to hear the difference on the tail. **VCF spread** changes the cutoff between voices.
+
+**Saw** blends in a sawtooth. **Vintage** varies the voices, **Push** drives the mixer and **Strike** makes stronger attacks open the filter. **Ensemble** and **Speed** set stereo movement. **VCF A 2×** reduces high frequency artifacts at extra CPU cost. Toggle **Bypass character**, play the same notes again and press **Restore character** to return. Save stores the sound you hear.
+
+**Cables** opens Lab 440 from the instrument or the track FX rack. Drag between jacks or click two jacks. Select a module header to edit it. The 20 modules support up to 32 connections with signed levels. Feedback loops are blocked. Disconnecting OUT silences the instrument. **Track FX →** takes its stereo output to the track effects.
+
+**Lab 440 → Cables → VCF** starts in **Single** with filter A. **Series** sends A into B, then to the amplifier. **Parallel** sends the mix to both filters and starts each return at 50%. Select **VCF A** or **VCF B** to edit it. Try **808 Brisa** in Parallel and sweep B while A holds the bass. B starts as a 500 Hz Classic low-pass. Wire its cutoff and resonance separately or change the return levels by hand. The shortcuts protect custom filter paths. Undo the cable edit to use the shortcuts again. Projects and user presets retain both filters and their wiring.
+
+**LFO** opens the timing circuit, also available from **Cables → LFO → Open LFO circuit**. Use **Patch → Cutoff** and hold a note. Orange shows C1 voltage and cyan shows the outgoing control signal. **Live** follows the most recent active voice, **Preview** shows an unmodulated reference cycle. **Rise share** changes the balance of charge and discharge. **Compare stock** temporarily restores the eight component trims while keeping Rate, Shape and the cables. **Restore components** returns to the edit. Save stores the active settings. Component spread and thermal coefficients are modeled estimates.
+
+**Matrix** shares the modulation routes in Cables. Audition any of 36 colors, adjust Amount, compare with Original and choose Keep to layer another color. Editing a module commits the current preview. **Save** creates a new User preset with the current circuit. Projects store the same settings.
+
+Select **OUT** for up to four unison voices, detune, stereo spread and lower-zone MPE. Channel 1 is global and channels 2–16 carry per-note pitch, pressure and CC74. Live pressure and slide are continuous. Recorded clips retain a pitch curve and one peak each for pressure and slide per note.
+
+**Drop** starts a note up to three octaves above the key. **Drop time** controls the exponential decay toward the key in milliseconds. Both are independent of the filter. Set Drop to zero for straight pitch.
+
+**Circuit** exposes shared components and the **VCO 2**, **VCO 3** and **VCO 4** tabs. A dot marks each active layer. Level zero mutes that oscillator and negative levels invert polarity. VCO 2 keeps its original whole-semitone interval from 0 to +24. VCOs 3 and 4 allow continuous offsets from −24 to +24 semitones. Each voice has two independent filters and one amplifier. The filter board offers Classic, BJT Ladder and OTA Band. With VCO and ENV connected to the filter, Snap opens the cutoff at note onset, Res hit adds or subtracts resonance, and their time controls set independent decays. The capacitor dial adjusts both OTA or all four ladder capacitors together. Temp sets transistor temperature. The new trims also appear in track automation.
+
+**Hay Comp DSP** opens a stereo patch editor inside the current device card. The user can insert and connect native audio blocks, adjust their parameters, then apply a validated graph to one instance without rebuilding Jap. Projects and chain presets retain the patch. The editor currently supports six types of blocks, up to five additional blocks and twelve wires. See [Hay Comp DSP](LUA_AUDIO_COMPONENTS.md#hay-comp-dsp).
+
+**Hay Comp** now has a personal panel editor in the FX rack. Select **Edit** to preview knob order, labels, colors, visibility, the gain reduction meter, the transfer curve and the optional Pressure macro. Save applies the layout to all Hay Comp instances on this computer. The project keeps the actual sound parameters. The [panel format and editing instructions](LUA_AUDIO_COMPONENTS.md#hay-comp-panel) cover what can change without rebuilding Jap.
+
 Track and master FX racks show stereo input and output sample peaks, held maxima, smoothed RMS in tooltips and output headroom. The mixer marks hot inserts. The first warning follows rack order, including the sum of parallel branches. Meters are transient and restart when a chain is rebuilt. Utility-only chains observe target gains on a copy while playback keeps the scalar ramp. Export does not collect live meters.
 
 VST3 instrument and effect edits participate in project undo and redo when the plugin exposes recoverable state. On Linux, the host handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z received by its editor window. Plugins that consume their own keystrokes can still require focus in the DAW. Older history entries without a captured preset cannot reconstruct it. Export warns about each silent master or stem and keeps the files. Freeze and Bounce leave the source unchanged on silent output.
@@ -92,7 +206,7 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
   - **Drums** view with a clean initial state until dropping/loading the first sample or a `.haykit` preset, adaptive toolbar (`flex_wrap`) with bar paginator (`1b | 2b`, pages, `Follow`, and zero horizontal scrolling), Hydrogen-style `Song` matrix (borderless center LED dot), **per-pattern Swing (`0–75%`)**, quick editing on each pad (**scroll wheel**: velocity, **Shift+wheel**: probability `5–100%` evaluated per loop pass in RT, **Alt+wheel**: pitch `±24 st`), and **Save/Load full kit (`.haykit`)** (`:kit.save`, `:kit.load`, `:drum.swing`).
   - **Piano Roll** with responsive **Chords (Hay Chord)** tab (4 slots visible side by side without clipping) and automatic `RollViewport::for_clip` framing (~4 bars and ~22 legible semitones when opening or resetting the view).
 
-- Clicking a WAV in the Arrangement opens its editor on the left. The WAV retains per-instance bell EQ and range operations in Loro and in shared sessions. Selecting a MIDI clip opens the Piano Roll below the Arrangement. Per-clip pitch adjustment supports ±24 semitones and ±100 cents, preserves duration, and is also heard on export. Selection, zoom, and preview transport (pause, return to start, and range loop) are local.
+- A single click selects an audio clip in Arrangement. Double-click its body or choose **Audio Editor** in the clip menu to open the lower dock. Drag a range or either edge, zoom with the wheel, and drag the overview to navigate. **Fit** restores the full clip. The editor shows separate L/R peaks and RMS for stereo, one lane for identical channels, and clip-relative times. The inspector groups edits, EQ, Warp, Chop and Groove. Press F11 inside the editor to expand it and Esc to restore the workspace. The WAV retains per-instance bell EQ and range operations in Loro and in shared sessions. Selecting a MIDI clip opens the Piano Roll below the Arrangement. Per-clip pitch adjustment supports ±24 semitones and ±100 cents, preserves duration, and is also heard on export. Selection, zoom, and preview transport (pause, return to start, and range loop) are local.
 
 - VST3 instruments with an X11 editor open in a separate window, even in a Wayland session.
   Musical keys reach the Hay controller while the plugin has focus.
@@ -349,11 +463,7 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
 
 - M toggles the controller on/off even from OFF. The icon assigned to the MIDI keyboard
   shows ON/OFF and active background from the same state as the instrument.
-- Shift + drag inside the body of audio or MIDI clips slips their content
-  without moving track, start, or duration; reuses `trim_start`/`trim_len` without modifying
-  the source. Continuous slip, bounded to the source and respecting lock. If the
-  clip displays the full source, an edge must be trimmed first; the status bar indicates this.
-  Header and Ctrl-selection retain their gestures. Validation: compilation without tests.
+- Hold Shift and drag the body of a clip to move its contents horizontally. The clip stays on its track at the same position and length, including when Region or Paint is armed. Full and looped MIDI patterns wrap their note starts. Trimmed MIDI and audio clips move the source window within its available range. Full audio needs a trimmed edge first. Shift-click without dragging retains MIDI range selection. Automation and Ctrl+Shift gain gestures stay independent.
 
 - Instrument/FX: active computer MIDI keyboard takes priority over tree and
   explorer shortcuts; Space shares Play/Stop in the editor and detached window. Moving focus
@@ -422,6 +532,9 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
 
 - Piano Roll: toolbar controls registered in catalog and commands, musical parameter
   forms, and Lua transformations (Q/H/Subdivide/Gate/Swing/Velocity/Random/Clamp).
+  The Quantize menu (Q) offers straight and triplet timing, scope with note counts
+  and a strength percentage. The Arrangement shortcut in the MIDI clip menu
+  defaults to the entire clip. Applying timing leaves velocity and duration intact.
   Real clip selector, non-destructive length, MIDI channel 1–16, scale/root, duration,
   multi-note copy/cut/paste, drag Paint, color picker, Follow, and frame-accurate repeat.
   Pointer (V) selects/moves with click; double-clicking empty space creates a note with grid duration,
@@ -642,7 +755,10 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
   Shift+drag preserves content slipping. Dragging a selected
   clip moves the group with its offsets and the grabbed clip's snap.
   Delete, Ctrl+C/X/V, and Ctrl+D operate on the selection. Paste preserves tracks
-  and places the first clip at the cursor. Duplicate places the group right after its last edge.
+  and places the first clip at the cursor. Duplicate starts at the selection’s right edge
+  and skips occupied space until the whole group fits across its tracks. Each copy
+  becomes the next selection. Existing clips stay put, and Alt+drag still allows
+  deliberate overlap. With automation follow on, one Undo removes the copy and its automation.
   The menu lets you mute, lock, and color the selection. Ctrl+Z and Ctrl+Shift+Z
   undo or redo recorded MIDI operations, including moving or trimming
   with the pointer. Track editing starts a new clip history.
@@ -809,7 +925,9 @@ The UI tests cover window options on every host. Check the actual release candid
 The full future architecture remains the long-term direction; these items are concrete
 tasks, not empty placeholder modules.
 
-## Particles: Optional Tokens
+## Optional playhead particles
+
+The Arrangement playhead shows a clean line by default. Set a positive rate to enable the trail. Removing the rate or setting it to zero stops simulation and releases the trail. Mouse cursor effects are independent.
 
 Add to `~/.jaybu.profile` and reload with `R` or `:reload`:
 

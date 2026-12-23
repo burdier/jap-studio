@@ -45,7 +45,7 @@ pub(crate) fn run() {
                     })
                 },
             );
-            let (main, _) = match opened {
+            let (main, view) = match opened {
                 Ok(pair) => pair,
                 Err(error) => {
                     eprintln!("Could not open window: {error}");
@@ -53,6 +53,9 @@ pub(crate) fn run() {
                     return;
                 }
             };
+            if let Some(path) = super::project::startup_project(std::env::args_os().skip(1)) {
+                view.update(cx, |app, cx| app.open_project_path(path, cx));
+            }
             if cfg!(any(target_os = "macos", target_os = "windows")) {
                 // Only an accepted close removes the main window. A detached editor
                 // must neither quit the app on close nor keep it running by itself.
@@ -105,6 +108,13 @@ impl DawApp {
                     .timer(std::time::Duration::from_millis(1250))
                     .await;
                 let keep_going = this.update(cx, |this, cx| {
+                    // Idle hardware input no longer causes periodic full-window
+                    // paints. Keep deferred session work alive independently.
+                    if this.repaint.input_only {
+                        this.refresh_project_dirty();
+                        this.tick_history(cx);
+                        this.tick_autosave(cx);
+                    }
                     if this.poll_midi_hotplug() {
                         cx.notify();
                     }
@@ -124,6 +134,7 @@ impl DawApp {
             pattern_editor: PatternEditor::new(),
             paint_sample: Default::default(),
             piano_roll: PianoRoll::default(),
+            toy: Default::default(),
             clip_menu: None,
             action_form: None,
             general_note: None,
@@ -143,9 +154,11 @@ impl DawApp {
             track_control_drag: None,
             mixer_drag: None,
             track_reorder_drag: None,
+            repaint: Default::default(),
             player: None,
             tail_player: None,
             file_playback: None,
+            playback_cache: Default::default(),
             drum_audition: None,
             drum_note_repeat: std::sync::Arc::new(crate::audio::drums::NoteRepeatControl::default()),
             audio_loop: None,
@@ -192,6 +205,7 @@ impl DawApp {
             import_task: None,
             collect_task: None,
             audio_to_midi_task: None,
+            stem_job: None,
             history: Default::default(),
             project: super::project::ProjectUi::new(),
             script_task: None,

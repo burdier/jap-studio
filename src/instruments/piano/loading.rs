@@ -1,9 +1,6 @@
 //! Lazy, serialized loading. Stale results never change the chosen bank.
 use super::Piano;
-use crate::{
-    audio::piano::{PianoSettings, PreparedPiano, PresetEntry, SoundFontBank, discover_soundfonts},
-    instruments::piano_params::ParamId,
-};
+use crate::audio::piano::{PreparedPiano, PresetEntry, SoundFontBank, discover_soundfonts};
 use elevate::{devices::utility_slot::UtilitySlot, musical::clip::MidiClip};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -20,7 +17,7 @@ pub(super) struct Loading {
     pub prepared: Option<PreparedPiano>,
     pub pending: Option<PendingPlayback>,
     pub error: Option<String>,
-    rescan: bool,
+    pub(super) rescan: bool,
 }
 
 #[cfg(test)]
@@ -31,7 +28,7 @@ mod tests {
     #[test]
     fn release_and_stop_cancel_audio_requested_before_resources_are_ready() {
         let mut piano = Piano::new();
-        piano.held.insert(60);
+        piano.held.insert(60, 100);
         piano.loading.pending = Some(PendingPlayback::Notes {
             notes: [(60, 100)].into(),
             gain: 1.,
@@ -56,7 +53,7 @@ mod tests {
     #[test]
     fn failed_load_keeps_bank_choices_and_clears_pending_notes() {
         let mut piano = Piano::new();
-        piano.held.insert(60);
+        piano.held.insert(60, 100);
         piano.mouse = Some(60);
         let bank = SoundFontBank {
             path: "missing.sf2".into(),
@@ -109,11 +106,19 @@ impl Piano {
 
     pub fn resource_status(&self) -> &str {
         if self.loading() {
-            "Preparing SoundFont…"
+            if self.is_coopiano() {
+                "Preparing 88 keys…"
+            } else {
+                "Preparing SoundFont…"
+            }
         } else if let Some(error) = &self.loading.error {
             error
         } else if self.player.is_some() || self.loading.prepared.is_some() {
-            "Ready · SoundFont"
+            if self.is_coopiano() {
+                "Ready"
+            } else {
+                "Ready · SoundFont"
+            }
         } else {
             "Loads on demand"
         }
@@ -138,10 +143,7 @@ impl Piano {
         if std::mem::take(&mut self.loading.rescan) {
             banks.clear();
         }
-        let settings = PianoSettings {
-            maximum_polyphony: self.params.get(ParamId::Polyphony) as usize,
-            reverb_and_chorus: self.params.get(ParamId::Effects) >= 0.5,
-        };
+        let settings = self.settings();
         let audio = self.output_config.clone();
         let (tx, rx) = mpsc::sync_channel(1);
         self.loading.job = Some((self.loading.generation, rx));

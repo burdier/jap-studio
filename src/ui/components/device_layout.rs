@@ -35,6 +35,8 @@ pub(in crate::ui) const DEVICE_KNOB_W: f32 = 46.0;
 pub(in crate::ui) const DEVICE_KNOB_D: f32 = 24.0;
 /// Width added when a collapsible Sidechain drawer wing is opened.
 pub(in crate::ui) const SIDECHAIN_WING_W: f32 = 224.0;
+/// Horizontal patch editor with up to eight audio ports.
+pub(in crate::ui) const PATCH_WIDTH: f32 = 860.;
 /// Width added when a Modulator (LFO / Env) Quick-Target or Multimap drawer is opened.
 pub(in crate::ui) const MOD_ROUTES_WING_W: f32 = 204.0;
 
@@ -71,6 +73,22 @@ impl DeviceWidth {
             Self::Wide => 508.0,
             Self::Console => 638.0,
         }
+    }
+
+    /// Reserve a seventh dial column while editing so toggling Pressure never moves the inspector.
+    pub(in crate::ui) const fn compressor_width(
+        self,
+        sidechain: bool,
+        editor: bool,
+        pressure: bool,
+    ) -> f32 {
+        let wing = SIDECHAIN_WING_W + DEVICE_PAD;
+        let extra_column = if editor || pressure {
+            DEVICE_KNOB_W + DEVICE_PAD
+        } else {
+            0.0
+        };
+        self.with_wing(sidechain, wing) + extra_column + if editor { wing } else { 0. }
     }
 
     pub(in crate::ui) const fn with_wing(self, wing_open: bool, wing_px: f32) -> f32 {

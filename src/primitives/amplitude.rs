@@ -27,6 +27,7 @@ pub struct Volume {
     bypassed: bool,
     effective_gain: Shared,
     processor: Box<dyn AudioUnit>,
+    unity_since_reset: bool,
 }
 
 impl Volume {
@@ -56,6 +57,7 @@ impl Volume {
             bypassed: false,
             effective_gain,
             processor,
+            unity_since_reset: true,
         }
     }
 
@@ -100,7 +102,20 @@ impl Primitive for Volume {
         self.reset();
     }
 
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        if !self.unity_since_reset || (!self.bypassed && self.gain != 1.0) {
+            return false;
+        }
+        // FunDSP's follower jumps to the first value after reset. Prime it
+        // before skipping unity so automation on wake still gets a ramp.
+        self.processor.filter_stereo(0., 0.);
+        true
+    }
+
     fn process(&mut self, frames: &mut [StereoFrame]) {
+        if !frames.is_empty() && !self.bypassed && self.gain != 1.0 {
+            self.unity_since_reset = false;
+        }
         for frame in frames {
             let [left, right] = *frame;
             let (left, right) = self.processor.filter_stereo(left, right);
@@ -110,6 +125,7 @@ impl Primitive for Volume {
 
     fn reset(&mut self) {
         self.processor.reset();
+        self.unity_since_reset = true;
     }
 
     fn is_bypassed(&self) -> bool {

@@ -1,4 +1,35 @@
-# Lua Audio Components · Initial PR-03 Contract
+# Lua Audio Components
+
+## Hay Comp DSP
+
+Click **DSP** in the Hay Comp header. Each instance starts with **IN → Comp → OUT**. A dot next to DSP in the closed header means this instance has an applied patch.
+
+1. Click the **IN** label and choose **+ HP** to filter the input. Click **Comp** and choose **+ Sat** to saturate the compressed signal. Inserting a block moves the selected block's outgoing wires to the new block.
+2. Select a block by its name and adjust the knobs below the graph. The extra blocks and their controls are drafts until **Apply**. The original compressor knobs marked **Live** still control the playing compressor directly.
+3. Drag the right dot of **Comp** to the left dot of **OUT**, or click the two dots in that order. This adds a parallel path around **Sat**. Repeat to remove that wire. **Clear wires** keeps the blocks. **Remove block** reconnects its neighbors.
+4. Click **Apply** to hear the patch. The current graph keeps playing during incomplete edits. **Undo** steps back through draft changes. **Revert** returns to the applied graph. **Close DSP** discards pending wiring and extra block edits. **Factory**, then **Apply**, restores the original path and keeps the compressor settings.
+5. Save the project or FX chain preset to keep the sound. Each copy has its own graph. Use a build that supports DSP patches to reopen and edit the project. Older builds may omit the patch when saving.
+
+The six available blocks are Gain, LP (low-pass), HP (high-pass), Sat (saturation), Echo and Reverb. Up to five extra blocks and twelve stereo cables are available. Parallel inputs are averaged equally at each junction. All paths must go through Comp so its lookahead affects them equally. Use its existing Dry/Wet control for parallel compression. Feedback loops, unconnected blocks and invalid settings cannot be applied. The sidechain and the compressor's parameter identifiers remain unchanged.
+
+Applying a changed patch prepares fresh processors, so delay and reverb tails can restart. This version connects native audio processors. Editing their source code, third-party plugins, MIDI cables and modulation cables are outside this editor.
+
+## Hay Comp panel
+
+1. Insert **Hay Comp** on a track or the master. Expand its rack card and click **Edit**.
+2. Select a knob with **‹** and **›**. Hidden knobs stay in this list. **←** and **→** move it in the layout. Use **Visible**, **Label** (1–12 characters) and **Color** to customize it. Leave at least one knob visible.
+3. **GR** and **Curve** toggle the visualizations. **Pressure** adds a macro. Turning it from 0% to 100% lowers Threshold from −6 to −30 dB and raises Ratio from 1:1 to 3:1. Double-click resets both to the midpoint. A dash means the two values no longer lie on the same macro curve.
+4. **Save** applies your layout to every Hay Comp on this computer. **Cancel** drops only the layout preview. **Factory** previews the bundled layout. Use **Save** afterwards to keep it. **Reload** replaces the current preview with the profile on disk. Invalid input leaves the preview intact.
+
+Rearranging the panel leaves the mix alone. Turning a knob, including Pressure, edits the project's real FX parameters immediately, even while previewing. Canceling a layout does not undo those sound edits. Automate Threshold and Ratio directly. The macro has no separate automation lane.
+
+### Version 1 profile
+
+The [bundled JSON](../assets/scripts/components/panels/compressor.json) defines the initial layout. Saving writes `hay-daw/components/panels/hay.fx.compressor.json` below the user's configuration directory (on Linux, normally `~/.config`). You can edit that copy and press **Reload** without restarting Jap. The app loads the profile at startup and falls back to the bundled layout on error. The project file and other users' layouts are independent.
+
+Each knob binds to its existing Lua control by `key`. Array order sets its position. Optional fields are `hidden`, `label` and `accent` (auto, amber, cyan, accent). The Pressure section accepts two endpoints per parameter within the existing control ranges. A lower threshold must pair with a higher ratio. Files are limited to 16 KiB. The loader rejects unknown fields, duplicate or missing knobs, new parameter keys and incompatible versions. Mode switches, routing, sidechain controls and DSP stay native. This format currently targets Hay Comp only.
+
+## Initial PR-03 contract
 
 Status: **implemented in PR-03**. This document defines the first verifiable capability
 of PR-03: describing a stereo effect in Lua using the `Volume` primitive, inserting it

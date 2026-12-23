@@ -3,6 +3,7 @@
 use std::fmt;
 
 mod entry;
+mod fx;
 pub mod plugins;
 pub mod tools;
 pub use entry::{CatalogAction, CatalogEntry, OwnedCatalogEntry};
@@ -42,6 +43,8 @@ const fn piano_action(id: &'static str, name: &'static str, command: &'static st
         action: CatalogAction::Invoke(command),
     }
 }
+
+pub const CHOPPIN_NAME: &str = "Choppin";
 
 pub const CATALOG: &[CatalogEntry] = &[
     CatalogEntry {
@@ -552,6 +555,22 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("meter.set"),
     },
     CatalogEntry {
+        id: "instrument.chop",
+        kind: EntryKind::Instrument,
+        name: "Hay Chop",
+        summary: "Slice a loop across MIDI keys · Classic · 1-Shot · Slice",
+        keywords: &[
+            "chop",
+            "slice",
+            "simpler",
+            "sample",
+            "sampler",
+            "transients",
+            "beats",
+        ],
+        action: CatalogAction::Invoke("chop"),
+    },
+    CatalogEntry {
         id: "instrument.sampler",
         kind: EntryKind::Instrument,
         name: "Hay Sampler",
@@ -560,10 +579,29 @@ pub const CATALOG: &[CatalogEntry] = &[
         action: CatalogAction::Invoke("sampler"),
     },
     CatalogEntry {
+        id: "instrument.lab440",
+        kind: EntryKind::Instrument,
+        name: "Lab 440",
+        summary: "Circuit synth · RC oscillator, four-pole filter and live patch cables",
+        keywords: &[
+            "lab440",
+            "lab 440",
+            "circuit",
+            "analog",
+            "synth",
+            "modular",
+            "oscillator",
+            "vco",
+            "bass",
+            "sevenpitch",
+        ],
+        action: CatalogAction::Invoke("lab440"),
+    },
+    CatalogEntry {
         id: "instrument.synth",
         kind: EntryKind::Instrument,
-        name: "Hay Synth",
-        summary: "Native synthesizer · Space, Body, and Intention · 7 engines",
+        name: "Vitalis",
+        summary: "Hay Synth · Space, Body, and Intention",
         keywords: &[
             "synth",
             "synthesizer",
@@ -617,14 +655,8 @@ pub const CATALOG: &[CatalogEntry] = &[
         keywords: &["fx", "plugin", "effect", "chain"],
         action: CatalogAction::Invoke("fx.parallel"),
     },
-    CatalogEntry {
-        id: "action.fx.rename",
-        kind: EntryKind::Action,
-        name: "Rename FX…",
-        summary: "Rename effect or container",
-        keywords: &["fx", "plugin", "effect", "chain"],
-        action: CatalogAction::Invoke("fx.rename"),
-    },
+    fx::PANEL_LABEL,
+    fx::RENAME,
     CatalogEntry {
         id: "action.fx.parameters",
         kind: EntryKind::Action,
@@ -951,6 +983,23 @@ pub const CATALOG: &[CatalogEntry] = &[
         summary: "Toggle solo for track or group",
         keywords: &["track", "solo", "group"],
         action: CatalogAction::Invoke("track.solo"),
+    },
+    CatalogEntry {
+        id: "instrument.coopiano",
+        kind: EntryKind::Instrument,
+        name: CHOPPIN_NAME,
+        summary: "Acoustic piano · Physical model by Peter Cooper · 88 keys, sympathetic resonance and room",
+        keywords: &[
+            "piano",
+            "grand",
+            "choppin",
+            "coopiano",
+            "acoustic",
+            "physical",
+            "keys",
+            "sevenpitch",
+        ],
+        action: CatalogAction::Invoke("choppin"),
     },
     CatalogEntry {
         id: "instrument.piano",

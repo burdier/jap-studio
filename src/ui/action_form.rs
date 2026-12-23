@@ -2,6 +2,7 @@
 mod defaults;
 mod export;
 mod input;
+mod quantize;
 mod submit;
 
 use super::{DawApp, components::parameter_field::ParameterField};
@@ -13,7 +14,16 @@ use elevate::{
 use gpui::{App, Context, FocusHandle, ScrollHandle, Subscription, Window, WindowId};
 use std::collections::BTreeMap;
 
+pub(in crate::ui) struct RackChange {
+    pub id: elevate::musical::track::TrackId,
+    pub preset: super::fx::library::Preset,
+    pub revision: u64,
+    pub track: String,
+    pub count: usize,
+}
+
 pub(super) struct ActionForm {
+    pub rack_change: Option<RackChange>,
     pub title: String,
     pub spec: OwnedActionSpec,
     pub fields: Vec<ParameterField>,
@@ -22,8 +32,14 @@ pub(super) struct ActionForm {
     pub focus: FocusHandle,
     pub window_id: WindowId,
     pub export: Option<export::ExportForm>,
+    pub quantize: Option<quantize::QuantizeForm>,
     fx_target: Option<super::fx::FxTarget>,
+    pub(in crate::ui) chain_tool: bool,
     tool: Option<PackageForm>,
+    tool_target: Option<(
+        elevate::scripting::MidiScriptTarget,
+        Vec<elevate::musical::model::NoteId>,
+    )>,
     return_focus: Option<FocusHandle>,
     _subscriptions: Vec<Subscription>,
 }
@@ -57,8 +73,12 @@ impl ActionForm {
             focus: cx.focus_handle(),
             window_id: window.window_handle().window_id(),
             export: None,
+            quantize: None,
             fx_target: None,
+            rack_change: None,
+            chain_tool: false,
             tool: None,
+            tool_target: None,
             return_focus: window.focused(cx),
             _subscriptions: subscriptions,
         }
@@ -104,7 +124,19 @@ impl DawApp {
         };
         let mut defaults = self.action_defaults(spec.command, fx_target);
         let export = (spec.command == "export").then(|| self.init_export_form(&mut defaults));
-        let mut form = ActionForm::new(entry.name.into(), spec.to_owned(), defaults, window, cx);
+        let mut title = entry.name.to_string();
+        let mut form_spec = spec.to_owned();
+        if spec.command == "fx.panel.label" {
+            title = format!("Hay Comp · {}", self.tr("panel.label"));
+            form_spec.description = self.tr("panel.label_tip").into();
+            form_spec.parameters[0].label = self.tr("panel.label").into();
+            form_spec.parameters[0].hint = self.tr("panel.label_hint").into();
+        }
+        let mut form = ActionForm::new(title, form_spec, defaults, window, cx);
+        if spec.command == "midi.quantize" && !self.init_quantize_form(&mut form) {
+            cx.notify();
+            return;
+        }
         if spec.command == "time.insert" {
             self.center_view = super::CenterView::Arrangement;
             let beat = self.timeline.edit_beat();
@@ -125,6 +157,39 @@ impl DawApp {
         self.show_action_form(form, window, cx);
     }
 
+    pub(in crate::ui) fn confirm_rack_replacement(
+        &mut self,
+        id: elevate::musical::track::TrackId,
+        preset: super::fx::library::Preset,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(track) = self.tracks.iter().find(|t| t.id == id) else {
+            return;
+        };
+        let change = RackChange {
+            id,
+            preset,
+            revision: self.track_revision,
+            track: track.name.to_string(),
+            count: track.chain.nodes().len(),
+        };
+        let spec = OwnedActionSpec {
+            command: "fx.replace".into(),
+            description: String::new(),
+            parameters: vec![],
+        };
+        let mut form = ActionForm::new(
+            self.tr("explorer.replace_fx").into(),
+            spec,
+            BTreeMap::new(),
+            window,
+            cx,
+        );
+        form.rack_change = Some(change);
+        self.show_action_form(form, window, cx);
+    }
+
     pub(in crate::ui) fn open_tool_action_form(
         &mut self,
         tool: PackageForm,
@@ -138,6 +203,12 @@ impl DawApp {
             window,
             cx,
         );
+        form.tool_target = self.timeline.midi_clip.as_ref().map(|clip| {
+            (
+                elevate::scripting::MidiScriptTarget::capture(clip),
+                self.piano_roll.selected_notes.clone(),
+            )
+        });
         form.tool = Some(tool);
         self.show_action_form(form, window, cx);
     }
@@ -146,7 +217,11 @@ impl DawApp {
         let released = self.controller.release_all();
         self.apply_midi(released);
         window.focus(&form.focus, cx);
-        let first_input = match form.fields.first() {
+        let first_input = match form.fields.get(if form.quantize.is_some() {
+            form.field_index("strength")
+        } else {
+            0
+        }) {
             Some(ParameterField::Input(input)) => Some(input.clone()),
             _ => None,
         };

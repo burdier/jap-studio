@@ -1,9 +1,6 @@
 # Lua Tool Packages · v1 Contract
 
-Status: **Accent and Subdivide migrated to reloadable bundled packages in
-PR-01 commit 4**. See [In-app usage](LUA.md#registered-tools).
-This document specifies the complete contract.
-It does not enable DSP components, tracks, plugins, live execution, or global undo/redo.
+Use a single Lua file to publish a MIDI tool and its musical presets in [the Browser](LUA.md#from-the-browser). Editing the Lua source, named variations or translations requires only a refresh. Each musical preset adds one undoable, bypassable MIDI FX step to its clip. Projects save tool IDs, parameter values, note selections, grid and scale. They do not embed Lua source. Install the same packages on other machines or print a copy first. If a tool is missing or fails, the clip plays its source and the rack shows the error. Audio processing and track creation use separate APIs.
 
 ## Format and example
 
@@ -27,6 +24,17 @@ return {
             whole = true, unit = "velocity",
         },
     },
+    presets = {
+        {
+            id = "lift", group = "expression", arguments = {"8"},
+            name = "Lift the melody", description = "Add 8 velocity points.",
+            translations = {es = {"Resaltar melodía", "Sube 8 puntos de velocity."}},
+        },
+        {
+            id = "punch", group = "expression", arguments = {"18"},
+            name = "Punchy attack", description = "Add 18 velocity points.",
+        },
+    },
     run = function(context, params)
         for _, note in ipairs(context.notes) do
             if note.selected then
@@ -44,7 +52,12 @@ return {
 | `name` | Required text, 1–128 UTF-8 bytes |
 | `description` | Required text, 1–512 UTF-8 bytes |
 | `parameters` | Required dense, ordered array of 0–32 descriptors |
+| `presets` | Optional list of up to 128 musical variations |
 | `run` | Required Lua function; not executed during registration |
+
+In **Browser → Presets → MIDI actions**, click **↻** to reload the package. **Expression** shows the two named edits above. **Lua** opens the tool with an editable amount. If the new file is invalid, Jap keeps the last successful registry.
+
+Give each preset its own stable lowercase identifier within the package. Keep it stable if you rename or reorder the entry. Use `harmony`, `rhythm` or `expression` for the group. Supply one string per parameter in declaration order, including numbers and booleans. Use an empty table for a tool without parameters. Optional translations map two-letter language codes to a pair of strings for the name and description. Other languages use the default text.
 
 Unknown fields, wrong types, and metatables on the descriptor or its parameters are
 rejected. Reading inspects raw fields without invoking `__index`.
@@ -95,15 +108,16 @@ explicit `midi.tool` invocation with a missing ID always errors; it never uses t
 
 ## Location and explicit loading
 
-Bundled packages live in `assets/scripts/tools/midi/` under the project root known to the
-host via `CARGO_MANIFEST_DIR`, following the existing asset convention. This is the
-development layout; distributing a standalone binary outside the checkout is out of scope
-for PR-01. The user directory is `dirs::config_dir()/hay-daw/tools/midi/`; on Linux it
-respects `XDG_CONFIG_HOME`. The headless core receives paths from the host and imports
-neither `dirs` nor GPUI.
+Jap looks for `assets/scripts/tools/midi/` beside the running executable first, so each
+installed version can keep its own factory bank. If that directory is absent, Jap uses
+the normal bundled asset search, which includes the development checkout.
+Keep custom packages in `dirs::config_dir()/hay-daw/tools/midi/`. On Linux this defaults
+to `~/.config/hay-daw/tools/midi/` and respects `XDG_CONFIG_HOME`.
+The headless core receives paths from the host and imports neither `dirs` nor GPUI.
 
 The `midi.tools.reload` action reads and registers packages from both directories on a
-worker. The user drops in a `.lua` file and triggers that action for it to appear in `[+]`.
+worker. Add a `.lua` file and press **↻** under **Browser → Presets → MIDI actions**
+to update the bank and the `[+]` list.
 No scanning happens during rendering, form opening, or tool execution, and there is no
 automatic file watching in v1.
 

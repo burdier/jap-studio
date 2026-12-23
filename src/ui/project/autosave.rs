@@ -1,10 +1,10 @@
 //! Periodic background autosave and unexpected-exit recovery.
-use super::{Snapshot, effects};
+use super::{ProjectUi, Snapshot, effects};
 use crate::ui::DawApp;
 use gpui::{AppContext, Context, Div, MouseButton, div, prelude::*, px, rgb, rgba};
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -34,10 +34,61 @@ pub(in crate::ui) fn detect_recovery() -> Option<(PathBuf, String)> {
     Some((path, stamp))
 }
 
-pub(in crate::ui) fn clear_autosave_file() {
-    let path = autosave_path();
-    let _ = fs::remove_file(&path);
-    let _ = fs::remove_file(path.with_extension("loro.tmp"));
+impl ProjectUi {
+    // A pending crash recovery belongs to another session. Saving or closing the
+    // foreground project must not silently discard it.
+    pub(super) fn clear_session_autosave(&mut self, path: &Path) {
+        if self.recovery_available.is_none() {
+            self.invalidate_autosave();
+            let _ = fs::remove_file(path);
+        }
+    }
+
+    fn invalidate_autosave(&mut self) {
+        self.autosave_generation = self.autosave_generation.wrapping_add(1);
+        self.autosave_hash = None;
+        self.autosave_label = None;
+        self.autosave_last = None;
+    }
+
+    // Only the final atomic rename runs with the session state. A background
+    // write completed after Save, Open or Close cannot revive a stale recovery.
+    pub(super) fn publish_autosave(
+        &mut self,
+        generation: u64,
+        hash: u64,
+        temp: &Path,
+        dest: &Path,
+    ) -> Result<(), String> {
+        if generation != self.autosave_generation {
+            let _ = fs::remove_file(temp);
+            return Ok(());
+        }
+        fs::rename(temp, dest).map_err(|e| e.to_string())?;
+        self.autosave_hash = Some(hash);
+        self.autosave_label = Some(crate::ui::history::local_hhmm());
+        Ok(())
+    }
+
+    pub(super) fn discard_pending_recovery(&mut self) -> std::io::Result<()> {
+        if let Some((path, _)) = &self.recovery_available {
+            if let Err(error) = fs::remove_file(path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(error);
+            }
+            self.recovery_available = None;
+            self.invalidate_autosave();
+        }
+        Ok(())
+    }
+
+    pub(super) fn mark_recovered(&mut self) {
+        self.recovery_available = None;
+        self.path = None;
+        self.recovered_unsaved = true;
+        self.dirty = true;
+    }
 }
 
 impl DawApp {
@@ -46,11 +97,17 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn tick_autosave(&mut self, cx: &mut Context<Self>) {
+        if self.project.dirty {
+            self.start_autosave(cx);
+        }
+    }
+
+    fn start_autosave(&mut self, cx: &mut Context<Self>) {
         if self.project_busy() || self.project.autosave_task.is_some() || self.is_gesture_active() {
             return;
         }
         // Do not overwrite a pending recovery before the user decides
-        if self.project.recovery_available.is_some() && !self.project.recovery_dismissed {
+        if self.project.recovery_available.is_some() {
             return;
         }
         // Only autosave if the session has actual content
@@ -72,7 +129,7 @@ impl DawApp {
             return;
         }
         let hash = self.current_project_hash();
-        if hash == self.project.autosave_hash {
+        if self.project.autosave_hash == Some(hash) {
             self.project.autosave_last = Some(Instant::now());
             return;
         }
@@ -117,29 +174,30 @@ impl DawApp {
         }
         self.project.autosave_last = Some(Instant::now());
         let base_doc = self.history_doc_bytes();
+        let generation = self.project.autosave_generation;
         let dest = autosave_path();
+        let tmp = dest.with_extension(format!("loro-{}.tmp", std::process::id()));
         let job = cx.background_spawn(async move {
             super::apply_refreshed_vst_presets(&mut snapshot, refresh?)?;
-            if let Some(parent) = dest.parent() {
+            if let Some(parent) = tmp.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
             let _ = snapshot.resolve_piano_sources();
             let doc = snapshot.document_from("autosave", base_doc.as_deref())?;
             doc.commit_change("Autosave", crate::ui::history::unix_now_secs());
-            let tmp = dest.with_extension("loro.tmp");
-            doc.save(&tmp).map_err(|e| e.to_string())?;
-            fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
-            Ok::<(), String>(())
+            doc.save(&tmp)?;
+            Ok::<_, String>(tmp)
         });
         self.project.autosave_task = Some(cx.spawn(async move |this, cx| {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.project.autosave_task = None;
-                if let Err(error) = result {
+                let result = result
+                    .and_then(|tmp| this.project.publish_autosave(generation, hash, &tmp, &dest));
+                if let Err(error) = result
+                    && generation == this.project.autosave_generation
+                {
                     this.status_message = format!("Autosave failed: {error}");
-                } else {
-                    this.project.autosave_hash = hash;
-                    this.project.autosave_label = Some(crate::ui::history::local_hhmm());
                 }
                 cx.notify();
             });
@@ -148,8 +206,8 @@ impl DawApp {
 
     pub(in crate::ui) fn force_autosave_now(&mut self, cx: &mut Context<Self>) {
         self.project.autosave_last = None;
-        self.project.autosave_hash = 0;
-        self.tick_autosave(cx);
+        self.project.autosave_hash = None;
+        self.start_autosave(cx);
         self.status_message = "Autosave requested…".into();
     }
 
@@ -157,11 +215,16 @@ impl DawApp {
         let Some((path, _)) = self.project.recovery_available.clone() else {
             return;
         };
-        if self.project_busy() {
+        if self.project_busy() || self.project.dialog.is_some() {
             return;
         }
-        self.project.recovery_available = None;
-        self.project.recovery_dismissed = true;
+        self.project.checked = None;
+        self.refresh_project_dirty();
+        if self.project.dirty {
+            self.status_message = "Save current changes before recovering another session".into();
+            return;
+        }
+        let before = self.session_signature();
         self.status_message = "Recovering autosaved session…".into();
         let config = self.settings.audio.saved.clone();
         let registry = self.lua_components.registry.clone();
@@ -188,6 +251,12 @@ impl DawApp {
             let result = job.await;
             let _ = this.update(cx, |this, cx| {
                 this.project.task = None;
+                if this.project_busy() || this.session_signature() != before {
+                    this.status_message =
+                        "Recovery cancelled: session changed while loading".into();
+                    cx.notify();
+                    return;
+                }
                 match result {
                     Ok((
                         snapshot,
@@ -206,8 +275,7 @@ impl DawApp {
                             Ok(()) => {
                                 // Leave path unset so Ctrl+S prompts where to save.
                                 // `install_project` already loaded the full Loro history from `recovery.loro`.
-                                this.project.path = None;
-                                this.project.dirty = true;
+                                this.project.mark_recovered();
                                 this.status_message =
                                     "Session and Loro history recovered · use Ctrl+S to save"
                                         .into();
@@ -227,15 +295,18 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn discard_recovery(&mut self) {
-        self.project.recovery_available = None;
-        self.project.recovery_dismissed = true;
-        clear_autosave_file();
-        self.status_message = "Autosave discarded".into();
+        if self.project.task.is_some() {
+            return;
+        }
+        self.status_message = match self.project.discard_pending_recovery() {
+            Ok(()) => "Autosave discarded".into(),
+            Err(error) => format!("Could not discard autosave: {error}"),
+        };
     }
 
     pub(in crate::ui) fn render_recovery_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
         let (_, stamp) = self.project.recovery_available.as_ref()?;
-        if self.project.recovery_dismissed {
+        if self.project.task.is_some() {
             return None;
         }
         let ds = &self.ds;

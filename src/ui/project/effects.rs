@@ -220,7 +220,11 @@ pub(in crate::ui) fn prepare_components(
             } = &node.kind
                 && let Some(descriptor) = registry.get(catalog_id)
             {
-                let effect = ComponentEffect::prepare(descriptor.clone(), rate)?;
+                let effect = ComponentEffect::prepare_patch(
+                    descriptor.clone(),
+                    rate,
+                    node.dsp_patch.as_deref(),
+                )?;
                 for (&param_id, &value) in parameters {
                     let _ = effect.set(param_id, value);
                 }

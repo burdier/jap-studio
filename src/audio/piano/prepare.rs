@@ -1,5 +1,5 @@
 //! Expensive preparation on a worker thread; the stream opens only when audio is requested.
-use super::{PianoPlayer, PianoSettings, PresetEntry, SynthBackend, soundfont};
+use super::{PianoPlayer, PianoSettings, PresetEntry, SynthBackend};
 use crate::audio::output::choose_output_config;
 use elevate::devices::utility_slot::UtilitySlot;
 use std::path::Path;
@@ -83,11 +83,11 @@ impl PreparedPiano {
         settings: PianoSettings,
         audio: &crate::audio::device::AudioConfig,
     ) -> Result<(Self, Vec<PresetEntry>), String> {
-        let font = soundfont::load_path(path)?;
-        let presets = soundfont::presets_of(&font);
+        let mut presets = Vec::new();
         let device = audio.device(false)?;
         let setup = choose_output_config(&device, audio)?;
-        let backend = SynthBackend::new(path, &font, setup.config.sample_rate, settings)?;
+        let backend =
+            SynthBackend::piano(path, setup.config.sample_rate, settings, Some(&mut presets))?;
         Ok((
             Self {
                 device,

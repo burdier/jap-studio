@@ -294,6 +294,16 @@ impl DawApp {
             .when_some(fx_owner_track_id(target), |strip, dst| {
                 let drop_accent = ds.cyan;
                 strip
+                    .drag_over::<crate::ui::explorer::PresetDrag>(move |s, _, _, _| {
+                        s.border_1().border_color(rgb(drop_accent))
+                    })
+                    .on_drop(cx.listener(
+                        move |this, d: &crate::ui::explorer::PresetDrag, w, cx| {
+                            this.drop_library_preset(dst, d.0.clone(), w, cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        },
+                    ))
                     .drag_over::<crate::ui::fx::FxDrag>(move |s, _, _, _| {
                         s.border_1().border_color(rgb(drop_accent))
                     })

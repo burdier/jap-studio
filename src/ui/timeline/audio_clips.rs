@@ -4,6 +4,33 @@ use crate::audio::AudioClip;
 use elevate::musical::clip::ClipId;
 
 impl Timeline {
+    /// Duplicate a selection as an independent set. A link only follows when
+    /// its source family is also copied on the same track. A split family may
+    /// be copied without its original leftmost piece, so use the first new ID.
+    pub(in crate::ui) fn duplicate_audio_group<'a>(
+        clips: impl Iterator<Item = &'a AudioClip>,
+    ) -> Vec<(ClipId, AudioClip)> {
+        let mut roots = std::collections::HashMap::new();
+        let mut copies = Vec::new();
+        for source in clips {
+            let mut copy = source.duplicate();
+            let root = *roots
+                .entry((source.track, source.crossfade_root()))
+                .or_insert(copy.id);
+            copy.processing.edit.crossfade_root = (root != copy.id).then_some(root);
+            copy.processing.edit.crossfade = source.processing.edit.crossfade;
+            copies.push((source.id, copy));
+        }
+        // The incoming clip can precede its partner in selection or paint order.
+        for (_, copy) in &mut copies {
+            copy.processing.edit.crossfade = copy.processing.edit.crossfade.and_then(|mut fade| {
+                fade.from = *roots.get(&(copy.track, fade.from))?;
+                (fade.from != copy.crossfade_root()).then_some(fade)
+            });
+        }
+        copies
+    }
+
     /// All audio clips in the Arrangement: the active one + the rest.
     pub(in crate::ui) fn audio_clips(&self) -> impl Iterator<Item = &AudioClip> + Clone {
         self.clip.iter().chain(&self.other_audio_clips)

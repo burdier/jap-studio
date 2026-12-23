@@ -15,6 +15,10 @@ impl DawApp {
         let track_id = insert_target.track;
         let container_id = insert_target.node;
         let ds = &self.ds;
+        let lab_id = active_track
+            .and_then(|t| t.instrument)
+            .filter(|&id| self.is_lab440(id));
+        let ports = self.fx.ports.as_ref().is_some_and(|e| e.track == track_id);
         let master = self.fx.master_focus;
         let has_tracks = !self.tracks.is_empty();
         let owner_label = if master {
@@ -408,11 +412,12 @@ impl DawApp {
                             ),
                     )
                     .child(
-                        choice_button(ds, "Rack →", !self.fx.rack_tree_mode, ds.accent)
+                        choice_button(ds, "Rack →", !ports && !self.fx.rack_tree_mode, ds.accent)
                             .id("fx-mode-horizontal")
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {
+                                    this.fx.ports = None;
                                     this.fx.rack_tree_mode = false;
                                     cx.stop_propagation();
                                     cx.notify();
@@ -425,7 +430,35 @@ impl DawApp {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, _, _, cx| {
+                                    this.fx.ports = None;
                                     this.fx.rack_tree_mode = true;
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    )
+                    .child(
+                        choice_button(ds, self.tr("ports.title"), ports, ds.cyan)
+                            .id("fx-mode-ports")
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    if ports {
+                                        this.fx.ports = None;
+                                    } else {
+                                        this.port_action(
+                                            track_id,
+                                            crate::ui::fx::wires::Action::Open,
+                                        );
+                                        if let Some(id) = lab_id {
+                                            this.activate_synth(id);
+                                            this.synth_ui.lab_tab =
+                                                crate::ui::synth::LabTab::Cables;
+                                            if let Some(editor) = &mut this.fx.ports {
+                                                editor.lab = true;
+                                            }
+                                        }
+                                    }
                                     cx.stop_propagation();
                                     cx.notify();
                                 }),

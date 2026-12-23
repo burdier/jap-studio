@@ -210,33 +210,34 @@ impl DawApp {
         }
     }
 
-    /// Delete uses the same track removal path as the menu and catalog.
+    /// A track can be active for monitoring or playback without having been
+    /// selected for a structural edit. That implicit focus must not delete it.
     pub(in crate::ui) fn handle_track_delete_key(&mut self, event: &gpui::KeyDownEvent) -> bool {
         let modifiers = event.keystroke.modifiers;
         if self.command_open
             || self.center_view != CenterView::Arrangement
+            || !self.arrangement_visible()
+            || self.workspace_focus.active != super::workspace_focus::Panel::Arrangement
             || modifiers.control
             || modifiers.alt
             || modifiers.platform
             || modifiers.shift
+            || !event.keystroke.key.eq_ignore_ascii_case("delete")
         {
             return false;
         }
-        let key = event
-            .keystroke
-            .key_char
-            .as_deref()
-            .unwrap_or(&event.keystroke.key);
-        if key == "delete" {
-            if !event.is_held {
-                self.execute_command("track.delete");
-            }
-            return true;
+        if !event.is_held
+            && self
+                .timeline
+                .take_track_delete_target(&self.selected_tracks)
+        {
+            self.execute_command("track.delete");
         }
-        false
+        true
     }
 
     pub(in crate::ui) fn select_track(&mut self, index: usize, toggle: bool, range: bool) {
+        self.timeline.keyboard_track_target = None;
         self.fx.master_focus = false;
         let Some(track) = self.tracks.get(index) else {
             return;
@@ -274,6 +275,7 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn edit_track_structure(&mut self, edit: TrackEdit) {
+        self.timeline.keyboard_track_target = None;
         let mut selected = self.selected_tracks.clone();
         if selected.is_empty() {
             if let Some(track) = self.tracks.get(self.cursor_row) {
@@ -429,6 +431,18 @@ fn visual_range_selection(
         .collect()
 }
 
+impl super::timeline::Timeline {
+    fn take_track_delete_target(&mut self, selected_tracks: &[TrackId]) -> bool {
+        self.keyboard_track_target
+            .take()
+            .is_some_and(|id| selected_tracks.contains(&id))
+            && self.selected_audio.is_empty()
+            && self.selected_midi.is_empty()
+            && self.focused_audio.is_none()
+            && self.visible_time_selection().is_none()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,5 +477,40 @@ mod tests {
         // Visible rows are only [Drums(0), Bass(3)]. Anchor on hidden child_a maps cleanly to Drums.
         let selected = visual_range_selection(&tracks, &layout.rows, Some(child_a.id), 3);
         assert_eq!(selected, vec![group.id, bass.id]);
+    }
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::TrackId;
+    use crate::ui::timeline::Timeline;
+    use elevate::musical::clip::ClipId;
+
+    #[test]
+    fn delete_track_requires_an_explicit_header_and_consumes_it_once() {
+        let mut timeline = Timeline::new(32.0);
+        let tracks = [TrackId(4), TrackId(8)];
+        assert!(!timeline.take_track_delete_target(&tracks));
+        timeline.keyboard_track_target = Some(TrackId(2));
+        assert!(!timeline.take_track_delete_target(&tracks));
+        timeline.keyboard_track_target = Some(tracks[1]);
+        assert!(timeline.take_track_delete_target(&tracks));
+        assert!(!timeline.take_track_delete_target(&tracks));
+    }
+
+    #[test]
+    fn a_range_or_a_stale_clip_selection_never_cascades_to_track_delete() {
+        let mut timeline = Timeline::new(32.0);
+        let track = TrackId(1);
+        timeline.keyboard_track_target = Some(track);
+        timeline.time_selection = Some((0, 960));
+        assert!(!timeline.take_track_delete_target(&[track]));
+        timeline.time_selection = None;
+        assert!(!timeline.take_track_delete_target(&[track]));
+        timeline.keyboard_track_target = Some(track);
+        timeline.selected_audio.push(ClipId::fresh());
+        assert!(!timeline.take_track_delete_target(&[track]));
+        timeline.selected_audio.clear();
+        assert!(!timeline.take_track_delete_target(&[track]));
     }
 }

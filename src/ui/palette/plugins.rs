@@ -16,7 +16,7 @@ impl Palette {
             .iter()
             .position(|entry| Some(&entry.id) == selected.as_ref())
         {
-            self.selected = index;
+            self.select_and_scroll(index);
         }
     }
 }

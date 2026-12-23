@@ -217,7 +217,8 @@ impl DawApp {
                     let next = (cur + delta.signum() * step).clamp(min, max);
                     this.set_synth_voice_param(param_id, next);
                     this.status_message = format!(
-                        "Hay Synth · {label}: {}",
+                        "{} · {label}: {}",
+                        this.synth_family(this.active_synth_id),
                         format_synth_param_value(param_id, next)
                     );
                     cx.stop_propagation();

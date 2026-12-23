@@ -13,13 +13,14 @@ use elevate::{
     devices::{
         filter::FilterMode,
         sampler::{
-            CUTOFF, EQ_HIGH_FREQ, EQ_HIGH_GAIN, EQ_LOW_FREQ, EQ_LOW_GAIN, EQ_MID_FREQ, EQ_MID_GAIN,
-            PAN, PARAMS, PITCH_ENV, RESONANCE, ROOT, SamplerParams, TUNE, VEL_FILTER, VOICES,
+            ATTACK, CUTOFF, EQ_HIGH_FREQ, EQ_HIGH_GAIN, EQ_LOW_FREQ, EQ_LOW_GAIN, EQ_MID_FREQ,
+            EQ_MID_GAIN, PAN, PARAMS, PITCH_ENV, RELEASE, RESONANCE, ROOT, SamplerParams, TUNE,
+            VEL_FILTER, VOICES,
         },
     },
     primitives::filter::{Filter, MODE_BELL},
 };
-use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px, rgb};
+use gpui::{Context, IntoElement, MouseButton, div, prelude::*, px};
 use std::rc::Rc;
 
 impl DawApp {
@@ -71,7 +72,11 @@ impl DawApp {
         labeled_knob(
             ds,
             82.,
-            spec.name,
+            match (self.sampler.params.chop.is_some(), id) {
+                (true, ATTACK) => "Fade in",
+                (true, RELEASE) => "Fade out",
+                _ => spec.name,
+            },
             text,
             KnobSpec {
                 fraction: self.sampler.params.fraction(id),

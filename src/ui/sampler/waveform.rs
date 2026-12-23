@@ -34,6 +34,15 @@ impl DawApp {
             WaveHandle::End => self.set_sample_param(END, pct, cx),
             WaveHandle::LoopStart => self.set_sample_param(LOOP_START, pct, cx),
             WaveHandle::LoopEnd => self.set_sample_param(LOOP_END, pct, cx),
+            WaveHandle::Cut(i) => {
+                let p = &mut self.sampler.params;
+                let pct = pct.clamp(p.get(START), p.get(END));
+                if let Some(c) = &mut p.chop {
+                    c.move_to(i, pct);
+                }
+                self.track_revision = self.track_revision.wrapping_add(1);
+                cx.notify();
+            }
             WaveHandle::SlideRange => {
                 let span = (drag.initial_end - drag.initial_start).max(0.2);
                 let delta = pct - drag.anchor_pct;
@@ -104,6 +113,8 @@ impl DawApp {
         let bounds_cell = Rc::new(Cell::new(None::<Bounds<Pixels>>));
         let paint_bounds = bounds_cell.clone();
         let hover_bounds = bounds_cell.clone();
+        let remove_bounds = bounds_cell.clone();
+        let held = std::array::from_fn::<_, 32, _>(|i| self.sampler.held(48 + i as u8));
         let scroll_bounds = bounds_cell.clone();
         let asset = self.sampler.asset.clone();
         let params = self.sampler.params.clone();
@@ -508,6 +519,34 @@ impl DawApp {
                             );
                         }
 
+                        if params.slices().is_some() {
+                            let mut left = x_px(params.get(START)).clamp(0., width);
+                            for (index, pct) in params
+                                .active_cuts()
+                                .map(|(_, x)| x)
+                                .chain([params.get(END)])
+                                .enumerate()
+                            {
+                                let right = x_px(pct).clamp(0., width);
+                                let col = if index % 2 == 0 { ds.cyan } else { ds.accent };
+                                if right > left {
+                                    paint(
+                                        window,
+                                        left,
+                                        0.,
+                                        right - left,
+                                        height,
+                                        (col << 8) | if held[index] { 0x66 } else { 0x14 },
+                                    );
+                                    paint(window, left, 0., right - left, 3., (col << 8) | 0xcd);
+                                    if index > 0 && left > 0. {
+                                        paint(window, left, 0., 1.5, height, (col << 8) | 0xee);
+                                        paint(window, left, 0., 6., 9., (col << 8) | 0xff);
+                                    }
+                                }
+                                left = right;
+                            }
+                        }
                         // Hover crosshair
                         if let Some(hp) = hover_pct {
                             let hx = x_px(hp);
@@ -538,8 +577,39 @@ impl DawApp {
                     let rel_y = f32::from(event.position.y - bounds.top())
                         / f32::from(bounds.size.height).max(1.0);
 
+                    let tolerance = (v1 - v0) * 6. / f32::from(bounds.size.width).max(1.);
+                    let cut = this
+                        .sampler
+                        .params
+                        .active_cuts()
+                        .find(|(_, v)| (*v - pct).abs() < tolerance);
                     let handle = if event.modifiers.shift && pct >= start && pct <= end {
                         WaveHandle::SlideRange
+                    } else if let Some((i, _)) = cut {
+                        WaveHandle::Cut(i)
+                    } else if this.sampler.params.slices().is_some()
+                        && pct > start + tolerance
+                        && pct < end - tolerance
+                    {
+                        if event.click_count >= 2 {
+                            if this.sampler.params.chop.as_mut().unwrap().insert(pct) {
+                                this.apply_chop(cx);
+                            } else {
+                                this.status_message =
+                                    "Up to 32 slices · remove a marker first".into();
+                            }
+                        } else {
+                            let index = this
+                                .sampler
+                                .params
+                                .active_cuts()
+                                .take_while(|(_, x)| *x < pct)
+                                .count();
+                            this.play_chop(index);
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
                     } else if looped && (event.modifiers.alt || rel_y > 0.72) {
                         if (pct - ls).abs() <= (pct - le).abs() {
                             WaveHandle::LoopStart
@@ -564,10 +634,31 @@ impl DawApp {
                         WaveHandle::End => this.set_sample_param(END, pct, cx),
                         WaveHandle::LoopStart => this.set_sample_param(LOOP_START, pct, cx),
                         WaveHandle::LoopEnd => this.set_sample_param(LOOP_END, pct, cx),
-                        WaveHandle::SlideRange => {}
+                        WaveHandle::SlideRange | WaveHandle::Cut(_) => {}
                     }
                     cx.stop_propagation();
                     cx.notify();
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                    let Some(bounds) = remove_bounds.get() else {
+                        return;
+                    };
+                    let (lo, hi) = this.sampler_ui.visible_range();
+                    let width = f32::from(bounds.size.width).max(1.);
+                    let pct = lo + (hi - lo) * f32::from(event.position.x - bounds.left()) / width;
+                    let near = this
+                        .sampler
+                        .params
+                        .active_cuts()
+                        .find(|(_, x)| (*x - pct).abs() <= 8. * (hi - lo) / width);
+                    if let Some((i, _)) = near {
+                        this.sampler.params.chop.as_mut().unwrap().remove(i);
+                        this.apply_chop(cx);
+                        cx.stop_propagation();
+                    }
                 }),
             )
             .on_mouse_move(
@@ -613,7 +704,7 @@ impl DawApp {
             .border_color(rgb(ds.frame_border()))
             .rounded(px(ds.radius_sm))
             .overflow_hidden()
-            .child(bar)
+            .when(self.sampler.params.chop.is_none(), |el| el.child(bar))
             .child(ruler)
             .child(canvas_el)
     }

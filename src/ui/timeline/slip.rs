@@ -22,8 +22,9 @@ pub(super) struct SlipDrag {
     visible_length: f64,
     source_length: f64,
     original_pattern: Option<Pattern>,
+    pub(super) original_audio: Option<super::trim::AudioWindow>,
     shift_beats: f64,
-    moved: bool,
+    pub(super) moved: bool,
 }
 
 fn shift_pattern_notes(original: &Pattern, delta_ticks: i64) -> Option<Pattern> {
@@ -58,7 +59,7 @@ impl Timeline {
         if !midi && !self.activate_audio_clip_at(position, height) {
             return None;
         }
-        // Only keep the top-left `[i|M|L|⟳]` capsule clickable so Shift+drag works across the full clip body.
+        // Only keep the top-left `[i|M|L]` capsule clickable so Shift+drag works across the full clip body.
         let local_y = y - Self::lane_top(row, y);
         if local_y <= clip_frame::CONTROL_TOP + clip_frame::CONTROL_HEIGHT {
             let clip_start = if midi {
@@ -114,12 +115,20 @@ impl Timeline {
             visible_length: length,
             source_length: source,
             original_pattern,
+            original_audio: if midi {
+                None
+            } else {
+                self.clip.as_ref().map(super::trim::AudioWindow::capture)
+            },
             shift_beats: 0.0,
             moved: false,
         });
         if midi {
             let id = self.midi_clip.as_ref()?.id;
+            self.selected_audio.clear();
             self.begin_midi_gesture(&[id]);
+        } else {
+            self.press_active_clip(DragKind::Audio, true);
         }
         Some(track)
     }
@@ -278,6 +287,8 @@ mod tests {
         let clip = MidiClip::new("Groove", 0, 0.0, pat);
         timeline.insert_midi_clip(clip);
 
+        // Region remains armed while Shift operates directly on a clip.
+        timeline.region_tool = true;
         // Shift+drag right by 60px at 80 px/beat = +0.75 beats (+360 ticks).
         assert_eq!(
             timeline.begin_slip(Point::new(px(120.0), px(25.0)), 40.0),
@@ -291,6 +302,8 @@ mod tests {
 
         let shifted = timeline.midi_clip.as_ref().unwrap();
         assert_eq!(shifted.start_beat, 0.0, "clip outer borders stay fixed");
+        assert_eq!(shifted.duration_beats(), 4.0);
+        assert_eq!(shifted.track, 0);
         let n1 = shifted.notes().iter().find(|n| n.id == NoteId(1)).unwrap();
         let n2 = shifted.notes().iter().find(|n| n.id == NoteId(2)).unwrap();
         assert_eq!(n1.start, Tick((3 * PPQ) / 4));

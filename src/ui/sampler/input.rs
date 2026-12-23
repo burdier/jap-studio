@@ -28,6 +28,9 @@ impl DawApp {
             .is_some_and(|id| self.is_sampler_id(id))
     }
     pub(in crate::ui) fn add_sampler(&mut self, track: usize) {
+        self.add_sampler_kind(track, false);
+    }
+    pub(super) fn add_sampler_kind(&mut self, track: usize, chop: bool) {
         if track >= self.tracks.len() {
             return;
         }
@@ -35,32 +38,46 @@ impl DawApp {
             self.status_message = "Add the sampler to a child track of the Thread".into();
             return;
         }
-        let id = self
+        let existing = self
             .tracks
             .get(track)
             .and_then(|t| t.instrument)
-            .filter(|id| self.is_sampler_id(*id))
-            .unwrap_or_else(|| {
-                if self.tracks.iter().any(|t| t.instrument == Some(SAMPLER_ID)) {
-                    elevate::musical::model::InstrumentId::fresh()
-                } else {
-                    SAMPLER_ID
-                }
-            });
+            .filter(|id| self.is_sampler_id(*id) && self.is_chop_id(*id) == chop);
+        let id = existing.unwrap_or_else(|| {
+            if self.tracks.iter().any(|t| t.instrument == Some(SAMPLER_ID)) {
+                elevate::musical::model::InstrumentId::fresh()
+            } else {
+                SAMPLER_ID
+            }
+        });
         if id != self.active_sampler_id && !self.sampler_instances.contains_key(&id) {
             self.sampler_instances.insert(id, Sampler::default());
         }
         self.tracks[track].instrument = Some(id);
         self.detach_non_drum_clip_targets();
         self.activate_sampler(id);
+        if existing.is_none() && (chop || self.sampler.params.chop.is_some()) {
+            let mut next = Sampler::default();
+            next.configure_audio(self.settings.audio.saved.clone());
+            if chop {
+                next.params = sampler::SamplerParams::new_chop();
+            }
+            self.sampler = next;
+        }
+        self.sampler_ui.wave_zoom = None;
+        self.sampler_ui.wave_hover = None;
         self.track_revision = self.track_revision.wrapping_add(1);
         self.mix_vst();
         self.cursor_row = track;
         self.open_track_instrument(self.tracks[track].id);
         self.sync_midi_focus();
         self.publish_routing_edit();
-        self.status_message =
-            "Hay Sampler · load or drag a sample · M toggles MIDI keyboard".into();
+        self.status_message = if chop {
+            "Hay Chop · drop a sample or choose Load sample"
+        } else {
+            "Hay Sampler · load or drag a sample · M toggles MIDI keyboard"
+        }
+        .into();
     }
     pub(in crate::ui) fn choose_sample(&mut self, cx: &mut Context<Self>) {
         if self.sampler_ui.picker.is_some() {
@@ -139,11 +156,23 @@ impl DawApp {
                 .map(|s| s.params.clone())
                 .unwrap_or_default()
         };
+        if params.chop.is_some() {
+            params.set(sampler::START, 0.);
+            params.set(sampler::END, 100.);
+            params.set(sampler::LOOP_START, 0.);
+            params.set(sampler::LOOP_END, 100.);
+            params
+                .chop
+                .as_mut()
+                .unwrap()
+                .replace((1..8).map(|i| i as f32 * 12.5));
+        }
         if let Some((note, cents)) = root {
             params.set(sampler::ROOT, f32::from(note));
             params.set(sampler::TUNE, -(cents as f32) / 100.0);
             params.keytrack = true;
         }
+        params.sync_chop();
         self.status_message = format!("Loading {}…", path.display());
         let work = cx.background_spawn(async move {
             let asset = SampleAsset::load(&path)?;
@@ -165,25 +194,36 @@ impl DawApp {
                 } else {
                     match result {
                         Ok((asset, engine, params)) => {
+                            this.commit_history_now("");
                             if target_instrument == this.active_sampler_id {
-                                if root.is_some() {
+                                if root.is_some() || params.chop.is_some() {
                                     this.sampler.params = params;
                                 }
                                 this.sampler_ui.wave_zoom = None;
                                 this.sampler_ui.wave_hover = None;
+                                this.sampler_ui.drums.clear();
                                 this.sampler.install(asset, engine);
-                                this.status_message =
-                                    format!("{} · ready in Hay Sampler", this.sampler.name());
+                                this.status_message = format!(
+                                    "{} · ready in {}",
+                                    this.sampler.name(),
+                                    if this.sampler.params.chop.is_some() {
+                                        "Hay Chop"
+                                    } else {
+                                        "Hay Sampler"
+                                    }
+                                );
                             } else if let Some(sampler) =
                                 this.sampler_instances.get_mut(&target_instrument)
                             {
-                                if root.is_some() {
+                                if root.is_some() || params.chop.is_some() {
                                     sampler.params = params;
                                 }
                                 sampler.install(asset, engine);
                                 this.status_message = "Sampler loaded on its track".into();
                             }
                             this.track_revision = this.track_revision.wrapping_add(1);
+                            this.publish_routing_edit();
+                            this.commit_history_now("Load sample");
                         }
                         Err(error) => this.status_message = error,
                     }
@@ -422,6 +462,13 @@ impl DawApp {
         } else if self.sampler_ui.drag.is_none() && self.sampler_ui.wave_drag.is_none() {
             self.prepare_sampler(cx);
         }
+        if id == sampler::TUNE
+            && self.sampler.params.chop.is_some()
+            && self.sampler.params.mode == PlayMode::OneShot
+            && self.sampler_ui.drag.is_none()
+        {
+            self.prepare_sampler(cx);
+        }
         let spec = sampler::PARAMS[id];
         self.status_message = format!(
             "{} · {:.2} {}",
@@ -442,7 +489,11 @@ impl DawApp {
             self.prepare_sampler(cx);
         }
         if let Some((id, _, _)) = self.sampler_ui.drag.take() {
-            if sampler::live_control(&self.sampler.params, id).is_none() {
+            if sampler::live_control(&self.sampler.params, id).is_none()
+                || (id == sampler::TUNE
+                    && self.sampler.params.chop.is_some()
+                    && self.sampler.params.mode == PlayMode::OneShot)
+            {
                 self.prepare_sampler(cx);
             }
         }

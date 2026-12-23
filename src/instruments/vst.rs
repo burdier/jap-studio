@@ -104,9 +104,7 @@ impl VstInstrument {
     }
     pub fn midi(&mut self, status: u8, a: u8, b: u8) {
         if let Some(p) = &self.player {
-            if let Some(shared) = &self.shared
-                && shared.in_arrangement()
-            {
+            if let Some(shared) = &self.shared {
                 shared.queue_live_midi(status, a, b);
             } else {
                 p.midi(status, a, b);
@@ -135,9 +133,7 @@ impl VstInstrument {
         self.held.clear();
         self.mouse = None;
         if let Some(p) = &self.player {
-            if let Some(shared) = &self.shared
-                && shared.in_arrangement()
-            {
+            if let Some(shared) = &self.shared {
                 shared.queue_live_midi(0xb0, 123, 0);
             } else {
                 p.all_notes_off();

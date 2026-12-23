@@ -43,6 +43,11 @@ impl DawApp {
                 .into_iter()
                 .map(|(label, value, _)| {
                     let display_label = match &value {
+                        AudioChange::Input(Some(id))
+                            if id == crate::audio::device::SYSTEM_AUDIO =>
+                        {
+                            Some(self.tr("audio.loopback").to_string())
+                        }
                         AudioChange::Input(Some(id)) | AudioChange::Output(Some(id)) => self
                             .settings
                             .audio

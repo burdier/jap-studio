@@ -9,11 +9,14 @@ pub enum FxPlacement {
 }
 #[derive(Clone, Debug)]
 pub enum FxEdit {
+    Wiring(Option<super::wiring::Wiring>),
     Insert(FxNode, FxPlacement),
     Remove(FxId),
     Duplicate(FxId),
     Rename(FxId, String),
+    Patch(FxId, Option<String>),
     Toggle(FxId),
+    OutputTrim(FxId, i16),
     Cabinet(FxId, u8, Option<super::cabinet::CabinetImpulse>),
     BranchLevel(FxId, FxId, i16),
     BranchSolo(FxId, FxId),
@@ -26,6 +29,13 @@ impl FxChain {
     pub fn apply(&mut self, edit: FxEdit) -> Result<Option<FxId>, String> {
         let mut next = self.clone();
         let selected = match edit {
+            FxEdit::Wiring(w) => {
+                if let Some(w) = &w {
+                    w.order(next.nodes.len(), false)?;
+                }
+                next.wiring = w;
+                None
+            }
             FxEdit::Insert(node, place) => {
                 let id = node.id;
                 insert(&mut next.nodes, node, place)?;
@@ -55,6 +65,10 @@ impl FxChain {
                 insert(&mut next.nodes, node, place)?;
                 Some(id)
             }
+            FxEdit::Patch(id, patch) => {
+                next.node_mut(id)?.dsp_patch = patch;
+                Some(id)
+            }
             FxEdit::Rename(id, name) => {
                 let name = name.trim();
                 if name.is_empty() || name.contains(['\n', '\r', '\0']) {
@@ -79,6 +93,10 @@ impl FxChain {
                 }
                 node.cabinet_ir = ir;
                 parameters.insert(0, model as f32);
+                Some(id)
+            }
+            FxEdit::OutputTrim(id, db10) => {
+                next.node_mut(id)?.output_db10 = db10;
                 Some(id)
             }
             FxEdit::Toggle(id) => {
@@ -146,6 +164,17 @@ impl FxChain {
         };
         let mut ids = std::collections::HashSet::new();
         validate(&next.nodes, 0, &mut ids)?;
+        if next.nodes.is_empty() && !self.nodes.is_empty() {
+            next.wiring = None;
+        } else if let Some(w) = &mut next.wiring
+            && !self
+                .nodes
+                .iter()
+                .map(|n| n.id)
+                .eq(next.nodes.iter().map(|n| n.id))
+        {
+            w.rebase(&self.nodes, &next.nodes)?;
+        }
         next.revision = self.revision.wrapping_add(1);
         *self = next;
         Ok(selected)
@@ -179,6 +208,15 @@ pub(super) fn validate(
         super::bands::validate(nodes, 0, 24000)?;
     }
     for node in nodes {
+        if let Some(data) = &node.dsp_patch
+            && (data.len() > 4096
+                || !matches!(&node.kind,super::FxKind::Effect { plugin_id:super::TrackDevice::Hay{catalog_id},..} if catalog_id=="hay.fx.compressor"))
+        {
+            return Err("Incompatible FX patch".into());
+        }
+        if !(FxNode::OUTPUT_MIN..=FxNode::OUTPUT_MAX).contains(&node.output_db10) {
+            return Err("FX output trim out of range".into());
+        }
         if !(BranchMix::MIN..=BranchMix::MAX).contains(&node.branch_mix.db10) {
             return Err("Branch level out of range".into());
         }

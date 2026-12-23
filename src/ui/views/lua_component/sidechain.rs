@@ -218,7 +218,10 @@ fn render_sc_eq_curve(
 }
 
 impl DawApp {
-    fn sidechain_source_label(&self, src: Option<SidechainSource>) -> String {
+    pub(in crate::ui::views) fn sidechain_source_label(
+        &self,
+        src: Option<SidechainSource>,
+    ) -> String {
         match src {
             None => "Off".to_owned(),
             Some(SidechainSource::Drums) => "Drums".to_owned(),

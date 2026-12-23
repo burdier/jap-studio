@@ -20,6 +20,13 @@ pub(super) struct SelectionBox {
     original_audio: Vec<ClipId>,
     moved: bool,
     additive: bool,
+    step: i64,
+}
+
+// A box ending exactly at a cut or a lane boundary must not select its neighbour.
+// A horizontal/vertical sweep still picks the lane/clip under the pointer.
+fn intersects<T: PartialOrd>(start: T, end: T, from: T, to: T) -> bool {
+    end > from && (start < to || (from == to && start == from))
 }
 
 impl Timeline {
@@ -187,33 +194,6 @@ impl Timeline {
         ids.len()
     }
 
-    pub(in crate::ui) fn duplicate_midi_selection(&mut self, ids: &[ClipId]) -> usize {
-        let originals: Vec<_> = self
-            .midi_clips()
-            .filter(|clip| ids.contains(&clip.id))
-            .collect();
-        let first = originals
-            .iter()
-            .map(|clip| clip.start_beat)
-            .reduce(f64::min);
-        let last = originals
-            .iter()
-            .map(|clip| clip.end_beat())
-            .reduce(f64::max);
-        let (Some(first), Some(last)) = (first, last) else {
-            return 0;
-        };
-        let copies = originals
-            .into_iter()
-            .map(|clip| {
-                let mut copy = clip.duplicate();
-                copy.start_beat = last + (clip.start_beat - first);
-                copy
-            })
-            .collect();
-        self.insert_midi_batch(copies)
-    }
-
     pub(super) fn begin_midi_gesture(&mut self, ids: &[ClipId]) -> bool {
         let before = self.midi_edit_draft(ids);
         if before.clips.is_empty() || before.clips.iter().any(|clip| clip.props.locked) {
@@ -232,11 +212,29 @@ impl Timeline {
         true
     }
 
-    pub(in crate::ui) fn cancel_midi_gesture(&mut self) -> bool {
+    pub(super) fn rollback_midi_gesture(&mut self) -> bool {
         if let Some(before) = self.midi_gesture.take() {
             let ids = before.clips.iter().map(|clip| clip.id).collect::<Vec<_>>();
             self.apply_midi_edit(&ids, &before);
-            self.slip_drag = None;
+            return true;
+        }
+        false
+    }
+
+    pub(in crate::ui) fn cancel_midi_gesture(&mut self) -> bool {
+        if self.clip_drag.is_some() {
+            // A mixed move is one edit. Restore both kinds before dropping the group.
+            self.restore_clip_drag_origin();
+            self.end_clip_drag();
+            true
+        } else if self.trim_drag.is_some() || self.slip_drag.is_some() {
+            if let Some(trim) = self.trim_drag.take() {
+                trim.restore_audio(self);
+            }
+            if let Some(window) = self.slip_drag.take().and_then(|slip| slip.original_audio) {
+                window.restore(self);
+            }
+            self.rollback_midi_gesture();
             self.end_clip_drag();
             true
         } else if let Some(selection) = self.midi_box.take() {
@@ -297,6 +295,7 @@ impl Timeline {
             self.selected_audio.clear();
         }
         self.midi_box = Some(SelectionBox {
+            step: self.region_step(false),
             origin: position,
             current: position,
             original,
@@ -336,9 +335,8 @@ impl Timeline {
                 Some(layout) => layout.clip_row(clip.track, clip.id),
                 None => self.row_at_y(clip.track as f32 * height, height),
             };
-            if row.is_some_and(|row| row.top <= bottom && row.top + row.height >= top)
-                && clip.end_beat() >= first
-                && clip.start_beat <= last
+            if row.is_some_and(|row| intersects(row.top, row.top + row.height, top, bottom))
+                && intersects(clip.start_beat, clip.end_beat(), first, last)
                 && !ids.contains(&clip.id)
             {
                 ids.push(clip.id);
@@ -356,9 +354,8 @@ impl Timeline {
                 Some(layout) => layout.clip_row(clip.track, clip.id),
                 None => self.row_at_y(clip.track as f32 * height, height),
             };
-            if row.is_some_and(|row| row.top <= bottom && row.top + row.height >= top)
-                && clip.end_beat(bpm) >= first
-                && clip.start_beat <= last
+            if row.is_some_and(|row| intersects(row.top, row.top + row.height, top, bottom))
+                && intersects(clip.start_beat, clip.end_beat(bpm), first, last)
                 && !audio_ids.contains(&clip.id)
             {
                 audio_ids.push(clip.id);
@@ -377,10 +374,26 @@ impl Timeline {
         ))
     }
 
+    pub(super) fn box_time_selection(&self) -> Option<(i64, i64)> {
+        let drag = self.midi_box.as_ref().filter(|d| !d.additive && d.moved)?;
+        let bounds = self.lanes_bounds();
+        let x = |p: Point<Pixels>| {
+            f64::from(p.x - bounds.left()).clamp(0., f64::from(bounds.size.width))
+        };
+        self.drag_range(x(drag.origin), x(drag.current), drag.step)
+    }
+
     pub(super) fn finish_midi_box(&mut self) -> bool {
+        let range = self.box_time_selection();
         let Some(selection) = self.midi_box.take() else {
             return false;
         };
+        if !selection.additive {
+            self.time_selection = range;
+            if let Some(ticks) = range {
+                self.edit_beat = super::loop_beats(ticks).0;
+            }
+        }
         if selection.moved {
             if let Some(id) = self.selected_midi.first().copied()
                 && !self

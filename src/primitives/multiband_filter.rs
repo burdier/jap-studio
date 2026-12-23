@@ -271,7 +271,7 @@ impl BiquadCoeffs {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct BiquadState {
     z1: f64,
     z2: f64,
@@ -287,7 +287,7 @@ impl BiquadState {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct CrossoverChannel {
     low_lp1: BiquadState,
     low_lp2: BiquadState,
@@ -330,7 +330,7 @@ impl CrossoverChannel {
 
 /// Cytomic TPT / Zero-Delay Feedback SVF (Andrew Simper) in f64:
 /// stable under fast cutoff sweeps and simultaneously outputs LP, HP, BP, and Notch.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct SvfState {
     ic1eq: f64,
     ic2eq: f64,
@@ -362,7 +362,7 @@ impl SvfState {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct BandSmoothed {
     cutoff: f64,
     q: f64,
@@ -385,6 +385,7 @@ impl BandSmoothed {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct MultibandFilter {
     values: [f32; 16],
     sample_rate: f64,
@@ -589,6 +590,10 @@ impl Primitive for MultibandFilter {
         // ~7 ms smoothing constant: fast and musical, free of zipper noise on aggressive sweeps.
         self.slew = 1.0 - (-1.0 / (self.sample_rate * 0.007)).exp();
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

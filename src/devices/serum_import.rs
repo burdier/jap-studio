@@ -270,6 +270,7 @@ pub fn parse_serum_fxp_bytes(
         preset_name: name.clone(),
         voice,
         custom_wt_a,
+        lab: crate::devices::lab440::LabPatch::default().normalized(),
         custom_wt_b,
     };
     params.clamp_all();

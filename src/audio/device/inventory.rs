@@ -137,6 +137,33 @@ impl DeviceInventory {
         }?;
         self.devices.iter().find(|d| d.matches_id(id))
     }
+    /// Enumerated alternate stereo endpoints. Applying a choice still validates rate and buffer.
+    pub fn alternate_outputs(&self, config: &AudioConfig) -> impl Iterator<Item = &DeviceInfo> {
+        let current = self.selected(config, false);
+        // PipeWire exposes two virtual aliases for its default playback route.
+        // Neither is a second destination. If following the default, require
+        // at least two concrete outputs before offering a switch.
+        let named = self.devices.iter().filter(move |device| {
+            !matches!(
+                device.id.as_str(),
+                super::SYSTEM_AUDIO | "pipewire:output_default"
+            ) && current.is_none_or(|selected| !device.matches_id(&selected.id))
+                && device.output_error.is_none()
+                && device.outputs.iter().any(|range| {
+                    (2..=256).contains(&range.channels())
+                        && crate::audio::output::supported_format(range.sample_format())
+                })
+        });
+        let follows_default = current.is_some_and(|d| {
+            matches!(
+                d.id.as_str(),
+                super::SYSTEM_AUDIO | "pipewire:output_default"
+            )
+        });
+        let has_choice = !follows_default || named.clone().nth(1).is_some();
+        named.filter(move |_| has_choice)
+    }
+
     pub fn resolve(&self, value: &str, input: bool) -> Result<Option<String>, String> {
         if value.eq_ignore_ascii_case("default") {
             return Ok(None);

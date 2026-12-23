@@ -1,4 +1,4 @@
-//! Center high-density Ableton Live 12 device rows and smart empty state.
+//! Single-line launcher results, virtualized even for large plugin catalogs.
 use super::{entry_visuals, palette_card, palette_icon};
 use crate::ui::{
     DawApp,
@@ -14,37 +14,33 @@ use gpui::{
 impl DawApp {
     pub(super) fn render_palette_results_list(
         &self,
-        results: &[PaletteEntry],
-        selected: usize,
+        layout: super::BrowserLayout,
         active_category: PaletteCategory,
         has_filters: bool,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
+        let results = self.palette.results();
         if results.is_empty() {
             return self
                 .render_palette_empty_state(active_category, has_filters, cx)
                 .into_any_element();
         }
-        let mut row_elements = Vec::with_capacity(results.len());
-        for (index, entry) in results.iter().enumerate() {
-            row_elements.push(self.render_palette_row(index, entry, selected, cx));
-        }
-        div()
-            .id("palette-results-scroll")
-            .h(px(368.0))
-            .w_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.palette.scroll)
-            .child(
-                div()
-                    .px(px(8.0))
-                    .py(px(6.0))
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .children(row_elements),
-            )
-            .into_any_element()
+        let format = layout.show_format();
+        let list = crate::ui::components::tree::list(
+            "palette-results-scroll",
+            results.len(),
+            &self.palette.scroll,
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .filter_map(|i| {
+                        let entry = this.palette.results().get(i)?;
+                        Some(this.render_palette_row(i, entry, format, cx))
+                    })
+                    .collect()
+            }),
+        )
+        .min_h_0();
+        list.into_any_element()
     }
 
     fn render_palette_empty_state(
@@ -135,23 +131,29 @@ impl DawApp {
         &self,
         index: usize,
         entry: &PaletteEntry,
-        selected: usize,
+        format: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let ds = &self.ds;
         let choice = entry.clone();
-        let active = index == selected;
+        let active = index == self.palette.selected();
         let is_fx_action = entry.is_fx_action();
         let (icon_bytes, kind_color, _) = entry_visuals(ds, entry, is_fx_action);
         let (vendor, _) = entry_vendor_and_format(entry);
+        let tip = format!("{} · {}", entry.name, vendor);
         let unavailable = matches!(entry.action, CatalogAction::Unavailable(_));
 
         palette_card(ds, kind_color, active)
             .id(("palette-row", index))
-            .h(px(34.0))
-            .py(px(4.0))
-            .px(px(8.0))
-            .gap(px(8.0))
+            .w_full()
+            .overflow_hidden()
+            .h(px(super::layout::ROW))
+            .py(px(3.0))
+            .px(px(6.0))
+            .gap(px(5.0))
+            .tooltip(move |window, cx| {
+                gpui::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -169,44 +171,25 @@ impl DawApp {
             } else {
                 rgba(0x00000000)
             }))
-            .child(palette_icon(ds, icon_bytes, kind_color, active))
+            .child(palette_icon(ds, icon_bytes, kind_color, active).size(px(20.)))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(12.0))
-                            .font_weight(if active {
-                                FontWeight::SEMIBOLD
-                            } else {
-                                FontWeight::MEDIUM
-                            })
-                            .text_color(rgb(if unavailable { ds.muted } else { ds.text }))
-                            .child(entry.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .truncate()
-                            .text_size(px(10.0))
-                            .text_color(rgb(ds.muted))
-                            .child(vendor),
-                    ),
+                    .truncate()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(if unavailable { ds.muted } else { ds.text }))
+                    .child(entry.name.clone()),
             )
-            .child(self.render_palette_row_actions(index, entry, active, cx))
+            .child(self.render_palette_row_actions(index, entry, format, cx))
     }
 
     fn render_palette_row_actions(
         &self,
         index: usize,
         entry: &PaletteEntry,
-        active: bool,
+        format: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let ds = &self.ds;
@@ -214,16 +197,38 @@ impl DawApp {
         let unavailable = matches!(entry.action, CatalogAction::Unavailable(_));
         let is_fav = self.palette.is_favorite(&entry.id);
         let fav_id = entry.id.clone();
-        let quick_choice = entry.clone();
+        let active = index == self.palette.selected();
         div()
             .flex_shrink_0()
             .flex()
             .items_center()
             .gap(px(4.0))
+            .when(format || unavailable, |row| {
+                row.child(
+                    div()
+                        .w(px(64.))
+                        .truncate()
+                        .text_size(px(10.0))
+                        .text_color(rgb(if unavailable {
+                            ds.warning
+                        } else if active {
+                            kind_color
+                        } else {
+                            ds.muted
+                        }))
+                        .child(if unavailable {
+                            self.tr("palette.soon")
+                        } else {
+                            short_tag
+                        }),
+                )
+            })
             .child(
                 div()
                     .id(("palette-row-star", index))
-                    .px(px(4.0))
+                    .w(px(22.))
+                    .flex()
+                    .justify_center()
                     .py(px(2.0))
                     .rounded(px(ds.radius_sm))
                     .text_size(px(11.0))
@@ -239,47 +244,5 @@ impl DawApp {
                         }),
                     ),
             )
-            .child(
-                div()
-                    .px(px(6.0))
-                    .py(px(1.5))
-                    .rounded(px(ds.radius_sm))
-                    .bg(rgb(ds.panel_dark))
-                    .font_family("monospace")
-                    .text_size(px(9.0))
-                    .text_color(rgb(if unavailable {
-                        ds.warning
-                    } else if active {
-                        kind_color
-                    } else {
-                        ds.muted
-                    }))
-                    .child(if unavailable {
-                        self.tr("palette.soon")
-                    } else {
-                        short_tag
-                    }),
-            )
-            .when(active && !unavailable, |row| {
-                row.child(
-                    flat_control(ds, true, kind_color)
-                        .id(("palette-row-load", index))
-                        .h(px(22.0))
-                        .px(px(7.0))
-                        .rounded(px(ds.radius_sm))
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(kind_color))
-                        .child(self.tr("palette.quick_load"))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, _, window, cx| {
-                                this.activate_palette_entry(quick_choice.clone(), window, cx);
-                                cx.stop_propagation();
-                                cx.notify();
-                            }),
-                        ),
-                )
-            })
     }
 }

@@ -3,6 +3,7 @@ use super::*;
 
 const QUICK_FX: &[(&str, &str)] = &[
     ("Filter", "hay.fx.filter"),
+    ("Auto Filter", "hay.fx.lab440_auto_filter"),
     ("EQ 3-Band", "hay.fx.multiband_filter"),
     ("Compressor", "hay.fx.compressor"),
     ("Saturator", "hay.fx.saturator"),
@@ -12,6 +13,9 @@ const QUICK_FX: &[(&str, &str)] = &[
     ("Limiter", "hay.fx.limiter"),
     ("Transient", "hay.fx.transient"),
     ("Mod", "hay.fx.modulation"),
+    ("Grain Cloud", "hay.fx.grain_cloud"),
+    ("Grain Harmony", "hay.fx.grain_harmony"),
+    ("Grain Reverse", "hay.fx.grain_reverse"),
 ];
 impl DawApp {
     #[allow(clippy::too_many_arguments)]
@@ -50,9 +54,23 @@ impl DawApp {
             let inst_name = if self.is_vst_id(inst_id) {
                 self.vst_name(inst_id).to_string()
             } else if self.is_sampler_id(inst_id) {
-                format!("Hay Sampler · {}", self.sampler.name())
+                format!(
+                    "{} · {}",
+                    if self.is_chop_id(inst_id) {
+                        "Hay Chop"
+                    } else {
+                        "Hay Sampler"
+                    },
+                    self.sampler.name()
+                )
             } else if self.is_synth_id(inst_id) {
-                format!("Hay Synth · {}", self.synth_name(inst_id))
+                format!(
+                    "{} · {}",
+                    self.synth_family(inst_id),
+                    self.synth_name(inst_id).trim_start_matches("Lab 440 · ")
+                )
+            } else if self.is_coopiano_id(inst_id) {
+                elevate::catalog::CHOPPIN_NAME.to_string()
             } else {
                 format!("Hay Piano · {}", self.instrument.active_name())
             };
@@ -100,13 +118,24 @@ impl DawApp {
                                 ),
                         ),
                 );
-            strip = strip.child(inst_card).child(signal_separator(ds, false));
+            strip = strip.child(inst_card);
+            let gap = signal_separator(ds, false);
+            strip = if let Some(first) = nodes.first() {
+                strip.child(self.fx_drop_gap(gap, track_id, FxPlacement::Before(first.id), cx))
+            } else {
+                strip.child(gap)
+            };
         }
 
         // 2. Horizontal cards for each FX or tree container
         for (index, node) in nodes.iter().enumerate() {
             if index > 0 {
-                strip = strip.child(signal_separator(ds, parallel_parent.is_some()));
+                strip = strip.child(self.fx_drop_gap(
+                    signal_separator(ds, parallel_parent.is_some()),
+                    track_id,
+                    FxPlacement::Before(node.id),
+                    cx,
+                ));
             }
             let band_label = crossover_hz.map(|hz| {
                 if index == 0 {
@@ -128,7 +157,12 @@ impl DawApp {
         // 3. Inline LFO / Envelope Follower card when open
         if self.lfo_ui.open {
             if !nodes.is_empty() {
-                strip = strip.child(signal_separator(ds, false));
+                strip = strip.child(self.fx_drop_gap(
+                    signal_separator(ds, false),
+                    track_id,
+                    FxPlacement::After(nodes.last().unwrap().id),
+                    cx,
+                ));
             }
             strip = strip.child(
                 device_card(ds, self.modulator_card_width(), self.lfo_map_armed(), true)
@@ -140,7 +174,12 @@ impl DawApp {
         // 4. Trailing quick "+ Add FX" card (not applicable at the fixed root of a 2-band Crossover)
         if crossover_hz.is_none() {
             if !nodes.is_empty() || self.lfo_ui.open {
-                strip = strip.child(signal_separator(ds, parallel_parent.is_some()));
+                let gap = signal_separator(ds, parallel_parent.is_some());
+                strip = if let Some(last) = nodes.last().filter(|_| !self.lfo_ui.open) {
+                    strip.child(self.fx_drop_gap(gap, track_id, FxPlacement::After(last.id), cx))
+                } else {
+                    strip.child(gap)
+                };
             }
             strip = strip.child(self.render_fx_quick_add_card(track_id, insert_target, cx));
         }

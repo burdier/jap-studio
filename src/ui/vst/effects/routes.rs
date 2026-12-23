@@ -1,6 +1,29 @@
 //! Publish live plans, meter banks and latency changes by stable track identity.
 use super::*;
 impl DawApp {
+    // A trim only changes the last multiplier. Keep plug-ins, delay lines, meters
+    // and current wiring alive when the published rack still matches our base.
+    pub(in crate::ui) fn publish_fx_trim(&mut self, track: TrackId, id: FxId, base: u64) {
+        let Some(chain) = self.fx_chain(track) else {
+            return;
+        };
+        let Some(node) = chain.find(id).filter(|n| n.enabled) else {
+            return;
+        };
+        let (next, linear) = (chain.revision(), node.output_gain());
+        if let Some((rev, _)) = self.vst_effects.racks.get_mut(&track)
+            && *rev == base
+            && let Some(stage) = self
+                .fx
+                .levels
+                .get_mut(&track)
+                .and_then(|b| b.devices.get_mut(&id))
+        {
+            stage.set_trim(linear);
+            *rev = next;
+        }
+    }
+
     pub(in crate::ui) fn sync_vst_effects(&mut self) {
         // A lookahead change belongs to local DSP. Preserve the transport and
         // recompile only the route containing the processor.
@@ -37,7 +60,7 @@ impl DawApp {
                 .tuner
                 .as_ref()
                 .filter(|tuner| tuner.track == track.id);
-            if tuner.is_none() && track.chain.nodes().is_empty() {
+            if tuner.is_none() && track.chain.nodes().is_empty() && track.chain.wiring().is_none() {
                 if let Some(p) = self.track_presentation.get_mut(&track.id) {
                     p.band_solo = None;
                 }
@@ -154,7 +177,7 @@ impl DawApp {
         }
         // Also compile and publish the Master Bus FX chain.
         let master_id = elevate::musical::track::MASTER_TRACK_ID;
-        if self.master_chain.nodes().is_empty() {
+        if self.master_chain.nodes().is_empty() && self.master_chain.wiring().is_none() {
             self.vst_effects.racks.remove(&master_id);
         } else if self
             .vst_effects

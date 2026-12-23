@@ -12,6 +12,9 @@ pub(super) struct InstrumentVoice {
     synth: SynthBackend,
     plan: Option<(Arc<PreparedPattern>, u64, bool, u64)>,
     channel: u8,
+    live_keys: u128,
+    live_pedal: bool,
+    clip_pedals: u16,
 }
 
 impl InstrumentVoice {
@@ -20,13 +23,68 @@ impl InstrumentVoice {
             synth,
             plan: None,
             channel: 0,
+            live_keys: 0,
+            live_pedal: false,
+            clip_pedals: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.live_keys = 0;
+        self.live_pedal = false;
+        self.clip_pedals = 0;
+        self.synth.panic();
+    }
+
+    fn scheduled(
+        &mut self,
+        channel: u8,
+        event: elevate::musical::scheduler::ScheduledEvent,
+        cycle: u64,
+        reserved: u16,
+    ) {
+        use elevate::musical::scheduler::EventKind;
+        if let EventKind::Control { lane, value } = event.kind {
+            let (status, cc, data) = lane.midi(value);
+            if status == 0xb0 && cc == 64 {
+                let mask = 1u16 << (channel & 15);
+                if data >= 64 {
+                    self.clip_pedals |= mask;
+                } else {
+                    self.clip_pedals &= !mask;
+                }
+                if self.live_pedal {
+                    return;
+                }
+            }
+        } else if self.live_keys & (1u128 << (event.pitch & 127)) != 0
+            && (channel == self.channel
+                || matches!(
+                    self.synth,
+                    SynthBackend::Sampler(_) | SynthBackend::Coopiano(_)
+                ))
+            && !matches!(self.synth, SynthBackend::NativeSynth(_))
+        {
+            // Pitch-addressed engines cannot release a clip key independently
+            // of an identical key still physically held by the performer.
+            return;
+        }
+        self.synth.scheduled(channel, event, cycle, reserved);
+    }
+
+    fn release_clip_pedals(&mut self) {
+        let mut pedals = std::mem::take(&mut self.clip_pedals);
+        while pedals != 0 && !self.live_pedal {
+            let channel = pedals.trailing_zeros() as u8;
+            self.synth.midi(0xb0 | channel, 64, 0);
+            pedals &= pedals - 1;
         }
     }
 
     pub fn command(&mut self, command: NoteCommand) {
         match command {
             NoteCommand::Channel(value) => {
-                self.synth.panic();
+                self.reset();
                 self.channel = value;
             }
             NoteCommand::SamplerControl(cc, value) => match &mut self.synth {
@@ -45,17 +103,38 @@ impl InstrumentVoice {
                 }
             }
             NoteCommand::On { note, velocity } => {
+                let bit = 1u128 << (note & 127);
+                if velocity == 0 {
+                    self.live_keys &= !bit;
+                } else if self.live_keys & bit != 0 {
+                    return;
+                } else {
+                    self.live_keys |= bit;
+                }
                 self.synth.midi(0x90 | self.channel, note, velocity);
             }
-            NoteCommand::Off { note } => self.synth.midi(0x80 | self.channel, note, 0),
-            NoteCommand::AllOff => self.synth.panic(),
+            NoteCommand::Off { note } => {
+                self.live_keys &= !(1u128 << (note & 127));
+                self.synth.midi(0x80 | self.channel, note, 0);
+            }
+            NoteCommand::AllOff => self.reset(),
             NoteCommand::Midi {
                 command,
                 data1,
                 data2,
             } => {
-                self.synth
-                    .midi((command & 0xf0) | self.channel, data1, data2);
+                let status = if matches!(self.synth, SynthBackend::NativeSynth(_)) {
+                    command
+                } else {
+                    (command & 0xf0) | self.channel
+                };
+                if status & 0xf0 == 0xb0 && data1 == 64 {
+                    self.live_pedal = data2 >= 64;
+                    if !self.live_pedal && self.clip_pedals != 0 {
+                        return;
+                    }
+                }
+                self.synth.midi(status, data1, data2);
             }
             NoteCommand::MasterVolume(volume) => self.synth.set_master_volume(volume),
             NoteCommand::Polyphony(polyphony) => self.synth.set_polyphony(polyphony),
@@ -65,12 +144,12 @@ impl InstrumentVoice {
                 start_frame,
                 looped,
             } => {
-                self.synth.panic();
+                self.reset();
                 self.plan = Some((plan, start_frame, looped, 0));
             }
             NoteCommand::StopPlan => {
                 if self.plan.take().is_some() {
-                    self.synth.panic();
+                    self.reset();
                 }
             }
             NoteCommand::Filter(_) => {}
@@ -131,6 +210,7 @@ pub(super) struct PreparedVoices {
 
 #[derive(Clone)]
 pub(crate) enum LiveControl {
+    SynthMidi([u8; 3]),
     SynthParam(u16, f32),
     SynthWavetable {
         slot: u8,
@@ -153,6 +233,8 @@ pub(crate) enum VoiceSource {
 
 /// One instance per track, prepared by the worker before publishing the Mix.
 pub(crate) struct PreparedArrangementVoice {
+    ahead: Option<crate::audio::synth::ahead::Ahead>,
+    automated: bool,
     id: InstrumentId,
     voices: PreparedVoices,
     filter: Option<super::filter::StereoFilter>,
@@ -161,6 +243,12 @@ pub(crate) struct PreparedArrangementVoice {
 }
 
 impl PreparedArrangementVoice {
+    pub(crate) fn lfo_trace(&self) -> Option<Arc<crate::audio::synth::LfoTrace>> {
+        match &self.voices.voices.first()?.1.synth {
+            SynthBackend::NativeSynth(engine) => Some(engine.lfo_trace()),
+            _ => None,
+        }
+    }
     pub fn parallel_safe(&self) -> bool {
         self.parallel_safe
     }
@@ -171,8 +259,7 @@ impl PreparedArrangementVoice {
             VoiceSource::Piano(snapshot) => {
                 filter_settings = snapshot.filter;
                 let filter = super::filter::StereoFilter::new(rate, snapshot.filter);
-                let font = super::load_soundfont(&snapshot.path)?;
-                let mut synth = SynthBackend::new(&snapshot.path, &font, rate, snapshot.settings)?;
+                let mut synth = SynthBackend::piano(&snapshot.path, rate, snapshot.settings, None)?;
                 synth.set_master_volume(snapshot.master_volume);
                 for (command, a, b) in snapshot.midi {
                     synth.midi(command, a, b);
@@ -201,6 +288,10 @@ impl PreparedArrangementVoice {
         };
         // `libfluidsynth` shares global C state across instances; its tracks run serially.
         let parallel_safe = !matches!(backend, SynthBackend::Fluid(_));
+        let ahead = match &backend {
+            SynthBackend::NativeSynth(s) => crate::audio::synth::ahead::Ahead::new(s),
+            _ => None,
+        };
         let mut voices = PreparedVoices::new();
         voices
             .insert(
@@ -210,12 +301,43 @@ impl PreparedArrangementVoice {
             )
             .map_err(|_| "Duplicate instrument ID")?;
         Ok(Self {
+            ahead,
+            automated: false,
             id,
             voices,
             filter,
             filter_settings,
             parallel_safe,
         })
+    }
+
+    pub(crate) fn lab_tail_frames(&self) -> u64 {
+        self.voices
+            .voices
+            .iter()
+            .filter_map(|(_, voice, _)| match &voice.synth {
+                SynthBackend::NativeSynth(s) => Some(s.lab_tail_frames()),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+    pub(crate) fn prepare_next(&mut self, plan: &PreparedMidiArrangement, at: u64, len: usize) {
+        if let Some(ahead) = &mut self.ahead {
+            if self.automated || self.voices.last_end.unwrap_or(0) != at {
+                ahead.invalidate();
+            } else if let Some((_, voice, _)) = self.voices.voices.first()
+                && let SynthBackend::NativeSynth(engine) = &voice.synth
+            {
+                ahead.submit(engine, plan, self.id, at, len);
+            }
+        }
+    }
+
+    fn invalidate_ahead(&mut self) {
+        if let Some(ahead) = &mut self.ahead {
+            ahead.invalidate();
+        }
     }
 
     pub fn id(&self) -> InstrumentId {
@@ -226,7 +348,19 @@ impl PreparedArrangementVoice {
         &mut self,
         control: LiveControl,
     ) -> Option<Arc<elevate::devices::synth::CustomWavetable>> {
+        self.invalidate_ahead();
         match control {
+            LiveControl::SynthMidi([command, data1, data2]) => {
+                self.voices.command(
+                    self.id,
+                    NoteCommand::Midi {
+                        command,
+                        data1,
+                        data2,
+                    },
+                );
+                None
+            }
             LiveControl::SynthParam(param_id, value) => {
                 if let Some((_, voice, _)) = self
                     .voices
@@ -281,6 +415,7 @@ impl PreparedArrangementVoice {
     }
 
     pub fn live_midi(&mut self, message: MidiMessage) {
+        self.invalidate_ahead();
         let command = match message {
             MidiMessage::NoteOn { note, velocity } => NoteCommand::On { note, velocity },
             MidiMessage::NoteOff { note } => NoteCommand::Off { note },
@@ -371,6 +506,20 @@ impl PreparedArrangementVoice {
         time: Option<TransportContext>,
         params: &[(u32, f64)],
     ) {
+        self.automated = !params.is_empty();
+        if self.automated || self.voices.last_end.unwrap_or(0) != at {
+            self.invalidate_ahead();
+        } else if let Some(ahead) = &mut self.ahead
+            && let Some((_, voice, _)) = self.voices.voices.first_mut()
+            && let SynthBackend::NativeSynth(engine) = &mut voice.synth
+            && ahead.take(engine, plan, self.id, at, output)
+        {
+            self.voices.last_end = at.checked_add(output.len() as u64);
+            if let Some(ctx) = time {
+                engine.set_tempo(ctx.bpm as f32);
+            }
+            return;
+        }
         self.voices
             .render_arrangement_timed_params(plan, at, output, time, params);
         self.apply_piano_filter_params(params);
@@ -394,6 +543,7 @@ impl PreparedArrangementVoice {
         time: Option<TransportContext>,
         params: &[(u32, f64)],
     ) {
+        self.invalidate_ahead();
         self.voices.render_timed_params(output, time, params);
         self.apply_piano_filter_params(params);
         if let Some(filter) = &mut self.filter {
@@ -406,19 +556,19 @@ impl PreparedArrangementVoice {
         routed: elevate::musical::arrangement_midi::ArrangementEvent,
         reserved: u16,
     ) {
+        self.invalidate_ahead();
         if let Some((_, voice, _)) = self
             .voices
             .voices
             .iter_mut()
             .find(|(id, _, _)| *id == routed.instrument)
         {
-            voice
-                .synth
-                .scheduled(routed.channel, routed.event, 0, reserved);
+            voice.scheduled(routed.channel, routed.event, 0, reserved);
         }
     }
 
     pub fn finish_input(&mut self) {
+        self.invalidate_ahead();
         for (_, voice, _) in &mut self.voices.voices {
             for channel in 0..16 {
                 voice.synth.midi(0xb0 | channel, 64, 0);
@@ -505,6 +655,25 @@ impl PreparedVoices {
     ) {
         self.render_arrangement_timed_params(plan, position, output, None, &[]);
     }
+    fn dispatch(
+        &mut self,
+        plan: &PreparedMidiArrangement,
+        routed: elevate::musical::arrangement_midi::ArrangementEvent,
+    ) {
+        if let Some((_, voice, _)) = self
+            .voices
+            .iter_mut()
+            .find(|(id, _, _)| *id == routed.instrument)
+        {
+            let reserved = if routed.event.initial_pitch_cents.is_some() {
+                plan.conventional_channels(routed.instrument)
+            } else {
+                0
+            };
+            voice.scheduled(routed.channel, routed.event, 0, reserved);
+        }
+    }
+
     pub fn render_arrangement_timed_params(
         &mut self,
         plan: &PreparedMidiArrangement,
@@ -514,29 +683,23 @@ impl PreparedVoices {
         params: &[(u32, f64)],
     ) {
         let jumped = self.last_end != Some(position);
-        if self.last_end.is_some_and(|end| end != position) {
-            for (_, voice, _) in &mut self.voices {
-                voice.command(NoteCommand::AllOff);
+        if let Some(end) = self.last_end.filter(|&end| end != position) {
+            if time.and_then(|ctx| ctx.loop_range) == Some((position, end)) {
+                for routed in plan.releases_before(end) {
+                    self.dispatch(plan, routed);
+                }
+                for (_, voice, _) in &mut self.voices {
+                    voice.release_clip_pedals();
+                }
+            } else {
+                for (_, voice, _) in &mut self.voices {
+                    voice.command(NoteCommand::AllOff);
+                }
             }
         }
         if jumped && position > 0 {
             for routed in plan.chased_notes_at(position) {
-                if let Some((_, voice, _)) = self
-                    .voices
-                    .iter_mut()
-                    .find(|(id, _, _)| *id == routed.instrument)
-                {
-                    voice.synth.scheduled(
-                        routed.channel,
-                        routed.event,
-                        0,
-                        if routed.event.initial_pitch_cents.is_some() {
-                            plan.conventional_channels(routed.instrument)
-                        } else {
-                            0
-                        },
-                    );
-                }
+                self.dispatch(plan, routed);
             }
         }
         for (index, block) in output.chunks_mut(512).enumerate() {
@@ -556,22 +719,7 @@ impl PreparedVoices {
                     );
                     written = offset;
                 }
-                if let Some((_, voice, _)) = self
-                    .voices
-                    .iter_mut()
-                    .find(|(id, _, _)| *id == routed.instrument)
-                {
-                    voice.synth.scheduled(
-                        routed.channel,
-                        routed.event,
-                        0,
-                        if routed.event.initial_pitch_cents.is_some() {
-                            plan.conventional_channels(routed.instrument)
-                        } else {
-                            0
-                        },
-                    );
-                }
+                self.dispatch(plan, routed);
             }
             if written < block.len() {
                 self.render_timed_params(

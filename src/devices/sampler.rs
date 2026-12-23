@@ -1,4 +1,5 @@
 //! Headless contract for the drum sampler / Simpler. Musical units; no UI or native engine.
+pub mod chop;
 use crate::{ParameterId, ParameterSpec, devices::filter::FilterMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +72,7 @@ impl PadFxPreset {
 pub struct SamplerParams {
     values: [f32; 27],
     pub mode: PlayMode,
+    pub chop: Option<chop::Chop>,
     pub looped: bool,
     pub ping_pong: bool,
     pub filter: bool,
@@ -201,6 +203,7 @@ impl Default for SamplerParams {
         Self {
             values: PARAMS.map(|s| s.default),
             mode: PlayMode::Classic,
+            chop: None,
             looped: false,
             ping_pong: false,
             filter: true,
@@ -498,6 +501,9 @@ pub fn live_control_normalized(id: usize, norm: f32) -> Option<(u8, f32)> {
 
 /// Private high-resolution CCs for the SFZ instrument. Changes do not rebuild voices.
 pub fn live_control(params: &SamplerParams, id: usize) -> Option<(u8, f32)> {
+    if params.chop.is_some() && params.mode == PlayMode::OneShot && matches!(id, ATTACK | RELEASE) {
+        return None;
+    }
     match id {
         TUNE | CUTOFF | RESONANCE | ATTACK | DECAY | SUSTAIN | RELEASE | GAIN | PAN | HOLD
         | PITCH_ENV | PITCH_DECAY => Some((80 + id as u8, params.fraction(id))),

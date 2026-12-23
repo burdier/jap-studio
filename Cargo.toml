@@ -1,3 +1,8 @@
+[workspace]
+members = ["plugins/lab440-editor", "crates/lab440-engine", "plugins/lab440-clap", "plugins/lab440-vst3"]
+default-members = ["."]
+resolver = "3"
+
 [package]
 name = "daw-gpui"
 version = "0.1.0"
@@ -16,12 +21,20 @@ required-features = ["ui"]
 name = "vst3_probe"
 required-features = ["ui"]
 
+[[example]]
+name = "hay_comp_lv2"
+crate-type = ["cdylib"]
+
 [features]
 default = ["ui", "p2p"]
-ui = ["dep:gpui", "dep:dirs", "dep:symphonia", "dep:cpal", "dep:rustysynth", "dep:particula-rs", "dep:fastrand", "dep:midir", "dep:rtrb", "dep:libc", "dep:realfft", "dep:vst3", "dep:ebur128", "dep:basic-pitch-rs", "dep:serde", "dep:serde_json"]
+ui = ["dep:gpui", "dep:dirs", "dep:symphonia", "dep:cpal", "dep:rustysynth", "dep:particula-rs", "dep:fastrand", "dep:midir", "dep:rtrb", "dep:libc", "dep:realfft", "dep:vst3", "dep:ebur128", "dep:basic-pitch-rs", "dep:tract-onnx", "dep:sha2", "dep:serde", "dep:serde_json"]
 p2p = ["dep:iroh", "dep:tokio", "dep:base64", "dep:serde", "dep:serde_json"]
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
+lab440-engine = { path = "crates/lab440-engine" }
 fft-convolver = "=0.3.0"
 # La fachada conserva los imports gpui:: y alinea runtime, plataforma y controles.
 gpui = { package = "gpui-kit", version = "=0.9.0", default-features = false, features = ["component", "assets"], optional = true }
@@ -39,6 +52,8 @@ rtrb = { version = "0.3.6", optional = true }
 libc = { version = "0.2", optional = true }
 realfft = { version = "=3.5.1", optional = true }
 ebur128 = { version = "0.1", optional = true }
+tract-onnx = { version = "=0.23.10", optional = true, default-features = false }
+sha2 = { version = "=0.10.9", optional = true }
 basic-pitch-rs = { version = "0.2.0", optional = true, default-features = false, features = ["tract", "bundled-model"] }
 loro = "=1.17.1"
 mlua = { version = "=0.12.2", default-features = false, features = ["lua54", "vendored"] }
@@ -62,3 +77,4 @@ strip = "symbols"
 
 [patch.crates-io]
 gpui-pre-windows = { path = "patches/gpui-pre-windows" }
+gpui-pre-wgpu = { path = "patches/gpui-pre-wgpu" }

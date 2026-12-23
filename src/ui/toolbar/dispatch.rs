@@ -1,8 +1,10 @@
 //! The toolbar calls the same controllers as the keyboard, search palette, and menus.
 use super::ToolbarAction;
 use crate::ui::{
-    DawApp,
+    CenterView, DawApp,
     piano_roll::{RollAction, RollTool},
+    timeline::DragKind,
+    workspace_focus::Panel,
 };
 use elevate::catalog;
 use gpui::{Context, Window};
@@ -30,8 +32,17 @@ impl DawApp {
             ToolbarAction::OpenPalette => self.open_palette(),
             ToolbarAction::OpenInstrument => self.execute_command("instrument"),
             ToolbarAction::OpenPianoRoll => {
-                if self.clip_kind_at_cursor() == Some(crate::ui::timeline::DragKind::Midi) {
-                    self.open_piano_roll();
+                // A tab switch must not reload the clip or discard its zoom and selection.
+                if (self.piano_roll.open && self.timeline.midi_clip.is_some())
+                    || self.clip_kind_at_cursor() == Some(DragKind::Midi)
+                {
+                    if self.piano_roll_window.is_none() {
+                        self.set_center_view(CenterView::Arrangement);
+                        if self.workspace_focus.expanded != Some(Panel::PianoRoll) {
+                            self.workspace_focus.expanded = None;
+                        }
+                    }
+                    self.ensure_piano_roll();
                     self.focus_piano_roll(window, cx);
                 } else {
                     self.status_message =

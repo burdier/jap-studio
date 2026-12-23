@@ -1,16 +1,19 @@
 //! Explicit list of primitives allowed in descriptors; does not load plugins.
 use super::*;
+use crate::primitives::lab440::Module;
 use crate::{
     PrimitiveInfo,
     primitives::{
         amplitude::Volume, compressor::Compressor, disperser::Disperser, echo::Echo,
-        erosion::Erosion, filter::Filter, limiter::Limiter, modulation::ModulationFx,
-        multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb, saturator::Saturator,
-        shaper::Shaper, transient_shaper::TransientShaper, utility_pro::UtilityPro,
+        erosion::Erosion, filter::Filter, granular::Granular, limiter::Limiter,
+        modulation::ModulationFx, multiband_filter::MultibandFilter, ott::Ott, reverb::Reverb,
+        saturator::Saturator, shaper::Shaper, transient_shaper::TransientShaper,
+        utility_pro::UtilityPro,
     },
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeKind {
+    Lab440(Module),
     Volume,
     Filter,
     Compressor,
@@ -24,6 +27,7 @@ pub enum NativeKind {
     Modulation,
     MultibandFilter,
     Erosion,
+    Granular,
     Ott,
     UtilityPro,
 }
@@ -36,6 +40,7 @@ pub struct AudioNode {
 impl AudioNode {
     pub fn info(&self) -> &'static PrimitiveInfo {
         match self.kind {
+            NativeKind::Lab440(m) => m.info(),
             NativeKind::Volume => Volume::INFO,
             NativeKind::Filter => Filter::INFO,
             NativeKind::Compressor => Compressor::INFO,
@@ -48,6 +53,7 @@ impl AudioNode {
             NativeKind::Disperser => Disperser::INFO,
             NativeKind::Modulation => ModulationFx::INFO,
             NativeKind::MultibandFilter => MultibandFilter::INFO,
+            NativeKind::Granular => Granular::INFO,
             NativeKind::Erosion => Erosion::INFO,
             NativeKind::Ott => Ott::INFO,
             NativeKind::UtilityPro => UtilityPro::INFO,
@@ -61,6 +67,14 @@ pub(super) fn parse_node(
     path: &str,
 ) -> Result<AudioNode, String> {
     let kind = match string(row, "primitive")?.as_str() {
+        "elevate.lab440.auto_filter" if version == 2 => NativeKind::Lab440(Module::Auto),
+        "elevate.lab440.bjt" if version == 2 => NativeKind::Lab440(Module::Ladder),
+        "elevate.lab440.follower" if version == 2 => NativeKind::Lab440(Module::Follower),
+        "elevate.lab440.rc_env" if version == 2 => NativeKind::Lab440(Module::Envelope),
+        "elevate.lab440.slew" if version == 2 => NativeKind::Lab440(Module::Slew),
+        "elevate.lab440.drive" if version == 2 => NativeKind::Lab440(Module::Drive),
+        "elevate.lab440.ensemble" if version == 2 => NativeKind::Lab440(Module::Ensemble),
+        "elevate.lab440.cap_osc" if version == 2 => NativeKind::Lab440(Module::Osc),
         "elevate.amplitude.volume" => NativeKind::Volume,
         "elevate.filter.svf" if version == 2 => NativeKind::Filter,
         "elevate.dynamics.compressor" if version == 2 => NativeKind::Compressor,
@@ -73,6 +87,7 @@ pub(super) fn parse_node(
         "elevate.phase.disperser" if version == 2 => NativeKind::Disperser,
         "elevate.modulation.chorus" if version == 2 => NativeKind::Modulation,
         "elevate.filter.multiband" if version == 2 => NativeKind::MultibandFilter,
+        "elevate.time.granular" if version == 2 => NativeKind::Granular,
         "elevate.texture.erosion" if version == 2 => NativeKind::Erosion,
         "elevate.dynamics.ott" if version == 2 => NativeKind::Ott,
         "elevate.spatial.utility_pro" if version == 2 => NativeKind::UtilityPro,

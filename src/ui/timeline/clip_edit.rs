@@ -5,7 +5,6 @@ use elevate::musical::{
     clip::{ClipId, MidiClip},
     track::Track,
 };
-use std::collections::HashMap;
 
 struct ClipTrackMoves {
     audio: Vec<(ClipId, usize)>,
@@ -18,14 +17,49 @@ fn can_split_bounds(start: f64, end: f64, beat: f64) -> bool {
     beat.is_finite() && beat - start >= MIN_SPLIT_BEATS && end - beat >= MIN_SPLIT_BEATS
 }
 
+/// Trimming also changes the loop period. A suffix can use a single trim
+/// only at a cycle boundary or when it ends before the next wrap.
+fn split_offset(looped: bool, cycle: f64, elapsed: f64, remaining: f64) -> Option<f64> {
+    if !looped {
+        return Some(elapsed);
+    }
+    if !cycle.is_finite() || cycle <= 0. {
+        return None;
+    }
+    let phase = elapsed.rem_euclid(cycle);
+    const EPS: f64 = 1e-9;
+    if phase < EPS || cycle - phase < EPS {
+        return Some(0.);
+    }
+    (phase + remaining <= cycle + EPS).then_some(phase)
+}
+
 fn split_midi_clip_at(left: &mut MidiClip, beat: f64) -> Option<MidiClip> {
     if left.props.locked || !can_split_bounds(left.start_beat, left.end_beat(), beat) {
         return None;
     }
     let mut right = left.duplicate();
     let length = beat - left.start_beat;
-    right.trim_start += length;
-    right.trim_len = Some(left.end_beat() - beat);
+    let remaining = left.end_beat() - beat;
+    if let Some(offset) = split_offset(left.props.looped, left.cycle_beats(), length, remaining) {
+        right.trim_start += offset;
+    } else {
+        // The right half needs an initial partial cycle and a different wrap
+        // point. Use the rendered MIDI window once, retaining the source on
+        // the left. Don't apply its performance transforms a second time.
+        right.pattern = left.playback_pattern();
+        right.trim_start = length;
+        right.props.looped = false;
+        right.props.takes = None;
+        right.muted_notes.clear();
+        right.detach_drum_link();
+        right.arp = None;
+        right.motion = Default::default();
+        right.chord_accent = Default::default();
+        right.operators = Default::default();
+        right.groove = None;
+    }
+    right.trim_len = Some(remaining);
     right.start_beat = beat;
     left.trim_len = Some(length);
     Some(right)
@@ -41,6 +75,9 @@ fn split_audio_clip_at(
         return None;
     }
     let beats_per_second = bpm / 60.0;
+    let length = (beat - left.start_beat) / beats_per_second;
+    let remaining = left.length_seconds() - length;
+    let offset = split_offset(left.props.looped, left.cycle_seconds(), length, remaining)?;
     let mut right = left.duplicate();
     let root = left.crossfade_root();
     if left.processing.edit.crossfade_root.is_some()
@@ -51,9 +88,8 @@ fn split_audio_clip_at(
         right.processing.edit.crossfade_root = Some(root);
         right.processing.edit.crossfade = left.processing.edit.crossfade;
     }
-    let length = (beat - left.start_beat) / beats_per_second;
-    right.trim_start += length;
-    right.trim_len = Some(left.length_seconds() - length);
+    right.trim_start += offset;
+    right.trim_len = Some(remaining);
     right.start_beat = beat;
     left.trim_len = Some(length);
     Some(right)
@@ -61,14 +97,6 @@ fn split_audio_clip_at(
 
 fn is_clip_trimmed(trim_start: f64, trim_len: Option<f64>) -> bool {
     trim_start > 0.0 || trim_len.is_some()
-}
-
-fn replace_split_ids(selected: &mut [ClipId], replacements: &HashMap<ClipId, ClipId>) {
-    for id in selected.iter_mut() {
-        if let Some(&right_id) = replacements.get(id) {
-            *id = right_id;
-        }
-    }
 }
 
 impl Timeline {
@@ -102,13 +130,61 @@ impl Timeline {
             .is_some_and(|(start, end, _, _)| can_split_bounds(start, end, beat))
     }
 
+    /// An unsuccessful keyboard split must never jump to a neighbouring clip.
+    pub(in crate::ui) fn split_targets_at_cursor(
+        &self,
+        track: usize,
+        beat: f64,
+    ) -> (Vec<ClipId>, Vec<ClipId>) {
+        if self.focused_audio.is_some()
+            || !self.selected_audio.is_empty()
+            || !self.selected_midi.is_empty()
+        {
+            return self.arrangement_edit_selection(track);
+        }
+        let bpm = self.tempo.bpm();
+        let audio = self
+            .audio_clips()
+            .filter(|c| c.track == track && beat > c.start_beat && beat < c.end_beat(bpm))
+            .map(|c| c.id)
+            .collect();
+        let midi = self
+            .midi_clips()
+            .filter(|c| c.track == track && beat > c.start_beat && beat < c.end_beat())
+            .map(|c| c.id)
+            .collect();
+        (audio, midi)
+    }
+
+    /// Preflight the entire group before changing any audio or MIDI source.
+    pub(in crate::ui) fn split_needs_audio_consolidation(&self, ids: &[ClipId], beat: f64) -> bool {
+        let bpm = self.tempo.bpm();
+        self.audio_clips().any(|clip| {
+            if !clip.props.looped
+                || clip.props.locked
+                || !ids.contains(&clip.id)
+                || !can_split_bounds(clip.start_beat, clip.end_beat(bpm), beat)
+            {
+                return false;
+            }
+            let elapsed = (beat - clip.start_beat) / (bpm / 60.);
+            split_offset(
+                true,
+                clip.cycle_seconds(),
+                elapsed,
+                clip.length_seconds() - elapsed,
+            )
+            .is_none()
+        })
+    }
+
     pub(crate) fn can_split_clips(
         &self,
         audio_ids: &[ClipId],
         midi_ids: &[ClipId],
         beat: f64,
     ) -> bool {
-        if !beat.is_finite() {
+        if !beat.is_finite() || self.split_needs_audio_consolidation(audio_ids, beat) {
             return false;
         }
         let bpm = self.tempo.bpm();
@@ -155,64 +231,58 @@ impl Timeline {
         }
         let new_midi = self.split_midi_clips_at(midi_ids, beat);
         let new_audio = self.split_audio_clips_at(audio_ids, beat);
-        if new_midi.is_empty() && new_audio.is_empty() {
-            None
-        } else {
-            Some((new_audio, new_midi))
-        }
+        // A pre-cut region, layer or delayed mouse-up still refers to the old IDs.
+        self.time_selection = None;
+        self.keyboard_track_target = None;
+        self.hover_clip = None;
+        self.pending_narrow_selection = None;
+        self.pending_clip_bar = None;
+        self.overlap.clear_selection();
+        self.mark_history_dirty();
+        Some((new_audio, new_midi))
     }
 
     fn split_midi_clips_at(&mut self, midi_ids: &[ClipId], beat: f64) -> Vec<ClipId> {
-        let splittable: Vec<ClipId> = self
-            .midi_clips()
-            .filter(|clip| {
-                midi_ids.contains(&clip.id)
-                    && !clip.props.locked
-                    && can_split_bounds(clip.start_beat, clip.end_beat(), beat)
-            })
-            .map(|clip| clip.id)
-            .collect();
-        if splittable.is_empty() {
+        let selected = std::mem::take(&mut self.selected_midi);
+        if midi_ids.is_empty() {
             return Vec::new();
         }
-        let prev_active = self.midi_clip.as_ref().map(|c| c.id);
-        let mut prev_selected = self.selected_midi.clone();
-        let prev_focused_audio = self.focused_audio;
-        let before = self.midi_edit_draft(&splittable);
-        let mut right_halves = Vec::with_capacity(splittable.len());
-        let mut replacements = HashMap::with_capacity(splittable.len());
-        for clip in self.midi_clips_mut() {
-            if splittable.contains(&clip.id)
-                && let Some(right) = split_midi_clip_at(clip, beat)
-            {
-                replacements.insert(clip.id, right.id);
+        let active = self.midi_clip.as_ref().map(|c| c.id);
+        let mut locked = Vec::new();
+        let mut right_halves = Vec::new();
+        let mut focus = None;
+        for clip in self
+            .midi_clips_mut()
+            .filter(|clip| midi_ids.contains(&clip.id))
+        {
+            if clip.props.locked && selected.contains(&clip.id) {
+                locked.push(clip.id);
+            } else if let Some(right) = split_midi_clip_at(clip, beat) {
+                if Some(clip.id) == active {
+                    focus = Some(right.id);
+                }
                 right_halves.push(right);
             }
         }
-        let new_ids: Vec<ClipId> = right_halves.iter().map(|c| c.id).collect();
-        let target_active = prev_active
-            .and_then(|id| replacements.get(&id).copied())
-            .or_else(|| new_ids.last().copied());
-        for right in right_halves {
-            self.insert_midi_clip(right);
+        let new_ids: Vec<_> = right_halves.iter().map(|clip| clip.id).collect();
+        // duplicate() allocated fresh IDs. Promote exactly one right half after
+        // appending the group so transient insertions never replace the selection.
+        self.other_midi_clips.extend(right_halves);
+        if let Some(id) = focus.or_else(|| new_ids.last().copied()) {
+            self.focus_midi_clip(id);
+            self.selected_midi.clone_from(&new_ids);
+            self.selected_midi.extend(locked);
         }
-        if let Some(active_id) = target_active {
-            self.focus_midi_clip(active_id);
-        }
-        self.focused_audio = prev_focused_audio;
-        if prev_selected.is_empty() {
-            self.selected_midi = new_ids.clone();
-        } else {
-            replace_split_ids(&mut prev_selected, &replacements);
-            self.selected_midi = prev_selected;
-        }
-        let mut touched = splittable;
-        touched.extend(new_ids.iter().copied());
-        self.commit_midi_edit(before, &touched);
         new_ids
     }
 
     fn split_audio_clips_at(&mut self, audio_ids: &[ClipId], beat: f64) -> Vec<ClipId> {
+        let active = self.clip.as_ref().map(|c| c.id);
+        let was_focused = self.focused_audio.take() == active;
+        let selected = std::mem::take(&mut self.selected_audio);
+        if audio_ids.is_empty() {
+            return Vec::new();
+        }
         let bpm = self.tempo.bpm();
         let splittable: Vec<(ClipId, bool)> = self
             .audio_clips()
@@ -238,37 +308,29 @@ impl Timeline {
                 (clip.id, partner)
             })
             .collect();
-        if splittable.is_empty() {
-            return Vec::new();
-        }
-        let prev_active = self.clip.as_ref().map(|c| c.id);
-        let was_focused = self.focused_audio.is_some() && self.focused_audio == prev_active;
+        let mut locked = Vec::new();
         let mut right_halves = Vec::with_capacity(splittable.len());
-        let mut replacements = HashMap::with_capacity(splittable.len());
+        let mut focus = None;
         for clip in self.audio_clips_mut() {
-            if let Some(&(_, partner)) = splittable.iter().find(|&&(id, _)| id == clip.id)
+            if clip.props.locked && selected.contains(&clip.id) && audio_ids.contains(&clip.id) {
+                locked.push(clip.id);
+            } else if let Some(&(_, partner)) = splittable.iter().find(|&&(id, _)| id == clip.id)
                 && let Some(right) = split_audio_clip_at(clip, beat, bpm, partner)
             {
-                replacements.insert(clip.id, right.id);
+                if Some(clip.id) == active {
+                    focus = Some(right.id);
+                }
                 right_halves.push(right);
             }
         }
-        let new_ids: Vec<ClipId> = right_halves.iter().map(|c| c.id).collect();
-        let target_active = prev_active
-            .and_then(|id| replacements.get(&id).copied())
-            .or_else(|| new_ids.last().copied());
-        for right in right_halves {
-            self.insert_audio_clip(right);
+        let new_ids: Vec<_> = right_halves.iter().map(|clip| clip.id).collect();
+        self.other_audio_clips.extend(right_halves);
+        if let Some(id) = focus.or_else(|| new_ids.last().copied()) {
+            let focus_audio = self.selected_midi.is_empty() || (was_focused && focus.is_some());
+            self.activate_audio_clip_by_id(id, focus_audio);
+            self.selected_audio.clone_from(&new_ids);
+            self.selected_audio.extend(locked);
         }
-        if let Some(active_id) = target_active {
-            self.activate_audio_clip_by_id(active_id, was_focused || self.selected_midi.is_empty());
-        }
-        if self.selected_audio.is_empty() {
-            self.selected_audio = new_ids.clone();
-        } else {
-            replace_split_ids(&mut self.selected_audio, &replacements);
-        }
-        self.mark_history_dirty();
         new_ids
     }
 

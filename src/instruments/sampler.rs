@@ -8,7 +8,7 @@ use elevate::{
     devices::{sampler::SamplerParams, utility_slot::UtilitySlot},
     musical::{clip::MidiClip, model::InstrumentId},
 };
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
 pub(crate) const SAMPLER_ID: InstrumentId = InstrumentId(2);
 pub(crate) struct Sampler {
@@ -18,7 +18,7 @@ pub(crate) struct Sampler {
     fx_rack: Option<std::sync::Arc<crate::audio::effects::Rack>>,
     output_config: crate::audio::device::AudioConfig,
     prepared: Option<SfizzEngine>,
-    held: HashSet<u8>,
+    held: super::HeldKeys,
     pub mouse: Option<u8>,
 }
 impl Default for Sampler {
@@ -30,7 +30,7 @@ impl Default for Sampler {
             fx_rack: None,
             output_config: Default::default(),
             prepared: None,
-            held: HashSet::new(),
+            held: Default::default(),
             mouse: None,
         }
     }
@@ -89,26 +89,31 @@ impl Sampler {
         self.prepared.is_some() || self.player.is_some()
     }
     pub fn name(&self) -> &str {
-        self.asset
-            .as_ref()
-            .map_or("Hay Sampler", |a| a.file.name.as_str())
+        self.asset.as_ref().map_or(
+            if self.params.chop.is_some() {
+                "Hay Chop"
+            } else {
+                "Hay Sampler"
+            },
+            |a| a.file.name.as_str(),
+        )
     }
     pub fn held(&self, note: u8) -> bool {
         self.held.contains(&note)
     }
-    pub fn note_on_shared(&mut self, note: u8) -> bool {
-        note <= 127 && self.held.insert(note)
+    pub fn note_on_shared(&mut self, note: u8, velocity: u8) -> bool {
+        note <= 127 && self.held.insert(note, velocity)
     }
     pub fn note_off_shared(&mut self, note: u8) -> bool {
         self.held.remove(&note)
     }
 
     /// Silences the standalone stream while keeping `held` so live notes can be handed off to Play without cutting them off.
-    pub fn handoff_held_notes(&mut self) -> Vec<u8> {
+    pub fn handoff_held_notes(&mut self) -> Vec<(u8, u8)> {
         if self.held.is_empty() {
             return Vec::new();
         }
-        let notes: Vec<u8> = self.held.iter().copied().collect();
+        let notes = self.held.0.clone();
         self.stop_clip();
         if let Some(player) = &self.player {
             player.all_notes_off();
@@ -148,7 +153,7 @@ impl Sampler {
             return;
         }
         if let Some(player) = &self.player {
-            if self.held.insert(note) {
+            if self.held.insert(note, velocity) {
                 player.note_on(note, velocity);
             }
         }

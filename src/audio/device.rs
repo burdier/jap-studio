@@ -19,7 +19,13 @@ pub(crate) struct AudioConfig {
     pub input_channel: u16,
 }
 
+/// CPAL's capture endpoint for the default PipeWire playback sink.
+pub(crate) const SYSTEM_AUDIO: &str = "pipewire:sink_default";
 impl AudioConfig {
+    pub fn system_audio(&self) -> bool {
+        self.input.as_deref() == Some(SYSTEM_AUDIO)
+    }
+
     pub fn host(&self) -> Result<cpal::Host, String> {
         match &self.host {
             None => {

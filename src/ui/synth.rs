@@ -3,11 +3,12 @@ use crate::{
     instruments::synth::{SYNTH_ID, Synth},
     ui::DawApp,
 };
+use elevate::devices::lab440;
 use elevate::{
     devices::{
         serum_import,
         synth::{
-            EnvelopeMode, FACTORY_PRESETS, MATRIX_SLOTS, ModSlot, ModSource, ModTarget, RoomKind,
+            EnvelopeMode, FACTORY_PRESETS, MATRIX_SLOTS, ModSource, ModTarget, RoomKind,
             SynthEngineKind, SynthParams, VoiceParams, cc, param, vital_factory_presets,
         },
         vital_import::{self, VitalPresetEntry},
@@ -50,7 +51,7 @@ impl PresetSource {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::HayNative => "Hay Synth",
+            Self::HayNative => "Vitalis",
             Self::ExternalVital => "Banks (.vital)",
             Self::SerumFxp => "Serum (.fxp)",
             Self::User => "User",
@@ -224,8 +225,19 @@ pub(in crate::ui) struct SynthKnobDrag {
     pub max: f32,
 }
 
+pub(in crate::ui) use super::lab_controls::{LabColor, LabTab};
 #[derive(Default)]
 pub(super) struct SynthUi {
+    pub lab_tab: LabTab,
+    pub lab_page: usize,
+    pub lab_bank_menu: bool,
+    pub bank_results_page: usize,
+    pub lab_patchbay: crate::ui::views::lab440_cables::Patchbay,
+    pub lab_color: Option<LabColor>,
+    pub lfo_compare: Option<[f32; lab440::lfo::LEN]>,
+    pub lab_compare: Option<([f32; 7], f32)>,
+    pub lab_group: usize,
+    pub lab_board: usize,
     pub tab: SynthTab,
     pub preset_menu_open: bool,
     pub preset_source: PresetSource,
@@ -356,29 +368,49 @@ impl SynthUi {
             self.user_presets_loaded = true;
             self.user_presets = load_user_presets();
         }
+    }
+    pub fn ensure_external_bank(&mut self) {
         if !self.vital_library_loaded {
             self.vital_library_loaded = true;
             self.vital_library = vital_import::discover_vital_presets();
         }
     }
 
-    pub fn all_presets(&self) -> Vec<SynthPresetEntry> {
-        let mut list: Vec<SynthPresetEntry> = FACTORY_PRESETS
-            .iter()
-            .map(|p| SynthPresetEntry {
-                name: p.name.to_owned(),
-                category: p.category.to_owned(),
-                params: p.to_params(),
-            })
-            .collect();
-        for (name, cat, params) in vital_factory_presets() {
-            list.push(SynthPresetEntry {
-                name: name.to_owned(),
-                category: cat.to_owned(),
-                params,
-            });
-        }
-        list.extend(self.user_presets.iter().cloned());
+    pub fn presets_for(&self, lab: bool) -> Vec<SynthPresetEntry> {
+        let mut list = if lab {
+            lab440::NAMES
+                .iter()
+                .enumerate()
+                .map(|(i, name)| SynthPresetEntry {
+                    name: (*name).to_owned(),
+                    category: lab440::category(i).into(),
+                    params: lab440::preset(i),
+                })
+                .collect()
+        } else {
+            let mut list: Vec<SynthPresetEntry> = FACTORY_PRESETS
+                .iter()
+                .map(|p| SynthPresetEntry {
+                    name: p.name.to_owned(),
+                    category: p.category.to_owned(),
+                    params: p.to_params(),
+                })
+                .collect();
+            for (name, cat, params) in vital_factory_presets() {
+                list.push(SynthPresetEntry {
+                    name: name.to_owned(),
+                    category: cat.to_owned(),
+                    params,
+                });
+            }
+            list
+        };
+        list.extend(
+            self.user_presets
+                .iter()
+                .filter(|p| (p.params.engine == SynthEngineKind::Lab440) == lab)
+                .cloned(),
+        );
         list
     }
 }
@@ -444,6 +476,7 @@ fn load_user_presets() -> Vec<SynthPresetEntry> {
             preset_name: name.clone(),
             voice: VoiceParams::default(),
             custom_wt_a: None,
+            lab: elevate::devices::lab440::LabPatch::default().normalized(),
             custom_wt_b: None,
         };
         if let Some(voice_map) = val.get("voice_params").and_then(|v| v.as_object()) {
@@ -486,6 +519,46 @@ impl DawApp {
         let previous = std::mem::replace(&mut self.synth, next);
         self.synth_instances.insert(self.active_synth_id, previous);
         self.active_synth_id = id;
+        self.reset_synth_browser();
+    }
+
+    fn reset_synth_browser(&mut self) {
+        self.synth_ui.preset_menu_open = false;
+        self.synth_ui.preset_search_focused = false;
+        self.synth_ui.preset_source = PresetSource::HayNative;
+        self.synth_ui.preset_category = PresetCategory::All;
+        self.synth_ui.preset_query.clear();
+        self.synth_ui.preset_scroll.scroll_to_item(0);
+        self.synth_ui.vital_index = None;
+        self.synth_ui.knob_mod_menu = None;
+        self.synth_ui.armed_mod_source = None;
+        self.synth_ui.lab_tab = LabTab::Panel;
+        self.synth_ui.lab_patchbay = Default::default();
+        self.synth_ui.lfo_compare = None;
+        self.synth_ui.lab_compare = None;
+        self.synth_ui.lab_color = None;
+        self.synth_ui.lab_board = lab440::LabPatch::from_params(&self.synth.params)
+            .layers()
+            .iter()
+            .position(|osc| osc.level != 0.)
+            .map_or(0, |i| i + 1);
+    }
+
+    pub(in crate::ui) fn synth_family(&self, id: InstrumentId) -> &'static str {
+        if self.is_lab440(id) {
+            "Lab 440"
+        } else {
+            "Vitalis"
+        }
+    }
+    pub(in crate::ui) fn is_lab440(&self, id: InstrumentId) -> bool {
+        if id == self.active_synth_id {
+            self.synth.params.engine == SynthEngineKind::Lab440
+        } else {
+            self.synth_instances
+                .get(&id)
+                .is_some_and(|s| s.params.engine == SynthEngineKind::Lab440)
+        }
     }
 
     pub(in crate::ui) fn synth_track(&self) -> Option<usize> {
@@ -505,6 +578,39 @@ impl DawApp {
         }
     }
 
+    pub(in crate::ui) fn synth_automation_params(
+        &self,
+        id: InstrumentId,
+    ) -> impl Iterator<Item = &'static elevate::devices::synth::SynthParamSpec> + use<> {
+        let params = if id == self.active_synth_id {
+            Some(&self.synth.params)
+        } else {
+            self.synth_instances.get(&id).map(|s| &s.params)
+        };
+        let circuit = params.is_some_and(|p| p.engine == SynthEngineKind::Lab440);
+        let independent =
+            circuit && params.is_some_and(|p| p.get_param(lab440::variation::MODE) >= 0.75);
+        let physical = circuit && params.is_some_and(|p| p.get_param(lab440::FILTER_MODEL) >= 0.25);
+        let physical_b =
+            circuit && params.is_some_and(|p| p.get_param(lab440::B_FILTER_MODEL) >= 0.25);
+        elevate::devices::synth::AUTOMATABLE_PARAMS
+            .iter()
+            .filter(move |s| {
+                matches!(s.id, param::TOUCH | param::GAIN)
+                    || match s.id {
+                        lab440::variation::PITCH_SPREAD..=lab440::variation::LEVEL => independent,
+                        lab440::VINTAGE => circuit && !independent,
+                        lab440::FIRST..=lab440::IMPERFECTIONS => circuit,
+                        lab440::FILTER_CAP..=lab440::RES_TIME => physical,
+                        lab440::B_FILTER_CAP | lab440::B_TEMPERATURE => physical_b,
+                        lab440::SECOND_LEVEL..=lab440::LAST
+                        | lab440::FIRST_LEVEL..=lab440::BEND_RANGE
+                        | lab440::SAW..=lab440::PARAM_END => circuit,
+                        _ => !circuit,
+                    }
+            })
+    }
+
     pub(in crate::ui) fn synth_name(&self, id: InstrumentId) -> &str {
         if id == self.active_synth_id {
             self.synth.name()
@@ -518,13 +624,33 @@ impl DawApp {
     pub(in crate::ui) fn insert_synth_track(&mut self) {
         self.edit_track_structure(TrackEdit::Insert);
         if let Some(track) = self.tracks.get_mut(self.cursor_row) {
-            track.name = "Hay Synth".into();
+            track.name = "Vitalis".into();
             track.kind = TrackKind::Synth;
             self.add_synth(self.cursor_row);
         }
     }
 
+    pub(in crate::ui) fn add_lab440(&mut self, track: usize) {
+        self.add_native_synth(track, true);
+    }
+
     pub(in crate::ui) fn add_synth(&mut self, track: usize) {
+        self.add_native_synth(track, false);
+    }
+
+    fn add_native_synth(&mut self, mut track: usize, lab: bool) {
+        // Opening the other instrument must never overwrite a playing patch.
+        if let Some(id) = self.tracks.get(track).and_then(|t| t.instrument)
+            && self.is_synth_id(id)
+            && self.is_lab440(id) != lab
+        {
+            let count = self.tracks.len();
+            self.insert_audio_track_at_end();
+            if self.tracks.len() <= count {
+                return;
+            }
+            track = self.cursor_row;
+        }
         if track >= self.tracks.len() {
             return;
         }
@@ -533,18 +659,19 @@ impl DawApp {
             return;
         }
         self.synth_ui.ensure_user_presets_loaded();
-        let id = self
-            .tracks
-            .get(track)
-            .and_then(|t| t.instrument)
-            .filter(|id| self.is_synth_id(*id))
-            .unwrap_or_else(|| {
-                if self.tracks.iter().any(|t| t.instrument == Some(SYNTH_ID)) {
-                    InstrumentId::fresh()
-                } else {
-                    SYNTH_ID
-                }
-            });
+        if !lab {
+            self.synth_ui.ensure_external_bank();
+        }
+        let existing = self.tracks[track]
+            .instrument
+            .filter(|id| self.is_synth_id(*id));
+        let id = existing.unwrap_or_else(|| {
+            if self.tracks.iter().any(|t| t.instrument == Some(SYNTH_ID)) {
+                InstrumentId::fresh()
+            } else {
+                SYNTH_ID
+            }
+        });
         if id != self.active_synth_id && !self.synth_instances.contains_key(&id) {
             let mut inst = Synth::default();
             inst.configure_audio(self.settings.audio.saved.clone());
@@ -553,6 +680,19 @@ impl DawApp {
         self.tracks[track].instrument = Some(id);
         self.detach_non_drum_clip_targets();
         self.activate_synth(id);
+        if existing.is_none() {
+            self.reset_synth_browser();
+            if lab || self.synth.params.engine == SynthEngineKind::Lab440 {
+                self.install_synth_patch(if lab {
+                    lab440::preset(lab440::MEDIANOCHE)
+                } else {
+                    SynthParams::init_clean()
+                });
+            }
+            if self.tracks[track].name == "New Track" {
+                self.tracks[track].name = self.synth_family(id).into();
+            }
+        }
         self.track_revision = self.track_revision.wrapping_add(1);
         self.cursor_row = track;
         self.open_track_instrument(self.tracks[track].id);
@@ -560,9 +700,9 @@ impl DawApp {
         self.publish_track_fx();
         self.publish_routing_edit();
         self.status_message = format!(
-            "Hay Synth · {} ({}) · M toggles MIDI keyboard",
-            self.synth.name(),
-            self.synth.params.engine.label()
+            "{} · {} · M toggles MIDI keyboard",
+            self.synth_family(id),
+            self.synth.name().trim_start_matches("Lab 440 · ")
         );
     }
 
@@ -695,6 +835,21 @@ impl DawApp {
 
     /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
+        if self.synth.params.engine == SynthEngineKind::Lab440
+            && ((lab440::FIRST..=lab440::LAST).contains(&param_id)
+                || (lab440::FIRST_LEVEL..=lab440::BEND_RANGE).contains(&param_id)
+                || (lab440::SAW..=lab440::PARAM_END).contains(&param_id))
+        {
+            if (lab440::lfo::R..=lab440::lfo::EDGE).contains(&param_id) {
+                self.synth_ui.lfo_compare = None;
+            }
+            if matches!(param_id,lab440::SAW..=lab440::HQ | lab440::variation::PITCH_SPREAD..=lab440::variation::MODE)
+            {
+                self.synth_ui.lab_compare = None;
+            }
+            // A manual edit commits the current audition as the next dry sound.
+            self.synth_ui.lab_color = None;
+        }
         if matches!(
             param_id,
             param::ENV1_ATTACK | param::ENV1_DECAY | param::ENV1_SUSTAIN | param::ENV1_RELEASE
@@ -825,45 +980,84 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn current_synth_preset_index(&self) -> Option<usize> {
-        let presets = self.synth_ui.all_presets();
+        let presets = self
+            .synth_ui
+            .presets_for(self.synth.params.engine == SynthEngineKind::Lab440);
         presets
             .iter()
             .position(|p| p.name.eq_ignore_ascii_case(&self.synth.params.preset_name))
     }
 
+    pub(in crate::ui) fn install_synth_patch(&mut self, next: SynthParams) {
+        self.synth_ui.vital_index = None;
+        self.synth_ui.preset_source = PresetSource::HayNative;
+        self.synth_ui.active_matrix_preset = None;
+        self.synth_ui.lab_patchbay = Default::default();
+        self.synth_ui.lfo_compare = None;
+        self.synth_ui.lab_compare = None;
+        self.synth_ui.lab_color = None;
+        self.synth_ui.lab_board = lab440::LabPatch::from_params(&next)
+            .layers()
+            .iter()
+            .position(|osc| osc.level != 0.)
+            .map_or(0, |i| i + 1);
+        self.synth.params = next;
+        self.push_all_synth_live();
+        self.track_revision = self.track_revision.wrapping_add(1);
+        self.status_message = format!("Synth · {}", self.synth.params.preset_name);
+    }
     pub(in crate::ui) fn apply_synth_preset_index(&mut self, index: usize) {
         self.synth_ui.ensure_user_presets_loaded();
-        let presets = self.synth_ui.all_presets();
+        let presets = self
+            .synth_ui
+            .presets_for(self.synth.params.engine == SynthEngineKind::Lab440);
         let Some(entry) = presets.get(index) else {
             return;
         };
-        self.synth.params = entry.params.clone();
-        self.synth_ui.active_matrix_preset = None;
-        self.push_all_synth_live();
-        self.track_revision = self.track_revision.wrapping_add(1);
+        self.install_synth_patch(entry.params.clone());
+        if entry.category == "User" && entry.params.engine == SynthEngineKind::Lab440 {
+            self.synth_ui.preset_source = PresetSource::User;
+        }
         self.status_message = format!(
-            "Hay Synth · {} ({} · {})",
-            entry.name,
-            entry.category,
-            entry.params.engine.label()
+            "{} · {}",
+            self.synth_family(self.active_synth_id),
+            entry.name.trim_start_matches("Lab 440 · ")
         );
     }
 
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
+        if self.synth.params.engine == SynthEngineKind::Lab440 {
+            let bank = &*super::views::lab_pages::BANK;
+            let name = &self.synth.params.preset_name;
+            if let Some(i) = bank
+                .get(self.synth_ui.lab_page)
+                .filter(|p| p.name == *name)
+                .map(|_| self.synth_ui.lab_page)
+                .or_else(|| bank.iter().position(|p| p.name == *name))
+            {
+                let next = (i as isize + delta).rem_euclid(bank.len() as isize) as usize;
+                self.synth_ui.lab_page = next;
+                self.install_synth_patch(bank[next].params());
+                return;
+            }
+        }
         // When using an external bank (.vital / .fxp), ◀ ▶ navigates within the same bank/filter.
-        if self.synth_ui.vital_index.is_some()
-            || matches!(
-                self.synth_ui.preset_source,
-                PresetSource::ExternalVital | PresetSource::SerumFxp
-            )
+        if self.synth.params.engine != SynthEngineKind::Lab440
+            && (self.synth_ui.vital_index.is_some()
+                || matches!(
+                    self.synth_ui.preset_source,
+                    PresetSource::ExternalVital | PresetSource::SerumFxp
+                ))
         {
             if !self.synth_ui.vital_library.is_empty() {
                 self.step_vital_preset(delta);
                 return;
             }
         }
-        let presets = self.synth_ui.all_presets();
+        let presets = self
+            .synth_ui
+            .presets_for(self.synth.params.engine == SynthEngineKind::Lab440);
         if presets.is_empty() {
             return;
         }
@@ -874,12 +1068,11 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn reset_synth_init(&mut self) {
-        self.synth.params = SynthParams::init_clean();
-        self.synth_ui.vital_index = None;
-        self.synth_ui.active_matrix_preset = None;
-        self.push_all_synth_live();
-        self.track_revision = self.track_revision.wrapping_add(1);
-        self.status_message = "Hay Synth · Reset to Init".into();
+        self.install_synth_patch(if self.synth.params.engine == SynthEngineKind::Lab440 {
+            lab440::preset(0)
+        } else {
+            SynthParams::init_clean()
+        });
     }
 
     pub(in crate::ui) fn add_synth_track_fx(&mut self, fx_id: &str) {
@@ -908,6 +1101,7 @@ impl DawApp {
 
     pub(in crate::ui) fn step_vital_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
+        self.synth_ui.ensure_external_bank();
         let want_ext = if self.synth_ui.preset_source == PresetSource::SerumFxp {
             Some("fxp")
         } else if self.synth_ui.preset_source == PresetSource::ExternalVital {
@@ -996,6 +1190,10 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn import_vital_path(&mut self, path: PathBuf) {
+        if self.synth.params.engine == SynthEngineKind::Lab440 {
+            self.status_message = "Open Vitalis to import this bank".into();
+            return;
+        }
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -1070,10 +1268,50 @@ impl DawApp {
             self.status_message = format!("Could not create presets folder: {e}");
             return;
         }
-        let n = self.synth_ui.user_presets.len() + 1;
+        let mut n = self.synth_ui.user_presets.len() + 1;
         let engine_short = self.synth.params.engine.label().replace('/', "-");
-        let name = format!("Custom {engine_short} #{n}");
-        self.synth.params.preset_name = name.clone();
+        let label = if self.synth.params.engine == SynthEngineKind::Lab440 {
+            let original = self
+                .synth
+                .params
+                .preset_name
+                .trim_start_matches("Lab 440 · ")
+                .split(" #")
+                .next()
+                .unwrap_or("Lab 440");
+            let color = self
+                .synth_ui
+                .lab_color
+                .as_ref()
+                .filter(|c| !c.bypass)
+                .map(|c| lab440::matrix::COLORS[c.index].name);
+            if let Some(color) = color {
+                format!("{original} / {color}")
+            } else {
+                original.to_owned()
+            }
+        } else {
+            format!("Custom {engine_short}")
+        };
+        let (name, file) = loop {
+            let name = format!("{label} #{n}");
+            let slug: String = name
+                .chars()
+                .take(110)
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            let path = dir.join(format!("{slug}-{n}.json"));
+            if !path.exists() && !self.synth_ui.user_presets.iter().any(|p| p.name == name) {
+                break (name, path);
+            }
+            n += 1;
+        };
         let p = &self.synth.params;
         let mut voice_map = serde_json::Map::new();
         for (pid, val) in p.all_param_pairs() {
@@ -1083,7 +1321,7 @@ impl DawApp {
         }
         let payload = serde_json::json!({
             "version": 2,
-            "preset_name": p.preset_name,
+            "preset_name": name,
             "engine": p.engine as u8,
             "room": p.room as u8,
             "distance": p.distance,
@@ -1098,23 +1336,21 @@ impl DawApp {
             "gain": p.gain,
             "voice_params": voice_map,
         });
-        let slug: String = name
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c.to_ascii_lowercase()
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let file = dir.join(format!("{slug}.json"));
         match serde_json::to_string_pretty(&payload)
             .map_err(|e| e.to_string())
-            .and_then(|s| std::fs::write(&file, s).map_err(|e| e.to_string()))
-        {
+            .and_then(|s| {
+                use std::io::Write;
+                let mut output = std::fs::File::create_new(&file).map_err(|e| e.to_string())?;
+                output.write_all(s.as_bytes()).map_err(|e| e.to_string())
+            }) {
             Ok(()) => {
+                self.synth.params.preset_name = name.clone();
                 self.synth_ui.user_presets = load_user_presets();
+                if self.synth.params.engine == SynthEngineKind::Lab440 {
+                    self.synth_ui.preset_query.clear();
+                    self.synth_ui.preset_source = PresetSource::User;
+                    self.synth_ui.preset_scroll.scroll_to_item(0);
+                }
                 self.track_revision = self.track_revision.wrapping_add(1);
                 self.status_message = format!("Preset saved · {name}");
             }
@@ -1167,7 +1403,8 @@ impl DawApp {
             let next = (drag.start_val + delta).clamp(drag.min, drag.max);
             self.set_synth_voice_param(drag.param_id, next);
             self.status_message = format!(
-                "Hay Synth · {}",
+                "{} · {}",
+                self.synth_family(self.active_synth_id),
                 format_synth_param_value(drag.param_id, next)
             );
             return true;
@@ -1184,14 +1421,41 @@ impl DawApp {
     }
 }
 
-pub(in crate::ui) fn format_synth_param_value(param_id: u16, value: f32) -> String {
-    match param_id {
-        param::OSC_A_SEMI | param::OSC_B_SEMI => format!("{:+.0} st", value.round()),
-        param::OSC_B_FINE => format!("{:+.0} ct", value * 50.0),
-        param::OSC_A_UNISON | param::OSC_B_UNISON => format!("{}x", value.round() as u8),
-        other if other >= param::MATRIX_BASE && (other - param::MATRIX_BASE) % 3 == 2 => {
-            format!("{:+.0}%", value * 100.0)
+pub(in crate::ui) use super::lab_controls::format_synth_param_value;
+
+#[cfg(test)]
+mod instrument_banks {
+    use super::*;
+    #[test]
+    fn lab440_browser_never_crosses_between_instruments() {
+        let mut ui = SynthUi::default();
+        for params in [lab440::preset(7), SynthParams::init_clean()] {
+            ui.user_presets.push(SynthPresetEntry {
+                name: "Custom".into(),
+                category: "User".into(),
+                params,
+            });
         }
-        _ => format!("{:.0}%", value * 100.0),
+        for lab in [false, true] {
+            let bank = ui.presets_for(lab);
+            assert!(bank.len() > 1);
+            assert_eq!(bank.iter().filter(|p| p.name == "Custom").count(), 1);
+            assert!(
+                bank.iter()
+                    .all(|p| (p.params.engine == SynthEngineKind::Lab440) == lab)
+            );
+        }
+    }
+}
+
+impl DawApp {
+    pub(in crate::ui) fn lab_trace(&self, seconds: f64) -> Option<(Vec<[f32; 2]>, f64)> {
+        if let Some(player) = &self.player
+            && player.has_instrument(self.active_synth_id)
+        {
+            player.lfo_wave(self.active_synth_id, seconds)
+        } else {
+            self.synth.lfo_wave(seconds)
+        }
     }
 }

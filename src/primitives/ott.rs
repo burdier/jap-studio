@@ -109,7 +109,7 @@ static INFO: PrimitiveInfo = PrimitiveInfo {
 const LOW_CROSSOVER_HZ: f32 = 120.0;
 const HIGH_CROSSOVER_HZ: f32 = 2_500.0;
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 struct Biquad {
     b0: f32,
     b1: f32,
@@ -190,7 +190,7 @@ impl Biquad {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Lr4BandSplit {
     lp1: Biquad,
     lp2: Biquad,
@@ -265,6 +265,7 @@ const BAND_SPECS: [BandSpec; 3] = [
     },
 ];
 
+#[derive(Clone, Copy, PartialEq)]
 pub struct Ott {
     sample_rate: f32,
     depth_pct: f32,
@@ -482,6 +483,10 @@ impl Primitive for Ott {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
         self.rebuild_filters();
         self.reset();
+    }
+
+    fn process_silence(&mut self, _frames: usize) -> bool {
+        super::silent_fixed_point(self)
     }
 
     fn process(&mut self, frames: &mut [StereoFrame]) {

@@ -1,4 +1,21 @@
 //! Immutable FX plan published outside RT; independent instances per FxId.
+#[cfg(test)]
+mod sleep_bench;
+
+#[cfg(test)]
+thread_local! {
+    static SLEEP_DISABLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// Only the A/B tests can disable the fast path. No TLS access in the DAW.
+#[inline]
+fn sleep_enabled() -> bool {
+    #[cfg(test)]
+    return !SLEEP_DISABLED.get();
+    #[cfg(not(test))]
+    true
+}
+
 mod compiler;
 mod component;
 mod convolver;
@@ -8,6 +25,7 @@ mod pdc;
 pub(crate) use pdc::DelayLine as CompensationDelay;
 pub(crate) mod levels;
 mod plan;
+pub(crate) mod ports;
 
 use super::publication::Publication;
 use super::vst3::{EditorHandle, TransportContext, VstEngine};
@@ -61,6 +79,7 @@ impl<'a> SidechainInputs<'a> {
 }
 
 pub(crate) struct Effect {
+    pub buses: [Vec<super::vst3::Bus>; 2],
     engine: UnsafeCell<VstEngine>,
     busy: AtomicBool,
     pub failed: AtomicBool,
@@ -74,6 +93,10 @@ pub(crate) struct Effect {
 unsafe impl Send for Effect {}
 unsafe impl Sync for Effect {}
 impl Effect {
+    pub(crate) fn has_sidechain(&self) -> bool {
+        self.buses[0].iter().any(|b| b.sidechain)
+    }
+
     pub fn prepare(
         path: &std::path::Path,
         class: &str,
@@ -107,6 +130,7 @@ impl Effect {
             tail_frames: engine.effect_tail_frames(rate),
             name: engine.name.clone(),
             editor: engine.editor.clone(),
+            buses: engine.buses(),
             engine: UnsafeCell::new(engine),
             busy: AtomicBool::new(false),
             failed: AtomicBool::new(false),
@@ -134,6 +158,16 @@ impl Effect {
         params: &[(u32, f64)],
         sidechain: Option<&[[f32; 2]]>,
     ) {
+        self.process_pins(frames, time, params, sidechain, None)
+    }
+    fn process_pins(
+        &self,
+        frames: &mut [[f32; 2]],
+        time: Option<TransportContext>,
+        params: &[(u32, f64)],
+        sidechain: Option<&[[f32; 2]]>,
+        pins: Option<&mut super::vst3::Aux>,
+    ) {
         if self
             .busy
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
@@ -144,7 +178,9 @@ impl Effect {
             return;
         }
         let engine = unsafe { &mut *self.engine.get() };
-        if time.is_some() || !params.is_empty() || sidechain.is_some() {
+        if let Some(aux) = pins {
+            engine.process_pins(frames, time, params, sidechain, aux);
+        } else if time.is_some() || !params.is_empty() || sidechain.is_some() {
             engine.process_effect_timed_params_sidechain(frames, time, params, sidechain);
         } else {
             engine.process_effect(frames);

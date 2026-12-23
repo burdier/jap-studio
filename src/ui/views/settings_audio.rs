@@ -15,6 +15,8 @@ impl DawApp {
         let audio = &self.settings.audio;
         let draft = &audio.draft;
         let inventory = &audio.inventory;
+        let can_switch =
+            !audio.scanning && !audio.busy && inventory.alternate_outputs(draft).next().is_some();
         let latency = match (draft.sample_rate, draft.buffer_frames) {
             (Some(rate), Some(frames)) => format!(
                 "{:.2} ms per block · estimated; excludes conversion and driver latency",
@@ -37,6 +39,18 @@ impl DawApp {
                 .child(self.audio_selector(Field::Input, window, cx))
                 .when_some(inventory.selected(draft, true).filter(|d| d.error(true).is_some()), |panel, d| panel.child(div().text_xs().text_color(rgb(ds.warning)).child(d.status(true))))
                 .child(self.audio_selector(Field::InputChannel, window, cx))
+                .when(inventory.devices.iter().any(|d| d.id == crate::audio::device::SYSTEM_AUDIO && d.channels(true) >= 2), |v|
+                    v.child(div().flex().items_center().gap_2().child(
+                        chip_option(ds, self.tr("audio.loopback"), draft.system_audio(), ds.accent)
+                        .on_mouse_down(MouseButton::Left, cx.listener(|this,_,_,cx|{
+                            let audio = &this.settings.audio;
+                            if !audio.busy && !audio.scanning {
+                                let next = (!audio.draft.system_audio()).then(||crate::audio::device::SYSTEM_AUDIO.to_string());
+                                this.change_audio_setting(AudioChange::Input(next),cx);
+                            }
+                            cx.stop_propagation();
+                        })))
+                        .when(draft.system_audio(),|row|row.child(div().text_xs().text_color(rgb(ds.warning)).child(self.tr("audio.loopback_hint"))))))
                 .child(div().mt_2().border_t_1().border_color(rgb(ds.border)).pt_3().text_sm().text_color(rgb(ds.muted)).child("Sample rate & latency"))
                 .child(self.audio_selector(Field::Rate, window, cx))
                 .child(self.audio_selector(Field::Buffer, window, cx))
@@ -63,12 +77,78 @@ impl DawApp {
                 .when(inventory.devices.is_empty() && !audio.scanning, |panel| panel.child(div().text_sm().text_color(rgb(ds.warning)).child("No interfaces available. Connect your interface and click Refresh."))))
             .child(div().p_4().border_t_1().border_color(rgb(ds.border)).flex_shrink_0().flex().flex_col().gap_2()
                 .when_some(audio.message.as_ref(), |panel, (ok, text)| panel.child(div().text_sm().text_color(rgb(if *ok { ds.success } else { ds.danger })).child(text.clone())))
-                .child(div().flex().gap_2()
-                    .child(chip_option(ds, if audio.busy { "Validating…" } else { "Apply & save" }, audio.draft != audio.saved, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.apply_audio_settings(cx); cx.stop_propagation(); })))
-                    .child(chip_option(ds, "Revert", false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.restore_audio_settings(); this.refresh_audio_devices(cx); cx.stop_propagation(); cx.notify(); })))
-                    .child(chip_option(ds, if audio.scanning { "Scanning…" } else { "Refresh devices" }, false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.refresh_audio_devices(cx); cx.stop_propagation(); }))))
-                .child(div().text_xs().text_color(rgb(ds.muted)).child("Apply stops the transport. Piano, sampler, drums, and clips use this output on next playback.")))
+                .when(can_switch && audio.show_outputs, |v| v.child(self.audio_output_choices(cx)))
+                .child(div().flex().flex_wrap().gap_2()
+                    .child(chip_option(ds, if audio.busy { self.tr("audio.validating") } else { self.tr("audio.apply") }, audio.draft != audio.saved, ds.accent).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.apply_audio_settings(cx); cx.stop_propagation(); })))
+                    .child(chip_option(ds, self.tr("audio.revert"), false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.restore_audio_settings(); this.refresh_audio_devices(cx); cx.stop_propagation(); cx.notify(); })))
+                    .child(chip_option(ds, self.tr(if can_switch { "audio.switch_available" } else if audio.busy || audio.scanning { "audio.scanning" } else { "audio.no_switch" }), can_switch && audio.show_outputs, ds.success)
+                        .when(can_switch, |v| v.text_color(rgb(ds.success)).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                            let state = &mut this.settings.audio;
+                            state.show_outputs = !state.show_outputs;
+                            cx.stop_propagation();
+                            cx.notify();
+                        })))
+                        .when(!can_switch, |v| v.cursor_default().opacity(0.6)))
+                    .child(chip_option(ds, if audio.scanning { self.tr("audio.scanning") } else { self.tr("audio.refresh") }, false, ds.muted).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.refresh_audio_devices(cx); cx.stop_propagation(); }))))
+                .child(div().text_xs().text_color(rgb(ds.muted)).child(self.tr("audio.apply_hint"))))
             .into_any_element()
+    }
+    fn audio_output_choices(&self, cx: &mut Context<Self>) -> Div {
+        let audio = &self.settings.audio;
+        let ds = &self.ds;
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(ds.muted))
+                    .child(self.tr("audio.choose_output")),
+            )
+            .child(
+                div()
+                    .id("audio-alternative-outputs")
+                    .max_h(px(108.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children(
+                        audio
+                            .inventory
+                            .alternate_outputs(&audio.draft)
+                            .map(|output| {
+                                let id = output.id.clone();
+                                chip_option(ds, output.name.clone(), false, ds.accent)
+                                    .justify_start()
+                                    .overflow_hidden()
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, _, _, cx| {
+                                            let state = &this.settings.audio;
+                                            if !state.busy
+                                                && !state.scanning
+                                                && state
+                                                    .inventory
+                                                    .alternate_outputs(&state.draft)
+                                                    .any(|d| d.id == id)
+                                            {
+                                                this.change_audio_setting(
+                                                    AudioChange::Output(Some(id.clone())),
+                                                    cx,
+                                                );
+                                                this.settings.audio.message = Some((
+                                                    true,
+                                                    this.tr("audio.switch_pending").to_string(),
+                                                ));
+                                            }
+                                            cx.stop_propagation();
+                                        }),
+                                    )
+                            }),
+                    ),
+            )
     }
     fn audio_selector(&self, field: Field, window: &gpui::Window, _cx: &Context<Self>) -> Div {
         let ds = &self.ds;

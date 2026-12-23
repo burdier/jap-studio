@@ -4,6 +4,10 @@ use mlua::{Table, Value, chunk::ChunkMode};
 use std::collections::{HashMap, HashSet};
 mod fields;
 mod graph;
+#[cfg(feature = "ui")]
+pub mod panel;
+#[cfg(feature = "ui")]
+pub mod patch;
 use fields::*;
 use graph::*;
 
@@ -13,6 +17,7 @@ pub use native::{AudioNode, NativeKind};
 
 #[derive(Debug, Clone)]
 pub struct AudioComponent {
+    pub detector: (crate::primitives::compressor::Path, f32),
     pub id: String,
     pub name: String,
     pub description: String,
@@ -267,6 +272,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         _ => return Err("response_node requires a string ID and v2".into()),
     };
     Ok(AudioComponent {
+        detector: Default::default(),
         id,
         name,
         description,
@@ -343,6 +349,18 @@ mod tests {
             (
                 include_str!("../../assets/scripts/components/audio/modulation.lua"),
                 "hay.fx.modulation",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/grain_cloud.lua"),
+                "hay.fx.grain_cloud",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/grain_harmony.lua"),
+                "hay.fx.grain_harmony",
+            ),
+            (
+                include_str!("../../assets/scripts/components/audio/grain_reverse.lua"),
+                "hay.fx.grain_reverse",
             ),
             (
                 include_str!("../../assets/scripts/components/audio/erosion.lua"),

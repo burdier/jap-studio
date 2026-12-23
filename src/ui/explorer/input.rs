@@ -53,6 +53,14 @@ impl Explorer {
             }
             return;
         }
+        // Let the main workspace handle project history when focus is in the
+        // preset list. The search input has its own text history above.
+        if (modifiers.control || modifiers.platform)
+            && !modifiers.alt
+            && matches!(event.keystroke.key.as_str(), "z" | "y")
+        {
+            return;
+        }
         if unmodified && key == "escape" {
             cx.stop_propagation();
             if !event.is_held {
@@ -67,6 +75,9 @@ impl Explorer {
         cx.stop_propagation();
         if !unmodified {
             return;
+        }
+        if self.filter == super::ExplorerFilter::Presets {
+            return self.preset_key(key, event.is_held, cx);
         }
         let current = self
             .visible_rows()

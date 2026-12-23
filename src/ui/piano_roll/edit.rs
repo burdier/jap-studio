@@ -1,7 +1,10 @@
 //! Piano roll MIDI operations; buttons, keys, and canvas call these controllers.
-use super::{RollDrag, RollTool};
+use super::{RollDrag, RollTool, geometry::Grid};
 use crate::ui::DawApp;
-use elevate::musical::time::PPQ;
+use elevate::musical::{
+    model::{NoteEvent, NoteId},
+    time::PPQ,
+};
 use gpui::{Pixels, Point};
 
 impl DawApp {
@@ -67,41 +70,15 @@ impl DawApp {
                 self.edit_roll_control_at(position);
                 return;
             }
-            // Edit notes whose head falls near position.x WITHOUT altering the current selection.
-            // If selected notes exist in that column, edit only those; otherwise edit the whole chord.
-            let near_notes: Vec<_> = clip
-                .notes()
-                .iter()
-                .filter(|note| {
-                    let b = grid.note_bounds(note.start, note.duration, note.pitch);
-                    let head_x = b.left() + gpui::px(6.0);
-                    (position.x - head_x).abs() <= gpui::px(14.0)
-                        || (position.x >= b.left() - gpui::px(4.0)
-                            && position.x <= b.right() + gpui::px(4.0))
-                })
-                .collect();
-            let selected_near: Vec<_> = near_notes
-                .iter()
-                .filter(|n| self.piano_roll.selected_notes.contains(&n.id))
-                .map(|n| n.id)
-                .collect();
-            let target_ids: Vec<_> = if !selected_near.is_empty() {
-                selected_near
-            } else if let Some(anchor) = near_notes.iter().min_by(|a, b| {
-                let xa = grid.note_bounds(a.start, a.duration, a.pitch).left() + gpui::px(6.0);
-                let xb = grid.note_bounds(b.start, b.duration, b.pitch).left() + gpui::px(6.0);
-                f32::from((position.x - xa).abs()).total_cmp(&f32::from((position.x - xb).abs()))
-            }) {
-                let start_tick = anchor.start;
-                near_notes
-                    .iter()
-                    .filter(|n| n.start == start_tick)
-                    .map(|n| n.id)
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            if !target_ids.is_empty() {
+            let x = f32::from(position.x);
+            let targets = lane_targets(
+                &grid,
+                clip.notes(),
+                &self.piano_roll.selected_notes,
+                x,
+                None,
+            );
+            if !targets.is_empty() {
                 let lane_h = (f32::from(grid.velocity.size.height) - 16.0).max(1.0);
                 let frac =
                     ((f32::from(grid.velocity.bottom() - position.y)) / lane_h).clamp(0.0, 1.0);
@@ -114,7 +91,7 @@ impl DawApp {
                     let value = property.value_at_fraction(frac);
                     if let Some(clip) = self.timeline.midi_clip.as_mut() {
                         clip.edit_pattern(|pattern| {
-                            for &id in &target_ids {
+                            for &(id, _) in &targets {
                                 let _ = pattern.set_note_property(id, property, value);
                             }
                         });
@@ -214,7 +191,7 @@ impl DawApp {
                     },
                 );
                 if self.player.is_none() {
-                    if clip.dynamics_active()
+                    if (clip.dynamics_active() || clip.groove_active())
                         && let Some(n) = clip.notes().iter().find(|n| n.id == id)
                     {
                         self.audition_roll_note(note_pitch, clip.audition_velocity(n));
@@ -299,5 +276,101 @@ impl DawApp {
         self.piano_roll.hovered_note = next_note;
         self.piano_roll.hovered_resize_edge = next_edge;
         changed
+    }
+}
+
+/// A point edits the nearest attack, a ramp edits each attack in its span.
+/// Within each chord, an explicit selection takes precedence over its siblings.
+pub(super) fn lane_targets(
+    grid: &Grid,
+    notes: &[NoteEvent],
+    selected: &[NoteId],
+    x0: f32,
+    ramp_end: Option<f32>,
+) -> Vec<(NoteId, f32)> {
+    // Use the dot center from paint_note_contour and paint_velocity_stem.
+    let stem = |note: &NoteEvent| {
+        f32::from(
+            grid.note_bounds(note.start, note.duration, note.pitch)
+                .left()
+                + gpui::px(7.5),
+        )
+    };
+    let margin = if ramp_end.is_some() { 4.0 } else { 14.0 };
+    let x1 = ramp_end.unwrap_or(x0);
+    let left = (x0 - margin).max(f32::from(grid.velocity.left()));
+    let right = (x1 + margin).min(f32::from(grid.velocity.right()));
+    if left > right {
+        return Vec::new();
+    }
+    // Pattern is sorted by start tick. A held note's body is never a lane target.
+    let first = notes.partition_point(|n| stem(n) < left);
+    let end = notes.partition_point(|n| stem(n) <= right);
+    let mut hits = &notes[first..end];
+    if x0 == x1 {
+        hits = hits
+            .chunk_by(|a, b| a.start == b.start)
+            .min_by(|a, b| {
+                (stem(&a[0]) - x0)
+                    .abs()
+                    .total_cmp(&(stem(&b[0]) - x0).abs())
+            })
+            .unwrap_or_default();
+    }
+    let mut targets = Vec::new();
+    for chord in hits.chunk_by(|a, b| a.start == b.start) {
+        let x = stem(&chord[0]);
+        let targeted = chord.len() > 1 && chord.iter().any(|n| selected.contains(&n.id));
+        for note in chord {
+            if !targeted || selected.contains(&note.id) {
+                targets.push((note.id, x));
+            }
+        }
+    }
+    targets
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elevate::musical::{
+        model::{InstrumentId, Pattern},
+        time::Tick,
+    };
+    use gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn lane_edits_respect_attack_positions_and_partial_chord_selection() {
+        let grid = Grid::new(
+            Bounds::new(point(px(0.), px(0.)), size(px(496.), px(300.))),
+            4.,
+            true,
+            Default::default(),
+        );
+        let mut pattern = Pattern::new(Tick(4 * PPQ)).unwrap();
+        let mut add = |at, length, pitch| {
+            pattern
+                .add_note(InstrumentId(1), Tick(at), Tick(length), pitch, 90)
+                .unwrap()
+        };
+        let bass = add(0, 4 * PPQ, 36);
+        let lower = add(PPQ, PPQ / 4, 64);
+        let upper = add(PPQ, PPQ / 4, 67);
+        let next = add(PPQ + PPQ / 8, PPQ / 4, 71);
+        let x = f32::from(grid.x(1.0)) + 9.5;
+        let target = |ids: &[NoteId], from, to| {
+            lane_targets(&grid, pattern.notes(), ids, from, to)
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(target(&[bass], x, None), vec![lower, upper]);
+        assert_eq!(target(&[bass, upper, next], x, None), vec![upper]);
+        assert_eq!(
+            target(&[bass, upper, next], x, Some(x + 12.5)),
+            vec![upper, next]
+        );
+        assert!(target(&[bass], x + 100.0, None).is_empty());
+        assert!(target(&[], x - 10.0, Some(x - 10.0)).is_empty());
     }
 }

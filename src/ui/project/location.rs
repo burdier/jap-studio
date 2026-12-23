@@ -1,8 +1,23 @@
-//! Filename validation for Save and Save As.
+//! Project paths for launch, Save and Save As.
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+
+fn is_project(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("loro"))
+}
+
+/// Keep relative media anchored to the project even after the process changes directory.
+/// Leave missing files to the regular Open error handler.
+pub(crate) fn startup_project(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let arg = args.next()?;
+    let path = PathBuf::from(if arg == "--" { args.next()? } else { arg });
+    is_project(&path).then(|| std::path::absolute(&path).unwrap_or(path))
+}
 
 pub(super) fn project_file_path(selected: &Path) -> Result<PathBuf, String> {
     if !selected.is_absolute() {
@@ -13,11 +28,7 @@ pub(super) fn project_file_path(selected: &Path) -> Result<PathBuf, String> {
         .and_then(|name| name.to_str())
         .filter(|name| !name.trim().is_empty() && !name.starts_with('.'))
         .ok_or("Enter a visible name for the project")?;
-    if selected
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("loro"))
-    {
+    if is_project(selected) {
         return Ok(selected.to_owned());
     }
 
@@ -36,6 +47,21 @@ pub(super) fn project_file_path(selected: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_keeps_project_paths_and_ignores_unrelated_invocations() {
+        let path = Path::new("Mis sesiones/Café con swing.LORO");
+        let launch = |args: &[&str]| startup_project(args.iter().map(std::ffi::OsString::from));
+        assert_eq!(launch(&[]), None);
+        assert_eq!(launch(&["--mcp", "song.loro"]), None);
+        assert_eq!(launch(&["track.loro.wav"]), None);
+        let full = std::path::absolute(path).unwrap();
+        assert_eq!(launch(&["--", path.to_str().unwrap()]), Some(full.clone()));
+        assert_eq!(
+            startup_project([full.clone().into_os_string()].into_iter()),
+            Some(full)
+        );
+    }
 
     #[test]
     fn keeps_the_selected_directory_and_checks_conflicts_when_adding_loro() {

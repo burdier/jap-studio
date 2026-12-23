@@ -34,19 +34,38 @@ impl TrackReorderDrag {
 }
 
 impl DawApp {
-    pub(in crate::ui) fn begin_track_reorder_drag(
-        &mut self,
-        index: usize,
-        position: Point<Pixels>,
-    ) {
-        let Some(track) = self.tracks.get(index) else {
+    pub(in crate::ui) fn press_track_header(&mut self, id: TrackId, event: &gpui::MouseDownEvent) {
+        let Some(index) = self.tracks.iter().position(|track| track.id == id) else {
             return;
         };
+        self.timeline.clear_pointer_selection();
+        self.timeline.keyboard_track_target = None;
+        self.track_reorder_drag = None;
+        let toggle = event.modifiers.control || event.modifiers.platform;
+        if event.click_count >= 2 && !toggle && !event.modifiers.shift {
+            if self.tracks[index].instrument.is_some() {
+                self.open_track_instrument(id);
+            } else {
+                self.select_track(index, false, false);
+            }
+            return;
+        }
+        self.workspace_focus.active = super::workspace_focus::Panel::Arrangement;
+        self.select_track(index, toggle, event.modifiers.shift);
+        self.timeline.keyboard_track_target = if self.selected_tracks.contains(&id) {
+            Some(id)
+        } else {
+            self.selected_tracks.first().copied()
+        };
+        if toggle || event.modifiers.shift {
+            return;
+        }
+        let position = event.position;
         let Some(row) = self.track_layout().row(index) else {
             return;
         };
         self.track_reorder_drag = Some(TrackReorderDrag {
-            source: track.id,
+            source: id,
             start: position,
             current: position,
             row_top: row.top,

@@ -150,9 +150,29 @@ impl DawApp {
         explicit_track: Option<TrackId>,
         message: MidiMessage,
     ) {
+        let note_on = matches!(message, MidiMessage::NoteOn { velocity, .. } if velocity > 0);
+        let control = matches!(
+            message,
+            MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
+        );
+        self.capture_midi_event(id, explicit_track, note_on, control, |capture, now, bpm| {
+            capture.record(message, now, bpm)
+        });
+    }
+
+    pub(in crate::ui) fn capture_midi_event(
+        &mut self,
+        id: InstrumentId,
+        explicit_track: Option<TrackId>,
+        note_on: bool,
+        control: bool,
+        write: impl FnOnce(&mut elevate::musical::clip::MidiCapture, u64, f64),
+    ) {
+        if self.midi_preroll_active() {
+            return;
+        }
         let now = self.now_ns();
         let bpm = self.timeline.tempo.bpm();
-        let note_on = matches!(message, MidiMessage::NoteOn { velocity, .. } if velocity > 0);
         let anchor = self
             .player
             .as_ref()
@@ -194,10 +214,7 @@ impl DawApp {
                     self.other_midi_captures.insert(previous_source, previous);
                 }
                 &mut self.midi_capture
-            } else if matches!(
-                message,
-                MidiMessage::ControlChange { .. } | MidiMessage::PitchBend { .. }
-            ) {
+            } else if control {
                 if self.midi_capture_source.is_none() && !self.midi_capture_is_mpc {
                     self.midi_capture_source = Some(source);
                     &mut self.midi_capture
@@ -214,7 +231,7 @@ impl DawApp {
         if let Some(beat) = anchor {
             capture.set_transport_anchor(beat, now, bpm);
         }
-        capture.record(message, now, bpm);
+        write(capture, now, bpm);
     }
 
     pub(in crate::ui) fn poll_midi_punch(&mut self, beat: f64, counting_in: bool) {

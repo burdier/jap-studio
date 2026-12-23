@@ -4,6 +4,7 @@ mod builtin;
 pub use builtin::{edit_builtin, inline_subdivision};
 mod controls;
 mod notes;
+pub mod operators;
 mod output;
 mod target;
 pub use target::MidiScriptTarget;

@@ -66,6 +66,13 @@ impl DawApp {
     ) {
         self.timeline.import_preview = None;
         if self.tracks.is_empty()
+            && let [path] = paths
+            && EntryKind::for_file(path) == EntryKind::Midi
+        {
+            self.import_first_midi(path.clone(), self.timeline.edit_beat(), cx);
+            return;
+        }
+        if self.tracks.is_empty()
             && !paths.is_empty()
             && paths
                 .iter()
@@ -112,6 +119,20 @@ impl DawApp {
         }
         if EntryKind::for_file(path) == EntryKind::Hydrogen {
             self.import_hydrogen(path.clone(), None, cx);
+            return;
+        }
+        // A single sample aimed at a Chop track belongs to that voice. Resolve
+        // before placing the edit cursor, which may select an unrelated clip.
+        if EntryKind::for_file(path) == EntryKind::Audio
+            && let Some(index) = header.or_else(|| {
+                self.timeline
+                    .preset_track_at(window.mouse_position(), self.ds.track_header_height)
+            })
+            && let Some(track) = self.tracks.get(index)
+            && let Some(instrument) = track.instrument.filter(|id| self.is_chop_id(*id))
+        {
+            self.drop_on_sampler(track.id, instrument, path.clone(), cx);
+            cx.stop_propagation();
             return;
         }
         let drop_beat = self.timeline.beat_at_position(
@@ -250,6 +271,7 @@ impl DawApp {
         }
         self.timeline.set_edit_beat(beat);
         self.sync_roll_cursor_from_timeline();
+        self.prepare_playback_sources();
         self.publish_clip_edit();
         Ok(count)
     }
@@ -274,13 +296,28 @@ impl DawApp {
             self.status_message = "Select an audio/MIDI track to import into".into();
             return;
         }
+        self.decode_import(path, Some(track), start_beat, cx);
+    }
+    pub(super) fn import_first_midi(&mut self, path: PathBuf, beat: f64, cx: &mut Context<Self>) {
+        if self.tracks.is_empty() && EntryKind::for_file(&path) == EntryKind::Midi {
+            self.decode_import(path, None, beat, cx);
+        }
+    }
+    fn decode_import(
+        &mut self,
+        path: PathBuf,
+        target: Option<usize>,
+        start_beat: f64,
+        cx: &mut Context<Self>,
+    ) {
         if self.import_task.is_some() {
             self.status_message = "An import is already in progress; wait for it to finish".into();
             return;
         }
-        let target_id = self.tracks[track].id;
-        let instrument_id = self.tracks[track]
-            .instrument
+        let target_id = target.map(|i| self.tracks[i].id);
+        let track = target.unwrap_or(0);
+        let instrument_id = target
+            .and_then(|i| self.tracks[i].instrument)
             .unwrap_or(self.instrument.id());
         let meter = self.timeline.meter;
         self.status_message = format!("Importing {}…", path.display());
@@ -303,16 +340,40 @@ impl DawApp {
             let result = decode.await;
             let _ = this.update(cx, |this, cx| {
                 this.import_task = None;
-                let Some(track) = this.tracks.iter().position(|track| track.id == target_id) else {
-                    this.status_message = "Import discarded: target track was deleted".into();
-                    cx.notify();
-                    return;
-                };
                 match result {
                     Ok(file) => {
+                        let track = if let Some(id) = target_id {
+                            let Some(index) = this.tracks.iter().position(|track| track.id == id)
+                            else {
+                                this.status_message =
+                                    "Import discarded: target track was deleted".into();
+                                cx.notify();
+                                return;
+                            };
+                            index
+                        } else {
+                            if !this.tracks.is_empty() {
+                                this.status_message = this.tr("explorer.stale").into();
+                                cx.notify();
+                                return;
+                            }
+                            this.commit_history_now("");
+                            this.insert_audio_track_at_end();
+                            if this.tracks.len() != 1 {
+                                cx.notify();
+                                return;
+                            }
+                            this.assign_piano_instance(0);
+                            this.instrument.set_coopiano(true);
+                            this.instrument.request_resources();
+                            0
+                        };
                         match file {
                             ImportedFile::Midi(mut clip) => {
                                 clip.track = track;
+                                if target_id.is_none() {
+                                    this.tracks[track].name = clip.name.clone().into();
+                                }
                                 this.apply_file_timing(clip.pattern.import_timing(), false);
                                 this.status_message = format!(
                                     "MIDI on {} · {} notes · {:.1} beats",
@@ -342,6 +403,7 @@ impl DawApp {
                                 this.timeline.selected_midi.clear();
                                 this.timeline
                                     .insert_audio_clip(imported_audio(file, track, start_beat));
+                                this.prepare_playback_sources();
                             }
                         }
                         this.select_track(track, false, false);
@@ -349,6 +411,10 @@ impl DawApp {
                         this.sync_roll_cursor_from_timeline();
                         this.sync_midi_focus();
                         this.publish_clip_edit();
+                        if target_id.is_none() {
+                            this.timeline.zoom_to_clip();
+                            this.commit_history_now("Import MIDI · Choppin");
+                        }
                     }
                     Err(error) => this.status_message = format!("Could not import: {error}"),
                 }

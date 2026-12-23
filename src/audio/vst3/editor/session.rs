@@ -107,6 +107,8 @@ pub(crate) fn spawn(
                     && super::super::note_pitch::supports_mpe_pitch(&session.mapping),
                 mpe_voices: [None; 15],
                 held: [[false; 128]; 16],
+                live_keys: [0; 16],
+                live_pedals: 0,
                 name: session.name.clone(),
                 class_id: session.class_id.clone(),
                 failed: false,

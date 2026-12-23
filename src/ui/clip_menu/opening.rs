@@ -60,6 +60,7 @@ impl DawApp {
         viewport: Size<Pixels>,
     ) {
         self.timeline.end_clip_drag();
+        self.timeline.keyboard_track_target = None;
         self.workspace_focus.active = crate::ui::workspace_focus::Panel::Arrangement;
         let prev_beat = self.timeline.edit_beat();
         let click_beat = self
@@ -139,25 +140,9 @@ impl DawApp {
             None => false,
         };
         if !active_is_selected {
-            self.timeline.overlap.clear_selection();
-            match kind {
-                Some(DragKind::Midi) => {
-                    self.timeline.selected_audio.clear();
-                    self.timeline.select_active_midi(false);
-                }
-                Some(DragKind::Audio) => {
-                    self.timeline.selected_midi.clear();
-                    self.timeline.selected_audio = self
-                        .timeline
-                        .active_audio()
-                        .into_iter()
-                        .map(|clip| clip.id)
-                        .collect();
-                }
-                None => {
-                    self.timeline.selected_midi.clear();
-                    self.timeline.selected_audio.clear();
-                }
+            self.timeline.clear_pointer_selection();
+            if let Some(kind) = kind {
+                self.timeline.press_active_clip(kind, true);
             }
         }
         self.sync_midi_focus();
@@ -201,7 +186,6 @@ impl DawApp {
             }
             ClipBarHit::Mute(kind) => self.toggle_clip_mute(kind),
             ClipBarHit::Lock(kind) => self.toggle_clip_lock(kind),
-            ClipBarHit::Loop(kind) => self.toggle_clip_loop(kind),
         }
     }
 }

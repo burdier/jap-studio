@@ -2,11 +2,12 @@
 //! The UI renders results; the catalog and actions remain decoupled from GPUI views.
 use super::DawApp;
 use elevate::catalog::{self, EntryKind};
-use gpui::ScrollHandle;
+use gpui::UniformListScrollHandle;
 use std::{collections::HashSet, path::PathBuf};
 
 mod activate;
-mod catalog_defaults;
+pub(in crate::ui) mod catalog_defaults;
+mod counts;
 mod entry;
 mod plugins;
 mod tags;
@@ -41,8 +42,11 @@ impl PaletteCategory {
                 entry.plugin.is_none()
                     && !entry.is_tool
                     && (entry.id == "instrument.piano"
+                        || entry.id == "instrument.coopiano"
+                        || entry.id == "instrument.chop"
                         || entry.id == "instrument.sampler"
                         || entry.id == "instrument.synth"
+                        || entry.id == "instrument.lab440"
                         || entry.id.starts_with("hay.")
                         || entry.id.starts_with("hey.")
                         || entry
@@ -58,8 +62,16 @@ impl PaletteCategory {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum PalettePanel {
+    Categories,
+    Filters,
+    Details,
+}
+
 pub(super) struct Palette {
     open: bool,
+    pub(super) panel: Option<PalettePanel>,
     target_track: Option<usize>,
     pub(super) fx_target: Option<super::fx::FxTarget>,
     category: PaletteCategory,
@@ -67,13 +79,14 @@ pub(super) struct Palette {
     query: String,
     selected: usize,
     results: Vec<PaletteEntry>,
+    counts: std::cell::OnceCell<counts::Counts>,
     plugins: Vec<catalog::plugins::InstalledInstrument>,
     tools: Vec<catalog::tools::ToolCatalogEntry>,
     components: Vec<(String, String, String)>,
     favorites: HashSet<String>,
     recents: Vec<String>,
     state_file: Option<PathBuf>,
-    pub(in crate::ui) scroll: ScrollHandle,
+    pub(in crate::ui) scroll: UniformListScrollHandle,
     pub(in crate::ui) search_input: Option<gpui::Entity<gpui::component::input::InputState>>,
     pub(in crate::ui) search_sub: Option<gpui::Subscription>,
     pub(in crate::ui) focus_requested: bool,
@@ -82,21 +95,6 @@ pub(super) struct Palette {
 }
 
 impl Palette {
-    pub const LIBRARY_CATEGORIES: [PaletteCategory; 6] = [
-        PaletteCategory::Devices,
-        PaletteCategory::Instrument,
-        PaletteCategory::Component,
-        PaletteCategory::Hey,
-        PaletteCategory::Favorites,
-        PaletteCategory::Recent,
-    ];
-
-    pub const MORE_CATEGORIES: [PaletteCategory; 3] = [
-        PaletteCategory::All,
-        PaletteCategory::Primitive,
-        PaletteCategory::Action,
-    ];
-
     pub const CATEGORIES: [PaletteCategory; 9] = [
         PaletteCategory::Devices,
         PaletteCategory::Instrument,
@@ -121,6 +119,7 @@ impl Palette {
             .unwrap_or_default();
         let mut palette = Self {
             open: false,
+            panel: None,
             target_track: None,
             fx_target: None,
             category: PaletteCategory::All,
@@ -128,13 +127,14 @@ impl Palette {
             query: String::new(),
             selected: 0,
             results: Vec::new(),
+            counts: Default::default(),
             plugins: Vec::new(),
             tools: Vec::new(),
             components: catalog_defaults::default_components(),
             favorites,
             recents,
             state_file,
-            scroll: ScrollHandle::new(),
+            scroll: UniformListScrollHandle::new(),
             search_input: None,
             search_sub: None,
             focus_requested: false,
@@ -165,7 +165,25 @@ impl Palette {
         self.category
     }
 
+    pub fn toggle_panel(&mut self, panel: PalettePanel) {
+        self.panel = (self.panel != Some(panel)).then_some(panel);
+        self.focus_requested = true;
+        self.select_and_scroll(self.selected);
+    }
+
+    pub fn dismiss_panel_or_close(&mut self) {
+        if self.panel.take().is_some() {
+            self.focus_requested = true;
+        } else {
+            self.close();
+        }
+    }
+
     pub fn set_category(&mut self, category: PaletteCategory) {
+        if self.panel == Some(PalettePanel::Categories) {
+            self.panel = None;
+        }
+        self.focus_requested = true;
         self.category = category;
         self.refresh();
     }
@@ -175,8 +193,7 @@ impl Palette {
             .iter()
             .position(|c| *c == self.category)
             .unwrap_or(0);
-        self.category = Self::CATEGORIES[(idx + 1) % Self::CATEGORIES.len()];
-        self.refresh();
+        self.set_category(Self::CATEGORIES[(idx + 1) % Self::CATEGORIES.len()]);
     }
 
     pub fn cycle_category_backward(&mut self) {
@@ -184,9 +201,9 @@ impl Palette {
             .iter()
             .position(|c| *c == self.category)
             .unwrap_or(0);
-        self.category =
-            Self::CATEGORIES[(idx + Self::CATEGORIES.len() - 1) % Self::CATEGORIES.len()];
-        self.refresh();
+        self.set_category(
+            Self::CATEGORIES[(idx + Self::CATEGORIES.len() - 1) % Self::CATEGORIES.len()],
+        );
     }
 
     pub fn active_tags(&self) -> &HashSet<BrowserTag> {
@@ -194,6 +211,7 @@ impl Palette {
     }
 
     pub fn toggle_tag(&mut self, tag: BrowserTag) {
+        self.focus_requested = true;
         if !self.active_tags.remove(&tag) {
             self.active_tags.insert(tag);
         }
@@ -201,6 +219,7 @@ impl Palette {
     }
 
     pub fn clear_filters(&mut self) {
+        self.focus_requested = true;
         self.query.clear();
         self.active_tags.clear();
         self.refresh();
@@ -211,6 +230,7 @@ impl Palette {
     }
 
     pub fn toggle_favorite(&mut self, id: &str) -> bool {
+        self.counts.take();
         let now_fav = if self.favorites.remove(id) {
             false
         } else {
@@ -227,6 +247,7 @@ impl Palette {
     }
 
     pub fn record_recent(&mut self, id: &str) {
+        self.counts.take();
         tags::push_recent(&mut self.recents, id);
         if let Some(file) = &self.state_file {
             tags::save_browser_state(file, &self.favorites, &self.recents);
@@ -270,7 +291,8 @@ impl Palette {
     pub fn select_and_scroll(&mut self, index: usize) {
         if index < self.results.len() {
             self.selected = index;
-            self.scroll.scroll_to_item(index);
+            self.scroll
+                .scroll_to_item(index, gpui::ScrollStrategy::Nearest);
         }
     }
 
@@ -291,42 +313,9 @@ impl Palette {
         self.select_and_scroll(next);
     }
 
-    pub fn category_count(&self, cat: PaletteCategory) -> usize {
-        self.all_entries()
-            .into_iter()
-            .filter(|entry| {
-                let is_fav = self.favorites.contains(&entry.id);
-                let is_recent = self.recents.contains(&entry.id);
-                cat.matches(entry, is_fav, is_recent) && self.matches_tags(entry)
-            })
-            .count()
-    }
-
-    pub fn tag_count(&self, tag: BrowserTag) -> usize {
-        self.all_entries()
-            .into_iter()
-            .filter(|entry| {
-                let is_fav = self.favorites.contains(&entry.id);
-                let is_recent = self.recents.contains(&entry.id);
-                self.category.matches(entry, is_fav, is_recent)
-                    && entry.has_tag(tag)
-                    && (self.query.is_empty()
-                        || tags::entry_match_score(entry, &self.query).is_some())
-            })
-            .count()
-    }
-
-    pub fn all_match_count(&self) -> usize {
-        self.all_entries()
-            .into_iter()
-            .filter(|entry| {
-                self.query.is_empty() || tags::entry_match_score(entry, &self.query).is_some()
-            })
-            .count()
-    }
-
     pub fn open_for_track(&mut self, track: usize) {
         self.open = true;
+        self.panel = None;
         self.focus_requested = true;
         self.scan_needed = true;
         self.target_track = Some(track);
@@ -339,6 +328,7 @@ impl Palette {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.panel = None;
         self.focus_requested = false;
         self.target_track = None;
         self.fx_target = None;
@@ -432,13 +422,14 @@ impl Palette {
     }
 
     fn refresh(&mut self) {
+        self.counts.take();
         if self.category == PaletteCategory::All
             && self.query.is_empty()
             && self.active_tags.is_empty()
         {
             self.results = self.all_entries();
             self.selected = 0;
-            self.scroll.scroll_to_item(0);
+            self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
             return;
         }
         let mut ranked: Vec<_> = self
@@ -492,7 +483,7 @@ impl Palette {
             .map(|(_, _, _, _, entry)| entry)
             .collect();
         self.selected = 0;
-        self.scroll.scroll_to_item(0);
+        self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
     }
 
     pub(in crate::ui) fn replace_components(&mut self, components: Vec<(String, String, String)>) {
@@ -515,8 +506,36 @@ fn pop_query_word(query: &mut String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BrowserTag, Palette, PaletteCategory};
+    use super::{BrowserTag, Palette, PaletteCategory, PalettePanel};
+
     use elevate::catalog;
+
+    #[test]
+    fn launcher_drawers_keep_the_query_target_and_selected_device() {
+        let mut p = Palette::new();
+        p.open_for_track(3);
+        p.set_category(PaletteCategory::All);
+        p.set_query("volume");
+        let id = p.selected_entry().unwrap().id;
+        p.toggle_panel(PalettePanel::Details);
+        p.toggle_panel(PalettePanel::Filters);
+        assert_eq!(p.panel, Some(PalettePanel::Filters));
+        p.dismiss_panel_or_close();
+        assert!(p.is_open() && p.panel.is_none());
+        assert_eq!(p.selected_entry().unwrap().id, id);
+        p.toggle_panel(PalettePanel::Categories);
+        p.handle_key("tab", false);
+        assert!(p.panel.is_none());
+        p.handle_key_input("tab", false, false, true);
+        assert_eq!(p.category(), PaletteCategory::All);
+        assert_eq!(p.target_track(), Some(3));
+        assert_eq!(p.query(), "volume");
+        p.dismiss_panel_or_close();
+        assert!(!p.is_open());
+        p.open_for_track(7);
+        assert!(p.query().is_empty() && p.panel.is_none());
+        assert_eq!(p.target_track(), Some(7));
+    }
 
     #[test]
     fn palette_filters_by_accent_insensitive_query_and_resets_selection() {

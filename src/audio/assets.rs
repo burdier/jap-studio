@@ -33,6 +33,10 @@ impl AudioFile {
     }
 
     pub fn decode(path: &Path) -> Result<Self, String> {
+        Self::decode_bounded(path, None)
+    }
+
+    pub(crate) fn decode_bounded(path: &Path, max_seconds: Option<u32>) -> Result<Self, String> {
         let source = File::open(path).map_err(|error| error.to_string())?;
         let mut hint = Hint::new();
         if let Some(extension) = path.extension().and_then(|value| value.to_str()) {
@@ -75,6 +79,18 @@ impl AudioFile {
                 return Err("File sample rate changes or is invalid".into());
             }
             sample_rate = rate;
+            if let Some(limit) = max_seconds {
+                let max_frames = (rate as usize).min(192_000).saturating_mul(limit as usize);
+                if frames
+                    .len()
+                    .saturating_add(decoded.samples_interleaved() / channels)
+                    > max_frames
+                {
+                    return Err(format!(
+                        "Choose a shorter loop (up to {limit} s at 192 kHz or below)."
+                    ));
+                }
+            }
             samples.resize(decoded.samples_interleaved(), 0.0);
             decoded.copy_to_slice_interleaved(&mut samples);
             for sample in samples.chunks_exact(channels) {
@@ -99,7 +115,7 @@ impl AudioFile {
             frames,
         ))
     }
-    pub(super) fn from_frames(
+    pub(crate) fn from_frames(
         name: String,
         source_path: Option<PathBuf>,
         sample_rate: u32,

@@ -1,7 +1,7 @@
 use super::{
     PackageDescriptor, PackageError,
     fields::{Fields, Location, identifier},
-    parameters,
+    parameters, presets,
 };
 use crate::scripting::sandbox;
 use mlua::{Function, Lua, Value, chunk::ChunkMode};
@@ -48,6 +48,7 @@ pub(super) fn evaluate(
         "name",
         "description",
         "parameters",
+        "presets",
         "run",
     ])?;
     let version = fields.number("api_version")?;
@@ -73,6 +74,7 @@ pub(super) fn evaluate(
         return Err(fields.error("run", "Expected a Lua function"));
     }
     let parameters = parameters::read(&fields)?;
+    let presets = presets::read(&fields, &parameters)?;
     Ok((
         PackageDescriptor {
             api_version: 1,
@@ -80,6 +82,7 @@ pub(super) fn evaluate(
             name,
             description,
             parameters,
+            presets,
         },
         run,
     ))

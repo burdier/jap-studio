@@ -70,6 +70,8 @@ pub struct Limiter {
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
     peaks: Box<[f32; MAX_LOOKAHEAD]>,
     write_pos: usize,
+    // Flush the entire ring, including slots that a longer lookahead could expose.
+    pending: usize,
     env_gain: f32,
     last_gr_db: f32,
 }
@@ -88,8 +90,17 @@ impl Limiter {
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             peaks: Box::new([0.0; MAX_LOOKAHEAD]),
             write_pos: 0,
+            pending: 0,
             env_gain: 1.0,
             last_gr_db: 0.0,
+        }
+    }
+
+    fn reduction_db(min_gain: f32) -> f32 {
+        if min_gain >= 0.9999 {
+            0.0
+        } else {
+            (-20.0 * min_gain.max(1e-6).log10()).max(0.0)
         }
     }
 
@@ -144,6 +155,11 @@ impl Primitive for Limiter {
             self.last_gr_db = 0.0;
             return;
         }
+        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+            MAX_LOOKAHEAD
+        } else {
+            self.pending.saturating_sub(frames.len())
+        };
         let sr = self.sample_rate.max(8_000.0);
         let in_gain = 10.0_f32.powf(self.gain_db / 20.0);
         let ceiling = 10.0_f32.powf(self.ceiling_db / 20.0).max(1e-4);
@@ -198,11 +214,28 @@ impl Primitive for Limiter {
             frame[0] = (delayed[0] * applied).clamp(-ceiling, ceiling);
             frame[1] = (delayed[1] * applied).clamp(-ceiling, ceiling);
         }
-        self.last_gr_db = if min_gain >= 0.9999 {
-            0.0
-        } else {
-            (-20.0 * min_gain.max(1e-6).log10()).max(0.0)
-        };
+        self.last_gr_db = Self::reduction_db(min_gain);
+    }
+
+    fn process_silence(&mut self, frames: usize) -> bool {
+        if self.pending != 0 || self.bypassed || frames == 0 {
+            return false;
+        }
+        // With no buffered peaks only the release still moves. Keep its exact
+        // recurrence and report the first (largest) reduction of this block.
+        let coeff = (-1.0 / (self.release_ms.max(1.) * 0.001 * self.sample_rate)).exp();
+        let first = 1. + (self.env_gain - 1.) * coeff;
+        self.env_gain = first;
+        for _ in 1..frames {
+            let next = 1. + (self.env_gain - 1.) * coeff;
+            if next == self.env_gain {
+                break;
+            }
+            self.env_gain = next;
+        }
+        self.write_pos = (self.write_pos + frames) % MAX_LOOKAHEAD;
+        self.last_gr_db = Self::reduction_db(first);
+        true
     }
 
     fn gain_reduction_db(&self) -> f32 {
@@ -213,6 +246,7 @@ impl Primitive for Limiter {
         self.delay.fill([0.0; 2]);
         self.peaks.fill(0.0);
         self.write_pos = 0;
+        self.pending = 0;
         self.env_gain = 1.0;
         self.last_gr_db = 0.0;
     }

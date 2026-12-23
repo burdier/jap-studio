@@ -1,0 +1,13 @@
+[package]
+name = "lab440-clap"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "lab440_clap"
+crate-type = ["cdylib"]
+
+[dependencies]
+lab440-engine = { path = "../../crates/lab440-engine" }

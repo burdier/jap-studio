@@ -91,6 +91,7 @@ impl DawApp {
         let mixer_open = self.center_view == CenterView::Mixer
             && !self.is_module_detached(crate::ui::detached::DetachedModuleKind::Mixer);
         let current_valid = match self.workspace_focus.bottom_tab {
+            BottomTab::Audio => self.edited_sample().is_some(),
             BottomTab::Mixer => mixer_open,
             BottomTab::Instrument => instrument_open,
             BottomTab::PianoRoll => piano_roll_open,
@@ -101,6 +102,8 @@ impl DawApp {
         }
         if fx_open {
             self.workspace_focus.bottom_tab = BottomTab::Fx;
+        } else if self.edited_sample().is_some() {
+            self.workspace_focus.bottom_tab = BottomTab::Audio;
         } else if piano_roll_open {
             self.workspace_focus.bottom_tab = BottomTab::PianoRoll;
         } else if instrument_open {

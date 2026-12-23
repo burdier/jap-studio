@@ -29,7 +29,7 @@ impl DawApp {
             )
     }
 
-    pub(super) fn render_roll_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn roll_clip_navigation(&self, cx: &mut Context<Self>) -> Div {
         let ds = &self.ds;
         let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
         let edited = self.piano_roll.opened_clip.as_ref().is_some_and(|before| {
@@ -39,70 +39,82 @@ impl DawApp {
                     || before.channel != clip.channel
                     || before.chord_accent != clip.chord_accent
                     || before.motion != clip.motion
+                    || before.operators != clip.operators
+                    || before.groove != clip.groove
                     || before.pattern != clip.pattern
                     || before.muted_notes != clip.muted_notes
                     || before.trim_start != clip.trim_start
                     || before.trim_len != clip.trim_len)
         });
-        let first = div()
-            .id("roll-clip-toolbar")
-            .h(px(36.0))
-            .flex_shrink_0()
+
+        div()
             .flex()
+            .min_w_0()
             .items_center()
-            .gap(px(4.0))
-            .px_1()
-            .overflow_x_scroll()
+            .gap(px(3.))
             .child(self.roll_button("◀", false, RollAction::PreviousClip, cx))
             .child(
-                self.roll_button(
-                    self.tr_fmt(
-                        "piano_roll.clip_label",
-                        &[
-                            ("name", &clip.name),
-                            ("track", &(clip.track + 1).to_string()),
-                        ],
-                    ),
-                    false,
-                    RollAction::ChooseClip,
-                    cx,
-                )
-                .w(px(218.0))
-                .overflow_hidden(),
+                self.roll_button(clip.name.clone(), false, RollAction::ChooseClip, cx)
+                    .flex_initial()
+                    .min_w_0()
+                    .max_w(px(265.))
+                    .truncate()
+                    .text_color(rgb(ds.accent)),
             )
             .child(self.roll_button("▶", false, RollAction::NextClip, cx))
-            .child(separator(ds.border))
-            .child(
-                self.roll_button(
-                    if self.piano_roll.follow {
-                        self.tr("piano_roll.follow_active")
-                    } else {
-                        self.tr("piano_roll.follow")
-                    },
-                    false,
-                    RollAction::Follow,
-                    cx,
+            .child(self.roll_button(
+                self.tr("piano_roll.follow"),
+                self.piano_roll.follow,
+                RollAction::Follow,
+                cx,
+            ))
+            .when(edited, |v| {
+                v.child(
+                    div()
+                        .text_size(px(ds.font_size_xs - 1.))
+                        .text_color(rgb(ds.warning))
+                        .child(self.tr("piano_roll.edited")),
                 )
-                .text_color(rgb(ds.accent)),
-            )
-            .child(
-                div()
-                    .text_size(px(ds.font_size_xs - 1.0))
-                    .text_color(rgb(ds.warning))
-                    .child(if edited {
-                        self.tr("piano_roll.edited")
+            })
+    }
+
+    pub(super) fn roll_expression_buttons(&self, cx: &mut Context<Self>) -> Div {
+        let clip = self.timeline.midi_clip.as_ref().expect("visible clip");
+        div()
+            .flex()
+            .items_center()
+            .flex_shrink_0()
+            .gap(px(3.))
+            .when(clip.drum_target.is_none(), |v| {
+                v.child(self.roll_button(
+                    if clip.motion.flujo.enabled && !clip.motion.original {
+                        "● Flujo 14"
                     } else {
-                        self.tr("piano_roll.unchanged")
-                    }),
-            )
-            .child(separator(ds.border))
-            .child(self.render_toolbar_bound_buttons(ToolbarScope::PianoRoll, true, cx))
-            .child(self.roll_button("⚙", false, RollAction::OpenSettings, cx));
+                        "Flujo 14"
+                    },
+                    self.piano_roll.inspector_tab == 7,
+                    RollAction::ToggleFlujoPanel,
+                    cx,
+                ))
+            })
+            .child(self.roll_button(
+                if clip.groove_active() {
+                    "● Groove Pool"
+                } else {
+                    "Groove Pool"
+                },
+                self.piano_roll.inspector_tab == 8,
+                RollAction::Groove(crate::ui::piano_roll::groove::Edit::Toggle),
+                cx,
+            ))
+    }
+
+    pub(super) fn render_roll_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let ds = &self.ds;
+        let tab = self.piano_roll.inspector_tab;
+        let toggle = |i| RollAction::InspectorTab(if tab == i { 0 } else { i });
         let tools = [
-            (self.tr("piano_roll.tool_select"), RollTool::Select),
-            (self.tr("piano_roll.tool_pitch"), RollTool::Pitch),
             (self.tr("piano_roll.tool_region"), RollTool::Box),
-            (self.tr("piano_roll.tool_draw"), RollTool::Draw),
             (self.tr("piano_roll.tool_length"), RollTool::Length),
             (
                 self.tr("piano_roll.tool_erase_region"),
@@ -112,33 +124,70 @@ impl DawApp {
             (self.tr("piano_roll.tool_paint"), RollTool::Paint),
             (self.tr("piano_roll.tool_mute"), RollTool::Mute),
         ];
-        let second = div()
-            .id("roll-tools-toolbar")
-            .h(px(36.0))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .px_1()
-            .overflow_x_scroll()
-            .children(tools.map(|(label, tool)| {
-                self.roll_button(
-                    label,
-                    self.piano_roll.tool == tool,
-                    RollAction::Tool(tool),
-                    cx,
-                )
-            }))
-            .child(separator(ds.border))
-            .child(self.roll_button(self.tr("piano_roll.cut"), false, RollAction::Cut, cx))
-            .child(self.roll_button(self.tr("piano_roll.copy"), false, RollAction::Copy, cx))
-            .child(self.roll_button(self.tr("piano_roll.paste"), false, RollAction::Paste, cx))
+
+        let edit_label = tools
+            .iter()
+            .find(|(_, t)| *t == self.piano_roll.tool)
+            .map_or(self.tr("piano_roll.edit_tools"), |(name, _)| *name);
+        let row = |id: &'static str| {
+            div()
+                .id(id)
+                .h(px(32.))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .px_1()
+                .overflow_x_scroll()
+        };
+        let main = row("roll-tools-toolbar")
+            .children(
+                [
+                    ("piano_roll.tool_select", RollTool::Select),
+                    ("piano_roll.tool_draw", RollTool::Draw),
+                    ("piano_roll.tool_pitch", RollTool::Pitch),
+                ]
+                .map(|(label, tool)| {
+                    self.roll_button(
+                        self.tr(label),
+                        self.piano_roll.tool == tool,
+                        RollAction::Tool(tool),
+                        cx,
+                    )
+                }),
+            )
             .child(self.roll_button(
-                self.tr("piano_roll.delete"),
-                false,
-                RollAction::DeleteSelection,
+                format!(
+                    "{} {}",
+                    edit_label,
+                    if self.piano_roll.edit_tools {
+                        "▴"
+                    } else {
+                        "▾"
+                    }
+                ),
+                self.piano_roll.edit_tools,
+                RollAction::ToggleEdits,
                 cx,
             ))
+            .child(separator(ds.border))
+            .child(self.roll_button(self.tr("quantize.button"), false, RollAction::Quantize, cx))
+            .child(self.roll_button("Hay Chord", tab == 4, toggle(4), cx))
+            .child(self.roll_button("Hay Arp", tab == 6, toggle(6), cx))
+            .when(
+                self.timeline
+                    .midi_clip
+                    .as_ref()
+                    .is_some_and(|c| c.drum_target.is_none()),
+                |v| {
+                    v.child(
+                        self.roll_button("Hey Toy", tab == 9, RollAction::ToggleToy, cx)
+                            .bg(rgb(if tab == 9 { 0xffd052 } else { 0xffe69d }))
+                            .text_color(rgb(0x29243b))
+                            .hover(|v| v.bg(rgb(0xffdf7a))),
+                    )
+                },
+            )
             .child(separator(ds.border))
             .child(self.roll_button("−", false, RollAction::GridCoarser, cx))
             .child(self.roll_button(
@@ -166,40 +215,14 @@ impl DawApp {
                 RollAction::ChooseDrawLength,
                 cx,
             ))
+            .child(self.roll_button(
+                self.tr("piano_roll.lane"),
+                false,
+                RollAction::ChooseLane,
+                cx,
+            ))
             .child(separator(ds.border))
-            .child(self.roll_button(
-                self.tr("piano_roll.subdivide"),
-                false,
-                RollAction::Subdivide,
-                cx,
-            ))
-            .child(self.roll_button(
-                "🎹 Hay Chord",
-                self.piano_roll.inspector_tab == 4,
-                RollAction::InspectorTab(4),
-                cx,
-            ))
-            .child(self.roll_button(
-                "⚡ Hay Arp",
-                self.piano_roll.inspector_tab == 6,
-                RollAction::InspectorTab(6),
-                cx,
-            ))
-            .child(self.roll_button(
-                "〜 MPE",
-                self.piano_roll.inspector_tab == 5 || self.piano_roll.tool == RollTool::Pitch,
-                RollAction::InspectorTab(5),
-                cx,
-            ))
-            .child(self.roll_button(
-                self.tr("piano_roll.velocity"),
-                false,
-                RollAction::Velocity,
-                cx,
-            ))
-            .child(self.roll_button(self.tr("piano_roll.gate"), false, RollAction::Gate, cx))
-            .child(self.roll_button("Legato", false, RollAction::Legato, cx))
-            .child(self.roll_button("Lua…", false, RollAction::Form("midi.script"), cx));
+            .child(self.roll_expression_buttons(cx));
         div()
             .flex_shrink_0()
             .flex()
@@ -207,8 +230,65 @@ impl DawApp {
             .bg(rgb(ds.panel))
             .border_b_1()
             .border_color(rgb(ds.border))
-            .child(first)
-            .child(second)
+            .child(main)
+            .when(self.piano_roll.edit_tools, |v| {
+                let more = row("roll-edit-toolbar")
+                    .bg(rgb(ds.panel_dark))
+                    .children(tools.map(|(label, tool)| {
+                        self.roll_button(
+                            label,
+                            self.piano_roll.tool == tool,
+                            RollAction::Tool(tool),
+                            cx,
+                        )
+                    }))
+                    .child(separator(ds.border))
+                    .child(self.roll_button(self.tr("piano_roll.cut"), false, RollAction::Cut, cx))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.copy"),
+                        false,
+                        RollAction::Copy,
+                        cx,
+                    ))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.paste"),
+                        false,
+                        RollAction::Paste,
+                        cx,
+                    ))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.delete"),
+                        false,
+                        RollAction::DeleteSelection,
+                        cx,
+                    ))
+                    .child(separator(ds.border))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.subdivide"),
+                        false,
+                        RollAction::Subdivide,
+                        cx,
+                    ))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.velocity"),
+                        false,
+                        RollAction::Velocity,
+                        cx,
+                    ))
+                    .child(self.roll_button(
+                        self.tr("piano_roll.gate"),
+                        false,
+                        RollAction::Gate,
+                        cx,
+                    ))
+                    .child(self.roll_button("Legato", false, RollAction::Legato, cx))
+                    .child(self.roll_button("Lua…", false, RollAction::Form("midi.script"), cx))
+                    .child(self.roll_button("MPE", tab == 5, toggle(5), cx))
+                    .child(separator(ds.border))
+                    .child(self.render_toolbar_bound_buttons(ToolbarScope::PianoRoll, true, cx))
+                    .child(self.roll_button("⚙", false, RollAction::OpenSettings, cx));
+                v.child(more)
+            })
     }
 }
 

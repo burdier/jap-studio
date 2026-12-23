@@ -335,6 +335,7 @@ fn midi_offline_uses_soundfont_settings_and_preserves_pre_roll_for_cropped_expor
             settings: PianoSettings {
                 maximum_polyphony: 64,
                 reverb_and_chorus: false,
+                ..PianoSettings::default()
             },
             midi: vec![(0xB0, 7, 100), (0xC0, 0, 0)],
             master_volume: 0.7,
@@ -413,6 +414,7 @@ fn hilo_export_routes_two_pianos_to_master_and_branch_stems() {
             settings: PianoSettings {
                 maximum_polyphony: 64,
                 reverb_and_chorus: false,
+                ..PianoSettings::default()
             },
             midi: vec![(0xB0, 7, 100), (0xC0, 0, 0)],
             master_volume: 0.7,
@@ -605,4 +607,34 @@ fn lufs_normalization_and_true_peak_limiter_preserve_duration_and_hit_targets() 
         combo_tp <= -0.95,
         "combined True Peak must remain <= -1 dBTP, measured {combo_tp:.2}"
     );
+}
+
+#[test]
+fn coopiano_export_preserves_attack_position_stereo_and_repeatability() {
+    let mut snap = snapshot(Vec::new());
+    let instrument = InstrumentId(73);
+    let mut track = Track::new("Grand", TrackKind::Synth);
+    track.id = snap.inputs[0].id;
+    track.instrument = Some(instrument);
+    let mut pattern = Pattern::new(Tick(1920)).unwrap();
+    for key in [48, 55, 64, 71] {
+        pattern
+            .add_note(instrument, Tick(0), Tick(960), key, 92)
+            .unwrap();
+    }
+    let mut piano = crate::instruments::Piano::new_with_id(instrument);
+    piano.set_coopiano(true);
+    snap.inputs[0].midi = Some(MidiTrackInput {
+        index: 0,
+        track,
+        instrument,
+        clips: vec![MidiClip::new("Grand", 0, 0.25, pattern)],
+        hilo: None,
+        source: VoiceSource::Piano(piano.export_snapshot().unwrap()),
+    });
+    let wav = render(&snap, "export -tail 0.2");
+    assert!(wav[..6000].iter().flatten().all(|x| *x == 0.));
+    assert!(wav[6000..].iter().any(|[l, r]| (l - r).abs() > 1e-4));
+    assert!(wav.iter().flatten().all(|x| x.is_finite() && x.abs() < 1.));
+    assert_eq!(wav, render(&snap, "export -tail 0.2"));
 }

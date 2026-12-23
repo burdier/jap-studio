@@ -1,6 +1,7 @@
 //! `MidiClip` component and MIDI capture recorder/buffer (`MidiCapture`).
 //! No GPUI, CPAL, or audio engines: maps what is played from the controller
 //! into `NoteEvent` ticks (`Pattern`) to insert onto a lane and play back.
+mod member;
 use super::{
     arp::{ArpSpec, arpeggiate_pattern},
     drums::{DrumClipTarget, DrumSession, piece_pattern},
@@ -51,6 +52,7 @@ impl ClipId {
 /// Individual per-clip properties (REAPER Media Item style).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClipProps {
+    pub takes: Option<super::takes::Takes>,
     pub muted: bool,
     pub locked: bool,
     pub looped: bool,
@@ -62,6 +64,7 @@ pub struct ClipProps {
 impl Default for ClipProps {
     fn default() -> Self {
         Self {
+            takes: None,
             muted: false,
             locked: false,
             looped: false,
@@ -111,6 +114,8 @@ pub struct MidiClip {
     pub chord_accent: super::chord_accent::ChordAccent,
     /// Per-clip phrasing and voice balance. Zero preserves the original performance.
     pub motion: super::motion::Motion,
+    pub operators: super::operators::Operators,
+    pub groove: Option<super::groove::Groove>,
     /// Engraving preferences only. Never part of the sounding pattern.
     pub score_setup: super::notation::ScoreSetup,
 }
@@ -133,6 +138,8 @@ impl MidiClip {
             arp: None,
             chord_accent: Default::default(),
             motion: Default::default(),
+            operators: Default::default(),
+            groove: None,
             score_setup: Default::default(),
         }
     }
@@ -229,9 +236,15 @@ impl MidiClip {
 
     /// Pattern to play back: visible window (looped/arpeggiated if active), without modifying the original.
     pub fn playback_pattern(&self) -> Pattern {
+        if self.operators.result(self).is_some() {
+            let mut rendered = self.clone();
+            if rendered.print_operators().is_ok() {
+                return rendered.playback_pattern();
+            }
+        }
         // Score attacks before trimming or looping. Sustains cut at the same
         // window edge must not become a new chord.
-        let source = self.accented_source();
+        let source = self.performance_source();
         let needs_loop = self.props.looped && self.duration_beats() > self.cycle_beats() + 1e-6;
         let base = if !needs_loop
             && self.trim_start == 0.0
@@ -337,9 +350,12 @@ pub struct MidiCapture {
     recording: bool,
     origin_ns: Option<u64>,
     origin_beat: Option<f64>,
+    take_loop: Option<(f64, f64)>,
+    stopped_at: Option<u64>,
     capture_bpm: Option<f64>,
     last_event_ns: Option<u64>,
     active: HashMap<u8, (Tick, u8)>,
+    members: member::Members,
     notes: Vec<CapturedNote>,
     controls: Vec<CapturedControl>,
 }
@@ -360,7 +376,7 @@ impl MidiCapture {
     }
 
     pub fn note_count(&self) -> usize {
-        self.notes.len() + self.active.len()
+        self.notes.len() + self.active.len() + self.members.active_count()
     }
 
     pub fn control_count(&self) -> usize {
@@ -368,7 +384,7 @@ impl MidiCapture {
     }
 
     pub fn has_notes(&self) -> bool {
-        !self.notes.is_empty() || !self.active.is_empty()
+        self.note_count() > 0
     }
 
     pub fn has_events(&self) -> bool {
@@ -380,7 +396,28 @@ impl MidiCapture {
         self.recording = true;
     }
 
+    pub fn set_take_loop(&mut self, range: Option<(f64, f64)>) {
+        self.take_loop =
+            range.filter(|&(a, b)| a >= 0. && b.is_finite() && b - a >= 1. / PPQ as f64);
+    }
+
+    pub fn recording_takes(&self) -> bool {
+        self.recording && self.take_loop.is_some()
+    }
+
+    /// Anchor the first audible loop pass, including rests before the first key.
+    /// Count-in ends without restarting capture, which would clear the loop.
+    pub fn anchor_take(&mut self, beat: f64, now_ns: u64, bpm: f64) {
+        if self.recording
+            && self.origin_beat.is_none()
+            && self.take_loop.is_some_and(|(a, b)| (a..b).contains(&beat))
+        {
+            self.set_transport_anchor(beat, now_ns, bpm);
+        }
+    }
+
     pub fn stop_recording(&mut self, now_ns: u64, bpm: f64) {
+        self.stopped_at = Some(now_ns);
         self.flush_active(now_ns, self.capture_bpm.unwrap_or(bpm));
         self.recording = false;
     }
@@ -388,9 +425,12 @@ impl MidiCapture {
     pub fn clear(&mut self) {
         self.origin_ns = None;
         self.origin_beat = None;
+        self.take_loop = None;
+        self.stopped_at = None;
         self.capture_bpm = None;
         self.last_event_ns = None;
         self.active.clear();
+        self.members = member::Members::default();
         self.notes.clear();
         self.controls.clear();
     }
@@ -404,6 +444,7 @@ impl MidiCapture {
         if !self.recording
             && let Some(last) = self.last_event_ns
             && self.active.is_empty()
+            && self.members.active_count() == 0
             && event_ns.saturating_sub(last) > RETROSPECTIVE_GAP_NS
         {
             self.clear();
@@ -424,6 +465,7 @@ impl MidiCapture {
                 if !self.recording
                     && let Some(last) = self.last_event_ns
                     && self.active.is_empty()
+                    && self.members.active_count() == 0
                     && now_ns.saturating_sub(last) > RETROSPECTIVE_GAP_NS
                 {
                     self.clear();
@@ -499,6 +541,7 @@ impl MidiCapture {
         if !self.recording
             && let Some(last) = self.last_event_ns
             && self.active.is_empty()
+            && self.members.active_count() == 0
             && now_ns.saturating_sub(last) > RETROSPECTIVE_GAP_NS
         {
             self.clear();
@@ -524,6 +567,7 @@ impl MidiCapture {
     fn flush_active(&mut self, now_ns: u64, bpm: f64) {
         let origin = self.origin_ns.unwrap_or(now_ns);
         let end = ns_to_tick(now_ns.saturating_sub(origin), bpm);
+        self.flush_members(end);
         let mut active: Vec<(u8, (Tick, u8))> = self.active.drain().collect();
         active.sort_by_key(|&(pitch, _)| pitch);
         for (pitch, (start, velocity)) in active {
@@ -642,16 +686,21 @@ impl MidiCapture {
             (None, None) => 0,
         };
         let bar_ticks = meter.ticks_per_bar();
-        let (clip_start_beat, shift_ticks) =
-            if align_to_transport && let Some(origin_beat) = self.origin_beat {
-                let first_beat = (origin_beat + min_start as f64 / PPQ as f64).max(0.0);
-                let bar_beats = bar_ticks as f64 / PPQ as f64;
-                let bar_start = (first_beat / bar_beats).floor().max(0.0) * bar_beats;
-                let lead_in = ((first_beat - bar_start) * PPQ as f64).round().max(0.0) as i64;
-                (bar_start, lead_in - min_start)
-            } else {
-                (fallback_start_beat, -min_start)
-            };
+        let loop_anchor = self
+            .take_loop
+            .zip(self.origin_beat)
+            .filter(|&((a, b), beat)| align_to_transport && beat >= a && beat < b);
+        let (clip_start_beat, shift_ticks) = if let Some(((a, _), beat)) = loop_anchor {
+            (a, ((beat - a) * PPQ as f64).round() as i64)
+        } else if align_to_transport && let Some(origin_beat) = self.origin_beat {
+            let first_beat = (origin_beat + min_start as f64 / PPQ as f64).max(0.0);
+            let bar_beats = bar_ticks as f64 / PPQ as f64;
+            let bar_start = (first_beat / bar_beats).floor().max(0.0) * bar_beats;
+            let lead_in = ((first_beat - bar_start) * PPQ as f64).round().max(0.0) as i64;
+            (bar_start, lead_in - min_start)
+        } else {
+            (fallback_start_beat, -min_start)
+        };
         let max_note_end = self
             .notes
             .iter()
@@ -665,15 +714,29 @@ impl MidiCapture {
             .max()
             .unwrap_or(0);
         let max_end = max_note_end.max(max_ctrl_end).max(PPQ);
-        let length_ticks = ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks;
+        let loop_ticks = loop_anchor.map(|((a, b), _)| ((b - a) * PPQ as f64).round() as i64);
+        let captured = self
+            .stopped_at
+            .zip(self.origin_ns)
+            .map_or(max_end, |(end, start)| {
+                ns_to_tick(end.saturating_sub(start), self.capture_bpm.unwrap_or(bpm)).0
+                    + shift_ticks
+            })
+            .max(max_end);
+        let length_ticks = if let Some(period) = loop_ticks {
+            captured.max(period)
+        } else {
+            ((max_end + bar_ticks - 1) / bar_ticks).max(1) * bar_ticks
+        };
         let mut pattern = Pattern::new(Tick(length_ticks)).ok()?;
-        let mut sorted = self.notes.clone();
-        sorted.sort_by_key(|n| (n.start.0, n.pitch));
-        for note in sorted {
+        let mut sorted: Vec<_> = self.notes.iter().enumerate().collect();
+        sorted.sort_by_key(|(_, n)| (n.start.0, n.pitch));
+        for (index, note) in sorted {
             let start = Tick((note.start.0 + shift_ticks).max(0));
             let duration = Tick(note.duration.0.min(length_ticks - start.0).max(1));
             if let Ok(id) = pattern.add_note(instrument, start, duration, note.pitch, note.velocity)
             {
+                self.members.apply(index, &mut pattern, id);
                 let _ = pattern.set_note_property(
                     id,
                     super::note_expression::NoteProperty::ReleaseVelocity,
@@ -685,7 +748,32 @@ impl MidiCapture {
             let at = Tick((ctrl.at.0 + shift_ticks).clamp(0, length_ticks - 1));
             let _ = pattern.set_control(ctrl.lane, at, ctrl.value);
         }
-        Some(MidiClip::new(name, track, clip_start_beat, pattern))
+        let mut clip = MidiClip::new(name, track, clip_start_beat, pattern);
+        if let Some(period) = loop_ticks
+            && let Some(takes) = super::takes::Takes::new(
+                period as f64 / PPQ as f64,
+                captured as f64 / PPQ as f64,
+                0.,
+            )
+        {
+            let complete = takes.last_complete().unwrap_or(0);
+            let last = clip
+                .notes()
+                .iter()
+                .map(|n| n.start.0 / period)
+                .chain(
+                    self.controls
+                        .iter()
+                        .map(|c| (c.at.0 + shift_ticks) / period),
+                )
+                .filter(|&i| i <= complete as i64)
+                .max()
+                .unwrap_or(complete as i64);
+            clip.props.takes = Some(takes);
+            clip.trim_start = takes.start(last as usize);
+            clip.trim_len = Some(takes.period);
+        }
+        Some(clip)
     }
 }
 
@@ -901,6 +989,77 @@ mod tests {
             pts.iter()
                 .any(|p| p.lane == ControlLane::Cc(64) && p.value == 127)
         );
+    }
+
+    #[test]
+    fn takes_after_count_in_preserve_a_silent_first_pass() {
+        let mut c = MidiCapture::new();
+        c.start_recording();
+        c.set_take_loop(Some((8., 12.)));
+        c.anchor_take(8., 2_000_000_000, 120.);
+        // The first note arrives half a beat into the second lap.
+        c.anchor_take(8.5, 4_250_000_000, 120.);
+        c.record(
+            MidiMessage::NoteOn {
+                note: 62,
+                velocity: 77,
+            },
+            4_250_000_000,
+            120.,
+        );
+        c.record(MidiMessage::NoteOff { note: 62 }, 4_500_000_000, 120.);
+        c.stop_recording(6_050_000_000, 120.);
+        let clip = c
+            .to_clip_aligned(
+                "takes",
+                0,
+                0.,
+                InstrumentId(1),
+                6_050_000_000,
+                120.,
+                Meter::default(),
+            )
+            .unwrap();
+        assert_eq!(clip.props.takes.unwrap().count(), 3);
+        assert_eq!(
+            (clip.start_beat, clip.trim_start, clip.trim_len),
+            (8., 4., Some(4.))
+        );
+        assert_eq!(clip.playback_pattern().notes()[0].start.0, PPQ / 2);
+    }
+
+    #[test]
+    fn takes_midi_keeps_rests_and_does_not_replace_last_pass_with_partial() {
+        let mut c = MidiCapture::new();
+        c.start_recording();
+        c.set_take_loop(Some((8., 12.)));
+        c.set_transport_anchor(8.5, 0, 120.);
+        for (i, note) in [60, 64, 67].into_iter().enumerate() {
+            let ns = i as u64 * 2_000_000_000;
+            c.record(MidiMessage::NoteOn { note, velocity: 90 }, ns, 120.);
+            c.record(MidiMessage::NoteOff { note }, ns + 100_000_000, 120.);
+        }
+        c.stop_recording(4_250_000_000, 120.);
+        let clip = c
+            .to_clip_aligned(
+                "loop",
+                0,
+                0.,
+                InstrumentId(1),
+                5_000_000_000,
+                120.,
+                Meter::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            (clip.start_beat, clip.trim_start, clip.trim_len),
+            (8., 4., Some(4.))
+        );
+        assert_eq!(clip.props.takes.unwrap().count(), 3);
+        assert_eq!(clip.notes().len(), 3);
+        let played = clip.playback_pattern();
+        assert_eq!(played.notes().len(), 1);
+        assert_eq!(played.notes()[0].start.0, PPQ / 2);
     }
 
     #[test]

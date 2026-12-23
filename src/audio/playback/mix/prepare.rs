@@ -8,7 +8,7 @@ impl Mix {
         bpm: f64,
         meter: Meter,
     ) -> Result<Self, String> {
-        Self::prepare_graph(inputs, drums, rate, bpm, meter, None)
+        Self::prepare_sources(inputs, drums, rate, bpm, meter, None, None, false)
     }
     pub(in crate::audio::playback) fn prepare_graph(
         inputs: Vec<TrackInput>,
@@ -17,6 +17,19 @@ impl Mix {
         bpm: f64,
         meter: Meter,
         previous: Option<&graph::Previous>,
+    ) -> Result<Self, String> {
+        Self::prepare_sources(inputs, drums, rate, bpm, meter, previous, None, true)
+    }
+
+    pub(in crate::audio::playback) fn prepare_sources(
+        inputs: Vec<TrackInput>,
+        drums: Option<DrumInput>,
+        rate: u32,
+        bpm: f64,
+        meter: Meter,
+        previous: Option<&graph::Previous>,
+        cache: Option<&PlaybackCache>,
+        live: bool,
     ) -> Result<Self, String> {
         if (previous.is_none() && inputs.is_empty() && drums.is_none())
             || inputs.len() > MAX_TRACKS
@@ -32,6 +45,7 @@ impl Mix {
             rate,
             bpm,
             previous.map(|p| p.score.as_ref()),
+            cache,
         )?);
         let spec = ProcessSpec::new(rate as f64).map_err(|e| e.to_string())?;
         let mut tracks = Vec::with_capacity(inputs.len());
@@ -126,7 +140,14 @@ impl Mix {
                 }
                 (None, _) => (None, true),
             };
+            let lfo_trace = match &midi {
+                Some(v) => v.lfo_trace(),
+                None => prior
+                    .filter(|(_, old)| old.instrument == instrument && old.source == source)
+                    .and_then(|(_, old)| old.lfo_trace.clone()),
+            };
             let control = Arc::new(TrackControl {
+                lfo_trace,
                 source,
                 parallel_safe,
                 id: input.id,
@@ -184,6 +205,7 @@ impl Mix {
                 .len()
                 .max(group_order.len())
                 .max(return_order.len()),
+            live,
         );
         let (drums, drum_io) = match drums {
             Some(input) => {

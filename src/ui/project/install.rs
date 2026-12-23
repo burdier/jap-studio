@@ -47,6 +47,8 @@ impl DawApp {
         #[cfg(feature = "p2p")]
         self.leave_shared_project();
         self.import_task = None;
+        self.stem_job = None;
+        self.sampler_ui.drums = Default::default();
         self.stop_instrument();
         self.midi_capture = Default::default();
         self.reset_midi_capture();
@@ -73,6 +75,7 @@ impl DawApp {
         self.fx.active_ab.clear();
         self.fx.clones.clear();
         self.piano_roll = Default::default();
+        self.toy = Default::default();
         self.timeline = crate::ui::timeline::Timeline::new(self.ds.timeline_pixels_per_beat);
         self.piano_instances.clear();
         self.instrument = crate::instruments::Piano::new();
@@ -111,6 +114,8 @@ impl DawApp {
         self.track_presentation.clear();
         let count = snapshot.tracks.len();
         self.vst_effects.instances = effects;
+        self.lua_components.panels.draft = None;
+        self.lua_components.patches.clear();
         self.lua_components.instances = components;
         let track_colors = snapshot.track_colors;
         self.commit_track_plan(
@@ -158,18 +163,23 @@ impl DawApp {
         self.timeline.modulation = snapshot.modulation;
         for clip in snapshot.midi {
             self.timeline.insert_midi_clip(clip);
+            self.lua_tools.fx.dirty = true;
         }
         for clip in audio {
             self.timeline.insert_audio_clip(clip);
         }
+        self.playback_cache = Default::default();
+        self.prepare_playback_sources();
         self.sync_vst_effects();
         self.publish_track_fx();
         let doc_for_history = document.clone();
         self.project.recent = recent::record(&path);
         self.project.document = Some(document);
         self.project.path = Some(path);
-        self.project.saved = Some(self.session_signature()?);
+        self.project.set_saved_signature(self.session_signature()?);
         self.project.dirty = false;
+        self.project
+            .clear_session_autosave(&autosave::autosave_path());
         self.load_loro_history(&doc_for_history, "Project opened");
         Ok(())
     }

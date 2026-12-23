@@ -1,5 +1,5 @@
 //! Compact mix controls, bound to the track fader and pan.
-use super::{DawApp, TRACK_UNITY_LEVEL, TcpControlStyle};
+use super::{DawApp, TRACK_UNITY_LEVEL, TcpControlStyle, TcpLayoutPreset};
 use crate::ui::components::{
     fader::{Scale, track_bar},
     knob::{KnobSpec, rotary_knob},
@@ -162,7 +162,13 @@ impl DawApp {
         } else {
             ds.track_color(i)
         };
-        let width = if pan {
+        let detailed = ds.track_header_width >= 245.
+            && ds.track_header.preset() == Some(TcpLayoutPreset::Standard);
+        let width = if detailed && pan {
+            (ds.track_header_width * 0.155).clamp(36., 54.)
+        } else if detailed {
+            (ds.track_header_width * 0.23).clamp(56., 88.)
+        } else if pan {
             ds.pan_bar_width.clamp(18., 36.)
         } else {
             ds.vol_bar_width.clamp(48., 70.)
@@ -281,26 +287,46 @@ impl DawApp {
                     cx.notify();
                 }),
             )
-            .when(!pan, |el| {
+            .when(!pan || detailed, |el| {
                 el.child(
                     div()
-                        .text_size(px(ds.font_size_xs - 1.0))
+                        .text_size(px(ds.caption().min(11.)))
                         .text_color(rgb(ds.muted))
-                        .child("V"),
+                        .child(if !detailed {
+                            "V"
+                        } else if pan {
+                            "Pan"
+                        } else {
+                            "Vol"
+                        }),
                 )
             })
             .child(control)
             .when(pan, |el| {
                 el.child(
                     div()
-                        .w(px(8.))
-                        .text_size(px(ds.font_size_xs - 1.0))
+                        .w(px(if detailed { 27. } else { 8. }))
+                        .text_size(px(ds.caption().min(10.5)))
                         .font_family("monospace")
-                        .text_color(rgb(ds.muted))
-                        .child(centered),
+                        .text_color(rgb(ds.text))
+                        .child(if detailed && value != 50 {
+                            format!("{centered}{}", (value - 50).abs() * 2)
+                        } else {
+                            centered.to_owned()
+                        }),
                 )
             })
-            .when(!pan, |el| {
+            .when(!pan && detailed, |el| {
+                el.child(
+                    div()
+                        .whitespace_nowrap()
+                        .text_size(px(10.5))
+                        .font_family("monospace")
+                        .text_color(rgb(ds.text))
+                        .child(level_db(value)),
+                )
+            })
+            .when(!pan && !detailed, |el| {
                 el.child(
                     div()
                         .absolute()

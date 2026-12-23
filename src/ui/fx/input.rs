@@ -42,7 +42,14 @@ impl FxTree {
             return;
         }
         let key = event.keystroke.key.as_str();
-        if matches!(key, "space" | " ") {
+        // Keep F2 for renaming. The workspace owns the other function keys,
+        // including F4 / F7 (Piano Roll) and F11 (expand or restore).
+        if matches!(key, "space" | " " | "tab")
+            || (key != "f2"
+                && key
+                    .strip_prefix('f')
+                    .is_some_and(|n| n.parse::<u8>().is_ok()))
+        {
             return;
         }
         let modifiers = event.keystroke.modifiers;
