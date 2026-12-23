@@ -1,5 +1,7 @@
 # Localized Editing Guide
 
+**Update notifications.** See `src/ui/updates.rs` for release discovery, numeric version checks and the profile preference. The startup banner and Settings → Updates live in `src/ui/views/settings_updates.rs`. Release builds embed the workflow tag via `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local and rolling builds.
+
 **Audio scheduling.** `src/audio/priority.rs` and `src/audio/priority/linux.rs` request per-thread nice levels through RealtimeKit outside callbacks. The first live buffer publishes the thread ID once. `src/audio/playback/mix/prepare.rs` keeps offline exports at normal priority. In `src/audio/playback/pool.rs`, the caller can withdraw unclaimed work but must await every claimed job before releasing the borrowed buffer. Check the parallel sample-equivalence test when changing this path. Compare `get_project_state.audio_timing` with PipeWire client and device counters separately under the same buffer size and workload.
 
 **Quick insert.** `src/ui/views/palette/` lays out the search, results and optional drawers. Keep keyboard focus in `src/ui/palette.rs` and verify the active track, filtering and Enter after resizing.

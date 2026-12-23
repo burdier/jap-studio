@@ -48,6 +48,7 @@ mod settings_midi;
 mod settings_paths;
 mod settings_shortcuts;
 mod settings_tracks;
+mod settings_updates;
 mod synth;
 mod synth_control;
 mod synth_envelopes;

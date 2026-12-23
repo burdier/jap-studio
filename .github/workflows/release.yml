@@ -127,6 +127,8 @@ jobs:
           save-if: "true"
 
       - name: Build release binary (ui + p2p)
+        env:
+          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: cargo build --locked --release --features ui,p2p --bin daw-gpui
 
       - name: Test non-destructive MIDI expression and chord voicing
@@ -187,6 +189,8 @@ jobs:
           save-if: "true"
 
       - name: Build release binary (ui + p2p)
+        env:
+          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: cargo build --locked --release --features ui,p2p --bin daw-gpui
 
       - name: Package portable Windows bundle
@@ -253,6 +257,8 @@ jobs:
           rm -rf .local/sfizz-source .local/sfizz-build
 
       - name: Build release binary (ui + p2p)
+        env:
+          JAP_RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: cargo build --locked --release --features ui,p2p --bin daw-gpui
 
       - name: Package JapStudio.app bundle

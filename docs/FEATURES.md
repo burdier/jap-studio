@@ -1,5 +1,7 @@
 # Jap Studio — Full Feature Tour
 
+**Settings → Updates.** Jap checks for stable versions at startup. Choose Later to wait until the next launch or uncheck the startup option to disable automatic checks. Check now works independently. View downloads opens the GitHub release in the browser. Save your work and quit Jap before installing a new version.
+
 Detailed catalog of everything Jap Studio includes today, plus the Elevate architecture reference.
 For the project intent and quick start, see the [README](../README.md); for the visual experience,
 visit [jap.sevenpitch.dev](https://jap.sevenpitch.dev).

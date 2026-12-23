@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Update notifications.** On launch, Jap checks public GitHub releases in the background. Later defers a newer stable version to the next launch. Uncheck the startup option to stop requests and reminders. Settings → Updates can check manually even when startup checks are off. Downloads open in the browser and installation remains manual.
+
 **Audio under CPU load.** On Linux, Jap asks RealtimeKit to give the live audio stream and its mix workers a higher scheduling priority. Without a grant, playback continues at its existing priority. Hover the CPU meter to see blocks that ran over their time budget (XR) and xruns reported by the audio backend (IO). The two counts can overlap and the backend may not report every dropout. Click the CPU meter to reset both counters for the current playback session.
 
 **Quick insert.** Run `:add` and start typing. Use the arrows to select and Enter to load on the indicated track. Tab and Shift+Tab switch categories, Ctrl+I toggles details, Ctrl+D toggles favorites and Ctrl+U clears the query. Escape closes an open drawer first, then the launcher.
