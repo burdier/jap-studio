@@ -43,29 +43,17 @@
   "src": "Dark",
   "t": "ダーク"
  },
- "a7eec4874946": {
-  "src": "<b0>Jap Studio</b0> · interactive presentation",
-  "t": "<b0>Jap Studio</b0> · インタラクティブ紹介"
+ "43fe972d6f23": {
+  "src": "Enter site",
+  "t": "サイトへ"
  },
- "efe81652dc7e": {
-  "src": "Every sound effect in this video was edited inside the DAW itself",
-  "t": "この動画の効果音はすべてDAW内で編集しました"
+ "d972cc13b1dd": {
+  "src": "From one note to a multitrack session",
+  "t": "一つの音からマルチトラックへ"
  },
- "9ad50ed1fb04": {
-  "src": "🔊 Turn on sound · SFX made in Jap Studio",
-  "t": "🔊 サウンドをオン · 効果音はJap Studio製"
- },
- "9ff46e84a682": {
-  "src": "Press <b0>Esc</b0> to return to the notebook at any time.",
-  "t": "いつでも<b0>Esc</b0>でノートに戻れます。"
- },
- "c4caae33fc06": {
-  "src": "🔊 Turn on sound",
-  "t": "🔊 サウンドをオン"
- },
- "7e117d2ae2bb": {
-  "src": "Back to the notebook →",
-  "t": "ノートに戻る →"
+ "967f1a26292d": {
+  "src": "Sound on",
+  "t": "音声オン"
  },
  "10fa3d07838a": {
   "src": "Rust + GPUI · GPL-3.0",
@@ -95,9 +83,13 @@
   "src": "📖 User manual (PDF)",
   "t": "📖 ユーザーマニュアル（PDF）"
  },
- "22754f1ef39e": {
-  "src": "▶ Watch video (1 min)",
-  "t": "▶ 動画を見る（1分）"
+ "c700deec5ab1": {
+  "src": "Play intro · 0:45",
+  "t": "紹介映像 · 0:45"
+ },
+ "7eca90e6807e": {
+  "src": "Studio tour · 1:07",
+  "t": "スタジオツアー · 1:07"
  },
  "a3cf40faa039": {
   "src": "Arrangement with <b0>Warp</b0> and <b1>Audio → MIDI</b1>, Piano roll and <b2>Hay Synth</b2> with <b3>polyphonic MPE</b3> ({{4}} / {{5}}), click-free <b6>MPC 4×4 pads</b6>, FX with <b7>sidechain</b7> and <b8>LFO</b8>, VST3, <b9>5 languages</b9>, <b10>3 shortcut profiles</b10>, <b11>P2P</b11> collaboration and AI via <b12>MCP</b12> — all on a single canvas.",
@@ -895,9 +887,13 @@
   "src": "Light",
   "t": "ライト"
  },
- "4830d0602d7a": {
-  "src": "🔇 Mute",
-  "t": "🔇 ミュート"
+ "0f0973483d91": {
+  "src": "Mute",
+  "t": "ミュート"
+ },
+ "cef4a35a852e": {
+  "src": "Jap Studio product tour",
+  "t": "Jap Studio 製品ツアー"
  },
  "d6bbb3ab8b23": {
   "src": "<h20>Pick a module</h20> <p1>everything lives on this page</p1> <p2>Each box in the drawing is a real part of the DAW. Click any of them to see its animated sketch and details.</p2> <p3>Use <b4>Tab</b4>, <b5>Enter</b5> or the <b6>← / →</b6> arrows to step through the 12 modules without scrolling.</p3> <div7> <button8>start with #1 →</button8> <button9>see Hay Synth MPE</button9> </div7>",
@@ -923,10 +919,6 @@
   "src": "Toggle light and dark mode",
   "t": "ライト／ダークモードを切り替え"
  },
- "ffdd35ee55aa": {
-  "src": "Jap Studio presentation video",
-  "t": "Jap Studioの紹介動画"
- },
  "14b5d1335629": {
   "src": "Technical overview",
   "t": "技術概要"
@@ -943,9 +935,9 @@
   "src": "Explore Jap Studio",
   "t": "Jap Studioを探索"
  },
- "cef4a35a852e": {
-  "src": "Jap Studio product tour",
-  "t": "Jap Studio 製品ツアー"
+ "bbd4db7bebab": {
+  "src": "Follow a note from a LilyPond score into a multitrack MIDI arrangement in Jap Studio.",
+  "t": "LilyPond の楽譜の一音が Jap Studio のマルチトラック MIDI アレンジになるまでを紹介します。"
  },
  "457680d9284e": {
   "src": "Hear the sound effects made in Jap Studio and see the instruments and mixer in action.",

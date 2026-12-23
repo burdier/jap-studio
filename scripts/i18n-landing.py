@@ -524,6 +524,14 @@ def build_page(src, ext, lang, lookup, page=""):
 def sitemap(lastmod):
     video = """
     <video:video>
+      <video:thumbnail_loc>{site}/lilypond-to-midi.jpg</video:thumbnail_loc>
+      <video:title>From one note to a multitrack session</video:title>
+      <video:description>Follow a note from a LilyPond score into a multitrack MIDI arrangement in Jap Studio.</video:description>
+      <video:content_loc>{site}/lilypond-to-midi.mp4</video:content_loc>
+      <video:duration>45</video:duration>
+      <video:family_friendly>yes</video:family_friendly>
+    </video:video>
+    <video:video>
       <video:thumbnail_loc>{site}/og-image.png</video:thumbnail_loc>
       <video:title>Jap Studio product tour</video:title>
       <video:description>Hear the sound effects made in Jap Studio and see the instruments and mixer in action.</video:description>

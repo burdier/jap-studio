@@ -37,10 +37,10 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Espace de production musicale de Jap Studio">
-<meta property="og:video" content="https://jap.sevenpitch.dev/jap-studio-release.mp4">
+<meta property="og:video" content="https://jap.sevenpitch.dev/lilypond-to-midi.mp4">
 <meta property="og:video:type" content="video/mp4">
-<meta property="og:video:width" content="1920">
-<meta property="og:video:height" content="1080">
+<meta property="og:video:width" content="848">
+<meta property="og:video:height" content="480">
 
 <!-- Twitter / X Card -->
 <meta name="twitter:card" content="summary_large_image">
@@ -96,6 +96,19 @@
       "license": "https://www.gnu.org/licenses/gpl-3.0.html",
       "releaseNotes": "https://github.com/burdier/jap-studio/releases/tag/v0.14.1",
       "sameAs": "https://github.com/burdier/jap-studio"
+    },
+    {
+      "@type": "VideoObject",
+      "@id": "https://jap.sevenpitch.dev/fr/#presentation",
+      "name": "D’une note à une session multipiste",
+      "description": "Suivez une note depuis une partition LilyPond jusqu’à un arrangement MIDI multipiste dans Jap Studio.",
+      "thumbnailUrl": [
+        "https://jap.sevenpitch.dev/lilypond-to-midi.jpg"
+      ],
+      "contentUrl": "https://jap.sevenpitch.dev/lilypond-to-midi.mp4",
+      "uploadDate": "2026-12-23T11:04:04-04:00",
+      "duration": "PT45S",
+      "inLanguage": "en-US"
     },
     {
       "@type": "VideoObject",
@@ -421,42 +434,38 @@
   }
   footer a{color:var(--blue)}
 
-  /* ===== video modal (on demand) ===== */
-  body.intro-open{overflow:hidden}
+  /* First visit and on-demand films share one native dialog. */
+  body:has(#introStage[open]){overflow:hidden}
   #introStage{
-    position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;
-    padding:22px 20px;
-    background:radial-gradient(ellipse at 20% 0%,var(--paper-glow) 0,#0000 60%),
-      repeating-linear-gradient(0deg,#0000 0 31px,var(--rule-line) 31px 32px),var(--paper);
-    transition:opacity .35s ease,transform .35s ease,visibility .35s ease;
+    width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;
+    background:#04070b;color:#f5f7fa;overflow:hidden;
   }
-  #introStage.hidden{opacity:0;transform:translateY(-14px);visibility:hidden;pointer-events:none}
-  .intro-inner{width:min(1040px,100%);display:flex;flex-direction:column;gap:12px;position:relative;z-index:2}
-  .intro-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
-  .intro-title{font-family:var(--hand);font-size:clamp(1.2rem,2.4vw,1.75rem);margin:0;color:var(--graphite)}
-  .intro-title b{color:var(--red);font-weight:400}
-  .intro-sub{font-family:var(--hand);font-size:.95rem;color:var(--blue);margin:0}
-  .intro-frame{
-    position:relative;background:var(--surface);padding:9px;border:2px solid var(--graphite);
-    border-radius:14px;box-shadow:var(--note-shadow);
+  #introStage::backdrop{background:#04070b}
+  #introStage[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center}
+  #introStage video{width:100%;height:100%;min-height:0;object-fit:contain;background:#04070b}
+  .film-bar{display:flex;gap:14px;align-items:center;justify-content:space-between;
+    padding:clamp(12px,2.3vh,26px) clamp(16px,4vw,72px);font-size:14px;letter-spacing:-.02em}
+  .film-brand{font-size:18px;font-weight:650;letter-spacing:-.055em}
+  .film-brand:after{content:"";display:inline-block;background:#ff754b;border-radius:50%;width:6px;height:6px;margin-left:4px}
+  .film-bar button{cursor:pointer;font:inherit;font-weight:550;white-space:nowrap;color:#fff;
+    background:#171c23;border:1px solid #ffffff38;border-radius:30px;padding:10px 17px}
+  .film-bar button:hover{background:#2b333d}
+  .film-bar button:focus-visible{outline:2px solid #9adeff;outline-offset:3px}
+  #introSkip{color:#0b1017;background:#f4f5f6}
+  #introSkip:hover{background:#c7ddff}
+  #filmTitle{margin:0;color:#ccd4df;line-height:1.35;font-weight:500;font-size:clamp(.84rem,1.3vw,1.15rem)}
+  .film-controls{display:flex;gap:8px}
+  .studio-preview .listen-row{gap:12px;flex-wrap:wrap}
+  #studioTour{font-size:14px;padding:6px 0;background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+  #studioTour:hover{color:var(--red)}
+  @media(max-width:600px){
+    .film-bar{font-size:13px}.film-bar button{padding:10px 13px}
+    .film-bar:last-of-type{flex-wrap:wrap;justify-content:center;text-align:center;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+    #filmTitle{width:100%}
+    .studio-preview .listen-row{justify-content:space-between}
+    .studio-preview .level{display:none}
   }
-  .intro-frame video{
-    display:block;width:100%;max-height:min(68vh,600px);aspect-ratio:16/9;
-    object-fit:contain;background:#161513;border-radius:8px;
-  }
-  .intro-sound{
-    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
-    font-family:var(--hand);font-size:clamp(1rem,1.9vw,1.25rem);
-    color:#fff;background:#1b1a18dd;border:2px solid var(--carrot);
-    padding:.5rem 1.15rem;cursor:pointer;box-shadow:0 12px 28px #0008;
-    border-radius:255px 15px 225px 15px/15px 225px 15px 255px;
-    transition:transform .2s ease,opacity .25s ease;
-  }
-  .intro-sound:hover{transform:translate(-50%,-50%) scale(1.04)}
-  .intro-sound.off{opacity:0;pointer-events:none}
-  .intro-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  .intro-bar .hint-inline{font-family:var(--hand);color:var(--muted);font-size:.92rem;margin:0}
-  .intro-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  @media(max-height:440px){.film-bar{padding:5px 16px}.film-bar button{padding:6px 12px}#filmTitle{display:none}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.big path{stroke-dashoffset:0}.big text,.big path.f{opacity:1}}
 </style>
 <link rel="preload" as="font" type="font/ttf" href="/sevenpitch/Inter.ttf" crossorigin>
@@ -512,25 +521,19 @@
   </div>
 </nav>
 
-<section id="introStage" class="hidden" aria-label="Vidéo de présentation de Jap Studio">
-  <div class="intro-inner">
-    <div class="intro-top">
-      <p class="intro-title"><b>Jap Studio</b> · présentation interactive</p>
-      <p class="intro-sub">Tous les effets sonores de cette vidéo ont été montés dans le DAW lui-même</p>
-    </div>
-    <div class="intro-frame">
-      <video id="introVideo" src="/jap-studio-release.mp4" poster="/og-image.png" muted playsinline controls preload="none"></video>
-      <button type="button" class="intro-sound" id="introUnmute">🔊 Activer le son · SFX créés dans Jap Studio</button>
-    </div>
-    <div class="intro-bar">
-      <p class="hint-inline">Appuyez sur <b>Échap</b> pour revenir au carnet à tout moment.</p>
-      <div class="intro-actions">
-        <button type="button" class="btn" id="introSoundBtn">🔊 Activer le son</button>
-        <button type="button" class="btn btn-accent" id="introSkip">Retour au carnet →</button>
-      </div>
+<dialog id="introStage" aria-labelledby="filmTitle">
+  <div class="film-bar">
+    <span class="film-brand">Jap Studio</span>
+    <button type="button" id="introSkip" autofocus>Accéder au site</button>
+  </div>
+  <video id="introVideo" src="/lilypond-to-midi.mp4" poster="/lilypond-to-midi.jpg" muted playsinline controls preload="none" aria-labelledby="filmTitle"></video>
+  <div class="film-bar">
+    <h2 id="filmTitle">D’une note à une session multipiste</h2>
+    <div class="film-controls">
+      <button type="button" id="introSoundBtn">Activer le son</button>
     </div>
   </div>
-</section>
+</dialog>
 
 <header class="studio-hero" id="top">
   <div class="hero-copy">
@@ -549,7 +552,11 @@
       <source media="(max-width: 640px)" srcset="/sevenpitch/sequencer-mobile.svg">
       <img src="/sevenpitch/sequencer.svg" alt="">
     </picture>
-    <div class="listen-row"><button type="button" class="btn" id="replayIntro">▶ Voir la vidéo (1 min)</button><span class="level" aria-hidden="true"></span></div>
+    <div class="listen-row">
+      <button type="button" class="btn" id="replayIntro" aria-haspopup="dialog">Voir l’intro · 0:45</button>
+      <span class="level" aria-hidden="true"></span>
+      <button type="button" class="btn" id="studioTour" aria-haspopup="dialog">Visite du studio · 1:07</button>
+    </div>
   </div>
 </header>
 <div class="overview-intro">
@@ -1336,55 +1343,60 @@ themeMedia.addEventListener("change", e => {
   catch (err) { applyTheme(e.matches ? "dark" : "light"); }
 });
 
-/* ---------- on-demand video modal ---------- */
+/* ---------- first visit and replay ---------- */
 const introStage = document.getElementById("introStage");
 const introVideo = document.getElementById("introVideo");
-const introUnmute = document.getElementById("introUnmute");
 const introSoundBtn = document.getElementById("introSoundBtn");
-const introSkip = document.getElementById("introSkip");
-const replayIntro = document.getElementById("replayIntro");
-
+const filmTitle = document.getElementById("filmTitle");
+const introHeading = filmTitle.textContent;
+const visitKey = "jap-studio.lilypond-intro";
 function syncSoundUi() {
-  const muted = introVideo.muted || introVideo.volume === 0;
-  introUnmute.classList.toggle("off", !muted);
-  introSoundBtn.textContent = muted ? L("🔊 Activer le son") : L("🔇 Couper le son");
+  introSoundBtn.textContent = introVideo.muted || introVideo.volume === 0 ? L("Activer le son") : L("Couper le son");
 }
-function openIntro(withSound = true) {
-  introStage.classList.remove("hidden");
-  document.body.classList.add("intro-open");
-  introVideo.currentTime = 0;
+function openIntro(tour, withSound) {
+  if (introStage.open) return;
+  const src = tour ? "/jap-studio-release.mp4" : "/lilypond-to-midi.mp4";
+  if (typeof introStage.showModal !== "function") {
+    if (withSound) location.assign(src);
+    return;
+  }
+  if (introVideo.getAttribute("src") !== src) introVideo.src = src;
+  introVideo.poster = tour ? "/og-image.png" : "/lilypond-to-midi.jpg";
+  filmTitle.textContent = tour ? L("Découvrir Jap Studio") : introHeading;
   introVideo.muted = !withSound;
-  introVideo.volume = 1;
+  introVideo.currentTime = 0;
   syncSoundUi();
-  introVideo.play().catch(() => {
-    introVideo.muted = true; syncSoundUi(); introVideo.play().catch(() => {});
-  });
+  introStage.showModal();
+  try { sessionStorage.setItem(visitKey, "1"); } catch {}
+  // When autoplay is blocked, the native play button stays accessible.
+  introVideo.play().catch(() => {});
 }
 function closeIntro() {
-  if (introStage.classList.contains("hidden")) return;
   introVideo.pause();
-  introStage.classList.add("hidden");
-  document.body.classList.remove("intro-open");
+  introStage.close();
 }
-function enableSound(restartIfEarly = true) {
-  if (restartIfEarly && introVideo.currentTime < 4) introVideo.currentTime = 0;
-  introVideo.muted = false; introVideo.volume = 1;
-  introVideo.play().catch(() => {});
-  syncSoundUi();
-}
-introUnmute.addEventListener("click", () => enableSound(true));
-introSoundBtn.addEventListener("click", () => {
-  if (introVideo.muted || introVideo.volume === 0) enableSound(true);
-  else { introVideo.muted = true; syncSoundUi(); }
-});
+introStage.addEventListener("close", () => introVideo.pause());
 introVideo.addEventListener("volumechange", syncSoundUi);
 introVideo.addEventListener("ended", closeIntro);
-introSkip.addEventListener("click", closeIntro);
-replayIntro.addEventListener("click", () => openIntro(true));
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && !introStage.classList.contains("hidden")) closeIntro();
+introVideo.addEventListener("error", closeIntro);
+document.getElementById("introSkip").addEventListener("click", closeIntro);
+introSoundBtn.addEventListener("click", () => {
+  if (introVideo.muted || introVideo.volume === 0) {
+    introVideo.muted = false;
+    if (!introVideo.volume) introVideo.volume = 1;
+    introVideo.play().catch(() => {});
+  } else introVideo.muted = true;
+  syncSoundUi();
 });
-if (new URLSearchParams(location.search).get("intro") === "1") openIntro(false);
+document.getElementById("replayIntro").addEventListener("click", () => openIntro(false, true));
+document.getElementById("studioTour").addEventListener("click", () => openIntro(true, true));
+const requestIntro = new URLSearchParams(location.search).get("intro");
+let firstVisit = true;
+try { firstVisit = !sessionStorage.getItem(visitKey); } catch {}
+if (requestIntro === "1" || (requestIntro === null && firstVisit && !location.hash &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData)) {
+  openIntro(false, false);
+}
 </script>
 </body>
 </html>
