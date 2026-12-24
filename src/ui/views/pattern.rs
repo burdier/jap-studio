@@ -6,6 +6,7 @@ mod lane_head;
 mod lane_menu;
 mod mpc;
 mod pad;
+mod repeat;
 mod roll;
 mod song;
 mod steps;
@@ -152,6 +153,10 @@ impl DawApp {
             .when(show_toolbar, |panel| {
                 panel
                     .child(self.render_drum_toolbar(cx))
+                    .when(
+                        !editor.mixer_open && editor.options == Some(PatternOptions::Repeat),
+                        |panel| panel.child(self.render_repeat_bars(cx)),
+                    )
                     .when(
                         !editor.mixer_open && editor.options == Some(PatternOptions::Grid),
                         |p| p.child(self.render_grid_picker_drawer(cx)),

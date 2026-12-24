@@ -206,3 +206,31 @@ fn piano_roll_ruler_picks_ticks_inside_ruler_and_clamps_when_dragging() {
     let dragged = g.pick_ruler_tick(past_right, length, true).unwrap();
     assert!(dragged.0 <= length.0 - 1 && dragged.0 > 15 * PPQ);
 }
+
+#[test]
+fn follow_keys_preserves_time_zoom_chords_and_extreme_pitches() {
+    let mut view = RollViewport {
+        zoom: 3.0,
+        first_beat: 2.0,
+        vertical_zoom: 2.0,
+        top_pitch: 73.5,
+    };
+    let mut held = [false; 128];
+    held[64] = true;
+    view.reveal_pitch(64, &held);
+    assert_eq!(view.top_pitch, 73.5);
+    held[79] = true;
+    view.reveal_pitch(79, &held);
+    assert!(view.top_pitch >= 79. && view.top_pitch + 1. - view.visible_rows() <= 64.);
+    for key in [0u8, 127, 1, 126, 62] {
+        held[key as usize] = true;
+        view.reveal_pitch(key, &held);
+        let g = grid(view);
+        assert!(g.y(key) >= g.notes.top() - px(0.01));
+        assert!(g.y(key) + px(g.row_height) <= g.notes.bottom() + px(0.01));
+        assert_eq!(
+            (view.zoom, view.first_beat, view.vertical_zoom),
+            (3.0, 2.0, 2.0)
+        );
+    }
+}

@@ -91,7 +91,7 @@ impl DawApp {
         let meter = self.timeline.meter;
         let resolution = self.piano_roll.resolution;
         let viewport = self.piano_roll.viewport;
-        let audition_note = self.piano_roll.audition_pitch();
+        let live_keys = self.roll_live_keys(false);
         div()
             .flex_1()
             .min_w_0()
@@ -224,7 +224,7 @@ impl DawApp {
                                         highlight,
                                         scale_keyboard,
                                         pitch_scale,
-                                        audition_note,
+                                        &live_keys,
                                         playhead_state.as_ref().map(|s| &s.active_pitches),
                                         window,
                                         cx,
@@ -243,7 +243,8 @@ impl DawApp {
                                     paint_notes(
                                         &grid,
                                         &ds,
-                                        &clip,
+                                        clip.notes(),
+                                        Some(&clip),
                                         selected,
                                         &selected_notes,
                                         playhead_state.as_ref().map(|s| &s.active_notes),
@@ -420,7 +421,9 @@ impl DawApp {
                                 super::control_lane::paint_note_contour(
                                     &grid,
                                     &ds,
-                                    &clip,
+                                    clip.notes()
+                                        .iter()
+                                        .filter(|n| !clip.muted_notes.contains(&n.id)),
                                     active_lane,
                                     lane_contour,
                                     lane_span,
@@ -562,10 +565,11 @@ fn paint_ghost_notes(grid: &Grid, ds: &DesignSystem, notes: &[GhostNote], window
     });
 }
 
-fn paint_notes(
+pub(in crate::ui::views) fn paint_notes(
     grid: &Grid,
     ds: &DesignSystem,
-    clip: &MidiClip,
+    notes: &[NoteEvent],
+    clip: Option<&MidiClip>,
     selected: Option<NoteId>,
     selected_notes: &HashSet<NoteId>,
     playing_notes: Option<&HashSet<NoteId>>,
@@ -582,14 +586,13 @@ fn paint_notes(
     window: &mut Window,
     cx: &mut gpui::App,
 ) {
-    let clip_accent = ds.clip_color(clip.track, clip.props);
+    let clip_accent = clip.map_or(ds.cyan, |c| ds.clip_color(c.track, c.props));
     let preview_notes: HashSet<NoteId> = preview
         .map(|p| p.notes.iter().copied().collect())
         .unwrap_or_default();
     let preview_pitch_delta = match preview {
         Some(preview) if !preview.resize => {
-            let (min_pitch, max_pitch) = clip
-                .notes()
+            let (min_pitch, max_pitch) = notes
                 .iter()
                 .filter(|note| preview_notes.contains(&note.id))
                 .fold((127, 0), |(min, max), note| {
@@ -601,7 +604,7 @@ fn paint_notes(
         }
         _ => 0,
     };
-    for note in clip.notes() {
+    for note in notes {
         let mut bounds = grid.note_bounds(note.start, note.duration, note.pitch);
         let mut preview_pitch = note.pitch;
         let mut moving = false;
@@ -624,7 +627,7 @@ fn paint_notes(
         let x = bounds.left();
         let width = f32::from(bounds.size.width);
         let invalid = moving && !pitch_scale.contains(preview_pitch);
-        let is_muted = clip.muted_notes.contains(&note.id);
+        let is_muted = clip.is_some_and(|c| c.muted_notes.contains(&note.id));
         let is_selected = selected == Some(note.id) || selected_notes.contains(&note.id);
         let has_expression = !note.pitch_curve.points().is_empty()
             || note.expression.pan != 0
@@ -653,7 +656,7 @@ fn paint_notes(
         window.with_content_mask(Some(ContentMask { bounds: grid.notes }), |window| {
             if pitch_mode {
                 let active = selected == Some(note.id) || selected_notes.contains(&note.id);
-                let note_color = if clip.muted_notes.contains(&note.id) {
+                let note_color = if is_muted {
                     ds.muted
                 } else {
                     [ds.cyan, ds.warning, ds.accent, ds.pink][usize::from(note.pitch) % 4]
@@ -704,7 +707,13 @@ fn paint_notes(
                 }
             }
         });
-        if !pitch_mode && show_note_names && width > 30.0 {
+        if !pitch_mode
+            && show_note_names
+            && width > 30.0
+            && grid.row_height >= ds.font_size_xs
+            && bounds.top() >= grid.notes.top()
+            && bounds.top() + px(ds.font_size_xs) <= grid.notes.bottom()
+        {
             let label_color = if is_muted || note.velocity < 72 && !is_selected {
                 ds.text
             } else {
@@ -721,7 +730,7 @@ fn paint_notes(
         }
         if velocities && active_lane.controller().is_none() {
             let is_selected = selected == Some(note.id) || selected_notes.contains(&note.id);
-            let lane_color = if clip.muted_notes.contains(&note.id) {
+            let lane_color = if is_muted {
                 ds.muted
             } else {
                 super::control_lane::lane_accent(ds, active_lane)

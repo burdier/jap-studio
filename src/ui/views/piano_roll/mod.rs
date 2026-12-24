@@ -154,6 +154,17 @@ impl DawApp {
                     cx.notify();
                     return;
                 }
+                // A focused roll consumes key events before the workspace handler.
+                // Let the enabled computer keyboard play first (e.g. E is also Erase).
+                if this.controller.enabled()
+                    && this.piano_roll.choices.is_none()
+                    && this.piano_roll.lane_menu.is_none()
+                    && this.handle_performance_key(event)
+                {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
                 if this.handle_roll_grid_key(event) {
                     cx.stop_propagation();
                     cx.notify();

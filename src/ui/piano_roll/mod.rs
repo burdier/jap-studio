@@ -15,6 +15,7 @@ mod grid_actions;
 pub(in crate::ui) mod groove;
 mod keyboard;
 pub(in crate::ui) mod lane;
+mod live_keys;
 pub(in crate::ui) mod motion;
 pub(in crate::ui) mod navigation;
 #[cfg(test)]
@@ -73,8 +74,9 @@ use std::{
     rc::Rc,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum RollTool {
+    #[default]
     Select,
     Draw,
     Erase,
@@ -231,6 +233,8 @@ pub(super) struct PianoRoll {
     pub paint_stroke: Option<std::collections::HashSet<(i64, u8)>>,
     pub ghost_notes: bool,
     pub follow: bool,
+    pub follow_keys: bool,
+    pub unrouted_keys: [u16; 128],
     pub velocities: bool,
     pub active_lane: RollLane,
     pub lane_contour: ContourShape,
@@ -304,6 +308,8 @@ impl Default for PianoRoll {
             selected_control: None,
             ghost_notes: true,
             follow: true,
+            follow_keys: true,
+            unrouted_keys: [0; 128],
             velocities: true,
             active_lane: RollLane::Velocity,
             lane_contour: ContourShape::Smooth,

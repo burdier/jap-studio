@@ -437,6 +437,7 @@ impl DawApp {
         let press: NotePress = Rc::new(cx.listener(|this, note: &u8, _, cx| {
             this.release_mouse_note();
             this.synth.mouse = Some(*note);
+            this.follow_played_key(false, *note);
             this.synth_note_on(*note, 102);
             cx.notify();
         }));

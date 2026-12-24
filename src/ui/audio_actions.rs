@@ -309,6 +309,7 @@ impl DawApp {
             .unwrap_or_else(|| self.session_epoch.elapsed().as_nanos() as u64)
     }
     pub(super) fn note_on(&mut self, note: u8) {
+        self.follow_played_key(false, note);
         self.note_on_velocity(note, DEFAULT_VELOCITY);
     }
     /// Determines the MIDI client from the current context and updates the server.
@@ -416,6 +417,9 @@ impl DawApp {
             let released = self.midi_server.focus_targets_mode([], HiloMode::Layer);
             self.dispatch_routed_midi(released);
             return;
+        }
+        if !targets.is_empty() {
+            self.piano_roll.unrouted_keys.fill(0);
         }
         let released = self.midi_server.focus_targets_mode(targets, mode);
         self.dispatch_routed_midi(released);
@@ -630,8 +634,15 @@ impl DawApp {
                 self.record_unrouted_midi(input.message);
             }
         }
+        let last_key = self.roll_input_batch(&to_publish, capture_unrouted);
         let was_full = self.midi_server.capacity_exceeded();
         self.publish_lab_inputs(to_publish);
+        if let Some(key) = last_key {
+            self.follow_played_key(
+                self.midi_server.active_target() == Some(MidiTarget::Sequencer),
+                key,
+            );
+        }
         if !was_full && self.midi_server.capacity_exceeded() {
             self.status_message =
                 "Weave: too many active notes; voices released. Press Stop to resume MIDI".into();
@@ -1356,6 +1367,7 @@ impl DawApp {
         }
         let controller_off = self.controller.release_all();
         self.apply_midi(controller_off);
+        self.piano_roll.unrouted_keys.fill(0);
         let server_off = self.midi_server.release_all();
         self.dispatch_routed_midi(server_off);
         let now = self.now_ns();
@@ -2084,6 +2096,7 @@ impl DawApp {
             player.stop_with_tail();
         }
         self.controller.release_all();
+        self.piano_roll.unrouted_keys.fill(0);
         self.midi_server.release_all();
         self.audio_feedback.clear_silent_notes();
         self.file_playback = None;

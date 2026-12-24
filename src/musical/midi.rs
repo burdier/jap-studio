@@ -140,6 +140,11 @@ impl MidiServer {
         self.active_targets.first().copied()
     }
 
+    /// Keys still owned after routing, including overlapping MIDI channels.
+    pub fn held_keys(&self) -> impl Iterator<Item = (MidiTarget, u8)> + '_ {
+        self.held.iter().copied()
+    }
+
     pub fn active_targets(&self) -> &[MidiTarget] {
         &self.active_targets
     }

@@ -4,7 +4,9 @@ mod hydrogen;
 mod hydrogen_xml;
 mod inspector;
 mod mpc;
+mod repeat;
 mod roll;
+pub(super) use repeat::RepeatBars;
 
 use super::{CenterView, DawApp, workspace_focus::Panel};
 use elevate::musical::{
@@ -31,6 +33,7 @@ pub(in crate::ui) type WaveformPeakMap = std::rc::Rc<
 pub(in crate::ui) enum PatternOptions {
     Grid,
     Kit,
+    Repeat,
 }
 
 #[derive(Clone, Copy)]
@@ -50,6 +53,7 @@ pub(super) struct PatternEditor {
     pub cursor_lane: usize,
     pub steps_scroll: ScrollHandle,
     pub options: Option<PatternOptions>,
+    pub repeat: Option<RepeatBars>,
     pub lane_menu: Option<DrumLaneMenu>,
     pub copied_lane: Option<CopiedLane>,
     pub cursor_step: usize,
@@ -76,6 +80,7 @@ impl Default for PatternEditor {
             cursor_lane: 0,
             steps_scroll: ScrollHandle::new(),
             options: None,
+            repeat: None,
             lane_menu: None,
             copied_lane: None,
             cursor_step: 0,
@@ -260,6 +265,7 @@ impl DawApp {
                 | PatternAction::StepPitch { .. }
                 | PatternAction::Swing(_)
                 | PatternAction::Bars(_)
+                | PatternAction::Repeat(_)
                 | PatternAction::ClearPattern
                 | PatternAction::InsertNote { .. }
                 | PatternAction::MoveNote(_)
@@ -313,6 +319,12 @@ impl DawApp {
                 let (pat_notes, active_after, has_pieces) = {
                     let editor = &mut self.pattern_editor;
                     editor.cursor_step = editor.cursor_step.min(editor.step_count() - 1);
+                    if editor.session.active != selected_pattern
+                        || (updates_notes && editor.options == Some(PatternOptions::Repeat))
+                    {
+                        editor.options = None;
+                        editor.repeat = None;
+                    }
                     if editor.session.active != selected_pattern {
                         editor.roll.reset_selection();
                         editor.roll.snap = editor.session.active_pattern().grid;

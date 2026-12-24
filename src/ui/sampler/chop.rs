@@ -162,6 +162,7 @@ impl DawApp {
         let key = FIRST_KEY + index as u8;
         self.release_mouse_note();
         self.sampler.mouse = Some(key);
+        self.follow_played_key(false, key);
         self.sample_note_on(key, 110);
     }
     pub(super) fn apply_chop(&mut self, cx: &mut Context<Self>) {

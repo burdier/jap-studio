@@ -284,6 +284,10 @@ impl Piano {
         notes
     }
 
+    pub fn mouse_note(&self) -> Option<u8> {
+        self.mouse
+    }
+
     pub fn set_mouse_note(&mut self, note: Option<u8>) {
         self.mouse = note;
     }

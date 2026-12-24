@@ -45,6 +45,7 @@ pub(in crate::ui) enum PatternAction {
     ClearPattern,
     Grid(NoteGrid),
     Bars(i64),
+    Repeat(super::RepeatBars),
     Duplicate,
     SongCell(DrumSongCell),
     InsertNote {
@@ -393,6 +394,7 @@ impl PatternEditor {
                 self.roll.snap = grid;
                 Ok("Subdivision updated")
             }
+            PatternAction::Repeat(r) => self.repeat_bars(r, meter),
             PatternAction::Bars(delta) => {
                 self.session.set_active_meter(meter);
                 let pattern = self.session.active_pattern();

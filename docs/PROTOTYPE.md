@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Live keys and drum patterns.** Both piano rolls light held notes. Follow keys scrolls vertically on an out-of-view attack and can be switched off independently of transport follow. The compact drum roll shares the note and lane renderers and edits velocity, pan and probability. Drums → Repeat copies a range of bars for one piece or the full kit. The preview identifies the destination and requests confirmation if hits would be replaced.
+
 **Live sessions.** Two users on 0.14.2 can keep editing through a network interruption. Leave both projects open. Jap retries the same peer, transfers missing changes and skips duplicates. A control can hold only one value. When overlapping edits are detected, check the warning for the local pre-merge copy. Closing a session ends automatic recovery. Save locally before quitting.
 
 **Update notifications.** Startup checks are optional. Later defers a reminder until the next launch. Settings → Updates can check manually. On a user-owned Linux x86_64 portable installation, choose Download update and keep working. Save, stop playback and recording, and leave any shared session before choosing Install and restart. The previous package stays in a hidden sibling folder named `.jap-backup-<version>-<id>/JapStudio-Linux-x86_64`. To restore it, quit Jap and exchange that folder with the installed directory. Keep projects and custom content outside the application directory. Other packages and systems use the release page.
