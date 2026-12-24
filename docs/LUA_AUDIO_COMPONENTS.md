@@ -198,8 +198,11 @@ Use tree bypass to compare against the dry signal. The command updates the same 
 control. Duplicate the node and change only one to verify their values are not shared.
 
 To install another descriptor, copy a `.lua` file into
-`~/.config/hay-daw/components/audio/` (or under `$XDG_CONFIG_HOME`), then run
-`:fx.components.reload`. A valid reload updates the finder; open instances keep their
+`~/.config/hay-daw/components/audio/` (or under `$XDG_CONFIG_HOME`).
+Jap registers valid user effects before restoring a project at startup. Find them in
+`:add` by name. At startup, Jap logs invalid files and skips them individually.
+With Jap already open, run `:fx.components.reload` after adding or editing files.
+A valid reload updates the finder and open instances keep their
 previous definition. An error explains why and preserves the previous registry. Reload does
 not scan during render and does not unilaterally swap a playing processor.
 

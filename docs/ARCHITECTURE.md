@@ -363,8 +363,9 @@ parameters by `(node, ParameterId)`, choice/log controls, and an optional
 filter response; `ui/views/lua_component/response` computes and draws that
 response outside RT.
 
-`ui/lua_components` loads bundled templates, reloads candidates on a worker,
-and preserves the registry and instances on error. `[+]`, `fx.parameter`, and
+`ui/lua_components` loads bundled templates and valid user files before project
+restore. Explicit reload validates the full candidate registry on a worker
+and preserves the current registry and instances on error. `[+]`, `fx.parameter`, and
 the Track FX slider use `FxEdit::Parameter`; `FxId` separates two instances of
 the same type. Loro preserves type IDs and numeric parameters, though its
 document still has no persistent UI connection or Lua source transport. Current

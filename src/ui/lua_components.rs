@@ -14,7 +14,11 @@ use elevate::{
     scripting::audio_components::{AudioComponent, parse},
 };
 use gpui::{AppContext, Context, Task};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 pub(super) struct LuaComponents {
     pub panels: panels::Panels,
@@ -63,7 +67,18 @@ impl LuaComponents {
     }
 
     pub fn new() -> Self {
-        let registry = Self::bundled();
+        Self::startup(user_directory())
+    }
+
+    // Populate the catalog before opening a project passed to the desktop launcher.
+    // A broken user descriptor must not hide the other effects on a cold start.
+    fn startup(user: Option<PathBuf>) -> Self {
+        let mut registry = Self::bundled();
+        if let Some(root) = user
+            && let Err(error) = scan_into(vec![(root, false)], &mut registry, ScanMode::Startup)
+        {
+            eprintln!("Lua FX: {error}");
+        }
         Self {
             patches: BTreeMap::new(),
             panels: panels::Panels::new(
@@ -76,13 +91,17 @@ impl LuaComponents {
     }
 }
 
+fn user_directory() -> Option<PathBuf> {
+    dirs::config_dir().map(|root| root.join("hay-daw/components/audio"))
+}
+
 fn scan() -> Result<BTreeMap<String, Arc<AudioComponent>>, String> {
     let mut roots = vec![(
         elevate::paths::bundled_asset_dir("assets/scripts/components/audio"),
         true,
     )];
-    if let Some(root) = dirs::config_dir() {
-        roots.push((root.join("hay-daw/components/audio"), false));
+    if let Some(root) = user_directory() {
+        roots.push((root, false));
     }
     let mut registry = scan_roots(roots)?;
     // Portable builds and desktop launchers may use an older assets directory.
@@ -93,10 +112,24 @@ fn scan() -> Result<BTreeMap<String, Arc<AudioComponent>>, String> {
     Ok(registry)
 }
 
+enum ScanMode {
+    Startup,
+    Reload,
+}
+
 fn scan_roots(
-    roots: Vec<(std::path::PathBuf, bool)>,
+    roots: Vec<(PathBuf, bool)>,
 ) -> Result<BTreeMap<String, Arc<AudioComponent>>, String> {
     let mut registry = BTreeMap::new();
+    scan_into(roots, &mut registry, ScanMode::Reload)?;
+    Ok(registry)
+}
+
+fn scan_into(
+    roots: Vec<(PathBuf, bool)>,
+    registry: &mut BTreeMap<String, Arc<AudioComponent>>,
+    mode: ScanMode,
+) -> Result<(), String> {
     let mut total = 0usize;
     for (root, bundled) in roots {
         if !root.exists() {
@@ -128,32 +161,52 @@ fn scan_roots(
             if path.extension().is_none_or(|ext| ext != "lua") {
                 continue;
             }
-            let metadata = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
-            if !metadata.file_type().is_file() {
-                return Err(format!("{}: regular files only", path.display()));
-            }
-            if metadata.len() > 256 * 1024 {
-                return Err(format!("{}: exceeds 256 KiB", path.display()));
-            }
-            let source = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            total += source.len();
-            if total > 8 * 1024 * 1024 || registry.len() >= 128 {
+            if registry.len() >= 128 {
                 return Err("Too many Lua components".into());
             }
-            let component = parse(&source).map_err(|e| format!("{}: {e}", path.display()))?;
-            if !bundled && component.id.starts_with("hay.") {
-                return Err(format!("{}: hay.* is reserved", path.display()));
-            }
-            let component = Arc::new(component);
-            let spec = ProcessSpec::new(48_000.0).map_err(|e| e.to_string())?;
-            AudioComponentDevice::new(component.clone(), spec)
-                .map_err(|e| format!("{}: prepare: {e}", path.display()))?;
-            if registry.insert(component.id.clone(), component).is_some() {
-                return Err(format!("{}: duplicate ID", path.display()));
+            let result = load_component(&path, bundled, &mut total).and_then(|component| {
+                if registry.contains_key(&component.id) {
+                    return Err("duplicate ID".into());
+                }
+                registry.insert(component.id.clone(), component);
+                Ok(())
+            });
+            if let Err(error) = result {
+                let message = format!("{}: {error}", path.display());
+                match mode {
+                    ScanMode::Startup => eprintln!("Lua FX: {message}"),
+                    ScanMode::Reload => return Err(message),
+                }
             }
         }
     }
-    Ok(registry)
+    Ok(())
+}
+
+fn load_component(
+    path: &Path,
+    bundled: bool,
+    total: &mut usize,
+) -> Result<Arc<AudioComponent>, String> {
+    let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if !metadata.file_type().is_file() {
+        return Err("regular files only".into());
+    }
+    if metadata.len() > 256 * 1024 {
+        return Err("exceeds 256 KiB".into());
+    }
+    if *total + metadata.len() as usize > 8 * 1024 * 1024 {
+        return Err("Too many Lua components".into());
+    }
+    *total += metadata.len() as usize;
+    let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let component = Arc::new(parse(&source)?);
+    if !bundled && component.id.starts_with("hay.") {
+        return Err("hay.* is reserved".into());
+    }
+    let spec = ProcessSpec::new(48_000.0).map_err(|e| e.to_string())?;
+    AudioComponentDevice::new(component.clone(), spec).map_err(|e| format!("prepare: {e}"))?;
+    Ok(component)
 }
 
 impl DawApp {
@@ -235,8 +288,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn startup_keeps_user_fx_beside_bad_files_and_protects_factory_ids() {
+        let root = std::env::temp_dir().join(format!(
+            "jap-cold-fx-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let factory = include_str!("../../assets/scripts/components/audio/double_volume.lua");
+        let custom = factory
+            .replace("hay.fx.double_volume", "user.fx.echo_test")
+            .replace("Hay Double Volume", "My Echo");
+        for (name, source) in [
+            ("a.lua", "return {}"),
+            ("b.lua", custom.as_str()),
+            ("c.lua", &custom.replace("My Echo", "Duplicate")),
+            ("d.lua", &factory.replace("Hay Double Volume", "Override")),
+        ] {
+            std::fs::write(root.join(name), source).unwrap();
+        }
+        let bank = LuaComponents::startup(Some(root.clone()));
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(bank.registry["user.fx.echo_test"].name, "My Echo");
+        assert_eq!(
+            bank.registry["hay.fx.double_volume"].name,
+            "Hay Double Volume"
+        );
+        assert_eq!(bank.registry.len(), LuaComponents::bundled().len() + 1);
+    }
+
+    #[test]
     fn bad_reload_keeps_the_previous_component_and_instance_descriptor() {
-        let old = LuaComponents::new();
+        let old = LuaComponents::startup(None);
         let descriptor = old.registry["hay.fx.double_volume"].clone();
         let effect = ComponentEffect::prepare(descriptor.clone(), 48_000).unwrap();
         let root = std::env::temp_dir().join(format!(

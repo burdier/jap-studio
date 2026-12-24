@@ -105,7 +105,7 @@ impl DawApp {
             "export_audio" => self.mcp_export_audio(args),
             "set_view" => self.mcp_set_view(args),
             "trigger_mpc_pad" => self.mcp_trigger_mpc_pad(args),
-            "run_command" => self.mcp_run_command(args),
+            "run_command" => self.mcp_run_command(args, cx),
             other => Err(format!("Unknown MCP tool: {other}")),
         }
     }
@@ -1321,14 +1321,18 @@ impl DawApp {
         Ok(json!({ "pad": pad, "velocity": velocity }))
     }
 
-    fn mcp_run_command(&mut self, args: &Value) -> Result<Value, String> {
+    fn mcp_run_command(&mut self, args: &Value, cx: &mut Context<Self>) -> Result<Value, String> {
         let cmd = args
             .get("command")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or("Missing command")?;
-        self.execute_command(cmd);
+        if cmd == "fx.components.reload" {
+            self.reload_lua_components(cx);
+        } else {
+            self.execute_command(cmd);
+        }
         Ok(json!({
             "command": cmd,
             "status": self.status_message,

@@ -353,6 +353,7 @@ Arrangement, Drums and Piano Roll edits keep the player open. Track insertion, g
   PR-04 prepares the FX at the stream's actual sample rate, including Auto. [Contract and usage](LUA_AUDIO_COMPONENTS.md#incremento-pr-03b-hay-filter-y-kit-v2).
 
 - **Lua audio components** (PR-03): `[+]` inserts Hay Double Volume in Track FX.
+  Valid user effects appear in `:add` on startup, even if another file fails validation.
   The stereo graph of Volume primitives is validated outside the audio thread and runs in the
   existing FX rack; macro, `fx.parameter` command, bypass, duplication, and explicit
   reload preserve independent instances. Headless audio and reload tests;
