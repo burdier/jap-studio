@@ -1,7 +1,7 @@
 //! Host adapter for Lab Drive. Parameters 8..22 are the three circuit cards,
 //! not the input lanes. Swapping jumpers therefore preserves their automation.
 use super::*;
-pub use lab440_engine::primitives::lab440::drive::{Engine, LATENCY, ORDERS, curve};
+pub use lab440_engine::primitives::lab440::drive::{Engine, LATENCY, ORDERS, curve, warm_curve};
 
 pub const ID: &str = "hay.fx.lab_drive";
 
@@ -19,7 +19,7 @@ macro_rules! control {
     };
 }
 
-const PARAMS: [ParameterSpec; 29] = [
+const PARAMS: [ParameterSpec; 31] = [
     control!(0, "low", "Low split", "Hz", 40., 700., 180.),
     control!(1, "high", "High split", "Hz", 900., 12000., 3200.),
     control!(2, "mix", "Dry/Wet", "%", 0., 100., 80.),
@@ -49,13 +49,15 @@ const PARAMS: [ParameterSpec; 29] = [
     control!(26, "b_off", "B bypass", "mode", 0., 1., 0.),
     control!(27, "c_off", "C bypass", "mode", 0., 1., 0.),
     control!(28, "punch", "Punch", "%", 0., 100., 0.),
+    control!(29, "warm", "Voicing", "mode", 0., 1., 0.),
+    control!(30, "body", "Body", "%", 0., 100., 65.),
 ];
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct LabDrive {
     core: Engine,
     rate: f64,
-    params: [f32; 29],
+    params: [f32; 31],
     changed: bool,
     bypassed: bool,
 }
@@ -93,7 +95,7 @@ impl Primitive for LabDrive {
             .get(id.0 as usize)
             .ok_or(PrimitiveError::UnknownParameter(id))?;
         spec.validate(v)?;
-        if matches!(id.0, 5..=8 | 13 | 18 | 24..=27) && v.fract() != 0. {
+        if matches!(id.0, 5..=8 | 13 | 18 | 24..=27 | 29) && v.fract() != 0. {
             return Err(PrimitiveError::InvalidValue {
                 parameter: id,
                 value: v,
@@ -121,7 +123,7 @@ impl Primitive for LabDrive {
             return;
         }
         if self.changed {
-            self.core.configure_extended(&self.params);
+            self.core.configure_voicing(&self.params);
             self.changed = false;
         }
         self.core.process(frames, key);

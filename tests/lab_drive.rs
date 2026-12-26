@@ -197,7 +197,9 @@ fn lab_drive_rejects_wrong_values_and_recovers_from_nonfinite_input() {
         (7, 6.),
         (8, 2.5),
         (4, 71.),
-        (29, 0.),
+        (LabDrive::INFO.parameters.len() as u32, 0.),
+        (29, 0.5),
+        (30, 101.),
         (24, 0.5),
         (26, 2.),
         (19, f32::NAN),
@@ -366,3 +368,6 @@ fn studio_band_solos_reassemble_even_at_nyquist() {
         }
     }
 }
+
+#[path = "lab_drive/warm.rs"]
+mod warm;

@@ -35,9 +35,12 @@ for _, key in ipairs({"a", "b", "c"}) do
     add(key.."_off", string.upper(key).." bypass", "mode", 0, 1, 0, {"Active", "Bypass"})
 end
 add("punch", "Punch", "%", 0, 100, 0)
+-- Missing voicing in a saved chain preserves its original circuit law.
+add("warm", "Voicing", "mode", 0, 1, 0, {"Classic","Warm"})
+add("body", "Body", "%", 0, 100, 65)
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.lab_drive",
-    name = "Lab Drive", description = "Three patchable circuits in bands, series or parallel. Restore the attack with Punch. Use 4× to reduce aliasing.",
+    name = "Lab Drive", description = "Three circuits in bands, series or parallel. Warm separates bass harmonics from the mids. Set Body for weight and Punch for attack.",
     ports = {input = {kind="audio", channels=2}, output = {kind="audio", channels=2}},
     graph = {
         nodes = {{id = "drive", primitive = "elevate.lab440.multidrive", parameters = parameters}},

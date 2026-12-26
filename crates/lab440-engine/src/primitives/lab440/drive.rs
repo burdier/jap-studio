@@ -2,11 +2,13 @@
 mod cell;
 mod output;
 mod studio;
+mod warm;
 pub(crate) use cell::differential_pair;
 use cell::{Cell, Settings, flush};
 use std::f64::consts::{PI, TAU};
 pub use studio::LATENCY;
 use studio::{Front, Oversample};
+pub use warm::curve as warm_curve;
 
 pub const ORDERS: [[usize; 3]; 6] = [
     [0, 1, 2],
@@ -20,6 +22,7 @@ pub const ORDERS: [[usize; 3]; 6] = [
 #[derive(Clone, Copy, PartialEq)]
 struct Rates {
     studio: bool,
+    poles: warm::Poles,
     smooth: f64,
     dc: f64,
     sag: f64,
@@ -28,6 +31,7 @@ struct Rates {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Patch {
+    warm: bool,
     kind: [usize; 3],
     mode: usize,
     order: usize,
@@ -76,6 +80,7 @@ impl Bank {
         p: &[f64; 24],
         cv: f64,
         weight: f64,
+        body: f64,
         rates: &Rates,
     ) -> [f64; 2] {
         let patch = self.patch;
@@ -108,6 +113,10 @@ impl Bank {
                 }
                 *path = if patch.off[circuit] {
                     sample
+                } else if patch.warm && patch.kind[circuit] < 4 {
+                    state.cells[circuit]
+                        .warm
+                        .tick(sample, settings[circuit], rates, body)
                 } else {
                     state.cells[circuit].tick(sample, settings[circuit], rates)
                 };
@@ -137,6 +146,8 @@ pub struct Engine {
     rates: Rates,
     oversample: Oversample,
     front: Front,
+    body: f64,
+    body_target: f64,
     punch: f64,
     punch_target: f64,
     current: [f64; 24],
@@ -162,10 +173,13 @@ impl Engine {
             rate,
             oversample: Oversample::default(),
             front: Front::new(rate),
+            body: 0.,
+            body_target: 0.,
             punch: 0.,
             punch_target: 0.,
             rates: Rates {
                 studio,
+                poles: warm::Poles::new(rate),
                 smooth: -(-1. / (rate * 0.004)).exp_m1(),
                 dc: -(-TAU * 7. / rate).exp_m1(),
                 sag: -(-1. / (rate * 0.042)).exp_m1(),
@@ -191,6 +205,7 @@ impl Engine {
             let base = self.rate / if self.rates.studio { 4. } else { 1. };
             *self = Self::at_rate(base, studio);
         }
+        self.body_target = 0.;
         self.punch_target = if raw[28].is_finite() {
             f64::from(raw[28]).clamp(0., 100.) * 0.01
         } else {
@@ -206,11 +221,27 @@ impl Engine {
             self.live.patch = self.next;
         }
     }
+    /// Controls added after the original Live and fourfold patches.
+    pub fn configure_voicing(&mut self, raw: &[f32; 31]) {
+        self.configure_extended(raw.first_chunk().unwrap());
+        self.next.warm = raw[29] >= 0.5;
+        self.body_target = if raw[30].is_finite() {
+            f64::from(raw[30]).clamp(0., 100.) * 0.01
+        } else {
+            0.
+        };
+        if !self.started {
+            self.body = self.body_target;
+            self.live.patch = self.next;
+        }
+    }
+
     /// Descriptor control order. Convert dB and crossover coefficients at
     /// parameter rate and interpolate in the stable coefficient domain.
     pub fn configure(&mut self, raw: &[f32; 24]) {
         let choice = |i: usize, max: usize| (raw[i].round() as usize).min(max);
         self.next = Patch {
+            warm: false,
             solo: choice(5, 3),
             off: [false; 3],
             mode: choice(6, 2),
@@ -285,6 +316,7 @@ impl Engine {
         self.silent > 4 * LATENCY
             && self.front.quiet()
             && self.cv == 0.
+            && self.body == self.body_target
             && self.punch == self.punch_target
             && self.fade == 0
             && self.next == self.live.patch
@@ -302,7 +334,8 @@ impl Engine {
             self.live.patch = self.next;
             for channel in &mut self.live.channels {
                 for (n, c) in channel.cells.iter_mut().enumerate() {
-                    if previous.kind[n] != self.next.kind[n]
+                    if previous.warm != self.next.warm
+                        || previous.kind[n] != self.next.kind[n]
                         || previous.off[n] != self.next.off[n]
                         || previous.mode != self.next.mode
                         || (previous.order != self.next.order
@@ -323,6 +356,7 @@ impl Engine {
                 && self.next.mode == 2
                 && previous.solo == 0
                 && self.next.solo == 0
+                && previous.warm == self.next.warm
                 && previous.kind == self.next.kind
                 && previous.off == self.next.off
             {
@@ -342,6 +376,13 @@ impl Engine {
                 };
             }
         }
+        if self.body_target != self.body {
+            self.body = if (self.body_target - self.body).abs() < 1e-10 {
+                self.body_target
+            } else {
+                self.body + self.rates.smooth * (self.body_target - self.body)
+            };
+        }
         if self.punch_target != self.punch {
             self.punch = if (self.punch_target - self.punch).abs() < 1e-10 {
                 self.punch_target
@@ -353,13 +394,23 @@ impl Engine {
         // intact even at full protection, including while auditioning a solo.
         let weight = 1. - self.punch * self.front.attack(input);
         let mut reference = self.live.patch.reference();
-        let mut wet = self
-            .live
-            .process(input, &self.current, self.cv, weight, &self.rates);
+        let mut wet = self.live.process(
+            input,
+            &self.current,
+            self.cv,
+            weight,
+            self.body,
+            &self.rates,
+        );
         if self.fade > 0 {
-            let old = self
-                .old
-                .process(input, &self.current, self.cv, weight, &self.rates);
+            let old = self.old.process(
+                input,
+                &self.current,
+                self.cv,
+                weight,
+                self.body,
+                &self.rates,
+            );
             let fade = self.fade as f64 / self.rates.fade as f64;
             for ch in 0..2 {
                 wet[ch] += (old[ch] - wet[ch]) * fade;
@@ -383,6 +434,7 @@ pub fn curve(kind: usize, drive: f32, bias: f32, x: f32) -> f32 {
     };
     let r = Rates {
         studio: false,
+        poles: warm::Poles::default(),
         smooth: 0.,
         sag: 0.,
         dc: 0.,

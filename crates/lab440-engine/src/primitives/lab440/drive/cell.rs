@@ -15,6 +15,7 @@ pub(crate) fn differential_pair(u: f64, v: f64) -> f64 {
 
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(super) struct Cell {
+    pub(super) warm: super::warm::Memory,
     prev: f64,
     supply: f64,
     dc: f64,
@@ -31,7 +32,7 @@ pub(super) struct Settings {
 }
 
 // Current-driven antiparallel diodes: V / (n Vt) = asinh(I / (2 Is)).
-fn diode(u: f64, v: f64) -> f64 {
+pub(super) fn diode(u: f64, v: f64) -> f64 {
     let integral = |x: f64| x * x.asinh() - (1. + x * x).sqrt();
     if (v - u).abs() < 1e-5 {
         ((u + v) * 0.5).asinh()
