@@ -79,6 +79,9 @@ impl LfoShape {
     /// Evaluates the waveform in the bipolar range `[-1.0, 1.0]` for cycle count `cycles`.
     #[inline]
     pub fn sample(self, cycles: f64) -> f32 {
+        if !cycles.is_finite() {
+            return 0.;
+        }
         let cycle_index = cycles.floor() as i64;
         let phase = cycles.rem_euclid(1.0);
         match self {
@@ -254,6 +257,9 @@ impl LfoRate {
                 } else {
                     120.0
                 };
+                if !hz.is_finite() {
+                    return 0.;
+                }
                 let seconds = b * 60.0 / safe_bpm;
                 seconds * f64::from(hz.clamp(Self::MIN_HZ, Self::MAX_HZ))
             }
@@ -750,6 +756,8 @@ mod tests {
 
     #[test]
     fn lfo_sine_sync_and_hz_are_deterministic() {
+        assert_eq!(LfoShape::Sine.sample(f64::NAN), 0.);
+        assert_eq!(LfoRate::Hz(f32::NAN).cycles_at(8., 120.), 0.);
         let mut spec = LfoSpec::new(ModSourceId(1), "LFO 1");
         spec.shape = LfoShape::Sine;
         spec.rate = LfoRate::Sync(LfoDivision::Quarter);

@@ -10,6 +10,8 @@ pub(super) struct Stereo {
     tail: usize,
     remaining: usize,
     phase: usize,
+    gain: Option<f32>,
+    gain_slew: f32,
 }
 
 impl Stereo {
@@ -36,6 +38,8 @@ impl Stereo {
             tail: length.next_multiple_of(partition),
             remaining: 0,
             phase: 0,
+            gain: None,
+            gain_slew: 1. - (-1. / (rate.max(1) as f32 * 0.003)).exp(),
         }
     }
 
@@ -52,6 +56,20 @@ impl Stereo {
                 self.remaining = self.tail + (self.partition - self.phase) % self.partition;
                 block.len()
             };
+            // Advance the output trim once per *real* frame, including
+            // skipped silence, never on the synthetic FFT wake-up prefix.
+            let current = self.gain.get_or_insert(gain);
+            let mut trim = [gain; CHUNK];
+            if *current != gain {
+                for g in &mut trim[..block.len()] {
+                    *current += self.gain_slew * (gain - *current);
+                    if (gain - *current).abs() < 0.00005 {
+                        *current = gain;
+                        break;
+                    }
+                    *g = *current;
+                }
+            }
             if count == 0 {
                 continue;
             }
@@ -59,14 +77,14 @@ impl Stereo {
             // its zeros to the real input keeps the original FFT boundaries and
             // avoids an extra FFT. CHUNK is a multiple of either partition size.
             let (first, rest) = block[..count].split_at_mut(count.min(CHUNK - prefix));
-            self.render(first, prefix, mix, gain);
+            self.render(first, prefix, mix, &trim);
             if !rest.is_empty() {
-                self.render(rest, 0, mix, gain);
+                self.render(rest, 0, mix, &trim[first.len()..]);
             }
         }
     }
 
-    fn render(&mut self, block: &mut [[f32; 2]], prefix: usize, mix: f32, gain: f32) {
+    fn render(&mut self, block: &mut [[f32; 2]], prefix: usize, mix: f32, gain: &[f32]) {
         let (mut input, mut output) = ([0.0_f32; CHUNK], [0.0_f32; CHUNK]);
         let n = prefix + block.len();
         for (ch, engine) in self.channels.iter_mut().enumerate() {
@@ -76,7 +94,7 @@ impl Stereo {
             if engine.process(&input[..n], &mut output[..n]).is_ok() {
                 for (i, f) in block.iter_mut().enumerate() {
                     let mixed = input[prefix + i] * (1.0 - mix) + output[prefix + i] * mix;
-                    f[ch] = mixed * gain;
+                    f[ch] = mixed * gain[i];
                 }
             }
         }
@@ -139,6 +157,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn live_gain_edits_preserve_stereo_and_ramp_over_real_frames() {
+        let mut runtime = Stereo::new(&[vec![1.], vec![1.]], 48000);
+        runtime.process(&mut [[0.; 2]; 57], 0., 1., true);
+        let mut a = [[1.; 2]; 2048];
+        runtime.process(&mut a, 0., 2., true);
+        assert!(a[0][0] > 1. && a[0][0] < 1.01);
+        assert_eq!(a[2047], [2.; 2]);
+        assert!(a.iter().all(|[l, r]| l == r));
+        assert!(a.windows(2).all(|p| p[0][0] <= p[1][0]));
+    }
     #[test]
     fn changing_mix_can_reveal_a_previously_dry_tail() {
         let mut impulse = vec![0.0; 2051];
