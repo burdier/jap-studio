@@ -2,6 +2,31 @@
 
 The compact version button on each effect cycles through the available sounds. A new insert uses its latest revision. A saved device keeps its own controls and revision. An older device without a revision opens on V1. Changing revision keeps the current knobs. Use **808 Light** to recall the new Hay OTT starting point on a saved device.
 
+## Hay Comp V4
+
+Insert **Hay Comp** on a track or bus. For a previously saved device, click the sound button until **V4** appears. **History** follows four seconds of input and output peaks and gain reduction (GR). The upper line moves down as compression increases. These are snapshots of the rack meters. Very short peaks can occur between updates. Click **Curve** to adjust the threshold and ratio.
+
+* **Opto** holds a memory of sustained notes. Compare a short syllable and a sustained vowel at a similar level, then listen for a slower recovery after the vowel.
+* **Punch** gives a fast onset more room before controlling the body. On a drum track, listen to the first few milliseconds relative to the following 25–90 ms.
+* **Glue** follows fast and slow stereo energy together. Try **Bus Glue** on the drum bus. It sets 2∶1, 30 ms attack, automatic release, an 80 Hz high-pass on the detector and a 4 dB reduction cap. Returning to a revision without Glue selects Peak.
+* **Peak** and **RMS** retain their previous detectors. In V4, manual Output follows Drive so changing level does not change the amount of saturation.
+
+Enable **Auto LUFS** to compare the delayed input with the compressed return. The detector uses stereo K-weighted energy. Gain starts at unity, waits 400 ms, then updates every 100 ms using up to three seconds of audio. Its adjustment stays between −6 and +12 dB, subject to peak headroom and silence gates. It backs off during rests and resets after three seconds of digital silence. A single short hit from silence may finish before compensation starts. Manual Output comes afterwards and can still overload the return. The rack's one-click level match remains independent.
+
+### Compressor listening checks at 48 kHz
+
+The local comparison used 133 stereo excerpts (34 bass drums labeled 808, 12 kicks, 20 snares, 17 hats, 37 pianos and 13 other sounds). ReaComp in REAPER 7.83 and Hay Comp ran with a −18 dB threshold, 4∶1 ratio, 2 ms attack, 50 ms release and hard knee. The median absolute level difference without makeup was below 0.001 dB in RMS mode with a 5 ms window and 0.072 dB in Peak. Opto, Punch and Glue have different detectors and no direct ReaComp equivalents.
+
+On the drum subset of 49 kicks, hats and snares, Punch increased the attack-to-body level contrast in 48 cases versus V3. Measure RMS in the first 5 ms and at 25–90 ms after the first sample above 6% of the clip peak. Higher contrast describes the envelope. Listen at matched loudness to decide whether the extra attack suits a track.
+
+| RMS with automatic makeup | Median absolute difference from dry, single excerpts | Same measure, repeated excerpts |
+| --- | ---: | ---: |
+| Hay Comp V3 | 2.32 LU | 2.18 LU |
+| Hay Comp V4 | 2.03 LU | 0.83 LU |
+| ReaComp | 2.30 LU | 2.18 LU |
+
+The measurement uses the final three seconds of each continuous test cell. Singles have a three-second cell. Repeats use the first two seconds three times. The 90th percentile error for singles rose from 4.43 to 5.18 LU versus V3. V4 favors headroom on those short hits. ReaComp measurements include the 24-bit render ceiling. These results describe this bank and these settings only.
+
 ## Hay Reverb V5
 
 New inserts use V5. On an existing insert, select **V5** with the sound button to try the new return. Select **V4** to go back with the same settings.
