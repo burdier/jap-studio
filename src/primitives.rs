@@ -8,6 +8,7 @@ pub mod erosion;
 pub mod filter;
 pub mod granular;
 pub mod lab440;
+pub mod lab_drive;
 pub mod limiter;
 pub mod modulation;
 pub mod multiband_filter;

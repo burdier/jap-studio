@@ -14,6 +14,7 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NativeKind {
     Lab440(Module),
+    LabDrive,
     Volume,
     Filter,
     Compressor,
@@ -41,6 +42,7 @@ impl AudioNode {
     pub fn info(&self) -> &'static PrimitiveInfo {
         match self.kind {
             NativeKind::Lab440(m) => m.info(),
+            NativeKind::LabDrive => crate::primitives::lab_drive::LabDrive::INFO,
             NativeKind::Volume => Volume::INFO,
             NativeKind::Filter => Filter::INFO,
             NativeKind::Compressor => Compressor::INFO,
@@ -72,6 +74,7 @@ pub(super) fn parse_node(
         "elevate.lab440.follower" if version == 2 => NativeKind::Lab440(Module::Follower),
         "elevate.lab440.rc_env" if version == 2 => NativeKind::Lab440(Module::Envelope),
         "elevate.lab440.slew" if version == 2 => NativeKind::Lab440(Module::Slew),
+        "elevate.lab440.multidrive" if version == 2 => NativeKind::LabDrive,
         "elevate.lab440.drive" if version == 2 => NativeKind::Lab440(Module::Drive),
         "elevate.lab440.ensemble" if version == 2 => NativeKind::Lab440(Module::Ensemble),
         "elevate.lab440.cap_osc" if version == 2 => NativeKind::Lab440(Module::Osc),

@@ -38,6 +38,7 @@ impl AudioComponentDevice {
                 NativeKind::Lab440(m) => {
                     Box::new(crate::primitives::lab440::RackModule::new(m, spec))
                 }
+                NativeKind::LabDrive => Box::new(crate::primitives::lab_drive::LabDrive::new(spec)),
                 NativeKind::Volume => Box::new(Volume::new(spec)),
                 NativeKind::Filter => Box::new(Filter::new(spec)),
                 NativeKind::Compressor => {
