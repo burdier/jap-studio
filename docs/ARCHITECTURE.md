@@ -2,7 +2,7 @@
 
 ## Hay FX sound revisions
 
-Factory audio descriptors declare the highest supported revision with `sound_version = 2`, `3` or `4`. The component applies the V2, V3 and V4 switches in order, also when rolling back. Hay Comp V3 allocates its RMS history during preparation. Hay Reverb V4 keeps its diffuser and frequency-dependent loss state in the primitive. Control 63 stores the zero-based revision per instance. Missing values recall V1. The descriptor parser reserves the control only on opt-in components. Sound revision and latency controls are discrete and excluded from modulation. Prepare component latency and bounded V3 time-effect tails outside the audio callback. See [Hay FX V3](HAY_FX_V3.md) and [the earlier V2 checks](HAY_FX_V2.md).
+Factory audio descriptors declare the highest supported revision with `sound_version` between 2 and 5. The component applies the V2 through V5 switches in order, including on rollback. Hay Comp V3 allocates its RMS history during preparation. Hay Reverb V4 keeps its diffuser and frequency-dependent loss state in the primitive. V5 blends a second stereo pickup into the wet output. Only two filter states are added. The new projection stays outside the feedback loop, so switching between V4 and V5 retains the room history. Control 63 stores the zero-based revision per instance. Missing values recall V1. The descriptor parser reserves the control only on opt-in components. Sound revision and latency controls are discrete and excluded from modulation. Prepare component latency and bounded V3 time-effect tails outside the audio callback. See [Hay FX V3](HAY_FX_V3.md) and [the earlier V2 checks](HAY_FX_V2.md).
 
 ## Live collaboration and monitoring
 

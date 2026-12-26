@@ -2,6 +2,27 @@
 
 The compact version button on each effect cycles through the available sounds. A new insert uses its latest revision. A saved device keeps its own controls and revision. An older device without a revision opens on V1. Changing revision keeps the current knobs. Use **808 Light** to recall the new Hay OTT starting point on a saved device.
 
+## Hay Reverb V5
+
+New inserts use V5. On an existing insert, select **V5** with the sound button to try the new return. Select **V4** to go back with the same settings.
+
+Start with an 808 at **32% Dry/Wet**, **2.4 s Decay**, **18 ms Pre-Delay** and **120 Hz Low Cut**. Listen to the space between hits. V5 eases the early reflections and blends in a second stereo pickup below 420 Hz. It also favors later paths across the spectrum. The change fades in as Decay rises from 0.3 to 2.3 seconds and Low Cut rises from 20 to 120 Hz. Either minimum restores the V4 response. The dry signal and feedback network stay unchanged.
+
+Leave headroom on a full-wet send. A sustained sine test at −3.1 dBFS reached +1.26 dBFS wet and −1.54 dBFS at 32% in V5. The 133-sound program test peaked at −0.82 dBFS wet. There is no automatic limiting.
+
+### Listening check at 48 kHz
+
+The local comparison used ReaVerbate in REAPER 7.83 with Room Size 92, Dampening 50, 18 ms delay and a 120 Hz to 10 kHz passband. The decay estimates from the impulse responses were 2.400 s for ReaVerbate, 2.406 s for V4 and 2.447 s for V5. First arrivals differed, even with matching pre-delay controls.
+
+| Wet return against ReaVerbate | V4 | V5 |
+| --- | ---: | ---: |
+| Median absolute RMS difference, 34 bass hits | 3.45 dB | 1.94 dB |
+| Median absolute RMS difference, 99 other sounds | 4.15 dB | 2.89 dB |
+| Median envelope distance, 34 bass hits | 0.233 | 0.191 |
+| Median envelope distance, 99 other sounds | 0.218 | 0.158 |
+
+These figures use uncompensated renders from a continuous bank with three seconds per sound. The analysis covers the source up to two seconds plus 500 ms. A previous tail can carry over. Envelope distance is half the sum of absolute differences between the normalized 20 ms energy distributions. Smaller values indicate closer timing. Of 34 bass hits, 28 moved closer by this measure. Five reference sounds reached the PCM ceiling. Excluding those retained the improvement in both groups. Audition separate renders from silence at matched loudness to judge the tone.
+
 ## RMS and room revisions
 
 * For the new detector, select **V3** on **Hay Comp** and load **Clean RMS**. This sets RMS, −18 dB, 4∶1, hard knee, 2 ms attack, 50 ms release and full stereo link. Presets keep the current revision. The 5 ms moving window integrates each channel independently before linking. A custom window in the patch editor overrides the default. Peak, Opto and Punch retain the V2 response.
