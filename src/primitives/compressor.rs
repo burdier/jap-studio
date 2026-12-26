@@ -119,6 +119,7 @@ pub struct Compressor {
     link_pct: f32,
     auto_makeup: bool,
     drive_pct: f32,
+    v2: bool,
     bypassed: bool,
     // DSP state (zero RT allocations)
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
@@ -162,6 +163,7 @@ impl Compressor {
             link_pct: 100.0,
             auto_makeup: false,
             drive_pct: 0.0,
+            v2: false,
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             write_pos: 0,
@@ -351,6 +353,19 @@ impl Compressor {
 }
 
 impl Primitive for Compressor {
+    fn set_v2(&mut self, active: bool) {
+        // Convert detector memory when switching, leaving the lookahead ring intact.
+        if self.v2 != active && self.path == Path::Level {
+            for e in &mut self.env_db {
+                *e = if active {
+                    10f32.powf(*e / 20.)
+                } else {
+                    20. * e.max(1e-5).log10()
+                };
+            }
+        }
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -454,7 +469,7 @@ impl Primitive for Compressor {
         self.delay.fill([0.0; 2]);
         self.write_pos = 0;
         self.pending = 0;
-        self.env_db = if self.path == Path::Level {
+        self.env_db = if self.path == Path::Level && !self.v2 {
             [-96.; 3]
         } else {
             [0.; 3]

@@ -126,6 +126,7 @@ pub struct Erosion {
     width_q: f32,
     amount_pct: f32,
     mix_pct: f32,
+    v2: bool,
     bypassed: bool,
 
     // DSP state (zero RT allocations)
@@ -155,6 +156,7 @@ impl Erosion {
             width_q: 1.5,
             amount_pct: 35.0,
             mix_pct: 100.0,
+            v2: false,
             bypassed: false,
             buf_l: vec![0.0; MAX_EROSION_DELAY].into_boxed_slice(),
             buf_r: vec![0.0; MAX_EROSION_DELAY].into_boxed_slice(),
@@ -210,6 +212,9 @@ impl Erosion {
 }
 
 impl Primitive for Erosion {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -254,6 +259,11 @@ impl Primitive for Erosion {
             return;
         }
         self.sync_bp();
+        let read = if self.v2 {
+            super::interpolation::read
+        } else {
+            Self::read_linear
+        };
         let sr = self.sample_rate.max(8_000.0);
         let smooth = (-1.0 / (0.004 * sr)).exp();
         let target_amt = (self.amount_pct / 100.0).clamp(0.0, 1.0);
@@ -293,11 +303,17 @@ impl Primitive for Erosion {
 
             let dl = center_samples + mod_l * max_mod_samples * self.smooth_amount;
             let dr = center_samples + mod_r * max_mod_samples * self.smooth_amount;
-            let wl = Self::read_linear(&self.buf_l, self.write_pos, dl);
-            let wr = Self::read_linear(&self.buf_r, self.write_pos, dr);
+            let wl = read(&self.buf_l, self.write_pos, dl);
+            let wr = read(&self.buf_r, self.write_pos, dr);
             self.write_pos = (self.write_pos + 1) % len;
 
-            let wet = self.smooth_wet;
+            // A fixed 2 ms offset at zero Amount turns partial Mix into
+            // a comb filter. Fade the shifted path out at the bottom of the dial.
+            let wet = if self.v2 {
+                self.smooth_wet * (self.smooth_amount * 10.).min(1.)
+            } else {
+                self.smooth_wet
+            };
             let dry = 1.0 - wet;
             let out_l = in_l * dry + wl * wet;
             let out_r = in_r * dry + wr * wet;

@@ -112,6 +112,7 @@ pub struct TransientShaper {
     output_db: f32,
     mix_pct: f32,
     soft_clip: bool,
+    v2: bool,
     bypassed: bool,
     // Linear-domain envelopes (zero zero-crossing ripple, zero RT allocations).
     env_fast: f32,
@@ -136,6 +137,7 @@ impl TransientShaper {
             output_db: 0.0,
             mix_pct: 100.0,
             soft_clip: true,
+            v2: false,
             bypassed: false,
             env_fast: FLOOR_LIN,
             env_med: FLOOR_LIN,
@@ -248,7 +250,11 @@ impl TransientShaper {
             let shape_lin = 10.0_f32.powf(self.smooth_gain_db / 20.0) * out_lin;
             let mut l = frame[0] * (dry + wet * shape_lin);
             let mut r = frame[1] * (dry + wet * shape_lin);
-            if self.soft_clip {
+            if self.soft_clip && self.v2 {
+                // Protect the processed branch only. Dry at 0% must null.
+                l = frame[0] * dry + wet * soft_clip_sample(frame[0] * shape_lin);
+                r = frame[1] * dry + wet * soft_clip_sample(frame[1] * shape_lin);
+            } else if self.soft_clip {
                 l = soft_clip_sample(l);
                 r = soft_clip_sample(r);
             }
@@ -260,6 +266,9 @@ impl TransientShaper {
 }
 
 impl Primitive for TransientShaper {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }

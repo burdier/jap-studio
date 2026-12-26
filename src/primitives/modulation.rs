@@ -166,6 +166,7 @@ pub struct ModulationFx {
     transport_beat: Option<f64>,
     internal_beat: f64,
     lfo_phase: f64,
+    v2: bool,
     bypassed: bool,
 
     mode: u8,
@@ -201,6 +202,7 @@ impl ModulationFx {
             transport_beat: None,
             internal_beat: 0.0,
             lfo_phase: 0.0,
+            v2: false,
             bypassed: false,
             mode: MODE_CHORUS,
             sync: false,
@@ -236,6 +238,9 @@ impl ModulationFx {
 }
 
 impl Primitive for ModulationFx {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -301,6 +306,11 @@ impl Primitive for ModulationFx {
         if self.bypassed || frames.is_empty() {
             return;
         }
+        let read = if self.v2 {
+            super::interpolation::read
+        } else {
+            Self::read_linear
+        };
         let sr = self.sample_rate.max(8_000.0);
         let bpm = self.tempo_bpm.clamp(20.0, 360.0);
         let beats_per_sample = (bpm / 60.0) / f64::from(sr);
@@ -366,8 +376,8 @@ impl Primitive for ModulationFx {
                     let span_ms = 6.5 * self.smooth_depth;
                     let dl = ((min_ms + lfo_l * span_ms) * 0.001 * sr).clamp(1.0, max_d);
                     let dr = ((min_ms + lfo_r * span_ms) * 0.001 * sr).clamp(1.0, max_d);
-                    let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-                    let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+                    let tap_l = read(&self.buf_l, self.write_pos, dl);
+                    let tap_r = read(&self.buf_r, self.write_pos, dr);
                     let wl = (in_l + tap_l * fb).clamp(-4.0, 4.0);
                     let wr = (in_r + tap_r * fb).clamp(-4.0, 4.0);
                     self.buf_l[self.write_pos] = if wl.abs() < 1e-24 { 0.0 } else { wl };
@@ -381,8 +391,8 @@ impl Primitive for ModulationFx {
                     let span_ms = 14.0 * self.smooth_depth;
                     let dl = ((base_ms + lfo_l * span_ms) * 0.001 * sr).clamp(1.0, max_d);
                     let dr = ((base_ms + lfo_r * span_ms) * 0.001 * sr).clamp(1.0, max_d);
-                    let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-                    let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+                    let tap_l = read(&self.buf_l, self.write_pos, dl);
+                    let tap_r = read(&self.buf_r, self.write_pos, dr);
                     let wl = (in_l + tap_l * fb * 0.55).clamp(-4.0, 4.0);
                     let wr = (in_r + tap_r * fb * 0.55).clamp(-4.0, 4.0);
                     self.buf_l[self.write_pos] = if wl.abs() < 1e-24 { 0.0 } else { wl };

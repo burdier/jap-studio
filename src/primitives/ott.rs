@@ -1,5 +1,6 @@
 //! 3-band OTT multiband compressor (Upward + Downward) with Linkwitz-Riley LR4 crossover.
-//! Phase-flat sum across Low (<120 Hz), Mid, and High (>2.5 kHz). Zero RT allocations.
+//! Legacy crossover has flat summed magnitude but frequency-dependent phase.
+mod dynamic;
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -275,6 +276,8 @@ pub struct Ott {
     band_gains_db: [f32; 3],
     upward_pct: f32,
     downward_pct: f32,
+    dynamic: dynamic::Dynamic,
+    v2: bool,
     bypassed: bool,
     // Stereo LR4 crossover with all-pass phase alignment on the low band.
     split_lo: [Lr4BandSplit; 2],
@@ -300,6 +303,8 @@ impl Ott {
             band_gains_db: [0.0; 3],
             upward_pct: 100.0,
             downward_pct: 100.0,
+            dynamic: Default::default(),
+            v2: false,
             bypassed: false,
             split_lo: [Lr4BandSplit::new(LOW_CROSSOVER_HZ, sr); 2],
             split_hi: [Lr4BandSplit::new(HIGH_CROSSOVER_HZ, sr); 2],
@@ -353,6 +358,9 @@ impl Ott {
             self.last_band_delta_db = [0.0; 3];
             return;
         }
+        if self.v2 {
+            return self.modern(frames);
+        }
         let sr = self.sample_rate.max(8_000.0);
         let depth = (self.depth_pct / 100.0).clamp(0.0, 1.0);
         let dry_mix = 1.0 - depth;
@@ -380,7 +388,7 @@ impl Ott {
             let in_l = dry_l * in_lin;
             let in_r = dry_r * in_lin;
 
-            // Cascaded LR4 crossover with all-pass compensation for Low → 100% phase-flat sum.
+            // Cascaded LR4 crossover with all-pass compensation for Low for flat summed magnitude.
             let (low_l_raw, midhi_l) = self.split_lo[0].split(in_l);
             let (low_r_raw, midhi_r) = self.split_lo[1].split(in_r);
             let low_l = self.low_ap[0].process(low_l_raw);
@@ -439,6 +447,12 @@ impl Ott {
 }
 
 impl Primitive for Ott {
+    fn set_v2(&mut self, active: bool) {
+        if self.v2 != active {
+            self.v2 = active;
+            self.reset();
+        }
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -493,6 +507,13 @@ impl Primitive for Ott {
         self.run_block(frames);
     }
 
+    fn band_change_db(&self) -> Option<[f32; 3]> {
+        Some(if self.v2 {
+            self.last_band_delta_db
+        } else {
+            self.last_band_delta_db.map(|v| v * self.depth_pct * 0.01)
+        })
+    }
     fn gain_reduction_db(&self) -> f32 {
         self.last_activity_db
     }
@@ -507,6 +528,7 @@ impl Primitive for Ott {
         for ap in &mut self.low_ap {
             ap.reset();
         }
+        self.dynamic = Default::default();
         self.band_env_db = [-90.0; 3];
         self.last_band_delta_db = [0.0; 3];
         self.last_activity_db = 0.0;

@@ -390,6 +390,8 @@ pub struct MultibandFilter {
     values: [f32; 16],
     sample_rate: f64,
     slew: f64,
+    v2: bool,
+    phase_blend: Option<f64>,
     bypassed: bool,
     cur_low_xover: f64,
     cur_high_xover: f64,
@@ -419,6 +421,8 @@ impl MultibandFilter {
             values: defaults,
             sample_rate: spec.sample_rate(),
             slew: 0.0,
+            v2: false,
+            phase_blend: None,
             bypassed: false,
             cur_low_xover: 200.0,
             cur_high_xover: 2_400.0,
@@ -464,6 +468,32 @@ impl MultibandFilter {
         band_qs: [f32; 3],
         band_gains: [f32; 3],
         mix_pct: f32,
+    ) -> MultibandResponse {
+        Self::response_for_version(
+            sample_rate,
+            low_xover,
+            high_xover,
+            solo,
+            band_modes,
+            band_cutoffs,
+            band_qs,
+            band_gains,
+            mix_pct,
+            false,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn response_for_version(
+        sample_rate: f64,
+        low_xover: f32,
+        high_xover: f32,
+        solo: usize,
+        band_modes: [usize; 3],
+        band_cutoffs: [f32; 3],
+        band_qs: [f32; 3],
+        band_gains: [f32; 3],
+        mix_pct: f32,
+        aligned: bool,
     ) -> MultibandResponse {
         let sr = sample_rate.max(8_000.0);
         let lo_x = f64::from(low_xover).clamp(40.0, (sr * 0.42).min(1_000.0));
@@ -531,7 +561,17 @@ impl MultibandFilter {
                 h_band[0].0 + h_band[1].0 + h_band[2].0,
                 h_band[0].1 + h_band[1].1 + h_band[2].1,
             );
-            let h_tot = ((1.0 - mix) + mix * sum_wet.0, mix * sum_wet.1);
+            let dry = if aligned {
+                h_band_base
+                    .into_iter()
+                    .fold((0., 0.), |(r, i), (a, b)| (r + a, i + b))
+            } else {
+                (1., 0.)
+            };
+            let h_tot = (
+                (1.0 - mix) * dry.0 + mix * sum_wet.0,
+                (1.0 - mix) * dry.1 + mix * sum_wet.1,
+            );
 
             low_pts.push((nx, mag_to_db(c_abs(h_band[0]))));
             mid_pts.push((nx, mag_to_db(c_abs(h_band[1]))));
@@ -568,6 +608,12 @@ impl MultibandFilter {
 }
 
 impl Primitive for MultibandFilter {
+    fn set_v2(&mut self, active: bool) {
+        if active != self.v2 {
+            self.v2 = active;
+            self.phase_blend = None;
+        }
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         &INFO
     }
@@ -610,6 +656,12 @@ impl Primitive for MultibandFilter {
             self.band_targets(2),
         ];
 
+        let neutral = solo_mode == SOLO_ALL
+            && target_bands
+                .iter()
+                .all(|&(m, _, _, g)| m == MODE_THRU && g == 1.);
+        let target = if neutral || target_mix == 0. { 0. } else { 1. };
+        let step = 1. / (0.007 * self.sample_rate);
         let mut lo_lp = BiquadCoeffs::lowpass_bw2(self.cur_low_xover, self.sample_rate);
         let mut lo_hp = BiquadCoeffs::highpass_bw2(self.cur_low_xover, self.sample_rate);
         let mut hi_lp = BiquadCoeffs::lowpass_bw2(self.cur_high_xover, self.sample_rate);
@@ -625,6 +677,9 @@ impl Primitive for MultibandFilter {
             self.cur_low_xover += (target_lo_x - self.cur_low_xover) * slew;
             self.cur_high_xover += (target_hi_x - self.cur_high_xover) * slew;
             self.cur_mix += (target_mix - self.cur_mix) * slew;
+            if self.v2 && (self.cur_mix - target_mix).abs() < 1e-10 {
+                self.cur_mix = target_mix;
+            }
 
             if (self.cur_low_xover - last_lo_x).abs() > 1e-4 {
                 lo_lp = BiquadCoeffs::lowpass_bw2(self.cur_low_xover, sr);
@@ -666,6 +721,10 @@ impl Primitive for MultibandFilter {
 
             let dry_g = 1.0 - self.cur_mix;
             let wet_g = self.cur_mix;
+            // A neutral split needn't rotate the dry waveform at all.
+            // Keep the filters warm. Fade into the aligned pair on edits.
+            let blend = self.phase_blend.get_or_insert(target);
+            *blend += (target - *blend).clamp(-step, step);
 
             for ch in 0..2 {
                 let dry = f64::from(frame[ch]);
@@ -680,13 +739,20 @@ impl Primitive for MultibandFilter {
                     wet_sum += filtered * bs.gain * bs.solo_gain;
                 }
 
-                let out = dry_g * dry + wet_g * wet_sum;
+                // Both branches must see the crossover phase when blended.
+                let out = if self.v2 {
+                    let aligned = dry_g * split.iter().sum::<f64>() + wet_g * wet_sum;
+                    dry + *blend * (aligned - dry)
+                } else {
+                    dry_g * dry + wet_g * wet_sum
+                };
                 frame[ch] = flush_denormal(out) as f32;
             }
         }
     }
 
     fn reset(&mut self) {
+        self.phase_blend = None;
         let (lo, hi) = self.target_xovers();
         self.cur_low_xover = lo;
         self.cur_high_xover = hi;
@@ -880,7 +946,11 @@ mod tests {
         let desc = crate::scripting::audio_components::parse(src)
             .expect("multiband_filter.lua must validate");
         assert_eq!(desc.id, "hay.fx.multiband_filter");
-        assert_eq!(desc.controls.len(), 16);
+        assert_eq!(
+            desc.controls.iter().filter(|c| !c.sound_switch()).count(),
+            16
+        );
+        assert!(desc.controls.last().unwrap().sound_switch());
         let spec = ProcessSpec::new(48_000.0).unwrap();
         let _dev = crate::devices::audio_component::AudioComponentDevice::new(
             std::sync::Arc::new(desc),

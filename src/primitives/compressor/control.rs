@@ -63,7 +63,7 @@ impl Compressor {
 
     pub fn configure_detector(&mut self, path: Path, window_ms: f32) {
         if self.path != path {
-            self.env_db = if path == Path::Level {
+            self.env_db = if path == Path::Level && !self.v2 {
                 [-96.; 3]
             } else {
                 [0.; 3]
@@ -164,6 +164,25 @@ impl Compressor {
         hold_limit: usize,
         sr: f32,
     ) -> f32 {
+        // V2 follows amplitude before conversion. In log space the arbitrary
+        // -100 dB silence floor was delaying the attack after every rest.
+        let linear = self.v2 && self.path == Path::Level;
+        let level_lin = if linear {
+            let x = self.envelope(
+                idx,
+                level_lin,
+                attack_coeff,
+                base_release_ms,
+                hold_limit,
+                sr,
+            );
+            if x < 1e-22 {
+                self.env_db[idx] = 0.;
+            }
+            x
+        } else {
+            level_lin
+        };
         let level_db = if level_lin <= 1e-5 {
             -100.0
         } else {
@@ -171,6 +190,7 @@ impl Compressor {
         };
 
         let gr_db = match self.path {
+            Path::Level if linear => self.reduction(level_db),
             Path::Level => {
                 let env =
                     self.envelope(idx, level_db, attack_coeff, base_release_ms, hold_limit, sr);

@@ -167,6 +167,7 @@ const PARAMETERS: &[ParameterSpec] = &[
 pub struct Echo {
     sample_rate: f32,
     tempo_bpm: f64,
+    v2: bool,
     bypassed: bool,
     mode: u8,
     time_l_ms: f32,
@@ -209,6 +210,7 @@ impl Echo {
         Self {
             sample_rate: sr,
             tempo_bpm: 120.0,
+            v2: false,
             bypassed: false,
             mode: MODE_STEREO,
             time_l_ms: 375.0,
@@ -282,6 +284,9 @@ impl Echo {
 }
 
 impl Primitive for Echo {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -349,6 +354,11 @@ impl Primitive for Echo {
         if self.bypassed || frames.is_empty() {
             return;
         }
+        let read = if self.v2 {
+            super::interpolation::read
+        } else {
+            Self::read_linear
+        };
         let sr = self.sample_rate.max(8_000.0);
         let max_d = (MAX_DELAY_SAMPLES - 4) as f32;
         let (target_l, target_r, delay_smooth) = self.delay_targets(sr);
@@ -382,8 +392,8 @@ impl Primitive for Echo {
             let dl = (self.smooth_delay_l + mod_l).clamp(1.0, max_d);
             let dr = (self.smooth_delay_r + mod_r).clamp(1.0, max_d);
 
-            let tap_l = Self::read_linear(&self.buf_l, self.write_pos, dl);
-            let tap_r = Self::read_linear(&self.buf_r, self.write_pos, dr);
+            let tap_l = read(&self.buf_l, self.write_pos, dl);
+            let tap_r = read(&self.buf_r, self.write_pos, dr);
 
             // HP + LP filter + Drive inside the feedback loop (analog tone).
             let mut proc = [tap_l, tap_r];
@@ -395,7 +405,14 @@ impl Primitive for Echo {
                 let lp = self.lp_state[ch] + lp_alpha * (hp - self.lp_state[ch]);
                 let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
                 self.lp_state[ch] = lp;
-                let sat = Self::saturate(lp, drive);
+                // In V1 normalizing by tanh(g) made the low-level loop gain
+                // exceed one even at modest feedback. Unity slope at rest.
+                let sat = if self.v2 && drive > 0.001 {
+                    let g = 1. + 3.5 * drive;
+                    (lp * g).tanh() / g
+                } else {
+                    Self::saturate(lp, drive)
+                };
                 proc[ch] = if sat.abs() < 1e-24 { 0.0 } else { sat };
             }
 

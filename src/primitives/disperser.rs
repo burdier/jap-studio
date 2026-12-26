@@ -125,6 +125,8 @@ pub struct Disperser {
     pinch_pct: f32,
     spread_pct: f32,
     mix_pct: f32,
+    active_stages: f32,
+    v2: bool,
     bypassed: bool,
 
     // DSP state (zero RT allocations)
@@ -147,6 +149,8 @@ impl Disperser {
             pinch_pct: 50.0,
             spread_pct: 0.0,
             mix_pct: 100.0,
+            active_stages: 16.,
+            v2: false,
             bypassed: false,
             smooth_freq: 220.0,
             smooth_pinch: 50.0,
@@ -158,6 +162,9 @@ impl Disperser {
 }
 
 impl Primitive for Disperser {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -229,9 +236,29 @@ impl Primitive for Disperser {
             let dry_r = frame[1];
             let mut wl = f64::from(dry_l);
             let mut wr = f64::from(dry_r);
-            for i in 0..stage_count {
+            // Move continuously between adjacent all-pass taps instead of
+            // jumping across many stages on a single sample.
+            let (stages, fraction) = if self.v2 {
+                let step = 1. / (sr * 0.001);
+                let previous = self.active_stages.ceil() as usize;
+                self.active_stages += (stage_count as f32 - self.active_stages).clamp(-step, step);
+                let n = self.active_stages.ceil() as usize;
+                if n > previous {
+                    self.stages_l[n - 1] = Default::default();
+                    self.stages_r[n - 1] = Default::default();
+                }
+                (n, f64::from(n as f32 - self.active_stages))
+            } else {
+                (stage_count, 0.)
+            };
+            for i in 0..stages {
+                let (before_l, before_r) = (wl, wr);
                 wl = self.stages_l[i].process(wl, b0_l, b1_l, b2_l, a1_l, a2_l);
                 wr = self.stages_r[i].process(wr, b0_r, b1_r, b2_r, a1_r, a2_r);
+                if i + 1 == stages && fraction > 0. {
+                    wl += (before_l - wl) * fraction;
+                    wr += (before_r - wr) * fraction;
+                }
             }
 
             let wet = self.smooth_wet;
@@ -244,6 +271,7 @@ impl Primitive for Disperser {
     }
 
     fn reset(&mut self) {
+        self.active_stages = self.amount.round().clamp(1., MAX_STAGES as f32);
         self.smooth_freq = self.freq_hz;
         self.smooth_pinch = self.pinch_pct;
         self.smooth_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);

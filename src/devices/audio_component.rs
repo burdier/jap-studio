@@ -26,6 +26,8 @@ pub struct AudioComponentDevice {
     incoming: Vec<Vec<usize>>,
     buffers: Vec<Box<[StereoFrame; BLOCK]>>,
     scratch: Box<[StereoFrame; BLOCK]>,
+    v2: bool,
+    volume_macro: Option<f32>,
     bypassed: bool,
 }
 
@@ -71,12 +73,25 @@ impl AudioComponentDevice {
             incoming[to].push(from);
         }
         let buffers = (0..=count).map(|_| Box::new([[0.0; 2]; BLOCK])).collect();
+        let volume_macro = (descriptor.id == "hay.fx.double_volume"
+            && descriptor.nodes.len() == 2
+            && descriptor
+                .nodes
+                .iter()
+                .all(|n| n.kind == NativeKind::Volume)
+            && descriptor
+                .controls
+                .iter()
+                .any(|c| c.id == 0 && c.targets.len() == 2 && c.min >= 0.))
+        .then_some(1.);
         Ok(Self {
             descriptor,
             processors,
             incoming,
             buffers,
             scratch: Box::new([[0.0; 2]; BLOCK]),
+            v2: false,
+            volume_macro,
             bypassed: false,
         })
     }
@@ -159,6 +174,10 @@ impl AudioComponentDevice {
         self.processors.first()?.control_output()
     }
 
+    pub fn band_change_db(&self) -> Option<[f32; 3]> {
+        self.processors.first()?.band_change_db()
+    }
+
     pub fn gain_reduction_db(&self) -> f32 {
         self.processors
             .iter()
@@ -198,6 +217,30 @@ impl Device for AudioComponentDevice {
             }
             .into());
         }
+        if control.sound_switch() {
+            if self.v2 == (value == 1.) {
+                return Ok(());
+            }
+            self.v2 = value == 1.;
+            for p in &mut self.processors {
+                p.set_v2(self.v2);
+            }
+            if let Some(level) = self.volume_macro {
+                for p in &mut self.processors {
+                    p.set_parameter(Volume::GAIN, if self.v2 { level.sqrt() } else { level })?;
+                }
+            }
+            return Ok(());
+        }
+        // In V2 the displayed factor describes the pair, not each stage.
+        let value = if parameter.0 == 0
+            && let Some(level) = self.volume_macro.as_mut()
+        {
+            *level = value;
+            if self.v2 { value.sqrt() } else { value }
+        } else {
+            value
+        };
         for &(node, parameter) in &control.targets {
             self.processors[node].set_parameter(parameter, value)?;
         }

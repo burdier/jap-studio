@@ -141,6 +141,31 @@ pub fn shape_sample(x: f32, mode: u8, bias: f32) -> f32 {
     }
 }
 
+/// V2 removes the operating-point offset before oversampling filters. In
+/// particular a biased insert on silence must never generate a DC transient.
+fn shape_v2(x: f32, mode: u8, bias: f32) -> f32 {
+    let law = |v: f32| {
+        if mode == MODE_SOFT_SINE {
+            // At 1.5 the original curve jumped from 1 to .96.
+            ((v + bias * 0.45).clamp(-1.5, 1.5) * (std::f32::consts::FRAC_PI_2 / 1.5)).sin()
+        } else {
+            shape_sample(v, mode, bias)
+        }
+    };
+    law(x) - if bias == 0. { 0. } else { law(0.) }
+}
+
+// Offset the first 9 dB of drive on the wet path. Higher drive still
+// gives a useful output level on very quiet sources.
+fn drive_trim(linear: f32) -> f32 {
+    linear.recip().max(0.3548134)
+}
+
+pub fn transfer_v2(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
+    let drive = 10f32.powf(drive_db / 20.);
+    (shape_v2(x * drive, mode, bias_pct * 0.01) * drive_trim(drive)).clamp(-1., 1.)
+}
+
 /// Static transfer curve Input [-1..1] → Output [-1..1] for visualization.
 pub fn transfer_curve(x: f32, drive_db: f32, bias_pct: f32, mode: u8) -> f32 {
     let drive_lin = 10.0_f32.powf(drive_db.clamp(0.0, 36.0) / 20.0);
@@ -196,6 +221,7 @@ pub struct Saturator {
     mix_pct: f32,
     mode: u8,
     oversample: bool,
+    v2: bool,
     bypassed: bool,
     // DSP state (zero RT allocations)
     smooth_drive: f32,
@@ -228,6 +254,7 @@ impl Saturator {
             mix_pct: 100.0,
             mode: MODE_SOFT_SINE,
             oversample: true,
+            v2: false,
             bypassed: false,
             smooth_drive: drive_lin,
             smooth_out: 1.0,
@@ -264,6 +291,7 @@ impl Saturator {
         // 1-pole tilt filter at 1.6 kHz for the Tone control (-100% warm/dark, +100% bright).
         let tone_a = (-std::f32::consts::TAU * 1_600.0 / sr).exp();
         let (b0, b1, b2, a1, a2) = butterworth_lpf_2x();
+        let transfer = if self.v2 { shape_v2 } else { shape_sample };
         let use_os = self.oversample && self.mode != MODE_BITCRUSH;
         // In Bitcrush mode, drive also lowers the effective sample rate (from 1x down to ~16x).
         let crush_step = if self.mode == MODE_BITCRUSH {
@@ -289,6 +317,11 @@ impl Saturator {
                 }
             }
 
+            let output = if self.v2 {
+                self.smooth_out * drive_trim(self.smooth_drive)
+            } else {
+                self.smooth_out
+            };
             let mut wet_pair = [0.0_f32; 2];
             for ch in 0..2 {
                 let raw = if self.mode == MODE_BITCRUSH {
@@ -302,15 +335,15 @@ impl Saturator {
                     self.prev_in[ch] = raw;
                     let u0 = self.aa_up[ch].process(mid, b0, b1, b2, a1, a2);
                     let u1 = self.aa_up[ch].process(raw, b0, b1, b2, a1, a2);
-                    let s0 = shape_sample(u0 * self.smooth_drive, self.mode, self.smooth_bias);
-                    let s1 = shape_sample(u1 * self.smooth_drive, self.mode, self.smooth_bias);
+                    let s0 = transfer(u0 * self.smooth_drive, self.mode, self.smooth_bias);
+                    let s1 = transfer(u1 * self.smooth_drive, self.mode, self.smooth_bias);
                     let d0 = self.aa_down1[ch].process(s0, b0, b1, b2, a1, a2);
                     let _ = self.aa_down2[ch].process(d0, b0, b1, b2, a1, a2);
                     let d1 = self.aa_down1[ch].process(s1, b0, b1, b2, a1, a2);
                     self.aa_down2[ch].process(d1, b0, b1, b2, a1, a2)
                 } else {
                     self.prev_in[ch] = raw;
-                    shape_sample(raw * self.smooth_drive, self.mode, self.smooth_bias)
+                    transfer(raw * self.smooth_drive, self.mode, self.smooth_bias)
                 };
 
                 // Measure how much the nonlinearity compressed/saturated for the activity meter.
@@ -339,7 +372,7 @@ impl Saturator {
                     dc_out + lp * (-tone * 0.45) - hp * (-tone * 0.72)
                 };
 
-                wet_pair[ch] = toned * self.smooth_out;
+                wet_pair[ch] = toned * output;
             }
 
             frame[0] = frame[0] * dry + wet_pair[0] * wet;
@@ -350,6 +383,9 @@ impl Saturator {
 }
 
 impl Primitive for Saturator {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }

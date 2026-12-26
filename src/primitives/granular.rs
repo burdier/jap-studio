@@ -57,6 +57,7 @@ pub struct Granular {
     rng: u32,
     mix: f32,
     smooth: f32,
+    v2: bool,
     bypass: bool,
     started: bool,
     capture: Option<u64>,
@@ -100,6 +101,7 @@ impl Granular {
             rng: 0x725a30b1,
             mix: 0.5,
             smooth: 1. - (-1. / (0.005 * rate)).exp(),
+            v2: false,
             bypass: false,
             started: false,
             capture: None,
@@ -148,7 +150,12 @@ impl Granular {
                 speed,
                 age: 0,
                 len,
-                gain: [(1. - p).min(1.), (1. + p).min(1.)],
+                gain: if self.v2 {
+                    // Constant-energy image, including unpitched cloud/reverse.
+                    [(1. - p).sqrt(), (1. + p).sqrt()]
+                } else {
+                    [(1. - p).min(1.), (1. + p).min(1.)]
+                },
             };
             self.active += 1;
         }
@@ -167,11 +174,24 @@ impl Granular {
                 let frac = (g.cursor - n as f64) as f32;
                 let a = self.history[n % cap];
                 let b = self.history[(n + 1) % cap];
+                let neighbours = if self.v2
+                    && n as u64 > self.written.saturating_sub(cap as u64)
+                    && n as u64 + 2 < self.written
+                {
+                    Some((self.history[(n - 1) % cap], self.history[(n + 2) % cap]))
+                } else {
+                    None
+                };
                 let env = window(g.age as f32 / (g.len - 1) as f32);
                 for ch in 0..2 {
                     let w = env * g.gain[ch];
-                    sum[ch] += (a[ch] + (b[ch] - a[ch]) * frac) * w;
-                    weight[ch] += w;
+                    let sample = if let Some((left, right)) = neighbours {
+                        super::interpolation::cubic(left[ch], a[ch], b[ch], right[ch], frac)
+                    } else {
+                        a[ch] + (b[ch] - a[ch]) * frac
+                    };
+                    sum[ch] += sample * w;
+                    weight[ch] += if self.v2 { env } else { w };
                 }
             }
             g.age += 1;
@@ -190,6 +210,9 @@ impl Granular {
     }
 }
 impl Primitive for Granular {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -220,6 +243,7 @@ impl Primitive for Granular {
         next.values = self.values;
         next.bpm = self.bpm;
         next.bypass = self.bypass;
+        next.v2 = self.v2;
         *self = next;
     }
     fn set_tempo_bpm(&mut self, bpm: f64) {

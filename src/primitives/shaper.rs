@@ -244,6 +244,8 @@ pub struct Shaper {
     tempo_bpm: f64,
     transport_beat: Option<f64>,
     internal_beat: f64,
+    shelf: [f32; 2],
+    v2: bool,
     bypassed: bool,
 
     shape: u8,
@@ -276,6 +278,8 @@ impl Shaper {
             tempo_bpm: 120.0,
             transport_beat: None,
             internal_beat: 0.0,
+            shelf: [0.; 2],
+            v2: false,
             bypassed: false,
             shape: SHAPE_PUMP,
             rate: 2, // 1/4
@@ -325,6 +329,8 @@ impl Shaper {
         let env_smooth = (-1.0 / (self.smooth_ms.clamp(0.5, 25.0) * 0.001 * sr)).exp();
         let mix_smooth = (-1.0 / (0.004 * sr)).exp();
         let low_only = self.split_hz > 22.0;
+        let pole = (std::f32::consts::PI * (self.split_hz / sr).min(0.45)).tan();
+        let coeff = pole / (1. + pole);
 
         let base_beat = self.transport_beat.unwrap_or(self.internal_beat);
         let mut min_gain = 1.0_f32;
@@ -348,7 +354,18 @@ impl Shaper {
                 min_gain = g;
             }
 
-            if low_only {
+            if self.v2 && low_only {
+                // A shelving cut of the low end preserves the original phase at zero depth.
+                for (x, z) in frame.iter_mut().zip(&mut self.shelf) {
+                    let v = (*x - *z) * coeff;
+                    let low = v + *z;
+                    *z += 2. * v;
+                    if z.abs() < 1e-24 {
+                        *z = 0.;
+                    }
+                    *x -= wet * (1. - g) * low;
+                }
+            } else if low_only {
                 for ch in 0..2 {
                     let x = frame[ch];
                     let lo = self.lp2.process(ch, self.lp1.process(ch, x));
@@ -381,6 +398,9 @@ impl Shaper {
 }
 
 impl Primitive for Shaper {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -447,6 +467,7 @@ impl Primitive for Shaper {
     fn reset(&mut self) {
         self.internal_beat = 0.0;
         self.transport_beat = None;
+        self.shelf = [0.; 2];
         self.env_gain = 1.0;
         self.smooth_wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         self.lp1.reset();

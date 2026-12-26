@@ -120,7 +120,7 @@ impl Panel {
         let mut controls: Vec<_> = desc
             .controls
             .iter()
-            .filter(|c| !self.knobs.iter().any(|k| k.key == c.key))
+            .filter(|c| !c.sound_switch() && !self.knobs.iter().any(|k| k.key == c.key))
             .collect();
         controls.extend(
             self.knobs

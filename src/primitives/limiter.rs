@@ -13,6 +13,49 @@ pub const LOOKAHEAD: ParameterId = ParameterId(3);
 /// Supports up to 6 ms at 192 kHz (~1152 frames) with fixed heap headroom prepared off the RT thread.
 const MAX_LOOKAHEAD: usize = 2048;
 
+// A maximum tree keeps work logarithmic even at 192 kHz. The entire
+// history remains available when lookahead changes during playback.
+struct PeakWindow(Box<[f32; MAX_LOOKAHEAD * 2]>);
+impl PeakWindow {
+    fn push(&mut self, pos: usize, x: f32) {
+        let mut i = MAX_LOOKAHEAD + pos;
+        self.0[i] = x;
+        while i > 1 {
+            i /= 2;
+            let m = self.0[i * 2].max(self.0[i * 2 + 1]);
+            if self.0[i] == m {
+                break;
+            }
+            self.0[i] = m;
+        }
+    }
+    fn range(&self, start: usize, end: usize) -> f32 {
+        let (mut a, mut b) = (MAX_LOOKAHEAD + start, MAX_LOOKAHEAD + end);
+        let mut m = 0f32;
+        while a < b {
+            if a % 2 == 1 {
+                m = m.max(self.0[a]);
+                a += 1;
+            }
+            if b % 2 == 1 {
+                b -= 1;
+                m = m.max(self.0[b]);
+            }
+            a /= 2;
+            b /= 2;
+        }
+        m
+    }
+    fn max(&self, end: usize, len: usize) -> f32 {
+        if end >= len {
+            self.range(end - len, end)
+        } else {
+            self.range(0, end)
+                .max(self.range(MAX_LOOKAHEAD + end - len, MAX_LOOKAHEAD))
+        }
+    }
+}
+
 const PARAMETERS: [ParameterSpec; 4] = [
     ParameterSpec {
         id: GAIN,
@@ -65,10 +108,11 @@ pub struct Limiter {
     ceiling_db: f32,
     release_ms: f32,
     lookahead_mode: u8,
+    v2: bool,
     bypassed: bool,
     // Preallocated ring buffer for lookahead
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
-    peaks: Box<[f32; MAX_LOOKAHEAD]>,
+    peaks: PeakWindow,
     write_pos: usize,
     // Flush the entire ring, including slots that a longer lookahead could expose.
     pending: usize,
@@ -86,9 +130,10 @@ impl Limiter {
             ceiling_db: -0.3,
             release_ms: 100.0,
             lookahead_mode: 1, // 3.0 ms default like Ableton
+            v2: false,
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
-            peaks: Box::new([0.0; MAX_LOOKAHEAD]),
+            peaks: PeakWindow(Box::new([0.; MAX_LOOKAHEAD * 2])),
             write_pos: 0,
             pending: 0,
             env_gain: 1.0,
@@ -115,6 +160,9 @@ impl Limiter {
 }
 
 impl Primitive for Limiter {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -164,7 +212,8 @@ impl Primitive for Limiter {
         let in_gain = 10.0_f32.powf(self.gain_db / 20.0);
         let ceiling = 10.0_f32.powf(self.ceiling_db / 20.0).max(1e-4);
         let lookahead = self.lookahead_samples();
-        let attack_coeff = (-1.0 / (lookahead as f32 * 0.25).max(1.0)).exp();
+        let attack_coeff =
+            (-1.0 / (lookahead as f32 * if self.v2 { 0.145 } else { 0.25 }).max(1.0)).exp();
         let release_coeff = (-1.0 / (self.release_ms.max(1.0) * 0.001 * sr)).exp();
 
         let mut min_gain = 1.0_f32;
@@ -173,17 +222,11 @@ impl Primitive for Limiter {
             let peak = driven[0].abs().max(driven[1].abs());
 
             self.delay[self.write_pos] = driven;
-            self.peaks[self.write_pos] = peak;
-
-            // Maximum peak inside the lookahead window (bounded to ~72..288 samples @ 48 kHz).
-            let mut win_peak = peak;
-            for k in 1..lookahead {
-                let idx = (self.write_pos + MAX_LOOKAHEAD - k) % MAX_LOOKAHEAD;
-                let p = self.peaks[idx];
-                if p > win_peak {
-                    win_peak = p;
-                }
-            }
+            self.peaks.push(self.write_pos, peak);
+            // Hold through the delayed peak instead of starting release one sample early.
+            let win_peak = self
+                .peaks
+                .max(self.write_pos + 1, lookahead + usize::from(self.v2));
 
             let read_pos = (self.write_pos + MAX_LOOKAHEAD - lookahead) % MAX_LOOKAHEAD;
             let delayed = self.delay[read_pos];
@@ -244,7 +287,7 @@ impl Primitive for Limiter {
 
     fn reset(&mut self) {
         self.delay.fill([0.0; 2]);
-        self.peaks.fill(0.0);
+        self.peaks.0.fill(0.0);
         self.write_pos = 0;
         self.pending = 0;
         self.env_gain = 1.0;

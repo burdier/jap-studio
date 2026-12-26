@@ -27,6 +27,7 @@ pub(crate) struct ComponentEffect {
     >,
     preparation: std::sync::Mutex<()>,
     active_rate: AtomicU32,
+    band_db: [AtomicU32; 3],
     last_gr_db: AtomicU32,
     monitor: AtomicU32,
     bpm: AtomicU32,
@@ -39,6 +40,11 @@ unsafe impl Send for ComponentEffect {}
 unsafe impl Sync for ComponentEffect {}
 
 impl ComponentEffect {
+    pub fn band_change_db(&self) -> [f32; 3] {
+        self.band_db
+            .each_ref()
+            .map(|db| f32::from_bits(db.load(Ordering::Relaxed)))
+    }
     pub fn sample_rate(&self) -> u32 {
         self.active_rate.load(Ordering::Relaxed)
     }
@@ -165,6 +171,7 @@ impl ComponentEffect {
             ),
             active_rate: AtomicU32::new(rate),
             monitor: AtomicU32::new(0),
+            band_db: Default::default(),
             last_gr_db: AtomicU32::new(0.0_f32.to_bits()),
             bpm: AtomicU32::new(120.0_f32.to_bits()),
             preparation: std::sync::Mutex::new(()),
@@ -264,7 +271,10 @@ impl ComponentEffect {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
                 // Oversampling changes the rack latency. Only a host edit can
                 // publish a matching compensation plan, never a block LFO.
-                let fixed = id.0 == 24 && self.descriptor.id == elevate::primitives::lab_drive::ID;
+                let fixed = (id.0 == 24
+                    && self.descriptor.id == elevate::primitives::lab_drive::ID)
+                    || (id.0 == elevate::scripting::audio_components::SOUND
+                        && self.descriptor.controls.iter().any(|c| c.sound_switch()));
                 let effective = if !fixed
                     && let Some((auto, fx_id, beat, envs)) = automated
                     && let Some(spec) = self.descriptor.controls.iter().find(|c| c.id == id.0)
@@ -293,6 +303,11 @@ impl ComponentEffect {
             }
             if let Some(v) = processor.monitor_value() {
                 self.monitor.store(v.to_bits(), Ordering::Relaxed);
+            }
+            if let Some(bands) = processor.band_change_db() {
+                for (meter, db) in self.band_db.iter().zip(bands) {
+                    meter.store(db.to_bits(), Ordering::Relaxed);
+                }
             }
             self.last_gr_db
                 .store(processor.gain_reduction_db().to_bits(), Ordering::Relaxed);

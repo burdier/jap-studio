@@ -43,7 +43,19 @@ pub struct AudioControl {
     pub choices: Vec<String>,
 }
 
+pub const SOUND: u32 = 63;
 impl AudioControl {
+    pub fn sound_switch(&self) -> bool {
+        self.id == SOUND && self.targets.is_empty()
+    }
+    pub fn insert_value(&self) -> f32 {
+        if self.sound_switch() {
+            1.
+        } else {
+            self.default
+        }
+    }
+
     pub fn accepts(&self, value: f32) -> bool {
         value.is_finite()
             && value >= self.min
@@ -88,6 +100,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         &root,
         &[
             "api_version",
+            "sound_version",
             "kind",
             "id",
             "name",
@@ -256,6 +269,29 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
             choices,
         });
     }
+    match root
+        .raw_get::<Value>("sound_version")
+        .map_err(|e| e.to_string())?
+    {
+        Value::Nil => {}
+        Value::Integer(2) if !control_ids.contains(&SOUND) && !keys.contains("sound_version") => {
+            // Missing parameter in a saved project always selects the original engine.
+            controls.push(AudioControl {
+                id: SOUND,
+                key: "sound_version".into(),
+                label: "Sound".into(),
+                min: 0.,
+                max: 1.,
+                default: 0.,
+                step: 1.,
+                unit: String::new(),
+                targets: vec![],
+                logarithmic: false,
+                choices: vec!["V1".into(), "V2".into()],
+            });
+        }
+        _ => return Err("sound_version requires 2 and reserves control 63 / sound_version".into()),
+    }
     let response_node = match root
         .raw_get::<Value>("response_node")
         .map_err(|e| e.to_string())?
@@ -299,7 +335,10 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(filter.id, "hay.fx.filter");
-        assert_eq!(filter.controls.len(), 4);
+        assert_eq!(
+            filter.controls.iter().filter(|c| !c.sound_switch()).count(),
+            4
+        );
         assert_eq!(component.order, vec![2, 0, 1, 3]);
         assert_eq!(
             component.controls[0].targets,

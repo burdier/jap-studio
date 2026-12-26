@@ -189,6 +189,7 @@ const PARAMETERS: &[ParameterSpec] = &[
 pub struct Reverb {
     sample_rate: f32,
     tempo_bpm: f64,
+    v2: bool,
     bypassed: bool,
     freeze: bool,
     predelay_ms: f32,
@@ -245,6 +246,7 @@ impl Reverb {
         Self {
             sample_rate: sr,
             tempo_bpm: 120.0,
+            v2: false,
             bypassed: false,
             freeze: false,
             predelay_ms: 18.0,
@@ -313,6 +315,9 @@ impl Reverb {
 }
 
 impl Primitive for Reverb {
+    fn set_v2(&mut self, active: bool) {
+        self.v2 = active;
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -451,8 +456,8 @@ impl Primitive for Reverb {
 
             writes |= in_l.to_bits() | in_r.to_bits();
             // 1. Pre-delay
-            self.pre_l[self.pre_pos] = in_l;
-            self.pre_r[self.pre_pos] = in_r;
+            self.pre_l[self.pre_pos] = if self.v2 && freeze { 0. } else { in_l };
+            self.pre_r[self.pre_pos] = if self.v2 && freeze { 0. } else { in_r };
             let pre_read =
                 (self.pre_pos + MAX_PREDELAY_SAMPLES - predelay_samples) % MAX_PREDELAY_SAMPLES;
             let mut sig = [self.pre_l[pre_read], self.pre_r[pre_read]];
@@ -498,7 +503,22 @@ impl Primitive for Reverb {
 
             let mut taps = [0.0_f32; FDN_CHANNELS];
             for ch in 0..FDN_CHANNELS {
-                let jitter = if ch % 2 == 0 { mod_a } else { mod_b };
+                // Spread the modulation phases across all eight lines. Keep
+                // excursion in milliseconds consistent across sample rates.
+                let jitter = if self.v2 {
+                    let (a, b) = (mod_a, (mod_b + 0.5 * mod_a) * 1.1547005);
+                    let m = match ch % 4 {
+                        0 => a,
+                        1 => (a + b) * 0.70710677,
+                        2 => b,
+                        _ => (b - a) * 0.70710677,
+                    };
+                    m * rate_scale * if ch < 4 { 1. } else { -1. }
+                } else if ch % 2 == 0 {
+                    mod_a
+                } else {
+                    mod_b
+                };
                 let d_f = (fdn_delays[ch] as f32 + if freeze { 0.0 } else { jitter })
                     .clamp(8.0, (MAX_FDN_LEN - 4) as f32);
                 let int_d = d_f.floor() as usize;
@@ -506,8 +526,12 @@ impl Primitive for Reverb {
                 let pos = self.fdn_pos[ch];
                 let idx0 = (pos + MAX_FDN_LEN - int_d) % MAX_FDN_LEN;
                 let idx1 = (pos + MAX_FDN_LEN - int_d - 1) % MAX_FDN_LEN;
-                let raw = self.fdn_bufs[ch][idx0]
-                    + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac;
+                let raw = if self.v2 {
+                    super::interpolation::read(&self.fdn_bufs[ch], pos, d_f)
+                } else {
+                    self.fdn_bufs[ch][idx0]
+                        + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac
+                };
                 // Per-line HF damping
                 let damped = raw * (1.0 - damp_coeff) + self.fdn_damp[ch] * damp_coeff;
                 let damped = if damped.abs() < 1e-24 { 0.0 } else { damped };
@@ -521,7 +545,13 @@ impl Primitive for Reverb {
 
             let inject_scale = 0.35;
             for ch in 0..FDN_CHANNELS {
-                let inject = if ch % 2 == 0 { d_l } else { d_r } * inject_scale;
+                let inject = if self.v2 && freeze {
+                    0.
+                } else if ch % 2 == 0 {
+                    d_l
+                } else {
+                    d_r
+                } * inject_scale;
                 let val = mixed[ch] + inject;
                 let pos = self.fdn_pos[ch];
                 self.fdn_bufs[ch][pos] = if val.is_finite() && val.abs() >= 1e-24 {
