@@ -1,5 +1,7 @@
 # Jap Studio UI Kit & Device Layout System
 
+**Hay rack revisions.** Use the compact choice pill in the device mode row for the current V1 or V2 sound. Keep it outside the editable knob list. Show measured low, mid and high gain changes in dB on the OTT display. The line between them is a visual interpolation.
+
 **Device browser.** Open `:add` as a floating launcher near the top of the workspace. Focus search immediately and keep it anchored while the virtual list shrinks to at most eight rows. Reserve each row for the device name, format and star. Show the destination and action below. Tab and Shift+Tab change categories. Arrow keys or a click select a result. Enter or a double-click loads it. Ctrl+D toggles a favorite and Ctrl+I opens Details. Categories, filters and details share one optional drawer. Escape dismisses the drawer first, then the launcher. Clicking outside returns directly to the workspace.
 
 **Preset browser.** Size the bank from its panel, including detached windows. Compact widths shorten the section tabs. Short panels prioritize the virtual list, selection scope and action button. Keep a tooltip for long names. Use the shared action form for both MIDI tool settings and rack replacement. Keep the close control and footer visible, scroll the fields, and stack labels above inputs on narrow windows.

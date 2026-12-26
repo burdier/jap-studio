@@ -1,5 +1,7 @@
 # Prototype Status and Next Increment
 
+**Hay FX V2.** The 18 Hay rack components offer an individual **V1** or **V2** button. Fresh inserts start on V2. Older sessions recall V1. Hay OTT now shows measured band gains. See [the listening and measurement notes](HAY_FX_V2.md).
+
 **Lab Drive.** In the FX rack, insert **Lab Drive**. In Bands mode, drag the split points on the graph and click Low, Mid or High to hear just that band. Click again to hear all three. Drag a cable end to a different socket to swap two assignments, or double-click the patch area to restore ABC. Each circuit keeps its knobs and automation. Serial feeds each stage into the next. Parallel averages three full-range paths, so changing only their order preserves the blend. In these modes the graph shows static curves and the three handles adjust drive.
 
 Try **Felt Console** on keys and use the bottom-right **Warm** button to compare with **Classic**. It switches the circuit voicing without changing quality or moving the cables. Warm adds a separate bass harmonic path. **Body** increases that path and rounds the top end. Classic keeps the previous transfer. Existing sessions without a voicing control open in Classic. The nine factory presets use Warm. The output knob still sets the level. Check the meter when feeding a hot signal or changing voicings.

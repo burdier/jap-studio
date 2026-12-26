@@ -216,3 +216,69 @@ fn saturated_silence_does_not_pop_and_limiter_holds_its_sample_ceiling() {
     let p = a.iter().flatten().fold(0f32, |p, x| p.max(x.abs()));
     assert!((0.49..=0.50119).contains(&p), "{p}");
 }
+
+#[test]
+fn lowpass_and_clean_utility_agree_with_ffmpeg() {
+    // lowpass=f=1000:width_type=q:width=0.707:p=2 and volume=-6dB
+    for (hz, reference) in [(120., -0.001), (1000., -3.012), (6000., -32.031)] {
+        let x = tone(hz, -18., 48000);
+        for (name, settings, db) in [
+            (
+                "filter",
+                [("cutoff", 1000.), ("resonance", 0.707)],
+                reference,
+            ),
+            ("utility_pro", [("dc_filter", 0.), ("gain", -6.)], -6.),
+        ] {
+            let mut d = device(name, 48000, true, &settings);
+            let mut y = x.clone();
+            d.process(&mut y);
+            let gain = 10. * (power(&y[36000..]) / power(&x[36000..])).log10();
+            assert!((gain - db).abs() < 0.01, "{name}, {hz} Hz, {gain} dB");
+        }
+    }
+}
+
+#[test]
+fn freeze_excludes_new_input_without_cutting_the_existing_field() {
+    let mut a = device("reverb", 48000, true, &[("mix", 100.)]);
+    let mut b = device("reverb", 48000, true, &[("mix", 100.)]);
+    let mut x = tone(430., -18., 48000);
+    let mut y = x.clone();
+    a.process(&mut x);
+    b.process(&mut y);
+    for d in [&mut a, &mut b] {
+        d.set_parameter(ParameterId(0), 1.).unwrap();
+    }
+    x = tone(2000., -6., 48000);
+    y.fill([0.; 2]);
+    a.process(&mut x);
+    b.process(&mut y);
+    assert!(x == y);
+    assert!(power(&x[36000..]) > 1e-6);
+}
+
+#[test]
+fn factory_dynamics_and_delays_preserve_tails_across_sleep_and_wake() {
+    for name in [
+        "ott",
+        "compressor",
+        "limiter",
+        "echo",
+        "reverb",
+        "modulation",
+        "transient_shaper",
+    ] {
+        let mut a = device(name, 48000, true, &[]);
+        let mut b = device(name, 48000, true, &[]);
+        for (db, n) in [(-18., 3000), (f32::NEG_INFINITY, 96000), (-6., 2400)] {
+            let mut x = tone(127., db, n);
+            let mut y = x.clone();
+            for (u, v) in x.chunks_mut(173).zip(y.chunks_mut(173)) {
+                a.process_sidechain_with_sleep(u, None, true);
+                b.process_sidechain_with_sleep(v, None, false);
+            }
+            assert!(x == y, "{name} at {db}");
+        }
+    }
+}

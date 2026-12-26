@@ -1,5 +1,9 @@
 # Prototype Architecture
 
+## Hay FX sound revisions
+
+Factory audio descriptors opt into a second processor revision with `sound_version = 2`. The parser reserves control 63 only on opt-in descriptors. The rack and factory chain builder choose V2 on insertion. Restoring a saved parameter map without the key selects V1. The engine treats the choice as discrete and excludes it from modulation. The project owns the choice per instance. User descriptors without this opt-in keep their existing control IDs. See [Hay FX V2](HAY_FX_V2.md) for the audio checks.
+
 ## Live collaboration and monitoring
 
 Each room owns an Iroh endpoint and two independent sequence counters. Protocol 6 authenticates the invitation and pins the guest identity. A full snapshot is only needed for the initial join. The writer retains unacknowledged changes and audio across connections. The reader advances its counter after queue admission and acknowledges replays without applying them twice. Presence is transient. Retries back off to five seconds. Session state is in memory and assumes both apps stay open.

@@ -1,5 +1,7 @@
 # Localized Editing Guide
 
+**Hay FX V2.** Follow `sound_version` from the factory Lua descriptors through `src/scripting/audio_components.rs`, `src/devices/audio_component.rs` and the processor in `src/primitives/`. The V2 OTT path is in `src/primitives/ott/dynamic.rs`. Check fresh inserts in `src/ui/lua_components.rs`, bundled chains in `src/ui/fx/library.rs`, recall and export with [the rack checks](HAY_FX_V2.md).
+
 **Shared editing.** See `src/collaboration/live/transport.rs` for authentication, reconnection and replay, `src/ui/project/live.rs` for local changes and conflict recovery, its `apply.rs` and `assets.rs` for publication and media, and `src/musical/edit_ids.rs` for peer ID allocation. Exercise the two Iroh endpoints with `reconnect_two_editors_during_transfers` in `src/ui/project/tests/reconnect.rs`.
 
 **Update notifications.** Release discovery and the user-triggered download live in `src/ui/updates.rs`. Check `src/ui/updates/portable.rs` for Linux layout, digest, staging and atomic directory exchange, `src/ui/project/mod.rs` for restart guards, and `src/ui/views/settings_updates.rs` for the banner and Settings → Updates. Release builds embed `JAP_RELEASE_VERSION`. Keep `VERSION` in sync for local builds. Test in a disposable portable tree with a lower build version and verify the public package, launcher alias, prior tree, and dirty/playing session blocks.
