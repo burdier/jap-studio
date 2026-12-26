@@ -11,6 +11,7 @@ mod interpolation;
 pub mod lab440;
 pub mod lab_drive;
 pub mod limiter;
+pub mod loudness;
 pub mod modulation;
 pub mod multiband_filter;
 pub mod ott;

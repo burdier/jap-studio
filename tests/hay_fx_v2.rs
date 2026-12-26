@@ -285,9 +285,9 @@ fn factory_dynamics_and_delays_preserve_tails_across_sleep_and_wake() {
 }
 
 #[test]
-fn current_room_and_rms_recall_the_prior_sound_after_a_reset() {
+fn current_room_and_opto_recall_the_prior_sound_after_a_reset() {
     for (name, version, settings) in [
-        ("compressor", 2., [("mode", 1.), ("threshold", -24.)]),
+        ("compressor", 3., [("mode", 2.), ("threshold", -24.)]),
         ("reverb", 4., [("mix", 100.), ("decay", 0.8)]),
     ] {
         let mut latest = device(name, 48000, true, &settings);
@@ -332,4 +332,47 @@ fn rms_link_keeps_the_image_and_is_independent_of_callback_size() {
     assert!(input.iter().all(|v| v[0] == v[1] * 4.));
     assert!(input[229][0] < 0.3 && input[23_900][0] < 0.3);
     assert!((input.last().unwrap()[0] - 0.5).abs() < 1e-5);
+}
+
+#[test]
+fn colored_dynamics_survive_split_blocks_external_key_and_idle_resume() {
+    for mode in [2., 3., 4.] {
+        let settings = [
+            ("mode", mode),
+            ("ratio", 5.),
+            ("threshold", -27.),
+            ("link", 100.),
+            ("lookahead", 2.),
+            ("auto_makeup", 1.),
+            ("auto_release", 1.),
+        ];
+        let mut reference = device("compressor", 48000, true, &settings);
+        let mut live = device("compressor", 48000, true, &settings);
+        let mut key = tone(143., -3., 59_711);
+        let mut a = vec![[0.33, -0.165]; key.len()];
+        key[1800..4600].fill([0., 0.]);
+        let mut b = a.clone();
+        reference.process_sidechain(&mut a, Some(&key));
+        for (x, k) in b.chunks_mut(97).zip(key.chunks(97)) {
+            live.process_sidechain_with_sleep(x, Some(k), true);
+        }
+        assert!(a == b, "block boundary in style {mode}");
+        assert!(
+            a.iter()
+                .all(|frame| frame[0].is_finite() && frame[0] == -2. * frame[1])
+        );
+        assert!(a[0] == [0.; 2] && a[1100][0] < 0.33);
+        for _ in 0..1700 {
+            let mut x = [[0.; 2]; 211];
+            let mut y = x;
+            reference.process(&mut x);
+            live.process_sidechain_with_sleep(&mut y, None, true);
+            assert!(x == y);
+        }
+        let mut a = tone(1000., -5., 25_000);
+        let mut b = a.clone();
+        reference.process(&mut a);
+        live.process(&mut b);
+        assert!(a == b, "state lost on wake in style {mode}");
+    }
 }

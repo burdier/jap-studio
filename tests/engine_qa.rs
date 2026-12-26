@@ -1393,7 +1393,18 @@ fn rms_and_room_do_not_allocate_on_revision_changes_or_tail_processing() {
             for v in [latest, latest - 1., latest] {
                 fx.set_parameter(ParameterId(SOUND), v).unwrap();
                 if name == "compressor" {
-                    fx.set_parameter(ParameterId(7), 1.).unwrap();
+                    for style in [1., 2., 3., 4.] {
+                        if style == 4. && v < 3. {
+                            continue;
+                        }
+                        fx.set_parameter(ParameterId(7), style).unwrap();
+                        fx.set_parameter(ParameterId(17), 1.).unwrap();
+                        for _ in 0..170 {
+                            signal.fill([0.4, -0.1]);
+                            fx.process(&mut signal);
+                        }
+                        fx.set_parameter(ParameterId(17), 0.).unwrap();
+                    }
                 }
                 fx.process(&mut signal);
                 for _ in 0..64 {
