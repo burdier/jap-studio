@@ -4,6 +4,7 @@ use crate::ui::components::{
     device_layout::{DEVICE_CURVE_H, DEVICE_GAP, MeterBarMode, device_meter_bar},
     patch_strip::{PatchCallback, patch_strip},
 };
+use crate::ui::components::{slider::slider_bar, tree::TreeStyle};
 use elevate::primitives::lab_drive::{self, ORDERS};
 use std::collections::BTreeMap;
 
@@ -13,6 +14,7 @@ pub(super) fn supports(controls: &[AudioControl]) -> bool {
     controls.len() == params.len()
         && controls.iter().zip(params).all(|(c, p)| {
             let options = match c.id {
+                24..=27 => 2,
                 5 => 4,
                 6 => 3,
                 7 => 6,
@@ -44,7 +46,7 @@ pub(super) fn panel(
     let effect = &app.lua_components.instances[&id];
     let desc = effect.descriptor();
     let controls = &desc.controls;
-    let v: [f32; 24] = std::array::from_fn(|i| {
+    let v: [f32; 29] = std::array::from_fn(|i| {
         parameters
             .get(&(i as u32))
             .copied()
@@ -76,6 +78,27 @@ pub(super) fn panel(
     let step = |i: usize, prefix, cx: &mut Context<DawApp>| {
         render_lua_component_choices_inline(ds, track, id, &controls[i], v[i], prefix, cx)
     };
+    let toggle =
+        |param: usize, label: &'static str, tip: &'static str, color, cx: &mut Context<DawApp>| {
+            let active = v[param] > 0.;
+            let highlight = if param == 24 { active } else { !active };
+            choice_button(ds, label, highlight, color)
+                .id(("drive-switch", id.0 as usize * 32 + param))
+                .tooltip(move |w, c| Tooltip::new(tip).build(w, c))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if param == 24 && (this.transport_active() || this.is_any_recording()) {
+                            this.status_message =
+                                "Stop playback to switch Lab Drive quality".into();
+                        } else {
+                            patch_edit(this, track, id, param as u32, if active { 0. } else { 1. });
+                        }
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+        };
     let mut left = div()
         .w(px(DEVICE_WIDE_VISUAL_W))
         .flex_shrink_0()
@@ -85,7 +108,8 @@ pub(super) fn panel(
         .child(
             device_mode_row(ds)
                 .justify_center()
-                .child(step(6, false, cx)),
+                .child(step(6, false, cx))
+                .child(toggle(24, if v[24] > 0. { "4×" } else { "Live" }, "4× reduces aliasing · Live saves CPU and has zero lookahead · Switch while stopped", ds.cyan, cx)),
         )
         .child(display(ds, track, id, v, colors, effect.sample_rate(), cx))
         .child(
@@ -149,7 +173,12 @@ pub(super) fn panel(
         );
         let base = 8 + 5 * i;
         let kind = (v[base] as usize).min(4);
-        let note = ["Soft limit", "Transistor", "Triode", "Pair", "Bypass"][kind];
+        let off = v[25 + i] > 0.;
+        let note = if off {
+            "Bypass"
+        } else {
+            ["Soft", "BJT", "Valve", "Pair", "Clean"][kind]
+        };
         let title = div()
             .w(px(90.))
             .flex_shrink_0()
@@ -162,11 +191,17 @@ pub(super) fn panel(
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(badge_tag(ds, ["A", "B", "C"][i], colors[i]))
+                    .child(toggle(
+                        25 + i,
+                        ["A", "B", "C"][i],
+                        "Click to bypass this circuit and its level · Your settings stay in place",
+                        colors[i],
+                        cx,
+                    ))
                     .child(
                         div()
                             .text_size(px(9.5))
-                            .text_color(rgb(ds.muted))
+                            .text_color(rgb(if off { ds.orange } else { ds.muted }))
                             .child(note),
                     ),
             )
@@ -179,7 +214,15 @@ pub(super) fn panel(
                 .h(px(pitch - DEVICE_GAP))
                 .flex_shrink_0()
                 .child(title)
-                .children((base + 1..base + 5).map(|j| knob(j, cx))),
+                .children((base + 1..base + 5).map(|j| {
+                    div()
+                        .opacity(if off || (kind == 4 && j != base + 3) {
+                            0.48
+                        } else {
+                            1.
+                        })
+                        .child(knob(j, cx))
+                })),
         );
     }
     let patch = div()
@@ -197,13 +240,14 @@ pub(super) fn panel(
             set,
         ))
         .child(cards);
-    let caption = if solo > 0 {
-        "Solo · click again for all"
-    } else if mode == 2 {
-        "Equal blend · click lane to solo"
-    } else {
-        "Drag plug · click lane to solo"
-    };
+    let restore = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+        patch_edit(this, track, id, 28, 0.);
+        cx.notify();
+    }));
+    let amount = Rc::new(cx.listener(move |this, value: &f32, _, cx| {
+        patch_edit(this, track, id, 28, (value * 100.).round());
+        cx.notify();
+    }));
     let hint = div()
         .w_full()
         .flex()
@@ -212,7 +256,37 @@ pub(super) fn panel(
         .text_size(px(10.))
         .text_color(rgb(ds.muted))
         .child(step(7, true, cx))
-        .child(caption);
+        .child(
+            div()
+                .id(("punch-tip", id.0 as usize))
+                .tooltip(|w, c| {
+                    Tooltip::new(
+                        "Protect the attack of loud hits · Double-click the slider to reset",
+                    )
+                    .build(w, c)
+                })
+                .child("Punch"),
+        )
+        .child(div().w(px(94.)).child(slider_bar(
+            TreeStyle::from(ds),
+            ds.cyan,
+            ("drive-punch", id.0 as usize).into(),
+            v[28] * 0.01,
+            amount,
+            restore,
+        )))
+        .child(div().w(px(30.)).child(format!("{:.0}%", v[28])))
+        .child(
+            div()
+                .flex_1()
+                .text_right()
+                .text_color(rgb(if solo > 0 { ds.orange } else { ds.muted }))
+                .child(if solo > 0 {
+                    "Solo · click to exit"
+                } else {
+                    "Drag to patch"
+                }),
+        );
     device_split_body(ds).child(left).child(
         div()
             .flex_1()
@@ -228,12 +302,13 @@ fn display(
     ds: &DesignSystem,
     track: TrackId,
     id: FxId,
-    v: [f32; 24],
+    v: [f32; 29],
     colors: [u32; 3],
     sr: u32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement + use<> {
     let bands = v[6] == 0.;
+    let sr = if v[24] > 0. { sr.saturating_mul(4) } else { sr };
     let order = ORDERS[(v[7] as usize).min(5)];
     let mut model = CurveModel {
         height_px: DEVICE_CURVE_H,
@@ -302,7 +377,7 @@ fn display(
                         x,
                         0.5 + 0.46
                             * lab_drive::curve(
-                                v[base] as usize,
+                                if v[25 + i] > 0. { 4 } else { v[base] as usize },
                                 v[base + 1],
                                 v[base + 2],
                                 x * 2. - 1.,

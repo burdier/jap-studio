@@ -257,11 +257,15 @@ impl DawApp {
             return Err("FX target does not exist".into());
         }
         let placement = chain.insertion_after(target.node);
-        let parameters = descriptor
+        let mut parameters: BTreeMap<u32, f32> = descriptor
             .controls
             .iter()
             .map(|c| (c.id, c.default))
             .collect();
+        // A missing quality parameter in a V1 project means native rate.
+        if descriptor.id == elevate::primitives::lab_drive::ID {
+            parameters.insert(24, 1.);
+        }
         let node = FxNode::new(
             descriptor.name.clone(),
             FxKind::Effect {
@@ -274,6 +278,9 @@ impl DawApp {
         let fx_id = node.id;
         let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
         let effect = ComponentEffect::prepare(descriptor, rate)?;
+        if id == elevate::primitives::lab_drive::ID {
+            effect.set(24, 1.)?;
+        }
         effect.set_bpm(self.timeline.tempo.bpm() as f32);
         self.lua_components.instances.insert(fx_id, effect);
         if let Err(error) = self.edit_fx(target.track, FxEdit::Insert(node, placement)) {
