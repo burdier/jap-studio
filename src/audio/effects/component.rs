@@ -79,6 +79,13 @@ impl ComponentEffect {
                 .max()
                 .unwrap_or(0);
             let self_lat = match self.descriptor.nodes[node_idx].kind {
+                elevate::scripting::audio_components::NativeKind::LabDrive => {
+                    if param_value(node_idx, ParameterId(24)) >= 0.5 {
+                        elevate::primitives::lab_drive::LATENCY as u64
+                    } else {
+                        0
+                    }
+                }
                 elevate::scripting::audio_components::NativeKind::Limiter => {
                     let mode = param_value(node_idx, elevate::primitives::limiter::LOOKAHEAD)
                         .round()
@@ -255,7 +262,11 @@ impl ComponentEffect {
             );
             for (id, value) in &self.controls {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
-                let effective = if let Some((auto, fx_id, beat, envs)) = automated
+                // Oversampling changes the rack latency. Only a host edit can
+                // publish a matching compensation plan, never a block LFO.
+                let fixed = id.0 == 24 && self.descriptor.id == elevate::primitives::lab_drive::ID;
+                let effective = if !fixed
+                    && let Some((auto, fx_id, beat, envs)) = automated
                     && let Some(spec) = self.descriptor.controls.iter().find(|c| c.id == id.0)
                     && let Some(norm) = auto.evaluate_fx_param_modulated_with_envs(
                         fx_id,

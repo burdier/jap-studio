@@ -193,11 +193,176 @@ fn lab_drive_return_is_stable_and_releases_to_silence() {
 #[test]
 fn lab_drive_rejects_wrong_values_and_recovers_from_nonfinite_input() {
     let mut d = LabDrive::new(ProcessSpec::new(44100.).unwrap());
-    for (id, v) in [(7, 6.), (8, 2.5), (4, 71.), (24, 0.), (19, f32::NAN)] {
+    for (id, v) in [
+        (7, 6.),
+        (8, 2.5),
+        (4, 71.),
+        (29, 0.),
+        (24, 0.5),
+        (26, 2.),
+        (19, f32::NAN),
+    ] {
         assert!(d.set_parameter(ParameterId(id), v).is_err());
     }
     let mut x = probe(1200);
     x[3] = [f32::INFINITY, f32::NAN];
     d.process(&mut x);
     assert!(x.iter().flatten().all(|x| x.is_finite()));
+}
+
+#[test]
+fn studio_delays_the_dry_bus_exactly_and_parallel_plugs_leave_it_alone() {
+    use elevate::primitives::lab_drive::LATENCY;
+    let original = probe(8303);
+    for mode in 0..3 {
+        for cfg in [
+            vec![(2, 0.), (23, 10.)],
+            vec![(25, 1.), (26, 1.), (27, 1.), (11, 10.), (4, 65.)],
+        ] {
+            let mut fx = drive(48000., &cfg);
+            fx.set_parameter(ParameterId(24), 1.).unwrap();
+            fx.set_parameter(ParameterId(6), mode as f32).unwrap();
+            let mut x = original.clone();
+            x.extend([[0.; 2]; LATENCY]);
+            for part in x.chunks_mut(31) {
+                fx.process(part);
+            }
+            assert_eq!(&x[..LATENCY], &[[0.; 2]; LATENCY]);
+            assert_eq!(&x[LATENCY..], original.as_slice());
+        }
+    }
+    for quality in [0., 1.] {
+        let cfg = [
+            (24, quality),
+            (6, 2.),
+            (4, 45.),
+            (10, 40.),
+            (15, -50.),
+            (20, 80.),
+        ];
+        let mut a = drive(48000., &cfg);
+        let mut b = drive(48000., &cfg);
+        let mut straight = original.clone();
+        let mut swapped = original.clone();
+        a.process(&mut straight);
+        for (i, part) in swapped.chunks_mut(773).enumerate() {
+            b.set_parameter(ParameterId(7), (i % 6) as f32).unwrap();
+            b.process(part);
+        }
+        assert_eq!(straight, swapped);
+    }
+}
+
+#[test]
+fn studio_reduces_foldback_and_keeps_the_top_octave_in_series() {
+    // Coherent 250 ms window after startup. For the unbiased pair at
+    // 8332 Hz the third harmonic is above Nyquist, so measure its image.
+    fn measure(hq: f32, hz: f64, amp: f64, mode: f32, depth: f32, at: f64) -> f64 {
+        let mut fx = drive(
+            48000.,
+            &[
+                (24, hq),
+                (2, 100.),
+                (6, mode),
+                (8, 1.),
+                (13, 1.),
+                (18, 1.),
+                (9, depth),
+                (14, depth),
+                (19, depth),
+                (15, 0.),
+            ],
+        );
+        let omega = std::f64::consts::TAU / 48000.;
+        let mut data: Vec<_> = (0..36000)
+            .map(|n| [(amp * (n as f64 * omega * hz).sin()) as f32, 0.])
+            .collect();
+        fx.process(&mut data);
+        let (a, b) = data[24000..]
+            .iter()
+            .enumerate()
+            .fold((0., 0.), |(a, b), (n, v)| {
+                let (s, c) = (n as f64 * omega * at).sin_cos();
+                (a + s * v[0] as f64, b + c * v[0] as f64)
+            });
+        20. * (a.hypot(b) / 6000. / amp).log10()
+    }
+    let image = |hq| {
+        measure(hq, 8332., 0.8, 2., 90., 48000. - 3. * 8332.)
+            - measure(hq, 8332., 0.8, 2., 90., 8332.)
+    };
+    assert!(image(1.) < image(0.) - 20.);
+    let pass = |h| measure(1., h, 0.0001, 1., 75., h);
+    assert!((pass(1000.) - pass(16000.)).abs() < 0.15);
+}
+
+#[test]
+fn studio_protects_a_hit_without_raising_the_sustain_or_forgetting_tails() {
+    use elevate::primitives::lab_drive::LATENCY;
+    let mut x = vec![[0.; 2]; 24000];
+    for (n, f) in x.iter_mut().enumerate() {
+        f[0] = 0.8 * (n as f32 * TAU * 800. / 48000.).sin();
+    }
+    let render = |punch| {
+        let mut v = x.clone();
+        let mut fx = drive(
+            48000.,
+            &[
+                (24, 1.),
+                (2, 100.),
+                (28, punch),
+                (6, 1.),
+                (9, 90.),
+                (14, 90.),
+                (19, 90.),
+            ],
+        );
+        for f in v.chunks_mut(251) {
+            fx.process(f);
+        }
+        v
+    };
+    let hard = render(0.);
+    let kept = render(100.);
+    let err = |v: &[[f32; 2]]| {
+        (0..96)
+            .map(|i| (v[i + LATENCY][0] - x[i][0]).abs())
+            .sum::<f32>()
+    };
+    assert!(err(&kept) < err(&hard) * 0.3);
+    assert!(
+        kept[18000..]
+            .iter()
+            .zip(&hard[18000..])
+            .all(|(a, b)| (a[0] - b[0]).abs() < 0.0001 && a[1] == 0.)
+    );
+    let mut fx = LabDrive::new(ProcessSpec::new(48000.).unwrap());
+    fx.set_parameter(ParameterId(24), 1.).unwrap();
+    fx.process(&mut [[0.6, 0.]]);
+    assert!(!fx.process_silence(256));
+    let mut tail = vec![[0.; 2]; 48000 * 4];
+    fx.process(&mut tail);
+    assert!(tail[LATENCY - 1][0].abs() > 0.1);
+    assert!(fx.process_silence(256));
+}
+
+#[test]
+fn studio_band_solos_reassemble_even_at_nyquist() {
+    let mut input = probe(3900);
+    for (i, x) in input.iter_mut().enumerate() {
+        x[1] = if i % 2 == 0 { 0.25 } else { -0.25 };
+    }
+    let render = |solo| {
+        let mut d = drive(48000., &[(24, 1.), (5, solo), (28, 75.), (2, 53.)]);
+        let mut y = input.clone();
+        d.process(&mut y);
+        y
+    };
+    let [full, low, mid, high] = [0., 1., 2., 3.].map(render);
+    for i in 0..input.len() {
+        for ch in 0..2 {
+            let sum = low[i][ch] + mid[i][ch] + high[i][ch];
+            assert!((sum - full[i][ch]).abs() < 2e-7, "sample {i} channel {ch}");
+        }
+    }
 }

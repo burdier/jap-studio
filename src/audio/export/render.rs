@@ -91,10 +91,14 @@ pub(super) fn render(
         live.state
             .read(|d| if d.loops() { 0 } else { d.arrangement_end() })
     });
-    let natural_end = mix.end.max(finite_drum_end).max(frame_at(
-        drum_beats * 60.0 / snapshot.bpm,
-        options.sample_rate,
-    )?);
+    let natural_end = mix
+        .end
+        .saturating_sub(mix.output_latency())
+        .max(finite_drum_end)
+        .max(frame_at(
+            drum_beats * 60.0 / snapshot.bpm,
+            options.sample_rate,
+        )?);
     let range = range(&snapshot, options, natural_end)?;
     let drain = options.length_beats.is_none() && options.tail_seconds == 0.0 && drum_io.is_some();
     let spec = ProcessSpec::new(options.sample_rate as f64).map_err(|e| e.to_string())?;
@@ -126,6 +130,32 @@ pub(super) fn render(
         content_end,
         end,
     } = range;
+    // Print the requested *audible* range. The mix end already includes
+    // track PDC. Allow the master and the last compensated sample to drain.
+    let master_wait = master_rack
+        .as_ref()
+        .map_or(0, |rack| rack.latency_samples());
+    let delay = mix.output_latency().saturating_add(master_wait);
+    let start = start
+        .checked_add(delay)
+        .ok_or("Export start out of range")?;
+    let mut end = end.checked_add(delay).ok_or("Export end out of range")?;
+    let mut pending = 0u64;
+    let mut align = Vec::new();
+    for &stem in taps.keys() {
+        let wait = master_wait.saturating_add(mix.stem_wait(stem));
+        if wait == 0 {
+            continue;
+        }
+        pending = pending.saturating_add(wait);
+        if pending > 16 * 1024 * 1024 {
+            return Err("Stem delay compensation exceeds available memory".into());
+        }
+        align.push((
+            stem,
+            crate::audio::effects::CompensationDelay::new(wait as usize),
+        ));
+    }
     let mut position = 0;
     let mut block = [[0.0; 2]; 256];
     while position < end || (drain && mix.has_drum_one_shot_tail()) {
@@ -177,6 +207,11 @@ pub(super) fn render(
             });
             master_fx.process_timed(&master_fx_ctl, block, ctx);
         }
+        for (stem, line) in &align {
+            if let Some(bus) = taps.get_mut(stem) {
+                line.process(&mut bus[..count]);
+            }
+        }
         // Utility is a linear stereo gain. The same coefficient is applied to all outputs.
         let mut gains = [[1.; 2]; 256];
         utility.process(&mut gains[..count]);
@@ -199,6 +234,9 @@ pub(super) fn render(
         let progress = (100.0 * (position + count as u64) as f64 / end as f64).min(100.) as u32;
         consume(block, taps, skip..count, progress)?;
         position += count as u64;
+        if delay > 0 && drain && position >= content_end && mix.has_drum_one_shot_tail() {
+            end = end.max(position.saturating_add(delay).saturating_add(256));
+        }
     }
     Ok(())
 }

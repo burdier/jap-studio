@@ -29,9 +29,15 @@ card("a", "A", 1, 24, 0, 0)
 card("b", "B", 2, 42, 8, 25)
 card("c", "C", 3, 31, 0, 0)
 add("input", "Input", "dB", -18, 18, 0)
+-- A session without these keys is a native-rate V1 patch.
+add("hq", "Quality", "mode", 0, 1, 0, {"Live", "4×"})
+for _, key in ipairs({"a", "b", "c"}) do
+    add(key.."_off", string.upper(key).." bypass", "mode", 0, 1, 0, {"Active", "Bypass"})
+end
+add("punch", "Punch", "%", 0, 100, 0)
 return {
     api_version = 2, kind = "audio_component", id = "hay.fx.lab_drive",
-    name = "Lab Drive", description = "Three patchable saturation circuits. Split bands, cascade or blend in parallel. Patch Env CV to Drive CV.",
+    name = "Lab Drive", description = "Three patchable circuits in bands, series or parallel. Restore the attack with Punch. Use 4× to reduce aliasing.",
     ports = {input = {kind="audio", channels=2}, output = {kind="audio", channels=2}},
     graph = {
         nodes = {{id = "drive", primitive = "elevate.lab440.multidrive", parameters = parameters}},

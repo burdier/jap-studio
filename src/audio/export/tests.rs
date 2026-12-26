@@ -638,3 +638,87 @@ fn coopiano_export_preserves_attack_position_stereo_and_repeatability() {
     assert!(wav.iter().flatten().all(|x| x.is_finite() && x.abs() < 1.));
     assert_eq!(wav, render(&snap, "export -tail 0.2"));
 }
+
+#[test]
+fn lab_drive_studio_prints_aligned_track_and_master_without_truncation() {
+    use crate::audio::effects::{ComponentEffect, Plan, Rack};
+    use elevate::musical::fx::FxId;
+    let rack = || {
+        let desc = elevate::scripting::audio_components::parse(include_str!(
+            "../../../assets/scripts/components/audio/lab_drive.lua"
+        ))
+        .unwrap();
+        let fx = ComponentEffect::prepare(Arc::new(desc), 48000).unwrap();
+        assert_eq!(fx.latency_samples(), 0);
+        fx.set(24, 1.).unwrap();
+        fx.set(2, 0.).unwrap();
+        let rack = Rack::new(Plan::Component(FxId(814), fx, None), 48000);
+        assert_eq!(
+            rack.latency_samples(),
+            elevate::primitives::lab_drive::LATENCY as u64
+        );
+        rack
+    };
+    let make = || {
+        let mut data = vec![[0.; 2]; 4800];
+        for i in [0, 6, 254, 1372, 2399, 4799] {
+            data[i] = [0.4, -0.125];
+        }
+        snapshot(vec![clip(data, 48000)])
+    };
+    for cmd in [
+        "export -sr 48000",
+        "export -sr 48000 -start 0.01 -length 0.09",
+    ] {
+        let reference = render(&make(), cmd);
+        for (track, master) in [(true, false), (false, true), (true, true)] {
+            let mut s = make();
+            if track {
+                s.inputs[0].rack = Some(rack());
+            }
+            if master {
+                s.master_rack = Some(rack());
+            }
+            let y = render(&s, cmd);
+            assert_eq!(y.len(), reference.len(), "track {track}, master {master}");
+            assert!(
+                y.iter().zip(&reference).all(|(a, b)| a == b),
+                "track {track}, master {master} {cmd}"
+            );
+        }
+    }
+
+    // The child is tapped before the group insert. The parent and master
+    // each add another 47 samples, which the child stem must not inherit.
+    let grouped = |enabled: bool| {
+        let mut s = make();
+        let child = Stem::Track(s.inputs[0].id);
+        let parent = Stem::Track(s.inputs[1].id);
+        s.inputs[0].parent = Some(s.inputs[1].id);
+        if enabled {
+            s.inputs[0].rack = Some(rack());
+            s.inputs[1].rack = Some(rack());
+            s.master_rack = Some(rack());
+        }
+        let mut taps = StemBuffers::from([(child, [[0.; 2]; 256]), (parent, [[0.; 2]; 256])]);
+        let mut printed = Vec::new();
+        render::render(
+            s,
+            &ExportOptions::parse("export -sr 48000 -master").unwrap(),
+            &mut taps,
+            &AtomicBool::new(false),
+            |block, stems, range, _| {
+                printed.extend(range.map(|i| [block[i], stems[&child][i], stems[&parent][i]]));
+                Ok(())
+            },
+        )
+        .unwrap();
+        printed
+    };
+    let reference = grouped(false);
+    assert!(reference[4799].iter().all(|v| v[0] > 0.));
+    assert!(
+        grouped(true) == reference,
+        "misaligned group, child or master"
+    );
+}

@@ -1,4 +1,5 @@
 //! Per-track and master summing: prepared resources and bounded work per block.
+mod delays;
 mod env_meter;
 mod prepare;
 mod retirement;
@@ -347,48 +348,12 @@ impl SyncTrackPtr {
 }
 pub(super) struct MasterDelays {
     pub longest: u64,
+    drums: DelayLine,
     input: Vec<DelayLine>,
     output: Vec<DelayLine>,
 }
 
 type DelayLine = (u64, Arc<crate::audio::effects::CompensationDelay>);
-
-impl MasterDelays {
-    pub fn prepare(
-        latencies: &[u64],
-        parents: &[Option<usize>],
-        previous: Option<&Self>,
-        previous_index: impl Fn(usize) -> Option<usize>,
-    ) -> Result<Self, String> {
-        let (longest, input, output) = compensation(latencies, parents);
-        if input.iter().chain(&output).copied().sum::<u64>() > 16 * 1024 * 1024 {
-            return Err("Cross-track latency compensation exceeds available delay memory".into());
-        }
-        let lines = |latencies: Vec<u64>, previous: Option<&[DelayLine]>| -> Vec<DelayLine> {
-            latencies
-                .into_iter()
-                .enumerate()
-                .map(|(i, samples)| {
-                    let line = previous
-                        .and_then(|old| old.get(previous_index(i)?))
-                        .filter(|(n, _)| *n == samples)
-                        .map(|(_, line)| line.clone())
-                        .unwrap_or_else(|| {
-                            Arc::new(crate::audio::effects::CompensationDelay::new(
-                                samples as usize,
-                            ))
-                        });
-                    (samples, line)
-                })
-                .collect()
-        };
-        Ok(Self {
-            longest,
-            input: lines(input, previous.map(|p| p.input.as_slice())),
-            output: lines(output, previous.map(|p| p.output.as_slice())),
-        })
-    }
-}
 
 /// Aligns child tracks at their group input and groups at the master bus.
 pub(super) fn compensation(
@@ -1078,6 +1043,13 @@ impl Mix {
             }
         });
         if has_drums {
+            // The raw drum bus can still trigger sidechains without added delay.
+            // Delay only its contribution to the compensated master mix.
+            self.delays.read(|d| {
+                if d.longest != 0 {
+                    d.drums.1.process(&mut self.drum_bus[..len]);
+                }
+            });
             for (sum, frame) in block.iter_mut().zip(self.drum_bus[..len].iter()) {
                 sum[0] += frame[0];
                 sum[1] += frame[1];
