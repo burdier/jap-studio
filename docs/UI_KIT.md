@@ -1,6 +1,6 @@
 # Jap Studio UI Kit & Device Layout System
 
-**Hay rack revisions.** Use the compact choice pill in the device mode row for the current V1 or V2 sound. Keep it outside the editable knob list. Show measured low, mid and high gain changes in dB on the OTT display. The line between them is a visual interpolation.
+**Hay rack revisions.** The compact pill in the device mode row shows the current sound and cycles through available revisions. Keep it outside the editable knob list. Hide unavailable revision-specific controls. The OTT display interpolates between three measured gains. The Shaper display accounts for the mix. Disperser warns about peaks and phase cancellation. See [Hay rack checks](HAY_FX_V3.md).
 
 **Device browser.** Open `:add` as a floating launcher near the top of the workspace. Focus search immediately and keep it anchored while the virtual list shrinks to at most eight rows. Reserve each row for the device name, format and star. Show the destination and action below. Tab and Shift+Tab change categories. Arrow keys or a click select a result. Enter or a double-click loads it. Ctrl+D toggles a favorite and Ctrl+I opens Details. Categories, filters and details share one optional drawer. Escape dismisses the drawer first, then the launcher. Clicking outside returns directly to the workspace.
 

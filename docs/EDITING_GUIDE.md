@@ -1,6 +1,6 @@
 # Localized Editing Guide
 
-**Hay FX V2.** Follow `sound_version` from the factory Lua descriptors through `src/scripting/audio_components.rs`, `src/devices/audio_component.rs` and the processor in `src/primitives/`. The V2 OTT path is in `src/primitives/ott/dynamic.rs`. Check fresh inserts in `src/ui/lua_components.rs`, bundled chains in `src/ui/fx/library.rs`, recall and export with [the rack checks](HAY_FX_V2.md).
+**Hay rack.** Follow `sound_version` from the factory Lua descriptors through `src/scripting/audio_components.rs`, `src/devices/audio_component.rs` and `src/primitives/`. Inspect fresh inserts in `src/ui/lua_components.rs`, latency and tails in `src/audio/effects/component/timing.rs`, and export bounds in `src/audio/export/render.rs`. The [V3 checks](HAY_FX_V3.md) cover rack recall and parallel routing. Keep [the V2 baseline](HAY_FX_V2.md) for comparison.
 
 **Shared editing.** See `src/collaboration/live/transport.rs` for authentication, reconnection and replay, `src/ui/project/live.rs` for local changes and conflict recovery, its `apply.rs` and `assets.rs` for publication and media, and `src/musical/edit_ids.rs` for peer ID allocation. Exercise the two Iroh endpoints with `reconnect_two_editors_during_transfers` in `src/ui/project/tests/reconnect.rs`.
 

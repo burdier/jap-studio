@@ -2,7 +2,7 @@
 
 ## Hay FX sound revisions
 
-Factory audio descriptors opt into a second processor revision with `sound_version = 2`. The parser reserves control 63 only on opt-in descriptors. The rack and factory chain builder choose V2 on insertion. Restoring a saved parameter map without the key selects V1. The engine treats the choice as discrete and excludes it from modulation. The project owns the choice per instance. User descriptors without this opt-in keep their existing control IDs. See [Hay FX V2](HAY_FX_V2.md) for the audio checks.
+Factory audio descriptors declare the highest supported revision with `sound_version = 2` or `3`. Control 63 stores the zero-based revision per instance. Missing values recall V1. The descriptor parser reserves the control only on opt-in components. Sound revision and latency controls are discrete and excluded from modulation. Prepare component latency and bounded V3 time-effect tails outside the audio callback. See [Hay FX V3](HAY_FX_V3.md) and [the earlier V2 checks](HAY_FX_V2.md).
 
 ## Live collaboration and monitoring
 
