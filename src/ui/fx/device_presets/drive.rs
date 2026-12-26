@@ -1,8 +1,8 @@
 //! Always recall the entire patch, even after the user has moved a cable.
 use super::FxDevicePreset;
-const fn patch(global: [f32; 9], a: [f32; 5], b: [f32; 5], c: [f32; 5]) -> [(u32, f32); 29] {
-    let [lo, hi, mix, out, feedback, route, order, input, punch] = global;
-    let mut params = [(0, 0.); 29];
+const fn patch(global: [f32; 10], a: [f32; 5], b: [f32; 5], c: [f32; 5]) -> [(u32, f32); 31] {
+    let [lo, hi, mix, out, feedback, route, order, input, punch, body] = global;
+    let mut params = [(0, 0.); 31];
     let knobs = [lo, hi, mix, out, feedback, 0., route, order];
     let mut i = 0;
     while i < 8 {
@@ -19,16 +19,18 @@ const fn patch(global: [f32; 9], a: [f32; 5], b: [f32; 5], c: [f32; 5]) -> [(u32
     params[26] = (26, 0.);
     params[27] = (27, 0.);
     params[28] = (28, punch);
+    params[29] = (29, 1.);
+    params[30] = (30, body);
     params
 }
 
-// Split points, mix, trim, return, routing, order, input, attack protection.
+// Split points, mix, trim, return, routing, order, input, attack protection, body.
 // Each card specifies circuit, push, bias, level and control-voltage depth.
 pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Studio",
         params: &patch(
-            [180., 3200., 80., 0., 0., 0., 0., 0., 0.],
+            [180., 3200., 80., 0., 0., 0., 0., 0., 0., 65.],
             [1., 24., 0., 0., 0.],
             [2., 42., 8., 0., 25.],
             [3., 31., 0., 0., 0.],
@@ -37,7 +39,7 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Piano Silk",
         params: &patch(
-            [220., 4100., 48., -1., 4., 0., 0., 2., 24.],
+            [220., 4100., 58., -3., 4., 0., 0., 2., 24., 80.],
             [4., 0., 0., 0., 0.],
             [2., 36., -14., 0.3, 12.],
             [0., 25., 4., 0., 0.],
@@ -46,7 +48,7 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Vocal Glow",
         params: &patch(
-            [145., 5100., 65., -2., 9., 0., 2., 2.5, 15.],
+            [145., 5100., 65., -4., 9., 0., 2., 2.5, 15., 46.],
             [2., 52., 19., 0., 18.],
             [4., 0., 0., 0., 0.],
             [1., 20., -5., -1., -12.],
@@ -55,7 +57,7 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Drum Bite",
         params: &patch(
-            [125., 2700., 72., -2., 13., 0., 0., 3., 65.],
+            [125., 2700., 72., -5.5, 13., 0., 0., 3., 65., 52.],
             [0., 31., -12., 0., 0.],
             [1., 64., -8., 0., 18.],
             [3., 56., 11., -1., 12.],
@@ -64,16 +66,16 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Bass Coat",
         params: &patch(
-            [115., 1800., 88., -1.5, 6., 0., 0., 1.5, 32.],
-            [4., 0., 0., 0., 0.],
-            [1., 69., 28., 0., 20.],
-            [2., 46., 16., -1., 10.],
+            [180., 1800., 82., -4., 6., 0., 0., 1., 18., 25.],
+            [2., 37., 26., 0., 0.],
+            [1., 52., 8., 0., 20.],
+            [4., 0., 0., -1., 0.],
         ),
     },
     FxDevicePreset {
         name: "Hot Glass",
         params: &patch(
-            [180., 3200., 56., -2., 11., 1., 1., 4., 10.],
+            [180., 3200., 56., -5.5, 11., 1., 1., 1.5, 10., 60.],
             [2., 55., -25., 0., 12.],
             [0., 32., 16., 0., 0.],
             [3., 43., 7., 0., 16.],
@@ -82,7 +84,7 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Dust Bus",
         params: &patch(
-            [210., 2600., 72., -2., 17., 2., 0., 3., 44.],
+            [210., 2600., 72., -4., 17., 2., 0., 3., 44., 70.],
             [4., 0., 0., 0., 0.],
             [0., 69., 35., -1., 10.],
             [3., 73., -21., 0., 20.],
@@ -91,10 +93,19 @@ pub(super) const PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
         name: "Crushed",
         params: &patch(
-            [180., 3200., 50., -3.5, 22., 1., 4., 7., 0.],
+            [180., 3200., 50., -8., 22., 1., 4., 7., 0., 44.],
             [3., 82., 13., 0., 10.],
             [1., 57., -5., -1., 10.],
             [0., 65., 12., 0., 10.],
+        ),
+    },
+    FxDevicePreset {
+        name: "Felt Console",
+        params: &patch(
+            [195., 3850., 85., -4., 12., 1., 0., 1., 46., 86.],
+            [2., 64., 20., 0., 10.],
+            [0., 36., 5., 0., 0.],
+            [3., 45., -10., 0., 8.],
         ),
     },
 ];

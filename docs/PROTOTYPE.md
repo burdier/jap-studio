@@ -2,6 +2,8 @@
 
 **Lab Drive.** In the FX rack, insert **Lab Drive**. In Bands mode, drag the split points on the graph and click Low, Mid or High to hear just that band. Click again to hear all three. Drag a cable end to a different socket to swap two assignments, or double-click the patch area to restore ABC. Each circuit keeps its knobs and automation. Serial feeds each stage into the next. Parallel averages three full-range paths, so changing only their order preserves the blend. In these modes the graph shows static curves and the three handles adjust drive.
 
+Try **Felt Console** on keys and use the bottom-right **Warm** button to compare with **Classic**. It switches the circuit voicing without changing quality or moving the cables. Warm adds a separate bass harmonic path. **Body** increases that path and rounds the top end. Classic keeps the previous transfer. Existing sessions without a voicing control open in Classic. The nine factory presets use Warm. The output knob still sets the level. Check the meter when feeding a hot signal or changing voicings.
+
 Click **A**, **B** or **C** to bypass that circuit and its level without losing the settings. Raise **Punch** to keep the initial hit clearer while driving the body of a sound. Try **Drum Bite** and compare Punch at zero with its preset value of 65%.
 
 New inserts use **4×** to reduce foldback during saturation. Stop playback and click **4×** to switch to **Live** for tracking on a smaller CPU budget. At 48 kHz the modes add 47 samples (0.98 ms) and zero samples of latency respectively. Changing a preset keeps your quality selection. Older projects without that setting load in Live.

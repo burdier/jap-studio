@@ -265,6 +265,7 @@ impl DawApp {
         // A missing quality parameter in a V1 project means native rate.
         if descriptor.id == elevate::primitives::lab_drive::ID {
             parameters.insert(24, 1.);
+            parameters.insert(29, 1.);
         }
         let node = FxNode::new(
             descriptor.name.clone(),
@@ -280,6 +281,7 @@ impl DawApp {
         let effect = ComponentEffect::prepare(descriptor, rate)?;
         if id == elevate::primitives::lab_drive::ID {
             effect.set(24, 1.)?;
+            effect.set(29, 1.)?;
         }
         effect.set_bpm(self.timeline.tempo.bpm() as f32);
         self.lua_components.instances.insert(fx_id, effect);

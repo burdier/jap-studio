@@ -166,7 +166,14 @@ fn factory(bank: &LuaComponents, source: &Source) -> Result<FxChain, String> {
                     device(
                         bank,
                         "hay.fx.lab_drive",
-                        &[(17, 55.), (22, 25.), (24, 1.), (28, 35.)],
+                        &[
+                            (17, 55.),
+                            (22, 25.),
+                            (24, 1.),
+                            (28, 35.),
+                            (29, 1.),
+                            (30, 50.),
+                        ],
                     )?
                 } else {
                     device(bank, "hay.fx.lab440_bjt", &[])?

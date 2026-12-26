@@ -14,7 +14,7 @@ pub(super) fn supports(controls: &[AudioControl]) -> bool {
     controls.len() == params.len()
         && controls.iter().zip(params).all(|(c, p)| {
             let options = match c.id {
-                24..=27 => 2,
+                24..=27 | 29 => 2,
                 5 => 4,
                 6 => 3,
                 7 => 6,
@@ -46,7 +46,7 @@ pub(super) fn panel(
     let effect = &app.lua_components.instances[&id];
     let desc = effect.descriptor();
     let controls = &desc.controls;
-    let v: [f32; 29] = std::array::from_fn(|i| {
+    let v: [f32; 31] = std::array::from_fn(|i| {
         parameters
             .get(&(i as u32))
             .copied()
@@ -81,7 +81,11 @@ pub(super) fn panel(
     let toggle =
         |param: usize, label: &'static str, tip: &'static str, color, cx: &mut Context<DawApp>| {
             let active = v[param] > 0.;
-            let highlight = if param == 24 { active } else { !active };
+            let highlight = if matches!(param, 24 | 29) {
+                active
+            } else {
+                !active
+            };
             choice_button(ds, label, highlight, color)
                 .id(("drive-switch", id.0 as usize * 32 + param))
                 .tooltip(move |w, c| Tooltip::new(tip).build(w, c))
@@ -240,52 +244,81 @@ pub(super) fn panel(
             set,
         ))
         .child(cards);
-    let restore = Rc::new(cx.listener(move |this, _: &(), _, cx| {
-        patch_edit(this, track, id, 28, 0.);
-        cx.notify();
-    }));
-    let amount = Rc::new(cx.listener(move |this, value: &f32, _, cx| {
-        patch_edit(this, track, id, 28, (value * 100.).round());
-        cx.notify();
-    }));
+    let macro_bar =
+        |param: usize, label: &'static str, tip: &'static str, color, cx: &mut Context<DawApp>| {
+            let default = controls[param].default;
+            let restore = Rc::new(cx.listener(move |this, _: &(), _, cx| {
+                patch_edit(this, track, id, param as u32, default);
+                cx.notify();
+            }));
+            let amount = Rc::new(cx.listener(move |this, value: &f32, _, cx| {
+                patch_edit(this, track, id, param as u32, (value * 100.).round());
+                cx.notify();
+            }));
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .id(("drive-tip", id.0 as usize * 32 + param))
+                        .tooltip(move |w, c| Tooltip::new(tip).build(w, c))
+                        .child(label),
+                )
+                .child(div().flex_1().min_w_0().child(slider_bar(
+                    TreeStyle::from(ds),
+                    color,
+                    ("drive-macro", id.0 as usize * 32 + param).into(),
+                    v[param] * 0.01,
+                    amount,
+                    restore,
+                )))
+                .child(
+                    div()
+                        .w(px(29.))
+                        .text_right()
+                        .child(format!("{:.0}%", v[param])),
+                )
+        };
     let hint = div()
         .w_full()
         .flex()
         .items_center()
-        .gap(px(7.))
+        .gap(px(8.))
         .text_size(px(10.))
         .text_color(rgb(ds.muted))
         .child(step(7, true, cx))
-        .child(
-            div()
-                .id(("punch-tip", id.0 as usize))
-                .tooltip(|w, c| {
-                    Tooltip::new(
-                        "Protect the attack of loud hits · Double-click the slider to reset",
-                    )
-                    .build(w, c)
-                })
-                .child("Punch"),
-        )
-        .child(div().w(px(94.)).child(slider_bar(
-            TreeStyle::from(ds),
+        .child(macro_bar(
+            28,
+            "Punch",
+            "Keep more of the original attack · Double-click to reset",
             ds.cyan,
-            ("drive-punch", id.0 as usize).into(),
-            v[28] * 0.01,
-            amount,
-            restore,
-        )))
-        .child(div().w(px(30.)).child(format!("{:.0}%", v[28])))
+            cx,
+        ))
+        .when(v[29] > 0., |el| {
+            el.child(macro_bar(
+                30,
+                "Body",
+                "Add bass harmonics and soften the upper edge · Double-click to reset",
+                ds.orange,
+                cx,
+            ))
+        })
+        .when(v[29] == 0., |el| {
+            el.child(div().flex_1().text_center().child("Body needs Warm"))
+        })
         .child(
-            div()
-                .flex_1()
-                .text_right()
-                .text_color(rgb(if solo > 0 { ds.orange } else { ds.muted }))
-                .child(if solo > 0 {
-                    "Solo · click to exit"
-                } else {
-                    "Drag to patch"
-                }),
+            toggle(
+                29,
+                if v[29] > 0. { "Warm" } else { "Classic" },
+                "Switch between a warm split-band drive and the original circuit sound",
+                ds.orange,
+                cx,
+            )
+            .w(px(52.))
+            .justify_center(),
         );
     device_split_body(ds).child(left).child(
         div()
@@ -302,7 +335,7 @@ fn display(
     ds: &DesignSystem,
     track: TrackId,
     id: FxId,
-    v: [f32; 29],
+    v: [f32; 31],
     colors: [u32; 3],
     sr: u32,
     cx: &mut Context<DawApp>,
@@ -358,8 +391,17 @@ fn display(
             });
         }
     } else {
-        model.header =
-            "Static curves · Drag vertically to change the selected circuit's drive".into();
+        let transfer = if v[29] > 0. {
+            lab_drive::warm_curve
+        } else {
+            lab_drive::curve
+        };
+        model.header = if v[29] > 0. {
+            "Midrange transfer at rest · Drag to set drive"
+        } else {
+            "Static transfer · Drag to set drive"
+        }
+        .into();
         model.readout = if v[6] == 1. {
             "Series · transfer"
         } else {
@@ -376,7 +418,7 @@ fn display(
                     (
                         x,
                         0.5 + 0.46
-                            * lab_drive::curve(
+                            * transfer(
                                 if v[25 + i] > 0. { 4 } else { v[base] as usize },
                                 v[base + 1],
                                 v[base + 2],
