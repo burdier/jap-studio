@@ -3,6 +3,21 @@ use super::FxDevicePreset;
 
 pub(super) const OTT_PRESETS: &[FxDevicePreset] = &[
     FxDevicePreset {
+        name: "808 Light",
+        params: &[
+            (0, 25.0),
+            (1, 100.0),
+            (2, 0.0),
+            (3, 0.0),
+            (4, 0.0),
+            (5, 0.0),
+            (6, 0.0),
+            (7, 100.0),
+            (8, 40.0),
+            (9, 0.0),
+        ],
+    },
+    FxDevicePreset {
         name: "Air Sheen 25%",
         params: &[
             (0, 25.0),

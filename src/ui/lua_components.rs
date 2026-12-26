@@ -267,6 +267,19 @@ impl DawApp {
             parameters.insert(24, 1.);
             parameters.insert(29, 1.);
         }
+        // Keep the serialized fallback for older sessions. Only fresh inserts
+        // get the gentler low-end balance measured on the 808 bank.
+        if descriptor.id == "hay.fx.ott"
+            && parameters.get(&elevate::scripting::audio_components::SOUND) == Some(&2.)
+        {
+            parameters.insert(0, 25.);
+            parameters.insert(8, 40.);
+        }
+        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
+        let effect = ComponentEffect::prepare(descriptor.clone(), rate)?;
+        for (&control, &value) in &parameters {
+            effect.set(control, value)?;
+        }
         let node = FxNode::new(
             descriptor.name.clone(),
             FxKind::Effect {
@@ -277,20 +290,6 @@ impl DawApp {
             },
         );
         let fx_id = node.id;
-        let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
-        let effect = ComponentEffect::prepare(descriptor, rate)?;
-        if let Some(c) = effect
-            .descriptor()
-            .controls
-            .iter()
-            .find(|c| c.sound_switch())
-        {
-            effect.set(c.id, c.insert_value())?;
-        }
-        if id == elevate::primitives::lab_drive::ID {
-            effect.set(24, 1.)?;
-            effect.set(29, 1.)?;
-        }
         effect.set_bpm(self.timeline.tempo.bpm() as f32);
         self.lua_components.instances.insert(fx_id, effect);
         if let Err(error) = self.edit_fx(target.track, FxEdit::Insert(node, placement)) {

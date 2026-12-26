@@ -142,6 +142,8 @@ pub trait Primitive: Send {
     fn set_parameter(&mut self, parameter: ParameterId, value: f32) -> Result<(), PrimitiveError>;
     /// Opt-in algorithm revision. The original sound remains the default for old projects.
     fn set_v2(&mut self, _active: bool) {}
+    /// V3 processors build on V2. Called after set_v2 on revision changes.
+    fn set_v3(&mut self, _active: bool) {}
     fn band_change_db(&self) -> Option<[f32; 3]> {
         None
     }

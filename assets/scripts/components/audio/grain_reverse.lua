@@ -1,5 +1,5 @@
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.grain_reverse",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.grain_reverse",
     name = "Hay Grain Reverse", description = "Tempo-synced reverse granular slices with adjustable length and pitch.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

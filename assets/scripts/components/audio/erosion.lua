@@ -1,6 +1,6 @@
 -- Hay Erosion: phase modulation with Sine FM, Noise, and Wide Noise for texture and grit.
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.erosion",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.erosion",
     name = "Hay Erosion",
     description = "Phase degrader with Sine FM, Noise, and Wide Noise for snares, hats, basses, and risers.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },

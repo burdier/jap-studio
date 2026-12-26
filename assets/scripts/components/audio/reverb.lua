@@ -1,7 +1,7 @@
 -- Ableton Live Reverb-style FDN stereo algorithmic reverb with Pre-Delay, Tempo Sync, Damping, and Freeze.
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.reverb",
-    name = "Hay Reverb", description = "Ableton-style FDN stereo algorithmic reverb with Tempo Sync, Pre-Delay, Damping, and Freeze.",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.reverb",
+    name = "Hay Reverb", description = "Stereo reverb with adjustable early reflections, synchronized pre-delay, damping and freeze.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -9,7 +9,7 @@ return {
             parameters = {
                 freeze = 0, predelay = 18.0, decay = 2.4, size = 65.0,
                 diffusion = 75.0, low_cut = 120.0, high_cut = 10000.0, damp = 40.0, mix = 32.0,
-                sync = 0, pre_div = 2, decay_div = 2,
+                sync = 0, pre_div = 2, decay_div = 2, early = 35.0,
             },
         } },
         edges = { { from = "input", to = "rev" }, { from = "rev", to = "output" } },
@@ -52,6 +52,9 @@ return {
         { id = 7, key = "damp", label = "Damping", kind = "number",
           min = 0, max = 100, default = 40, step = 1, unit = "%",
           targets = { { node = "rev", parameter = "damp" } } },
+        { id = 12, key = "early", label = "Early", kind = "number",
+          min = 0, max = 100, default = 35, step = 1, unit = "%",
+          targets = { { node = "rev", parameter = "early" } } },
         { id = 8, key = "mix", label = "Dry/Wet", kind = "number",
           min = 0, max = 100, default = 32, step = 1, unit = "%",
           targets = { { node = "rev", parameter = "mix" } } },

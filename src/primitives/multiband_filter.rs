@@ -1,4 +1,4 @@
-//! 3-band Multiband Filter (Low / Mid / High) with phase-aligned Linkwitz-Riley LR4 crossover
+//! Three-band filter with complementary crossovers (legacy versions use LR4)
 //! and independent per-band Cytomic ZDF SVF filters (Thru, LP, HP, BP, Notch).
 //! Zero real-time allocations, f64 coefficients, and per-sample smoothing without zipper noise.
 use super::{
@@ -214,6 +214,19 @@ struct BiquadCoeffs {
 }
 
 impl BiquadCoeffs {
+    // Bilinear one-pole. H(s) = 1 / (1+s). The LP and its complementary
+    // HP both have -3 dB at crossover and reconstruct the undelayed input.
+    fn lowpass_one(fc: f64, sr: f64) -> Self {
+        let g = (PI * fc / sr).tan();
+        let b = g / (1. + g);
+        Self {
+            b0: b,
+            b1: b,
+            a1: 2. * b - 1.,
+            ..Self::default()
+        }
+    }
+
     fn lowpass_bw2(fc: f64, sr: f64) -> Self {
         let w0 = TAU * (fc / sr).clamp(1e-4, 0.45);
         let c = w0.cos();
@@ -306,6 +319,13 @@ impl CrossoverChannel {
     }
 
     #[inline]
+    fn complementary(&mut self, x: f64, lo: &BiquadCoeffs, hi: &BiquadCoeffs) -> [f64; 3] {
+        let low = self.low_lp1.process(lo, x);
+        let low_mid = self.high_lp1.process(hi, x);
+        [low, low_mid - low, x - low_mid]
+    }
+
+    #[inline]
     fn split(
         &mut self,
         x: f64,
@@ -391,6 +411,7 @@ pub struct MultibandFilter {
     sample_rate: f64,
     slew: f64,
     v2: bool,
+    v3: bool,
     phase_blend: Option<f64>,
     bypassed: bool,
     cur_low_xover: f64,
@@ -422,6 +443,7 @@ impl MultibandFilter {
             sample_rate: spec.sample_rate(),
             slew: 0.0,
             v2: false,
+            v3: false,
             phase_blend: None,
             bypassed: false,
             cur_low_xover: 200.0,
@@ -495,13 +517,47 @@ impl MultibandFilter {
         mix_pct: f32,
         aligned: bool,
     ) -> MultibandResponse {
+        Self::response_for_sound(
+            sample_rate,
+            low_xover,
+            high_xover,
+            solo,
+            band_modes,
+            band_cutoffs,
+            band_qs,
+            band_gains,
+            mix_pct,
+            aligned,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn response_for_sound(
+        sample_rate: f64,
+        low_xover: f32,
+        high_xover: f32,
+        solo: usize,
+        band_modes: [usize; 3],
+        band_cutoffs: [f32; 3],
+        band_qs: [f32; 3],
+        band_gains: [f32; 3],
+        mix_pct: f32,
+        aligned: bool,
+        complementary: bool,
+    ) -> MultibandResponse {
         let sr = sample_rate.max(8_000.0);
         let lo_x = f64::from(low_xover).clamp(40.0, (sr * 0.42).min(1_000.0));
         let hi_x =
             f64::from(high_xover).clamp((lo_x * 1.25).min(sr * 0.44), (sr * 0.45).min(12_000.0));
-        let lo_lp = BiquadCoeffs::lowpass_bw2(lo_x, sr);
+        let lowpass = if complementary {
+            BiquadCoeffs::lowpass_one
+        } else {
+            BiquadCoeffs::lowpass_bw2
+        };
+        let lo_lp = lowpass(lo_x, sr);
         let lo_hp = BiquadCoeffs::highpass_bw2(lo_x, sr);
-        let hi_lp = BiquadCoeffs::lowpass_bw2(hi_x, sr);
+        let hi_lp = lowpass(hi_x, sr);
         let hi_hp = BiquadCoeffs::highpass_bw2(hi_x, sr);
         let hi_ap = BiquadCoeffs::allpass_lr4(hi_x, sr);
 
@@ -540,11 +596,19 @@ impl MultibandFilter {
             let h_hi_hp4 = c_mul(h_hi_hp2, h_hi_hp2);
             let h_hi_ap = hi_ap.eval(w);
 
-            let h_band_base = [
-                c_mul(h_lo_lp4, h_hi_ap),
-                c_mul(h_lo_hp4, h_hi_lp4),
-                c_mul(h_lo_hp4, h_hi_hp4),
-            ];
+            let h_band_base = if complementary {
+                [
+                    h_lo_lp2,
+                    (h_hi_lp2.0 - h_lo_lp2.0, h_hi_lp2.1 - h_lo_lp2.1),
+                    (1. - h_hi_lp2.0, -h_hi_lp2.1),
+                ]
+            } else {
+                [
+                    c_mul(h_lo_lp4, h_hi_ap),
+                    c_mul(h_lo_hp4, h_hi_lp4),
+                    c_mul(h_lo_hp4, h_hi_hp4),
+                ]
+            };
             let mut h_band = [(0.0, 0.0); 3];
             for b in 0..3 {
                 let h_svf = eval_svf_complex(
@@ -561,7 +625,7 @@ impl MultibandFilter {
                 h_band[0].0 + h_band[1].0 + h_band[2].0,
                 h_band[0].1 + h_band[1].1 + h_band[2].1,
             );
-            let dry = if aligned {
+            let dry = if aligned && !complementary {
                 h_band_base
                     .into_iter()
                     .fold((0., 0.), |(r, i), (a, b)| (r + a, i + b))
@@ -608,6 +672,13 @@ impl MultibandFilter {
 }
 
 impl Primitive for MultibandFilter {
+    fn set_v3(&mut self, active: bool) {
+        if self.v3 != active {
+            self.v3 = active;
+            self.reset();
+        }
+    }
+
     fn set_v2(&mut self, active: bool) {
         if active != self.v2 {
             self.v2 = active;
@@ -662,9 +733,14 @@ impl Primitive for MultibandFilter {
                 .all(|&(m, _, _, g)| m == MODE_THRU && g == 1.);
         let target = if neutral || target_mix == 0. { 0. } else { 1. };
         let step = 1. / (0.007 * self.sample_rate);
-        let mut lo_lp = BiquadCoeffs::lowpass_bw2(self.cur_low_xover, self.sample_rate);
+        let lowpass = if self.v3 {
+            BiquadCoeffs::lowpass_one
+        } else {
+            BiquadCoeffs::lowpass_bw2
+        };
+        let mut lo_lp = lowpass(self.cur_low_xover, self.sample_rate);
         let mut lo_hp = BiquadCoeffs::highpass_bw2(self.cur_low_xover, self.sample_rate);
-        let mut hi_lp = BiquadCoeffs::lowpass_bw2(self.cur_high_xover, self.sample_rate);
+        let mut hi_lp = lowpass(self.cur_high_xover, self.sample_rate);
         let mut hi_hp = BiquadCoeffs::highpass_bw2(self.cur_high_xover, self.sample_rate);
         let mut hi_ap = BiquadCoeffs::allpass_lr4(self.cur_high_xover, self.sample_rate);
         let mut last_lo_x = self.cur_low_xover;
@@ -682,12 +758,12 @@ impl Primitive for MultibandFilter {
             }
 
             if (self.cur_low_xover - last_lo_x).abs() > 1e-4 {
-                lo_lp = BiquadCoeffs::lowpass_bw2(self.cur_low_xover, sr);
+                lo_lp = lowpass(self.cur_low_xover, sr);
                 lo_hp = BiquadCoeffs::highpass_bw2(self.cur_low_xover, sr);
                 last_lo_x = self.cur_low_xover;
             }
             if (self.cur_high_xover - last_hi_x).abs() > 1e-4 {
-                hi_lp = BiquadCoeffs::lowpass_bw2(self.cur_high_xover, sr);
+                hi_lp = lowpass(self.cur_high_xover, sr);
                 hi_hp = BiquadCoeffs::highpass_bw2(self.cur_high_xover, sr);
                 hi_ap = BiquadCoeffs::allpass_lr4(self.cur_high_xover, sr);
                 last_hi_x = self.cur_high_xover;
@@ -728,7 +804,14 @@ impl Primitive for MultibandFilter {
 
             for ch in 0..2 {
                 let dry = f64::from(frame[ch]);
-                let split = self.crossovers[ch].split(dry, &lo_lp, &lo_hp, &hi_lp, &hi_hp, &hi_ap);
+                // For a parallel send, aligning the internal dry branch to
+                // LR4 still rotates the *entire* insert against the source.
+                // In V3 the three unprocessed bands sum to dry itself.
+                let split = if self.v3 {
+                    self.crossovers[ch].complementary(dry, &lo_lp, &hi_lp)
+                } else {
+                    self.crossovers[ch].split(dry, &lo_lp, &lo_hp, &hi_lp, &hi_hp, &hi_ap)
+                };
 
                 let mut wet_sum = 0.0;
                 for b in 0..3 {
@@ -740,7 +823,9 @@ impl Primitive for MultibandFilter {
                 }
 
                 // Both branches must see the crossover phase when blended.
-                let out = if self.v2 {
+                let out = if self.v3 {
+                    dry + wet_g * (wet_sum - dry)
+                } else if self.v2 {
                     let aligned = dry_g * split.iter().sum::<f64>() + wet_g * wet_sum;
                     dry + *blend * (aligned - dry)
                 } else {

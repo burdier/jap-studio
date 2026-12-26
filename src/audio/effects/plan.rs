@@ -130,6 +130,19 @@ impl Plan {
             _ => false,
         }
     }
+    pub(super) fn hay_tail(&self, rate: u32, bpm: f64) -> u64 {
+        let tail = |plan: &Plan| plan.hay_tail(rate, bpm);
+        match self {
+            Self::Component(_, fx, _) => fx.hay_tail(rate, bpm),
+            Self::Patched(_, nodes) | Self::Serial(nodes) => {
+                nodes.iter().map(tail).fold(0, u64::saturating_add)
+            }
+            Self::Crossover(_, _, nodes) | Self::Parallel(nodes) => {
+                nodes.iter().map(tail).max().unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
     pub(super) fn tail_frames(&self) -> u64 {
         match self {
             Self::Cabinet(_, _, tail) => *tail,

@@ -91,15 +91,27 @@ pub(super) fn render(
         live.state
             .read(|d| if d.loops() { 0 } else { d.arrangement_end() })
     });
+    // Preserve fixed selections and user-specified tails. In automatic mode
+    // drain the processors without feeding them additional instrument input.
     let natural_end = mix
-        .end
+        .content_end()
         .saturating_sub(mix.output_latency())
         .max(finite_drum_end)
         .max(frame_at(
             drum_beats * 60.0 / snapshot.bpm,
             options.sample_rate,
         )?);
-    let range = range(&snapshot, options, natural_end)?;
+    let mut range = range(&snapshot, options, natural_end)?;
+    if options.length_beats.is_none() && options.tail_seconds == 0. {
+        range.end = range.end.max(mix.end.saturating_sub(mix.output_latency()));
+        if options.includes_master_fx()
+            && let Some(master) = &snapshot.master_rack
+        {
+            range.end = range
+                .end
+                .saturating_add(master.hay_tail(options.sample_rate, snapshot.bpm));
+        }
+    }
     let drain = options.length_beats.is_none() && options.tail_seconds == 0.0 && drum_io.is_some();
     let spec = ProcessSpec::new(options.sample_rate as f64).map_err(|e| e.to_string())?;
     let mut utility = Utility::new(spec).map_err(|e| e.to_string())?;

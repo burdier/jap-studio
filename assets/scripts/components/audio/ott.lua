@@ -1,8 +1,8 @@
 -- V2 measures three bands and adjusts the original signal with dynamic shelves.
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.ott",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.ott",
     name = "Hay OTT",
-    description = "Lift quiet detail and tame peaks in three bands. V2 uses dynamic shelves with live Low, Mid and High gain meters.",
+    description = "Lift quiet detail and tame peaks in three bands. Wet Trim follows Depth. Output adjusts the final level.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
@@ -10,7 +10,7 @@ return {
             parameters = {
                 depth = 50.0, time = 100.0, in_gain = 0.0, out_gain = 0.0,
                 low_gain = 0.0, mid_gain = 0.0, high_gain = 0.0,
-                upward = 100.0, downward = 100.0,
+                upward = 100.0, downward = 100.0, output = 0.0,
             },
         } },
         edges = { { from = "input", to = "ott" }, { from = "ott", to = "output" } },
@@ -25,7 +25,7 @@ return {
         { id = 2, key = "in_gain", label = "In Gain", kind = "number",
           min = -18, max = 18, default = 0, step = 0.5, unit = "dB",
           targets = { { node = "ott", parameter = "in_gain" } } },
-        { id = 3, key = "out_gain", label = "Out Gain", kind = "number",
+        { id = 3, key = "out_gain", label = "Wet Trim", kind = "number",
           min = -18, max = 18, default = 0, step = 0.5, unit = "dB",
           targets = { { node = "ott", parameter = "out_gain" } } },
         { id = 4, key = "low_gain", label = "Low", kind = "number",
@@ -43,5 +43,8 @@ return {
         { id = 8, key = "downward", label = "Downward", kind = "number",
           min = 0, max = 100, default = 100, step = 1, unit = "%",
           targets = { { node = "ott", parameter = "downward" } } },
+        { id = 9, key = "output", label = "Output", kind = "number",
+          min = -18, max = 18, default = 0, step = 0.5, unit = "dB",
+          targets = { { node = "ott", parameter = "output" } } },
     },
 }

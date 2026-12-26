@@ -26,7 +26,7 @@ pub struct AudioComponentDevice {
     incoming: Vec<Vec<usize>>,
     buffers: Vec<Box<[StereoFrame; BLOCK]>>,
     scratch: Box<[StereoFrame; BLOCK]>,
-    v2: bool,
+    revision: u8,
     volume_macro: Option<f32>,
     bypassed: bool,
 }
@@ -90,7 +90,7 @@ impl AudioComponentDevice {
             incoming,
             buffers,
             scratch: Box::new([[0.0; 2]; BLOCK]),
-            v2: false,
+            revision: 0,
             volume_macro,
             bypassed: false,
         })
@@ -218,16 +218,24 @@ impl Device for AudioComponentDevice {
             .into());
         }
         if control.sound_switch() {
-            if self.v2 == (value == 1.) {
+            if self.revision == value as u8 {
                 return Ok(());
             }
-            self.v2 = value == 1.;
+            self.revision = value as u8;
             for p in &mut self.processors {
-                p.set_v2(self.v2);
+                p.set_v2(self.revision >= 1);
+                p.set_v3(self.revision >= 2);
             }
             if let Some(level) = self.volume_macro {
                 for p in &mut self.processors {
-                    p.set_parameter(Volume::GAIN, if self.v2 { level.sqrt() } else { level })?;
+                    p.set_parameter(
+                        Volume::GAIN,
+                        if self.revision >= 1 {
+                            level.sqrt()
+                        } else {
+                            level
+                        },
+                    )?;
                 }
             }
             return Ok(());
@@ -237,7 +245,11 @@ impl Device for AudioComponentDevice {
             && let Some(level) = self.volume_macro.as_mut()
         {
             *level = value;
-            if self.v2 { value.sqrt() } else { value }
+            if self.revision >= 1 {
+                value.sqrt()
+            } else {
+                value
+            }
         } else {
             value
         };

@@ -113,6 +113,7 @@ pub struct TransientShaper {
     mix_pct: f32,
     soft_clip: bool,
     v2: bool,
+    v3: bool,
     bypassed: bool,
     // Linear-domain envelopes (zero zero-crossing ripple, zero RT allocations).
     env_fast: f32,
@@ -138,6 +139,7 @@ impl TransientShaper {
             mix_pct: 100.0,
             soft_clip: true,
             v2: false,
+            v3: false,
             bypassed: false,
             env_fast: FLOOR_LIN,
             env_med: FLOOR_LIN,
@@ -217,7 +219,14 @@ impl TransientShaper {
             };
 
             self.env_fast = level + (self.env_fast - level) * c_fast;
-            self.env_med = level + (self.env_med - level) * c_med;
+            // V3 tracks a slower copy of the SAME rectified envelope. Two
+            // independent attack/release followers have different DC bias on
+            // sustained tones, causing the Attack knob to act like gain.
+            self.env_med = if self.v3 {
+                self.env_fast + (self.env_med - self.env_fast) * med_atk
+            } else {
+                level + (self.env_med - level) * c_med
+            };
             self.env_slow = level + (self.env_slow - level) * c_slow;
 
             // Differential detectors in dB (independent of absolute track level):
@@ -228,7 +237,13 @@ impl TransientShaper {
             } else {
                 0.0
             };
-            let raw_atk = atk_db_diff.clamp(0.0, 24.0) / 8.0;
+            // Leave a dead band for the residual ripple of a held bass note.
+            let onset = if self.v3 {
+                atk_db_diff - 1.75
+            } else {
+                atk_db_diff
+            };
+            let raw_atk = onset.clamp(0.0, 24.0) / 8.0;
             let atk_amt = (raw_atk / (1.0 + 0.35 * raw_atk)).clamp(0.0, 1.0);
 
             let sus_db_diff = if self.env_slow > self.env_fast {
@@ -268,6 +283,9 @@ impl TransientShaper {
 impl Primitive for TransientShaper {
     fn set_v2(&mut self, active: bool) {
         self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
     }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
@@ -354,6 +372,28 @@ impl Primitive for TransientShaper {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn v3_attack_emphasises_onsets_instead_of_raising_the_sustain() {
+        for hz in [30., 60., 1000., 6000.] {
+            for speed in [0., 50., 100.] {
+                let mut fx = TransientShaper::new(ProcessSpec::new(48_000.).unwrap());
+                fx.set_v2(true);
+                fx.set_v3(true);
+                fx.set_parameter(ATTACK, 50.).unwrap();
+                fx.set_parameter(SPEED, speed).unwrap();
+                let dry: Vec<_> = (0..24_000)
+                    .map(|i| [(std::f32::consts::TAU * hz * i as f32 / 48_000.).sin() * 0.1; 2])
+                    .collect();
+                let mut wet = dry.clone();
+                fx.process(&mut wet);
+                let attack = 20. * (rms(&wet[..480]) / rms(&dry[..480])).log10();
+                let body = 20. * (rms(&wet[14400..]) / rms(&dry[14400..])).log10();
+                assert!(attack > 4.0, "{hz} Hz speed {speed} attack {attack} dB");
+                assert!(body.abs() < 0.1, "{hz} Hz speed {speed} body {body} dB");
+            }
+        }
+    }
 
     fn synthetic_drum_hit(sr: usize) -> Vec<StereoFrame> {
         // Short silence (20 ms) + percussive hit with sharp attack and exponential tail (220 ms).

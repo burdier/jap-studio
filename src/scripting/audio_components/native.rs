@@ -117,10 +117,15 @@ pub(super) fn parse_node(
         path,
     )?;
     for spec in node.info().parameters {
-        let raw = if kind == NativeKind::Filter
-            && spec.key == "gain"
-            && matches!(params.raw_get::<Value>("gain"), Ok(Value::Nil))
-        {
+        // Parameters introduced after the original descriptor schema.
+        let optional = matches!(
+            (kind, spec.key),
+            (NativeKind::Filter, "gain")
+                | (NativeKind::Reverb, "early")
+                | (NativeKind::Limiter, "true_peak")
+                | (NativeKind::Ott, "output")
+        );
+        let raw = if optional && matches!(params.raw_get::<Value>(spec.key), Ok(Value::Nil)) {
             f64::from(spec.default)
         } else {
             number(&params, spec.key)?

@@ -108,11 +108,15 @@ impl DawApp {
         if desc.id == elevate::primitives::lab_drive::ID && drive::supports(&desc.controls) {
             return drive::panel(self, track, id, parameters, cx);
         }
-        let v2 = desc
+        let sound = desc
             .controls
             .iter()
             .find(|c| c.sound_switch())
-            .is_some_and(|c| parameters.get(&c.id) == Some(&1.));
+            .and_then(|c| parameters.get(&c.id))
+            .copied()
+            .unwrap_or(0.);
+        let v2 = sound >= 1.;
+        let v3 = sound >= 2.;
         let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
         let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));
@@ -175,6 +179,13 @@ impl DawApp {
                 continue;
             }
             if is_multiband_filter {
+                continue;
+            }
+            if !v3
+                && ((is_reverb && parameter == 12)
+                    || (is_limiter && parameter == 4)
+                    || (is_ott && parameter == 9))
+            {
                 continue;
             }
             if (is_echo || is_reverb) && !tempo_sync && (parameter == 10 || parameter == 11) {
@@ -341,7 +352,15 @@ impl DawApp {
             let pinch = parameters.get(&2).copied().unwrap_or(50.0);
             let spread = parameters.get(&3).copied().unwrap_or(0.0);
             visual_block = visual_block.child(render_disperser_curve(
-                ds, track, id, freq, amount, pinch, spread, cx,
+                ds,
+                track,
+                id,
+                freq,
+                amount,
+                pinch,
+                spread,
+                parameters.get(&4).copied().unwrap_or(100.),
+                cx,
             ));
             has_visual = true;
         }
@@ -416,6 +435,7 @@ impl DawApp {
                     gains,
                     mix,
                     v2,
+                    v3,
                     self.fx.analyzers.comparison(id, id, ds),
                     cx,
                 ));
@@ -430,7 +450,7 @@ impl DawApp {
             let div_l = parameters.get(&10).copied().unwrap_or(3.0).round() as u8;
             let div_r = parameters.get(&11).copied().unwrap_or(3.0).round() as u8;
             visual_block = visual_block.child(render_echo_visualizer(
-                ds, track, id, mode, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
+                ds, track, id, mode, v3, tempo_sync, bpm, time_l, time_r, div_l, div_r, feedback,
                 lp_hz, cx,
             ));
             has_visual = true;
@@ -443,9 +463,10 @@ impl DawApp {
             let mix = parameters.get(&8).copied().unwrap_or(32.0);
             let pre_div = parameters.get(&10).copied().unwrap_or(2.0).round() as u8;
             let decay_div = parameters.get(&11).copied().unwrap_or(2.0).round() as u8;
+            let early = parameters.get(&12).copied().unwrap_or(35.);
             visual_block = visual_block.child(render_reverb_visualizer(
-                ds, track, id, freeze, tempo_sync, bpm, predelay, decay, pre_div, decay_div, size,
-                mix, cx,
+                ds, track, id, freeze, v3, tempo_sync, bpm, predelay, decay, pre_div, decay_div,
+                size, mix, early, cx,
             ));
             has_visual = true;
         }
@@ -597,19 +618,12 @@ pub(super) fn render_lua_component_choices_inline(
     let count = control.choices.len();
 
     // 1. Binary choice (2 options) -> single toggle pill showing choices[1] (e.g. Sync, Freeze, Auto Rel).
-    if count == 2 {
+    if count == 2 || control.sound_switch() {
         let on = value >= 0.5;
-        let next = if on { 0.0 } else { 1.0 };
-        let label = control.choices[if control.sound_switch() {
-            on as usize
-        } else {
-            1
-        }]
-        .clone();
-        let tip = format!(
-            "{}: {} / {}",
-            control.label, control.choices[0], control.choices[1]
-        );
+        let current = (value.round() as usize).min(count - 1);
+        let next = ((current + 1) % count) as f32;
+        let label = control.choices[if control.sound_switch() { current } else { 1 }].clone();
+        let tip = format!("{}: {}", control.label, control.choices.join(" / "));
         return div().child(
             choice_button(ds, label, on, ds.accent)
                 .id((

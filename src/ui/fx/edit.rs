@@ -54,6 +54,18 @@ impl DawApp {
             FxEdit::Parameter(id, parameter, value) => Some((*id, *parameter, *value)),
             _ => None,
         };
+        let latency_edit = parameter_change
+            .into_iter()
+            .chain(linked)
+            .find(|(id, key, _)| {
+                self.lua_components
+                    .instances
+                    .get(id)
+                    .is_some_and(|fx| fx.latency_control(*key))
+            });
+        if latency_edit.is_some() && (self.transport_active() || self.is_any_recording()) {
+            return Err("Stop playback before changing lookahead or processing latency".into());
+        }
         let trim_change = match &edit {
             FxEdit::OutputTrim(id, _) if linked.is_none() => Some((*id, chain.revision())),
             _ => None,
@@ -77,15 +89,19 @@ impl DawApp {
             chain.apply(FxEdit::Parameter(id, parameter, value))?;
         }
         let mut component_instances = self.lua_components.instances.clone();
-        if changed_patch {
-            let node = selected
+        if changed_patch || latency_edit.is_some() {
+            // Validate against the new delay before publishing either the instance
+            // or its compensating branches. A failed edit leaves the live rack intact.
+            let node = latency_edit
+                .map(|edit| edit.0)
+                .or(selected)
                 .and_then(|id| chain.find(id))
-                .ok_or("Missing Hay Comp")?;
+                .ok_or("Missing rack device")?;
             component_instances.remove(&node.id);
             self.prepare_subtree_components(node, &mut component_instances)?;
             let effect = component_instances
                 .get(&node.id)
-                .ok_or("Missing compressor processor")?;
+                .ok_or("Missing device processor")?;
             effect.set_bpm(self.timeline.tempo.bpm() as f32);
             if let Some(previous) = self.lua_components.instances.get(&node.id) {
                 effect.prepare_rate(previous.sample_rate());

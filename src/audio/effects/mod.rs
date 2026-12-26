@@ -224,6 +224,9 @@ impl Rack {
     pub fn latency_samples(&self) -> u64 {
         self.plan.read(|plan| plan.latency_samples())
     }
+    pub fn hay_tail(&self, rate: u32, bpm: f64) -> u64 {
+        self.plan.read(|plan| plan.hay_tail(rate, bpm))
+    }
     pub fn tail_frames(&self) -> u64 {
         self.plan.read(|plan| plan.tail_frames())
     }

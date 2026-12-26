@@ -620,6 +620,10 @@ impl Mix {
         }
     }
 
+    pub fn content_end(&self) -> u64 {
+        self.score.before_hay_tail
+    }
+
     pub fn finish_input(&mut self) {
         for track in &mut self.tracks {
             if let Some(voice) = &mut track.midi {

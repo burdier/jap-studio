@@ -1,4 +1,5 @@
 //! Stereo granular resynthesis from the rack input. Parameters latch per grain except mix.
+mod resample;
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -41,6 +42,7 @@ const PARAMS: [ParameterSpec; 11] = [
 struct Grain {
     cursor: f64,
     speed: f64,
+    filter: u8,
     age: u32,
     len: u32,
     gain: StereoFrame,
@@ -58,6 +60,9 @@ pub struct Granular {
     mix: f32,
     smooth: f32,
     v2: bool,
+    v3: bool,
+    transport: Option<f64>,
+    bank: &'static resample::Bank,
     bypass: bool,
     started: bool,
     capture: Option<u64>,
@@ -102,6 +107,9 @@ impl Granular {
             mix: 0.5,
             smooth: 1. - (-1. / (0.005 * rate)).exp(),
             v2: false,
+            v3: false,
+            transport: None,
+            bank: resample::Bank::shared(),
             bypass: false,
             started: false,
             capture: None,
@@ -143,11 +151,22 @@ impl Granular {
             let pitch = if voice == 0 { pitch } else { pitch + interval };
             let speed = 2f64.powf(f64::from(pitch) / 12.) * if mode == 2. { -1. } else { 1. };
             // Reserve all samples before playback. A mid-grain freeze cannot outrun the write head.
-            let cursor = self.written as f64 - 2. - delay - speed.max(0.) * f64::from(len - 1);
+            let filter = if self.v3 {
+                pitch.ceil().clamp(0., 24.) as u8
+            } else {
+                0
+            };
+            let guard = if filter > 0 {
+                (resample::GUARD + 1) as f64
+            } else {
+                2.
+            };
+            let cursor = self.written as f64 - guard - delay - speed.max(0.) * f64::from(len - 1);
             let p = if voice == 0 { -pan } else { pan };
             self.grains[self.active] = Grain {
                 cursor,
                 speed,
+                filter,
                 age: 0,
                 len,
                 gain: if self.v2 {
@@ -167,11 +186,18 @@ impl Granular {
         let cap = self.history.len();
         while i < self.active {
             let g = &mut self.grains[i];
-            if g.cursor >= self.written.saturating_sub(cap as u64) as f64
-                && g.cursor + 1. < self.written as f64
+            let margin = if g.filter > 0 {
+                resample::GUARD as f64
+            } else {
+                0.
+            };
+            if g.cursor >= self.written.saturating_sub(cap as u64) as f64 + margin
+                && g.cursor + margin.max(1.) < self.written as f64
             {
                 let n = g.cursor as usize;
                 let frac = (g.cursor - n as f64) as f32;
+                let filtered =
+                    (g.filter > 0).then(|| self.bank.read(&self.history, n, frac, g.filter));
                 let a = self.history[n % cap];
                 let b = self.history[(n + 1) % cap];
                 let neighbours = if self.v2
@@ -185,7 +211,9 @@ impl Granular {
                 let env = window(g.age as f32 / (g.len - 1) as f32);
                 for ch in 0..2 {
                     let w = env * g.gain[ch];
-                    let sample = if let Some((left, right)) = neighbours {
+                    let sample = if let Some(pair) = filtered {
+                        pair[ch]
+                    } else if let Some((left, right)) = neighbours {
                         super::interpolation::cubic(left[ch], a[ch], b[ch], right[ch], frac)
                     } else {
                         a[ch] + (b[ch] - a[ch]) * frac
@@ -212,6 +240,12 @@ impl Granular {
 impl Primitive for Granular {
     fn set_v2(&mut self, active: bool) {
         self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        self.v3 = active;
+    }
+    fn set_transport_beat(&mut self, beat: Option<f64>) {
+        self.transport = beat.filter(|v| v.is_finite());
     }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
@@ -244,6 +278,7 @@ impl Primitive for Granular {
         next.bpm = self.bpm;
         next.bypass = self.bypass;
         next.v2 = self.v2;
+        next.v3 = self.v3;
         *self = next;
     }
     fn set_tempo_bpm(&mut self, bpm: f64) {
@@ -263,10 +298,43 @@ impl Primitive for Granular {
         }
         let period = f64::from(self.rate) / f64::from(density(rate, sync as u8, self.bpm));
         self.until_next = self.until_next.min(period);
+        // Re-anchor synced grains at each published transport position, including
+        // seeks and loop wraps. Consume the beat once even for sub-block processing.
+        if self.v3
+            && sync > 0.
+            && let Some(beat) = self.transport.take()
+        {
+            let division = match sync as u8 {
+                1 => 0.25,
+                2 => 0.5,
+                _ => 1.,
+            };
+            let phase = (beat / division).rem_euclid(1.) * period;
+            self.until_next = if phase < 0.5 || period - phase <= 0.5 {
+                0.
+            } else {
+                (period - phase).round()
+            };
+        }
         if freeze == 0. {
             self.held = false;
         }
-        let threshold = ((size + position + spray) * self.rate * 0.001).ceil() as u64;
+        let threshold = if self.v3 && freeze == 1. {
+            // The fastest voice determines the read span. A +12/+12 harmony
+            // consumes four input samples per output sample. Include both FIR wings.
+            let pitch = self.values[2]
+                + if self.values[10] == 1. {
+                    self.values[7].max(0.)
+                } else {
+                    0.
+                };
+            let speed = 2f64.powf(f64::from(pitch).max(0.) / 12.);
+            let len = (size * self.rate * 0.001).round();
+            let span = f64::from(len) * speed + f64::from((position + spray) * self.rate * 0.001);
+            span.ceil() as u64 + 2 * resample::GUARD as u64 + 2
+        } else {
+            ((size + position + spray) * self.rate * 0.001).ceil() as u64
+        };
         for f in frames {
             let input = f.map(|x| if x.is_finite() { x } else { 0. });
             // A restored Freeze preset must acquire audio before holding its first snapshot.
@@ -302,6 +370,7 @@ impl Primitive for Granular {
     }
     fn reset(&mut self) {
         self.written = 0;
+        self.transport = None;
         self.active = 0;
         self.until_next = 0.;
         self.rng = 0x725a30b1;

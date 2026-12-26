@@ -323,14 +323,14 @@ impl DawApp {
         fx_id: FxId,
         preset: &FxDevicePreset,
     ) {
-        let preserve_quality = self
-            .lua_components
-            .instances
-            .get(&fx_id)
-            .is_some_and(|fx| fx.descriptor().id == elevate::primitives::lab_drive::ID);
+        let component = self.lua_components.instances.get(&fx_id).cloned();
+        let running = self.transport_active() || self.is_any_recording();
         for &(param, value) in preset.params {
-            // Presets in an existing insert must not renegotiate rack latency.
-            if preserve_quality && param == 24 {
+            // Keep the live delay plan and avoid applying only part of the preset.
+            if component.as_ref().is_some_and(|fx| {
+                (running || fx.descriptor().id == elevate::primitives::lab_drive::ID)
+                    && fx.latency_control(param)
+            }) {
                 continue;
             }
             if let Err(err) = self.edit_fx(track, FxEdit::Parameter(fx_id, param, value)) {

@@ -16,6 +16,45 @@ use elevate::musical::{
 use gpui::{Context, IntoElement};
 use std::rc::Rc;
 
+// In ping-pong mode only L receives the input. Every further
+// arrival traverses the opposite line and one feedback stage.
+fn echo_taps(ping_pong: bool, l: f32, r: f32, feedback: f32, span: f32) -> [Vec<(f32, f32)>; 2] {
+    let mut paths = [vec![(0., 0.)], vec![(0., 0.)]];
+    for (ch, path) in paths.iter_mut().enumerate() {
+        for i in 0..8 {
+            let (at, bounces) = if ping_pong {
+                (
+                    i as f32 * (l + r) + if ch == 0 { l } else { l + r },
+                    2 * i + ch,
+                )
+            } else {
+                ((i + 1) as f32 * if ch == 0 { l } else { r }, i)
+            };
+            let x = at / span;
+            let amplitude = 0.92 * feedback.powi(bounces as i32);
+            if x > 1. || amplitude < 0.001 {
+                break;
+            }
+            let half_width = (x * 0.4).min(0.006);
+            path.extend([
+                (x - half_width, 0.),
+                (x, amplitude),
+                ((x + half_width).min(1.), 0.),
+            ]);
+        }
+        path.push((1., 0.));
+    }
+    paths
+}
+
+fn echo_label(ms: f32) -> gpui::SharedString {
+    if ms >= 1000. {
+        format!("{:.2}s", ms / 1000.).into()
+    } else {
+        format!("{ms:.0}ms").into()
+    }
+}
+
 /// Interactive visualizer of L/R echoes and feedback decay inspired by Ableton Echo.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_echo_visualizer(
@@ -23,6 +62,7 @@ pub(super) fn render_echo_visualizer(
     track: TrackId,
     fx_id: FxId,
     mode: u8,
+    v3: bool,
     sync: bool,
     bpm: f64,
     time_l_ms: f32,
@@ -33,43 +73,19 @@ pub(super) fn render_echo_visualizer(
     lp_hz: f32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
-    let eff_l = if sync {
-        elevate::primitives::echo::division_ms(div_l, bpm)
-    } else {
-        time_l_ms
-    };
-    let eff_r = if sync {
-        elevate::primitives::echo::division_ms(div_r, bpm)
-    } else {
-        time_r_ms
-    };
-    let fb = (feedback_pct / 100.0).clamp(0.0, 0.95);
-    let span_ms = (eff_l.max(eff_r) * 5.0).clamp(600.0, 4000.0);
-    let mut left_curve = vec![(0.0, 0.0), (0.0, 0.92), (0.008, 0.0)];
-    let mut right_curve = vec![(0.0, 0.0)];
-
-    for tap in 1..=8 {
-        let amp = (0.92 * fb.powi(tap - 1)).clamp(0.02, 0.92);
-        let tl = (eff_l * tap as f32) / span_ms;
-        let tr = if mode == 1 {
-            (eff_r * (tap as f32 - 0.5)) / span_ms
+    let time = |index, ms| {
+        if sync {
+            let synced = elevate::primitives::echo::division_ms(index, bpm);
+            if v3 { synced } else { synced.min(2000.) }
         } else {
-            (eff_r * tap as f32) / span_ms
-        };
-        if tl <= 0.99 {
-            left_curve.push(((tl - 0.006).max(0.0), 0.0));
-            left_curve.push((tl, amp));
-            left_curve.push(((tl + 0.008).min(1.0), 0.0));
+            ms
         }
-        if tr > 0.0 && tr <= 0.99 {
-            let amp_r = if mode == 1 { amp * 0.92 } else { amp * 0.85 };
-            right_curve.push(((tr - 0.006).max(0.0), 0.0));
-            right_curve.push((tr, amp_r));
-            right_curve.push(((tr + 0.008).min(1.0), 0.0));
-        }
-    }
-    left_curve.push((1.0, 0.0));
-    right_curve.push((1.0, 0.0));
+    };
+    let eff_l = time(div_l, time_l_ms);
+    let eff_r = time(div_r, time_r_ms);
+    let fb = (feedback_pct / 100.0).clamp(0.0, 0.95);
+    let span_ms = eff_l.max(eff_r) * 5.25;
+    let [left_curve, right_curve] = echo_taps(mode == 1, eff_l, eff_r, fb, span_ms);
 
     let norm_x = if sync {
         (f32::from(div_l) / 8.0).clamp(0.0, 1.0)
@@ -125,10 +141,10 @@ pub(super) fn render_echo_visualizer(
         readout: readout.into(),
         x_labels: vec![
             "0".into(),
-            format!("{:.0}ms", span_ms * 0.25).into(),
-            format!("{:.0}ms", span_ms * 0.5).into(),
-            format!("{:.0}ms", span_ms * 0.75).into(),
-            format!("{:.0}ms", span_ms).into(),
+            echo_label(span_ms * 0.25),
+            echo_label(span_ms * 0.5),
+            echo_label(span_ms * 0.75),
+            echo_label(span_ms),
         ],
         height_px: DEVICE_CURVE_H,
         ..Default::default()
@@ -191,6 +207,7 @@ pub(super) fn render_reverb_visualizer(
     track: TrackId,
     fx_id: FxId,
     freeze: bool,
+    v3: bool,
     sync: bool,
     bpm: f64,
     predelay_ms: f32,
@@ -199,6 +216,7 @@ pub(super) fn render_reverb_visualizer(
     decay_div: u8,
     size_pct: f32,
     mix_pct: f32,
+    early_pct: f32,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
     let eff_pre = if sync {
@@ -211,15 +229,29 @@ pub(super) fn render_reverb_visualizer(
     } else {
         decay_s
     };
-    let span_s = (eff_decay * 1.25).clamp(1.0, 22.0);
-    let pre_x = ((eff_pre * 0.001) / span_s).clamp(0.0, 0.25);
+    let eff_pre = if v3 { eff_pre } else { eff_pre.min(250.) };
+    let eff_decay = if v3 {
+        eff_decay
+    } else {
+        eff_decay.clamp(0.2, 20.)
+    };
+    let late_offset = 1499. / 48_000. * (0.35 + 0.0095 * size_pct);
+    let pre_s = eff_pre * 0.001;
+    let late_s = pre_s + late_offset;
+    let span_s = late_s + (eff_decay * 1.25).max(0.25);
+    let pre_x = pre_s / span_s;
+    let late_x = late_s / span_s;
     let wet_h = (0.25 + (mix_pct / 100.0) * 0.7).clamp(0.2, 0.95);
 
-    let mut env = vec![(0.0, 0.0), (0.0, 0.95), (0.006, 0.0), (pre_x, 0.0)];
+    let mut env = vec![(0.0, 0.0), (pre_x, 0.)];
+    if v3 && !freeze && early_pct > 0. {
+        env.push((pre_x, wet_h * early_pct * 0.01));
+    }
+    env.push((late_x, 0.));
     for i in 0..=48 {
         let t_frac = i as f32 / 48.0;
-        let x = pre_x + t_frac * (1.0 - pre_x);
-        let t_sec = t_frac * (span_s - eff_pre * 0.001).max(0.1);
+        let x = late_x + t_frac * (1.0 - late_x);
+        let t_sec = t_frac * (span_s - late_s);
         let y = if freeze {
             wet_h * 0.86
         } else {
@@ -342,9 +374,8 @@ pub(super) fn render_utility_pro_curve(
             let nx = i as f32 / 64.0;
             let hz = frequency::hz(nx);
             let side_mag = if bass_mono {
-                let r2 = (hz / bass_freq_hz.max(20.0)).powi(2);
-                let bw2 = r2 / (1.0 + r2);
-                bw2 * bw2
+                let r4 = (hz / bass_freq_hz.max(20.0)).powi(4);
+                r4 / (1.0 + r4)
             } else {
                 1.0
             };
@@ -420,4 +451,23 @@ pub(super) fn render_utility_pro_curve(
         model,
         on_gesture,
     )
+}
+
+#[cfg(test)]
+mod echo_curve_tests {
+    use super::echo_taps;
+
+    #[test]
+    fn ping_pong_shows_the_first_left_then_the_first_right_and_stops_without_feedback() {
+        let peaks = |feedback| {
+            echo_taps(true, 250., 375., feedback, 1_000.).map(|path| {
+                path.into_iter()
+                    .filter(|&(_, gain)| gain > 0.)
+                    .map(|(x, _)| (x * 1000.).round() as u32)
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(peaks(0.), [vec![250], vec![]]);
+        assert_eq!(peaks(0.5), [vec![250, 875], vec![625]]);
+    }
 }

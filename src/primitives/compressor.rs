@@ -123,6 +123,7 @@ pub struct Compressor {
     bypassed: bool,
     // DSP state (zero RT allocations)
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
+    key_delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
     write_pos: usize,
     // Flush the entire ring, including slots that a longer lookahead could expose.
     pending: usize,
@@ -166,6 +167,7 @@ impl Compressor {
             v2: false,
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
+            key_delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             write_pos: 0,
             pending: 0,
             env_db: [-96.0; 3],
@@ -224,7 +226,7 @@ impl Compressor {
     }
 
     pub fn latency_frames(&self) -> usize {
-        if self.bypassed || self.sc_listen || self.lookahead_ms <= 0.05 {
+        if self.bypassed || self.lookahead_ms <= 0.05 {
             0
         } else {
             ((self.sample_rate * self.lookahead_ms * 0.001).round() as usize)
@@ -295,14 +297,11 @@ impl Compressor {
             let src = sidechain
                 .and_then(|sc| sc.get(i).copied())
                 .unwrap_or(*frame);
-            self.delay[self.write_pos] = *frame;
-            let proc_frame = if delay_frames == 0 {
-                *frame
-            } else {
-                let read_pos = (self.write_pos + MAX_LOOKAHEAD - delay_frames) % MAX_LOOKAHEAD;
-                self.delay[read_pos]
-            };
-            self.write_pos = (self.write_pos + 1) % MAX_LOOKAHEAD;
+            let write = self.write_pos;
+            let read = (write + MAX_LOOKAHEAD - delay_frames) % MAX_LOOKAHEAD;
+            self.delay[write] = *frame;
+            let proc_frame = self.delay[read];
+            self.write_pos = (write + 1) % MAX_LOOKAHEAD;
 
             let mut det = [src[0] * sc_gain, src[1] * sc_gain];
             if use_hp {
@@ -323,6 +322,12 @@ impl Compressor {
                 }
             }
 
+            // Listen switches the monitored source, never the host latency.
+            // Keep both rings warm. The detector itself still sees the live key.
+            self.key_delay[write] = det;
+            if (det[0].to_bits() | det[1].to_bits()) != 0 {
+                self.pending = MAX_LOOKAHEAD;
+            }
             let [level_l, level_r, level_link] = self.detect(det, rms_coeff);
             let gr_link =
                 self.update_channel_gr(2, level_link, attack_coeff, eff_release, hold_limit, sr);
@@ -338,7 +343,7 @@ impl Compressor {
             block_gr = block_gr.max(gr_l.max(gr_r));
 
             if self.sc_listen {
-                *frame = det;
+                *frame = self.key_delay[read];
             } else {
                 let gain_l = 10.0_f32.powf(-gr_l / 20.0) * makeup_lin;
                 let gain_r = 10.0_f32.powf(-gr_r / 20.0) * makeup_lin;
@@ -467,6 +472,7 @@ impl Primitive for Compressor {
 
     fn reset(&mut self) {
         self.delay.fill([0.0; 2]);
+        self.key_delay.fill([0.0; 2]);
         self.write_pos = 0;
         self.pending = 0;
         self.env_db = if self.path == Path::Level && !self.v2 {
@@ -495,6 +501,35 @@ impl Primitive for Compressor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listen_keeps_key_and_program_on_the_same_delayed_timeline() {
+        let mut comp = Compressor::new(ProcessSpec::new(48_000.).unwrap());
+        comp.set_parameter(LOOKAHEAD, 10.).unwrap();
+        comp.set_parameter(MIX, 0.).unwrap();
+        let mut program = [[0.; 2]; 128];
+        program[1] = [0.25; 2];
+        let mut key = [[0.; 2]; 128];
+        key[0] = [0.75, -0.5];
+        comp.process_sidechain(&mut program, Some(&key));
+        assert_eq!(program, [[0.; 2]; 128]);
+        comp.set_parameter(SC_LISTEN, 1.).unwrap();
+        assert_eq!(comp.latency_frames(), 480);
+        let mut output = [[0.; 2]; 353];
+        comp.process(&mut output);
+        assert!(output[..352].iter().all(|x| *x == [0.; 2]));
+        assert_eq!(output[352], key[0]);
+        comp.set_parameter(SC_LISTEN, 0.).unwrap();
+        comp.process(&mut output);
+        assert_eq!(output[0], [0.25; 2]);
+        comp.reset();
+        comp.set_parameter(SC_LISTEN, 1.).unwrap();
+        comp.process_sidechain(&mut [[0.; 2]; 128], Some(&key));
+        assert!(
+            !comp.process_silence(353),
+            "a pending external key must not sleep"
+        );
+    }
 
     #[test]
     fn compressor_attenuates_above_threshold_and_responds_to_external_sidechain() {

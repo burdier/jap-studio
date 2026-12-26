@@ -1,5 +1,5 @@
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.grain_harmony",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.grain_harmony",
     name = "Hay Grain Harmony", description = "Granular harmonizer with two pitched voices, interval and stereo separation.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

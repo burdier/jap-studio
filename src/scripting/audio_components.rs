@@ -50,7 +50,7 @@ impl AudioControl {
     }
     pub fn insert_value(&self) -> f32 {
         if self.sound_switch() {
-            1.
+            self.max
         } else {
             self.default
         }
@@ -274,23 +274,29 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         .map_err(|e| e.to_string())?
     {
         Value::Nil => {}
-        Value::Integer(2) if !control_ids.contains(&SOUND) && !keys.contains("sound_version") => {
+        Value::Integer(revision @ 2..=3)
+            if !control_ids.contains(&SOUND) && !keys.contains("sound_version") =>
+        {
             // Missing parameter in a saved project always selects the original engine.
             controls.push(AudioControl {
                 id: SOUND,
                 key: "sound_version".into(),
                 label: "Sound".into(),
                 min: 0.,
-                max: 1.,
+                max: (revision - 1) as f32,
                 default: 0.,
                 step: 1.,
                 unit: String::new(),
                 targets: vec![],
                 logarithmic: false,
-                choices: vec!["V1".into(), "V2".into()],
+                choices: (1..=revision).map(|i| format!("V{i}")).collect(),
             });
         }
-        _ => return Err("sound_version requires 2 and reserves control 63 / sound_version".into()),
+        _ => {
+            return Err(
+                "sound_version requires 2 or 3 and reserves control 63 / sound_version".into(),
+            );
+        }
     }
     let response_node = match root
         .raw_get::<Value>("response_node")

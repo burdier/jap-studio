@@ -18,7 +18,8 @@ fn device(
     let mut fx =
         AudioComponentDevice::new(d.clone(), ProcessSpec::new(f64::from(rate)).unwrap()).unwrap();
     let version = d.controls.iter().find(|p| p.sound_switch()).unwrap();
-    assert_eq!((version.default, version.insert_value()), (0., 1.));
+    assert_eq!(version.default, 0.);
+    assert_eq!(version.insert_value(), (version.choices.len() - 1) as f32);
     if new_insert {
         fx.set_parameter(ParameterId(SOUND), version.insert_value())
             .unwrap();

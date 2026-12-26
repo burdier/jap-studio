@@ -1,4 +1,5 @@
 //! Lua component instance prepared outside RT and shared with an FX plan.
+mod timing;
 use elevate::{
     ParameterId, ProcessSpec,
     devices::{Device, audio_component::AudioComponentDevice},
@@ -32,6 +33,7 @@ pub(crate) struct ComponentEffect {
     monitor: AtomicU32,
     bpm: AtomicU32,
     controls: Vec<(ParameterId, AtomicU32)>,
+    fixed_controls: Vec<bool>,
     busy: AtomicBool,
 }
 
@@ -52,22 +54,7 @@ impl ComponentEffect {
     pub fn latency_samples(&self) -> u64 {
         let sr = self.sample_rate().max(8_000) as f32;
         let count = self.descriptor.nodes.len();
-        let param_value = |node_idx: usize, pid: ParameterId| -> f32 {
-            if let Some(control) = self
-                .descriptor
-                .controls
-                .iter()
-                .find(|c| c.targets.contains(&(node_idx, pid)))
-                && let Some((_, atom)) = self.controls.iter().find(|(id, _)| id.0 == control.id)
-            {
-                return f32::from_bits(atom.load(Ordering::Relaxed));
-            }
-            self.descriptor.nodes[node_idx]
-                .values
-                .get(pid.0 as usize)
-                .copied()
-                .unwrap_or(0.0)
-        };
+        let param_value = |node, id| self.node_parameter(node, id);
         let mut incoming = vec![Vec::new(); count + 2];
         for &(from, to) in &self.descriptor.edges {
             if to < incoming.len() {
@@ -160,6 +147,7 @@ impl ComponentEffect {
             .collect();
         Ok(Arc::new(Self {
             patch: patch.map(str::to_owned),
+            fixed_controls: Self::fixed_controls(&descriptor),
             descriptor,
             processor: crate::audio::publication::Publication::new(
                 std::collections::BTreeMap::from([(
@@ -267,14 +255,9 @@ impl ComponentEffect {
             processor.set_transport_beat(
                 transport_beat.or_else(|| automated.map(|(_, _, beat, _)| beat)),
             );
-            for (id, value) in &self.controls {
+            for ((id, value), &fixed) in self.controls.iter().zip(&self.fixed_controls) {
                 let base_raw = f32::from_bits(value.load(Ordering::Acquire));
-                // Oversampling changes the rack latency. Only a host edit can
-                // publish a matching compensation plan, never a block LFO.
-                let fixed = (id.0 == 24
-                    && self.descriptor.id == elevate::primitives::lab_drive::ID)
-                    || (id.0 == elevate::scripting::audio_components::SOUND
-                        && self.descriptor.controls.iter().any(|c| c.sound_switch()));
+                // The latency plan is prepared outside the audio callback.
                 let effective = if !fixed
                     && let Some((auto, fx_id, beat, envs)) = automated
                     && let Some(spec) = self.descriptor.controls.iter().find(|c| c.id == id.0)

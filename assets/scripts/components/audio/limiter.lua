@@ -1,12 +1,12 @@
--- Ableton Live-style stereo lookahead limiter (Gain, Ceiling, Release, Lookahead).
+-- Stereo lookahead limiter with optional inter-sample peak detection.
 return {
-    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.limiter",
-    name = "Hay Limiter", description = "Ableton-style stereo limiter with Gain, Ceiling, Release, and Lookahead (1.5 / 3 / 6 ms).",
+    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.limiter",
+    name = "Hay Limiter", description = "Use True Peak on the master for 8x inter-sample detection and 0.3 dB safety margin.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
             id = "limiter", primitive = "elevate.dynamics.limiter",
-            parameters = { gain = 0.0, ceiling = -0.3, release = 100.0, lookahead = 1 },
+            parameters = { gain = 0.0, ceiling = -0.3, release = 100.0, lookahead = 1, true_peak = 0 },
         } },
         edges = { { from = "input", to = "limiter" }, { from = "limiter", to = "output" } },
     },
@@ -24,5 +24,9 @@ return {
           choices = { "1.5 ms", "3.0 ms", "6.0 ms" },
           min = 0, max = 2, default = 1, step = 1, unit = "tipo",
           targets = { { node = "limiter", parameter = "lookahead" } } },
+        { id = 4, key = "true_peak", label = "Detector", kind = "choice",
+          choices = { "Sample", "True Peak" },
+          min = 0, max = 1, default = 0, step = 1, unit = "tipo",
+          targets = { { node = "limiter", parameter = "true_peak" } } },
     },
 }
