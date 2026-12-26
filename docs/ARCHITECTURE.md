@@ -20,6 +20,10 @@ VST3 project history uses the same cached plugin snapshots as project saving. Th
 
 ## Lab 440 and the native synth workspace
 
+Lab Drive is a native rack insert with its own identifier `hay.fx.lab_drive`. Its Lua descriptor binds 24 controls to one stereo primitive. The existing `hay.fx.lab440_drive` and synth patches keep their original contracts. The three cells share the Lab 440 soft pair and differential pair laws and add reduced triode and opposing diode curves. These approximate the transfer characteristics of the circuits. They have no component-level calibration to a specific piece of hardware.
+
+The audio thread keeps both channels and a short crossfade bank in fixed storage. Complementary first-order splits reconstruct the clean input by subtraction. The six patch permutations assign lanes to circuit IDs so moving plugs preserves automation. Each cell uses a bounded one-sample return before output gain, a DC blocker and independent supply state. A mono CV input adds a signed offset to each drive. Changes to routing, solo or model crossfade over 5 ms. Continuous coefficients use 4 ms smoothing.
+
 The default Cargo package is Jap. The library `lab440-engine` contains the native voice pool, shared synthesis model, patch bank, oscillator and filter kernels, SIMD grouping and bounded chord workers. Jap imports those modules directly and keeps its existing session format, scheduled playback, read-ahead, rack components, GUI and device management. Plugin builds require only the engine and their ABI bindings. The instrument runs without opening an audio device.
 
 The CLAP and VST3 adapters dispatch events at host sample offsets. Both use the engine's normalized parameter IDs and fixed-size little-endian state. ID 0 selects a program. Saved state also stores the full graph, so an edit survives recall. Append factory programs without reordering existing ones. A change to the serialized layout requires migration and a new version. Create and destroy external engines outside audio processing to prepare workers and join them before the host unloads the library.

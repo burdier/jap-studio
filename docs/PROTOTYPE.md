@@ -1,5 +1,9 @@
 # Prototype Status and Next Increment
 
+**Lab Drive.** In the FX rack, insert **Lab Drive**. In Bands mode, drag the split points on the graph and click Low, Mid or High to hear just that band. Click again to hear all three. Drag a cable end to a different socket to swap two assignments, or double-click the patch area to restore ABC. Each circuit keeps its knobs and automation. Serial feeds each stage into the next. Parallel averages three full-range paths, so changing only their order preserves the blend. In these modes the graph shows static curves and the three handles adjust drive.
+
+Try **Piano Silk**, **Vocal Glow** or **Drum Bite** from the device presets. For dynamics, choose **Lab Drive · Dynamic** in the browser or **+ Follower → Lab Drive** in the Lab 440 menu in Cables. The follower sends Env CV to Drive CV. Positive CV increases that circuit's drive on loud hits and negative CV backs it off. The meter shows the incoming control signal. With no CV connection the depth knobs have no effect. At zero Mix you hear the unprocessed signal, or the selected input if a path is soloed.
+
 **Live keys and drum patterns.** Both piano rolls light held notes. Follow keys scrolls vertically on an out-of-view attack and can be switched off independently of transport follow. The compact drum roll shares the note and lane renderers and edits velocity, pan and probability. Drums → Repeat copies a range of bars for one piece or the full kit. The preview identifies the destination and requests confirmation if hits would be replaced.
 
 **Live sessions.** Two users on 0.14.2 can keep editing through a network interruption. Leave both projects open. Jap retries the same peer, transfers missing changes and skips duplicates. A control can hold only one value. When overlapping edits are detected, check the warning for the local pre-merge copy. Closing a session ends automatic recovery. Save locally before quitting.

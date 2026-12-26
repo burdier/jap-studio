@@ -154,3 +154,27 @@ fn lab440_external_key_sweeps_in_both_directions_without_entering_the_mix() {
     assert!(render(4., 0.8) > dry_key * 2.);
     assert!(render(-4., 0.8) < dry_key * 0.1);
 }
+
+#[test]
+fn lab_drive_dynamic_reloads_its_cv_patch_and_all_controls() {
+    let bank = LuaComponents::new();
+    let chain = factory(&bank, &Source::Rack(Recipe::DynamicDrive)).unwrap();
+    let data = elevate::project::encode_chain_preset(&chain).unwrap();
+    let mut copy = elevate::project::decode_chain_preset(&data).unwrap();
+    assert_eq!(chain.wiring(), copy.wiring());
+    assert_eq!(chain.nodes()[1].kind, copy.nodes()[1].kind);
+    let hit: Vec<_> = (0..8192)
+        .map(|i| [0.6 * (i as f32 * 0.19).sin(), 0.])
+        .collect();
+    let envelope = audio(&bank, &chain, &hit, 48000, 256);
+    assert_eq!(envelope, audio(&bank, &copy, &hit, 48000, 113));
+    copy.apply(FxEdit::Wiring(None)).unwrap();
+    let fixed = audio(&bank, &copy, &hit, 48000, 256);
+    assert!(
+        envelope
+            .iter()
+            .zip(fixed)
+            .any(|(a, b)| (a[0] - b[0]).abs() > 0.01)
+    );
+    assert!(envelope.iter().all(|f| f[1] == 0.));
+}

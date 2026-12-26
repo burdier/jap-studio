@@ -6,6 +6,7 @@ const QUICK_FX: &[(&str, &str)] = &[
     ("Auto Filter", "hay.fx.lab440_auto_filter"),
     ("EQ 3-Band", "hay.fx.multiband_filter"),
     ("Compressor", "hay.fx.compressor"),
+    ("Lab Drive", "hay.fx.lab_drive"),
     ("Saturator", "hay.fx.saturator"),
     ("OTT", "hay.fx.ott"),
     ("Echo", "hay.fx.echo"),

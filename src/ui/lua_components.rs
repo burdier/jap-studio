@@ -53,6 +53,7 @@ impl LuaComponents {
             include_str!("../../assets/scripts/components/audio/lab440_follower.lua"),
             include_str!("../../assets/scripts/components/audio/lab440_rc_env.lua"),
             include_str!("../../assets/scripts/components/audio/lab440_slew.lua"),
+            include_str!("../../assets/scripts/components/audio/lab_drive.lua"),
             include_str!("../../assets/scripts/components/audio/lab440_drive.lua"),
             include_str!("../../assets/scripts/components/audio/lab440_ensemble.lua"),
             include_str!("../../assets/scripts/components/audio/lab440_cap_osc.lua"),

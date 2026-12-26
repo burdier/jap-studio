@@ -44,6 +44,7 @@ impl Preset {
 #[derive(Clone, Copy)]
 enum Recipe {
     AutoFilter,
+    DynamicDrive,
     Salsa,
     Nebula,
     Aurora,
@@ -85,6 +86,11 @@ pub(in crate::ui) fn scan() -> Vec<Preset> {
             "Lab 440 Auto Filter",
             "Follower → BJT Ladder",
             Recipe::AutoFilter,
+        ),
+        (
+            "Lab Drive · Dynamic",
+            "Follower → Drive CV",
+            Recipe::DynamicDrive,
         ),
         ("Salsa", "Filter + Comp", Recipe::Salsa),
         ("Nebula", "Grain Cloud + Harmony", Recipe::Nebula),
@@ -153,10 +159,14 @@ fn factory(bank: &LuaComponents, source: &Source) -> Result<FxChain, String> {
         Source::Saved(_) => return Err("Expected factory preset".into()),
         Source::Creative(rack) => return rack.build(bank),
         Source::Device(id, p) => return FxChain::restore(vec![device(bank, id, p.params)?]),
-        Source::Rack(Recipe::AutoFilter) => (
+        Source::Rack(Recipe::AutoFilter | Recipe::DynamicDrive) => (
             vec![
                 device(bank, "hay.fx.lab440_follower", &[])?,
-                device(bank, "hay.fx.lab440_bjt", &[])?,
+                if matches!(source, Source::Rack(Recipe::DynamicDrive)) {
+                    device(bank, "hay.fx.lab_drive", &[(17, 55.), (22, 25.)])?
+                } else {
+                    device(bank, "hay.fx.lab440_bjt", &[])?
+                },
             ],
             &[(INPUT, 1, 0), (1, 2, 0), (2, OUTPUT, 0)],
         ),
@@ -206,7 +216,10 @@ fn factory(bank: &LuaComponents, source: &Source) -> Result<FxChain, String> {
             w.0.push(Cable(Pin(a, 0, ch), Pin(b, bus, ch)));
         }
     }
-    if matches!(source, Source::Rack(Recipe::AutoFilter)) {
+    if matches!(
+        source,
+        Source::Rack(Recipe::AutoFilter | Recipe::DynamicDrive)
+    ) {
         w.0.push(Cable(Pin(1, 1, 0), Pin(2, 1, 0)));
     }
     chain.apply(FxEdit::Wiring(Some(w)))?;
@@ -364,11 +377,20 @@ mod lab_tests;
 // Insert after the existing output mix. Rebase custom audio routes before
 // adding the mono connection, keeping all existing plugin instances alive.
 impl DawApp {
-    pub(in crate::ui) fn append_lab_filter(&mut self, track: TrackId) -> Result<(), String> {
+    pub(in crate::ui) fn append_lab_pair(
+        &mut self,
+        track: TrackId,
+        drive: bool,
+    ) -> Result<(), String> {
         use crate::audio::effects::ports::Layout;
         use elevate::musical::fx::FxPlacement;
         let mut chain = self.fx_chain(track).ok_or("Missing rack")?.clone();
-        let pair = factory(&self.lua_components, &Source::Rack(Recipe::AutoFilter))?;
+        let (recipe, name) = if drive {
+            (Recipe::DynamicDrive, "Lab Drive · Dynamic")
+        } else {
+            (Recipe::AutoFilter, "Lab 440 Auto Filter")
+        };
+        let pair = factory(&self.lua_components, &Source::Rack(recipe))?;
         for node in pair.nodes() {
             chain.apply(FxEdit::Insert(node.clone(), FxPlacement::Inside(None)))?;
         }
@@ -379,8 +401,8 @@ impl DawApp {
         layout.check(&wires)?;
         chain.apply(FxEdit::Wiring(Some(wires)))?;
         self.prepare_chain_components_sync(&pair)?;
-        self.install_loaded_fx_chain(track, chain, "Lab 440 Auto Filter");
-        self.commit_history_now("Add Lab 440 Auto Filter");
+        self.install_loaded_fx_chain(track, chain, name);
+        self.commit_history_now(format!("Add {name}"));
         Ok(())
     }
 }

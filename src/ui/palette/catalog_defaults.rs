@@ -6,6 +6,7 @@ pub(in crate::ui) fn default_components() -> Vec<(String, String, String)> {
         ("hay.fx.lab440_follower".into(), "Lab 440 Follower".into(), "Stereo peak envelope follower. Main passes through. Patch Env CV to Cut CV.".into()),
         ("hay.fx.lab440_rc_env".into(), "Lab 440 RC Env".into(), "Attack and release envelope triggered by an audio threshold. Main passes through.".into()),
         ("hay.fx.lab440_slew".into(), "Lab 440 Slew".into(), "Smooth an incoming CV with independent rise and fall times. Without CV, tracks the audio level.".into()),
+        ("hay.fx.lab_drive".into(), "Lab Drive".into(), "Three patchable saturation circuits. Split bands, cascade or blend in parallel. Patch Env CV to Drive CV.".into()),
         ("hay.fx.lab440_drive".into(), "Lab 440 Drive".into(), "Lab 440 asymmetrical drive with dynamic supply sag and DC rejection.".into()),
         ("hay.fx.lab440_ensemble".into(), "Lab 440 Ensemble".into(), "Two variable-clock bucket delays. Preserves the mono center.".into()),
         ("hay.fx.lab440_cap_osc".into(), "Lab 440 Cap Osc".into(), "Audio-gated capacitor oscillator. Plug in a CV to control its level instead.".into()),

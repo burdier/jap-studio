@@ -5,6 +5,7 @@ pub(super) mod compressor;
 mod curves_dynamics;
 mod curves_space;
 mod curves_texture;
+mod drive;
 mod grain;
 pub(super) mod knobs;
 mod lab;
@@ -104,6 +105,9 @@ impl DawApp {
         let ds = &self.ds;
         let track = target.track;
         let desc = effect.descriptor();
+        if desc.id == elevate::primitives::lab_drive::ID && drive::supports(&desc.controls) {
+            return drive::panel(self, track, id, parameters, cx);
+        }
         let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
         let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));

@@ -66,6 +66,7 @@ impl Layout {
                         "hay.fx.compressor" | "hay.fx.lab440_auto_filter" => {
                             ins.push(stereo(1, "Sidechain"))
                         }
+                        "hay.fx.lab_drive" => ins.push(cv("Drive CV")),
                         "hay.fx.lab440_bjt" => ins.push(cv("Cut CV")),
                         "hay.fx.lab440_cap_osc" => ins.push(cv("Amp CV")),
                         "hay.fx.lab440_follower" | "hay.fx.lab440_rc_env" => {

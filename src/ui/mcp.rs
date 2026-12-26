@@ -491,6 +491,7 @@ impl DawApp {
             "lab 440 follower" | "follower" => "hay.fx.lab440_follower",
             "lab 440 rc env" | "rc env" => "hay.fx.lab440_rc_env",
             "lab 440 slew" | "slew" => "hay.fx.lab440_slew",
+            "lab drive" | "labdrive" => "hay.fx.lab_drive",
             "lab 440 drive" | "drive" => "hay.fx.lab440_drive",
             "lab 440 ensemble" | "ensemble" => "hay.fx.lab440_ensemble",
             "lab 440 cap osc" | "cap osc" => "hay.fx.lab440_cap_osc",
