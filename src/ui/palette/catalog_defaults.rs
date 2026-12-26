@@ -61,7 +61,7 @@ pub(in crate::ui) fn default_components() -> Vec<(String, String, String)> {
         (
             "hay.fx.compressor".into(),
             "Hay Comp".into(),
-            "Pro stereo compressor: Peak/RMS/Opto/Punch, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link & Drive.".into(),
+            "Stereo compressor with Peak, RMS, Opto, Punch, Glue, Auto LUFS and gain reduction history.".into(),
         ),
         (
             "hay.fx.limiter".into(),

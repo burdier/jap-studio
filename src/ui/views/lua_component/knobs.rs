@@ -209,7 +209,9 @@ pub(in crate::ui::views) fn render_lua_control_knob(
         cx.notify();
     }));
 
-    let (label, value_text) = if desc_id.starts_with("hay.fx.lab440_") {
+    let (label, value_text) = if desc_id == "hay.fx.compressor" && control.key == "range" {
+        (control.label.as_str(), format!("{value:.1}dB"))
+    } else if desc_id.starts_with("hay.fx.lab440_") {
         let name = match control.key.as_str() {
             "attack" => "Atk",
             "release" => "Rel",

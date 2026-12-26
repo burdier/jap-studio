@@ -1,6 +1,7 @@
 use super::*;
 use crate::ui::views::lua_component::{
-    compressor::render_comp_curve, knobs::render_lua_control_knob,
+    compressor::{choice, render_comp_curve},
+    knobs::render_lua_control_knob,
     render_lua_component_choices_inline,
 };
 use elevate::{
@@ -119,7 +120,7 @@ impl DawApp {
                     ds,
                     target.track,
                     id,
-                    c,
+                    &choice(c, parameters),
                     v,
                     false,
                     cx,

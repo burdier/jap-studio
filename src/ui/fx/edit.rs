@@ -6,7 +6,34 @@ use std::{collections::BTreeMap, sync::Arc};
 
 impl DawApp {
     pub(in crate::ui) fn edit_fx(&mut self, track: TrackId, edit: FxEdit) -> Result<(), String> {
-        self.edit_fx_pair(track, edit, None)
+        // A saved revision must always be able to represent its style.
+        // Downgrading Glue recalls Peak in the same project edit.
+        let mut linked = None;
+        if let FxEdit::Parameter(id, key, value) = &edit
+            && matches!(*key, 7 | elevate::scripting::audio_components::SOUND)
+            && self
+                .lua_components
+                .instances
+                .get(id)
+                .is_some_and(|fx| fx.descriptor().id == "hay.fx.compressor")
+            && let Some(node) = self.fx_chain(track).and_then(|chain| chain.find(*id))
+            && let elevate::musical::fx::FxKind::Effect { parameters, .. } = &node.kind
+        {
+            let version = elevate::scripting::audio_components::SOUND;
+            if *key == version && *value < 3. && parameters.get(&7) == Some(&4.) {
+                linked = Some((*id, 7, 0.));
+            } else if *key == 7
+                && *value == 4.
+                && parameters.get(&version).copied().unwrap_or(0.) < 3.
+            {
+                return Err("Glue requires Hay Comp V4".into());
+            }
+        }
+        self.edit_fx_pair(track, edit, linked)?;
+        if let Some((id, _, _)) = linked {
+            self.fx.active_device_preset.remove(&id);
+        }
+        Ok(())
     }
 
     pub(in crate::ui) fn edit_fx_pair(

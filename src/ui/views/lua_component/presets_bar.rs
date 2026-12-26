@@ -26,12 +26,26 @@ impl DawApp {
     ) -> Option<Div> {
         let comp = self.lua_components.instances.get(&fx_id)?;
         let desc_id = comp.descriptor().id.as_str();
-        let presets = presets_for_device(desc_id);
+        let mut presets = presets_for_device(desc_id);
+        if desc_id == super::COMP_ID
+            && let Some(node) = self.fx_chain(track_id).and_then(|chain| chain.find(fx_id))
+            && let FxKind::Effect { parameters, .. } = &node.kind
+            && !super::compressor::v4(parameters)
+            && let Some((last, earlier)) = presets.split_last()
+            && last.params.contains(&(7, 4.))
+        {
+            presets = earlier;
+        }
         if presets.is_empty() {
             return None;
         }
         let ds = &self.ds;
-        let active_name = self.fx.active_device_preset.get(&fx_id).copied();
+        let active_name = self
+            .fx
+            .active_device_preset
+            .get(&fx_id)
+            .copied()
+            .filter(|name| presets.iter().any(|p| p.name == *name));
         let active_idx = active_name.and_then(|name| presets.iter().position(|p| p.name == name));
         let count = presets.len();
 

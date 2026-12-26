@@ -92,6 +92,7 @@
   "chrome.tuner": "チューナー",
   "chrome.undo_tooltip": "元に戻す (Ctrl+Z)",
   "chrome.redo_tooltip": "やり直し (Ctrl+Y)",
+  "comp.history": "履歴",
   "chrome.history_tooltip": "編集履歴を表示 (Ctrl+H)",
   "chrome.autosave_tooltip": "25秒ごとに自動保存",
   "status.hint_play": "Space: 再生",

@@ -1,4 +1,5 @@
 //! Dedicated Gain Reduction meter, interactive Transfer Curve, and status strip for Hay Comp.
+use super::compressor_history;
 use crate::ui::{
     DawApp, DesignSystem,
     components::{
@@ -15,9 +16,10 @@ use elevate::{
         track::TrackId,
     },
     primitives::compressor::Compressor,
+    scripting::audio_components::{AudioControl, SOUND},
 };
 use gpui::{Context, Div, IntoElement, div, prelude::*, px};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{borrow::Cow, collections::BTreeMap, rc::Rc};
 
 /// Ableton-style single-line Gain Reduction (GR) meter: amber bar descending from right to left.
 pub(super) fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
@@ -41,15 +43,46 @@ pub(super) fn render_gr_meter(ds: &DesignSystem, gr_db: f32) -> Div {
     )
 }
 
-/// Interactive transfer curve (Input vs Output dB) plus active Hay Comp pro telemetry pills.
+pub(in crate::ui::views) fn v4(parameters: &BTreeMap<u32, f32>) -> bool {
+    parameters.get(&SOUND).copied().unwrap_or(0.) >= 3.
+}
+
+// Use the same style set in the rack and the open detector circuit.
+pub(in crate::ui::views) fn choice<'a>(
+    control: &'a AudioControl,
+    parameters: &BTreeMap<u32, f32>,
+) -> Cow<'a, AudioControl> {
+    let mut display = Cow::Borrowed(control);
+    if control.id == 7 && !v4(parameters) && control.choices.len() == 5 {
+        display.to_mut().choices.truncate(4);
+    } else if control.id == 17 && v4(parameters) && control.choices.len() == 2 {
+        display.to_mut().choices[1] = "Auto LUFS".into();
+    }
+    display
+}
+
 pub(super) fn render_compressor_section(
-    ds: &DesignSystem,
+    app: &DawApp,
     track: TrackId,
     fx_id: FxId,
     parameters: &BTreeMap<u32, f32>,
     cx: &mut Context<DawApp>,
 ) -> Div {
-    render_comp_curve(ds, track, fx_id, parameters, false, cx)
+    let history = app.fx.comp_history.get(&fx_id);
+    let live = history
+        .and_then(|h| h.show_history)
+        .unwrap_or_else(|| v4(parameters));
+    let lufs = v4(parameters) && parameters.get(&17).is_some_and(|v| *v >= 0.5);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(3.))
+        .child(compressor_history::tabs(app, fx_id, live, lufs, cx))
+        .child(if live {
+            compressor_history::display(&app.ds, history)
+        } else {
+            render_comp_curve(&app.ds, track, fx_id, parameters, false, cx)
+        })
 }
 
 pub(in crate::ui::views) fn render_comp_curve(
@@ -86,17 +119,15 @@ pub(in crate::ui::views) fn render_comp_curve(
         .collect();
     let thresh_norm = db_to_norm(threshold);
 
-    let auto_db = if auto_gain {
-        Compressor::auto_makeup_db(threshold, ratio, range)
-    } else {
-        0.0
-    };
     let mut readout = format!("{threshold:.1}dB · {ratio:.1}:1 · K{knee:.0}");
     if range < 59.5 {
         readout.push_str(&format!(" · -{range:.0}"));
     }
-    if auto_gain {
+    if auto_gain && !v4(parameters) {
+        let auto_db = Compressor::auto_makeup_db(threshold, ratio, range);
         readout.push_str(&format!(" · +{auto_db:.1}"));
+    } else if auto_gain && compact {
+        readout.push_str(" · LUFS");
     }
 
     let model = CurveModel {

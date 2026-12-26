@@ -92,6 +92,7 @@
   "chrome.tuner": "Afinador",
   "chrome.undo_tooltip": "Deshacer (Ctrl+Z)",
   "chrome.redo_tooltip": "Rehacer (Ctrl+Y)",
+  "comp.history": "Historial",
   "chrome.history_tooltip": "Ver historial de cambios (Ctrl+H)",
   "chrome.autosave_tooltip": "Autoguardado activo cada 25 s",
   "status.hint_play": "Espacio: Play",

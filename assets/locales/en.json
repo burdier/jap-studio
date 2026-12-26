@@ -92,6 +92,7 @@
   "chrome.tuner": "Tuner",
   "chrome.undo_tooltip": "Undo (Ctrl+Z)",
   "chrome.redo_tooltip": "Redo (Ctrl+Y)",
+  "comp.history": "History",
   "chrome.history_tooltip": "View edit history (Ctrl+H)",
   "chrome.autosave_tooltip": "Autosave active every 25 s",
   "status.hint_play": "Space: Play",

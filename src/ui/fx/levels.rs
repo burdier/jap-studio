@@ -92,18 +92,37 @@ impl DawApp {
         self.fx.last_level_poll = std::time::Instant::now();
         let decay = 10_f32.powf(-dt * 1.2);
         use crate::ui::{detached::DetachedModuleKind, workspace_focus::BottomTab};
-        let visible = self.fx.match_lufs
-            && (self.fx.show_levels || self.fx.ports.is_some())
-            && (self.docked_tab() == Some(BottomTab::Fx)
-                || self.is_module_detached(DetachedModuleKind::Fx));
-        let owner = if visible {
-            self.active_fx_track_id()
-        } else {
-            None
-        };
+        let rack_visible = self.docked_tab() == Some(BottomTab::Fx)
+            || self.is_module_detached(DetachedModuleKind::Fx);
+        let owner = self.active_fx_track_id().filter(|_| rack_visible);
+        let loudness = self.fx.match_lufs && (self.fx.show_levels || self.fx.ports.is_some());
+        let components = &self.lua_components.instances;
+        self.fx
+            .comp_history
+            .retain(|id, _| components.contains_key(id));
         for (id, bank) in &mut self.fx.levels {
-            bank.enable_lufs(owner == Some(*id));
+            bank.enable_lufs(loudness && owner == Some(*id));
             bank.poll(decay);
+            if owner != Some(*id) || self.fx.ports.is_some() || self.fx.rack_tree_mode {
+                continue;
+            }
+            for (fx, stage) in &bank.devices {
+                let Some(comp) = components.get(fx) else {
+                    continue;
+                };
+                if comp.descriptor().id != "hay.fx.compressor"
+                    || self.fx.collapsed_cards.contains(fx)
+                {
+                    continue;
+                }
+                let (input, output) = stage.read();
+                self.fx.comp_history.entry(*fx).or_default().record(
+                    self.fx.last_level_poll,
+                    input.peak,
+                    output.peak,
+                    comp.gain_reduction_db(),
+                );
+            }
         }
     }
 

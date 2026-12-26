@@ -92,6 +92,7 @@
   "chrome.tuner": "Accordeur",
   "chrome.undo_tooltip": "Annuler (Ctrl+Z)",
   "chrome.redo_tooltip": "Rétablir (Ctrl+Y)",
+  "comp.history": "Historique",
   "chrome.history_tooltip": "Afficher l'historique (Ctrl+H)",
   "chrome.autosave_tooltip": "Sauvegarde auto toutes les 25 s",
   "status.hint_play": "Espace : Lecture",

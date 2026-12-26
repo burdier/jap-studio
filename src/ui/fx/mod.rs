@@ -4,6 +4,7 @@ mod audio;
 pub(in crate::ui) mod backdrop;
 pub(in crate::ui) mod clone;
 mod commands;
+pub(in crate::ui) mod comp_history;
 pub(in crate::ui) mod device_presets;
 mod drag;
 mod edit;
