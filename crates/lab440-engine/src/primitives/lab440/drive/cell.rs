@@ -73,8 +73,11 @@ impl Cell {
         self.supply = flush(self.supply + (z.abs() - self.supply) * r.sag);
         let k = (1. + 19. * d * d) / (1. + 0.72 * d * self.supply);
         let b = p.bias * 0.65;
-        let u = self.prev * k + b;
         let v = z * k + b;
+        // Fourfold interpolation and decimation handle aliases in Studio.
+        // Evaluate at the actual sub-sample instead of applying a further
+        // half-sample moving average at every stage in a cascade.
+        let u = if r.studio { v } else { self.prev * k + b };
         self.prev = z;
         let (current, scale) = match p.kind {
             0 => {

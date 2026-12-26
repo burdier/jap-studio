@@ -17,7 +17,7 @@ const COEFF: [f64; 12] = [
 ];
 // A write to both halves keeps the 24-tap window contiguous across wraps.
 // Only the delayed center sample is needed for the other phase.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Phase {
     samples: [f64; 48],
     head: usize,
@@ -77,8 +77,8 @@ fn scalar(s: &[f64]) -> f64 {
         .map(|(i, c)| c * (s[i] + s[23 - i]))
         .sum()
 }
-#[derive(Default, Clone, Copy)]
-pub(super) struct Pair {
+#[derive(Default, Clone, Copy, PartialEq)]
+pub(crate) struct Pair {
     input: Phase,
     even: [f64; 12],
     odd: Phase,
@@ -101,12 +101,12 @@ impl Pair {
         self.down(filter(a), filter(b))
     }
     #[inline]
-    pub(super) fn up(&mut self, x: f64) -> [f64; 2] {
+    pub(crate) fn up(&mut self, x: f64) -> [f64; 2] {
         let s = self.input.push(x);
         [interpolate(s), s[11]]
     }
     #[inline]
-    pub(super) fn down(&mut self, even: f64, odd: f64) -> f64 {
+    pub(crate) fn down(&mut self, even: f64, odd: f64) -> f64 {
         self.even[self.cursor] = even;
         self.cursor = if self.cursor == 11 {
             0

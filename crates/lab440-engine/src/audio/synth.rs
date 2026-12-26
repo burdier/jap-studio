@@ -21,6 +21,7 @@ pub enum NoteAction {
 }
 use crate::primitives::lab440::ensemble;
 mod lab440;
+pub(crate) use lab440::halfband::Pair as HalfBand;
 mod lfo_scope;
 mod performance;
 mod returns;

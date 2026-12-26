@@ -1,7 +1,7 @@
 //! One Lab 440 voice. The RC state advances in volts and seconds. The monitor
 //! blends both probes, removes DC, then feeds the patch's VCF, drive and VCA.
 mod character;
-mod halfband;
+pub(crate) mod halfband;
 use crate::primitives::lab440::{ladder, oscillator};
 pub(super) use ladder::prepare_ladder;
 mod ota;
