@@ -2,6 +2,9 @@
 //! Auto-Release, Range, Dual-Filter Sidechain + Listen, Stereo Link, Auto-Gain, Drive).
 //! Zero RT allocations; deterministic in live Play and offline Export.
 mod control;
+mod rms;
+#[cfg(test)]
+mod rms_tests;
 use super::{
     ParameterId, ParameterSpec, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec,
     SignalProperty, StereoFrame,
@@ -120,6 +123,8 @@ pub struct Compressor {
     auto_makeup: bool,
     drive_pct: f32,
     v2: bool,
+    v3: bool,
+    rms: rms::RmsWindow,
     bypassed: bool,
     // DSP state (zero RT allocations)
     delay: Box<[StereoFrame; MAX_LOOKAHEAD]>,
@@ -165,6 +170,8 @@ impl Compressor {
             auto_makeup: false,
             drive_pct: 0.0,
             v2: false,
+            v3: false,
+            rms: rms::RmsWindow::new(spec.sample_rate().max(8_000.) as f32, 0.),
             bypassed: false,
             delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
             key_delay: Box::new([[0.0; 2]; MAX_LOOKAHEAD]),
@@ -239,12 +246,19 @@ impl Compressor {
             self.last_gr_db = 0.0;
             return;
         }
-        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+        let sr = self.sample_rate.max(8_000.0);
+        let pending_key = if self.v3 && self.style == 1 {
+            // Start attack at the lower edge of the knee after a rest.
+            self.rms.floor = 10f32.powf((self.threshold_db - 0.5 * self.knee_db) / 20.);
+            MAX_LOOKAHEAD.max(2 * self.rms.len())
+        } else {
             MAX_LOOKAHEAD
+        };
+        self.pending = if frames.iter().any(|[l, r]| (l.to_bits() | r.to_bits()) != 0) {
+            pending_key
         } else {
             self.pending.saturating_sub(frames.len())
         };
-        let sr = self.sample_rate.max(8_000.0);
         let eff_attack = match self.style {
             2 => (self.attack_ms * 1.35).max(0.01),
             3 => (self.attack_ms * 0.60).max(0.01),
@@ -326,7 +340,7 @@ impl Compressor {
             // Keep both rings warm. The detector itself still sees the live key.
             self.key_delay[write] = det;
             if (det[0].to_bits() | det[1].to_bits()) != 0 {
-                self.pending = MAX_LOOKAHEAD;
+                self.pending = pending_key;
             }
             let [level_l, level_r, level_link] = self.detect(det, rms_coeff);
             let gr_link =
@@ -370,6 +384,15 @@ impl Primitive for Compressor {
             }
         }
         self.v2 = active;
+    }
+    fn set_v3(&mut self, active: bool) {
+        if self.v3 != active {
+            self.rms.reset();
+            if self.style == 1 {
+                self.rms_sq = [0.; 3];
+            }
+            self.v3 = active;
+        }
     }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
@@ -432,7 +455,14 @@ impl Primitive for Compressor {
             KNEE => self.knee_db = value,
             MAKEUP => self.makeup_db = value,
             MIX => self.mix_pct = value,
-            MODE => self.style = value.round().clamp(0.0, 3.0) as u8,
+            MODE => {
+                let mode = value.round().clamp(0.0, 3.0) as u8;
+                if self.v3 && mode != self.style && (mode == 1 || self.style == 1) {
+                    self.rms.reset();
+                    self.rms_sq = [0.; 3];
+                }
+                self.style = mode;
+            }
             SC_GAIN => self.sc_gain_db = value,
             SC_HP => self.sc_hp_hz = value,
             LOOKAHEAD => self.lookahead_ms = value,
@@ -451,6 +481,7 @@ impl Primitive for Compressor {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        self.rms = rms::RmsWindow::new(self.sample_rate, self.window_ms);
         self.reset();
     }
 
@@ -471,6 +502,7 @@ impl Primitive for Compressor {
     }
 
     fn reset(&mut self) {
+        self.rms.reset();
         self.delay.fill([0.0; 2]);
         self.key_delay.fill([0.0; 2]);
         self.write_pos = 0;
