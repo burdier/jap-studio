@@ -1,6 +1,6 @@
 -- Native FunDSP SVF filter + parametric EQ; Lua describes the graph and its controls.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.filter",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.filter",
     name = "Hay Filter", description = "Stereo filter and parametric EQ (LP, HP, BP, Notch, Bell, Low/High Shelf); FunDSP engine.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

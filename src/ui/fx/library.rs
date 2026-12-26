@@ -123,7 +123,7 @@ fn device(bank: &LuaComponents, id: &str, values: &[(u32, f32)]) -> Result<FxNod
         .ok_or_else(|| format!("Missing component {id}"))?;
     let mut parameters = std::collections::BTreeMap::new();
     for c in &desc.controls {
-        parameters.insert(c.id, c.default);
+        parameters.insert(c.id, c.insert_value());
     }
     for &(key, v) in values {
         if !desc.controls.iter().any(|c| c.id == key && c.accepts(v)) {

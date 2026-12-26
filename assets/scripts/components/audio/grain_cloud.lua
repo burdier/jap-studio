@@ -1,5 +1,5 @@
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.grain_cloud",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.grain_cloud",
     name = "Hay Grain Cloud", description = "Granular stereo texture with scattered grains and a live freeze buffer.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

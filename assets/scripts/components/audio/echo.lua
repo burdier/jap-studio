@@ -1,6 +1,6 @@
 -- Ableton Live Echo-style stereo echo (Stereo, Ping Pong, Mid/Side, Time/Sync, filter, Drive, and Wobble).
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.echo",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.echo",
     name = "Hay Echo", description = "Ableton-style Stereo / Ping-Pong / Mid-Side delay with Tempo Sync, filter, Drive, and Wobble.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

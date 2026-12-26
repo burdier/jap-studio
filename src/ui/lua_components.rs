@@ -260,7 +260,7 @@ impl DawApp {
         let mut parameters: BTreeMap<u32, f32> = descriptor
             .controls
             .iter()
-            .map(|c| (c.id, c.default))
+            .map(|c| (c.id, c.insert_value()))
             .collect();
         // A missing quality parameter in a V1 project means native rate.
         if descriptor.id == elevate::primitives::lab_drive::ID {
@@ -279,6 +279,14 @@ impl DawApp {
         let fx_id = node.id;
         let rate = self.settings.audio.saved.sample_rate.unwrap_or(48_000);
         let effect = ComponentEffect::prepare(descriptor, rate)?;
+        if let Some(c) = effect
+            .descriptor()
+            .controls
+            .iter()
+            .find(|c| c.sound_switch())
+        {
+            effect.set(c.id, c.insert_value())?;
+        }
         if id == elevate::primitives::lab_drive::ID {
             effect.set(24, 1.)?;
             effect.set(29, 1.)?;

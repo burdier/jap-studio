@@ -1,6 +1,6 @@
 -- Hay Shaper: beat-synced Volume Shaper / Sidechain Ducking with bass-only Split.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.shaper",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.shaper",
     name = "Hay Shaper",
     description = "Beat-synced Volume Shaper / sidechain ducking (4x4 Pump, Tight Kick, Deep Duck, Gate, Swell) with bass-only Split.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },

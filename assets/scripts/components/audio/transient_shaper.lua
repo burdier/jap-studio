@@ -1,6 +1,6 @@
 -- Threshold-independent stereo Transient Shaper (Attack, Sustain, Speed, Detector HP, and Soft Clip).
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.transient",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.transient",
     name = "Hay Transient",
     description = "Threshold-independent stereo Transient Shaper: controls Attack (punch), Sustain (tail), Speed, and Soft Clip.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },

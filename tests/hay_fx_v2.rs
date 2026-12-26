@@ -1,0 +1,218 @@
+//! Black-box checks against the same descriptors, controls and device used by the rack.
+use elevate::{
+    ParameterId, ProcessSpec, StereoFrame,
+    devices::{Device, audio_component::AudioComponentDevice},
+    scripting::audio_components::{SOUND, parse},
+};
+use std::{fs, sync::Arc};
+
+const RACK: &str = "assets/scripts/components/audio";
+
+fn device(
+    name: &str,
+    rate: u32,
+    new_insert: bool,
+    settings: &[(&str, f32)],
+) -> AudioComponentDevice {
+    let d = Arc::new(parse(&fs::read_to_string(format!("{RACK}/{name}.lua")).unwrap()).unwrap());
+    let mut fx =
+        AudioComponentDevice::new(d.clone(), ProcessSpec::new(f64::from(rate)).unwrap()).unwrap();
+    let version = d.controls.iter().find(|p| p.sound_switch()).unwrap();
+    assert_eq!((version.default, version.insert_value()), (0., 1.));
+    if new_insert {
+        fx.set_parameter(ParameterId(SOUND), version.insert_value())
+            .unwrap();
+    }
+    for &(key, value) in settings {
+        let p = d.controls.iter().find(|p| p.key == key).unwrap();
+        fx.set_parameter(ParameterId(p.id), value).unwrap();
+    }
+    fx.reset();
+    fx
+}
+
+fn tone(hz: f32, level: f32, n: usize) -> Vec<StereoFrame> {
+    let peak = 10f32.powf(level / 20.);
+    (0..n)
+        .map(|i| {
+            let x = (std::f64::consts::TAU * hz as f64 * i as f64 / 48000.).sin() as f32 * peak;
+            [x, -x]
+        })
+        .collect()
+}
+
+fn power(x: &[StereoFrame]) -> f64 {
+    x.iter().flatten().map(|s| f64::from(*s).powi(2)).sum()
+}
+
+#[test]
+fn factory_bank_stays_finite_and_preserves_bypass_at_four_rates() {
+    let mut count = 0;
+    for file in fs::read_dir(RACK).unwrap() {
+        let path = file.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        if !path.extension().is_some_and(|s| s == "lua") || name.starts_with("lab") {
+            continue;
+        }
+        count += 1;
+        for rate in [44100, 48000, 96000, 192000] {
+            let mut fx = device(name, rate, true, &[]);
+            let mut start = [[0.; 2]; 513];
+            fx.process(&mut start);
+            assert_eq!(start, [[0.; 2]; 513], "{name} cold silence");
+            let x = tone(660., -6., 8193);
+            let mut y = x.clone();
+            for block in y.chunks_mut(127) {
+                fx.process(block);
+            }
+            assert!(
+                y.iter().flatten().all(|x| x.is_finite()) && power(&y) > 0.,
+                "{name} at {rate}"
+            );
+            fx.set_bypassed(true).unwrap();
+            let mut bypass = x.clone();
+            fx.process(&mut bypass);
+            assert_eq!(x, bypass, "{name} at {rate}");
+        }
+    }
+    assert_eq!(count, 18);
+}
+
+#[test]
+fn ott_neutral_passes_crossovers_and_legacy_switch_restores_old_projects() {
+    for f in [60., 120., 600., 2500., 8000.] {
+        let x = tone(f, -18., 24000);
+        let settings = [("upward", 0.), ("downward", 0.), ("depth", 50.)];
+        let mut fx = device("ott", 48000, true, &settings);
+        let mut y = x.clone();
+        fx.process(&mut y);
+        assert!(x == y, "unexpected dry/wet cancellation at {f} Hz");
+        let mut legacy = device("ott", 48000, false, &settings);
+        let mut expected = x.clone();
+        legacy.process(&mut expected);
+        fx.set_parameter(ParameterId(SOUND), 0.).unwrap();
+        fx.reset();
+        fx.process(&mut y);
+        assert!(y == expected);
+    }
+}
+
+#[test]
+fn ott_raises_soft_details_and_contains_loud_hits_without_channel_drift() {
+    for (db, sign) in [(-50., 1.), (-6., -1.)] {
+        let mut fx = device("ott", 48000, true, &[("depth", 100.)]);
+        let x = tone(800., db, 48000);
+        let mut y = x.clone();
+        for b in y.chunks_mut(191) {
+            fx.process(b);
+        }
+        let gain = 10. * (power(&y[36000..]) / power(&x[36000..])).log10();
+        assert!(gain * sign > 3., "{gain} dB");
+        assert!(y.iter().all(|[a, b]| a == &-b));
+        assert!(fx.band_change_db().unwrap()[1] * sign as f32 > 3.);
+        let mut onset = [[0.85, 0.]; 480];
+        fx.process(&mut onset);
+        assert!(onset.iter().flatten().all(|x| x.abs() < 1.02));
+    }
+}
+
+#[test]
+fn compressor_agrees_with_independent_peak_detector_within_point_one_db() {
+    // FFmpeg acompressor. Threshold -18 dB, 4:1, hard knee, 2/50 ms,
+    // linked peak, 1 kHz. Last 250 ms RMS of a 1 second tone at 48 kHz.
+    for (db, reference) in [(-24., 0.), (-12., -4.005), (-6., -8.505)] {
+        let mut fx = device(
+            "compressor",
+            48000,
+            true,
+            &[
+                ("threshold", -18.),
+                ("ratio", 4.),
+                ("knee", 0.),
+                ("attack", 2.),
+                ("release", 50.),
+            ],
+        );
+        let x = tone(1000., db, 48000);
+        let mut y = x.clone();
+        fx.process(&mut y);
+        let gain = 10. * (power(&y[36000..]) / power(&x[36000..])).log10();
+        assert!((gain - reference).abs() < 0.1, "{gain} dB at {db}");
+    }
+}
+
+#[test]
+fn neutral_effects_null_and_displayed_gain_applies_once() {
+    let x = tone(944., -1., 12000);
+    for (name, settings) in [
+        ("transient_shaper", &[("clip", 1.), ("mix", 0.)][..]),
+        ("erosion", &[("amount", 0.)]),
+        ("shaper", &[("depth", 0.), ("split_hz", 900.)]),
+        ("multiband_filter", &[]),
+        ("ott", &[("depth", 0.)]),
+    ] {
+        let mut fx = device(name, 48000, true, settings);
+        let mut y = x.clone();
+        fx.process(&mut y);
+        assert!(
+            x.iter()
+                .flatten()
+                .zip(y.iter().flatten())
+                .all(|(a, b)| (a - b).abs() < 1e-6),
+            "{name}"
+        );
+    }
+    for (v2, expected) in [(false, 0.25), (true, 0.5)] {
+        let mut fx = device("double_volume", 48000, v2, &[("gain", 0.5)]);
+        let mut a = [[1., -1.]; 128];
+        fx.process(&mut a);
+        assert!((a[127][0] - expected).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn echo_with_drive_does_not_regenerate_forever() {
+    let mut fx = device(
+        "echo",
+        48000,
+        true,
+        &[
+            ("sync", 0.),
+            ("time_l", 10.),
+            ("time_r", 10.),
+            ("drive", 75.),
+            ("feedback", 75.),
+            ("mix", 100.),
+        ],
+    );
+    let mut a = vec![[0.; 2]; 96000];
+    a[0] = [0.8, -0.8];
+    fx.process(&mut a);
+    assert!(power(&a[..4800]) > 1e-8);
+    assert!(power(&a[72000..]) < 1e-10);
+}
+
+#[test]
+fn saturated_silence_does_not_pop_and_limiter_holds_its_sample_ceiling() {
+    for mode in 0..5 {
+        let mut d = device(
+            "saturator",
+            48000,
+            true,
+            &[("mode", mode as f32), ("bias", 75.)],
+        );
+        let mut y = [[0.; 2]; 3072];
+        d.process(&mut y);
+        assert!(power(&y) < 1e-12, "mode {mode}");
+    }
+    let mut d = device("limiter", 48000, true, &[("ceiling", -6.)]);
+    let mut a = vec![[0.; 2]; 24000];
+    for i in (0..22000).step_by(701) {
+        a[i] = [2., -1.];
+    }
+    for chunk in a.chunks_mut(127) {
+        d.process(chunk);
+    }
+    let p = a.iter().flatten().fold(0f32, |p, x| p.max(x.abs()));
+    assert!((0.49..=0.50119).contains(&p), "{p}");
+}

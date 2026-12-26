@@ -14,6 +14,7 @@ pub(super) fn render_multiband_filter_curve(
     qs: [f32; 3],
     gains: [f32; 3],
     mix: f32,
+    aligned: bool,
     overlay: frequency::Overlay,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
@@ -25,7 +26,7 @@ pub(super) fn render_multiband_filter_curve(
         pts.into_iter().map(|(x, db)| (x, db_to_y(db))).collect()
     };
 
-    let resp = MultibandFilter::response_curves(
+    let resp = MultibandFilter::response_for_version(
         sample_rate,
         low_xover,
         high_xover,
@@ -35,6 +36,7 @@ pub(super) fn render_multiband_filter_curve(
         qs,
         gains,
         mix,
+        aligned,
     );
 
     let band_colors = [ds.orange, ds.cyan, ds.pink];

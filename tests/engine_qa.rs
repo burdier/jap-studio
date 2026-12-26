@@ -1337,3 +1337,33 @@ fn phase4_disperser_modulation_and_erosion_partition_invariance() {
         "Phase 4 chain (Disperser -> Mod -> Erosion) differed across block sizes: {max_diff:e}"
     );
 }
+
+#[test]
+fn hay_v2_rack_does_not_allocate_while_processing() {
+    for entry in std::fs::read_dir("assets/scripts/components/audio").unwrap() {
+        let path = entry.unwrap().path();
+        if !path.extension().is_some_and(|ext| ext == "lua") {
+            continue;
+        }
+        let desc =
+            elevate::scripting::audio_components::parse(&std::fs::read_to_string(&path).unwrap())
+                .unwrap();
+        if !desc.controls.iter().any(|c| c.sound_switch()) {
+            continue;
+        }
+        let mut fx =
+            AudioComponentDevice::new(std::sync::Arc::new(desc), ProcessSpec::new(48000.).unwrap())
+                .unwrap();
+        fx.set_parameter(
+            elevate::ParameterId(elevate::scripting::audio_components::SOUND),
+            1.,
+        )
+        .unwrap();
+        fx.reset();
+        let mut signal = [[0.2, -0.5]; 257];
+        assert_zero_rt_allocs(path.to_str().unwrap(), || {
+            fx.process(&mut signal);
+            fx.process(&mut [[0.; 2]; 257]);
+        });
+    }
+}

@@ -204,6 +204,7 @@ pub(super) fn render_saturator_curve(
     tone_pct: f32,
     mode: u8,
     oversample: bool,
+    v2: bool,
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
     let mode_name = match mode {
@@ -224,7 +225,12 @@ pub(super) fn render_saturator_curve(
         .map(|i| {
             let nx = i as f32 / 80.0;
             let x = nx * 2.0 - 1.0;
-            let y = elevate::primitives::saturator::transfer_curve(x, drive_db, bias_pct, mode);
+            let transfer = if v2 {
+                elevate::primitives::saturator::transfer_v2
+            } else {
+                elevate::primitives::saturator::transfer_curve
+            };
+            let y = transfer(x, drive_db, bias_pct, mode);
             (nx, (y * 0.5 + 0.5).clamp(0.02, 0.98))
         })
         .collect();
@@ -312,12 +318,10 @@ pub(super) fn render_ott_curve(
     track: TrackId,
     fx_id: FxId,
     depth_pct: f32,
-    time_pct: f32,
     low_db: f32,
     mid_db: f32,
     high_db: f32,
-    upward_pct: f32,
-    downward_pct: f32,
+    changes: [f32; 3],
     cx: &mut Context<DawApp>,
 ) -> impl IntoElement {
     let hz_to_x = frequency::x;
@@ -325,7 +329,7 @@ pub(super) fn render_ott_curve(
     let x_lo = hz_to_x(120.0);
     let x_hi = hz_to_x(2_500.0);
     let depth = (depth_pct / 100.0).clamp(0.0, 1.0);
-    let squeeze = depth * ((upward_pct + downward_pct) * 0.005).clamp(0.0, 1.0);
+    let [l, m, h] = changes;
 
     let mut main_pts = Vec::with_capacity(65);
     let mut up_pts = Vec::with_capacity(65);
@@ -335,13 +339,12 @@ pub(super) fn render_ott_curve(
         let w_hi = 1.0 / (1.0 + ((x_hi - nx) / 0.045).exp());
         let w_mid = (1.0 - w_lo - w_hi).clamp(0.0, 1.0);
         let gain_db = (low_db * w_lo + mid_db * w_mid + high_db * w_hi) * depth;
-        let ott_lift = (w_hi * 2.8 + w_mid * 1.4 + w_lo * 1.2) * squeeze;
+        let ott_lift = w_hi * h + w_mid * m + w_lo * l;
         main_pts.push((nx, db_to_y(gain_db)));
         up_pts.push((nx, db_to_y(gain_db + ott_lift)));
     }
 
-    let _ = time_pct;
-    let readout = format!("D {depth_pct:.0}% · L{low_db:+.0} M{mid_db:+.0} H{high_db:+.0}");
+    let readout = format!("Δ dB · L {l:+.1}  M {m:+.1}  H {h:+.1}");
 
     let model = CurveModel {
         grid_x: frequency::grid_x().into(),

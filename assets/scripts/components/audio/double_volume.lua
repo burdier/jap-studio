@@ -1,9 +1,9 @@
 return {
-    api_version = 1,
+    sound_version = 2, api_version = 1,
     kind = "audio_component",
     id = "hay.fx.double_volume",
     name = "Hay Double Volume",
-    description = "Two Volume stages controlled by a single gain macro.",
+    description = "Two gain stages. V2 applies the displayed factor to the whole pair. V1 applies it twice.",
     ports = {
         input = { kind = "audio", channels = 2 },
         output = { kind = "audio", channels = 2 },

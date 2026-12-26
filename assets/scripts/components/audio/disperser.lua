@@ -1,6 +1,6 @@
 -- Hay Disperser: up to 32-stage all-pass cascade for elastic basses and laser kicks.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.disperser",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.disperser",
     name = "Hay Disperser",
     description = "All-pass phase rotator (1-32 stages) with Frequency, Pinch, stereo Spread, and Dry/Wet.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },

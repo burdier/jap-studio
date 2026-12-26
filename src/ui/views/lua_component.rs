@@ -108,6 +108,11 @@ impl DawApp {
         if desc.id == elevate::primitives::lab_drive::ID && drive::supports(&desc.controls) {
             return drive::panel(self, track, id, parameters, cx);
         }
+        let v2 = desc
+            .controls
+            .iter()
+            .find(|c| c.sound_switch())
+            .is_some_and(|c| parameters.get(&c.id) == Some(&1.));
         let is_auto = desc.id == "hay.fx.lab440_auto_filter";
         let is_comp = desc.id == COMP_ID;
         let panel = is_comp.then(|| self.lua_components.panels.for_fx(id));
@@ -142,6 +147,17 @@ impl DawApp {
         let mut knob_items: Vec<AnyElement> = Vec::new();
         let mut sc_controls: Vec<&AudioControl> = Vec::new();
 
+        if let Some(sound) = desc.controls.iter().find(|c| c.sound_switch()) {
+            choice_rows.push(render_lua_component_choices_inline(
+                ds,
+                track,
+                id,
+                sound,
+                parameters.get(&sound.id).copied().unwrap_or(0.),
+                false,
+                cx,
+            ));
+        }
         let controls = panel.map(|p| p.controls(desc));
         for control in controls
             .iter()
@@ -149,6 +165,9 @@ impl DawApp {
             .copied()
             .chain(desc.controls.iter().filter(|_| controls.is_none()))
         {
+            if control.sound_switch() {
+                continue;
+            }
             let parameter = control.id;
             if (is_comp && matches!(parameter, 8 | 9 | 14 | 15)) || (is_transient && parameter == 3)
             {
@@ -264,18 +283,15 @@ impl DawApp {
             visual_block = visual_block
                 .child(render_drive_meter(ds, effect.gain_reduction_db()))
                 .child(render_saturator_curve(
-                    ds, track, id, drive, bias, tone, mode, os, cx,
+                    ds, track, id, drive, bias, tone, mode, os, v2, cx,
                 ));
             has_visual = true;
         }
         if is_ott {
             let depth = parameters.get(&0).copied().unwrap_or(50.0);
-            let time = parameters.get(&1).copied().unwrap_or(100.0);
             let low = parameters.get(&4).copied().unwrap_or(0.0);
             let mid = parameters.get(&5).copied().unwrap_or(0.0);
             let high = parameters.get(&6).copied().unwrap_or(0.0);
-            let upward = parameters.get(&7).copied().unwrap_or(100.0);
-            let downward = parameters.get(&8).copied().unwrap_or(100.0);
             visual_block = visual_block
                 .child(render_bipolar_db_meter(
                     ds,
@@ -283,7 +299,15 @@ impl DawApp {
                     effect.gain_reduction_db(),
                 ))
                 .child(render_ott_curve(
-                    ds, track, id, depth, time, low, mid, high, upward, downward, cx,
+                    ds,
+                    track,
+                    id,
+                    depth,
+                    low,
+                    mid,
+                    high,
+                    effect.band_change_db(),
+                    cx,
                 ));
             has_visual = true;
         }
@@ -391,6 +415,7 @@ impl DawApp {
                     qs,
                     gains,
                     mix,
+                    v2,
                     self.fx.analyzers.comparison(id, id, ds),
                     cx,
                 ));
@@ -501,7 +526,7 @@ impl DawApp {
             if has_visual {
                 split = split.child(visual_block);
             }
-            return split.child(knobs::render_multiband_console(
+            return split.child(controls_col.child(knobs::render_multiband_console(
                 self,
                 ds,
                 track,
@@ -510,7 +535,7 @@ impl DawApp {
                 &desc.controls,
                 parameters,
                 cx,
-            ));
+            )));
         }
 
         if is_two_col {
@@ -575,7 +600,12 @@ pub(super) fn render_lua_component_choices_inline(
     if count == 2 {
         let on = value >= 0.5;
         let next = if on { 0.0 } else { 1.0 };
-        let label = control.choices[1].clone();
+        let label = control.choices[if control.sound_switch() {
+            on as usize
+        } else {
+            1
+        }]
+        .clone();
         let tip = format!(
             "{}: {} / {}",
             control.label, control.choices[0], control.choices[1]

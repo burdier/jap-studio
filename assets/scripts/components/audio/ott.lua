@@ -1,8 +1,8 @@
--- 3-band OTT multiband compressor (Upward + Downward) with phase-coherent LR4 crossover.
+-- V2 measures three bands and adjusts the original signal with dynamic shelves.
 return {
-    api_version = 2, kind = "audio_component", id = "hay.fx.ott",
+    sound_version = 2, api_version = 2, kind = "audio_component", id = "hay.fx.ott",
     name = "Hay OTT",
-    description = "3-band OTT multiband dynamics (Low/Mid/High LR4) with Upward + Downward compression, Depth, and Time.",
+    description = "Lift quiet detail and tame peaks in three bands. V2 uses dynamic shelves with live Low, Mid and High gain meters.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
         nodes = { {
