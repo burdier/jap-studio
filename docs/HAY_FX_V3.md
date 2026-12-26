@@ -2,6 +2,12 @@
 
 The compact version button on each effect cycles through the available sounds. A new insert uses its latest revision. A saved device keeps its own controls and revision. An older device without a revision opens on V1. Changing revision keeps the current knobs. Use **808 Light** to recall the new Hay OTT starting point on a saved device.
 
+## RMS and room revisions
+
+* For the new detector, select **V3** on **Hay Comp** and load **Clean RMS**. This sets RMS, −18 dB, 4∶1, hard knee, 2 ms attack, 50 ms release and full stereo link. Presets keep the current revision. The 5 ms moving window integrates each channel independently before linking. A custom window in the patch editor overrides the default. Peak, Opto and Punch retain the V2 response.
+* On **Hay Reverb**, listen to **V4** on a snare or piano at the same return level as V3. The stereo diffusers fill the first part of the tail. Damping now accounts for individual path lengths and sample rate. Short decays lose energy on the first trip. Opening Low Cut below 120 Hz gradually attenuates the lowest frequencies on the wet path to control resonant buildup. Check the return meter with sustained bass. This stage has no limiter.
+* On 133 sounds at 48 kHz, the median absolute RMS level difference from ReaComp at the settings above fell from 1.06 dB to under 0.001 dB. At 2.4 seconds, the reverb decay estimated from the −5 to −25 dB slope moved from 2.117 to 2.406 seconds. ReaVerbate measured 2.400 seconds in the matched setup. A similar decay does not imply the same tone or reflection pattern.
+
 ## What to check
 
 | Area | Expected behavior |

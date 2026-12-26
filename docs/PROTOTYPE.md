@@ -1,6 +1,6 @@
 # Prototype Status and Next Increment
 
-**Hay rack.** Fourteen effects now offer V3. Comp, Filter, Disperser and Double Volume retain V2 as their latest sound. Fresh Hay OTT inserts use the lighter 808 setting. Existing projects recall the saved revision. See [audio changes and checks](HAY_FX_V3.md).
+**Hay rack.** Fifteen effects offer V3, including Hay Comp with a 5 ms RMS window and a Clean RMS preset. Hay Reverb also offers V4 with a denser stereo field and decay calibrated across sample rates. Filter, Disperser and Double Volume retain V2 as their latest sound. Fresh Hay OTT inserts use the lighter 808 setting. Existing projects recall the saved revision. See [audio changes and checks](HAY_FX_V3.md).
 
 **Lab Drive.** In the FX rack, insert **Lab Drive**. In Bands mode, drag the split points on the graph and click Low, Mid or High to hear just that band. Click again to hear all three. Drag a cable end to a different socket to swap two assignments, or double-click the patch area to restore ABC. Each circuit keeps its knobs and automation. Serial feeds each stage into the next. Parallel averages three full-range paths, so changing only their order preserves the blend. In these modes the graph shows static curves and the three handles adjust drive.
 
