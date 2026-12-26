@@ -283,3 +283,53 @@ fn factory_dynamics_and_delays_preserve_tails_across_sleep_and_wake() {
         }
     }
 }
+
+#[test]
+fn current_room_and_rms_recall_the_prior_sound_after_a_reset() {
+    for (name, version, settings) in [
+        ("compressor", 2., [("mode", 1.), ("threshold", -24.)]),
+        ("reverb", 3., [("mix", 100.), ("decay", 0.8)]),
+    ] {
+        let mut latest = device(name, 48000, true, &settings);
+        let mut older = device(name, 48000, false, &settings);
+        older
+            .set_parameter(ParameterId(SOUND), version - 1.)
+            .unwrap();
+        older.reset();
+        let mut x = tone(320., -6., 48_000);
+        for v in &mut x[600..] {
+            *v = [0., 0.];
+        }
+        let mut expected = x.clone();
+        older.process(&mut expected);
+        let mut current = x.clone();
+        latest.process(&mut current);
+        assert!(current != expected, "revision did not reach {name}");
+        latest
+            .set_parameter(ParameterId(SOUND), version - 1.)
+            .unwrap();
+        latest.reset();
+        latest.process(&mut x);
+        assert!(x == expected, "revision left stale state in {name}");
+    }
+}
+
+#[test]
+fn rms_link_keeps_the_image_and_is_independent_of_callback_size() {
+    let settings = [("mode", 1.), ("ratio", 4.), ("knee", 0.), ("link", 100.)];
+    let mut fixed = device("compressor", 44100, true, &settings);
+    let mut split = device("compressor", 44100, true, &settings);
+    let mut input = vec![[0.5, 0.125]; 55_661];
+    let mut key = vec![[0., 0.]; input.len()];
+    key[..230].fill([0.9, 0.]);
+    key[20_115..24_021].fill([0., 0.9]);
+    let mut other = input.clone();
+    fixed.process_sidechain(&mut input, Some(&key));
+    for (buf, sc) in other.chunks_mut(79).zip(key.chunks(79)) {
+        split.process_sidechain(buf, Some(sc));
+    }
+    assert!(input == other);
+    assert!(input.iter().all(|v| v[0] == v[1] * 4.));
+    assert!(input[229][0] < 0.3 && input[23_900][0] < 0.3);
+    assert!((input.last().unwrap()[0] - 0.5).abs() < 1e-5);
+}

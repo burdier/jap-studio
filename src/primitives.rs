@@ -144,6 +144,8 @@ pub trait Primitive: Send {
     fn set_v2(&mut self, _active: bool) {}
     /// V3 processors build on V2. Called after set_v2 on revision changes.
     fn set_v3(&mut self, _active: bool) {}
+    /// V4 is applied after the earlier revisions, including on a downgrade.
+    fn set_v4(&mut self, _active: bool) {}
     fn band_change_db(&self) -> Option<[f32; 3]> {
         None
     }

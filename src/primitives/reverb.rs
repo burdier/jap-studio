@@ -8,6 +8,8 @@ use crate::{
 mod controls;
 pub use controls::*;
 
+mod field;
+use field::{Cut, Diffusion, Field, Losses};
 mod reflections;
 use reflections::Reflections;
 
@@ -28,6 +30,8 @@ pub struct Reverb {
     tempo_bpm: f64,
     v2: bool,
     v3: bool,
+    v4: bool,
+    field: Field,
     early_pct: f32,
     reflections: Reflections,
     bypassed: bool,
@@ -88,6 +92,8 @@ impl Reverb {
             tempo_bpm: 120.0,
             v2: false,
             v3: false,
+            v4: false,
+            field: Field::new(),
             early_pct: 35.,
             reflections: Reflections::new(),
             bypassed: false,
@@ -163,6 +169,15 @@ impl Primitive for Reverb {
     }
     fn set_v3(&mut self, active: bool) {
         self.v3 = active;
+    }
+    fn set_v4(&mut self, active: bool) {
+        if self.v4 != active {
+            self.field.reset();
+            self.in_hp_prev_in = [0.; 2];
+            self.in_hp_prev_out = [0.; 2];
+            self.in_lp_state = [0.; 2];
+            self.v4 = active;
+        }
     }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
@@ -266,7 +281,9 @@ impl Primitive for Reverb {
             ((eff_predelay_ms.min(250.) * 0.001 * sr).round() as usize).min(47_998)
         };
         let early_paths = Reflections::paths(sr, size_scale);
-        let early_gain = self.early_pct * 0.01;
+        // The scattered first arrivals lose their isolated peak. Balance
+        // their integrated energy against the late field, preserving Early 0.
+        let early_gain = self.early_pct * if self.v4 { 0.022 } else { 0.01 };
         let early_enabled = self.v3 && !self.freeze;
         if !early_enabled {
             self.reflections.reset();
@@ -281,34 +298,28 @@ impl Primitive for Reverb {
         let lp_rc = 1.0 / (std::f32::consts::TAU * self.high_cut_hz.clamp(200.0, sr * 0.45));
         let lp_alpha = dt / (lp_rc + dt);
 
-        let damp_coeff = if self.freeze {
-            0.0
-        } else {
-            (self.damp_pct / 100.0).clamp(0.0, 0.92) * 0.72
-        };
-
-        // Exact RT60 delay lengths and gains per FDN channel
-        let mut fdn_delays = [0usize; FDN_CHANNELS];
-        let mut fdn_gains = [0.0f32; FDN_CHANNELS];
+        let fdn_delays = BASE_FDN_LENGTHS_48K.map(|length| {
+            ((length as f32 * rate_scale * size_scale).round() as usize).clamp(64, MAX_FDN_LEN - 16)
+        });
         let decay = if self.v3 {
             eff_decay_s
         } else {
             eff_decay_s.clamp(0.2, 20.)
         };
-        for ch in 0..FDN_CHANNELS {
-            let d = ((BASE_FDN_LENGTHS_48K[ch] as f32 * rate_scale * size_scale).round() as usize)
-                .clamp(64, MAX_FDN_LEN - 16);
-            fdn_delays[ch] = d;
-            fdn_gains[ch] = if self.freeze {
-                1.0
-            } else {
-                // Per-pass gain to reach -60 dB in `decay` seconds.
-                10.0_f32
-                    .powf((-3.0 * d as f32) / (decay * sr))
-                    .clamp(0.0, if self.v3 { 1.0 } else { 0.996 })
-            };
-        }
-
+        let Losses {
+            gain: fdn_gains,
+            low_pass: poles,
+            injection,
+        } = Losses::for_room(self, fdn_delays, sr, decay);
+        let cuts = [
+            Cut::new(self.low_cut_hz, sr),
+            Cut::new(self.high_cut_hz, sr),
+            Cut::new(95., sr),
+        ];
+        // Opening Low Cut can feed coherent sub-bass into the return.
+        // Bring the wet shelf in gradually, reaching unity at 120 Hz.
+        let bass = (0.5 + 0.005 * (self.low_cut_hz - 20.)).min(1.);
+        let scattering = Diffusion::new(rate_scale, size_scale, self.diffusion_pct * 0.01);
         let wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let dry = 1.0 - wet;
         let lfo_inc = std::f32::consts::TAU * 0.42 / sr;
@@ -330,17 +341,25 @@ impl Primitive for Reverb {
             self.pre_pos = (self.pre_pos + 1) % pre_len;
 
             // 2. Input filters (Low Cut + High Cut)
-            for ch in 0..2 {
-                let hp = hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
-                let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
-                self.in_hp_prev_in[ch] = sig[ch];
-                self.in_hp_prev_out[ch] = hp;
-                let lp = self.in_lp_state[ch] + lp_alpha * (hp - self.in_lp_state[ch]);
-                let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
-                self.in_lp_state[ch] = lp;
-                sig[ch] = if freeze { 0.0 } else { lp };
+            if self.v4 {
+                sig = self.field.filter(sig, &cuts, bass);
+                if freeze {
+                    sig = [0.; 2];
+                }
+                sig = self.field.scatter(sig, &scattering, &mut writes);
+            } else {
+                for ch in 0..2 {
+                    let hp =
+                        hp_alpha * (self.in_hp_prev_out[ch] + sig[ch] - self.in_hp_prev_in[ch]);
+                    let hp = if hp.abs() < 1e-24 { 0.0 } else { hp };
+                    self.in_hp_prev_in[ch] = sig[ch];
+                    self.in_hp_prev_out[ch] = hp;
+                    let lp = self.in_lp_state[ch] + lp_alpha * (hp - self.in_lp_state[ch]);
+                    let lp = if lp.abs() < 1e-24 { 0.0 } else { lp };
+                    self.in_lp_state[ch] = lp;
+                    sig[ch] = if freeze { 0.0 } else { lp };
+                }
             }
-
             // 3. 2-stage allpass diffusion
             let d_l = Self::allpass(&mut self.diff1_l, self.diff1_pos, diff_d1, diff_g, sig[0]);
             let d_r = Self::allpass(
@@ -368,6 +387,7 @@ impl Primitive for Reverb {
             let mod_b = (self.lfo_phase + 2.094).sin() * 3.5;
 
             let mut taps = [0.0_f32; FDN_CHANNELS];
+            let mut arrivals = [0.0_f32; FDN_CHANNELS];
             for ch in 0..FDN_CHANNELS {
                 // Spread the modulation phases across all eight lines. Keep
                 // excursion in milliseconds consistent across sample rates.
@@ -399,7 +419,8 @@ impl Primitive for Reverb {
                         + (self.fdn_bufs[ch][idx1] - self.fdn_bufs[ch][idx0]) * frac
                 };
                 // Per-line HF damping
-                let damped = raw * (1.0 - damp_coeff) + self.fdn_damp[ch] * damp_coeff;
+                arrivals[ch] = raw;
+                let damped = raw * (1.0 - poles[ch]) + self.fdn_damp[ch] * poles[ch];
                 let damped = if damped.abs() < 1e-24 { 0.0 } else { damped };
                 self.fdn_damp[ch] = damped;
                 taps[ch] = damped * fdn_gains[ch];
@@ -409,7 +430,6 @@ impl Primitive for Reverb {
             let mut mixed = taps;
             Self::hadamard8(&mut mixed);
 
-            let inject_scale = 0.35;
             for ch in 0..FDN_CHANNELS {
                 let inject = if self.v2 && freeze {
                     0.
@@ -417,7 +437,7 @@ impl Primitive for Reverb {
                     d_l
                 } else {
                     d_r
-                } * inject_scale;
+                } * injection[ch];
                 let val = mixed[ch] + inject;
                 let pos = self.fdn_pos[ch];
                 self.fdn_bufs[ch][pos] = if val.is_finite() && val.abs() >= 1e-24 {
@@ -430,6 +450,9 @@ impl Primitive for Reverb {
             }
 
             // 6. Decorrelated stereo output (musically balanced gain for Dry/Wet)
+            if self.v4 {
+                taps = arrivals;
+            }
             let mut out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
             let mut out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
             if early_enabled {
@@ -457,6 +480,7 @@ impl Primitive for Reverb {
             || self.in_hp_prev_in != [0.; 2]
             || self.in_hp_prev_out != [0.; 2]
             || self.in_lp_state != [0.; 2]
+            || !self.field.silent()
             || self.fdn_damp != [0.; FDN_CHANNELS]
         {
             return false;
@@ -479,6 +503,7 @@ impl Primitive for Reverb {
 
     fn reset(&mut self) {
         self.reflections.reset();
+        self.field.reset();
         self.pre_l.fill(0.0);
         self.pre_r.fill(0.0);
         self.pre_pos = 0;
@@ -623,3 +648,6 @@ mod tests {
         assert!(render(true, 100., 1.).iter().flatten().all(|x| *x == 0.));
     }
 }
+
+#[cfg(test)]
+mod v4_tests;

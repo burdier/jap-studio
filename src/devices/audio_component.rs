@@ -225,6 +225,7 @@ impl Device for AudioComponentDevice {
             for p in &mut self.processors {
                 p.set_v2(self.revision >= 1);
                 p.set_v3(self.revision >= 2);
+                p.set_v4(self.revision >= 3);
             }
             if let Some(level) = self.volume_macro {
                 for p in &mut self.processors {

@@ -1367,3 +1367,39 @@ fn hay_v2_rack_does_not_allocate_while_processing() {
         });
     }
 }
+
+#[test]
+fn rms_and_room_do_not_allocate_on_revision_changes_or_tail_processing() {
+    use elevate::{
+        ParameterId,
+        scripting::audio_components::{SOUND, parse},
+    };
+    for name in ["compressor", "reverb"] {
+        let path = format!("assets/scripts/components/audio/{name}.lua");
+        let desc = parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let latest = desc
+            .controls
+            .iter()
+            .find(|c| c.sound_switch())
+            .unwrap()
+            .insert_value();
+        let mut fx = AudioComponentDevice::new(
+            std::sync::Arc::new(desc),
+            ProcessSpec::new(96_000.).unwrap(),
+        )
+        .unwrap();
+        let mut signal = [[0.4, -0.1]; 257];
+        assert_zero_rt_allocs(name, || {
+            for v in [latest, latest - 1., latest] {
+                fx.set_parameter(ParameterId(SOUND), v).unwrap();
+                if name == "compressor" {
+                    fx.set_parameter(ParameterId(7), 1.).unwrap();
+                }
+                fx.process(&mut signal);
+                for _ in 0..64 {
+                    fx.process(&mut [[0.; 2]; 173]);
+                }
+            }
+        });
+    }
+}

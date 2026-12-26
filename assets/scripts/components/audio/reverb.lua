@@ -1,6 +1,6 @@
 -- Ableton Live Reverb-style FDN stereo algorithmic reverb with Pre-Delay, Tempo Sync, Damping, and Freeze.
 return {
-    sound_version = 3, api_version = 2, kind = "audio_component", id = "hay.fx.reverb",
+    sound_version = 4, api_version = 2, kind = "audio_component", id = "hay.fx.reverb",
     name = "Hay Reverb", description = "Stereo reverb with adjustable early reflections, synchronized pre-delay, damping and freeze.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {
