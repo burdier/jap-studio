@@ -19,6 +19,7 @@ pub(super) struct Field {
     pos: usize,
     valid: usize,
     filters: [[[f32; 2]; 3]; 2],
+    pickup: [[f32; 2]; 2],
 }
 
 pub(super) struct Diffusion {
@@ -40,6 +41,28 @@ impl Diffusion {
     }
 }
 
+// V5 changes only the readout of the room. Keep the decay, feedback
+// stability and freeze loop independent of the balance of the two pickups.
+pub(super) struct Pickup {
+    cut: Cut,
+    amount: f32,
+}
+
+impl Pickup {
+    pub(super) fn new(sr: f32, decay: f32, bass: f32) -> Self {
+        // Short rooms and a wide-open sub shelf already carry plenty of bass.
+        // Fade in the second pickup over 0.3..2.3 s and 20..120 Hz.
+        Self {
+            cut: Cut::new(420., sr),
+            amount: ((decay - 0.3) * 0.5).clamp(0., 1.) * (2. * bass - 1.),
+        }
+    }
+
+    pub(super) fn early(&self, gain: f32) -> f32 {
+        gain * (1. - 0.30 * self.amount)
+    }
+}
+
 impl Field {
     pub(super) fn new() -> Self {
         Self {
@@ -47,16 +70,22 @@ impl Field {
             pos: 0,
             valid: 0,
             filters: [[[0.; 2]; 3]; 2],
+            pickup: [[0.; 2]; 2],
         }
     }
 
     pub(super) fn reset(&mut self) {
         self.valid = 0;
         self.filters = [[[0.; 2]; 3]; 2];
+        self.clear_pickup();
+    }
+
+    pub(super) fn clear_pickup(&mut self) {
+        self.pickup = [[0.; 2]; 2];
     }
 
     pub(super) fn silent(&self) -> bool {
-        self.filters == [[[0.; 2]; 3]; 2]
+        self.filters == [[[0.; 2]; 3]; 2] && self.pickup == [[0.; 2]; 2]
     }
 
     #[inline]
@@ -78,6 +107,26 @@ impl Field {
             }
         }
         output
+    }
+
+    // A second, orthogonal projection of each group of four lines reduces
+    // low-frequency cancellations. Above 420 Hz give the later pair more
+    // weight, keeping headroom for broadband transients on a wet send.
+    #[inline]
+    pub(super) fn body(&mut self, t: &[f32; FDN_CHANNELS], p: &Pickup) -> StereoFrame {
+        let pair_l = [t[0] + t[2], t[6] - t[4]];
+        let pair_r = [t[1] - t[3], t[5] + t[7]];
+        let blend = |[a, b]: [f32; 2], sign: f32, state: &mut StereoFrame| {
+            let alternate = sign * (a - b);
+            let low = p
+                .cut
+                .tick(0.65 * (0.75 * alternate - 0.20 * (a + b)), state)[1];
+            (low + 0.65 * (0.10 * a + 0.30 * b)) * p.amount
+        };
+        [
+            blend(pair_l, 1., &mut self.pickup[0]),
+            blend(pair_r, -1., &mut self.pickup[1]),
+        ]
     }
 
     // Each short allpass has unit magnitude. Different left and right path

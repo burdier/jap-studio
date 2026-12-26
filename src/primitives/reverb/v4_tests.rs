@@ -11,8 +11,12 @@ fn room(sr: usize) -> Reverb {
 
 #[test]
 fn dense_stereo_tail_tracks_the_decay_knob_across_rates() {
-    for sr in [44_100, 48_000, 96_000, 192_000] {
+    for (sr, v5) in [44_100, 48_000, 96_000, 192_000]
+        .into_iter()
+        .flat_map(|sr| [(sr, false), (sr, true)])
+    {
         let mut reverb = room(sr);
+        reverb.set_v5(v5);
         let mut ir = vec![[0.; 2]; 2 * sr];
         ir[0] = [0.75; 2];
         for block in ir.chunks_mut(241) {
@@ -117,4 +121,37 @@ fn opening_the_input_cut_keeps_headroom_for_a_sustained_sub() {
         let peak = tone.iter().flatten().map(|x| x.abs()).fold(0_f32, f32::max);
         assert!((0.1..0.95).contains(&peak), "room {seconds}, peak {peak}");
     }
+}
+
+#[test]
+fn bass_pickup_preserves_short_rooms_open_sub_and_dry_signal() {
+    let render = |v5, decay, low_cut, mix, block| {
+        let mut reverb = room(48_000);
+        reverb.set_v5(v5);
+        reverb.set_parameter(DECAY_S, decay).unwrap();
+        reverb.set_parameter(LOW_CUT_HZ, low_cut).unwrap();
+        reverb.set_parameter(MIX_PCT, mix).unwrap();
+        let mut data = vec![[0.; 2]; 48_000];
+        for (i, frame) in data.iter_mut().take(12_000).enumerate() {
+            let t = i as f32 / 48_000.;
+            *frame = [0.5 * (std::f32::consts::TAU * 55. * t).sin() * (-12. * t).exp(); 2];
+        }
+        for buf in data.chunks_mut(block) {
+            reverb.process(buf);
+        }
+        reverb.reset();
+        assert!(reverb.process_silence(128));
+        data
+    };
+    for (decay, cut, mix) in [(0.3, 120., 100.), (2.4, 20., 100.), (2.4, 120., 0.)] {
+        assert!(render(false, decay, cut, mix, 128) == render(true, decay, cut, mix, 128));
+    }
+    let old = render(false, 2.4, 120., 100., 128);
+    let new = render(true, 2.4, 120., 100., 128);
+    assert!(new == render(true, 2.4, 120., 100., 241));
+    let tail_ratio = |y: &[StereoFrame]| {
+        let energy = |x: &[StereoFrame]| x.iter().flatten().map(|v| v * v).sum::<f32>();
+        energy(&y[14_400..]) / energy(&y[..14_400])
+    };
+    assert!(tail_ratio(&new) > tail_ratio(&old));
 }

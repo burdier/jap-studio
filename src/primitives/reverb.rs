@@ -1,6 +1,5 @@
-//! Ableton Live Reverb-style stereo algorithmic reverb: Pre-Delay, allpass diffusion,
-//! 8-channel Hadamard FDN network with subtle modulation, Low/High Cut filters, HF Damping,
-//! and infinite Freeze mode. Zero allocations or locks on RT.
+//! Stereo room with allpass diffusion, eight modulated feedback paths and freeze.
+//! Processing uses preallocated buffers and never locks.
 use crate::{
     ParameterId, Primitive, PrimitiveError, PrimitiveInfo, ProcessSpec, SignalProperty, StereoFrame,
 };
@@ -31,6 +30,7 @@ pub struct Reverb {
     v2: bool,
     v3: bool,
     v4: bool,
+    v5: bool,
     field: Field,
     early_pct: f32,
     reflections: Reflections,
@@ -93,6 +93,7 @@ impl Reverb {
             v2: false,
             v3: false,
             v4: false,
+            v5: false,
             field: Field::new(),
             early_pct: 35.,
             reflections: Reflections::new(),
@@ -177,6 +178,12 @@ impl Primitive for Reverb {
             self.in_hp_prev_out = [0.; 2];
             self.in_lp_state = [0.; 2];
             self.v4 = active;
+        }
+    }
+    fn set_v5(&mut self, active: bool) {
+        if self.v5 != active {
+            self.field.clear_pickup();
+            self.v5 = active;
         }
     }
     fn info(&self) -> &'static PrimitiveInfo {
@@ -316,9 +323,10 @@ impl Primitive for Reverb {
             Cut::new(self.high_cut_hz, sr),
             Cut::new(95., sr),
         ];
-        // Opening Low Cut can feed coherent sub-bass into the return.
-        // Bring the wet shelf in gradually, reaching unity at 120 Hz.
+        // Tame coherent sub-bass when Low Cut opens below 120 Hz.
         let bass = (0.5 + 0.005 * (self.low_cut_hz - 20.)).min(1.);
+        let pickup = self.v5.then(|| field::Pickup::new(sr, decay, bass));
+        let early_gain = pickup.as_ref().map_or(early_gain, |p| p.early(early_gain));
         let scattering = Diffusion::new(rate_scale, size_scale, self.diffusion_pct * 0.01);
         let wet = (self.mix_pct / 100.0).clamp(0.0, 1.0);
         let dry = 1.0 - wet;
@@ -455,6 +463,11 @@ impl Primitive for Reverb {
             }
             let mut out_l = 0.65 * (taps[0] + taps[2] - taps[4] + taps[6]);
             let mut out_r = 0.65 * (taps[1] - taps[3] + taps[5] + taps[7]);
+            if let Some(p) = &pickup {
+                let [l, r] = self.field.body(&taps, p);
+                out_l += l;
+                out_r += r;
+            }
             if early_enabled {
                 let [l, r] = self.reflections.process(sig, early_paths);
                 out_l += l * early_gain;

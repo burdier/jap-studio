@@ -288,7 +288,7 @@ fn factory_dynamics_and_delays_preserve_tails_across_sleep_and_wake() {
 fn current_room_and_rms_recall_the_prior_sound_after_a_reset() {
     for (name, version, settings) in [
         ("compressor", 2., [("mode", 1.), ("threshold", -24.)]),
-        ("reverb", 3., [("mix", 100.), ("decay", 0.8)]),
+        ("reverb", 4., [("mix", 100.), ("decay", 0.8)]),
     ] {
         let mut latest = device(name, 48000, true, &settings);
         let mut older = device(name, 48000, false, &settings);
