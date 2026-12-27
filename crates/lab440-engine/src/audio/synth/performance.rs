@@ -58,12 +58,20 @@ impl Default for Member {
 // Lab control changes. Compare the complete bit pattern, including -0.
 pub(super) struct Prepared {
     key: [u32; lab::COUNT],
-    patch: LabPatch,
+    pub(super) patch: LabPatch,
     connected: bool,
     probe: bool,
     plan: Option<super::lab440::QuadPlan>,
 }
 impl Prepared {
+    pub(super) fn get<'a>(cache: &'a mut Option<Self>, params: &SynthParams) -> &'a Self {
+        let key = params.lab.map(f32::to_bits);
+        if cache.as_ref().is_some_and(|p| p.key != key) {
+            *cache = None;
+        }
+        cache.get_or_insert_with(|| Self::new(key, params))
+    }
+
     fn new(key: [u32; lab::COUNT], params: &SynthParams) -> Self {
         let patch = LabPatch::from_params(params);
         let connected = if patch.graph.is_legacy() {
@@ -281,13 +289,7 @@ impl NativeSynthEngine {
     }
 
     pub(super) fn render_lab440(&mut self, left: &mut [f32], right: &mut [f32]) {
-        let key = self.params.lab.map(f32::to_bits);
-        if self.lab_cache.as_ref().is_some_and(|p| p.key != key) {
-            self.lab_cache = None;
-        }
-        let prepared = self
-            .lab_cache
-            .get_or_insert_with(|| Prepared::new(key, &self.params));
+        let prepared = Prepared::get(&mut self.lab_cache, &self.params);
         let patch = &prepared.patch;
         if self.params.glide > 0.02 && !left.is_empty() && !right.is_empty() {
             glide::prepare(&mut self.voices, patch, self.params.glide, self.sample_rate);
@@ -537,21 +539,26 @@ mod tests {
             e.note_on(33, 100, 0.);
         }
         for block in 0..180 {
+            b.lab_cache = None;
             for e in [&mut a, &mut b] {
                 match block {
                     1 => lab::matrix::store_graph(&mut e.params.lab, graph.series().unwrap()),
                     7 => e.control_param_normalized(lab::B_CUTOFF, 0.31),
                     13 => e.control_param_normalized(lab::SECOND_LEVEL, 0.8),
                     30 => e.control_param_normalized(lab::SECOND_LEVEL, 0.5),
+                    40 => {
+                        e.control_param_normalized(lab::UNISON, 1.);
+                        e.note_on(45, 100, 0.);
+                    }
                     52 => lab::matrix::store_graph(&mut e.params.lab, graph.parallel().unwrap()),
                     75 => e.control_param_normalized(lab::B_HQ, 0.),
                     112 => e.control_param_normalized(lab::TUNE, 0.48),
                     120 => e.note_off(33),
+                    121 => e.note_off(45),
                     152 => e.control_param_normalized(lab::SECOND_LEVEL, 0.62),
                     _ => {}
                 }
             }
-            b.lab_cache = None;
             let (mut l, mut r, mut x, mut y) = ([0.; 97], [0.; 97], [0.; 97], [0.; 97]);
             a.render(&mut l, &mut r);
             b.render(&mut x, &mut y);

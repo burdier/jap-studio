@@ -614,6 +614,7 @@ impl Voice {
         start_freq: f32,
         age: u64,
         params: &SynthParams,
+        lab_patch: Option<&LabPatch>,
         sr: f32,
     ) {
         let target = midi_to_hz(note);
@@ -635,9 +636,8 @@ impl Voice {
         } else {
             target
         };
-        if params.engine == SynthEngineKind::Lab440 {
-            self.circuit
-                .start(note, sr, &LabPatch::from_params(params), age);
+        if let Some(patch) = lab_patch {
+            self.circuit.start(note, sr, patch, age);
             self.env = 1.;
             self.stage = EnvStage::Sustain;
             return;
@@ -1176,6 +1176,11 @@ impl NativeSynthEngine {
             target
         };
         self.last_freq = target;
+        let lab_patch = if self.params.engine == SynthEngineKind::Lab440 {
+            Some(&performance::Prepared::get(&mut self.lab_cache, &self.params).patch)
+        } else {
+            None
+        };
         self.voices[slot].trigger(
             note,
             velocity,
@@ -1183,6 +1188,7 @@ impl NativeSynthEngine {
             start_freq,
             self.age_counter,
             &self.params,
+            lab_patch,
             sr,
         );
         let v = &mut self.voices[slot];
