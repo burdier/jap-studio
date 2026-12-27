@@ -825,6 +825,9 @@ impl Render for DawApp {
                 self.utility_open && self.workspace_focus.expanded.is_none(),
                 |root| root.child(self.render_utility(cx)),
             )
+            .when_some(self.render_monitor_cutout(cx), |root, banner| {
+                root.child(banner)
+            })
             .when_some(self.render_audio_error_banner(cx), |root, banner| {
                 root.child(banner)
             })

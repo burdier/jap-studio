@@ -25,6 +25,7 @@ mod playback;
 mod priority;
 mod publication;
 pub(crate) mod recorder;
+pub(crate) mod safety;
 pub(crate) mod sample_analysis;
 pub(crate) mod sample_edit;
 mod sample_pitch;

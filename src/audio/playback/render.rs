@@ -144,8 +144,10 @@ impl Player {
                         mix.render_block(cursor.frame(), &mut block[..ci], None, None, true, None);
                         utility.process(&mut block[..ci]);
                         for i in 0..ci {
-                            block[i][0] = (block[i][0] + click_buf[i][0]).clamp(-1.0, 1.0);
-                            block[i][1] = (block[i][1] + click_buf[i][1]).clamp(-1.0, 1.0);
+                            block[i][0] =
+                                crate::audio::safety::click_sum(block[i][0], click_buf[i][0]);
+                            block[i][1] =
+                                crate::audio::safety::click_sum(block[i][1], click_buf[i][1]);
                         }
                         state
                             .counting_in
@@ -230,8 +232,10 @@ impl Player {
                     for i in 0..rem {
                         let c = metro_click_block[i];
                         if c[0] != 0.0 || c[1] != 0.0 {
-                            block[ci + i][0] = (block[ci + i][0] + c[0]).clamp(-1.0, 1.0);
-                            block[ci + i][1] = (block[ci + i][1] + c[1]).clamp(-1.0, 1.0);
+                            block[ci + i][0] =
+                                crate::audio::safety::click_sum(block[ci + i][0], c[0]);
+                            block[ci + i][1] =
+                                crate::audio::safety::click_sum(block[ci + i][1], c[1]);
                         }
                     }
                     fade.apply(&mut block[..count]);

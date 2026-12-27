@@ -1,4 +1,7 @@
 {
+  "safety.muted": "Output muted",
+  "safety.explain": "Extreme or invalid signal. Turn down your interface and disable the source before rearming.",
+  "safety.rearm": "Rearm output",
   "updates.title": "Updates",
   "updates.auto": "Check for updates at startup",
   "updates.available": "Jap Studio v{version} is available",

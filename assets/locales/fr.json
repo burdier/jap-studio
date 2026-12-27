@@ -1,4 +1,7 @@
 {
+  "safety.muted": "Sortie coupée",
+  "safety.explain": "Signal extrême ou invalide. Baissez le volume de l’interface et désactivez la source avant de réarmer.",
+  "safety.rearm": "Réarmer la sortie",
   "updates.title": "Mises à jour",
   "updates.auto": "Vérifier les mises à jour au démarrage",
   "updates.available": "Jap Studio v{version} est disponible",

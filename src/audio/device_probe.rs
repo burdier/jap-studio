@@ -103,6 +103,10 @@ where
             setup.config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
                 data.fill(T::from_sample(0.));
+                if super::safety::MONITORS.incident().is_some() {
+                    state.finished.store(true, Ordering::Relaxed);
+                    return;
+                }
                 for frame in data.chunks_exact_mut(channels) {
                     if position >= length {
                         break;

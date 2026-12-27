@@ -1,4 +1,7 @@
 {
+  "safety.muted": "出力をミュートしました",
+  "safety.explain": "過大または無効な信号です。音量を下げ、原因となった機器やエフェクトを無効にしてから出力を再開してください。",
+  "safety.rearm": "出力を再開",
   "updates.title": "アップデート",
   "updates.auto": "起動時に更新を確認",
   "updates.available": "Jap Studio v{version} が利用できます",

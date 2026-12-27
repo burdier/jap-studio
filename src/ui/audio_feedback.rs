@@ -405,3 +405,56 @@ mod tests {
         assert_eq!(status_color(&ds, "Note On C4 · Hay Piano"), ds.success);
     }
 }
+
+impl DawApp {
+    pub(in crate::ui) fn render_monitor_cutout(&self, cx: &mut Context<Self>) -> Option<Div> {
+        use crate::audio::safety::MONITORS;
+        let incident = MONITORS.incident()?;
+        let ds = &self.ds;
+        Some(
+            div()
+                .flex_shrink_0()
+                .mb(px(4.))
+                .px_3()
+                .py(px(6.))
+                .rounded(px(ds.radius_md))
+                .bg(rgba((ds.danger << 8) | 0x22))
+                .border_1()
+                .border_color(rgb(ds.danger))
+                .flex()
+                .items_center()
+                .flex_wrap()
+                .gap_2()
+                .text_xs()
+                .text_color(rgb(ds.text))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(self.tr("safety.muted")),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(180.))
+                        .child(self.tr("safety.explain")),
+                )
+                .child(
+                    super::components::button::chip_option(
+                        ds,
+                        self.tr("safety.rearm"),
+                        false,
+                        ds.danger,
+                    )
+                    .id("rearm-monitor-output")
+                    .flex_shrink_0()
+                    .text_color(rgb(ds.text))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        MONITORS.rearm(incident);
+                        cx.stop_propagation();
+                        cx.notify();
+                    })),
+                ),
+        )
+    }
+}

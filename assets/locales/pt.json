@@ -1,4 +1,7 @@
 {
+  "safety.muted": "Saída silenciada",
+  "safety.explain": "Sinal extremo ou inválido. Reduza o volume da interface e desative a fonte antes de reativar a saída.",
+  "safety.rearm": "Reativar saída",
   "updates.title": "Atualizações",
   "updates.auto": "Buscar atualizações ao iniciar",
   "updates.available": "Jap Studio v{version} disponível",
