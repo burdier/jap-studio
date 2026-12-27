@@ -2,9 +2,29 @@
 
 The compact version button on each effect cycles through the available sounds. A new insert uses its latest revision. A saved device keeps its own controls and revision. An older device without a revision opens on V1. Changing revision keeps the current knobs. Use **808 Light** to recall the new Hay OTT starting point on a saved device.
 
+## Hay Comp V6
+
+New instances use V6. On an existing instance, select **V6** and enable **Auto LUFS**. For a quick check, loop a bass drum with a long tail or a sample that starts quietly and swells. Leave at least 150 ms of quiet between hits. Compare the first and third passes with the same Output setting. Switch the version pill to V5 for the previous behavior.
+
+The first attack uses V5. When the next attack matches, V6 also considers the previous sound’s body and decay. It compares the input and compressed return throughout each repeat. A mismatch drops the extra correction. Continuous audio, an external sidechain, and manual gain keep their existing paths. There is no extra lookahead. Peak protection limits how much level can be recovered.
+
+### Repeat checks at 48 kHz
+
+The same 133 sounds and RMS settings as below were rendered in Jap and REAPER 7.83. Each loop repeats a two-second excerpt three times. The table measures median absolute short-term loudness difference from dry over the final three seconds. A 0.01 LU tolerance defines a tie.
+
+| Material | Hay Comp V5 | Hay Comp V6 | ReaComp Auto |
+| --- | ---: | ---: | ---: |
+| 12 loops that lost ground in V5 | 0.568 LU | 0.008 LU | 3.220 LU |
+| All 133 loops | 0.251 LU | 0.112 LU | 2.182 LU |
+| 34 isolated short hits | 0.834 LU | 0.834 LU | 1.622 LU |
+
+All 12 moved closer to dry than V5. Across all 133 loops in RMS, 64 improved and 69 tied. V6 was closer to dry than ReaComp on 112 and farther away on 21. ReaComp used its own Auto Make Up Gain. Some of its 24-bit renders reached full scale. The test measures level matching on the tuning bank. Listening preferences may differ.
+
+A three-second window includes part of the previous pass. Measuring only the final complete two-second pass, the median error for those 12 dropped from 0.337 to 0.060 LU. One 808 moved from 0.273 to 0.361 LU on that separate check. The same final-pass median held with a fresh compressor per sound. A separate 72-second Arrangement export of the 12 loops also improved each case. Its median changed from 0.568 to 0.007 LU over the last three seconds per example. All 133 isolated renders matched V5 sample for sample across all five modes. In the three-second loop test, Peak and Opto each had one regression and Glue had two, all under 0.04 LU.
+
 ## Hay Comp V5
 
-For drums and other short sounds, select **V5** on Hay Comp and turn on **Auto LUFS**. New inserts already use V5. Saved instances keep their previous revision. Compare against V4 at the same Output level. Listen for the level of the first hit after silence, the body behind the attack and a quiet hit following a loud one.
+For drums and other short sounds, select **V5** on Hay Comp and turn on **Auto LUFS**. Saved instances keep their previous revision. Compare against V4 at the same Output level. Listen for the level of the first hit after silence, the body behind the attack and a quiet hit following a loud one.
 
 V5 estimates the first few milliseconds of gain from the detector and the compressor controls. Between 16 and 56 ms it moves to a measured ratio of K-weighted input and return energies. After 150 ms of quiet it can recognize a repeat by checking both signals at roughly 2, 8, 20 and 50 ms. A different attack or body reduces the influence of the previous hit. After 400 ms of continuous signal the usual longer window takes over. This adds no lookahead. With an external key V5 retains the V4 matching behavior. With Auto LUFS off the audio matches V4.
 
