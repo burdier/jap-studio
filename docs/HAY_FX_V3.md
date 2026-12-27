@@ -2,6 +2,24 @@
 
 The compact version button on each effect cycles through the available sounds. A new insert uses its latest revision. A saved device keeps its own controls and revision. An older device without a revision opens on V1. Changing revision keeps the current knobs. Use **808 Light** to recall the new Hay OTT starting point on a saved device.
 
+## Hay Comp V5
+
+For drums and other short sounds, select **V5** on Hay Comp and turn on **Auto LUFS**. New inserts already use V5. Saved instances keep their previous revision. Compare against V4 at the same Output level. Listen for the level of the first hit after silence, the body behind the attack and a quiet hit following a loud one.
+
+V5 estimates the first few milliseconds of gain from the detector and the compressor controls. Between 16 and 56 ms it moves to a measured ratio of K-weighted input and return energies. After 150 ms of quiet it can recognize a repeat by checking both signals at roughly 2, 8, 20 and 50 ms. A different attack or body reduces the influence of the previous hit. After 400 ms of continuous signal the usual longer window takes over. This adds no lookahead. With an external key V5 retains the V4 matching behavior. With Auto LUFS off the audio matches V4.
+
+### Short hits and loops at 48 kHz
+
+The comparison used the same 133 stereo excerpts and compressor settings described below. RMS used a 5 ms window with automatic makeup enabled on both devices. A short hit reaches 95% of its energy within 100 ms of onset. For loops the first two seconds play three times. Compare three-second short-term loudness against the dry signal at the end of each example. Smaller median absolute differences mean closer level matching.
+
+| Material | Hay Comp V4 | Hay Comp V5 | ReaComp in REAPER 7.83 |
+| --- | ---: | ---: | ---: |
+| 34 short hits | 3.19 LU | 0.83 LU | 1.62 LU |
+| All 133 single excerpts | 2.03 LU | 0.85 LU | 2.30 LU |
+| All 133 loops | 0.83 LU | 0.25 LU | 2.18 LU |
+
+All 34 short hits moved closer to dry than V4. The 90th percentile error was 3.39 LU for V5 and 3.14 LU for ReaComp. Across all single excerpts 102 improved and 31 got worse. With a 0.01 LU tolerance, 57 loops improved, 64 tied and 12 got worse. On short hits the median extra attack-to-body contrast relative to dry fell from 5.29 to 2.71 dB. Switch back to V4 if you prefer that stronger attack. These are measurements on the tuning bank. They measure level matching only.
+
 ## Hay Comp V4
 
 Insert **Hay Comp** on a track or bus. For a previously saved device, click the sound button until **V4** appears. **History** follows four seconds of input and output peaks and gain reduction (GR). The upper line moves down as compression increases. These are snapshots of the rack meters. Very short peaks can occur between updates. Click **Curve** to adjust the threshold and ratio.
