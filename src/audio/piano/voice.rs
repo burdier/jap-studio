@@ -271,9 +271,9 @@ impl PreparedArrangementVoice {
                 None,
             ),
             VoiceSource::Synth(params) => (
-                SynthBackend::NativeSynth(Box::new(crate::audio::synth::NativeSynthEngine::new(
-                    params, rate,
-                ))),
+                SynthBackend::NativeSynth(Box::new(
+                    crate::audio::synth::NativeSynthEngine::new_live(params, rate),
+                )),
                 None,
             ),
             VoiceSource::Vst(shared) => {

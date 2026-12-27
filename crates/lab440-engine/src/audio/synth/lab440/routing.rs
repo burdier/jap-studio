@@ -1,5 +1,6 @@
 //! One bounded evaluation of a validated patch per audio frame. The domain
 //! sorts the graph once, independently of the current oscillator voltages.
+mod stack;
 use super::{Expression, LabPatch, LabVoice};
 use crate::devices::lab440::graph::{Graph, Input, Node};
 
@@ -100,6 +101,39 @@ impl Plan {
     }
 }
 
+type Values = [f32; Node::ALL.len()];
+
+#[derive(Clone, Copy)]
+struct Signal {
+    bend: f32,
+    e: Expression,
+    cutoff: f32,
+    t: f64,
+}
+
+#[inline]
+fn filter_inputs(
+    g: &Graph,
+    values: &Values,
+    second: bool,
+    cutoff: f32,
+    depth: f32,
+) -> (f64, f32, f64) {
+    let (input, cut, res) = if second {
+        (Input::FilterB, Input::CutoffB, Input::ResonanceB)
+    } else {
+        (Input::Filter, Input::Cutoff, Input::Resonance)
+    };
+    // Each filter already applies its own calibrated sweep.
+    let extra = g.sum(cut, values) - values[Node::FilterEnv as usize] * depth;
+    let cv = cutoff * (extra.clamp(-1., 1.) * 4.).exp2();
+    (
+        f64::from(g.sum(input, values)),
+        cv,
+        f64::from(g.sum(res, values)),
+    )
+}
+
 impl LabVoice {
     pub(super) fn route(
         &mut self,
@@ -119,92 +153,90 @@ impl LabVoice {
             if self.routing.active & bit(node) == 0 {
                 continue;
             }
-            let sum = |jack| g.sum(jack, &values);
-            let y = match node {
-                Node::Vco1 if self.routing.paired_vcos => {
-                    let fm = [Input::Pitch1, Input::Pitch2]
-                        .map(|jack| p.fm_depth * sum(jack).clamp(-1., 1.));
-                    let [x, y] = self.vco_pair(p, bend, fm);
-                    let y = y as f32;
-                    values[Node::Vco2 as usize] = bounded(y);
-                    x as f32
-                }
-                Node::Vco2 if self.routing.paired_vcos => continue,
-                Node::Vco1 | Node::Vco2 | Node::Vco3 | Node::Vco4 => {
-                    let i = node as usize - Node::Vco1 as usize;
-                    let jack = [Input::Pitch1, Input::Pitch2, Input::Pitch3, Input::Pitch4][i];
-                    self.vco(i, p, bend, p.fm_depth * sum(jack).clamp(-1., 1.)) as f32
-                }
-                Node::Noise => self.modules.noise(p),
-                Node::Lfo => self.modules.lfo(p, sum(Input::Rate)),
-                Node::Env => self.env as f32,
-                Node::ModEnv => self.modules.mod_env(p, self.released),
-                Node::FilterEnv => (-t / p.ftau.max(0.01) as f64).exp() as f32,
-                Node::Pressure => e.pressure,
-                Node::Slide => e.slide,
-                Node::Velocity => e.velocity,
-                Node::Wheel => e.wheel,
-                Node::Mix => self.color.mix(f64::from(sum(Input::Mix)), p) as f32,
-                Node::Filter | Node::FilterB => {
-                    let second = node == Node::FilterB;
-                    let (input, cut, res, filter) = if second {
-                        (
-                            Input::FilterB,
-                            Input::CutoffB,
-                            Input::ResonanceB,
-                            &mut self.vcf_b,
-                        )
-                    } else {
-                        (
-                            Input::Filter,
-                            Input::Cutoff,
-                            Input::Resonance,
-                            &mut self.vcf_a,
-                        )
-                    };
-                    // Calibrated envelope depth has its own decay in each filter.
-                    let depth = self.routing.sweep[second as usize];
-                    let extra = sum(cut) - values[Node::FilterEnv as usize] * depth;
-                    let cv = cutoff * (extra.clamp(-1., 1.) * 4.).exp2();
-                    filter.vcf(
-                        p,
-                        f64::from(sum(input)),
-                        t,
-                        cv,
-                        f64::from(depth),
-                        f64::from(sum(res)),
-                    ) as f32
-                }
-                Node::Drive => self
-                    .modules
-                    .drive(p, sum(Input::Drive), sum(Input::DriveCv)),
-                Node::Ring => self.modules.ring(p, sum(Input::RingA), sum(Input::RingB)),
-                Node::Vca => {
-                    let gain = if g.connected(Input::Gain) {
-                        sum(Input::Gain).clamp(0., 1.)
-                    } else {
-                        1.
-                    };
-                    if self.routing.parallel {
-                        // Align the direct branch only at the summing jack.
-                        // Other cables continue to see the raw VCF output.
-                        let mut aligned = values;
-                        let [a, b] = self.align.process(
-                            p,
-                            values[Node::Filter as usize],
-                            values[Node::FilterB as usize],
-                        );
-                        aligned[Node::Filter as usize] = a;
-                        aligned[Node::FilterB as usize] = b;
-                        gain * g.sum(Input::Vca, &aligned)
-                    } else {
-                        gain * sum(Input::Vca)
-                    }
-                }
-                Node::Out => sum(Input::Out),
-            };
-            values[node as usize] = bounded(y);
+            self.route_node(p, node, &mut values, Signal { bend, e, cutoff, t });
         }
+        self.route_tail(p, &values)
+    }
+
+    #[inline]
+    fn route_node(
+        &mut self,
+        p: &LabPatch,
+        node: Node,
+        values: &mut Values,
+        Signal { bend, e, cutoff, t }: Signal,
+    ) {
+        let g = &p.graph;
+        let sum = |jack| g.sum(jack, values);
+        let y = match node {
+            Node::Vco1 if self.routing.paired_vcos => {
+                let fm = [Input::Pitch1, Input::Pitch2]
+                    .map(|jack| p.fm_depth * sum(jack).clamp(-1., 1.));
+                let [x, y] = self.vco_pair(p, bend, fm);
+                let y = y as f32;
+                values[Node::Vco2 as usize] = bounded(y);
+                x as f32
+            }
+            Node::Vco2 if self.routing.paired_vcos => return,
+            Node::Vco1 | Node::Vco2 | Node::Vco3 | Node::Vco4 => {
+                let i = node as usize - Node::Vco1 as usize;
+                let jack = [Input::Pitch1, Input::Pitch2, Input::Pitch3, Input::Pitch4][i];
+                self.vco(i, p, bend, p.fm_depth * sum(jack).clamp(-1., 1.)) as f32
+            }
+            Node::Noise => self.modules.noise(p),
+            Node::Lfo => self.modules.lfo(p, sum(Input::Rate)),
+            Node::Env => self.env as f32,
+            Node::ModEnv => self.modules.mod_env(p, self.released),
+            Node::FilterEnv => (-t / p.ftau.max(0.01) as f64).exp() as f32,
+            Node::Pressure => e.pressure,
+            Node::Slide => e.slide,
+            Node::Velocity => e.velocity,
+            Node::Wheel => e.wheel,
+            Node::Mix => self.color.mix(f64::from(sum(Input::Mix)), p) as f32,
+            Node::Filter | Node::FilterB => {
+                let second = node == Node::FilterB;
+                let depth = self.routing.sweep[second as usize];
+                let (x, cv, res) = filter_inputs(g, values, second, cutoff, depth);
+                let filter = if second {
+                    &mut self.vcf_b
+                } else {
+                    &mut self.vcf_a
+                };
+                filter.vcf(p, x, t, cv, f64::from(depth), res) as f32
+            }
+            Node::Drive => self
+                .modules
+                .drive(p, sum(Input::Drive), sum(Input::DriveCv)),
+            Node::Ring => self.modules.ring(p, sum(Input::RingA), sum(Input::RingB)),
+            Node::Vca => {
+                let gain = if g.connected(Input::Gain) {
+                    sum(Input::Gain).clamp(0., 1.)
+                } else {
+                    1.
+                };
+                if self.routing.parallel {
+                    // Align the direct branch only at the summing jack.
+                    // Other cables continue to see the raw VCF output.
+                    let mut aligned = *values;
+                    let [a, b] = self.align.process(
+                        p,
+                        values[Node::Filter as usize],
+                        values[Node::FilterB as usize],
+                    );
+                    aligned[Node::Filter as usize] = a;
+                    aligned[Node::FilterB as usize] = b;
+                    gain * g.sum(Input::Vca, &aligned)
+                } else {
+                    gain * sum(Input::Vca)
+                }
+            }
+            Node::Out => sum(Input::Out),
+        };
+        values[node as usize] = bounded(y);
+    }
+
+    #[inline]
+    fn route_tail(&mut self, p: &LabPatch, values: &Values) -> f64 {
         let mut y = f64::from(values[Node::Out as usize]);
         if self.routing.safety_gate {
             let gate = self.modules.gate(self.released, p.release);

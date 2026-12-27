@@ -13,7 +13,7 @@ use std::{
     thread::{self, Thread},
 };
 
-const LIMIT: usize = 256;
+const LIMIT: usize = 512;
 const NOTES: usize = 2;
 const MAX_WORKERS: usize = 4;
 type Frame = [(f32, f32); NOTES];
@@ -21,7 +21,7 @@ struct Job {
     start: usize,
     voices: Vec<Voice>,
     patch: LabPatch,
-    plan: QuadPlan,
+    plan: Option<QuadPlan>,
     manager: Member,
     controls: [f32; 5],
     len: usize,
@@ -35,7 +35,7 @@ impl Job {
         let [bend, wheel, slew, fade, touch] = self.controls;
         let mut render = Render::new(
             &self.patch,
-            Some(self.plan),
+            self.plan,
             &self.voices,
             self.manager,
             bend,
@@ -50,36 +50,46 @@ impl Job {
             }
             let row = &mut self.out[i];
             *row = [(0., 0.); NOTES];
-            for (j, pair) in self.voices.chunks_exact_mut(2).enumerate() {
-                let [a, b] = pair else { continue };
-                let xy = render.duo(&self.plan, a, b);
-                render.mix(2 * j, a, xy[0], &mut row[2 * j]);
-                render.mix(2 * j + 1, b, xy[1], &mut row[2 * j + 1]);
+            if let Some(plan) = &self.plan
+                && self.patch.unison == 2
+            {
+                let (a, b) = self.voices.split_at_mut(1);
+                let xy = render.duo(plan, &mut a[0], &mut b[0]);
+                render.mix(0, &mut a[0], xy[0], &mut row[0]);
+                render.mix(1, &mut b[0], xy[1], &mut row[1]);
+            } else {
+                for (j, v) in self.voices.iter_mut().enumerate() {
+                    if v.active {
+                        render.one(j, v, &mut row[j]);
+                    }
+                }
             }
             if let Some(k) = self.tap {
-                self.trace[i] = self.voices[k].circuit.units[0].probe_lfo();
+                self.trace[i] = self.voices[k].circuit.units[0]
+                    .probe_lfo()
+                    .filter(|_| self.voices[k].active);
             }
         }
     }
 }
 
-// Only the state advanced by Render::duo returns to the audio thread.
-fn history(to: &mut Voice, from: &Voice) {
-    to.circuit.units[..2].copy_from_slice(&from.circuit.units[..2]);
+// Preserve each detuned circuit and the exact instant a release finishes.
+fn history(to: &mut Voice, from: &Voice, n: usize) {
+    to.circuit.units[..n].copy_from_slice(&from.circuit.units[..n]);
+    to.active = from.active;
+    to.stage = from.stage;
+    to.env = from.env;
     to.circuit.pan = from.circuit.pan;
+    to.circuit.levels = from.circuit.levels;
     to.mpe_ramp = from.mpe_ramp;
     to.mpe_cents = from.mpe_cents;
 }
 
-fn snapshot(to: &mut Voice, v: &Voice) {
-    history(to, v);
-    to.circuit.levels = v.circuit.levels;
+fn snapshot(to: &mut Voice, v: &Voice, n: usize) {
+    history(to, v, n);
     to.channel = v.channel;
     to.note_id = v.note_id;
-    to.active = true;
-    to.stage = v.stage;
     to.velocity = v.velocity;
-    to.env = v.env;
     to.pan = v.pan;
     to.mpe_pressure = v.mpe_pressure;
     to.mpe_slide = v.mpe_slide;
@@ -121,7 +131,7 @@ impl Worker {
                 start: 0,
                 voices: (0..NOTES).map(|_| Voice::new(1)).collect(),
                 patch: LabPatch::default(),
-                plan: QuadPlan::default(),
+                plan: None,
                 manager: Member::default(),
                 controls: [0.; 5],
                 len: 0,
@@ -148,7 +158,7 @@ impl Worker {
                         tail.manager = job.manager;
                         tail.tap = job.tap;
                         for (to, v) in tail.voices.iter_mut().zip(&job.voices) {
-                            snapshot(to, v);
+                            snapshot(to, v, job.patch.unison);
                         }
                         if done.push(job).is_err() {
                             break;
@@ -178,7 +188,7 @@ impl Worker {
     fn submit(
         &mut self,
         render: &Render<'_>,
-        plan: QuadPlan,
+        plan: Option<QuadPlan>,
         voices: &[Voice],
         ids: [usize; NOTES],
         len: usize,
@@ -197,7 +207,7 @@ impl Worker {
         self.ids = ids;
         for (to, k) in job.voices.iter_mut().zip(ids) {
             let v = &voices[k];
-            snapshot(to, v);
+            snapshot(to, v, render.patch.unison);
         }
         job.len = len;
         job.plan = plan;
@@ -257,16 +267,20 @@ impl Worker {
         }
         if let Some(job) = self.spare[1].as_ref().or(self.spare[0].as_ref()) {
             for (from, k) in job.voices.iter().zip(ids) {
-                history(&mut voices[k], from);
+                history(&mut voices[k], from, job.patch.unison);
             }
         }
         if completed < left.len().min(right.len()) {
             self.cancelled.store(true, Ordering::Relaxed);
-            render.active = ids.iter().fold(0u32, |mask, &k| mask | (1 << k));
+            render.active = ids
+                .iter()
+                .filter(|&&k| voices[k].active)
+                .fold(0u32, |mask, &k| mask | (1 << k));
             for (l, r) in left.iter_mut().zip(right).skip(completed) {
                 (*l, *r) = render.accumulate(voices, (*l, *r));
                 if trailing
                     && let Some(i) = tap
+                    && voices[i].active
                     && let Some(x) = voices[i].circuit.units[0].probe_lfo()
                 {
                     probe.push(x);
@@ -315,27 +329,27 @@ impl Helper {
     ) -> bool {
         let count = render.active.count_ones();
         let len = left.len().min(right.len());
-        if count < 6
-            || !count.is_multiple_of(2)
-            || render.patch.unison != 2
-            || !(64..=LIMIT).contains(&len)
-        {
+        if count < 6 || !(64..=LIMIT).contains(&len) {
             return false;
         }
-        let Some(plan) = render.plan else {
-            return false;
-        };
-        // A retiring note would change subsequent SIMD pairs. In that case
-        // keep the original per-sample walk for the entire block.
-        if voices.iter().filter(|v| v.active).any(|v| {
-            v.stage == EnvStage::StealFade
-                || v.env <= 0.
-                || !ready(v, 2)
-                || v.circuit.units[..2]
-                    .iter()
-                    .any(|u| !u.stable_block(v.stage == EnvStage::Release, render.patch, len))
-        }) {
-            return false;
+        let plan = render.plan;
+        // In four-copy mode each key is self-contained. It may end mid-job,
+        // even while the other key holds its envelope or changes pitch.
+        if render.patch.unison != COPIES {
+            if render.patch.unison != 2 || plan.is_none() || !count.is_multiple_of(2) {
+                return false;
+            }
+            // In two-copy mode a retiring note would regroup subsequent lanes.
+            if voices.iter().filter(|v| v.active).any(|v| {
+                v.stage == EnvStage::StealFade
+                    || v.env <= 0.
+                    || !ready(v, 2)
+                    || v.circuit.units[..2]
+                        .iter()
+                        .any(|u| !u.stable_block(v.stage == EnvStage::Release, render.patch, len))
+            }) {
+                return false;
+            }
         }
         // Keep at least two pairs on the audio thread while helpers work.
         let mut prefix = render.active;
@@ -366,6 +380,7 @@ impl Helper {
             (*l, *r) = render.sample(voices);
             if !trailing
                 && let Some(i) = tap
+                && voices[i].active
                 && let Some(x) = voices[i].circuit.units[0].probe_lfo()
             {
                 probe.push(x);
@@ -400,6 +415,65 @@ mod tests {
             engine.midi(0xd0 | i, 10 * i, 0);
         }
         engine
+    }
+
+    #[test]
+    fn live_bank_change_with_held_notes_matches_serial_even_when_copies_fade() {
+        let mut a = NativeSynthEngine::new_live(lab::preset(lab::MEDIANOCHE), 48000);
+        let mut b = a.shadow();
+        let mut patch = lab::preset(0);
+        let mut graph = super::super::tests::wired();
+        graph
+            .connect(lab::graph::Node::Lfo, lab::graph::Input::Resonance, 0.17)
+            .unwrap();
+        lab::matrix::store_graph(&mut patch.lab, graph);
+        patch.set_param(lab::UNISON, 1.);
+        for step in 0..40 {
+            let len = [128, 256, 96, 512, 17, 255][step % 6];
+            let mut pair = [[0.; 512]; 4];
+            for (i, engine) in [&mut a, &mut b].into_iter().enumerate() {
+                match step {
+                    0 => {
+                        for note in 52..63 {
+                            engine.midi(0x90, note, 88);
+                        }
+                    }
+                    2 => {
+                        for (id, val) in patch.all_param_pairs() {
+                            engine.control_param(id, val);
+                        }
+                    }
+                    7 => engine.midi(0xe0, 65, 72),
+                    11 => engine.control_param(lab::UNISON, 0.),
+                    13 => engine.control_param(lab::UNISON, 1.),
+                    17 => {
+                        for note in 54..63 {
+                            engine.midi(0x80, note, 0);
+                        }
+                    }
+                    20 => {
+                        for note in 63..82 {
+                            engine.midi(0x90, note, 98);
+                        }
+                    }
+                    24 => engine.midi(0xb0, 123, 0),
+                    _ => {}
+                }
+                let (l, r) = pair.split_at_mut(2);
+                engine.render(&mut l[i][..len], &mut r[i][..len]);
+            }
+            assert_eq!(
+                pair[0].map(f32::to_bits),
+                pair[1].map(f32::to_bits),
+                "left {step}"
+            );
+            assert_eq!(
+                pair[2].map(f32::to_bits),
+                pair[3].map(f32::to_bits),
+                "right {step}"
+            );
+            assert_eq!(a.lfo_trace().read(1.), b.lfo_trace().read(1.));
+        }
     }
 
     #[test]
@@ -483,7 +557,7 @@ mod tests {
         let (mut return_to_main, rx) = RingBuffer::new(2);
         helper.tx = tx;
         helper.rx = rx;
-        assert!(helper.submit(&split, plan, &a.voices, [10, 11], 256, Some(11)));
+        assert!(helper.submit(&split, Some(plan), &a.voices, [10, 11], 256, Some(11)));
         let [mut head, _tail] = delayed.pop().unwrap();
         head.len = 192;
         head.run(&AtomicBool::new(false));

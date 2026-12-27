@@ -3,7 +3,7 @@
 //! Unrecognized wiring stays with the full graph evaluator.
 #[cfg(test)]
 mod dual_tests;
-mod stage;
+pub(super) mod stage;
 use super::{Expression, LabPatch, LabVoice, routing::bounded};
 use crate::devices::lab440::graph::{Input, Node};
 
@@ -26,11 +26,12 @@ pub(in crate::audio::synth) struct QuadPlan {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Lane {
-    time: f64,
-    expression: Expression,
-    repatched: bool,
-    cv: f32,
+pub(super) struct Lane {
+    pub(super) time: f64,
+    pub(super) expression: Expression,
+    pub(super) repatched: bool,
+    pub(super) cv: f32,
+    pub(super) res_cv: f64,
 }
 
 use super::{
@@ -40,8 +41,8 @@ use super::{
 
 // Keep the routing and envelope code common. A short group advances exactly
 // two circuits, with no fabricated silent voices and no extra release tails.
-struct Width;
-trait Batch<const N: usize> {
+pub(super) struct Width;
+pub(super) trait Batch<const N: usize> {
     fn bank(v: [&mut Oscillator; N], dt: [f64; N]);
     fn lane(v: [&mut Oscillator; N]) -> [f64; N];
     fn layers(v: [(&mut Oscillator, &mut Oscillator); N]) -> ([f64; N], [f64; N]);
@@ -227,6 +228,7 @@ impl QuadPlan {
             a,
             b,
             Lane {
+                res_cv: 0.,
                 time,
                 cv,
                 expression,
@@ -285,6 +287,7 @@ impl QuadPlan {
             let (bend, time, cv, expression, repatched) =
                 voice.begin(p, bend[i], released[i], expr[i]);
             lanes[i] = Lane {
+                res_cv: 0.,
                 time,
                 cv,
                 expression,

@@ -92,6 +92,31 @@ impl<'a> Render<'a> {
     #[inline]
     fn one(&mut self, i: usize, v: &mut Voice, out: &mut (f32, f32)) {
         let controls = self.begin(v);
+        if self.patch.unison == COPIES
+            && ready(v, COPIES)
+            && (self.plan.is_some() || !self.patch.graph.is_legacy())
+            && let Ok(units) = <&mut [_; COPIES]>::try_from(&mut *v.circuit.units)
+        {
+            let (expr, bend, release) = controls;
+            let pitch =
+                std::array::from_fn(|j| bend + position(j, COPIES) * self.patch.detune * 0.01);
+            let y = match &self.plan {
+                Some(plan) => plan.tick(
+                    units.each_mut(),
+                    self.patch,
+                    pitch,
+                    [release; COPIES],
+                    [expr; COPIES],
+                ),
+                None => super::LabVoice::tick_stack(units, self.patch, pitch, release, expr),
+            };
+            let mut xy = (0., 0.);
+            for (j, sample) in y.into_iter().enumerate() {
+                self.pan(v, j, position(j, COPIES), sample, &mut xy);
+            }
+            self.mix(i, v, (xy.0 * 0.25, xy.1 * 0.25), out);
+            return;
+        }
         if let Some(plan) = self
             .plan
             .as_ref()
@@ -130,6 +155,15 @@ impl<'a> Render<'a> {
     }
     fn accumulate(&mut self, voices: &mut [Voice], mut out: (f32, f32)) -> (f32, f32) {
         let mut mask = self.active;
+        // Four copies fill a vector within a single note, including odd chords.
+        // Keep this path independent of which other notes are on a worker.
+        if self.patch.unison == COPIES {
+            while mask != 0 {
+                let i = pop(&mut mask);
+                self.one(i, &mut voices[i], &mut out);
+            }
+            return out;
+        }
         if mask.is_power_of_two() {
             let i = mask.trailing_zeros() as usize;
             self.one(i, &mut voices[i], &mut out);

@@ -859,6 +859,7 @@ pub struct NativeSynthEngine {
 
 enum Preparation {
     Native,
+    Live,
     Shadow,
     LabPlugin,
 }
@@ -932,6 +933,12 @@ impl NativeSynthEngine {
     pub fn new(params: SynthParams, sample_rate: u32) -> Self {
         Self::prepare(params, sample_rate, Preparation::Native)
     }
+    /// Prepare a DAW instrument that can change presets while notes are held.
+    /// Reserve the bounded helper pool off the audio thread even if the first
+    /// Lab patch is a single oscillator stack.
+    pub fn new_live(params: SynthParams, sample_rate: u32) -> Self {
+        Self::prepare(params, sample_rate, Preparation::Live)
+    }
     fn prepare(mut params: SynthParams, sample_rate: u32, usage: Preparation) -> Self {
         lab440::prepare_ladder();
         #[cfg(target_arch = "x86_64")]
@@ -952,10 +959,11 @@ impl NativeSynthEngine {
         static EMPTY: WavetableBank = WavetableBank { mips: Vec::new() };
         let (parallel, wt) = match usage {
             Preparation::LabPlugin => (true, &EMPTY),
-            Preparation::Native | Preparation::Shadow => (
-                matches!(usage, Preparation::Native)
-                    && params.engine == SynthEngineKind::Lab440
-                    && LabPatch::from_params(&params).unison == 2,
+            Preparation::Live | Preparation::Native | Preparation::Shadow => (
+                params.engine == SynthEngineKind::Lab440
+                    && (matches!(usage, Preparation::Live)
+                        || (matches!(usage, Preparation::Native)
+                            && matches!(LabPatch::from_params(&params).unison, 2 | 4))),
                 FACTORY.get_or_init(WavetableBank::new),
             ),
         };

@@ -142,7 +142,8 @@ impl PianoPlayer {
     ) -> Result<Self, String> {
         let device = audio.device(false)?;
         let setup = choose_output_config(&device, audio)?;
-        let engine = crate::audio::synth::NativeSynthEngine::new(params, setup.config.sample_rate);
+        let engine =
+            crate::audio::synth::NativeSynthEngine::new_live(params, setup.config.sample_rate);
         Self::start_backend(
             device,
             setup,
