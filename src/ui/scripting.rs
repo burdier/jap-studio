@@ -9,6 +9,7 @@ use elevate::scripting::{
 use gpui::{AppContext, Context};
 use std::{io::Read, path::PathBuf};
 mod commands;
+mod harmony;
 pub(in crate::ui) mod operators;
 mod presets;
 pub(in crate::ui) use presets::{MidiPreset, MidiScope};

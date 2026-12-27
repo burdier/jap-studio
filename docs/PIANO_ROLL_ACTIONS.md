@@ -17,7 +17,7 @@ Visual preferences persist when switching clips during the session.
 
 ## Musical actions
 
-In **Browser → Presets → MIDI actions**, select an action to inspect its scope and choose **Apply**. See [harmony, rhythm and expression examples](LUA.md#from-the-browser).
+In **Browser → Presets → MIDI actions**, select a harmonic journey and choose **Insert MIDI** for editable notes. Choose **+ MIDI FX** to keep an action virtual. See [harmony, rhythm and expression examples](LUA.md#from-the-browser).
 
 ## Toolbar Controls
 

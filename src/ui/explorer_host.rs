@@ -44,6 +44,9 @@ impl ExplorerDock {
             match event {
                 ExplorerEvent::NewChop(path) => this.new_chop_from_file(path.clone(), cx),
                 ExplorerEvent::ReloadTools => this.reload_lua_tools(cx),
+                ExplorerEvent::InsertJourney(preset, target, scope, generation) => {
+                    this.insert_journey(preset, *target, *scope, *generation, cx);
+                }
                 ExplorerEvent::MidiAction(action, target, scope, generation) => {
                     if this.timeline.midi_clip.as_ref().map(|c| c.id) != Some(*target)
                         || this.midi_preset_scope() != *scope
@@ -210,9 +213,9 @@ impl DawApp {
         if self.timeline.midi_clip.as_ref().map(|c| c.id) != Some(target)
             || notes != self.piano_roll.selected_notes
             || generation != self.lua_tools.registry.generation()
-            || matches!(
+            || !matches!(
                 self.midi_preset_scope(),
-                super::scripting::MidiScope::Empty | super::scripting::MidiScope::Locked
+                super::scripting::MidiScope::Clip | super::scripting::MidiScope::Selection(_)
             )
         {
             self.status_message = self.tr("explorer.stale").to_owned();
@@ -253,7 +256,7 @@ impl DawApp {
             let clip = self.timeline.midi_clip.as_ref();
             (
                 clip.map(|c| c.id),
-                self.midi_preset_display_scope(),
+                self.explorer_insert_scope(false),
                 clip.map_or("", |c| c.name.as_str()),
             )
         });

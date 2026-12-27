@@ -14,7 +14,7 @@
 
 **Quick insert.** `src/ui/views/palette/` lays out the search, results and optional drawers. Keep keyboard focus in `src/ui/palette.rs` and verify the active track, filtering and Enter after resizing.
 
-**Harmonic journeys.** Keep named degree sequences in `assets/scripts/tools/midi/harmonic_journeys.lua`. The MIDI bank reads their translated metadata in `src/ui/explorer/actions.rs`. Preserve the degree text argument when reordering presets. Check selection, held notes, rhythm and printing with `tests/midi_operators.rs`.
+**Harmonic journeys.** Keep named degree sequences in `assets/scripts/tools/midi/harmonic_journeys.lua`. The MIDI bank reads their translated metadata in `src/ui/explorer/actions.rs`. Double-click and Enter use `src/ui/scripting/harmony.rs` to write a validated snapshot in one undo step. Check empty clips, selected guides and existing notes there. Keep the separate **+ MIDI FX** path covered by `tests/midi_operators.rs`.
 
 **MIDI FX.** Clip settings and derived output live in `src/musical/operators.rs`. The scripting worker resolves installed packages in `src/scripting/operators.rs`. `src/ui/scripting/operators.rs` publishes results to matching clips only. Only settings persist through `src/project/midi/operators.rs`. Test with `tests/midi_operators.rs` and the Loro round trip.
 

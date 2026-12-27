@@ -8,12 +8,12 @@ local function journey(id, genre, title, mode, degrees)
     end
     presets[#presets + 1] = {
         id = id, group = "harmony", name = name, arguments = {degrees},
-        description = info("Major", "Minor", "One held note or a rhythm in the piano roll key."),
+        description = info("Major", "Minor", "Fill the clip or use the selected rhythm."),
         translations = {
-            es = {name, info("Mayor", "Menor", "Viajes armónicos sobre una nota larga o un ritmo.")},
-            fr = {name, info("Majeur", "Mineur", "Une note tenue ou un rythme dans la tonalité du piano roll.")},
-            pt = {name, info("Maior", "Menor", "Uma nota longa ou um ritmo na tônica do piano roll.")},
-            ja = {name, info("長調", "短調", "ピアノロールの主音を基準に、長い音またはリズムを選択。")},
+            es = {name, info("Mayor", "Menor", "Llena el clip o usa el ritmo seleccionado.")},
+            fr = {name, info("Majeur", "Mineur", "Remplir le clip ou suivre le rythme sélectionné.")},
+            pt = {name, info("Maior", "Menor", "Preencha o clipe ou use o ritmo selecionado.")},
+            ja = {name, info("長調", "短調", "クリップ全体または選択したリズムにコードを挿入。")},
         },
     }
 end

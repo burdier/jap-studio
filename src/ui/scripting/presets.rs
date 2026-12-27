@@ -86,7 +86,7 @@ impl MidiPreset {
 
 /// Always resolve both IDs against the live registry. A Lua reload can reorder
 /// entries or remove an item already on screen.
-fn lua_preset(
+pub(super) fn lua_preset(
     registry: &PackageRegistry,
     package_id: &str,
     preset_id: &str,
@@ -117,6 +117,8 @@ pub(in crate::ui) enum MidiScope {
     #[default]
     Empty,
     Locked,
+    Blank,
+    NewClip(Option<elevate::musical::track::TrackId>),
     Clip,
     Selection(usize),
 }
@@ -153,15 +155,14 @@ impl MidiScope {
         if clip.props.locked {
             return Self::Locked;
         }
-        if clip.notes().is_empty() {
-            return Self::Empty;
-        }
         let selected = &roll.selected_notes;
         if selected.is_empty() {
-            return if roll.selected.is_none() {
-                Self::Clip
-            } else {
+            return if roll.selected.is_some() {
                 Self::Empty
+            } else if clip.notes().is_empty() {
+                Self::Blank
+            } else {
+                Self::Clip
             };
         }
         if !in_roll || selected.len() > clip.notes().len() {
@@ -241,7 +242,8 @@ impl DawApp {
             MidiScope::Empty if !self.piano_roll.selected_notes.is_empty() => {
                 Some("explorer.stale")
             }
-            MidiScope::Empty => Some("explorer.need_clip"),
+            MidiScope::Empty | MidiScope::NewClip(_) => Some("explorer.need_clip"),
+            MidiScope::Blank => Some("explorer.need_notes"),
             MidiScope::Locked => Some("explorer.locked"),
             MidiScope::Clip if requires_notes => Some("explorer.need_notes"),
             _ => None,
@@ -428,6 +430,31 @@ mod tests {
             Triad
                 .prepare(&PackageRegistry::default(), major(), "missing")
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn blank_midi_target_is_distinct_from_a_stale_selection() {
+        let mut timeline = Timeline::new(80.0);
+        let mut roll = PianoRoll::default();
+        let blank = MidiClip::new("Blank", 0, 0.0, Pattern::new(Tick(4 * PPQ)).unwrap());
+        timeline.insert_midi_clip(blank.clone());
+        assert_eq!(
+            MidiScope::resolve(&timeline, &roll, 0, true),
+            MidiScope::Blank
+        );
+        roll.open = true;
+        roll.opened_clip = Some(blank);
+        roll.selected_notes.push(NoteId(1));
+        assert_eq!(
+            MidiScope::resolve(&timeline, &roll, 0, true),
+            MidiScope::Empty
+        );
+        roll.selected_notes.clear();
+        timeline.midi_clip.as_mut().unwrap().props.locked = true;
+        assert_eq!(
+            MidiScope::resolve(&timeline, &roll, 0, true),
+            MidiScope::Locked
         );
     }
 

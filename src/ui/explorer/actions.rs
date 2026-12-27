@@ -15,6 +15,12 @@ pub(in crate::ui) enum Action {
 }
 
 impl Action {
+    pub(super) fn journey(&self) -> Option<&str> {
+        match self {
+            Self::Recipe(package, id) if package == "hay.midi.harmonic_journeys" => Some(id),
+            _ => None,
+        }
+    }
     pub(in crate::ui) fn needs_notes(&self) -> bool {
         match self {
             Self::Preset(p) => p.requires_notes(),
@@ -24,6 +30,7 @@ impl Action {
     }
     pub(super) fn enabled(&self, scope: MidiScope) -> bool {
         match scope {
+            MidiScope::Blank | MidiScope::NewClip(_) => self.journey().is_some(),
             MidiScope::Selection(_) => true,
             MidiScope::Clip => !self.needs_notes(),
             _ => false,
@@ -217,7 +224,7 @@ impl Actions {
         // collection matches exactly, show its own presets in catalog order.
         let collection = |&i: &usize| {
             let entry = &self.entries[i];
-            matches!(&entry.action, Action::Recipe(pkg, _) if pkg == "hay.midi.harmonic_journeys")
+            entry.action.journey().is_some()
                 && entry
                     .name
                     .split_once(" · ")
@@ -312,7 +319,27 @@ impl Explorer {
     }
     pub(super) fn choose_action(&self, cx: &mut Context<Self>) {
         if let Some(item) = self.actions.selected()
+            && let Some(preset) = item.action.journey()
+        {
+            if item.action.enabled(self.action_scope)
+                && let Some((generation, _)) = self.actions.stamp
+            {
+                cx.emit(ExplorerEvent::InsertJourney(
+                    preset.to_owned(),
+                    self.action_target,
+                    self.action_scope,
+                    generation,
+                ));
+            }
+            return;
+        }
+        self.choose_operator(cx);
+    }
+
+    pub(super) fn choose_operator(&self, cx: &mut Context<Self>) {
+        if let Some(item) = self.actions.selected()
             && item.action.enabled(self.action_scope)
+            && matches!(self.action_scope, MidiScope::Selection(_) | MidiScope::Clip)
             && let (Some(target), Some((generation, _))) = (self.action_target, self.actions.stamp)
         {
             cx.emit(ExplorerEvent::MidiAction(
@@ -381,6 +408,12 @@ mod tests {
                 assert_eq!(shelf.visible.len(), 12, "{genre}");
             }
             shelf.filter("neblina", None);
+            let insert = &shelf.selected().unwrap().action;
+            assert_eq!(insert.journey(), Some("trap_01"));
+            assert!(insert.enabled(MidiScope::Blank));
+            assert!(insert.enabled(MidiScope::NewClip(None)));
+            assert!(!insert.enabled(MidiScope::Empty));
+            assert!(!insert.enabled(MidiScope::Locked));
             assert_eq!(
                 shelf.selected().unwrap().action,
                 Action::Recipe("hay.midi.harmonic_journeys".into(), "trap_01".into())
@@ -414,6 +447,8 @@ mod tests {
                 &Action::Recipe("hay.midi.musical_recipes".into(), "dembow".into())
             );
             assert!(!hit.enabled(MidiScope::Empty));
+            assert!(!hit.enabled(MidiScope::Blank));
+            assert!(!hit.enabled(MidiScope::NewClip(None)));
             assert!(!hit.enabled(MidiScope::Locked));
             assert!(hit.enabled(MidiScope::Clip));
             shelf.group = "tools";

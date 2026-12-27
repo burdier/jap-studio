@@ -28,7 +28,7 @@ Try **Piano Silk**, **Vocal Glow** or **Drum Bite** from the device presets. For
 
 **Samples and presets.** Drag a sample onto **+ Hay Chop** to play it on a new track. Drop on an existing Hay Chop header, lane or instrument panel to load that instance. The default Slice map starts on MIDI note 48 and splits the sample into eight regions. A drop elsewhere in the Arrangement keeps the audio clip workflow. Drag a sound preset to a track or mixer channel to load its rack. Jap asks before replacing an existing rack.
 
-**Harmonic journeys.** Browse 108 [chord presets](LUA.md#harmonic-journeys) in **Presets → MIDI actions → Harmony**. One held note spans the entire sequence. Several attacks supply the rhythm. Degrees, tonic and note selection travel with the virtual operator.
+**Harmonic journeys.** Browse 108 [chord presets](LUA.md#harmonic-journeys) in **Presets → MIDI actions → Harmony**. Double-click to insert editable chords, even in an empty project. Selected notes supply the rhythm. **+ MIDI FX** keeps the progression virtual.
 
 **MIDI FX.** Add [virtual operators](LUA.md#from-the-browser) to the selected clip and audition them before printing a copy or replacing the original.
 
