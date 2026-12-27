@@ -1,6 +1,9 @@
 //! Shared patch editing actions for Jap and the plugin editor.
 use super::DawApp;
-use elevate::devices::{lab440, synth::SynthEngineKind};
+use elevate::devices::{
+    lab440::{self, lfo, offset, variation},
+    synth::SynthEngineKind,
+};
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(in crate::ui) enum LabTab {
     #[default]
@@ -13,14 +16,103 @@ pub(in crate::ui) enum LabTab {
     Bank,
     Fx,
 }
+type Patch = [f32; lab440::COUNT];
+const CHARACTER_LEN: usize = (lab440::SPEED - lab440::SAW + 1) as usize;
+
 pub(in crate::ui) struct LabColor {
-    pub dry: [f32; lab440::COUNT],
+    dry: Patch,
     pub index: usize,
     pub depth: f32,
     pub bypass: bool,
 }
+
+/// The displayed patch goes to the live synth. Save, clone and track switches
+/// use the base sound. Character and LFO can be auditioned over a Matrix color.
+#[derive(Default)]
+pub(in crate::ui) struct LabPreview {
+    character: Option<([f32; CHARACTER_LEN], f32)>,
+    lfo: Option<[f32; lfo::LEN]>,
+    pub color: Option<LabColor>,
+}
+
+impl LabPreview {
+    pub fn character_bypassed(&self) -> bool {
+        self.character.is_some()
+    }
+
+    pub fn stock_lfo(&self) -> bool {
+        self.lfo.is_some()
+    }
+
+    pub fn original(&self, mut live: Patch) -> Patch {
+        if let Some(color) = &self.color {
+            return color.dry;
+        }
+        if let Some((strip, mode)) = self.character {
+            live[offset(lab440::SAW)..=offset(lab440::SPEED)].copy_from_slice(&strip);
+            live[offset(variation::MODE)] = mode;
+        }
+        if let Some(trim) = self.lfo {
+            live[offset(lfo::R)..=offset(lfo::EDGE)].copy_from_slice(&trim);
+        }
+        live
+    }
+
+    fn monitor(&self, mut lab: Patch) -> Patch {
+        if self.character_bypassed() {
+            lab[offset(lab440::SAW)..=offset(lab440::SPEED)].fill(0.);
+            lab[offset(variation::MODE)] = 0.;
+        }
+        if self.stock_lfo() {
+            lab[offset(lfo::R)..=offset(lfo::EDGE)].copy_from_slice(&lfo::NEUTRAL);
+        }
+        lab
+    }
+
+    fn toggle_character(&mut self, mut lab: Patch) -> Patch {
+        let start = offset(lab440::SAW);
+        let mode = offset(variation::MODE);
+        if let Some((strip, original)) = self.character.take() {
+            lab[start..=offset(lab440::SPEED)].copy_from_slice(&strip);
+            lab[mode] = original;
+        } else {
+            self.character = Some((std::array::from_fn(|i| lab[start + i]), lab[mode]));
+        }
+        self.monitor(lab)
+    }
+
+    fn toggle_lfo(&mut self, mut lab: Patch) -> Patch {
+        let start = offset(lfo::R);
+        if let Some(trim) = self.lfo.take() {
+            lab[start..=offset(lfo::EDGE)].copy_from_slice(&trim);
+        } else {
+            self.lfo = Some(std::array::from_fn(|i| lab[start + i]));
+        }
+        self.monitor(lab)
+    }
+
+    /// A manual Lab edit keeps the current Matrix sound. Restore a compared
+    /// strip before editing one of its knobs so its neighbours aren't zeroed.
+    fn before_edit(&mut self, id: u16, live: &Patch) -> Option<Patch> {
+        if !matches!(id, lab440::FIRST..=lab440::LAST | lab440::FIRST_LEVEL..=lab440::PARAM_END) {
+            return None;
+        }
+        self.color = None;
+        if self.character_bypassed()
+            && matches!(id, lab440::SAW..=lab440::SPEED | variation::PITCH_SPREAD..=variation::MODE)
+        {
+            return Some(self.toggle_character(*live));
+        }
+        if self.stock_lfo() && (lfo::R..=lfo::EDGE).contains(&id) {
+            return Some(self.toggle_lfo(*live));
+        }
+        None
+    }
+}
+
 impl DawApp {
     pub(in crate::ui) fn set_lab_variation(&mut self, independent: bool, stable: bool) {
+        self.prepare_lab_edit(variation::MODE);
         let mut next = self.synth.params.lab;
         if stable {
             lab440::variation::stable_sub(&mut next);
@@ -44,43 +136,50 @@ impl DawApp {
         if self.synth.params.engine != SynthEngineKind::Lab440 {
             return;
         }
-        let start = lab440::offset(lab440::SAW);
-        let mut next = self.synth.params.lab;
-        let mode = lab440::offset(lab440::variation::MODE);
-        if let Some((previous, old_mode)) = self.synth_ui.lab_compare.take() {
-            next[mode] = old_mode;
-            next[start..=lab440::offset(lab440::HQ)].copy_from_slice(&previous);
-            self.apply_lab_controls(next);
-            self.status_message = "Lab 440 · Character restored".into();
+        let next = self
+            .synth_ui
+            .lab_preview
+            .toggle_character(self.synth.params.lab);
+        self.apply_lab_controls(next);
+        self.status_message = if self.synth_ui.lab_preview.character_bypassed() {
+            "Lab 440 · Character bypassed · Play a new note to compare"
         } else {
-            let previous = (std::array::from_fn(|i| next[start + i]), next[mode]);
-            next[mode] = 0.;
-            next[start..=lab440::offset(lab440::HQ)].fill(0.);
-            self.apply_lab_controls(next);
-            self.synth_ui.lab_compare = Some(previous);
-            self.status_message =
-                "Lab 440 · Character bypassed · Play a new note to compare".into();
+            "Lab 440 · Character restored"
         }
+        .into();
     }
 
     pub(in crate::ui) fn compare_lfo_components(&mut self) {
-        use lab440::lfo;
-        let Some(trim) = self.synth_ui.lfo_compare.take() else {
-            let original = lab440::LabPatch::from_params(&self.synth.params).lfo_trim;
-            for (i, v) in lfo::NEUTRAL.into_iter().enumerate() {
-                self.set_synth_voice_param(lfo::R + i as u16, v);
-            }
-            self.synth_ui.lfo_compare = Some(original);
+        if self.synth.params.engine != SynthEngineKind::Lab440 {
             return;
-        };
-        for (i, v) in trim.into_iter().enumerate() {
-            self.set_synth_voice_param(lfo::R + i as u16, v);
+        }
+        let next = self.synth_ui.lab_preview.toggle_lfo(self.synth.params.lab);
+        self.apply_lab_controls(next);
+    }
+
+    pub(in crate::ui) fn prepare_lab_edit(&mut self, id: u16) {
+        if let Some(next) = self
+            .synth_ui
+            .lab_preview
+            .before_edit(id, &self.synth.params.lab)
+        {
+            self.apply_lab_controls(next);
         }
     }
+
+    pub(in crate::ui) fn cancel_lab_preview(&mut self) {
+        let preview = &self.synth_ui.lab_preview;
+        if preview.color.is_some() || preview.character_bypassed() || preview.stock_lfo() {
+            let base = preview.original(self.synth.params.lab);
+            self.synth_ui.lab_preview = Default::default();
+            self.apply_lab_controls(base);
+        }
+    }
+
     pub(in crate::ui) fn install_lab_graph(&mut self, graph: lab440::graph::Graph) {
         let mut next = self.synth.params.lab;
         lab440::matrix::store_graph(&mut next, graph);
-        self.synth_ui.lab_color = None;
+        self.synth_ui.lab_preview.color = None;
         self.apply_lab_controls(next);
     }
 
@@ -93,7 +192,7 @@ impl DawApp {
             if self.synth.params.get_param(id) == value {
                 continue;
             }
-            self.set_synth_voice_param(id, value);
+            self.write_synth_voice_param(id, value);
         }
     }
 
@@ -102,15 +201,13 @@ impl DawApp {
             return;
         };
         let mut base = self.synth.params.clone();
-        if let Some(state) = &self.synth_ui.lab_color {
-            base.lab = state.dry;
-        }
+        base.lab = self.synth_ui.lab_preview.original(base.lab);
         let depth = depth.clamp(0., 1.);
         match color.apply(&base, if bypass { 0. } else { depth }) {
             Ok(settings) => {
-                self.apply_lab_controls(settings);
+                self.apply_lab_controls(self.synth_ui.lab_preview.monitor(settings));
                 self.synth_ui.lab_patchbay = Default::default();
-                self.synth_ui.lab_color = Some(LabColor {
+                self.synth_ui.lab_preview.color = Some(LabColor {
                     dry: base.lab,
                     index,
                     depth,
@@ -193,5 +290,64 @@ pub(in crate::ui) fn format_synth_param_value(param_id: u16, value: f32) -> Stri
             format!("{:+.0}%", value * 100.0)
         }
         _ => format!("{:.0}%", value * 100.0),
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn lab440_comparisons_preserve_filter_quality_and_unrelated_edits() {
+        let mut patch = lab440::preset(lab440::MEDIANOCHE);
+        patch.set_param(lab440::HQ, 1.);
+        patch.set_param(lab440::B_HQ, 1.);
+        patch.set_param(variation::MODE, 1.);
+        patch.set_param(lfo::R, 0.37);
+        let mut preview = LabPreview::default();
+        let mut live = preview.toggle_character(patch.lab);
+        live = preview.toggle_lfo(live);
+        assert_eq!(live[offset(lab440::HQ)], 1.);
+        assert_eq!(live[offset(lab440::B_HQ)], 1.);
+        assert_eq!(live[offset(lab440::VINTAGE)], 0.);
+        assert_eq!(live[offset(lfo::R)], lfo::NEUTRAL[0]);
+        assert_eq!(preview.original(live), patch.lab);
+
+        assert!(preview.before_edit(lab440::HQ, &live).is_none());
+        live[offset(lab440::HQ)] = 0.;
+        patch.set_param(lab440::HQ, 0.);
+        let mut edited = preview.before_edit(lab440::PUSH, &live).unwrap();
+        edited[offset(lab440::PUSH)] = 0.29;
+        patch.set_param(lab440::PUSH, 0.29);
+        assert!(preview.stock_lfo());
+        assert_eq!(preview.original(edited), patch.lab);
+        assert_eq!(preview.toggle_lfo(edited), patch.lab);
+    }
+
+    #[test]
+    fn lab440_matrix_keep_commits_the_color_without_baking_in_compare() {
+        let mut patch = lab440::preset(0);
+        patch.set_param(lab440::SAW, 0.72);
+        patch.set_param(lfo::C, 0.82);
+        let colored = lab440::matrix::COLORS[0].apply(&patch, 0.7).unwrap();
+        assert_ne!(colored, patch.lab);
+        let mut preview = LabPreview::default();
+        let bypassed = preview.toggle_character(patch.lab);
+        let _ = preview.toggle_lfo(bypassed);
+        let live = preview.monitor(colored);
+        preview.color = Some(LabColor {
+            dry: patch.lab,
+            index: 0,
+            depth: 0.7,
+            bypass: false,
+        });
+        for id in [param::GLIDE, param::TOUCH, param::GAIN] {
+            assert!(preview.before_edit(id, &live).is_none());
+            assert_eq!(preview.original(live), patch.lab);
+        }
+        preview.color = None;
+        assert_eq!(preview.original(live), colored);
+        let partial = preview.toggle_character(live);
+        assert_eq!(preview.toggle_lfo(partial), colored);
     }
 }

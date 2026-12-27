@@ -317,11 +317,14 @@ impl DawApp {
     /// releases any notes held by the previous client.
     pub(super) fn sync_midi_focus(&mut self) {
         self.prune_vst_instances();
-        if let Some(id) = self
+        let selected = self
             .tracks
             .get(self.cursor_row)
-            .and_then(|track| track.instrument)
-        {
+            .and_then(|track| track.instrument);
+        if selected != Some(self.active_synth_id) {
+            self.cancel_lab_preview();
+        }
+        if let Some(id) = selected {
             if self.is_piano_id(id) {
                 self.activate_piano(id);
             } else if self.is_sampler_id(id) {

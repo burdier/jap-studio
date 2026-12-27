@@ -269,7 +269,7 @@ impl DawApp {
                                 )
                         })
                         .child({
-                            let bypassed = self.synth_ui.lab_compare.is_some();
+                            let bypassed = self.synth_ui.lab_preview.character_bypassed();
                             pill_button(
                                 ds,
                                 if bypassed {

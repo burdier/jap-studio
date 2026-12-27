@@ -20,6 +20,8 @@
 
 **Loop recording and comping.** See `src/musical/takes.rs` for pass windows, `src/musical/clip.rs` for MIDI anchoring, `src/ui/audio_record.rs` for WAV capture, `src/ui/timeline/takes.rs` for non-destructive splices and `src/ui/views/takes.rs` for the Arrangement strip. After count-in, preserve the loop and anchor the first pass in `src/ui/render.rs`. Audio windows use seconds, MIDI windows use beats. Project persistence is shared by `src/project/{audio,midi}.rs`. Run the tests filtered by `takes_` and `saved_arrangement_reopens`.
 
+**Lab 440 performance.** The shared engine resolves attacks and bend sensitivity in `crates/lab440-engine/src/audio/synth/performance/{glide,bend}.rs`. The voice in `crates/lab440-engine/src/audio/synth/lab440.rs` carries glide across SIMD and checkpoints. Keep scheduled sustain with the owning instrument in `src/audio/synth/ahead.rs`. Auditions in `src/ui/lab_controls.rs` use live settings for playback and the base patch for Jap project snapshots.
+
 **Lab 440 local bank.** The native preset selector in `src/ui/views/synth.rs` uses the same normalized rows as `src/ui/views/lab_pages.rs`. Factory and user programs stay separate. Search matches bank names and categories. Instantiate a patch only on selection.
 
 

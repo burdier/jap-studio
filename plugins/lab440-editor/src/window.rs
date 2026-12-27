@@ -83,7 +83,7 @@ impl Render for DawApp {
             .child(div().w(px(196.)).truncate().child(self.synth.params.preset_name.clone()))
             .child(arrow("▶",1))
             .children(buttons.map(|(target,label)|pill_button(ds,label,target==page,ds.cyan).on_mouse_down(MouseButton::Left,cx.listener(move|s,_,_,cx|{s.synth_ui.lab_tab=target;cx.notify()}))))
-            .child(pill_button(ds,if self.synth_ui.lab_compare.is_some(){"Restore"}else{"Bypass character"},false,ds.orange)
+            .child(pill_button(ds,if self.synth_ui.lab_preview.character_bypassed(){"Restore"}else{"Bypass character"},false,ds.orange)
                 .on_mouse_down(MouseButton::Left,cx.listener(|s,_,_,cx|{s.compare_lab_character();cx.notify()})))))
         .child(div().id("page").w_full().flex_1().min_h_0().overflow_scroll().child(content))
         .child(div().p(px(10.)).text_color(rgb(ds.muted)).child(if self.status_message.is_empty(){"Drag a dial · Shift for fine control · Double-click to reset · Open Cables to patch".to_owned()}else{self.status_message.clone()}))

@@ -24,9 +24,7 @@ struct Controls {
     lab_page: usize,
     lab_board: usize,
     lab_group: usize,
-    lab_color: Option<lab_controls::LabColor>,
-    lfo_compare: Option<[f32; elevate::devices::lab440::lfo::LEN]>,
-    lab_compare: Option<([f32; 7], f32)>,
+    lab_preview: lab_controls::LabPreview,
     lab_patchbay: views::lab440_cables::Patchbay,
     knob_drag: Option<synth::SynthKnobDrag>,
 }
@@ -91,22 +89,17 @@ impl DawApp {
         self.clear_edits();
     }
     fn clear_edits(&mut self) {
-        self.synth_ui.lab_color = None;
-        self.synth_ui.lfo_compare = None;
-        self.synth_ui.lab_compare = None;
+        self.synth_ui.lab_preview = Default::default();
         self.synth_ui.lab_patchbay = Default::default();
     }
     fn set_synth_voice_param(&mut self, id: u16, value: f32) {
+        self.prepare_lab_edit(id);
+        self.write_synth_voice_param(id, value);
+    }
+    fn write_synth_voice_param(&mut self, id: u16, value: f32) {
         self.synth.params.set_param(id, value);
         self.state
             .set(id.into(), self.synth.params.get_param(id) as f64);
-        self.synth_ui.lab_color = None;
-        if (313..=320).contains(&id) {
-            self.synth_ui.lfo_compare = None;
-        }
-        if (306..=312).contains(&id) || (321..=328).contains(&id) {
-            self.synth_ui.lab_compare = None;
-        }
     }
     fn lab_trace(&self, _: f64) -> Option<(Vec<[f32; 2]>, f64)> {
         None

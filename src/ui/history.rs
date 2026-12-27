@@ -1027,6 +1027,7 @@ impl DawApp {
         if let Ok(synths) = historical.synths() {
             for state in synths {
                 if state.id == self.active_synth_id {
+                    self.synth_ui.lab_preview = Default::default();
                     self.synth.params = state.params;
                     self.synth.update_live();
                 } else if let Some(s) = self.synth_instances.get_mut(&state.id) {

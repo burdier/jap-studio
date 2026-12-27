@@ -225,7 +225,7 @@ pub(in crate::ui) struct SynthKnobDrag {
     pub max: f32,
 }
 
-pub(in crate::ui) use super::lab_controls::{LabColor, LabTab};
+pub(in crate::ui) use super::lab_controls::{LabPreview, LabTab};
 #[derive(Default)]
 pub(super) struct SynthUi {
     pub lab_tab: LabTab,
@@ -233,9 +233,7 @@ pub(super) struct SynthUi {
     pub lab_bank_menu: bool,
     pub bank_results_page: usize,
     pub lab_patchbay: crate::ui::views::lab440_cables::Patchbay,
-    pub lab_color: Option<LabColor>,
-    pub lfo_compare: Option<[f32; lab440::lfo::LEN]>,
-    pub lab_compare: Option<([f32; 7], f32)>,
+    pub lab_preview: LabPreview,
     pub lab_group: usize,
     pub lab_board: usize,
     pub tab: SynthTab,
@@ -516,6 +514,7 @@ impl DawApp {
         let Some(next) = self.synth_instances.remove(&id) else {
             return;
         };
+        self.cancel_lab_preview();
         let previous = std::mem::replace(&mut self.synth, next);
         self.synth_instances.insert(self.active_synth_id, previous);
         self.active_synth_id = id;
@@ -534,9 +533,7 @@ impl DawApp {
         self.synth_ui.armed_mod_source = None;
         self.synth_ui.lab_tab = LabTab::Panel;
         self.synth_ui.lab_patchbay = Default::default();
-        self.synth_ui.lfo_compare = None;
-        self.synth_ui.lab_compare = None;
-        self.synth_ui.lab_color = None;
+        self.synth_ui.lab_preview = Default::default();
         self.synth_ui.lab_board = lab440::LabPatch::from_params(&self.synth.params)
             .layers()
             .iter()
@@ -568,6 +565,14 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn synth_snapshot(&self, id: InstrumentId) -> SynthParams {
+        let mut patch = self.live_synth_snapshot(id);
+        if id == self.active_synth_id && patch.engine == SynthEngineKind::Lab440 {
+            patch.lab = self.synth_ui.lab_preview.original(patch.lab);
+        }
+        patch
+    }
+
+    pub(in crate::ui) fn live_synth_snapshot(&self, id: InstrumentId) -> SynthParams {
         if id == self.active_synth_id {
             self.synth.snapshot()
         } else {
@@ -596,7 +601,7 @@ impl DawApp {
         elevate::devices::synth::AUTOMATABLE_PARAMS
             .iter()
             .filter(move |s| {
-                matches!(s.id, param::TOUCH | param::GAIN)
+                matches!(s.id, param::TOUCH | param::GAIN | param::GLIDE)
                     || match s.id {
                         lab440::variation::PITCH_SPREAD..=lab440::variation::LEVEL => independent,
                         lab440::VINTAGE => circuit && !independent,
@@ -835,21 +840,17 @@ impl DawApp {
 
     /// Updates any `param::*` parameter (Stage, Voice Lab, or Mod Matrix) live without blocking.
     pub(in crate::ui) fn set_synth_voice_param(&mut self, param_id: u16, value: f32) {
-        if self.synth.params.engine == SynthEngineKind::Lab440
-            && ((lab440::FIRST..=lab440::LAST).contains(&param_id)
-                || (lab440::FIRST_LEVEL..=lab440::BEND_RANGE).contains(&param_id)
-                || (lab440::SAW..=lab440::PARAM_END).contains(&param_id))
-        {
-            if (lab440::lfo::R..=lab440::lfo::EDGE).contains(&param_id) {
-                self.synth_ui.lfo_compare = None;
+        if self.synth.params.engine == SynthEngineKind::Lab440 {
+            if param_id == param::ENGINE {
+                self.cancel_lab_preview();
+            } else {
+                self.prepare_lab_edit(param_id);
             }
-            if matches!(param_id,lab440::SAW..=lab440::HQ | lab440::variation::PITCH_SPREAD..=lab440::variation::MODE)
-            {
-                self.synth_ui.lab_compare = None;
-            }
-            // A manual edit commits the current audition as the next dry sound.
-            self.synth_ui.lab_color = None;
         }
+        self.write_synth_voice_param(param_id, value);
+    }
+
+    pub(in crate::ui) fn write_synth_voice_param(&mut self, param_id: u16, value: f32) {
         if matches!(
             param_id,
             param::ENV1_ATTACK | param::ENV1_DECAY | param::ENV1_SUSTAIN | param::ENV1_RELEASE
@@ -993,9 +994,7 @@ impl DawApp {
         self.synth_ui.preset_source = PresetSource::HayNative;
         self.synth_ui.active_matrix_preset = None;
         self.synth_ui.lab_patchbay = Default::default();
-        self.synth_ui.lfo_compare = None;
-        self.synth_ui.lab_compare = None;
-        self.synth_ui.lab_color = None;
+        self.synth_ui.lab_preview = Default::default();
         self.synth_ui.lab_board = lab440::LabPatch::from_params(&next)
             .layers()
             .iter()
@@ -1228,6 +1227,7 @@ impl DawApp {
         if ext == "fxp" {
             match serum_import::load_serum_fxp_file(&path) {
                 Ok((params, summary)) => {
+                    self.synth_ui.lab_preview = Default::default();
                     self.synth.params = params;
                     self.push_all_synth_live();
                     self.track_revision = self.track_revision.wrapping_add(1);
@@ -1242,6 +1242,7 @@ impl DawApp {
         }
         match vital_import::load_vital_file(&path) {
             Ok((params, summary)) => {
+                self.synth_ui.lab_preview = Default::default();
                 self.synth.params = params;
                 self.push_all_synth_live();
                 self.track_revision = self.track_revision.wrapping_add(1);
@@ -1279,17 +1280,7 @@ impl DawApp {
                 .split(" #")
                 .next()
                 .unwrap_or("Lab 440");
-            let color = self
-                .synth_ui
-                .lab_color
-                .as_ref()
-                .filter(|c| !c.bypass)
-                .map(|c| lab440::matrix::COLORS[c.index].name);
-            if let Some(color) = color {
-                format!("{original} / {color}")
-            } else {
-                original.to_owned()
-            }
+            original.to_owned()
         } else {
             format!("Custom {engine_short}")
         };
@@ -1312,7 +1303,7 @@ impl DawApp {
             }
             n += 1;
         };
-        let p = &self.synth.params;
+        let p = self.synth_snapshot(self.active_synth_id);
         let mut voice_map = serde_json::Map::new();
         for (pid, val) in p.all_param_pairs() {
             if pid >= 20 {

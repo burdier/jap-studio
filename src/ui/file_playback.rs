@@ -218,7 +218,7 @@ impl DawApp {
                     )
                 } else if track.instrument.is_some_and(|id| self.is_synth_id(id)) {
                     Some(Ok(VoiceSource::Synth(
-                        self.synth_snapshot(track.instrument.unwrap()),
+                        self.live_synth_snapshot(track.instrument.unwrap()),
                     )))
                 } else if let Some(id) = track.instrument.filter(|id| self.is_vst_id(*id)) {
                     let vst = if id == self.vst.id {
