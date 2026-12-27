@@ -428,7 +428,9 @@ impl Render for DawApp {
                 if this.palette_capture_key(event, window, cx) {
                     return;
                 }
-                if this.palette_search_has_focus(window, cx) {
+                if this.synth_ui.lab_browser.searching(window, cx)
+                    || this.palette_search_has_focus(window, cx)
+                {
                     return;
                 }
                 if this.automation_picker_key(event, window, cx) {
@@ -456,6 +458,7 @@ impl Render for DawApp {
                     return;
                 }
                 let musical_focus = this.focus_handle.is_focused(window)
+                    || this.synth_ui.lab_browser.focused(window)
                     || this.fx.view.read(cx).focus.is_focused(window);
                 if musical_focus && this.handle_performance_key(event) {
                     cx.stop_propagation();
@@ -466,7 +469,9 @@ impl Render for DawApp {
                 if this.timeline.marker_edit.is_some() {
                     return;
                 }
-                if this.palette_search_has_focus(window, cx) {
+                if this.synth_ui.lab_browser.searching(window, cx)
+                    || this.palette_search_has_focus(window, cx)
+                {
                     return;
                 }
                 if this.explorer_visible()

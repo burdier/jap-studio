@@ -21,7 +21,7 @@ mod synth {
 #[derive(Default)]
 struct Controls {
     lab_tab: LabTab,
-    lab_page: usize,
+    lab_browser: views::lab_pages::Browser,
     lab_board: usize,
     lab_group: usize,
     lab_preview: lab_controls::LabPreview,
@@ -74,6 +74,12 @@ struct DawApp {
     embed: crate::embed::Embed,
 }
 impl DawApp {
+    fn lab_copy(&self, _key: &'static str, english: &'static str) -> &'static str {
+        english
+    }
+    fn bank_factory(&mut self, id: usize) {
+        self.factory(id);
+    }
     fn receive(&mut self) {
         let p = &mut self.synth.params;
         for param in PARAMS.iter().skip(1) {

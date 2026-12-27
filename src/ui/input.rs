@@ -84,7 +84,6 @@ impl DawApp {
                 self.synth_ui.armed_mod_source = None;
                 if !self.synth_ui.preset_query.is_empty() {
                     self.synth_ui.preset_query.clear();
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else {
                     self.synth_ui.preset_menu_open = false;
@@ -109,7 +108,6 @@ impl DawApp {
             if self.synth_ui.preset_search_focused {
                 if key_name == "backspace" {
                     self.synth_ui.preset_query.pop();
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 } else if key_name == "enter" {
                     self.synth_ui.preset_search_focused = false;
@@ -120,7 +118,6 @@ impl DawApp {
                     && !key.chars().any(char::is_control)
                 {
                     self.synth_ui.preset_query.push_str(key);
-                    self.synth_ui.bank_results_page = 0;
                     self.synth_ui.preset_scroll.scroll_to_item(0);
                 }
                 cx.stop_propagation();

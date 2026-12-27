@@ -229,9 +229,9 @@ pub(in crate::ui) use super::lab_controls::{LabPreview, LabTab};
 #[derive(Default)]
 pub(super) struct SynthUi {
     pub lab_tab: LabTab,
-    pub lab_page: usize,
-    pub lab_bank_menu: bool,
-    pub bank_results_page: usize,
+    pub lab_browser: crate::ui::views::lab_pages::Browser,
+    pub bank_hide_scope: bool,
+    pub bank_hide_keyboard: bool,
     pub lab_patchbay: crate::ui::views::lab440_cables::Patchbay,
     pub lab_preview: LabPreview,
     pub lab_group: usize,
@@ -1024,22 +1024,22 @@ impl DawApp {
         );
     }
 
+    pub(in crate::ui) fn bank_factory(&mut self, id: usize) {
+        self.install_synth_patch(lab440::preset(id));
+    }
+
+    pub(in crate::ui) fn lab_copy(
+        &self,
+        key: &'static str,
+        _english: &'static str,
+    ) -> &'static str {
+        self.tr(key)
+    }
+
     pub(in crate::ui) fn step_synth_preset(&mut self, delta: isize) {
         self.synth_ui.ensure_user_presets_loaded();
-        if self.synth.params.engine == SynthEngineKind::Lab440 {
-            let bank = &*super::views::lab_pages::BANK;
-            let name = &self.synth.params.preset_name;
-            if let Some(i) = bank
-                .get(self.synth_ui.lab_page)
-                .filter(|p| p.name == *name)
-                .map(|_| self.synth_ui.lab_page)
-                .or_else(|| bank.iter().position(|p| p.name == *name))
-            {
-                let next = (i as isize + delta).rem_euclid(bank.len() as isize) as usize;
-                self.synth_ui.lab_page = next;
-                self.install_synth_patch(bank[next].params());
-                return;
-            }
+        if self.synth.params.engine == SynthEngineKind::Lab440 && self.step_lab_bank(delta) {
+            return;
         }
         // When using an external bank (.vital / .fxp), ◀ ▶ navigates within the same bank/filter.
         if self.synth.params.engine != SynthEngineKind::Lab440

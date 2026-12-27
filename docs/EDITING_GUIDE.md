@@ -26,7 +26,7 @@
 
 **Lab 440 performance.** The shared engine resolves attacks and bend sensitivity in `crates/lab440-engine/src/audio/synth/performance/{glide,bend}.rs`. The voice in `crates/lab440-engine/src/audio/synth/lab440.rs` carries glide across SIMD and checkpoints. Keep scheduled sustain with the owning instrument in `src/audio/synth/ahead.rs`. Auditions in `src/ui/lab_controls.rs` use live settings for playback and the base patch for Jap project snapshots.
 
-**Lab 440 local bank.** The native preset selector in `src/ui/views/synth.rs` uses the same normalized rows as `src/ui/views/lab_pages.rs`. Factory and user programs stay separate. Search matches bank names and categories. Instantiate a patch only on selection.
+**Lab 440 local bank.** The native selector in `src/ui/views/synth.rs` and the Linux plugin editor open the shared browser in `src/ui/views/lab_pages/`. The catalog keeps the original program IDs and caches search terms. The browser holds selection, filters, history and focus. The view renders only visible rows. Keep favorites under the user's Lab data directory and instantiate patches only on activation.
 
 
 Weave EQ per band: `musical/fx/bands.rs` validates crossovers, `audio/effects/crossover.rs` processes both branches, and `ui/views/tejer.rs` projects the bands onto the Z rows. The selection graph and split gestures live in `ui/views/tejer/selector.rs`. The Weave EQ splitter is mounted in `ui/views/workspace.rs` and uses `SplitDrag` to adjust its local width.
