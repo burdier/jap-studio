@@ -9,6 +9,7 @@ use crate::devices::lab440::graph::{Input, Node};
 
 #[derive(Default, Clone, Copy)]
 pub(in crate::audio::synth) struct QuadPlan {
+    modular: bool,
     mix: [f32; 4],
     pitch: [f32; 4],
     lfo: bool,
@@ -74,6 +75,17 @@ width!(4, bank, lane4, layers4, run);
 width!(2, bank_two, lane2, layers2, run_two);
 
 impl QuadPlan {
+    // A cable layout that cannot use the compiled chain can still batch
+    // independent lanes. Keep the original graph and its exact node order.
+    pub(in crate::audio::synth) fn for_render(p: &LabPatch) -> Option<Self> {
+        Self::new(p).or_else(|| {
+            (!p.graph.is_legacy()).then_some(Self {
+                modular: true,
+                ..Self::default()
+            })
+        })
+    }
+
     pub(in crate::audio::synth) fn new(p: &LabPatch) -> Option<Self> {
         // A single-rate stock Classic costs less than gathering its state.
         if p.bandpass
@@ -274,6 +286,9 @@ impl QuadPlan {
     where
         Width: Batch<N>,
     {
+        if self.modular {
+            return LabVoice::tick_stack(&mut voices, p, bend, released, expr);
+        }
         let mut pitch = [0.; N];
         let mut batch = p.graph.is_legacy() && cfg!(target_arch = "x86_64");
         let mut lanes = [Lane::default(); N];

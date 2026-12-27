@@ -51,7 +51,8 @@ fn midi_render_and_patch_changes_reuse_prepared_buffers() {
             }
         }
         e.set_param(lab::CUTOFF.into(), 0.72);
-        e.set_param(lab::UNISON.into(), 1. / 3.);
+        // Cover every width, including the two- and three-copy worker paths.
+        e.set_param(lab::UNISON.into(), n as f64 / 3.);
         for key in [36, 43, 48, 59, 62, 66] {
             e.midi(0x90, key, 97);
         }

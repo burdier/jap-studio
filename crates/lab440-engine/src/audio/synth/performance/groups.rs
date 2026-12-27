@@ -94,22 +94,19 @@ impl<'a> Render<'a> {
         let controls = self.begin(v);
         if self.patch.unison == COPIES
             && ready(v, COPIES)
-            && (self.plan.is_some() || !self.patch.graph.is_legacy())
+            && let Some(plan) = &self.plan
             && let Ok(units) = <&mut [_; COPIES]>::try_from(&mut *v.circuit.units)
         {
             let (expr, bend, release) = controls;
             let pitch =
                 std::array::from_fn(|j| bend + position(j, COPIES) * self.patch.detune * 0.01);
-            let y = match &self.plan {
-                Some(plan) => plan.tick(
-                    units.each_mut(),
-                    self.patch,
-                    pitch,
-                    [release; COPIES],
-                    [expr; COPIES],
-                ),
-                None => super::LabVoice::tick_stack(units, self.patch, pitch, release, expr),
-            };
+            let y = plan.tick(
+                units.each_mut(),
+                self.patch,
+                pitch,
+                [release; COPIES],
+                [expr; COPIES],
+            );
             let mut xy = (0., 0.);
             for (j, sample) in y.into_iter().enumerate() {
                 self.pan(v, j, position(j, COPIES), sample, &mut xy);
@@ -202,28 +199,9 @@ impl<'a> Render<'a> {
                     };
                     let n = self.patch.unison.clamp(1, COPIES);
                     if ready(a, n) && ready(b, n) {
-                        let args = [self.begin(a), self.begin(b)];
-                        let mut xy = [(0., 0.); 2];
-                        for j in 0..n {
-                            let pos = position(j, n);
-                            let samples = plan.tick_two(
-                                [&mut a.circuit.units[j], &mut b.circuit.units[j]],
-                                self.patch,
-                                args.map(|v| v.1 + pos * self.patch.detune * 0.01),
-                                args.map(|v| v.2),
-                                args.map(|v| v.0),
-                            );
-                            self.pan(a, j, pos, samples[0], &mut xy[0]);
-                            self.pan(b, j, pos, samples[1], &mut xy[1]);
-                        }
-                        for (k, v) in [a, b].into_iter().enumerate() {
-                            self.mix(
-                                ids[k],
-                                v,
-                                (xy[k].0 / n as f32, xy[k].1 / n as f32),
-                                &mut out,
-                            );
-                        }
+                        let xy = self.pair(&plan, a, b);
+                        self.mix(ids[0], a, xy[0], &mut out);
+                        self.mix(ids[1], b, xy[1], &mut out);
                     } else {
                         self.one(ids[0], a, &mut out);
                         self.one(ids[1], b, &mut out);
@@ -236,6 +214,27 @@ impl<'a> Render<'a> {
             self.one(i, &mut voices[i], &mut out);
         }
         out
+    }
+
+    // Two keys can run the same layer in parallel, even with three copies
+    // per key. Mix the layers in their original order before summing notes.
+    fn pair(&self, plan: &QuadPlan, a: &mut Voice, b: &mut Voice) -> [(f32, f32); 2] {
+        let n = self.patch.unison.clamp(1, COPIES);
+        let args = [self.begin(a), self.begin(b)];
+        let mut xy = [(0., 0.); 2];
+        for j in 0..n {
+            let pos = position(j, n);
+            let samples = plan.tick_two(
+                [&mut a.circuit.units[j], &mut b.circuit.units[j]],
+                self.patch,
+                args.map(|v| v.1 + pos * self.patch.detune * 0.01),
+                args.map(|v| v.2),
+                args.map(|v| v.0),
+            );
+            self.pan(a, j, pos, samples[0], &mut xy[0]);
+            self.pan(b, j, pos, samples[1], &mut xy[1]);
+        }
+        xy.map(|(l, r)| (l / n as f32, r / n as f32))
     }
 
     // Two detuned copies of two notes fill all four SIMD lanes. Keep

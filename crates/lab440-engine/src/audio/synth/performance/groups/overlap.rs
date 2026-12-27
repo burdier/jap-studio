@@ -51,10 +51,18 @@ impl Job {
             let row = &mut self.out[i];
             *row = [(0., 0.); NOTES];
             if let Some(plan) = &self.plan
-                && self.patch.unison == 2
+                && matches!(self.patch.unison, 2 | 3)
+                && self
+                    .voices
+                    .iter()
+                    .all(|v| v.active && ready(v, self.patch.unison))
             {
                 let (a, b) = self.voices.split_at_mut(1);
-                let xy = render.duo(plan, &mut a[0], &mut b[0]);
+                let xy = if self.patch.unison == 2 {
+                    render.duo(plan, &mut a[0], &mut b[0])
+                } else {
+                    render.pair(plan, &mut a[0], &mut b[0])
+                };
                 render.mix(0, &mut a[0], xy[0], &mut row[0]);
                 render.mix(1, &mut b[0], xy[1], &mut row[1]);
             } else {
@@ -119,7 +127,7 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    fn new() -> Option<Self> {
+    fn new<G: 'static>(enter: fn() -> G) -> Option<Self> {
         let (tx, mut incoming) = RingBuffer::<[Box<Job>; 2]>::new(1);
         let (mut done, rx) = RingBuffer::new(2);
         let stop = Arc::new(AtomicBool::new(false));
@@ -143,6 +151,7 @@ impl Worker {
         let handle = thread::Builder::new()
             .name("lab-chord".into())
             .spawn(move || {
+                let _guard = enter();
                 while !quit.load(Ordering::Acquire) {
                     if let Ok([mut job, mut tail]) = incoming.pop() {
                         // Publish an intermediate state so that a slow core need
@@ -306,14 +315,14 @@ impl Helper {
         }
     }
 
-    pub(in crate::audio::synth) fn new() -> Option<Self> {
+    pub(in crate::audio::synth) fn new<G: 'static>(enter: fn() -> G) -> Option<Self> {
         let cpus = thread::available_parallelism().ok()?.get();
         let n = (cpus / 2).saturating_sub(1).min(MAX_WORKERS);
         if n == 0 {
             return None;
         }
         let slot = WorkerSlot::claim(&POOLS)?;
-        let pool: Vec<_> = (0..n).map_while(|_| Worker::new()).collect();
+        let pool: Vec<_> = (0..n).map_while(|_| Worker::new(enter)).collect();
         (!pool.is_empty()).then_some(Self { pool, _slot: slot })
     }
 
@@ -336,25 +345,29 @@ impl Helper {
         // In four-copy mode each key is self-contained. It may end mid-job,
         // even while the other key holds its envelope or changes pitch.
         if render.patch.unison != COPIES {
-            if render.patch.unison != 2 || plan.is_none() || !count.is_multiple_of(2) {
+            let n = render.patch.unison;
+            if !matches!(n, 2 | 3) || plan.is_none() {
                 return false;
             }
-            // In two-copy mode a retiring note would regroup subsequent lanes.
+            // For paired notes, a retiring key would regroup subsequent lanes.
             if voices.iter().filter(|v| v.active).any(|v| {
                 v.stage == EnvStage::StealFade
                     || v.env <= 0.
-                    || !ready(v, 2)
-                    || v.circuit.units[..2]
+                    || !ready(v, n)
+                    || v.circuit.units[..n]
                         .iter()
                         .any(|u| !u.stable_block(v.stage == EnvStage::Release, render.patch, len))
             }) {
                 return false;
             }
         }
-        // Keep at least two pairs on the audio thread while helpers work.
+        // Peel pairs from the end. An odd chord leaves one unmatched key
+        // on the callback thread, where the normal single-key path handles it.
         let mut prefix = render.active;
-        let mut started = 0;
-        for worker in &mut self.pool {
+        // An outstanding tail only disqualifies its owner. Keep trying the
+        // same pair on other ready helpers, then mix in reverse dispatch order.
+        let mut started = 0u8;
+        for (slot, worker) in self.pool.iter_mut().enumerate() {
             if prefix.count_ones() <= 4 {
                 break;
             }
@@ -365,11 +378,10 @@ impl Helper {
                 next &= !(1 << index);
                 *id = index as usize;
             }
-            if !worker.submit(render, plan, voices, ids, len, tap) {
-                break;
+            if worker.submit(render, plan, voices, ids, len, tap) {
+                prefix = next;
+                started |= 1 << slot;
             }
-            prefix = next;
-            started += 1;
         }
         if started == 0 {
             return false;
@@ -387,8 +399,10 @@ impl Helper {
             }
         }
         // Consume in note order, including fallback on an unavailable worker.
-        for worker in self.pool[..started].iter_mut().rev() {
-            worker.mix(render, voices, left, right, tap, probe);
+        for (slot, worker) in self.pool.iter_mut().enumerate().rev() {
+            if started & (1 << slot) != 0 {
+                worker.mix(render, voices, left, right, tap, probe);
+            }
         }
         true
     }
@@ -401,20 +415,57 @@ mod tests {
     use crate::devices::lab440 as lab;
 
     fn chord() -> NativeSynthEngine {
+        chord_with(12, 2)
+    }
+
+    fn chord_with(keys: u8, copies: u8) -> NativeSynthEngine {
         let mut p = lab::preset(0);
         p.set_param(lab::MPE, 1.);
-        p.set_param(lab::UNISON, 1. / 3.);
+        p.set_param(lab::UNISON, f32::from(copies - 1) / 3.);
         let mut graph = super::super::tests::wired();
         graph.disconnect(lab::graph::Node::Vco3, lab::graph::Input::Mix);
         lab::matrix::store_graph(&mut p.lab, graph);
         let mut engine = NativeSynthEngine::new(p, 48000);
-        for i in 1..=12u8 {
+        for i in 1..=keys {
             engine.midi(0x90 | i, 29 + 5 * i, 60 + 5 * i);
             engine.midi(0xe0 | i, 7 * i, 60 + i);
             engine.midi(0xb0 | i, 74, 8 * i);
             engine.midi(0xd0 | i, 10 * i, 0);
         }
         engine
+    }
+
+    #[test]
+    fn a_busy_first_worker_does_not_disable_other_workers_or_change_the_mix() {
+        // Nine keys with three copies used to bypass all helpers entirely.
+        let mut live = chord_with(9, 3);
+        let mut serial = chord_with(9, 3);
+        serial.overlap = None;
+        // Keep the first worker's buffers out of circulation. This simulates
+        // a late OS wake without sleeping or relying on a particular core count.
+        static TEST_POOL: AtomicUsize = AtomicUsize::new(0);
+        let mut workers = vec![Worker::new(|| ()).unwrap(), Worker::new(|| ()).unwrap()];
+        let buffers = std::mem::take(&mut workers[0].spare);
+        live.overlap = Some(Helper {
+            pool: workers,
+            _slot: WorkerSlot::claim(&TEST_POOL).unwrap(),
+        });
+        for block in 0..4 {
+            let mut l = [0.; 128];
+            let mut r = l;
+            let mut x = l;
+            let mut y = l;
+            live.render(&mut l, &mut r);
+            serial.render(&mut x, &mut y);
+            assert_eq!(l.map(f32::to_bits), x.map(f32::to_bits));
+            assert_eq!(r.map(f32::to_bits), y.map(f32::to_bits));
+            if block == 0 {
+                let pool = &live.overlap.as_ref().unwrap().pool;
+                assert_eq!(pool[1].ids, [7, 8]);
+                assert!(pool[0].spare.iter().all(Option::is_none));
+            }
+        }
+        live.overlap.as_mut().unwrap().pool[0].spare = buffers;
     }
 
     #[test]

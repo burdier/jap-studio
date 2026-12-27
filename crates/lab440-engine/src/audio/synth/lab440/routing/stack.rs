@@ -1,23 +1,26 @@
-//! Four unison copies share a wiring order, never oscillator or filter state.
+//! Two or four circuits share a wiring order, never oscillator or filter state.
 //! Follow the actual cables even when filters precede the mixer, CV is patched,
 //! or the dry and driven paths meet at the VCA.
 use super::super::{
-    oscillator::{Fm, Oscillator},
-    poly::{Lane, stage},
+    oscillator::Fm,
+    poly::{Batch, Lane, Width, stage},
 };
 use super::*;
 
 impl LabVoice {
-    pub(in crate::audio::synth) fn tick_stack(
-        units: &mut [Self; 4],
+    pub(in crate::audio::synth::lab440) fn tick_stack<const N: usize>(
+        units: &mut [&mut Self; N],
         p: &LabPatch,
-        pitch: [f32; 4],
-        released: bool,
-        expr: Expression,
-    ) -> [f32; 4] {
-        let mut changed = [false; 4];
-        let signals: [Signal; 4] = std::array::from_fn(|i| {
-            let (bend, t, cutoff, e, repatch) = units[i].begin(p, pitch[i], released, expr);
+        pitch: [f32; N],
+        released: [bool; N],
+        expr: [Expression; N],
+    ) -> [f32; N]
+    where
+        Width: Batch<N>,
+    {
+        let mut changed = [false; N];
+        let signals: [Signal; N] = std::array::from_fn(|i| {
+            let (bend, t, cutoff, e, repatch) = units[i].begin(p, pitch[i], released[i], expr[i]);
             changed[i] = repatch;
             Signal { bend, e, cutoff, t }
         });
@@ -28,9 +31,9 @@ impl LabVoice {
                 v.last_sample = 0.;
                 v.cable_tail = 0.;
             }
-            return [0.; 4];
+            return [0.; N];
         }
-        let mut values = [[0.; Node::ALL.len()]; 4];
+        let mut values = [[0.; Node::ALL.len()]; N];
         for &node in &p.graph.order {
             if plan.active & bit(node) == 0 {
                 continue;
@@ -41,13 +44,13 @@ impl LabVoice {
                 }
                 Node::Vco2 if plan.paired_vcos => continue,
                 Node::Filter if !p.bandpass => {
-                    Self::filter_stack::<false>(units, p, &signals, &mut values)
+                    Self::filter_stack::<false, N>(units, p, &signals, &mut values)
                 }
                 Node::FilterB if !p.filter_b.bandpass => {
-                    Self::filter_stack::<true>(units, p, &signals, &mut values)
+                    Self::filter_stack::<true, N>(units, p, &signals, &mut values)
                 }
                 _ => {
-                    for i in 0..4 {
+                    for i in 0..N {
                         units[i].route_node(p, node, &mut values[i], signals[i]);
                     }
                 }
@@ -65,14 +68,16 @@ impl LabVoice {
         })
     }
 
-    fn filter_stack<const SECOND: bool>(
-        units: &mut [Self; 4],
+    fn filter_stack<const SECOND: bool, const N: usize>(
+        units: &mut [&mut Self; N],
         p: &LabPatch,
-        signals: &[Signal; 4],
-        values: &mut [Values; 4],
-    ) {
+        signals: &[Signal; N],
+        values: &mut [Values; N],
+    ) where
+        Width: Batch<N>,
+    {
         let depth = units[0].routing.sweep[SECOND as usize];
-        let mut input = [0.; 4];
+        let mut input = [0.; N];
         let lanes = std::array::from_fn(|i| {
             let (x, cv, res_cv) =
                 filter_inputs(&p.graph, &values[i], SECOND, signals[i].cutoff, depth);
@@ -84,20 +89,22 @@ impl LabVoice {
                 ..Lane::default()
             }
         });
-        let y = stage::run::<SECOND, 4>(&mut units.each_mut(), p, &lanes, input, depth);
+        let y = stage::run::<SECOND, N>(units, p, &lanes, input, depth);
         let node = if SECOND { Node::FilterB } else { Node::Filter };
-        for i in 0..4 {
+        for i in 0..N {
             values[i][node as usize] = bounded(y[i] as f32);
         }
     }
 
-    fn pair_stack(
-        units: &mut [Self; 4],
+    fn pair_stack<const N: usize>(
+        units: &mut [&mut Self; N],
         p: &LabPatch,
-        signals: &[Signal; 4],
-        values: &mut [Values; 4],
-    ) {
-        let mut gains = [[0.; 4]; 2];
+        signals: &[Signal; N],
+        values: &mut [Values; N],
+    ) where
+        Width: Batch<N>,
+    {
+        let mut gains = [[0.; N]; 2];
         let mut scale = Fm::default();
         for (j, jack) in [Input::Pitch1, Input::Pitch2].into_iter().enumerate() {
             let dt = std::array::from_fn(|i| {
@@ -118,11 +125,12 @@ impl LabVoice {
                     &mut v.layers[0]
                 }
             });
-            Oscillator::bank(oscs, dt);
+            <Width as Batch<N>>::bank(oscs, dt);
         }
-        let (a, b) =
-            Oscillator::layers4(units.each_mut().map(|v| (&mut v.primary, &mut v.layers[0])));
-        for i in 0..4 {
+        let (a, b) = <Width as Batch<N>>::layers(
+            units.each_mut().map(|v| (&mut v.primary, &mut v.layers[0])),
+        );
+        for i in 0..N {
             values[i][Node::Vco1 as usize] = bounded((a[i] * gains[0][i]) as f32);
             values[i][Node::Vco2 as usize] = bounded((b[i] * gains[1][i]) as f32);
         }

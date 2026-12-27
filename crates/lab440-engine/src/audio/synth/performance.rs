@@ -74,7 +74,7 @@ impl Prepared {
         let probe = connected
             && !patch.graph.is_legacy()
             && patch.graph.iter().any(|w| w.from == lab::graph::Node::Lfo);
-        let plan = super::lab440::QuadPlan::new(&patch);
+        let plan = super::lab440::QuadPlan::for_render(&patch);
         Self {
             key,
             patch,

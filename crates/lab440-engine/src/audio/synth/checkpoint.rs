@@ -15,7 +15,7 @@ impl Engine {
         Self::prepare(
             self.params.clone(),
             self.sample_rate,
-            super::Preparation::Shadow,
+            super::Preparation::Serial,
         )
     }
     pub fn sync_lab_controls(&mut self, s: &Self) {

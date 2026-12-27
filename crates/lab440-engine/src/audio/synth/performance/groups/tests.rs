@@ -47,7 +47,7 @@ fn compare(
     let render = |e: &NativeSynthEngine| {
         Render::new(
             p,
-            QuadPlan::new(p),
+            QuadPlan::for_render(p),
             &e.voices,
             e.members[0],
             -0.22,
@@ -196,4 +196,25 @@ fn modulated_oscillator_pairs_match_scalar_through_fades_and_chord_changes() {
         p.second_level = level;
         compare(&mut a, &mut b, &p, 3400, true);
     }
+}
+
+#[test]
+fn custom_graph_matches_per_note_render_at_every_unison_width() {
+    let (mut a, mut b) = (engine(), engine());
+    let mut p = LabPatch::from_params(a.params());
+    p.graph = wired();
+    p.graph.connect(Node::Lfo, Input::Resonance, 0.18).unwrap();
+    p.second_level = 0.4;
+    p.ladder = true;
+    p.release = 0.02;
+    for n in [1, 2, 3, 4, 3, 1] {
+        p.unison = n;
+        compare(&mut a, &mut b, &p, 625, true);
+    }
+    for e in [&mut a, &mut b] {
+        for i in 1..=7u8 {
+            e.midi(0x80 | i, 29 + 5 * i, 0);
+        }
+    }
+    compare(&mut a, &mut b, &p, 12000, true);
 }

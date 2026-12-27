@@ -409,7 +409,7 @@ fn modular_unison_matches_four_independent_circuits_through_repatch_and_release(
             velocity: 0.74,
         };
         let released = frame >= 5000;
-        let y = LabVoice::tick_stack(&mut units, &p, pitch, released, expr);
+        let y = LabVoice::tick_stack(&mut units.each_mut(), &p, pitch, [released; 4], [expr; 4]);
         for i in 0..4 {
             let reference = scalar[i].tick_mod(&p, pitch[i], released, expr);
             assert_eq!(

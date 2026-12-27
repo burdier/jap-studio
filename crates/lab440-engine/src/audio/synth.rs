@@ -859,8 +859,7 @@ pub struct NativeSynthEngine {
 
 enum Preparation {
     Native,
-    Live,
-    Shadow,
+    Serial,
     LabPlugin,
 }
 
@@ -937,7 +936,20 @@ impl NativeSynthEngine {
     /// Reserve the bounded helper pool off the audio thread even if the first
     /// Lab patch is a single oscillator stack.
     pub fn new_live(params: SynthParams, sample_rate: u32) -> Self {
-        Self::prepare(params, sample_rate, Preparation::Live)
+        Self::new_live_with_worker(params, sample_rate, || ())
+    }
+    /// A host may register its own live DSP scheduling policy. The hook runs
+    /// once on each helper and the returned guard lives until that helper exits.
+    pub fn new_live_with_worker<G: 'static>(
+        params: SynthParams,
+        sample_rate: u32,
+        enter: fn() -> G,
+    ) -> Self {
+        let mut engine = Self::prepare(params, sample_rate, Preparation::Serial);
+        if engine.params.engine == SynthEngineKind::Lab440 {
+            engine.overlap = performance::Helper::new(enter);
+        }
+        engine
     }
     fn prepare(mut params: SynthParams, sample_rate: u32, usage: Preparation) -> Self {
         lab440::prepare_ladder();
@@ -959,17 +971,16 @@ impl NativeSynthEngine {
         static EMPTY: WavetableBank = WavetableBank { mips: Vec::new() };
         let (parallel, wt) = match usage {
             Preparation::LabPlugin => (true, &EMPTY),
-            Preparation::Live | Preparation::Native | Preparation::Shadow => (
+            Preparation::Native | Preparation::Serial => (
                 params.engine == SynthEngineKind::Lab440
-                    && (matches!(usage, Preparation::Live)
-                        || (matches!(usage, Preparation::Native)
-                            && matches!(LabPatch::from_params(&params).unison, 2 | 4))),
+                    && matches!(usage, Preparation::Native)
+                    && LabPatch::from_params(&params).unison >= 2,
                 FACTORY.get_or_init(WavetableBank::new),
             ),
         };
         Self {
             overlap: if parallel {
-                performance::Helper::new()
+                performance::Helper::new(|| ())
             } else {
                 None
             },
