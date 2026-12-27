@@ -274,7 +274,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         .map_err(|e| e.to_string())?
     {
         Value::Nil => {}
-        Value::Integer(revision @ 2..=5)
+        Value::Integer(revision @ 2..=6)
             if !control_ids.contains(&SOUND) && !keys.contains("sound_version") =>
         {
             // Missing parameter in a saved project always selects the original engine.
@@ -294,7 +294,7 @@ pub fn parse(source: &str) -> Result<AudioComponent, String> {
         }
         _ => {
             return Err(
-                "sound_version requires 2, 3, 4 or 5 and reserves control 63 / sound_version"
+                "sound_version requires 2, 3, 4, 5 or 6 and reserves control 63 / sound_version"
                     .into(),
             );
         }

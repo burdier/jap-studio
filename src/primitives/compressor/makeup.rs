@@ -1,6 +1,7 @@
 //! Compare the delayed program and compressed return before Output and Dry/Wet.
 //! Slow feed-forward matching preserves the dynamics inside each phrase.
 mod onset;
+mod repeat;
 use super::StereoFrame;
 use crate::primitives::loudness::{LoudnessWindow, Reading};
 
@@ -56,6 +57,17 @@ impl Makeup {
 
     pub(super) fn fast_start(&self) -> bool {
         self.fast_start
+    }
+
+    pub(super) fn set_repeats(&mut self, enabled: bool) {
+        if self.onset.repeats != enabled {
+            self.onset.repeats = enabled;
+            self.onset.reset();
+        }
+    }
+
+    pub(super) fn repeats(&self) -> bool {
+        self.onset.repeats
     }
 
     pub(super) fn prepare_onset(
@@ -156,7 +168,7 @@ impl Makeup {
 
         let target = early.unwrap_or(self.target);
         let speed = if early.is_some() {
-            self.onset.smooth
+            self.onset.speed()
         } else if !self.enabled {
             self.bypass
         } else if self.target < self.gain {

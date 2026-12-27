@@ -447,3 +447,105 @@ fn repeated_lead_in_does_not_give_a_soft_note_the_previous_hits_boost() {
     }
     assert!(notes == fresh);
 }
+
+#[test]
+fn matching_repeats_learn_a_late_body_and_preserve_the_first_pass() {
+    for rate in [44100, 48000, 96000] {
+        let n = rate as usize;
+        let hit: Vec<_> = (0..2 * n)
+            .map(|i| {
+                let t = i as f64 / rate as f64;
+                let level = if t < 0.45 {
+                    0.045
+                } else if t < 0.92 {
+                    0.44
+                } else {
+                    0.
+                };
+                let x = (level * (std::f64::consts::TAU * 240. * t).sin()) as f32;
+                [x, -x * 0.5]
+            })
+            .collect();
+        let render = |revision, block, auto, key: bool| {
+            let mut fx = device(
+                "compressor",
+                rate,
+                true,
+                &[
+                    ("mode", 1.),
+                    ("auto_makeup", auto),
+                    ("ratio", 4.),
+                    ("knee", 0.),
+                ],
+            );
+            fx.set_parameter(ParameterId(SOUND), revision).unwrap();
+            fx.reset();
+            let dry = hit.repeat(2);
+            let mut out = dry.clone();
+            for (buf, sc) in out.chunks_mut(block).zip(dry.chunks(block)) {
+                fx.process_sidechain(buf, key.then_some(sc));
+            }
+            out
+        };
+        let previous = render(4., 512, 1., false);
+        let current = render(5., 119, 1., false);
+        assert!(previous[..hit.len()] == current[..hit.len()]);
+        assert!(current == render(5., 512, 1., false));
+        assert!(render(4., 127, 0., false) == render(5., 127, 0., false));
+        assert!(render(4., 127, 1., true) == render(5., 127, 1., true));
+        let difference =
+            |x: &[StereoFrame]| (10. * (power(&x[hit.len()..]) / power(&hit)).log10()).abs();
+        assert!(difference(&current) < 0.15);
+        assert!(difference(&current) + 1. < difference(&previous));
+        assert!(
+            current
+                .iter()
+                .all(|f| f[0].abs() < 0.945 && f[1] == -0.5 * f[0])
+        );
+    }
+}
+
+#[test]
+fn a_shared_attack_does_not_lock_a_different_body_to_the_prior_level() {
+    let mut dry = tone(240., -4., 48000);
+    for (i, f) in dry.iter_mut().enumerate() {
+        let sample = if i < 24000 {
+            f[0] * (-2.5 * i as f32 / 48000.).exp()
+        } else {
+            0.
+        };
+        *f = [sample, -0.5 * sample];
+    }
+    let mut verse = dry.repeat(2);
+    // The next attack is identical for over 80 ms, then the player backs off.
+    for f in &mut verse[52000..] {
+        f[0] *= 0.04;
+        f[1] *= 0.04;
+    }
+    let render = |revision| {
+        let mut fx = device(
+            "compressor",
+            48000,
+            true,
+            &[
+                ("mode", 1.),
+                ("auto_makeup", 1.),
+                ("ratio", 4.),
+                ("knee", 0.),
+            ],
+        );
+        fx.set_parameter(ParameterId(SOUND), revision).unwrap();
+        let mut audio = verse.clone();
+        fx.process(&mut audio);
+        fx.reset();
+        let mut clean = dry.clone();
+        fx.process(&mut clean);
+        assert!(clean == audio[..48000]);
+        audio
+    };
+    let a = render(4.);
+    let b = render(5.);
+    assert!(a[..48000] == b[..48000]);
+    assert!(a[48000..52000] != b[48000..52000]);
+    assert!(a[54000..62000] == b[54000..62000]);
+}

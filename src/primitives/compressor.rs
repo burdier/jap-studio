@@ -390,6 +390,9 @@ impl Primitive for Compressor {
     fn set_v5(&mut self, active: bool) {
         self.makeup.set_fast_start(active);
     }
+    fn set_v6(&mut self, active: bool) {
+        self.makeup.set_repeats(active);
+    }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
     }
@@ -487,8 +490,10 @@ impl Primitive for Compressor {
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
         let fast_start = self.makeup.fast_start();
+        let repeats = self.makeup.repeats();
         self.makeup = makeup::Makeup::new(self.sample_rate);
         self.makeup.set_fast_start(fast_start);
+        self.makeup.set_repeats(repeats);
         self.makeup.set_enabled(self.v4 && self.auto_makeup);
         self.rms = rms::RmsWindow::new(self.sample_rate, self.window_ms);
         self.reset();

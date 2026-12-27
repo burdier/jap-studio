@@ -8,7 +8,10 @@ pub(super) struct Onset {
     duration: u32,
     ms_per_sample: f64,
     decay: f32,
-    pub(super) smooth: f64,
+    smooth: f64,
+    quick: f64,
+    pub(super) repeats: bool,
+    memory: super::repeat::Memory,
     current: Event,
     previous: Prior,
     estimate: Estimate,
@@ -52,6 +55,9 @@ impl Onset {
             ms_per_sample: seconds * 1000.,
             decay: (-seconds / 0.180).exp() as f32,
             smooth: -(-seconds / 0.00085).exp_m1(),
+            quick: -(-seconds / 0.00025).exp_m1(),
+            repeats: false,
+            memory: super::repeat::Memory::new(rate),
             current: Event::default(),
             previous: Prior::default(),
             estimate: Estimate::default(),
@@ -68,7 +74,16 @@ impl Onset {
         };
     }
 
+    pub(super) fn speed(&self) -> f64 {
+        if self.repeats && self.memory.attack() {
+            self.quick
+        } else {
+            self.smooth
+        }
+    }
+
     pub(super) fn reset(&mut self) {
+        self.memory.finish(false);
         self.current = Event::default();
         self.previous = Prior::default();
     }
@@ -89,11 +104,17 @@ impl Onset {
             if peak < 0.002 {
                 return Some(1.);
             }
+            if self.repeats {
+                self.memory.begin(dry);
+            }
             s.target = 1.;
         }
         if peak < 0.0005 {
             s.quiet += 1;
             if s.quiet >= self.rearm {
+                if self.repeats {
+                    self.memory.finish(true);
+                }
                 self.previous = Prior {
                     energy: s.energy,
                     gain: measured(s.dry, s.wet).min(headroom(s.peak)),
@@ -104,8 +125,18 @@ impl Onset {
         } else {
             s.quiet = 0;
         }
+        let repeat = if self.repeats {
+            self.memory.push(
+                dry_power,
+                wet_power,
+                wet[0].abs().max(wet[1].abs()),
+                self.decay,
+            )
+        } else {
+            None
+        };
         if s.age >= self.duration {
-            return None;
+            return repeat;
         }
         s.age += 1;
         s.key_peak = s.key_peak.max(key[0].abs()).max(key[1].abs());
@@ -156,11 +187,11 @@ impl Onset {
                     (gain + memory * (self.previous.gain - gain)).min(headroom(s.recent_peak));
             }
         }
-        Some(s.target)
+        repeat.or(Some(s.target))
     }
 }
 
-fn measured(dry: f64, wet: f64) -> f64 {
+pub(super) fn measured(dry: f64, wet: f64) -> f64 {
     (dry / wet.max(1e-12)).sqrt().clamp(0.501_187, 3.981_072)
 }
 

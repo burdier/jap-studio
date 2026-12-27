@@ -147,8 +147,10 @@ pub trait Primitive: Send {
     fn set_v3(&mut self, _active: bool) {}
     /// V4 is applied after the earlier revisions, including on a downgrade.
     fn set_v4(&mut self, _active: bool) {}
-    /// V5 selects the revised room pickup for new reverb instances.
+    /// V5 selects the revised room pickup or early automatic makeup.
     fn set_v5(&mut self, _active: bool) {}
+    /// V6 recognizes separated repeats during automatic makeup.
+    fn set_v6(&mut self, _active: bool) {}
     fn band_change_db(&self) -> Option<[f32; 3]> {
         None
     }
