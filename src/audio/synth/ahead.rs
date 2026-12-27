@@ -185,7 +185,9 @@ impl Ahead {
                 }
                 if let EventKind::Control { lane, value } = routed.event.kind {
                     let (cmd, key, _) = lane.midi(value);
-                    if cmd & 0xf0 == 0xb0 && (102..=113).contains(&key) {
+                    // Only InstrumentVoice knows if a live pedal overrides the
+                    // clip and which pedals the next loop boundary must lift.
+                    if cmd & 0xf0 == 0xb0 && matches!(key, 64 | 102..=113) {
                         return;
                     }
                 }
@@ -271,6 +273,7 @@ mod tests {
     use elevate::{
         devices::lab440 as lab,
         musical::{
+            automation::ControlLane,
             clip::MidiClip,
             model::Pattern,
             time::{PPQ, Tick},
@@ -280,10 +283,17 @@ mod tests {
 
     const ID: InstrumentId = InstrumentId(3);
     fn plan(pitch: u8) -> PreparedMidiArrangement {
+        plan_with_control(pitch, None)
+    }
+    fn plan_with_control(pitch: u8, cc: Option<(u8, i16)>) -> PreparedMidiArrangement {
         let mut tracks = DEMO_TRACKS;
         tracks[0].instrument = Some(ID);
         let mut pat = Pattern::new(Tick(2 * PPQ)).unwrap();
         pat.add_note(ID, Tick(14), Tick(PPQ), pitch, 117).unwrap();
+        if let Some((controller, value)) = cc {
+            pat.set_control(ControlLane::Cc(controller), Tick(16), value)
+                .unwrap();
+        }
         PreparedMidiArrangement::compile(
             &[MidiClip::new("Chord", 0, 0., pat)],
             &tracks,
@@ -291,6 +301,28 @@ mod tests {
             120.,
         )
         .unwrap()
+    }
+    #[test]
+    fn a_pedal_in_a_later_slice_keeps_the_batch_on_the_live_path() {
+        let mut live = chord(false);
+        let Some(mut ahead) = Ahead::new(&live) else {
+            return;
+        };
+        let mut out = [[0.; 2]; SLICE];
+        for (cc, value, expected) in [(1, 64, true), (64, 127, false), (64, 0, false)] {
+            let plan = plan_with_control(75, Some((cc, value)));
+            let second = FrameWindow::new(SLICE as u64, SLICE as u32).unwrap();
+            assert!(plan.events_in(second).any(|e| {
+                e.event.kind
+                    == EventKind::Control {
+                        lane: ControlLane::Cc(cc),
+                        value,
+                    }
+            }));
+            ahead.submit(&live, &plan, ID, 0, 2 * SLICE);
+            finish(&mut ahead);
+            assert_eq!(ahead.take(&mut live, &plan, ID, 0, &mut out), expected);
+        }
     }
     fn chord(parallel: bool) -> Engine {
         let mut p = lab::preset(0);

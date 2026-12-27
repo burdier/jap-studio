@@ -8,6 +8,7 @@ use super::{
 };
 use crate::devices::{lab440 as lab, synth::SynthParams};
 mod bend;
+mod glide;
 mod groups;
 use groups::Render;
 pub(super) use groups::overlap::Helper;
@@ -288,6 +289,9 @@ impl NativeSynthEngine {
             .lab_cache
             .get_or_insert_with(|| Prepared::new(key, &self.params));
         let patch = &prepared.patch;
+        if self.params.glide > 0.02 && !left.is_empty() && !right.is_empty() {
+            glide::prepare(&mut self.voices, patch, self.params.glide, self.sample_rate);
+        }
         let connected = prepared.connected;
         let wet = self.returns.configure(&patch.fx, self.bpm, connected);
         if !connected {
