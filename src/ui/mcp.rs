@@ -304,6 +304,9 @@ impl DawApp {
             "meter": format!("{}/{}", self.timeline.meter.numerator(), self.timeline.meter.denominator()),
             "playing": self.player.is_some(),
             "audio_timing": self.player.as_ref().map(|player| json!({
+                "callback_count": player.callback_count(),
+                "callback_frames": player.callback_frames(),
+                "worst_block_pct": player.worst_block_pct(),
                 "late_blocks": player.xrun_count(),
                 "device_xruns": player.device_xruns(),
                 "reconnecting": player.reconnecting(),

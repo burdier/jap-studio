@@ -4,6 +4,19 @@ use elevate::musical::scheduler::{EventKind, ScheduledEvent};
 use lab440_engine::audio::synth::NoteAction;
 pub(crate) use lab440_engine::audio::synth::{LfoTrace, NativeSynthEngine};
 
+// The callback already gets stream priority. Apply Jap's more modest
+// DSP worker policy to the helpers it depends on, never to offline renders.
+pub(super) fn live_engine(
+    params: elevate::devices::synth::SynthParams,
+    rate: u32,
+) -> NativeSynthEngine {
+    NativeSynthEngine::new_live_with_worker(params, rate, || {
+        let mut guard = super::priority::Priority::worker();
+        guard.entered();
+        guard
+    })
+}
+
 pub(super) fn scheduled(engine: &mut NativeSynthEngine, e: ScheduledEvent) {
     let action = match e.kind {
         EventKind::NoteOn { velocity } => NoteAction::On {

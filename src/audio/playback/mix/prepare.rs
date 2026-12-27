@@ -134,7 +134,12 @@ impl Mix {
                     (None, old.parallel_safe)
                 }
                 (Some(m), _) => {
-                    let voice = PreparedArrangementVoice::prepare(m.instrument, m.source, rate)?;
+                    let voice = PreparedArrangementVoice::prepare_for_mix(
+                        m.instrument,
+                        m.source,
+                        rate,
+                        live,
+                    )?;
                     let parallel = voice.parallel_safe();
                     (Some(voice), parallel)
                 }

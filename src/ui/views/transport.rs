@@ -766,16 +766,20 @@ impl DawApp {
         let pdc_samples = active_track
             .and_then(|id| self.player.as_ref().map(|p| p.track_latency_samples(id)))
             .unwrap_or(0);
+        let (peak, total, frames) = self.player.as_ref().map_or((0., 0, 0), |p| {
+            (p.worst_block_pct(), p.callback_count(), p.callback_frames())
+        });
         let rate = self
-            .settings
-            .audio
-            .saved
-            .sample_rate
+            .player
+            .as_ref()
+            .map(|p| p.sample_rate())
+            .or(self.settings.audio.saved.sample_rate)
             .unwrap_or(48_000)
             .max(1);
+        let period_ms = f64::from(frames) * 1000. / f64::from(rate);
         let pdc_ms = pdc_samples as f64 / f64::from(rate) * 1000.0;
         let cpu_tip: SharedString = format!(
-            "RT Audio DSP load: {dsp_pct:.1}% · Late blocks: {xruns} · Device XRuns: {device_xruns} · PDC: {pdc_ms:.1} ms ({pdc_samples} samples @ {rate} Hz) · click to reset XRun LED"
+            "Audio {dsp_pct:.1}% · Peak {peak:.1}% · {frames} frames ({period_ms:.2} ms @ {rate} Hz)\nLate blocks {xruns}/{total} · Device XRuns {device_xruns} · PDC {pdc_ms:.1} ms · Click to reset counters"
         )
         .into();
         let label = if xruns > 0 {

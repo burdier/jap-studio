@@ -1,5 +1,6 @@
 //! Clip mixer: single stream and shared frame position.
 mod conversions;
+mod deadline;
 pub(crate) use conversions::PlaybackCache;
 mod graph;
 mod mix;
@@ -60,8 +61,7 @@ struct PlaybackState {
     counting_in: AtomicBool,
     finished: AtomicBool,
     stopping: AtomicBool,
-    dsp_load_pct: AtomicU32,
-    xrun_count: AtomicU32,
+    deadlines: deadline::Deadlines,
     device_xruns: AtomicU32,
 }
 
@@ -215,8 +215,7 @@ impl PreparedPlayback {
             counting_in: AtomicBool::new(starts_counting_in),
             finished: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
-            dsp_load_pct: AtomicU32::new(0.0_f32.to_bits()),
-            xrun_count: AtomicU32::new(0),
+            deadlines: deadline::Deadlines::default(),
             device_xruns: AtomicU32::new(0),
         });
         let (edits, audio_edits) = score::Edits::new(mix.score.clone());
@@ -769,16 +768,25 @@ impl Player {
         result
     }
     pub fn dsp_load_pct(&self) -> f32 {
-        f32::from_bits(self.state.dsp_load_pct.load(Ordering::Relaxed))
+        self.state.deadlines.load()
+    }
+    pub fn worst_block_pct(&self) -> f32 {
+        self.state.deadlines.peak()
+    }
+    pub fn callback_count(&self) -> u32 {
+        self.state.deadlines.blocks()
+    }
+    pub fn callback_frames(&self) -> u32 {
+        self.state.deadlines.frames()
     }
     pub fn xrun_count(&self) -> u32 {
-        self.state.xrun_count.load(Ordering::Relaxed)
+        self.state.deadlines.late()
     }
     pub fn device_xruns(&self) -> u32 {
         self.state.device_xruns.load(Ordering::Relaxed)
     }
     pub fn reset_xruns(&self) {
-        self.state.xrun_count.store(0, Ordering::Relaxed);
+        self.state.deadlines.reset();
         self.state.device_xruns.store(0, Ordering::Relaxed);
     }
     pub fn track_latency_samples(&self, track: TrackId) -> u64 {

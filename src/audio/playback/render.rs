@@ -252,6 +252,7 @@ impl Player {
                 state
                     .applied_request
                     .store(request.revision, Ordering::Release);
+                let budget = deadline::Budget::new(cb_frames, rate);
                 if stop_tail.is_none()
                     && !cursor.finished()
                     && !state.stopping.load(Ordering::Acquire)
@@ -259,24 +260,9 @@ impl Player {
                     receiver
                         .active
                         .mix
-                        .prepare_next_synths(cursor.frame(), cb_frames);
+                        .prepare_next_synths(cursor.frame(), budget.lookahead(cb_start.elapsed()));
                 }
-                let budget_secs = cb_frames as f32 / (rate.max(1) as f32);
-                if budget_secs > 0.0 {
-                    let instant_pct = (cb_start.elapsed().as_secs_f32() / budget_secs) * 100.0;
-                    let prev = f32::from_bits(state.dsp_load_pct.load(Ordering::Relaxed));
-                    let smoothed = if prev <= 0.0 {
-                        instant_pct
-                    } else {
-                        prev * 0.85 + instant_pct * 0.15
-                    };
-                    state
-                        .dsp_load_pct
-                        .store(smoothed.clamp(0.0, 999.0).to_bits(), Ordering::Relaxed);
-                    if instant_pct > 100.0 {
-                        state.xrun_count.fetch_add(1, Ordering::Relaxed);
-                    }
-                }
+                state.deadlines.record(budget, cb_start.elapsed());
             },
         )
     }

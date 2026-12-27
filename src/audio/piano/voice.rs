@@ -254,6 +254,15 @@ impl PreparedArrangementVoice {
     }
 
     pub fn prepare(id: InstrumentId, source: VoiceSource, rate: u32) -> Result<Self, String> {
+        Self::prepare_for_mix(id, source, rate, false)
+    }
+
+    pub(crate) fn prepare_for_mix(
+        id: InstrumentId,
+        source: VoiceSource,
+        rate: u32,
+        live: bool,
+    ) -> Result<Self, String> {
         let mut filter_settings = elevate::devices::filter::FilterSettings::default();
         let (backend, filter) = match source {
             VoiceSource::Piano(snapshot) => {
@@ -271,9 +280,11 @@ impl PreparedArrangementVoice {
                 None,
             ),
             VoiceSource::Synth(params) => (
-                SynthBackend::NativeSynth(Box::new(
-                    crate::audio::synth::NativeSynthEngine::new_live(params, rate),
-                )),
+                SynthBackend::NativeSynth(Box::new(if live {
+                    crate::audio::synth::live_engine(params, rate)
+                } else {
+                    crate::audio::synth::NativeSynthEngine::new(params, rate)
+                })),
                 None,
             ),
             VoiceSource::Vst(shared) => {
@@ -289,7 +300,7 @@ impl PreparedArrangementVoice {
         // `libfluidsynth` shares global C state across instances; its tracks run serially.
         let parallel_safe = !matches!(backend, SynthBackend::Fluid(_));
         let ahead = match &backend {
-            SynthBackend::NativeSynth(s) => crate::audio::synth::ahead::Ahead::new(s),
+            SynthBackend::NativeSynth(s) if live => crate::audio::synth::ahead::Ahead::new(s),
             _ => None,
         };
         let mut voices = PreparedVoices::new();
@@ -324,7 +335,7 @@ impl PreparedArrangementVoice {
     }
     pub(crate) fn prepare_next(&mut self, plan: &PreparedMidiArrangement, at: u64, len: usize) {
         if let Some(ahead) = &mut self.ahead {
-            if self.automated || self.voices.last_end.unwrap_or(0) != at {
+            if len == 0 || self.automated || self.voices.last_end.unwrap_or(0) != at {
                 ahead.invalidate();
             } else if let Some((_, voice, _)) = self.voices.voices.first()
                 && let SynthBackend::NativeSynth(engine) = &voice.synth
