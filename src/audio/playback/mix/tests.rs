@@ -1517,3 +1517,6 @@ fn live_keys_sound_the_same_through_play_and_loop_wraps() {
         );
     }
 }
+
+#[cfg(target_os = "linux")]
+mod device_loss;

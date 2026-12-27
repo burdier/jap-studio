@@ -297,6 +297,10 @@ impl DawApp {
     }
 
     pub(in crate::ui) fn toggle_audio_record(&mut self, track_index: Option<usize>) {
+        if !self.is_audio_recording() && self.player.as_ref().is_some_and(|p| p.reconnecting()) {
+            self.status_message = self.tr("audio.wait_record").into();
+            return;
+        }
         if self.audio_recorder.is_some() {
             self.finish_audio_recording();
             return;
@@ -545,19 +549,15 @@ impl DawApp {
         self.commit_history_now("Record audio");
         let secs = take.frames as f64 / f64::from(take.sample_rate);
         let mode = if take.stereo { "Stereo" } else { "Mono" };
-        let mut drop_note = if take.dropped_frames > 0 {
-            format!(
-                " · ⚠ {} missing frames filled with silence",
-                take.dropped_frames
-            )
-        } else {
-            String::new()
-        };
-        if take.device_xruns > 0 {
-            drop_note.push_str(&format!(
-                " · ⚠ {} input xruns, check timing",
-                take.device_xruns
-            ));
+        let mut drop_note = String::new();
+        for (count, key) in [
+            (take.dropped_frames, "audio.take_gaps"),
+            (u64::from(take.device_xruns), "audio.take_xruns"),
+        ] {
+            if count > 0 {
+                drop_note.push_str(" · ⚠ ");
+                drop_note.push_str(&self.tr(key).replace("{n}", &count.to_string()));
+            }
         }
         self.status_message = format!(
             "🎙 Clip recorded on \"{}\": {name} ({secs:.1}s · {} Hz · {mode}{drop_note})",

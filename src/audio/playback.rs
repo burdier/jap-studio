@@ -5,6 +5,8 @@ mod graph;
 mod mix;
 mod pool;
 mod preplay;
+mod recovery;
+mod render;
 mod score;
 pub(crate) use preplay::apply_preplay;
 mod transport;
@@ -27,10 +29,7 @@ use super::publication::Publication;
 use super::{
     AudioClip, clip_source::ClipSource, output::choose_output_config, stereo_pan::StereoPan,
 };
-use cpal::{
-    FromSample, SampleFormat, SizedSample,
-    traits::{DeviceTrait, StreamTrait},
-};
+use cpal::{FromSample, SampleFormat, SizedSample};
 use elevate::devices::utility_slot::UtilitySlot;
 use elevate::musical::time::{Meter, Tempo};
 use elevate::musical::track::TrackId;
@@ -61,7 +60,6 @@ struct PlaybackState {
     counting_in: AtomicBool,
     finished: AtomicBool,
     stopping: AtomicBool,
-    failed: AtomicBool,
     dsp_load_pct: AtomicU32,
     xrun_count: AtomicU32,
     device_xruns: AtomicU32,
@@ -74,7 +72,7 @@ pub(crate) struct Player {
     retire: Arc<Publication<[bool; MAX_TRACKS]>>,
     edits: score::Edits,
     master: MasterMeter,
-    stream: Option<cpal::Stream>,
+    stream: Option<recovery::Output>,
     vsts: Vec<Arc<super::vst3::SharedInstrument>>,
     live_midi: Mutex<Producer<Option<(InstrumentId, MidiMessage)>>>,
     live_controls: Mutex<Producer<(InstrumentId, LiveControl)>>,
@@ -217,7 +215,6 @@ impl PreparedPlayback {
             counting_in: AtomicBool::new(starts_counting_in),
             finished: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
-            failed: AtomicBool::new(false),
             dsp_load_pct: AtomicU32::new(0.0_f32.to_bits()),
             xrun_count: AtomicU32::new(0),
             device_xruns: AtomicU32::new(0),
@@ -291,7 +288,7 @@ impl PreparedPlayback {
                 return Err(error);
             }
         }
-        let player = Player {
+        let mut player = Player {
             graph,
             tracks,
             delays,
@@ -319,12 +316,7 @@ impl PreparedPlayback {
         // Prime the input queues before the callback can play the first clip
         // attack. Player::drop returns the VST routes even if play fails.
         before_play(&player);
-        player
-            .stream
-            .as_ref()
-            .unwrap()
-            .play()
-            .map_err(|error| error.to_string())?;
+        player.stream.as_mut().unwrap().play()?;
         Ok(player)
     }
 }
@@ -429,6 +421,11 @@ impl Player {
         if !self.has_instrument(id) {
             return false;
         }
+        // Do not replay a burst of keys played while disconnected. Still
+        // deliver releases for keys and pedals held before the interruption.
+        if self.reconnecting() && matches!(message, MidiMessage::NoteOn { velocity: 1.., .. }) {
+            return true;
+        }
         let sent = self
             .live_midi
             .try_lock()
@@ -436,7 +433,13 @@ impl Player {
         if !sent
             && matches!(
                 message,
-                MidiMessage::NoteOff { .. } | MidiMessage::AllNotesOff
+                MidiMessage::NoteOff { .. }
+                    | MidiMessage::AllNotesOff
+                    | MidiMessage::NoteOn { velocity: 0, .. }
+                    | MidiMessage::ControlChange {
+                        cc: 64,
+                        value: 0..=63
+                    }
             )
         {
             self.all_off.store(true, Ordering::Release);
@@ -452,8 +455,14 @@ impl Player {
             .is_ok_and(|mut queue| queue.push((id, control)).is_ok())
     }
     pub fn send_synth_midi(&self, id: InstrumentId, bytes: [u8; 3]) -> bool {
+        if self.reconnecting() && bytes[0] & 0xf0 == 0x90 && bytes[2] > 0 {
+            return self.has_instrument(id);
+        }
         let sent = self.send_live_control(id, LiveControl::SynthMidi(bytes));
-        if !sent && matches!(bytes[0] & 0xf0, 0x80 | 0xb0) {
+        if !sent
+            && (matches!(bytes[0] & 0xf0, 0x80 | 0xb0)
+                || (bytes[0] & 0xf0 == 0x90 && bytes[2] == 0))
+        {
             self.all_off.store(true, Ordering::Release);
         }
         sent
@@ -529,6 +538,9 @@ impl Player {
     }
 
     pub fn preview_drum(&mut self, note: DrumPreview) -> bool {
+        if self.reconnecting() {
+            return self.drums.is_some();
+        }
         self.drums
             .as_mut()
             .is_some_and(|(_, previews)| previews.push(note).is_ok())
@@ -544,289 +556,6 @@ impl Player {
         self.drums
             .as_ref()
             .map_or(0.0, |(drums, _)| drums.peak(None))
-    }
-
-    fn stream<T: SizedSample + FromSample<f32>>(
-        device: &cpal::Device,
-        config: cpal::StreamConfig,
-        first_channel: u16,
-        mut receiver: graph::Receiver,
-        mut live_midi: rtrb::Consumer<Option<(InstrumentId, MidiMessage)>>,
-        mut live_ctrl: rtrb::Consumer<(InstrumentId, LiveControl)>,
-        mut retired_ctrl: Producer<Arc<elevate::devices::synth::CustomWavetable>>,
-        all_off: Arc<AtomicBool>,
-        state: Arc<PlaybackState>,
-        mut metro: MetronomeSynth,
-    ) -> Result<cpal::Stream, String> {
-        let channels = usize::from(config.channels);
-        let first = usize::from(first_channel);
-        let mut utility = state
-            .utility
-            .prepare(ProcessSpec::new(f64::from(config.sample_rate)).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-        let mut master_fx = state.master_fx.prepare();
-        let mut bpm = receiver.active.mix.timing_bpm();
-        let mut meter = receiver.active.mix.timing_meter();
-        let rate = config.sample_rate;
-        let clip_end = receiver.active.mix.end;
-        let mut drum_end = 0;
-        let mut cursor = Cursor::new(state.position.load(Ordering::Relaxed), clip_end);
-        let mut stop_tail = None;
-        let error_state = state.clone();
-        let mut priority = crate::audio::priority::Priority::stream();
-        device
-            .build_output_stream(
-                config,
-                move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
-                    priority.entered();
-                    let cb_start = std::time::Instant::now();
-                    let cb_frames = output.len() / channels.max(1);
-                    let live_bpm = f64::from_bits(state.bpm.load(Ordering::Relaxed));
-                    if live_bpm.is_finite() && live_bpm > 0.0 && (live_bpm - bpm).abs() > 1e-6 {
-                        bpm = live_bpm;
-                        receiver.active.mix.set_timing_bpm(bpm);
-                        metro.set_bpm(bpm, meter);
-                    }
-                    let request = state.request.read(|r| *r);
-                    let mut block = [[0.0_f32; 2]; 256];
-                    for output_block in output.chunks_mut(256 * channels) {
-                        let count = output_block.len() / channels;
-                        let stopping = state.stopping.load(Ordering::Acquire);
-                        if !stopping && receiver.install(cursor.frame()) {
-                            receiver.active.mix.set_timing_bpm(bpm);
-                            if meter != receiver.active.mix.timing_meter() {
-                                meter = receiver.active.mix.timing_meter();
-                                metro.set_bpm(bpm, meter);
-                            }
-                        }
-                        let graph::Render {
-                            mix,
-                            edits,
-                            drums,
-                            retire,
-                        } = receiver.active.as_mut();
-                        if stopping {
-                            let tail: &mut transport::StopTail =
-                                stop_tail.get_or_insert_with(|| {
-                                    let at = cursor.frame();
-                                    let frames = mix
-                                        .stop_transport(at)
-                                        .saturating_add(state.master_fx.tail_frames());
-                                    transport::StopTail::new(at, rate, frames)
-                                });
-                            let mut render = |drums: Option<&DrumBlock>| {
-                                tail.render(
-                                    &mut block[..count],
-                                    mix.has_drum_one_shot_tail(),
-                                    |at, frames| {
-                                        mix.render_block(at, frames, None, drums, true, None);
-                                        let ctx = super::vst3::TransportContext::new(
-                                            at, rate, bpm, meter, None,
-                                        )
-                                        .ok()
-                                        .map(|mut c| {
-                                            c.playing = false;
-                                            c
-                                        });
-                                        master_fx.process_timed(&state.master_fx, frames, ctx);
-                                        utility.process(frames);
-                                    },
-                                );
-                            };
-                            if let Some(drums) = drums.as_ref() {
-                                drums.read(|drums| render(Some(drums)));
-                            } else {
-                                render(None);
-                            }
-                            state.master_tap.capture(&block[..count], rate);
-                            super::output::write_stereo(
-                                output_block,
-                                &block[..count],
-                                channels,
-                                first,
-                            );
-                            continue;
-                        }
-                        edits.apply(mix, cursor.frame());
-                        let retire = retire.read(|mask| *mask);
-                        let tail = mix.begin_retirements(&retire);
-                        for _ in 0..2048 {
-                            let Ok((id, control)) = live_ctrl.pop() else {
-                                break;
-                            };
-                            if let Some(old) = mix.live_control(id, control) {
-                                let _ = retired_ctrl.push(old);
-                            }
-                        }
-                        for _ in 0..512 {
-                            match live_midi.pop() {
-                                Ok(Some((id, message))) => mix.live_midi(id, message),
-                                Ok(None) => mix.all_live_notes_off(),
-                                Err(_) => break,
-                            }
-                        }
-                        if all_off.swap(false, Ordering::AcqRel) {
-                            mix.all_live_notes_off();
-                        }
-                        let mut ci = 0usize;
-                        if metro.in_count_in() {
-                            block[..count].fill([0.0; 2]);
-                            let mut click_buf = [[0.0_f32; 2]; 256];
-                            ci = metro.render_count_in(&mut click_buf[..count], &state.metronome);
-                            // Keep live instruments audible during count-in without triggering clips.
-                            mix.render_block(
-                                cursor.frame(),
-                                &mut block[..ci],
-                                None,
-                                None,
-                                true,
-                                None,
-                            );
-                            utility.process(&mut block[..ci]);
-                            for i in 0..ci {
-                                block[i][0] = (block[i][0] + click_buf[i][0]).clamp(-1.0, 1.0);
-                                block[i][1] = (block[i][1] + click_buf[i][1]).clamp(-1.0, 1.0);
-                            }
-                            state
-                                .counting_in
-                                .store(metro.in_count_in(), Ordering::Release);
-                            if ci == count {
-                                super::output::write_stereo(
-                                    output_block,
-                                    &block[..count],
-                                    channels,
-                                    first,
-                                );
-                                continue;
-                            }
-                        } else {
-                            state.counting_in.store(false, Ordering::Release);
-                        }
-                        let rem = count - ci;
-                        let keep_open =
-                            state.metronome.is_enabled() || state.metronome.keep_running();
-                        let mut metro_click_block = [[0.0_f32; 2]; 256];
-                        let mut metro_offset = 0usize;
-                        let block_start = cursor.frame();
-                        let mut render = |drums: Option<&DrumBlock>| {
-                            let end = if drums.is_some_and(DrumBlock::loops) || keep_open {
-                                u64::MAX
-                            } else {
-                                // Shortening or removing the last drum clip must not
-                                // pull the end of the arrangement behind the playhead.
-                                drum_end =
-                                    drum_end.max(drums.map_or(0, DrumBlock::arrangement_end));
-                                let longest = mix.delays.read(|d| d.longest);
-                                let end = mix
-                                    .end
-                                    .saturating_sub(mix.score.latency)
-                                    .saturating_add(longest)
-                                    .max(drum_end);
-                                let block_end = cursor.frame().saturating_add(rem as u64);
-                                // Arrangement end waits for any one-shot still ringing out.
-                                if drum_end > 0
-                                    && request.loop_range.is_none()
-                                    && block_end >= end
-                                    && mix.has_drum_one_shot_tail()
-                                {
-                                    end.max(block_end.saturating_add(1))
-                                } else {
-                                    end
-                                }
-                            };
-                            cursor.set_end(end);
-                            cursor.render_with_tail(
-                                request,
-                                tail,
-                                &mut block[ci..count],
-                                |at, frames| {
-                                    let len = frames.len();
-                                    mix.render_with_drums(at, frames, request.loop_range, drums);
-                                    metro.mix_segment(
-                                        at,
-                                        &mut metro_click_block[metro_offset..metro_offset + len],
-                                        &state.metronome,
-                                    );
-                                    metro_offset += len;
-                                },
-                            );
-                        };
-                        if let Some(drums) = drums.as_ref() {
-                            drums.read(|drums| render(Some(drums)));
-                        } else {
-                            render(None);
-                        }
-                        let master_ctx = super::vst3::TransportContext::new(
-                            block_start,
-                            rate,
-                            bpm,
-                            meter,
-                            request.loop_range,
-                        )
-                        .ok();
-                        master_fx.process_timed(
-                            &state.master_fx,
-                            &mut block[ci..count],
-                            master_ctx,
-                        );
-                        utility.process(&mut block[ci..count]);
-                        state.master_tap.capture(&block[ci..count], rate);
-                        // The click is added after master capture so it does not affect LUFS or spectrum.
-                        for i in 0..rem {
-                            let c = metro_click_block[i];
-                            if c[0] != 0.0 || c[1] != 0.0 {
-                                block[ci + i][0] = (block[ci + i][0] + c[0]).clamp(-1.0, 1.0);
-                                block[ci + i][1] = (block[ci + i][1] + c[1]).clamp(-1.0, 1.0);
-                            }
-                        }
-                        super::output::write_stereo(output_block, &block[..count], channels, first);
-                    }
-                    state.position.store(cursor.frame(), Ordering::Relaxed);
-                    state.finished.store(
-                        stop_tail
-                            .as_ref()
-                            .map_or_else(|| cursor.finished(), transport::StopTail::finished),
-                        Ordering::Relaxed,
-                    );
-                    state
-                        .applied_request
-                        .store(request.revision, Ordering::Release);
-                    if stop_tail.is_none()
-                        && !cursor.finished()
-                        && !state.stopping.load(Ordering::Acquire)
-                    {
-                        receiver
-                            .active
-                            .mix
-                            .prepare_next_synths(cursor.frame(), cb_frames);
-                    }
-                    let budget_secs = cb_frames as f32 / (rate.max(1) as f32);
-                    if budget_secs > 0.0 {
-                        let instant_pct = (cb_start.elapsed().as_secs_f32() / budget_secs) * 100.0;
-                        let prev = f32::from_bits(state.dsp_load_pct.load(Ordering::Relaxed));
-                        let smoothed = if prev <= 0.0 {
-                            instant_pct
-                        } else {
-                            prev * 0.85 + instant_pct * 0.15
-                        };
-                        state
-                            .dsp_load_pct
-                            .store(smoothed.clamp(0.0, 999.0).to_bits(), Ordering::Relaxed);
-                        if instant_pct > 100.0 {
-                            state.xrun_count.fetch_add(1, Ordering::Relaxed);
-                        }
-                    }
-                },
-                move |error| {
-                    if error.kind() == cpal::ErrorKind::Xrun {
-                        error_state.device_xruns.fetch_add(1, Ordering::Relaxed);
-                    } else if !super::priority::recovered(error.kind()) {
-                        error_state.failed.store(true, Ordering::Relaxed);
-                    }
-                },
-                None,
-            )
-            .map_err(|error| error.to_string())
     }
 
     pub fn seek(&mut self, beat: f64) -> Result<(), String> {
@@ -1019,7 +748,25 @@ impl Player {
             && self.state.finished.load(Ordering::Relaxed)
     }
     pub fn failed(&self) -> bool {
-        self.state.failed.load(Ordering::Relaxed)
+        self.stream.as_ref().is_none_or(recovery::Output::failed)
+    }
+
+    pub fn reconnecting(&self) -> bool {
+        self.stream
+            .as_ref()
+            .is_some_and(recovery::Output::reconnecting)
+    }
+
+    pub fn poll_output(&mut self, can_resume: bool) -> Result<(), String> {
+        if self.finished() {
+            return Ok(());
+        }
+        let output = self.stream.as_mut().ok_or("Audio output closed")?;
+        let result = output.poll(&self.state, can_resume, std::time::Instant::now());
+        if result.is_err() {
+            self.stream = None;
+        }
+        result
     }
     pub fn dsp_load_pct(&self) -> f32 {
         f32::from_bits(self.state.dsp_load_pct.load(Ordering::Relaxed))

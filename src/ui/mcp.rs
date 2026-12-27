@@ -306,6 +306,7 @@ impl DawApp {
             "audio_timing": self.player.as_ref().map(|player| json!({
                 "late_blocks": player.xrun_count(),
                 "device_xruns": player.device_xruns(),
+                "reconnecting": player.reconnecting(),
                 "dsp_load_pct": player.dsp_load_pct(),
                 "sample_rate": player.sample_rate(),
             })),

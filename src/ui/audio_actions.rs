@@ -1720,6 +1720,12 @@ impl DawApp {
     /// Starts or stops explicit MIDI output recording into a `MidiClip`.
     /// If count-in is active (1 or 2 bars), starts transport with an RT count-in.
     pub(super) fn toggle_midi_record(&mut self) {
+        if !self.midi_capture.is_recording()
+            && self.player.as_ref().is_some_and(|p| p.reconnecting())
+        {
+            self.status_message = self.tr("audio.wait_record").into();
+            return;
+        }
         let on_drum_focus =
             self.center_view == CenterView::Session || self.is_pure_drum_track(self.cursor_row);
         if !self.midi_capture.is_recording()
@@ -2084,11 +2090,6 @@ impl DawApp {
     }
 
     pub(super) fn stop_transport(&mut self) {
-        let was_recording = self.midi_capture.is_recording();
-        let was_audio_recording = self.is_audio_recording();
-        self.recording_waiting_count_in = false;
-        self.metronome.set_keep_running(false);
-        self.metronome.clear_count_in();
         let player = self.player.take();
         if self.pattern_loop_beats.is_none()
             && let Some(player) = &player
@@ -2098,6 +2099,14 @@ impl DawApp {
         if let Some(player) = &player {
             player.stop_with_tail();
         }
+        self.tail_player = player.filter(|p| !p.reconnecting() && !p.failed());
+        self.finalize_transport();
+    }
+
+    fn finalize_transport(&mut self) {
+        let was_recording = self.midi_capture.is_recording();
+        let was_audio_recording = self.is_audio_recording();
+        self.metronome.set_keep_running(false);
         self.controller.release_all();
         self.piano_roll.unrouted_keys.fill(0);
         self.midi_server.release_all();
@@ -2105,7 +2114,6 @@ impl DawApp {
         self.file_playback = None;
         self.clear_transport_state();
         self.stop_instrument();
-        self.tail_player = player;
         if was_audio_recording {
             self.finish_audio_recording();
         } else if was_recording {
@@ -2149,8 +2157,16 @@ impl DawApp {
         {
             return;
         }
+        let failed = self.player.as_ref().is_some_and(|player| player.failed());
+        if failed && self.pattern_loop_beats.is_none() {
+            self.timeline.last_stop_beat = self.player.as_ref().map(|player| player.beat());
+        }
         self.player = None;
-        self.clear_transport_state();
+        if failed {
+            self.finalize_transport();
+        } else {
+            self.clear_transport_state();
+        }
     }
 
     fn clear_transport_state(&mut self) {

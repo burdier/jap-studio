@@ -82,6 +82,7 @@ impl Render for DawApp {
         self.poll_toy();
         self.poll_file_playback();
         self.poll_mpc_live();
+        self.poll_playback_output();
         self.poll_audio_recording();
         self.scan_palette_plugins(cx);
         let panel_inst = self.active_panel_instrument();
@@ -131,7 +132,7 @@ impl Render for DawApp {
             self.poll_env_follower_telemetry();
         }
         if let Some(tail) = &mut self.tail_player
-            && (tail.finished() || tail.failed())
+            && (tail.finished() || tail.poll_output(false).is_err())
         {
             self.tail_player = None;
         }
@@ -163,18 +164,14 @@ impl Render for DawApp {
                         .map_or("track", |t| t.name.as_ref())
                 );
             }
-            let (failed, finished) = (player.failed(), player.finished());
+            let finished = player.finished();
             self.timeline.playhead = Some(current_beat);
             self.poll_midi_punch(current_beat, counting_in);
-            if failed || finished {
-                if finished && self.pattern_loop_beats.is_none() {
+            if finished {
+                if self.pattern_loop_beats.is_none() {
                     self.timeline.last_stop_beat = Some(current_beat);
                 }
-                if failed {
-                    self.report_audio_output_error("Audio output failed during playback".into());
-                } else {
-                    self.status_message = "End of audio mix".into();
-                }
+                self.status_message = "End of audio mix".into();
                 self.finish_playback();
             }
         } else if let Some(midi_clip) = &self.timeline.midi_clip {
