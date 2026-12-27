@@ -164,6 +164,9 @@ impl Actions {
                         (name, hint)
                     });
                 let mut aliases = format!("{} {} {}", recipe.id, recipe.name, d.id);
+                if d.id == "hay.midi.harmonic_journeys" {
+                    aliases.push_str(" viajes armónicos progresiones grados progressions degrees");
+                }
                 for (name, _) in recipe.translations.values() {
                     aliases.push(' ');
                     aliases.push_str(name);
@@ -210,6 +213,19 @@ impl Actions {
             })
             .map(|(i, _)| i)
             .collect();
+        // A collection name such as Rap also occurs inside Trap. When a
+        // collection matches exactly, show its own presets in catalog order.
+        let collection = |&i: &usize| {
+            let entry = &self.entries[i];
+            matches!(&entry.action, Action::Recipe(pkg, _) if pkg == "hay.midi.harmonic_journeys")
+                && entry
+                    .name
+                    .split_once(" · ")
+                    .is_some_and(|(name, _)| normalized(name) == query.trim())
+        };
+        if self.visible.iter().any(collection) {
+            self.visible.retain(collection);
+        }
         // Prefer a named action like "note to chord" over unrelated descriptions
         // containing those fragments. Keep free word order for exploratory queries.
         if words.len() > 1 {
@@ -346,8 +362,31 @@ mod tests {
                     .iter()
                     .filter(|e| matches!(e.action, Action::Preset(_) | Action::Recipe(..)))
                     .count(),
-                50
+                50 + 108
             );
+            shelf.group = "harmony";
+            for genre in [
+                "rap",
+                "trap",
+                "R&B",
+                "rnb",
+                "neo soul",
+                "bachata",
+                "reggaeton",
+                "drill",
+                "jazz",
+                "gospel",
+            ] {
+                shelf.filter(genre, None);
+                assert_eq!(shelf.visible.len(), 12, "{genre}");
+            }
+            shelf.filter("neblina", None);
+            assert_eq!(
+                shelf.selected().unwrap().action,
+                Action::Recipe("hay.midi.harmonic_journeys".into(), "trap_01".into())
+            );
+            assert!(shelf.selected().unwrap().detail.contains("i bVI bIII bVII"));
+            shelf.group = "";
             assert!(
                 shelf
                     .entries

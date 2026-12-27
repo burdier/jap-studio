@@ -26,6 +26,8 @@ Try **Piano Silk**, **Vocal Glow** or **Drum Bite** from the device presets. For
 
 **Samples and presets.** Drag a sample onto **+ Hay Chop** to play it on a new track. Drop on an existing Hay Chop header, lane or instrument panel to load that instance. The default Slice map starts on MIDI note 48 and splits the sample into eight regions. A drop elsewhere in the Arrangement keeps the audio clip workflow. Drag a sound preset to a track or mixer channel to load its rack. Jap asks before replacing an existing rack.
 
+**Harmonic journeys.** Browse 108 [chord presets](LUA.md#harmonic-journeys) in **Presets → MIDI actions → Harmony**. One held note spans the entire sequence. Several attacks supply the rhythm. Degrees, tonic and note selection travel with the virtual operator.
+
 **MIDI FX.** Add [virtual operators](LUA.md#from-the-browser) to the selected clip and audition them before printing a copy or replacing the original.
 
 **Separate stems + MIDI.** Select an audio clip or a range in the sample editor. Choose **Separate stems + MIDI** from the editor or clip menu. Jap processes the clip before track inserts in the background. Click again to cancel. A full, audible and unlocked clip is muted when the four aligned audio tracks arrive. For a partial selection, locked clip, muted or frozen source the new tracks start muted instead. Undo removes the new tracks together. Keep the exported WAV files for Redo and reopening.

@@ -32,6 +32,14 @@ Playback follows the chain from left to right. The Piano Roll keeps showing the 
 - Select chords and try **Climbing arp** or **Outside-in arp**. Click a tool name to audition the same notes with and without that operation.
 - With no selected notes, actions that support it process the whole clip. Chord generation from roots and subdivision require an explicit selection. Some edits need a chord, a held note or a gap to produce an audible change.
 
+### Harmonic journeys
+
+Set the Piano Roll tonic and draw a single four-bar note. In **Presets → MIDI actions → Harmony**, search for **Trap · Neblina** and double-click. Its four chords fill the note, one per bar. To use your own rhythm, select several notes. Each new attack advances a chord and the sequence wraps. A stack of notes counts as one attack. Each instrument starts its own sequence.
+
+The 108 presets cover rap, trap, R&B, drill, neo soul, reggaeton, bachata, jazz and gospel. Try **R&B · Seda** for ninths or **Bachata · Requinto** for a minor cadence. Each preset shows the degrees. The piano roll supplies the tonic, while the symbols determine the harmony, including borrowed chords. Degrees are relative to the parallel major scale. In D, `i bVI bIII bVII` spells D minor, B-flat major, F major and C major. Uppercase means major and lowercase means minor. A suffix such as `6` adds a sixth.
+
+To write your own sequence, find **Harmonic journeys · custom degrees** under **Lua**. Enter up to 32 space-separated symbols. Jap stores those symbols with the operator. Bypass or remove a previous journey before trying another on the same source. Use **Print → New copy** to inspect the new voicings alongside the original.
+
 The **Lua** filter shows registered tools, including custom packages. Press the refresh arrow in this bank to reload the registry. Configurable tools open their parameter form. A custom tool receives selection flags. Jap rejects changes to unselected source notes or controllers in a virtual chain. Direct script commands outside the bank still edit the clip. To give it several named variations, add a [presets table](LUA_PACKAGES.md#format-and-example) and refresh the MIDI bank. Use the **Sound → Creative** bank for the 16 audio chains. Loading a chain on a track with effects asks before replacing the rack.
 
 ## Registered tools
