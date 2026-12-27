@@ -4,6 +4,10 @@
 set -euo pipefail
 
 prefix=()
+jobs=3
+if [[ ${JAP_AUDIO_REHEARSAL:-0} == 1 ]]; then
+    jobs=1
+fi
 if command -v nice >/dev/null; then
     prefix+=(nice -n 12)
 fi
@@ -17,8 +21,17 @@ if [[ -r $pmu/cpu_atom/cpus && -r $pmu/cpu_core/cpus && -r $online && -r /proc/s
     fast=$(<"$pmu/cpu_core/cpus")
     if [[ $allowed == "$(<"$online")" && -n $fast && -n $efficient && $fast != "$efficient" ]] &&
         taskset -c "$efficient" true 2>/dev/null; then
+        # One Cargo job may still run parallel codegen. Bound all children
+        # to one efficiency CPU when rehearsing a CPU-heavy live set.
+        if ((jobs == 1)); then
+            last=${efficient##*,}
+            last=${last##*-}
+            if [[ $last =~ ^[0-9]+$ ]] && taskset -c "$last" true 2>/dev/null; then
+                efficient=$last
+            fi
+        fi
         prefix+=(taskset -c "$efficient")
     fi
 fi
-export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$jobs}"
 exec "${prefix[@]}" cargo "$@"
