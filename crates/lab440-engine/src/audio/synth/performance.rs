@@ -7,6 +7,7 @@ use super::{
     soft_limit,
 };
 use crate::devices::{lab440 as lab, synth::SynthParams};
+mod bend;
 mod groups;
 use groups::Render;
 pub(super) use groups::overlap::Helper;
@@ -35,7 +36,8 @@ pub(super) struct Member {
     pub(super) pressure: f32,
     pedal: bool,
     rpn: [u8; 2],
-    range: Option<f32>,
+    bend: f32,
+    range_cents: Option<u16>,
 }
 impl Default for Member {
     fn default() -> Self {
@@ -45,7 +47,8 @@ impl Default for Member {
             pressure: 0.,
             pedal: false,
             rpn: [127, 127],
-            range: None,
+            bend: 0.,
+            range_cents: None,
         }
     }
 }
@@ -203,16 +206,8 @@ impl NativeSynthEngine {
             }
             (0xb0, 101) => state.rpn[0] = b,
             (0xb0, 100) => state.rpn[1] = b,
-            (0xb0, 6) if state.rpn == [0, 0] => state.range = Some(f32::from(b.min(96))),
-            (0xb0, 38) if state.rpn == [0, 0] => {
-                let default = if channel == 0 {
-                    2.
-                } else {
-                    LabPatch::from_params(&self.params).bend_range
-                };
-                state.range = Some(
-                    (state.range.unwrap_or(default).floor() + f32::from(b.min(99)) * 0.01).min(96.),
-                );
+            (0xb0, 6 | 38) if state.rpn == [0, 0] => {
+                self.set_bend_sensitivity(channel, a, b);
             }
             (0xb0, 64) => {
                 state.pedal = b >= 64;
@@ -255,21 +250,8 @@ impl NativeSynthEngine {
                 self.release_lab(|v| v.deferred);
             }
             (0xe0, _) => {
-                let bend = (i32::from(b) * 128 + i32::from(a) - 8192) as f32 / 8192.;
-                if channel == 0 {
-                    self.pitch_bend_ratio = (bend * state.range.unwrap_or(2.) / 12.).exp2();
-                } else {
-                    state.cents = bend
-                        * 100.
-                        * state
-                            .range
-                            .unwrap_or_else(|| LabPatch::from_params(&self.params).bend_range);
-                    for v in &mut self.voices {
-                        if v.is_member(channel) {
-                            v.mpe_cents = state.cents;
-                        }
-                    }
-                }
+                state.bend = (i32::from(b) * 128 + i32::from(a) - 8192) as f32 / 8192.;
+                self.apply_lab_bend(channel);
             }
             (0xd0, _) | (0xa0, _) | (0xb0, 74) => {
                 let pressure = f32::from(if kind == 0xd0 { a } else { b }) / 127.;

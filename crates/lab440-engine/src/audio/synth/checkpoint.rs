@@ -19,7 +19,12 @@ impl Engine {
         )
     }
     pub fn sync_lab_controls(&mut self, s: &Self) {
+        let range = crate::devices::lab440::offset(crate::devices::lab440::BEND_RANGE);
+        let range_changed = self.params.lab[range] != s.params.lab[range];
         self.params.lab = s.params.lab;
+        if range_changed {
+            self.refresh_lab_bend_range();
+        }
         self.params.gain = s.params.gain;
         self.params.touch = s.params.touch;
         self.params.glide = s.params.glide;

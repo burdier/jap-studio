@@ -95,6 +95,7 @@ impl Probe {
 #[cfg(test)]
 mod tests {
     use super::super::NativeSynthEngine;
+    use super::{N, Ordering, Probe};
     use crate::devices::lab440::{
         self as l,
         graph::{Input, Node},
@@ -132,6 +133,61 @@ mod tests {
         e.render(&mut left[..64], &mut right[..64]);
         assert!(trace.read(1.).is_none());
     }
+
+    #[test]
+    fn checkpoint_preserves_wrapped_trace_and_hides_old_samples_after_reset() {
+        let mut source = Probe::new(48000);
+        let mut live = Probe::new(48000);
+        let display = live.trace.clone();
+        for i in 0..N - 2 {
+            source.push([0., 0.]);
+            live.push([1., 1.]);
+        }
+        live.publish();
+        let old = display.samples[2].load(Ordering::Relaxed);
+        // Changing voices resets the length but leaves the write head in place.
+        source.begin(1, 125.);
+        for value in [0.25, -0.25, 0.5, -0.5] {
+            source.push([value, -value]);
+        }
+        source.publish();
+        live.copy_from(&source);
+        let (wave, _) = display.read(1.).unwrap();
+        assert_eq!(
+            wave,
+            [[0.25, -0.25], [-0.25, 0.25], [0.5, -0.5], [-0.5, 0.5]]
+        );
+        assert_eq!(display.samples[2].load(Ordering::Relaxed), old);
+
+        source.reset();
+        live.copy_from(&source);
+        assert!(display.read(1.).is_none());
+        assert_eq!(display.samples[2].load(Ordering::Relaxed), old);
+        for point in [[0.75, 0.], [-0.75, 0.]] {
+            live.push(point);
+        }
+        live.publish();
+        assert_eq!(display.read(1.).unwrap().0, [[0.75, 0.], [-0.75, 0.]]);
+    }
+
+    #[test]
+    fn full_checkpoint_resumes_at_the_same_decimation_phase() {
+        let mut source = Probe::new(48000);
+        let mut live = Probe::new(48000);
+        source.begin(1, 62.5);
+        for i in 0..2 * N + 17 {
+            source.push([(i % 31) as f32 / 32., 0.]);
+        }
+        source.publish();
+        live.copy_from(&source);
+        for probe in [&mut source, &mut live] {
+            probe.begin(1, 62.5);
+            probe.push([1., -1.]);
+            probe.push([-1., 1.]);
+            probe.publish();
+        }
+        assert_eq!(live.trace.read(1.).unwrap(), source.trace.read(1.).unwrap());
+    }
 }
 
 // Preserve the public trace handle when a prepared block is accepted.
@@ -142,8 +198,21 @@ impl Probe {
         self.stride = source.stride;
         self.skip = source.skip;
         self.age = source.age;
-        for (to, from) in self.trace.samples.iter().zip(&source.trace.samples) {
-            to.store(from.load(Ordering::Relaxed), Ordering::Relaxed);
+        // Readers only see the last count points. A reset keeps head, so even
+        // a short trace can straddle the end of the ring.
+        let copy = |range: std::ops::Range<usize>| {
+            let dst = &self.trace.samples[range.clone()];
+            for (to, from) in dst.iter().zip(&source.trace.samples[range]) {
+                to.store(from.load(Ordering::Relaxed), Ordering::Relaxed);
+            }
+        };
+        if self.count == N {
+            copy(0..N);
+        } else if self.count > self.head {
+            copy(N + self.head - self.count..N);
+            copy(0..self.head);
+        } else if self.count != 0 {
+            copy(self.head - self.count..self.head);
         }
         self.trace
             .meta
