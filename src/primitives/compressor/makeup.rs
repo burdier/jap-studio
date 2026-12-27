@@ -1,5 +1,6 @@
 //! Compare the delayed program and compressed return before Output and Dry/Wet.
 //! Slow feed-forward matching preserves the dynamics inside each phrase.
+mod onset;
 use super::StereoFrame;
 use crate::primitives::loudness::{LoudnessWindow, Reading};
 
@@ -10,6 +11,9 @@ const PEAK_MARGIN: f32 = 0.891_251; // −1 dBFS
 const TRANSIENT_MARGIN: f32 = 0.944_061; // −0.5 dBFS
 
 pub(super) struct Makeup {
+    onset: onset::Onset,
+    fast_start: bool,
+    internal_key: bool,
     input: LoudnessWindow,
     output: LoudnessWindow,
     enabled: bool,
@@ -27,6 +31,9 @@ impl Makeup {
         let rate = (sr.round() as u32).clamp(8_000, 384_000);
         let smooth = |seconds: f64| 1. - (-1. / (seconds * f64::from(rate))).exp();
         Self {
+            onset: onset::Onset::new(rate),
+            fast_start: false,
+            internal_key: false,
             input: LoudnessWindow::new(rate),
             output: LoudnessWindow::new(rate),
             enabled: false,
@@ -40,7 +47,38 @@ impl Makeup {
         }
     }
 
+    pub(super) fn set_fast_start(&mut self, active: bool) {
+        if self.fast_start != active {
+            self.fast_start = active;
+            self.onset.reset();
+        }
+    }
+
+    pub(super) fn fast_start(&self) -> bool {
+        self.fast_start
+    }
+
+    pub(super) fn prepare_onset(
+        &mut self,
+        internal: bool,
+        threshold: f32,
+        ratio: f32,
+        range: f32,
+        attack: f32,
+    ) {
+        // A separate key is often intentional ducking. Leave its attack
+        // alone and keep the established long-window compensation.
+        if self.internal_key != internal {
+            self.onset.reset();
+            self.internal_key = internal;
+        }
+        if internal {
+            self.onset.configure(threshold, ratio, range, attack);
+        }
+    }
+
     pub(super) fn reset(&mut self) {
+        self.onset.reset();
         self.input.reset();
         self.output.reset();
         self.gain = 1.;
@@ -75,7 +113,14 @@ impl Makeup {
     }
 
     #[inline]
-    pub(super) fn process(&mut self, dry: StereoFrame, wet: StereoFrame) -> f32 {
+    #[cfg(test)]
+    fn process(&mut self, dry: StereoFrame, wet: StereoFrame) -> f32 {
+        self.apply(dry, wet, dry)
+    }
+
+    #[inline]
+    pub(super) fn apply(&mut self, dry: StereoFrame, wet: StereoFrame, key: StereoFrame) -> f32 {
+        let mut early = None;
         if self.enabled {
             if dry == [0.; 2] && wet == [0.; 2] {
                 if self.pending == 0 {
@@ -91,7 +136,12 @@ impl Makeup {
                 self.pending = self.period * 30;
             }
 
-            if let (Some(input), Some(output)) = (self.input.push(dry), self.output.push(wet)) {
+            let (input, input_power) = self.input.push_with_power(dry);
+            let (output, output_power) = self.output.push_with_power(wet);
+            if self.fast_start && self.internal_key {
+                early = self.onset.push(dry, wet, key, input_power, output_power);
+            }
+            if let (Some(input), Some(output)) = (input, output) {
                 // Between phrases the next onset may arrive uncompressed.
                 // After 500 ms of rest, retain only the boost that would fit
                 // the recent dry peak, reserving at least a −6 dBFS entrance.
@@ -104,16 +154,19 @@ impl Makeup {
             }
         }
 
-        let speed = if !self.enabled {
+        let target = early.unwrap_or(self.target);
+        let speed = if early.is_some() {
+            self.onset.smooth
+        } else if !self.enabled {
             self.bypass
         } else if self.target < self.gain {
             self.fall
         } else {
             self.rise
         };
-        self.gain += speed * (self.target - self.gain);
-        if (self.target - self.gain).abs() < 1e-7 {
-            self.gain = self.target;
+        self.gain += speed * (target - self.gain);
+        if (target - self.gain).abs() < 1e-7 {
+            self.gain = target;
         }
         // A new peak between meter updates can exceed the old estimate.
         // Withdraw only the added boost on both channels together. Retain

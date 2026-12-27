@@ -73,14 +73,22 @@ impl LoudnessWindow {
     }
 
     #[inline]
-    pub fn push(&mut self, [l, r]: StereoFrame) -> Option<Reading> {
+    pub fn push(&mut self, frame: StereoFrame) -> Option<Reading> {
+        self.push_with_power(frame).0
+    }
+
+    /// Expose the same filtered stereo sample energy for short onset
+    /// estimates. The rack still reads completed 100 ms intervals only.
+    #[inline]
+    pub(super) fn push_with_power(&mut self, [l, r]: StereoFrame) -> (Option<Reading>, f64) {
         let [a, b] = self.highpass.tick(self.shelf.tick([l as f64, r as f64]));
         let h = &mut self.history;
-        h.partial += a * a + b * b;
+        let power = a * a + b * b;
+        h.partial += power;
         h.maximum = h.maximum.max(l.abs()).max(r.abs());
         h.used += 1;
         if h.used < self.block {
-            return None;
+            return (None, power);
         }
         h.used = 0;
         h.energy[h.slot] = std::mem::take(&mut h.partial);
@@ -89,11 +97,14 @@ impl LoudnessWindow {
         h.filled = (h.filled + 1).min(BLOCKS);
         self.highpass.flush();
         self.shelf.flush();
-        Some(Reading {
-            energy: (h.energy.iter().sum::<f64>() / (self.block * h.filled) as f64) as f32,
-            peak: h.peak.iter().copied().fold(0., f32::max),
-            blocks: h.filled,
-        })
+        (
+            Some(Reading {
+                energy: (h.energy.iter().sum::<f64>() / (self.block * h.filled) as f64) as f32,
+                peak: h.peak.iter().copied().fold(0., f32::max),
+                blocks: h.filled,
+            }),
+            power,
+        )
     }
 }
 

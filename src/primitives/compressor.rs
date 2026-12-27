@@ -196,6 +196,15 @@ impl Compressor {
                 self.window_ms,
             );
         }
+        if self.auto_makeup && self.makeup.fast_start() {
+            self.makeup.prepare_onset(
+                sidechain.is_none(),
+                self.threshold_db,
+                self.ratio,
+                self.range_db,
+                self.attack_ms,
+            );
+        }
         let pending_key = if self.v3 && self.style == 1 {
             // Start attack at the lower edge of the knee after a rest.
             self.rms.floor = 10f32.powf((self.threshold_db - 0.5 * self.knee_db) / 20.);
@@ -318,7 +327,7 @@ impl Compressor {
                         self.saturate(proc_frame[1] * gain_r),
                     ];
                     let gain = if self.auto_makeup || !self.makeup.silent() {
-                        self.makeup.process(proc_frame, shaped) * makeup_lin
+                        self.makeup.apply(proc_frame, shaped, self.key_delay[read]) * makeup_lin
                     } else {
                         makeup_lin
                     };
@@ -377,6 +386,9 @@ impl Primitive for Compressor {
         }
         self.makeup.set_enabled(active && self.auto_makeup);
         self.makeup.reset();
+    }
+    fn set_v5(&mut self, active: bool) {
+        self.makeup.set_fast_start(active);
     }
     fn info(&self) -> &'static PrimitiveInfo {
         Self::INFO
@@ -474,7 +486,9 @@ impl Primitive for Compressor {
 
     fn prepare(&mut self, specification: ProcessSpec) {
         self.sample_rate = specification.sample_rate().max(8_000.0) as f32;
+        let fast_start = self.makeup.fast_start();
         self.makeup = makeup::Makeup::new(self.sample_rate);
+        self.makeup.set_fast_start(fast_start);
         self.makeup.set_enabled(self.v4 && self.auto_makeup);
         self.rms = rms::RmsWindow::new(self.sample_rate, self.window_ms);
         self.reset();

@@ -1,6 +1,6 @@
 -- Pro stereo compressor (Peak/RMS/Opto/Punch/Glue, Lookahead, Hold, Auto Rel/Gain, Dual SC EQ, Link, Drive).
 return {
-    sound_version = 4, api_version = 2, kind = "audio_component", id = "hay.fx.compressor",
+    sound_version = 5, api_version = 2, kind = "audio_component", id = "hay.fx.compressor",
     name = "Hay Comp", description = "Pro stereo compressor: Peak/RMS/Opto/Punch/Glue, Lookahead, Hold, Auto Rel/Gain, SC EQ, Link, LUFS Auto Gain & Drive.",
     ports = { input = { kind = "audio", channels = 2 }, output = { kind = "audio", channels = 2 } },
     graph = {

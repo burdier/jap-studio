@@ -376,3 +376,74 @@ fn colored_dynamics_survive_split_blocks_external_key_and_idle_resume() {
         assert!(a == b, "state lost on wake in style {mode}");
     }
 }
+
+#[test]
+fn fast_makeup_helps_short_hits_without_changing_manual_or_external_key_audio() {
+    let settings = [("mode", 1.), ("ratio", 4.), ("knee", 0.)];
+    for sr in [44100, 48000, 96000] {
+        let mut note = tone(300., -3., sr as usize / 10);
+        for (i, frame) in note.iter_mut().enumerate() {
+            let x = frame[0] * (-38. * i as f32 / sr as f32).exp();
+            *frame = [x, -0.5 * x];
+        }
+        let output = |version, auto, external: bool, block| {
+            let mut fx = device("compressor", sr, true, &settings);
+            fx.set_parameter(ParameterId(SOUND), version).unwrap();
+            fx.set_parameter(ParameterId(17), auto).unwrap();
+            fx.reset();
+            let mut y = note.clone();
+            for (x, key) in y.chunks_mut(block).zip(note.chunks(block)) {
+                fx.process_sidechain(x, external.then_some(key));
+            }
+            y
+        };
+        let before = output(3., 1., false, 128);
+        let after = output(4., 1., false, 97);
+        assert_eq!(after, output(4., 1., false, 512));
+        assert_eq!(output(3., 0., false, 128), output(4., 0., false, 128));
+        assert_eq!(output(3., 1., true, 97), output(4., 1., true, 97));
+        assert!(
+            (power(&note) / power(&after)).ln().abs() < (power(&note) / power(&before)).ln().abs()
+        );
+        assert!(
+            after
+                .iter()
+                .all(|v| v[0].abs() < 0.945 && v[1] == -0.5 * v[0])
+        );
+    }
+}
+
+#[test]
+fn repeated_lead_in_does_not_give_a_soft_note_the_previous_hits_boost() {
+    let mut fx = device(
+        "compressor",
+        48000,
+        true,
+        &[
+            ("mode", 1.),
+            ("auto_makeup", 1.),
+            ("ratio", 4.),
+            ("knee", 0.),
+        ],
+    );
+    let mut notes = tone(300., -3., 48000);
+    for (i, f) in notes.iter_mut().enumerate() {
+        let a = match i {
+            0..144 | 24000..24144 => 0.12 * (-38. * (i % 24000) as f32 / 48000.).exp(),
+            144..7200 => (-38. * i as f32 / 48000.).exp(),
+            24144..28800 => 0.08,
+            _ => 0.,
+        };
+        *f = [f[0] * a, f[1] * a];
+    }
+    let dry = notes.clone();
+    fx.process(&mut notes);
+    let residual = 10. * (power(&notes[25200..28800]) / power(&dry[25200..28800])).log10();
+    assert!(residual.abs() < 0.1, "soft body changed by {residual} dB");
+    fx.reset();
+    let mut fresh = dry.clone();
+    for x in fresh.chunks_mut(179) {
+        fx.process(x);
+    }
+    assert!(notes == fresh);
+}
