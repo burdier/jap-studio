@@ -14,6 +14,7 @@ use std::collections::HashSet;
 
 #[derive(Default)]
 pub(in crate::ui) struct AudioFeedback {
+    pub last_incident: Option<crate::audio::safety::Incident>,
     pub output_error: Option<String>,
     pub banner_dismissed: bool,
     pub validation_task: Option<Task<()>>,
@@ -410,6 +411,28 @@ impl DawApp {
     pub(in crate::ui) fn render_monitor_cutout(&self, cx: &mut Context<Self>) -> Option<Div> {
         use crate::audio::safety::MONITORS;
         let incident = MONITORS.incident()?;
+        use crate::audio::safety::{Fault, Source};
+        let reason = self.tr(match incident.reason() {
+            Fault::Manual => "safety.manual",
+            Fault::Peak => "safety.peak",
+            Fault::Invalid => "safety.invalid",
+            Fault::Growth => "safety.growth",
+            Fault::Rails => "safety.rails",
+            Fault::Energy => "safety.energy",
+            Fault::Offset => "safety.dc",
+            Fault::Noise => "safety.noise",
+            Fault::Format => "safety.format",
+        });
+        let route = self.tr(match incident.source() {
+            Source::Playback => "safety.playback",
+            Source::Instrument => "safety.instrument",
+            Source::Drums => "safety.drums",
+            Source::Preview => "safety.preview",
+            Source::Input => "safety.input",
+            Source::Device => "safety.device",
+            Source::Manual => "safety.master",
+        });
+        let detail = format!("{} · {route} · {reason}", self.tr("safety.muted"));
         let ds = &self.ds;
         Some(
             div()
@@ -427,11 +450,7 @@ impl DawApp {
                 .gap_2()
                 .text_xs()
                 .text_color(rgb(ds.text))
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .child(self.tr("safety.muted")),
-                )
+                .child(div().font_weight(FontWeight::BOLD).child(detail))
                 .child(
                     div()
                         .flex_1()

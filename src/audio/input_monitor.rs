@@ -6,7 +6,7 @@ use super::{
     device::AudioConfig,
     effects::Rack,
     fx_gain::{FxGain, PreparedFxGain},
-    output::{choose_input_config, choose_output_config, write_stereo},
+    output::{choose_input_config, choose_output_config},
     stereo_pan::StereoPan,
 };
 use cpal::{
@@ -461,6 +461,8 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
     mut processor: MonitorProcessor,
     shared: Arc<MonitorShared>,
 ) -> Result<cpal::Stream, String> {
+    let mut output_monitor =
+        crate::audio::output::Monitor::new(crate::audio::safety::Source::Input, config.sample_rate);
     let err_shared = shared.clone();
     let mut priority = crate::audio::priority::Priority::stream();
     device
@@ -468,6 +470,7 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
             config,
             move |output: &mut [T], _: &cpal::OutputCallbackInfo| {
                 priority.entered();
+                output_monitor.begin();
                 let mut scratch = [[0.0_f32; 2]; RT_BLOCK_MAX];
                 let total_frames = output.len() / channels;
                 let mut offset = 0;
@@ -477,9 +480,10 @@ fn build_out_stream<T: SizedSample + Sample + cpal::FromSample<f32>>(
                     processor.render(&shared, slice);
                     let out_start = offset * channels;
                     let out_end = (offset + count) * channels;
-                    write_stereo(&mut output[out_start..out_end], slice, channels, first);
+                    output_monitor.write(&mut output[out_start..out_end], slice, channels, first);
                     offset += count;
                 }
+                output_monitor.finish(output);
             },
             move |err| {
                 if crate::audio::priority::recovered(err.kind()) {

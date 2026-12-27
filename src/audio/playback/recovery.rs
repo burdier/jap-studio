@@ -111,13 +111,20 @@ fn open(
                 return;
             }
             if data.sample_format() != format {
-                data.bytes_mut().fill(0);
+                silence(data.sample_format(), data.bytes_mut());
+                crate::audio::safety::MONITORS.trip(
+                    crate::audio::safety::Source::Device,
+                    crate::audio::safety::Fault::Format,
+                );
                 pulse.fault.store(FATAL, Ordering::Release);
                 return;
             }
             if let Some(render) = lease.get() {
                 render(data, std::mem::take(&mut resumed));
                 pulse.buffers.fetch_add(1, Ordering::Relaxed);
+            } else {
+                silence(data.sample_format(), data.bytes_mut());
+                pulse.fault.store(FATAL, Ordering::Release);
             }
         },
         move |err| errors.report(err.kind(), &state.device_xruns),
@@ -176,6 +183,12 @@ impl Output {
         let callback: Render = Box::new(move |data, resumed| {
             if let Some(out) = data.as_slice_mut::<T>() {
                 render(out, resumed);
+            } else {
+                silence(data.sample_format(), data.bytes_mut());
+                crate::audio::safety::MONITORS.trip(
+                    crate::audio::safety::Source::Device,
+                    crate::audio::safety::Fault::Format,
+                );
             }
         });
         let (lease, returned) = Lease::new(callback);
@@ -324,3 +337,30 @@ impl Output {
 
 #[cfg(test)]
 mod tests;
+
+// An unsigned DAC treats all zero bits as full negative amplitude.
+fn silence(format: SampleFormat, bytes: &mut [u8]) {
+    fn fill<const N: usize>(bytes: &mut [u8], sample: [u8; N]) {
+        for out in bytes.chunks_exact_mut(N) {
+            out.copy_from_slice(&sample);
+        }
+    }
+    match format {
+        SampleFormat::U8 => bytes.fill(128),
+        SampleFormat::U16 => fill(bytes, 32768u16.to_ne_bytes()),
+        SampleFormat::U24 => fill(bytes, (1u32 << 23).to_ne_bytes()),
+        SampleFormat::U32 => fill(bytes, (1u32 << 31).to_ne_bytes()),
+        SampleFormat::U64 => fill(bytes, (1u64 << 63).to_ne_bytes()),
+        SampleFormat::DsdU8 | SampleFormat::DsdU16 | SampleFormat::DsdU32 => bytes.fill(0x69),
+        _ => bytes.fill(0),
+    }
+}
+#[cfg(test)]
+#[test]
+fn recovery_silence_matches_unsigned_and_float_devices() {
+    let mut bytes = [255u8; 16];
+    silence(SampleFormat::U16, &mut bytes);
+    assert_eq!(bytes, 32768u16.to_ne_bytes().repeat(8).as_slice());
+    silence(SampleFormat::F32, &mut bytes);
+    assert_eq!(bytes, [0; 16]);
+}

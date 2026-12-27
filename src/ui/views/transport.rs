@@ -653,6 +653,26 @@ impl DawApp {
                     .text_color(rgb(ds.cyan))
                     .child(format!("{momentary} LUFS M")),
             )
+            .child({
+                let guard = &crate::audio::safety::MONITORS;
+                let active = guard.incident().is_some();
+                let tip = self.tr("safety.tip");
+                flat_control(ds, active, ds.danger)
+                    .id("monitor-emergency-mute")
+                    .px(px(5.))
+                    .text_size(px(ds.font_size_xs))
+                    .cursor_pointer()
+                    .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                    .child(self.tr("safety.cut"))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |_, _, _, cx| {
+                            guard.mute();
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
+            })
             .child(self.render_master_peak_badge(cx))
             .child(self.render_cpu_telemetry(cx))
             .child(lcd_step_button(ds, "−").on_mouse_down(

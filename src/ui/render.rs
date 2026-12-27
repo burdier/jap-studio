@@ -288,7 +288,12 @@ impl Render for DawApp {
         // A connected MIDI port alone needs a listener, not a graphics loop.
         // Keep the editor heartbeat for external plugin state and metering.
         let editors = self.vst_any_ready() || !self.vst_effects.instances.is_empty();
-        self.repaint.input_only = !moving && !editors && self.midi_hw.has_ports();
+        self.audio_feedback.last_incident = crate::audio::safety::MONITORS.incident();
+        self.repaint.input_only = !moving
+            && !editors
+            && (self.midi_hw.has_ports()
+                || self.input_monitor.is_some()
+                || self.instrument.is_running());
         if moving || editors || self.repaint.input_only {
             let due = frame_start + self.repaint_delay(window, moving);
             self.repaint.request(

@@ -109,62 +109,125 @@ fn soft_ceiling(sample: f32) -> f32 {
     }
 }
 
-/// Routes the stereo master to the chosen output pair; mutes all other outputs.
-/// Allocation-free; conversion and routing are bounded by the received block.
+use super::safety::{Cutout, Detector, Fault, MONITORS, Source};
+
+/// One history per live stream. All channels are cleared when a fault is
+/// found, including audio written before a later chunk in the same callback.
+pub(super) struct Monitor<'a> {
+    gate: &'a Cutout,
+    source: Source,
+    rate: u32,
+    detector: Detector,
+    epoch: u32,
+    fade_left: u32,
+}
+impl Monitor<'static> {
+    pub fn new(source: Source, rate: u32) -> Self {
+        Self::with_gate(&MONITORS, source, rate)
+    }
+}
+impl<'a> Monitor<'a> {
+    fn with_gate(gate: &'a Cutout, source: Source, rate: u32) -> Self {
+        Self {
+            gate,
+            source,
+            rate,
+            detector: Detector::new(rate),
+            epoch: gate.state(),
+            fade_left: 0,
+        }
+    }
+    pub fn begin(&mut self) {
+        let state = self.gate.state();
+        if self.epoch != state {
+            self.epoch = state;
+            self.detector = Detector::new(self.rate);
+            self.fade_left = self.fade_length();
+        }
+    }
+
+    fn fade_length(&self) -> u32 {
+        (self.rate / 25).max(1)
+    }
+
+    pub fn write<T: cpal::SizedSample + cpal::FromSample<f32>>(
+        &mut self,
+        output: &mut [T],
+        frames: &[[f32; 2]],
+        channels: usize,
+        first: usize,
+    ) {
+        output.fill(T::from_sample(0.));
+        if Cutout::muted(self.epoch) || self.gate.state() != self.epoch {
+            return;
+        }
+        if channels < 2
+            || first >= channels - 1
+            || frames.len() != output.len() / channels
+            || output.len() % channels != 0
+        {
+            self.gate.trip(self.source, Fault::Format);
+            return;
+        }
+        if let Some(reason) = self.detector.inspect(frames) {
+            self.gate.trip(self.source, reason);
+            return;
+        }
+        let length = self.fade_length() as f32;
+        for (dest, &[left, right]) in output.chunks_exact_mut(channels).zip(frames) {
+            let (l, r) = (soft_ceiling(left), soft_ceiling(right));
+            let (l, r) = if self.fade_left > 0 {
+                let scale = 1. - self.fade_left as f32 / length;
+                self.fade_left -= 1;
+                (l * scale, r * scale)
+            } else {
+                (l, r)
+            };
+            dest[first] = T::from_sample(l);
+            dest[first + 1] = T::from_sample(r);
+        }
+    }
+
+    pub fn finish<T: cpal::SizedSample + cpal::FromSample<f32>>(&self, output: &mut [T]) {
+        if Cutout::muted(self.epoch) || self.gate.state() != self.epoch {
+            output.fill(T::from_sample(0.));
+        }
+    }
+}
+
+// Catch invalid sums before the metronome's normal clipping stage.
+#[inline]
+pub(super) fn click_sum(sample: f32, click: f32) -> f32 {
+    let sum = sample + click;
+    if !sum.is_finite() || sum.abs() >= 8. {
+        MONITORS.trip(
+            Source::Playback,
+            if sum.is_finite() {
+                Fault::Peak
+            } else {
+                Fault::Invalid
+            },
+        );
+        0.
+    } else {
+        sum.clamp(-1., 1.)
+    }
+}
+
+#[cfg(test)]
 pub(super) fn write_stereo<T: cpal::SizedSample + cpal::FromSample<f32>>(
     output: &mut [T],
     frames: &[[f32; 2]],
     channels: usize,
     first: usize,
 ) {
-    write_guarded(output, frames, channels, first, &super::safety::MONITORS);
-}
-
-fn write_guarded<T: cpal::SizedSample + cpal::FromSample<f32>>(
-    output: &mut [T],
-    frames: &[[f32; 2]],
-    channels: usize,
-    first: usize,
-    guard: &super::safety::Cutout,
-) {
-    output.fill(T::from_sample(0.0));
-    if channels < 2 || first >= channels - 1 || guard.block(frames) {
-        return;
-    }
-    for (destination, frame) in output.chunks_exact_mut(channels).zip(frames) {
-        destination[first] = T::from_sample(soft_ceiling(frame[0]));
-        destination[first + 1] = T::from_sample(soft_ceiling(frame[1]));
-    }
+    let gate = Cutout::new();
+    let mut monitor = Monitor::with_gate(&gate, Source::Playback, 48000);
+    monitor.begin();
+    monitor.write(output, frames, channels, first);
+    monitor.finish(output);
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn invalid_samples_never_reach_either_monitor_channel() {
-        let guard = super::super::safety::Cutout::new();
-        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX, -1e22] {
-            let mut out = [f32::NAN; 20];
-            write_guarded(&mut out, &[[0.2, -0.4], [bad, 0.25]], 4, 2, &guard);
-            assert_eq!(out, [0.; 20]);
-            let mut pcm = [0u16; 8];
-            write_guarded(&mut pcm, &[[0.2, -0.4]], 4, 0, &guard);
-            assert_eq!(pcm, [32768; 8]);
-            guard.rearm(guard.incident().unwrap());
-        }
-    }
-
-    #[test]
-    fn output_preserves_normal_levels_and_zeroes_unrouted_channels() {
-        let frames = [[-0.94, 0.94], [0.025, -0.63]];
-        let mut out = [1.0f32; 4];
-        write_stereo(&mut out, &frames, 2, 0);
-        assert_eq!(out, [-0.94, 0.94, 0.025, -0.63]);
-        let mut pcm = [0u16; 8];
-        write_stereo(&mut pcm, &frames, 4, 1);
-        for frame in pcm.chunks_exact(4) {
-            assert_eq!((frame[0], frame[3]), (32768, 32768));
-        }
-    }
-}
+#[path = "safety/tests.rs"]
+mod tests;

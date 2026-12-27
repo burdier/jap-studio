@@ -29,11 +29,14 @@ impl Player {
         let mut cursor = Cursor::new(state.position.load(Ordering::Relaxed), clip_end);
         let mut stop_tail = None;
         let mut fade = Reentry::new(rate);
+        let mut output_monitor =
+            crate::audio::output::Monitor::new(crate::audio::safety::Source::Playback, rate);
         recovery::Output::new(
             device,
             config,
             state.clone(),
             move |output: &mut [T], resumed| {
+                output_monitor.begin();
                 if resumed {
                     fade.start();
                 }
@@ -98,12 +101,7 @@ impl Player {
                         }
                         state.master_tap.capture(&block[..count], rate);
                         fade.apply(&mut block[..count]);
-                        crate::audio::output::write_stereo(
-                            output_block,
-                            &block[..count],
-                            channels,
-                            first,
-                        );
+                        output_monitor.write(output_block, &block[..count], channels, first);
                         continue;
                     }
                     edits.apply(mix, cursor.frame());
@@ -145,21 +143,16 @@ impl Player {
                         utility.process(&mut block[..ci]);
                         for i in 0..ci {
                             block[i][0] =
-                                crate::audio::safety::click_sum(block[i][0], click_buf[i][0]);
+                                crate::audio::output::click_sum(block[i][0], click_buf[i][0]);
                             block[i][1] =
-                                crate::audio::safety::click_sum(block[i][1], click_buf[i][1]);
+                                crate::audio::output::click_sum(block[i][1], click_buf[i][1]);
                         }
                         state
                             .counting_in
                             .store(metro.in_count_in(), Ordering::Release);
                         if ci == count {
                             fade.apply(&mut block[..count]);
-                            crate::audio::output::write_stereo(
-                                output_block,
-                                &block[..count],
-                                channels,
-                                first,
-                            );
+                            output_monitor.write(output_block, &block[..count], channels, first);
                             continue;
                         }
                     } else {
@@ -233,19 +226,15 @@ impl Player {
                         let c = metro_click_block[i];
                         if c[0] != 0.0 || c[1] != 0.0 {
                             block[ci + i][0] =
-                                crate::audio::safety::click_sum(block[ci + i][0], c[0]);
+                                crate::audio::output::click_sum(block[ci + i][0], c[0]);
                             block[ci + i][1] =
-                                crate::audio::safety::click_sum(block[ci + i][1], c[1]);
+                                crate::audio::output::click_sum(block[ci + i][1], c[1]);
                         }
                     }
                     fade.apply(&mut block[..count]);
-                    crate::audio::output::write_stereo(
-                        output_block,
-                        &block[..count],
-                        channels,
-                        first,
-                    );
+                    output_monitor.write(output_block, &block[..count], channels, first);
                 }
+                output_monitor.finish(output);
                 state.position.store(cursor.frame(), Ordering::Relaxed);
                 state.finished.store(
                     stop_tail

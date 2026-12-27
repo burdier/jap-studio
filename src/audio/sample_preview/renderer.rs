@@ -1,5 +1,5 @@
 //! Real-time de-clicking renderer and lock-free command state for sample preview.
-use crate::audio::output::{StreamSetup, write_stereo};
+use crate::audio::output::StreamSetup;
 use cpal::{FromSample, SizedSample, traits::DeviceTrait};
 use elevate::StereoFrame;
 use std::{
@@ -394,11 +394,16 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
     let failed = state.clone();
     let mut playback_end: Option<cpal::StreamInstant> = None;
     let mut block = [[0.0; 2]; 256];
+    let mut output_monitor = crate::audio::output::Monitor::new(
+        crate::audio::safety::Source::Preview,
+        setup.config.sample_rate,
+    );
     let mut priority = crate::audio::priority::Priority::stream();
     device
         .build_output_stream(
             setup.config.clone(),
             move |output: &mut [T], info: &cpal::OutputCallbackInfo| {
+                output_monitor.begin();
                 priority.entered();
                 let timing = info.timestamp();
                 let looping = state.looping.load(Relaxed);
@@ -419,8 +424,9 @@ pub(super) fn build_stream<T: SizedSample + FromSample<f32>>(
                 for chunk in output.chunks_mut(block.len() * channels) {
                     let count = chunk.len() / channels;
                     renderer.render_frames(&mut block[..count], &state);
-                    write_stereo(chunk, &block[..count], channels, first);
+                    output_monitor.write(chunk, &block[..count], channels, first);
                 }
+                output_monitor.finish(output);
                 state.position.store(renderer.at, Relaxed);
                 let requested_gen = state.requested_gen.load(Acquire);
                 let tails_done = renderer.tails.iter().all(Option::is_none);
