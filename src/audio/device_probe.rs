@@ -88,8 +88,10 @@ where
                     .frames
                     .store((data.len() / channels) as u32, Ordering::Relaxed);
             },
-            move |_| {
-                error_state.failed.store(true, Ordering::Relaxed);
+            move |error| {
+                if !super::priority::recovered(error.kind()) {
+                    error_state.failed.store(true, Ordering::Relaxed);
+                }
             },
             None,
         )
@@ -118,8 +120,10 @@ where
                     .store((data.len() / channels) as u32, Ordering::Relaxed);
                 state.finished.store(position >= length, Ordering::Relaxed);
             },
-            move |_| {
-                error_state.failed.store(true, Ordering::Relaxed);
+            move |error| {
+                if !super::priority::recovered(error.kind()) {
+                    error_state.failed.store(true, Ordering::Relaxed);
+                }
             },
             None,
         )

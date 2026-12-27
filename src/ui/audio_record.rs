@@ -522,6 +522,7 @@ impl DawApp {
             .take_loop
             .filter(|r| Some(*r) == self.audio_loop && self.timeline.tempo.bpm() == active.bpm)
             && take.dropped_frames == 0
+            && take.device_xruns == 0
             && let Some(takes) = elevate::musical::takes::Takes::new(
                 (b - a) * 60. / active.bpm,
                 take.frames as f64 / f64::from(take.sample_rate),
@@ -544,11 +545,20 @@ impl DawApp {
         self.commit_history_now("Record audio");
         let secs = take.frames as f64 / f64::from(take.sample_rate);
         let mode = if take.stereo { "Stereo" } else { "Mono" };
-        let drop_note = if take.dropped_frames > 0 {
-            format!(" · {} dropped frames", take.dropped_frames)
+        let mut drop_note = if take.dropped_frames > 0 {
+            format!(
+                " · ⚠ {} missing frames filled with silence",
+                take.dropped_frames
+            )
         } else {
             String::new()
         };
+        if take.device_xruns > 0 {
+            drop_note.push_str(&format!(
+                " · ⚠ {} input xruns, check timing",
+                take.device_xruns
+            ));
+        }
         self.status_message = format!(
             "🎙 Clip recorded on \"{}\": {name} ({secs:.1}s · {} Hz · {mode}{drop_note})",
             active.track_name, take.sample_rate
