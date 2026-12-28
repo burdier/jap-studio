@@ -487,6 +487,60 @@ mod tests {
         );
     }
     #[test]
+    fn chop_one_shot_retrigger_replaces_even_a_louder_tail() {
+        use elevate::devices::sampler::chop::Page;
+
+        let asset = sine_asset(320., 0.16);
+        let render_hit = |previous: Option<u8>, velocity, gate| {
+            let mut params = SamplerParams::new_chop();
+            let chop = params.chop.as_mut().unwrap();
+            chop.page = Page::Shot;
+            chop.gate = gate;
+            params.sync_chop();
+            let mut engine = SfizzEngine::prepare(
+                SamplerSnapshot {
+                    asset: asset.clone(),
+                    params,
+                },
+                48000,
+            )
+            .unwrap();
+            let (mut l, mut r) = ([0.; 2400], [0.; 2400]);
+            if let Some(key) = previous {
+                engine.note_on(key, 127);
+            }
+            engine.render(&mut l[..480], &mut r[..480]);
+            if let Some(key) = previous.filter(|_| !gate) {
+                engine.note_off(key);
+            }
+            engine.render(&mut l[480..], &mut r[480..]);
+            if previous.is_some() {
+                assert!(
+                    l[1200..].iter().any(|v| v.abs() > 0.02),
+                    "missing first tail"
+                );
+            }
+            engine.note_on(60, velocity);
+            engine.render(&mut l, &mut r);
+            // Measure both channels after the short de-click transition.
+            [l, r].map(|s| s[1200..].iter().map(|v| v * v).sum::<f32>())
+        };
+        for (velocity, gate) in [(127, false), (40, false), (40, true)] {
+            let reference = render_hit(None, velocity, gate);
+            for key in [60, 61] {
+                let hit = render_hit(Some(key), velocity, gate);
+                for (actual, single) in hit.into_iter().zip(reference) {
+                    assert!(single > 0.001);
+                    assert!(
+                        (actual / single - 1.).abs() < 0.02,
+                        "key={key} velocity={velocity} gate={gate}: {actual} vs {single}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn chop_keys_respect_region_end_gate_and_trigger() {
         let asset = sine_asset(320., 0.16);
         let play = |note, gate| {
