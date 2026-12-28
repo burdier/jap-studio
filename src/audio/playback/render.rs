@@ -78,7 +78,7 @@ impl Player {
                         let mut render = |drums: Option<&DrumBlock>| {
                             tail.render(
                                 &mut block[..count],
-                                mix.has_drum_one_shot_tail(),
+                                mix.has_one_shot_tail(),
                                 |at, frames| {
                                     mix.render_block(at, frames, None, drums, true, None);
                                     let ctx = crate::audio::vst3::TransportContext::new(
@@ -178,10 +178,9 @@ impl Player {
                                 .max(drum_end);
                             let block_end = cursor.frame().saturating_add(rem as u64);
                             // Arrangement end waits for any one-shot still ringing out.
-                            if drum_end > 0
-                                && request.loop_range.is_none()
+                            if request.loop_range.is_none()
                                 && block_end >= end
-                                && mix.has_drum_one_shot_tail()
+                                && mix.has_one_shot_tail()
                             {
                                 end.max(block_end.saturating_add(1))
                             } else {

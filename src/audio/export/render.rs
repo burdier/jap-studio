@@ -112,7 +112,7 @@ pub(super) fn render(
                 .saturating_add(master.hay_tail(options.sample_rate, snapshot.bpm));
         }
     }
-    let drain = options.length_beats.is_none() && options.tail_seconds == 0.0 && drum_io.is_some();
+    let drain = options.length_beats.is_none() && options.tail_seconds == 0.0;
     let spec = ProcessSpec::new(options.sample_rate as f64).map_err(|e| e.to_string())?;
     let mut utility = Utility::new(spec).map_err(|e| e.to_string())?;
     utility
@@ -170,7 +170,7 @@ pub(super) fn render(
     }
     let mut position = 0;
     let mut block = [[0.0; 2]; 256];
-    while position < end || (drain && mix.has_drum_one_shot_tail()) {
+    while position < end || (drain && mix.has_one_shot_tail()) {
         if cancel.load(Ordering::Relaxed) {
             return Err("Export cancelled".into());
         }
@@ -249,7 +249,7 @@ pub(super) fn render(
         let progress = (100.0 * (position + count as u64) as f64 / end as f64).min(100.) as u32;
         consume(block, taps, skip..count, progress)?;
         position += count as u64;
-        if delay > 0 && drain && position >= content_end && mix.has_drum_one_shot_tail() {
+        if delay > 0 && drain && position >= content_end && mix.has_one_shot_tail() {
             end = end.max(position.saturating_add(delay).saturating_add(256));
         }
     }

@@ -556,12 +556,144 @@ fn live_piano_note_survives_grouping_and_track_insertion_without_a_midi_clip() {
     );
 }
 
+fn sampler_fixture(hz: f32) -> Arc<crate::audio::sampler::SampleAsset> {
+    use crate::audio::sampler::SampleAsset;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "hay-mix-test-{}-{}.wav",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let frames = 12_000u32;
+    let bytes = frames * 4;
+    let mut wav = Vec::with_capacity(44 + bytes as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&48_000u32.to_le_bytes());
+    wav.extend_from_slice(&192_000u32.to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&bytes.to_le_bytes());
+    for frame in 0..frames {
+        let value =
+            ((frame as f32 * hz * std::f32::consts::TAU / 48_000.0).sin() * 16_000.0) as i16;
+        wav.extend_from_slice(&value.to_le_bytes());
+        wav.extend_from_slice(&value.to_le_bytes());
+    }
+    std::fs::write(&path, wav).unwrap();
+    let asset = SampleAsset::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    asset
+}
+
+#[test]
+fn switching_sampler_modes_during_play_changes_the_next_hit_on_the_same_wav() {
+    use crate::audio::sampler::SamplerSnapshot;
+    use elevate::{
+        devices::sampler::{GAIN, SamplerParams, chop::Page},
+        musical::track::TrackKind,
+    };
+    let id = InstrumentId(45);
+    let mut t = Track::new("Chop", TrackKind::Synth);
+    t.instrument = Some(id);
+    let asset = sampler_fixture(360.);
+    let mut input = track(t.id.0, vec![clip([0.; 2], 0., 96_000)]);
+    let mut params = SamplerParams::new_chop();
+    params.chop.as_mut().unwrap().select_page(Page::Classic);
+    params.sync_chop();
+    let mut previous: Option<Mix> = None;
+    let mut at = 0;
+    for (page, gate, ringing) in [
+        (Page::Classic, false, false),
+        (Page::Shot, false, true),
+        (Page::Shot, true, false),
+        (Page::Shot, false, true),
+        (Page::Classic, false, false),
+    ] {
+        let chop = params.chop.as_mut().unwrap();
+        chop.select_page(page);
+        chop.gate = gate;
+        params.sync_chop();
+        input.midi = Some(MidiTrackInput {
+            index: 0,
+            track: t.clone(),
+            instrument: id,
+            clips: vec![],
+            hilo: None,
+            source: VoiceSource::Sampler(SamplerSnapshot {
+                asset: asset.clone(),
+                params: params.clone(),
+            }),
+        });
+        let mut mix = Mix::prepare_graph(
+            vec![input.clone()],
+            None,
+            48_000,
+            120.,
+            Meter::default(),
+            previous.as_ref().map(previous_mix).as_ref(),
+        )
+        .unwrap();
+        if let Some(mut old) = previous.take() {
+            mix.inherit(&mut old, at);
+        }
+        let mut buf = [[0.; 2]; 512];
+        mix.live_midi(
+            id,
+            MidiMessage::NoteOn {
+                note: 60,
+                velocity: 110,
+            },
+        );
+        mix.render(at, &mut buf);
+        assert!(buf.iter().any(|v| v[0].abs() > 0.02));
+        at += buf.len() as u64;
+        mix.live_midi(id, MidiMessage::NoteOff { note: 60 });
+        for _ in 0..6 {
+            mix.render(at, &mut buf);
+            at += buf.len() as u64;
+        }
+        assert_eq!(
+            buf.iter().any(|v| v[0].abs() > 0.01),
+            ringing,
+            "{page:?} gate={gate}"
+        );
+        assert_eq!(mix.has_one_shot_tail(), ringing);
+        // An unrelated live gain edit must not reset the playing sample.
+        if ringing {
+            let mut live = input.clone();
+            let VoiceSource::Sampler(snapshot) = &mut live.midi.as_mut().unwrap().source else {
+                unreachable!()
+            };
+            snapshot.params.set(GAIN, -1.);
+            let mut next = Mix::prepare_graph(
+                vec![live],
+                None,
+                48_000,
+                120.,
+                Meter::default(),
+                Some(&previous_mix(&mix)),
+            )
+            .unwrap();
+            next.inherit(&mut mix, at);
+            next.render(at, &mut buf);
+            at += buf.len() as u64;
+            assert!(buf.iter().any(|v| v[0].abs() > 0.01));
+            mix = next;
+        }
+        previous = Some(mix);
+    }
+}
+
 #[test]
 fn two_sampler_instances_with_different_samples_mix_with_wav() {
-    use crate::audio::{
-        piano::VoiceSource,
-        sampler::{SampleAsset, SamplerSnapshot},
-    };
+    use crate::audio::{piano::VoiceSource, sampler::SamplerSnapshot};
     use elevate::{
         devices::sampler::SamplerParams,
         musical::{
@@ -571,40 +703,6 @@ fn two_sampler_instances_with_different_samples_mix_with_wav() {
             track::{Track, TrackKind},
         },
     };
-    fn sample(hz: f32) -> Arc<SampleAsset> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "hay-mix-test-{}-{}.wav",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let frames = 12_000u32;
-        let bytes = frames * 4;
-        let mut wav = Vec::with_capacity(44 + bytes as usize);
-        wav.extend_from_slice(b"RIFF");
-        wav.extend_from_slice(&(36 + bytes).to_le_bytes());
-        wav.extend_from_slice(b"WAVEfmt ");
-        wav.extend_from_slice(&16u32.to_le_bytes());
-        wav.extend_from_slice(&1u16.to_le_bytes());
-        wav.extend_from_slice(&2u16.to_le_bytes());
-        wav.extend_from_slice(&48_000u32.to_le_bytes());
-        wav.extend_from_slice(&192_000u32.to_le_bytes());
-        wav.extend_from_slice(&4u16.to_le_bytes());
-        wav.extend_from_slice(&16u16.to_le_bytes());
-        wav.extend_from_slice(b"data");
-        wav.extend_from_slice(&bytes.to_le_bytes());
-        for frame in 0..frames {
-            let value =
-                ((frame as f32 * hz * std::f32::consts::TAU / 48_000.0).sin() * 16_000.0) as i16;
-            wav.extend_from_slice(&value.to_le_bytes());
-            wav.extend_from_slice(&value.to_le_bytes());
-        }
-        std::fs::write(&path, wav).unwrap();
-        let asset = SampleAsset::load(&path).unwrap();
-        std::fs::remove_file(path).unwrap();
-        asset
-    }
     let build = |index: usize, id: u32, pan: f32, hz| {
         let instrument = InstrumentId(id);
         let mut musical_track = Track::new("Sampler", TrackKind::Synth);
@@ -621,7 +719,7 @@ fn two_sampler_instances_with_different_samples_mix_with_wav() {
             instrument,
             clips: vec![MidiClip::new("note", index, 0.0, pattern)],
             source: VoiceSource::Sampler(SamplerSnapshot {
-                asset: sample(hz),
+                asset: sampler_fixture(hz),
                 params: SamplerParams::default(),
             }),
             hilo: None,

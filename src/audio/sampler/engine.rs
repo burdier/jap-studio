@@ -166,6 +166,10 @@ impl SfizzEngine {
         self.params = params.clone();
     }
 
+    pub fn retriggers_held_key(&self) -> bool {
+        self.params.retriggers_held_key()
+    }
+
     pub fn has_one_shot_tail(&self) -> bool {
         self.params.mode == PlayMode::OneShot && unsafe { (self.api.active_voices)(self.synth) > 0 }
     }
@@ -283,12 +287,9 @@ impl SfizzEngine {
     pub fn panic(&mut self) {
         self.midi(0xb0, 64, 0);
         self.midi(0xb0, 123, 0);
-        self.held.fill(false);
-        self.mpe_note = None;
-        self.mpe_cents = 0.0;
-        self.mpe_ramp = None;
         self.classic_bend_cents = 0.0;
-        self.apply_pitch_wheel();
+        // Panic and seeking are explicit resets, unlike a musical key release.
+        self.cut();
     }
     pub fn midi(&mut self, command: u8, a: u8, b: u8) {
         unsafe {
@@ -538,6 +539,50 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn choked_sampler_and_slice_replace_the_same_key_but_classic_can_layer() {
+        use elevate::devices::sampler::{ATTACK, HOLD};
+        let asset = sine_asset(320., 0.25);
+        let mut slice = SamplerParams::new_chop();
+        slice.chop.as_mut().unwrap().replace([]);
+        let mut sample = SamplerParams::default();
+        sample.set(ATTACK, 1.);
+        sample.set(HOLD, 0.);
+        sample.keytrack = false;
+        sample.filter = false;
+        sample.choke = true;
+        sample.play_full_sample();
+        let energy = |params: &SamplerParams, twice: bool| {
+            let mut eng = SfizzEngine::prepare(
+                SamplerSnapshot {
+                    asset: asset.clone(),
+                    params: params.clone(),
+                },
+                48000,
+            )
+            .unwrap();
+            let (mut l, mut r) = ([0.; 2400], [0.; 2400]);
+            if twice {
+                eng.note_on(48, 127);
+            }
+            eng.render(&mut l, &mut r);
+            eng.note_on(48, 50);
+            eng.render(&mut l, &mut r);
+            let e = l[1200..].iter().map(|x| x * x).sum::<f32>();
+            assert!(e > 0.001);
+            eng.panic();
+            eng.render(&mut l, &mut r);
+            assert!(l[1200..].iter().all(|x| x.abs() < 1e-4));
+            e
+        };
+        for p in [&slice, &sample] {
+            assert!((energy(p, true) / energy(p, false) - 1.).abs() < 0.02);
+        }
+        sample.choke = false;
+        sample.mode = PlayMode::Classic;
+        assert!(energy(&sample, true) > 1.5 * energy(&sample, false));
     }
 
     #[test]

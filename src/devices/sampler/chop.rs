@@ -32,6 +32,15 @@ impl Default for Chop {
     }
 }
 impl Chop {
+    /// Gate is an explicit alternative to Trigger, not a setting inherited
+    /// from the other page. Loading a saved page bypasses this gesture.
+    pub fn select_page(&mut self, page: Page) {
+        if self.page != page {
+            self.page = page;
+            self.gate = false;
+        }
+    }
+
     pub fn positions(&self) -> impl Iterator<Item = f32> + '_ {
         self.cuts
             .iter()
@@ -164,6 +173,23 @@ impl SamplerParams {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn entering_one_shot_starts_in_trigger_but_reopening_keeps_an_explicit_gate() {
+        let mut p = SamplerParams::new_chop();
+        p.chop.as_mut().unwrap().gate = true;
+        p.chop.as_mut().unwrap().select_page(Page::Shot);
+        p.sync_chop();
+        assert!(p.retriggers_held_key());
+        p.chop.as_mut().unwrap().gate = true;
+        p.chop = Chop::decode(&p.chop.unwrap().encode());
+        p.sync_chop();
+        assert_eq!(p.mode, PlayMode::Classic);
+        assert!(p.choke && p.chop.unwrap().gate);
+        p.chop.as_mut().unwrap().select_page(Page::Classic);
+        p.sync_chop();
+        assert!(p.keytrack && !p.choke);
+    }
+
     #[test]
     fn trim_retains_manual_cuts_and_rejects_corrupt_maps() {
         let mut p = SamplerParams::new_chop();

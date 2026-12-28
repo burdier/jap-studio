@@ -30,10 +30,8 @@ pub(super) fn region(
     let direction = if p.reverse { " direction=reverse" } else { "" };
     // sfizz's off_by handles other keys. Same-key retriggers need their own
     // limit, with velocity masking disabled so a softer hit also wins.
-    let choke = if p.choke && p.chop.is_some_and(|c| c.page == chop::Page::Shot) {
+    let choke = if p.choke {
         " group=1 off_by=1 off_mode=fast note_polyphony=1 note_selfmask=off"
-    } else if p.choke {
-        " group=1 off_by=1 off_mode=fast"
     } else {
         ""
     };

@@ -102,7 +102,11 @@ impl Sampler {
         self.held.contains(&note)
     }
     pub fn note_on_shared(&mut self, note: u8, velocity: u8) -> bool {
-        note <= 127 && self.held.insert(note, velocity)
+        if self.params.retriggers_held_key() {
+            // Keep held keys for MIDI ownership, with the latest attack last.
+            self.held.remove(&note);
+        }
+        self.held.insert(note, velocity)
     }
     pub fn note_off_shared(&mut self, note: u8) -> bool {
         self.held.remove(&note)
@@ -149,13 +153,11 @@ impl Sampler {
         Ok(())
     }
     pub fn note_on(&mut self, note: u8, velocity: u8) {
-        if note > 127 {
-            return;
-        }
-        if let Some(player) = &self.player {
-            if self.held.insert(note, velocity) {
-                player.note_on(note, velocity);
-            }
+        if self.player.is_some()
+            && self.note_on_shared(note, velocity)
+            && let Some(player) = &self.player
+        {
+            player.note_on(note, velocity);
         }
     }
     pub fn note_off(&mut self, note: u8) {

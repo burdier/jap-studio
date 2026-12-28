@@ -5,7 +5,7 @@ use crate::{
     audio::sampler::SfizzEngine,
     instruments::sampler::{SampleAsset, Sampler},
 };
-use elevate::devices::sampler::{PARAMS, PlayMode, SamplerParams, TUNE, live_control};
+use elevate::devices::sampler::{PARAMS, SamplerParams, live_control};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -39,17 +39,8 @@ impl Load {
     }
 }
 
-// The SFZ for a one-shot slice bakes playback speed into the fade timing.
 fn live_edit(current: &SamplerParams, next: &SamplerParams) -> bool {
-    let mut adjusted = current.clone();
-    for i in 0..PARAMS.len() {
-        if live_control(next, i).is_some()
-            && !(i == TUNE && next.chop.is_some() && next.mode == PlayMode::OneShot)
-        {
-            adjusted.set(i, next.get(i));
-        }
-    }
-    adjusted == *next
+    current.region_config() == next.region_config()
 }
 
 fn source_path(source: &str, project: Option<&Path>) -> PathBuf {
@@ -158,7 +149,7 @@ impl DawApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use elevate::devices::sampler::{ATTACK, GAIN, PAN};
+    use elevate::devices::sampler::{ATTACK, GAIN, PAN, TUNE};
 
     #[test]
     fn control_edits_reuse_the_engine_but_new_slice_maps_do_not() {

@@ -281,6 +281,28 @@ impl SamplerParams {
         }
     }
 
+    /// The part of a sample setup that sfizz bakes into its regions. Exclude
+    /// continuous controls so changing pan or gain never steals a playing voice.
+    pub fn region_config(&self) -> Self {
+        let mut config = self.clone();
+        for (id, spec) in PARAMS.iter().enumerate() {
+            if !self.requires_prepare(id) {
+                config.values[id] = spec.default;
+            }
+        }
+        config
+    }
+
+    pub fn requires_prepare(&self, id: usize) -> bool {
+        // Chop times its end fade from the duration at the tuned playback rate.
+        live_control(self, id).is_none()
+            || (id == TUNE && self.chop.is_some() && self.mode == PlayMode::OneShot)
+    }
+
+    pub fn retriggers_held_key(&self) -> bool {
+        self.choke && self.mode == PlayMode::OneShot
+    }
+
     pub fn play_full_sample(&mut self) {
         self.mode = PlayMode::OneShot;
         self.looped = false;

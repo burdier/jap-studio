@@ -1,4 +1,5 @@
 //! Prepared instrument voice: MIDI state and pattern without owning a CPAL stream.
+mod tails;
 use super::{InstrumentState, NoteCommand, SynthBackend, plan::render_plan_block};
 use crate::audio::vst3::{SharedInstrument, TransportContext};
 use elevate::musical::model::InstrumentId;
@@ -36,6 +37,10 @@ impl InstrumentVoice {
         self.synth.panic();
     }
 
+    fn retriggers_held_key(&self) -> bool {
+        matches!(&self.synth, SynthBackend::Sampler(s) if s.retriggers_held_key())
+    }
+
     fn scheduled(
         &mut self,
         channel: u8,
@@ -64,6 +69,7 @@ impl InstrumentVoice {
                     SynthBackend::Sampler(_) | SynthBackend::Coopiano(_)
                 ))
             && !matches!(self.synth, SynthBackend::NativeSynth(_))
+            && !self.retriggers_held_key()
         {
             // Pitch-addressed engines cannot release a clip key independently
             // of an identical key still physically held by the performer.
@@ -106,7 +112,7 @@ impl InstrumentVoice {
                 let bit = 1u128 << (note & 127);
                 if velocity == 0 {
                     self.live_keys &= !bit;
-                } else if self.live_keys & bit != 0 {
+                } else if self.live_keys & bit != 0 && !self.retriggers_held_key() {
                     return;
                 } else {
                     self.live_keys |= bit;
@@ -322,17 +328,6 @@ impl PreparedArrangementVoice {
         })
     }
 
-    pub(crate) fn lab_tail_frames(&self) -> u64 {
-        self.voices
-            .voices
-            .iter()
-            .filter_map(|(_, voice, _)| match &voice.synth {
-                SynthBackend::NativeSynth(s) => Some(s.lab_tail_frames()),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0)
-    }
     pub(crate) fn prepare_next(&mut self, plan: &PreparedMidiArrangement, at: u64, len: usize) {
         if let Some(ahead) = &mut self.ahead {
             if len == 0 || self.automated || self.voices.last_end.unwrap_or(0) != at {
@@ -539,29 +534,6 @@ impl PreparedArrangementVoice {
         }
     }
 
-    /// Continues export tails without reading events past the chosen range.
-    pub fn render_tail(&mut self, output: &mut [[f32; 2]]) {
-        self.render_tail_timed(output, None);
-    }
-
-    pub fn render_tail_timed(&mut self, output: &mut [[f32; 2]], time: Option<TransportContext>) {
-        self.render_tail_timed_params(output, time, &[]);
-    }
-
-    pub fn render_tail_timed_params(
-        &mut self,
-        output: &mut [[f32; 2]],
-        time: Option<TransportContext>,
-        params: &[(u32, f64)],
-    ) {
-        self.invalidate_ahead();
-        self.voices.render_timed_params(output, time, params);
-        self.apply_piano_filter_params(params);
-        if let Some(filter) = &mut self.filter {
-            filter.process(output);
-        }
-    }
-
     pub fn change_note(
         &mut self,
         routed: elevate::musical::arrangement_midi::ArrangementEvent,
@@ -575,16 +547,6 @@ impl PreparedArrangementVoice {
             .find(|(id, _, _)| *id == routed.instrument)
         {
             voice.scheduled(routed.channel, routed.event, 0, reserved);
-        }
-    }
-
-    pub fn finish_input(&mut self) {
-        self.invalidate_ahead();
-        for (_, voice, _) in &mut self.voices.voices {
-            for channel in 0..16 {
-                voice.synth.midi(0xb0 | channel, 64, 0);
-            }
-            voice.synth.note_off_all();
         }
     }
 }
